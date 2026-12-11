@@ -2113,7 +2113,7 @@ fn the_dword_example_reports_values_between_two_arguments() {
         let mut editor = editor(bytes);
         let given = Given {
             arguments: manifest
-                .argument_values(&[low.into(), high.into()])
+                .argument_values(&[low.into(), high.into()], &mut |_, _| unreachable!())
                 .unwrap(),
             ..Given::default()
         };
@@ -2265,5 +2265,57 @@ fn the_header_example_writes_the_names_as_identifiers() {
         "/* Names from hiewbie, for a file of 64 bytes. */\n\
          #define _2nd_caf_ 0x4 /* file offset */\n\
          #define __Notify___ 0x1f /* file offset */\n"
+    );
+}
+
+const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");
+
+#[test]
+fn the_pattern_example_finds_what_the_chosen_file_lists() {
+    let manifest = AnalysisManifest {
+        arguments: vec![argument("patterns", ArgumentKind::File)],
+        ..manifest(Input::Window, false)
+    };
+    let plugin = Plugin::load(PATTERNS, &manifest).unwrap();
+    let run = |file: &[u8]| {
+        let mut editor = editor(b"\x55\x8b\xec\xe8\x01\x02\x03\x04\x59\x55\x8b\xec".to_vec());
+        let given = Given {
+            arguments: manifest
+                .argument_values(&["list.txt".into()], &mut |index, name| {
+                    assert_eq!((index, name), (0, "list.txt"));
+                    Ok(file.to_vec())
+                })
+                .unwrap(),
+            ..Given::default()
+        };
+        start(&plugin, &manifest, &mut editor, given)
+            .unwrap()
+            .analysis
+            .run(&AtomicBool::new(false), &mut no_document)
+            .unwrap()
+    };
+    let report = run(
+        b"# starts\r\nframe: 55 8B ec\r\n\r\ncall and pop: E8 ?? ?? ?? ?? 59\r\n\
+          none: 00 11\r\nwild: ?? ??\r\nodd: 5\r\n",
+    );
+    assert_eq!(
+        report.message.unwrap(),
+        "3 matches of 3 patterns; 2 lines not understood"
+    );
+    let found: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| (finding.offset, finding.len, finding.label.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [(0, 3, "frame"), (9, 3, "frame"), (3, 6, "call and pop")]
+    );
+    assert_eq!(run(b"").message.unwrap(), "0 matches of 0 patterns");
+    // A byte that occurs everywhere stops at the limit and says so.
+    let many = "any: 55\n".repeat(150);
+    assert_eq!(
+        run(many.as_bytes()).message.unwrap(),
+        "First 200 matches of 150 patterns"
     );
 }

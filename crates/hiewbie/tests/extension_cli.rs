@@ -637,3 +637,33 @@ fn names_come_from_the_sidecar_of_this_revision() {
         "{error}"
     );
 }
+
+#[test]
+fn a_file_for_an_extension_is_named_on_the_command_line() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("data.bin"), b"\x90\x55\x8b\xec").unwrap();
+    fs::write(root.join("patterns.txt"), "frame: 55 8B EC\n").unwrap();
+    let manifest = example("pattern-list");
+    let run = |extra: &[&str]| {
+        let arguments = ["--run-extension", manifest.to_str().unwrap(), "data.bin"];
+        invoke(root, &[&arguments[..], extra].concat())
+    };
+    let found = report(&run(&[
+        "--json",
+        "--extension-argument",
+        "patterns=patterns.txt",
+    ]));
+    assert_eq!(found["findings"][0]["offset"], "1");
+    assert_eq!(found["findings"][0]["label"], "frame");
+
+    let error = refusal(&run(&[]));
+    assert!(
+        error.contains("Pattern file: choose a file; give it with --extension-argument patterns="),
+        "{error}"
+    );
+    for path in ["missing.txt", "."] {
+        let error = refusal(&run(&["--extension-argument", &format!("patterns={path}")]));
+        assert!(error.contains("Pattern file: "), "{error}");
+    }
+}

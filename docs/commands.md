@@ -2960,6 +2960,7 @@ argument=key:hex:Key bytes:
 | `text` | Text, or nothing | UTF-8 |
 | `hex` | Pairs of hexadecimal digits, with or without spaces | The bytes |
 | `number` | Hexadecimal, or decimal with the suffix `t` | An unsigned 64-bit number, least significant byte first |
+| `file` | The path of a file of at most 1 MiB; in the browser, a file you choose | The content of the file |
 
 Enter on such an entry opens a form. Typing replaces the value a field starts
 with; a caret key keeps it for editing. Tab, Up and Down change the field, Enter
@@ -2972,6 +2973,14 @@ catalog shows `has values` for such an entry.
 The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
 between two numbers.
+
+A `file` gives a module more than fits in a field, such as a list of patterns. The
+module gets the content and never the path, and it cannot open another file. A
+manifest cannot have a default for it, so a module never suggests a file of yours.
+Devices, pipes and directories are refused. The file is read again for each run in the
+native editor; the browser keeps the content you chose until you choose another one or
+close the page. The [pattern-list example](../examples/plugins/README.md) finds the
+byte patterns listed in a text file.
 
 ### Opening a format
 

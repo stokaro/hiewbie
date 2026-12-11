@@ -4012,6 +4012,29 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A value can be a file. The module gets its content.
+    list_example = Path(__file__).resolve().parents[1] / "examples/plugins/pattern-list"
+    for file in ("pattern-list.hxe", "pattern-list.wasm"):
+        shutil.copyfile(list_example / file, directory / file)
+    patterns = directory / "patterns.txt"
+    patterns.write_text("low address: 00 10 40 ??\n", encoding="ascii")
+    with PtySession(binary, addresses, "Wasm module with a file the user names") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "pattern-list.hxe").encode()) + b"\r",
+                     "Load and verify the pattern example")
+        on_screen(session, "has values", "The pattern example did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Enter the path of a file, at most 1 MiB", "The form does not ask for a path")
+        session.send(bracketed_paste(str(directory).encode()) + b"\r", "Try a directory")
+        on_screen(session, "Pattern file: ", "The directory was not refused")
+        session.send(b"\x15" + bracketed_paste(str(patterns).encode()) + b"\r", "Name the file")
+        on_screen(session, "1 matches of 1 patterns", "The module did not get the file")
+        on_screen(session, "low address", "The finding has no name from the file")
+        session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # A module that declares reads=names gets the names of the open document.
     names_example = Path(__file__).resolve().parents[1] / "examples/plugins/names-to-header"
     for file in ("names-to-header.hxe", "names-to-header.wasm"):

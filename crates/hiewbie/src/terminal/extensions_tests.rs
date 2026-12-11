@@ -1515,6 +1515,54 @@ fn the_header_command_opens_the_extension_that_names_the_format() {
     assert!(own_page(&plain) && !plain.run_pending_extension());
 }
 
+#[test]
+fn an_extension_gets_the_content_of_the_file_the_user_names() {
+    let directory = tempfile::tempdir().unwrap();
+    let list = directory.path().join("patterns.txt");
+    std::fs::write(&list, "frame: 55 8B EC\n").unwrap();
+    let mut ui = ui(b"\x90\x55\x8b\xec");
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/pattern-list/pattern-list.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    let form = screen(&mut ui, 80, 25);
+    assert!(form.contains("Pattern file:"), "{form}");
+    assert!(form.contains("Enter the path of a file, at most 1 MiB"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Pattern file: choose a file"));
+
+    // A directory, a missing file and a large one leave the form open.
+    let large = directory.path().join("large");
+    std::fs::File::create(&large)
+        .unwrap()
+        .set_len(1024 * 1024 + 1)
+        .unwrap();
+    let missing = directory.path().join("missing");
+    for path in [directory.path(), &missing, &large] {
+        ui.paste(path.to_str().unwrap());
+        key(&mut ui, KeyCode::Enter);
+        assert!(!ui.run_pending_extension());
+        let error = screen(&mut ui, 80, 25);
+        assert!(error.contains("Pattern file: "), "{error}");
+        assert!(!error.contains("Enter the path of a file"), "{error}");
+        for _ in 0..path.to_str().unwrap().len() {
+            key(&mut ui, KeyCode::Backspace);
+        }
+    }
+    ui.paste(list.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("1 matches of 1 patterns"), "{results}");
+    assert!(results.contains("frame"), "{results}");
+
+    // The next form starts with the same path.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+}
+
 /// Step the extension that follows the cursor as the main loop does.
 fn follow(ui: &mut Ui<MemorySource>) -> bool {
     let mut redraw = false;
@@ -1881,7 +1929,7 @@ fn an_extension_asks_for_its_values_and_remembers_them() {
 
 #[test]
 fn every_label_and_error_of_a_value_fits_the_dialog() {
-    for kind in ["text", "hex", "number"] {
+    for kind in ["text", "hex", "number", "file"] {
         let manifest = format!(
             "hiewbie-extension 2\nid=a\nname=A\nversion=1\nmodule=a.wasm\nsha256={}\n\
              input=window\nargument=a:{kind}:{}:\n",
@@ -1894,7 +1942,7 @@ fn every_label_and_error_of_a_value_fits_the_dialog() {
             panic!("expected an analysis manifest");
         };
         for text in [String::new(), "zz".into(), "x".repeat(257), "\t".into()] {
-            if let Err((_, error)) = manifest.argument_values(&[text]) {
+            if let Err((_, error)) = manifest.argument_values(&[text], &mut |_, _| Ok(Vec::new())) {
                 assert!(error.len() <= 58, "{error}");
             }
         }

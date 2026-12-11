@@ -9,8 +9,8 @@ use std::{
 
 use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
-    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, Operation, OutputKind,
-    ProposedEdit,
+    AnalysisManifest, ArgumentKind, Catalog, Descriptor, EditDecision, EditGrants, Entry,
+    Operation, OutputKind, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
@@ -25,7 +25,7 @@ use ratatui::{
     widgets::Paragraph,
 };
 
-use crate::extension_run::{PendingRun, RunError, load_module, read_manifest};
+use crate::extension_run::{PendingRun, RunError, load_module, read_argument_file, read_manifest};
 use crate::settings::extension_data;
 
 use super::analysis::AnalysisPage;
@@ -182,7 +182,13 @@ impl ArgumentForm {
             manifest: manifest.clone(),
             fields: texts
                 .iter()
-                .map(|text| TextField::extension_argument(text))
+                .zip(&manifest.arguments)
+                .map(|(text, argument)| match argument.kind {
+                    ArgumentKind::File => {
+                        TextField::prefilled_path(text).unwrap_or_else(|_| TextField::path())
+                    }
+                    _ => TextField::extension_argument(text),
+                })
                 .collect(),
             active: 0,
         }
@@ -928,7 +934,8 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     let texts = form.texts();
-                    match form.manifest.argument_values(&texts) {
+                    let mut read_file = |_, path: &str| read_argument_file(path);
+                    match form.manifest.argument_values(&texts, &mut read_file) {
                         Ok(values) => {
                             let manifest = form.manifest.clone();
                             self.remember_arguments(&manifest.id, texts);

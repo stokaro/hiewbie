@@ -3928,6 +3928,48 @@ try {
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
 
+    // A value can be a file. The page reads it, and the module gets its content.
+    const listExample = fileURLToPath(new URL("../examples/plugins/pattern-list/", import.meta.url));
+    for (const name of ["pattern-list.hxe", "pattern-list.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(listExample, name)));
+    }
+    const patternFixture = join(directory, "patterns.txt");
+    const largeFixture = join(directory, "large.txt");
+    await writeFile(patternFixture, "low address: 00 10 40 ??\n");
+    await writeFile(largeFixture, Buffer.alloc(1024 * 1024 + 1));
+    await loadPlugin("pattern-list.hxe", "pattern-list.wasm");
+    await waitStatus("Extension registered");
+    const submitForm = () => evaluate('document.querySelector("#dialog-form button[type=submit]").click()');
+    const openPatterns = async () => {
+        await key("F11");
+        await runEntry("Patterns from a file");
+        await poll("the file field", () => evaluate(
+            'document.querySelector("#dialog-form label input")?.type === "file"'));
+    };
+    await openPatterns();
+    await submitForm();
+    await poll("the missing file", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("Pattern file: choose a file"));
+    await setFileInput("#dialog-form label input", [largeFixture]);
+    await submitForm();
+    await poll("the large file", async () =>
+        (await text('#dialog-form [role="alert"]')) === "large.txt has more than 1 MiB.");
+    await setFileInput("#dialog-form label input", [patternFixture]);
+    await submitForm();
+    const foundPattern = async () => (await text("#dialog-form")).includes("1 matches of 1 patterns")
+        && (await text("#dialog-form")).includes("low address");
+    await poll("the match of the chosen file", foundPattern);
+    await key("Escape");
+    await poll("the closed matches", () => evaluate('document.querySelector("#popup").hidden'));
+    // The choice stays for the next run.
+    await openPatterns();
+    assert((await text("#dialog-form")).includes("Last: patterns.txt"));
+    await submitForm();
+    await poll("the match without a new choice", foundPattern);
+    await key("Escape");
+    await poll("the closed second matches", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium gave a Wasm module the content of a file the user chose.");
+
     // A module that declares reads=names gets the names of the open document.
     const namesExample = fileURLToPath(new URL("../examples/plugins/names-to-header/", import.meta.url));
     for (const name of ["names-to-header.hxe", "names-to-header.wasm"]) {

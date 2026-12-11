@@ -3,11 +3,12 @@
 //! reaches the worker between steps. The plugin runtime, limits, report
 //! validation, and edit consent are the same as in the native editor.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use hiewbie_core::extensions::{
-    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit, RowCommand,
-    SavedEditDecision,
+    AnalysisManifest, ArgumentKind, Descriptor, EditDecision, Entry, Input,
+    MAX_ARGUMENT_FILE_BYTES, ProposedEdit, RowCommand, SavedEditDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -24,6 +25,8 @@ pub(super) struct LoadedPlugin {
     plugin: Plugin,
     /// What the user entered for the last run.
     arguments: Option<Vec<String>>,
+    /// The files the user chose, by argument.
+    files: BTreeMap<usize, Vec<u8>>,
 }
 
 pub(super) struct ExtensionRun {
@@ -86,6 +89,8 @@ pub(super) struct ExtensionEntryFrame {
 #[derive(Serialize, Debug)]
 pub(super) struct ExtensionArgumentFrame {
     pub(super) label: String,
+    /// The user chooses a file instead of typing.
+    pub(super) file: bool,
     pub(super) hint: &'static str,
     /// What the user entered last, or the default of the manifest.
     pub(super) text: String,
@@ -265,6 +270,7 @@ impl<S: ByteSource> Session<S> {
             .zip(texts)
             .map(|(argument, text)| ExtensionArgumentFrame {
                 label: argument.label.clone(),
+                file: argument.kind == ArgumentKind::File,
                 hint: argument.kind.hint(),
                 text,
             })
@@ -307,8 +313,33 @@ impl<S: ByteSource> Session<S> {
             id,
             plugin,
             arguments: None,
+            files: BTreeMap::new(),
         });
         Ok(())
+    }
+
+    /// Keep the bytes of a file the user chose for an argument, until the next
+    /// choice or until the module goes.
+    pub(crate) fn set_extension_file(&mut self, index: usize, argument: usize, bytes: &[u8]) {
+        let wanted = match self.extensions.entry(index) {
+            Some(Entry::Analysis(manifest)) => manifest
+                .arguments
+                .get(argument)
+                .filter(|argument| argument.kind == ArgumentKind::File)
+                .map(|_| manifest.id.clone()),
+            _ => None,
+        };
+        let plugin = wanted.and_then(|id| {
+            self.extension_plugins
+                .iter_mut()
+                .find(|loaded| loaded.id == id)
+        });
+        match plugin {
+            Some(plugin) if bytes.len() <= MAX_ARGUMENT_FILE_BYTES => {
+                plugin.files.insert(argument, bytes.to_vec());
+            }
+            _ => self.error("This extension does not ask for the file"),
+        }
     }
 
     /// Run a module with what the user entered for its arguments.
@@ -320,14 +351,20 @@ impl<S: ByteSource> Session<S> {
         if self.extension_run.is_some() {
             return Err(Error::Analysis("An extension is already running".into()));
         }
-        let arguments = manifest
-            .argument_values(&texts)
-            .map_err(|(_, error)| Error::Analysis(error))?;
         let plugin = self
             .extension_plugins
             .iter_mut()
             .find(|loaded| loaded.id == manifest.id)
             .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
+        let arguments = manifest
+            .argument_values(&texts, &mut |index, _| {
+                plugin
+                    .files
+                    .get(&index)
+                    .cloned()
+                    .ok_or_else(|| "choose a file".into())
+            })
+            .map_err(|(_, error)| Error::Analysis(error))?;
         plugin.arguments = Some(texts);
         let Started {
             analysis,

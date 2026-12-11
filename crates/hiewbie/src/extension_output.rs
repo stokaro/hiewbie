@@ -60,7 +60,9 @@ fn argument_values(
             })?;
         texts[index].clone_from(text);
     }
-    manifest.argument_values(&texts).map_err(|(index, error)| {
+    let mut read_file = |_, path: &str| extension_run::read_argument_file(path);
+    let values = manifest.argument_values(&texts, &mut read_file);
+    values.map_err(|(index, error)| {
         format!(
             "{error}; give it with --extension-argument {}=VALUE",
             manifest.arguments[index].id

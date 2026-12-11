@@ -312,8 +312,8 @@ call costs 1,000 fuel units plus one per copied byte, and an argument stays the 
 for the whole run, including view events.
 
 The host draws the form, reads the keys and converts the text. The guest gets bytes
-that already fit the declared kind: UTF-8 text, bytes, or a 64-bit number, least
-significant byte first. So the module has no prompt of its own, cannot ask in the
+that already fit the declared kind: UTF-8 text, bytes, a 64-bit number, least
+significant byte first, or the content of a file. So the module has no prompt of its own, cannot ask in the
 middle of a run and cannot imitate a question of the editor. It also never waits
 for the user, which keeps its deadline meaningful and lets the command line pass
 the same values as options.
@@ -321,6 +321,14 @@ the same values as options.
 The manifest holds the questions because the host must know them before it runs
 any code. The form names the extension that asks. Arguments need no permission: the
 user typed them for this module. A module with arguments cannot follow the cursor.
+
+The kind `file` is how a module reads a second file. The user names it in the form or
+on the command line; the host opens it, accepts only an ordinary file of at most 1 MiB,
+and passes a copy through the same import. Naming the file for this module and this run
+is the consent, so there is no saved permission that could cover another file later.
+The module does not learn the path and has no import that opens one. The default in the
+manifest must be empty: a filled-in path that the user accepts with Enter would let the
+author of a module choose the file.
 
 ### Row commands
 

@@ -131,6 +131,8 @@ impl OutputKind {
 pub const MAX_ARGUMENTS: usize = 4;
 /// The longest text of one argument, as entered and as the module gets it.
 pub const MAX_ARGUMENT_BYTES: usize = 256;
+/// The most bytes a module gets from a file the user chose.
+pub const MAX_ARGUMENT_FILE_BYTES: usize = 1024 * 1024;
 
 /// How the text a user enters becomes the bytes a module receives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -142,6 +144,8 @@ pub enum ArgumentKind {
     /// An unsigned 64-bit number: hexadecimal, or decimal with the suffix t.
     /// The module gets eight bytes, least significant first.
     Number,
+    /// The path of a file. The module gets its bytes and not the path.
+    File,
 }
 
 impl ArgumentKind {
@@ -150,6 +154,7 @@ impl ArgumentKind {
             Self::Text => "text",
             Self::Hex => "hex",
             Self::Number => "number",
+            Self::File => "file",
         }
     }
 
@@ -159,6 +164,7 @@ impl ArgumentKind {
             Self::Text => "text",
             Self::Hex => "hex bytes, such as DE AD",
             Self::Number => "hex number, or decimal with t",
+            Self::File => "the path of a file, at most 1 MiB",
         }
     }
 }
@@ -182,6 +188,7 @@ impl Argument {
             "text" => ArgumentKind::Text,
             "hex" => ArgumentKind::Hex,
             "number" => ArgumentKind::Number,
+            "file" => ArgumentKind::File,
             _ => return None,
         };
         let label = fields
@@ -194,11 +201,13 @@ impl Argument {
             label: label.into(),
             default: default.into(),
         };
+        // Only the user names a file: a manifest must not suggest one.
         (default.is_empty() || argument.value(default).is_ok()).then_some(argument)
     }
 
-    /// The bytes the module receives for what the user entered.
-    pub fn value(&self, text: &str) -> Result<Vec<u8>, &'static str> {
+    /// The bytes the module receives for what the user entered. A frontend
+    /// reads a file itself.
+    fn value(&self, text: &str) -> Result<Vec<u8>, &'static str> {
         if text.len() > MAX_ARGUMENT_BYTES {
             return Err("longer than 256 bytes");
         }
@@ -223,6 +232,7 @@ impl Argument {
             ArgumentKind::Number => crate::offset::parse_number(text.trim())
                 .map(|number| number.to_le_bytes().to_vec())
                 .map_err(|_| "enter hex, or decimal with t"),
+            ArgumentKind::File => Err("choose a file"),
         }
     }
 }
@@ -330,7 +340,14 @@ impl EditCapability {
 impl AnalysisManifest {
     /// Convert what the user entered, one text for each argument. An error
     /// carries the index of the argument to correct.
-    pub fn argument_values(&self, texts: &[String]) -> Result<Vec<Vec<u8>>, (usize, String)> {
+    ///
+    /// `read_file` returns the bytes of the file named for the argument with
+    /// this index, at most [`MAX_ARGUMENT_FILE_BYTES`].
+    pub fn argument_values(
+        &self,
+        texts: &[String],
+        read_file: &mut impl FnMut(usize, &str) -> Result<Vec<u8>, String>,
+    ) -> Result<Vec<Vec<u8>>, (usize, String)> {
         if texts.len() != self.arguments.len() {
             return Err((0, "the extension needs other arguments now".into()));
         }
@@ -339,9 +356,17 @@ impl AnalysisManifest {
             .zip(texts)
             .enumerate()
             .map(|(index, (argument, text))| {
-                argument
-                    .value(text)
-                    .map_err(|error| (index, format!("{}: {error}", argument.label)))
+                if argument.kind == ArgumentKind::File && !text.is_empty() {
+                    read_file(index, text).and_then(|bytes| {
+                        if bytes.len() > MAX_ARGUMENT_FILE_BYTES {
+                            return Err("the file has more than 1 MiB".into());
+                        }
+                        Ok(bytes)
+                    })
+                } else {
+                    argument.value(text).map_err(str::to_owned)
+                }
+                .map_err(|error| (index, format!("{}: {error}", argument.label)))
             })
             .collect()
     }
@@ -1920,7 +1945,9 @@ mod tests {
         };
         assert!(manifest.edits.is_some());
         assert_eq!(manifest.default_arguments(), ["DE ad", "10", "a:b"]);
-        let values = |texts: [&str; 3]| manifest.argument_values(&texts.map(String::from));
+        let values = |texts: [&str; 3]| {
+            manifest.argument_values(&texts.map(String::from), &mut |_, _| unreachable!())
+        };
         assert_eq!(
             values(["DE ad", "10", "a:b"]).unwrap(),
             [
@@ -1947,7 +1974,11 @@ mod tests {
             assert_eq!(at, index);
             assert!(error.starts_with(message), "{error}");
         }
-        assert!(manifest.argument_values(&[]).is_err());
+        assert!(
+            manifest
+                .argument_values(&[], &mut |_, _| unreachable!())
+                .is_err()
+        );
 
         // Four fit, five do not.
         let many = |count: usize| {
@@ -1956,6 +1987,37 @@ mod tests {
                 .collect();
             Descriptor::parse(&(analysis(&[]) + &lines))
         };
+        // A file has no default: only the user names one.
+        let parse = |line: &str| Descriptor::parse(&(analysis(&[]) + line));
+        assert!(parse("argument=list:file:List:/etc/hosts\n").is_err());
+        let Descriptor::Analysis(with_file) =
+            parse("argument=list:file:List:\nargument=low:number:Low:0\n").unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        let values = |path: &str, len: usize| {
+            with_file.argument_values(&[path.into(), "1".into()], &mut |index, name| {
+                assert_eq!((index, name), (0, "a:b"));
+                if len == 0 {
+                    return Err("no such file".into());
+                }
+                Ok(vec![7; len])
+            })
+        };
+        assert_eq!(values("a:b", 2).unwrap()[0], [7, 7]);
+        assert!(values("a:b", MAX_ARGUMENT_FILE_BYTES).is_ok());
+        for (path, len, message) in [
+            ("", 1, "List: choose a file"),
+            ("a:b", 0, "List: no such file"),
+            (
+                "a:b",
+                MAX_ARGUMENT_FILE_BYTES + 1,
+                "List: the file has more than 1 MiB",
+            ),
+        ] {
+            assert_eq!(values(path, len), Err((0, message.to_owned())));
+        }
+
         assert!(many(MAX_ARGUMENTS).is_ok());
         assert!(many(MAX_ARGUMENTS + 1).is_err());
     }

@@ -6400,6 +6400,46 @@ mod tests {
     }
 
     #[test]
+    fn browser_keeps_the_file_the_user_chose_for_an_extension() {
+        let mut session = Session::new(MemorySource::new(b"\x90\x55\x8b\xec".to_vec()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/pattern-list/pattern-list.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm"),
+        );
+        let frame = session.frame();
+        let index = frame.extensions.len() - 1;
+        assert!(frame.extensions[index].arguments[0].file);
+        let run = |session: &mut Session<MemorySource>, name: &str| {
+            session.request(Request::RunExtension {
+                index,
+                arguments: vec![name.to_owned()],
+            });
+        };
+        // A name without its bytes starts nothing.
+        for name in ["", "list.txt"] {
+            run(&mut session, name);
+            let frame = session.frame();
+            assert!(frame.request_failed && frame.status.contains("Pattern file: choose a file"));
+            assert!(frame.extension_run.is_none());
+        }
+        session.set_extension_file(index, 0, b"frame: 55 8B EC\n");
+        for _ in 0..2 {
+            run(&mut session, "list.txt");
+            finish_extension(&mut session);
+            let results = session.frame().extension_results.unwrap();
+            assert_eq!(results.summary, "1 matches of 1 patterns");
+            assert_eq!(
+                session.frame().extensions[index].arguments[0].text,
+                "list.txt"
+            );
+        }
+        session.set_extension_file(index, 1, b"");
+        assert!(session.frame().request_failed);
+        session.set_extension_file(0, 0, b"");
+        assert!(session.frame().request_failed);
+    }
+
+    #[test]
     fn browser_gives_the_names_to_a_module_that_reads_them() {
         use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
 
