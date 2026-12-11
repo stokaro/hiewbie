@@ -1,8 +1,10 @@
 use crate::annotations::{
-    AnnotationAnchor, AnnotationDomain, AnnotationValue, Annotations, MarkColor, TextAnnotation,
+    AnnotationAnchor, AnnotationDomain, AnnotationValue, Annotations, KeptFindings, MarkColor,
+    TextAnnotation,
 };
+use crate::document::DocumentRevision;
 use crate::formats::FileRange;
-use crate::{Bookmarks, ByteSource, Command, Editor, Effect, Error, FileOffset};
+use crate::{Bookmarks, ByteSource, Command, Editor, Effect, Error, ExtensionMark, FileOffset};
 
 impl<S: ByteSource> Editor<S> {
     pub fn annotations(&self) -> &Annotations {
@@ -44,6 +46,25 @@ impl<S: ByteSource> Editor<S> {
         }
         self.annotations = annotations;
         Ok(())
+    }
+
+    /// Keep the findings of an extension as comments that belong to it, or
+    /// remove them if they are there already. Comments of the user and of
+    /// other extensions stay as they are.
+    pub fn toggle_extension_comments(
+        &mut self,
+        owner: &str,
+        revision: DocumentRevision,
+        findings: Vec<ExtensionMark>,
+    ) -> Result<KeptFindings, Error> {
+        self.check_annotation_context()?;
+        let findings = self.bind_marks(owner, revision, findings)?.marks;
+        self.annotations.toggle_owned(
+            owner,
+            findings
+                .into_iter()
+                .map(|finding| (finding.range.offset, finding.label)),
+        )
     }
 
     pub fn persistent_bookmarks(&self) -> Option<&Bookmarks> {

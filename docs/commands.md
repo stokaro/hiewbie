@@ -2856,6 +2856,15 @@ list. Analysis without the edit capability never changes the document and needs
 no permission. The module sees only the selected bytes, or with
 `input=document` the open file: no path, no other file and no network.
 
+**F4 Keep** adds the findings to [Names](annotations.md) as comments, each at the
+first byte of its finding. F2 in Names or Ctrl+F10 saves them with your own
+annotations, so they are there the next time you open the file. The extension ID
+comes first, as in `; [int3-runs] int3 padding`. A byte that already has a comment,
+yours or that of another extension, keeps it, and the dialog counts such findings.
+F4 on the same findings removes the comments again, and F4 after another run of the
+extension replaces them. Once you edit or reattach such a comment it is yours, and
+F4 leaves it alone. Unloading the extension does not remove them.
+
 **F3 Follow** in the catalog lets the selected extension follow the cursor. The
 editor then runs it again after each cursor move and each change of the
 document, and shows its findings as marks in the views. The marks are a separate
@@ -2886,7 +2895,8 @@ command once. When a view accepts keys, they go to the module with the
 focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor
-marks. **Follow with** next to an entry does the same as F3 in the native
+marks. **F4 Keep as comments**, or F4, adds the findings to Names, and the sidecar
+export includes them. **Follow with** next to an entry does the same as F3 in the native
 catalog, and **Stop following with** ends it. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has

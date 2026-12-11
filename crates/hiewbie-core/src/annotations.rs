@@ -2,6 +2,7 @@
 
 pub mod sidecar;
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
@@ -175,6 +176,62 @@ pub struct Annotation {
     pub id: u64,
     pub anchor: AnnotationAnchor,
     pub value: AnnotationValue,
+    /// The extension a comment came from. Any change by the user clears it,
+    /// and the comment is then the user's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+}
+
+/// What keeping the findings of an extension did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeptFindings {
+    Added {
+        comments: usize,
+        /// Findings whose first byte has another comment.
+        skipped: usize,
+    },
+    /// The same comments were there, or none of the earlier ones apply, so
+    /// they were removed.
+    Removed(usize),
+}
+
+impl KeptFindings {
+    /// Whether the annotations differ from before.
+    #[must_use]
+    pub fn changed(self) -> bool {
+        !matches!(self, Self::Added { comments: 0, .. })
+    }
+
+    /// What to tell the user.
+    #[must_use]
+    pub fn summary(self) -> String {
+        let plural = |count| if count == 1 { "" } else { "s" };
+        match self {
+            Self::Added {
+                comments: 0,
+                skipped: 0,
+            } => "No findings to keep".into(),
+            Self::Added {
+                comments: 0,
+                skipped,
+            } => format!(
+                "Nothing added; {skipped} finding{} already commented",
+                plural(skipped)
+            ),
+            Self::Added { comments, skipped } => format!(
+                "Added {comments} comment{}{}",
+                plural(comments),
+                if skipped == 0 {
+                    String::new()
+                } else {
+                    format!("; {skipped} already commented")
+                }
+            ),
+            Self::Removed(comments) => {
+                format!("Removed {comments} comment{}", plural(comments))
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -206,6 +263,10 @@ impl Annotations {
                         AnnotationDomain::Slice => anchor.slice.is_some(),
                         AnnotationDomain::Virtual => true,
                     }
+                    && entry.owner.as_deref().is_none_or(|owner| {
+                        matches!(entry.value, AnnotationValue::Comment(_))
+                            && crate::extensions::valid_id(owner)
+                    })
                     && entry
                         .value
                         .text()
@@ -239,7 +300,12 @@ impl Annotations {
                 .0
                 .binary_search_by_key(&id, |entry| entry.id)
                 .expect("existing annotation");
-            self.0[index] = Annotation { id, anchor, value };
+            self.0[index] = Annotation {
+                id,
+                anchor,
+                value,
+                owner: None,
+            };
         } else {
             if self.0.len() >= MAX_ANNOTATIONS {
                 return Err(Error::LimitExceeded {
@@ -247,15 +313,91 @@ impl Annotations {
                     limit: MAX_ANNOTATIONS,
                 });
             }
-            let id = self
-                .0
-                .last()
-                .map_or(0, |entry| entry.id)
-                .checked_add(1)
-                .ok_or(Error::Unavailable("Annotation IDs exhausted"))?;
-            self.0.push(Annotation { id, anchor, value });
+            let id = self.next_id()?;
+            self.0.push(Annotation {
+                id,
+                anchor,
+                value,
+                owner: None,
+            });
         }
         Ok(())
+    }
+
+    fn next_id(&self) -> Result<u64, Error> {
+        self.0
+            .last()
+            .map_or(0, |entry| entry.id)
+            .checked_add(1)
+            .ok_or(Error::Unavailable("Annotation IDs exhausted"))
+    }
+
+    /// Replace the comments of an extension with `findings`, or remove them if
+    /// they are the same. A byte that has a comment from anyone else keeps it.
+    pub(crate) fn toggle_owned(
+        &mut self,
+        owner: &str,
+        findings: impl Iterator<Item = (FileOffset, String)>,
+    ) -> Result<KeptFindings, Error> {
+        let mut kept = Self(
+            self.0
+                .iter()
+                .filter(|entry| entry.owner.as_deref() != Some(owner))
+                .cloned()
+                .collect(),
+        );
+        let mut commented: BTreeSet<u64> = kept
+            .0
+            .iter()
+            .filter(|entry| {
+                !entry.anchor.stale && matches!(entry.value, AnnotationValue::Comment(_))
+            })
+            .map(|entry| entry.anchor.offset)
+            .collect();
+        let (first, mut skipped) = (kept.0.len(), 0);
+        let mut id = self.next_id()?;
+        for (offset, text) in findings {
+            if !commented.insert(offset.get()) {
+                skipped += 1;
+                continue;
+            }
+            if kept.0.len() == MAX_ANNOTATIONS {
+                return Err(Error::LimitExceeded {
+                    resource: "annotations",
+                    limit: MAX_ANNOTATIONS,
+                });
+            }
+            let point = FileRange { offset, len: 1 };
+            kept.0.push(Annotation {
+                id,
+                anchor: AnnotationAnchor::at(point, AnnotationDomain::File, None)?,
+                value: AnnotationValue::Comment(shortened(text)),
+                owner: Some(owner.into()),
+            });
+            id = id
+                .checked_add(1)
+                .ok_or(Error::Unavailable("Annotation IDs exhausted"))?;
+        }
+        let added = kept.0.split_off(first);
+        let earlier: Vec<_> = self
+            .0
+            .iter()
+            .filter(|entry| entry.owner.as_deref() == Some(owner))
+            .map(|entry| (entry.anchor, &entry.value))
+            .collect();
+        let same = added
+            .iter()
+            .map(|entry| (entry.anchor, &entry.value))
+            .eq(earlier.iter().copied());
+        let result = if !earlier.is_empty() && (same || added.is_empty()) {
+            KeptFindings::Removed(earlier.len())
+        } else {
+            let comments = added.len();
+            kept.0.extend(added);
+            KeptFindings::Added { comments, skipped }
+        };
+        *self = kept;
+        Ok(result)
     }
 
     pub(crate) fn remove(&mut self, id: u64) -> Result<(), Error> {
@@ -294,6 +436,15 @@ impl Annotations {
             }
         }
     }
+}
+
+/// A label has fewer characters than an annotation has bytes, but they may be
+/// longer than one byte.
+fn shortened(mut text: String) -> String {
+    while text.len() > MAX_ANNOTATION_TEXT {
+        text.pop();
+    }
+    text
 }
 
 // One revision's surviving source intervals. Copies do not inherit anchors.
@@ -339,6 +490,7 @@ mod tests {
                 stale: false,
             },
             value: AnnotationValue::Name(text),
+            owner: None,
         }
     }
 
@@ -364,5 +516,137 @@ mod tests {
         annotations.0[1].id = 2;
         annotations.0[1].value = AnnotationValue::Name("x".repeat(MAX_ANNOTATION_TEXT + 1));
         assert!(!annotations.validate());
+    }
+
+    #[test]
+    fn comments_of_an_extension_stay_apart_from_the_users() {
+        let mut annotations = Annotations::default();
+        let at = |offset| {
+            let point = FileRange {
+                offset: FileOffset::new(offset),
+                len: 1,
+            };
+            AnnotationAnchor::at(point, AnnotationDomain::File, None).unwrap()
+        };
+        let comment = |text: &str| AnnotationValue::Comment(text.into());
+        annotations.put(None, at(4), comment("mine")).unwrap();
+        annotations
+            .put(None, at(8), AnnotationValue::Name("entry".into()))
+            .unwrap();
+        let keep = |annotations: &mut Annotations, owner: &str, findings: &[(u64, &str)]| {
+            let findings: Vec<_> = findings
+                .iter()
+                .map(|&(offset, text)| (FileOffset::new(offset), text.to_owned()))
+                .collect();
+            annotations.toggle_owned(owner, findings.into_iter())
+        };
+        let texts = |annotations: &Annotations| -> Vec<(u64, String, Option<String>)> {
+            let mut texts: Vec<_> = annotations
+                .entries()
+                .iter()
+                .map(|entry| {
+                    let text = entry.value.text().unwrap().to_owned();
+                    (entry.anchor.offset, text, entry.owner.clone())
+                })
+                .collect();
+            texts.sort();
+            texts
+        };
+        let before = annotations.clone();
+
+        // A name does not block a comment, another comment does, and the first
+        // of two findings at one byte wins.
+        let findings = [(2, "a"), (4, "b"), (8, "c"), (8, "d")];
+        assert_eq!(
+            keep(&mut annotations, "runs", &findings).unwrap(),
+            KeptFindings::Added {
+                comments: 2,
+                skipped: 2
+            }
+        );
+        assert!(annotations.validate());
+        let owned = |offset, text: &str| (offset, text.to_owned(), Some("runs".to_owned()));
+        let own = |offset, text: &str| (offset, text.to_owned(), None);
+        assert_eq!(
+            texts(&annotations),
+            [
+                owned(2, "a"),
+                own(4, "mine"),
+                owned(8, "c"),
+                own(8, "entry")
+            ]
+        );
+
+        // Other findings replace them; another extension does not touch them.
+        assert_eq!(
+            keep(&mut annotations, "runs", &[(3, "a"), (8, "c")]).unwrap(),
+            KeptFindings::Added {
+                comments: 2,
+                skipped: 0
+            }
+        );
+        assert_eq!(
+            keep(&mut annotations, "other", &[(3, "z")]).unwrap(),
+            KeptFindings::Added {
+                comments: 0,
+                skipped: 1
+            }
+        );
+        // The same findings again remove them.
+        let mut removed = annotations.clone();
+        assert_eq!(
+            keep(&mut removed, "runs", &[(3, "a"), (8, "c")]).unwrap(),
+            KeptFindings::Removed(2)
+        );
+        assert_eq!(removed, before);
+        // So does a run that no longer finds anything.
+        let mut removed = annotations.clone();
+        let outcome = keep(&mut removed, "runs", &[]).unwrap();
+        assert_eq!(outcome, KeptFindings::Removed(2));
+        assert_eq!(removed, before);
+        let outcome = keep(&mut removed, "runs", &[]).unwrap();
+        assert_eq!(outcome.summary(), "No findings to keep");
+        assert!(!outcome.changed());
+
+        // An edited comment is the user's and survives.
+        let id = annotations
+            .entries()
+            .iter()
+            .find(|entry| entry.anchor.offset == 3)
+            .unwrap()
+            .id;
+        annotations
+            .put(Some(id), at(3), comment("checked"))
+            .unwrap();
+        keep(&mut annotations, "runs", &[(8, "c")]).unwrap();
+        assert!(texts(&annotations).contains(&own(3, "checked")));
+
+        // The sidecar keeps the owner and refuses one that cannot exist.
+        keep(&mut annotations, "runs", &[(9, "c")]).unwrap();
+        let stored = serde_json::to_string(&annotations).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Annotations>(&stored).unwrap(),
+            annotations
+        );
+        assert_eq!(stored.matches("owner").count(), 1);
+        annotations.0.last_mut().unwrap().owner = Some("Not an ID".into());
+        assert!(!annotations.validate());
+    }
+
+    #[test]
+    fn keeping_findings_is_complete_or_changes_nothing() {
+        let entries = (1..MAX_ANNOTATIONS as u64)
+            .map(|id| name(id, "n".into()))
+            .collect();
+        let mut annotations = Annotations(entries);
+        let before = annotations.clone();
+        let findings =
+            |count: u64| (0..count).map(|offset| (FileOffset::new(offset), "\u{10348}".repeat(64)));
+        assert!(annotations.toggle_owned("runs", findings(2)).is_err());
+        assert_eq!(annotations, before);
+        assert!(annotations.toggle_owned("runs", findings(1)).is_ok());
+        assert!(annotations.validate());
+        let kept = annotations.entries().last().unwrap();
+        assert_eq!(kept.value.text().unwrap().len(), MAX_ANNOTATION_TEXT);
     }
 }

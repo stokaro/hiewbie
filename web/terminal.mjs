@@ -2994,7 +2994,8 @@ function showAnnotationList(data) {
         snapshot.checked = data.bookmarks;
         const labels = { file: "FO", virtual: "VA", slice: "SL" };
         rows.replaceChildren(...data.rows.map((row) => new Option(
-            labels[row.domain] + " " + row.address + " · " + row.value.kind + " · " + row.value.value
+            labels[row.domain] + " " + row.address + " · " + row.value.kind + " · "
+            + (row.owner ? "[" + row.owner + "] " : "") + row.value.value
             + (row.value.kind === "color" ? " · " + row.length + " bytes" : "")
             + (row.resolved ? "" : " · Unresolved"), row.id,
         )));
@@ -3589,6 +3590,8 @@ function renderExtensionResults(data) {
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
+    const keep = button("F4 Keep as comments", () => send("extension_keep", { ticket: data.ticket }));
+    keep.title = "Add the findings to Names; choose again to remove them";
     releaseExtensionOutput();
     extensionResultsPanel = { ...shown, output: data.output };
     const save = [];
@@ -3599,7 +3602,7 @@ function renderExtensionResults(data) {
         save[0].title = "Prepare a download of what the extension derived";
     }
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...view, ...rows, ...save, mark, button("Esc", closeExtensionResults)]);
+        [summary, ...view, ...rows, ...save, mark, keep, button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -5316,6 +5319,9 @@ document.addEventListener("keydown", (event) => {
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
             action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
+        }
+        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
+            action = () => send("extension_keep", { ticket: extensionResultsPanel.ticket });
         }
         else if (extensionResultsPanel?.output && key === "F2" && !panelStack.length) {
             action = () => dialogForm.querySelector(".extension-output")?.click();

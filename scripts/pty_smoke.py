@@ -3762,8 +3762,13 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "2 int3 runs of 4 or more bytes", "The findings did not appear")
         session.send(F3, "Mark the findings in the views")
         on_screen(session, "Marked 2 findings", "F3 did not mark the findings")
+        session.send(F4, "Keep the findings as comments")
+        on_screen(session, "Added 2 comments", "F4 did not keep the findings")
         session.send(DOWN + b"\r", "Jump to the second finding", expect_output=b"00000038")
-        on_screen(session, "[int3-runs] int3 padding", "The mark's label did not appear at the cursor")
+        on_screen(session, "; [int3-runs] int3 padding  [int3-runs] int3 padding",
+                  "The comment and the mark's label did not appear at the cursor")
+        session.send(b"\x1b[21;5~", "Save the comments in the sidecar")
+        on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the comments")
         session.send(F11 + F2, "Reopen the manifest path", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "spin.hxe").encode()) + b"\r",
                      "Load a module whose analysis never returns",
@@ -3777,6 +3782,17 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(source), mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
+
+    # The comments outlive the editor. The marks do not.
+    with PtySession(binary, path, "Findings kept as comments after a restart") as session:
+        session.send(b"\x1b[24~", "Open Names")
+        on_screen(session, "FO 38  ; [int3-runs] int3 padding", "Names did not list the kept finding")
+        session.send(ESC, "Close Names")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+    # A later scenario edits this file and would have to save the sidecar too.
+    path.with_name(path.name + ".hiewbie-meta.json").unlink()
 
     # A module's own view lists header fields; a row goes to its bytes.
     header = bytearray(0xB0)

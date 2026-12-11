@@ -2,8 +2,8 @@ use std::io::{self, Write};
 
 use hiewbie::file::{FileSource, annotations as storage};
 use hiewbie_core::annotations::{
-    AnnotationDialog, AnnotationDomain, AnnotationText, AnnotationValue, MAX_ANNOTATION_TEXT,
-    MarkColor, TextAnnotation,
+    Annotation, AnnotationDialog, AnnotationDomain, AnnotationText, AnnotationValue,
+    MAX_ANNOTATION_TEXT, MarkColor, TextAnnotation,
 };
 use hiewbie_core::{ByteSource, Command, Editor, FileOffset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -511,7 +511,9 @@ impl<S: ByteSource> Ui<S> {
                         .map_or_else(String::new, |slice| format!(" [#{slice}]"));
                     let value = match &entry.value {
                         AnnotationValue::Name(text) => format!("Name  {}", escaped_text(text)),
-                        AnnotationValue::Comment(text) => format!("; {}", escaped_text(text)),
+                        AnnotationValue::Comment(text) => {
+                            format!("; {}{}", owner_prefix(entry), escaped_text(text))
+                        }
                         AnnotationValue::Color(color) => {
                             format!("{color:?}  length {:X}", anchor.length)
                         }
@@ -632,7 +634,9 @@ impl<S: ByteSource> Ui<S> {
             {
                 match &entry.value {
                     AnnotationValue::Name(text) if name.is_none() => name = Some(text),
-                    AnnotationValue::Comment(text) if comment.is_none() => comment = Some(text),
+                    AnnotationValue::Comment(text) if comment.is_none() => {
+                        comment = Some(format!("{}{}", owner_prefix(entry), escaped_text(text)));
+                    }
                     _ => {}
                 }
             }
@@ -643,7 +647,7 @@ impl<S: ByteSource> Ui<S> {
         let mark = self.editor.extension_label(self.editor.cursor());
         let parts: Vec<_> = [
             name.map(|name| escaped_text(name)),
-            comment.map(|comment| format!("; {}", escaped_text(comment))),
+            comment.map(|comment| format!("; {comment}")),
             mark.map(|(owner, label)| format!("[{owner}] {}", escaped_text(label))),
         ]
         .into_iter()
@@ -665,6 +669,14 @@ impl<S: ByteSource> Ui<S> {
 }
 
 /// A user color first; otherwise an underline for a visible extension mark.
+/// Names the extension a comment came from, as its marks do.
+fn owner_prefix(entry: &Annotation) -> String {
+    entry
+        .owner
+        .as_ref()
+        .map_or_else(String::new, |owner| format!("[{owner}] "))
+}
+
 pub(super) fn byte_mark_style<S: ByteSource>(
     editor: &Editor<S>,
     style: Style,

@@ -3641,6 +3641,13 @@ try {
     await key("F3");
     await waitStatus("Marked 2 findings until the document changes");
     await poll("the clear-marks button", async () => (await text("#dialog-form")).includes("F3 Clear marks"));
+    // F4 keeps them as comments, and F4 again takes them back.
+    await key("F4");
+    await waitStatus("Added 2 comments");
+    await key("F4");
+    await waitStatus("Removed 2 comments");
+    await key("F4");
+    await waitStatus("Added 2 comments");
     await evaluate('document.querySelectorAll("#dialog-form .extension-finding")[1].click()');
     await waitPosition("0000000000000038");
     await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
@@ -3649,6 +3656,14 @@ try {
     // The cursor is on a marked byte, so the status line shows its label.
     await waitStatus("[int3-runs] int3 padding");
     assert(!(await text("#position")).includes("*"));
+    await key("F12");
+    await poll("the kept findings in Names", async () =>
+        (await text("#dialog-title")) === "Names and annotations");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('#dialog-form [aria-label="Annotations"] option')]
+        .map((row) => row.textContent)`),
+    ["FO 10 · comment · [int3-runs] int3 padding", "FO 38 · comment · [int3-runs] int3 padding"]);
+    await key("Escape");
+    await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
     await loadPlugin("spin.hxe", "spin.wasm");
     await waitStatus("Extension registered");
     await key("F11");
@@ -3658,7 +3673,7 @@ try {
     await waitStatus("Extension canceled; the document is unchanged");
     assert(!(await text("#position")).includes("*"));
     assert.deepEqual(await readFile(paddingFixture), padding);
-    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, marked and jumped to a finding, and canceled an endless module.");
+    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, marked, kept and jumped to a finding, and canceled an endless module.");
 
     // A module's own view lists parsed fields; a row with an address goes there.
     const viewExample = fileURLToPath(new URL("../examples/plugins/mz-header/", import.meta.url));

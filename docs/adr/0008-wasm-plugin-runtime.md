@@ -346,8 +346,16 @@ of the mark, after the extension ID in brackets, so module text cannot pass
 for the user's. Where marks overlap, the shortest range gives the label. A
 user color covers the underline. Clearing the marks, unloading the extension,
 or marking another run removes them and leaves user annotations alone. Marks
-are never persisted. Module-supplied colors and persisted annotations remain
-open.
+are never persisted. Module-supplied colors remain open.
+
+Findings become annotations only when the user presses F4. The editor then adds a
+comment at the first byte of each finding and records the extension ID as its
+owner. `Annotations::toggle_owned` touches only entries with that owner: it
+replaces the earlier ones, or removes them if nothing would change. A byte with a
+comment from anyone else is skipped and counted. The change is complete or does not
+happen, for example when it would exceed 1,024 annotations. Editing an owned
+comment clears the owner, so no later run can overwrite the user's text. This is a
+host action like F3, so the module needs no capability and cannot cause it.
 
 An extension can also follow the cursor. This is a host mode, not an ABI or
 manifest feature: the user turns it on for any module that only reads and needs
