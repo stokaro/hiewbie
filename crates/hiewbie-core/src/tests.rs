@@ -890,8 +890,8 @@ fn shared_commands_enforce_edit_state_read_only_and_cursor_rules() {
     assert!(!read_only.document().is_dirty());
 }
 
-#[test]
-fn command_registry_contains_every_stable_command_once() {
+/// One example of each command in the registry.
+fn every_command() -> Vec<Command> {
     let structure = crate::formats::StructureRef {
         generation: 0,
         slice: crate::formats::FileRange {
@@ -901,7 +901,7 @@ fn command_registry_contains_every_stable_command_once() {
         selected_slice: None,
         index: 0,
     };
-    let commands = [
+    vec![
         Command::OpenAnnotations(crate::annotations::AnnotationDialog::List),
         Command::OpenAnnotations(crate::annotations::AnnotationDialog::Text(
             crate::annotations::TextAnnotation::Name,
@@ -1108,7 +1108,12 @@ fn command_registry_contains_every_stable_command_once() {
         Command::FileNavigation(FileNavigation::Close),
         Command::Save,
         Command::SaveCopy,
-    ];
+    ]
+}
+
+#[test]
+fn command_registry_contains_every_stable_command_once() {
+    let commands = every_command();
     assert_eq!(commands.len(), COMMANDS.len());
     for command in commands {
         assert_eq!(
@@ -1121,6 +1126,44 @@ fn command_registry_contains_every_stable_command_once() {
     }
     assert_eq!(Command::WriteByte(0xFF).id(), "edit.write-byte");
     assert_eq!(Command::Save.id(), "file.save");
+}
+
+#[test]
+fn no_command_edits_or_saves_a_read_only_document() {
+    let original: Vec<u8> = (1..=64).collect();
+    let mut edits = std::collections::BTreeSet::new();
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        for command in every_command() {
+            let run = |read_only: bool| {
+                let mut editor = Editor::new(memory(&original), read_only);
+                // With a block, block commands get past their first check.
+                editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+                editor.dispatch(Command::SelectWholeBlock).unwrap();
+                editor.dispatch(Command::SetMode(mode)).unwrap();
+                if !read_only {
+                    editor.dispatch(Command::BeginEdit).unwrap();
+                }
+                let effect = editor.dispatch(command);
+                (editor, effect)
+            };
+            let (mut editor, effect) = run(true);
+            let id = command.id();
+            assert_eq!(logical(editor.document_mut()), original, "{id}");
+            assert!(!editor.document().is_dirty(), "{id}");
+            assert!(!editor.is_editing(), "{id}");
+            assert!(!matches!(effect, Ok(Effect::Save)), "{id}");
+
+            let (editor, _) = run(false);
+            if editor.document().is_dirty() {
+                edits.insert(id);
+            }
+        }
+    }
+    // The same calls do edit a document that is not read-only. The others
+    // need an earlier edit, another file format or a source of bytes.
+    assert!(edits.contains("edit.write-byte"), "{edits:?}");
+    assert!(edits.contains("edit.truncate"), "{edits:?}");
+    assert!(edits.len() >= 6, "{edits:?}");
 }
 
 #[test]

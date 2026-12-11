@@ -827,6 +827,24 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     control(&mut second, KeyCode::Char('z'));
     second.dispatch(Command::DiscardEdit);
 
+    // The decision is about the extension. It does not open a document that
+    // the user opened read-only.
+    let document = Document::new(MemorySource::new(sample()));
+    let mut read_only = Ui::new(Editor::new(document, true), "fixture.bin".into());
+    read_only.extension_grants_path = Some(grants.clone());
+    run(
+        &mut read_only,
+        true,
+        "Analyze the marked block · edits always allowed · v1.0.0",
+    );
+    let results = screen(&mut read_only, 80, 25);
+    assert!(
+        results.contains("Proposed changes discarded: the document is open read-only"),
+        "{results}"
+    );
+    assert_eq!(bytes(&mut read_only), sample());
+    assert!(!read_only.editor.is_editing());
+
     // Unload ends session decisions only; the saved one still applies.
     key(&mut second, KeyCode::F(11));
     key(&mut second, KeyCode::Down);

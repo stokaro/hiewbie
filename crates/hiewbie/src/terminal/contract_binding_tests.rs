@@ -447,7 +447,10 @@ fn settle(ui: &mut Ui<MemorySource>) {
 }
 
 fn prepare(base: Base) -> Ui<MemorySource> {
-    let mut ui = ui(&fixture(base));
+    prepare_in(ui(&fixture(base)), base)
+}
+
+fn prepare_in(mut ui: Ui<MemorySource>, base: Base) -> Ui<MemorySource> {
     let mode = match base {
         Text => ViewMode::Text,
         Hex | HexEdit | HexBlock => ViewMode::Hex,
@@ -790,4 +793,69 @@ fn every_contract_binding_acts_in_its_context() {
         output,
         "Regenerate the contract binding results with HIEWBIE_UPDATE_FUNCTION_INVENTORY=1 after reviewing the changes."
     );
+}
+
+/// Press every function key and every contract key, then answer what opens.
+#[test]
+fn no_key_edits_or_saves_in_a_read_only_session() {
+    const ANSWERS: [&[Press]; 4] = [
+        &[plain(KeyCode::Enter)],
+        &[ch('4'), ch('1'), plain(KeyCode::Enter)],
+        &[plain(KeyCode::Down), plain(KeyCode::Enter), f(9)],
+        &[f(3), ch('4'), ch('1'), f(9), f(10)],
+    ];
+    let functions = (1..=12).flat_map(|slot| {
+        let code = KeyCode::F(slot);
+        [plain(code), shift(code), ctrl(code), alt(code)]
+    });
+    let contract = ROWS
+        .iter()
+        .flat_map(|row| row.probes)
+        .flat_map(|probe| probe.setup.iter().copied().chain([probe.key]));
+    let mut keys: Vec<Press> = Vec::new();
+    for key in functions.chain(contract) {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    let mut changed_when_writable = 0;
+    for base in [Text, Hex, Code, HexBlock, CodeBlock] {
+        let original = fixture(base);
+        for &first in &keys {
+            for answer in ANSWERS {
+                let drive = |read_only| {
+                    let document = Document::new(MemorySource::new(original.clone()));
+                    let editor = Editor::new(document, read_only);
+                    let mut ui = prepare_in(Ui::new(editor, "fixture.bin".into()), base);
+                    let mut saves = false;
+                    for &key in std::iter::once(&first).chain(answer) {
+                        saves |= matches!(
+                            press(&mut ui, key),
+                            UiAction::Save
+                                | UiAction::SaveDevice { .. }
+                                | UiAction::SaveDense(SaveDestination::Original)
+                                | UiAction::StartBlockImport
+                        );
+                    }
+                    (ui, saves)
+                };
+                let (mut ui, saves) = drive(true);
+                let context = format!("{base:?}: {} then {answer:?}", key_name(first));
+                assert!(!saves, "{context}");
+                assert!(!ui.editor.is_editing(), "{context}");
+                assert!(!ui.editor.document().is_dirty(), "{context}");
+                let mut bytes = vec![0; original.len()];
+                ui.editor
+                    .document_mut()
+                    .read_at(FileOffset::new(0), &mut bytes)
+                    .unwrap();
+                assert_eq!(bytes, original, "{context}");
+                if first.1.is_empty() {
+                    let (ui, saves) = drive(false);
+                    changed_when_writable += usize::from(saves || ui.editor.document().is_dirty());
+                }
+            }
+        }
+    }
+    assert!(changed_when_writable > 50, "{changed_when_writable}");
 }
