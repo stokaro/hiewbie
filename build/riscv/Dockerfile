@@ -1,4 +1,4 @@
-FROM docker.io/library/alpine:3.23.8@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332 AS bootstrap-roots
+FROM docker.io/library/alpine:3.25.0@sha256:9a02d613f3a6d99870f9a9dd74a8cd2fe7cd1e61ff8d0b44381464e26b8b8d0d AS bootstrap-roots
 
 FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 

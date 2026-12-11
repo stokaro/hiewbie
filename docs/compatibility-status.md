@@ -284,7 +284,10 @@ clipboard payload in both editors with console and system OEM pages
 independently set to CP437 or CP866. It also records the original's
 system-dependent glyphs and hiewbie's fixed default CP437 display.
 It also checks Unicode full-frame copy and exact subsequent Hex save.
-Other Windows OEM settings remain unmeasured.
+Other Windows OEM settings remain unmeasured. On macOS, Linux and FreeBSD, `*` copies
+both formats as Unicode text. The `clipboard` PTY scenario checks the text that the
+clipboard programs of the desktop get, and `screen_export` the OSC 52 sequence that a
+terminal gets in an SSH session.
 
 ## KEY
 

@@ -2099,11 +2099,6 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     );
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("2 bytes as a C array"));
-    if cfg!(not(windows)) {
-        key(&mut ui, KeyCode::F(2));
-        ui.save_extension_output(std::path::Path::new("*"));
-        assert!(screen(&mut ui, 80, 25).contains("clipboard target needs Windows"));
-    }
 }
 
 #[test]

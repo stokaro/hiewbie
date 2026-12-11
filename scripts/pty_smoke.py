@@ -16,6 +16,7 @@ coverage or evidence for individual graphical terminal applications.
 from __future__ import annotations
 
 import argparse
+import base64
 import codecs
 from collections.abc import Callable, Iterable, Iterator
 import contextlib
@@ -6938,7 +6939,9 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
     def body(first: bytes, width: int, height: int) -> bytes:
         return first.ljust(width - 1) + b"\r\n" + (b" " * (width - 1) + b"\r\n") * (height - 3)
 
-    with PtySession(binary, path, "HIEW and UTF-8 screen export", record=record) as session:
+    # As in an SSH session, the clipboard of this machine stays alone.
+    with PtySession(binary, path, "HIEW and UTF-8 screen export", record=record,
+                    editor_environment={"SSH_TTY": "test"}) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(b"\x1bp", "Capture the Hex frame with Alt+P")
         session.resize(100, 30)
@@ -6980,11 +6983,15 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         if (directory / "missing").exists():
             session.fail("failed export created the missing directory")
         session.send(ESC, "Return from the failed export")
-        session.send(b"\x10", "Capture again to check the reserved clipboard entry")
-        session.send(b"*\r", "Report unavailable clipboard output", expect_output=b"Clipboard")
+        session.send(b"\x10", "Capture again for the clipboard of the terminal")
+        before = len(session.output)
+        session.send(b"*\r", "Copy the screen", expect_output=b"Screen sent to the terminal's clipboard")
+        sent = re.search(rb"\x1b\]52;c;([^\x07]*)\x07", session.output[before:])
+        rows = base64.b64decode(sent[1], validate=True).decode("utf-8").split("\n")
+        if len(rows) != 29 or rows[-1] or rows[0] != hex_row.decode("cp437").ljust(99):
+            session.fail(f"the terminal got the wrong screen: {rows[:2]}")
         if (directory / "*").exists():
             session.fail("the clipboard entry was used as a file name")
-        session.send(ESC, "Return from the clipboard diagnostic")
 
         session.send(b"\x10", "Capture again to test replacement")
         session.send(b"screen.txt\r", "Request replacement of the first snapshot")
@@ -7014,7 +7021,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(END + UP, "Select the screen export fallback above the native case note",
                      expect_output=b"Save the current screen to a file")
         session.send(ESC, "Return to the search draft", expect_output=b"PROBE")
-        session.send(b"\x10", "Capture Search with Ctrl+P", expect_output=b"Enter saves / F2 format")
+        session.send(b"\x10", "Capture Search with Ctrl+P", expect_output=b"* copies / F2 format")
         search_snapshot = directory / "search.txt"
         session.send(b"search.txt\r", "Write the visible Search overlay", commit_path=search_snapshot)
         search_bytes = search_snapshot.read_bytes()
@@ -7027,6 +7034,70 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def clipboard(binary: Path, directory: Path) -> None:
+    """Copy a screen and text of an extension, and read a file argument.
+
+    Stand-ins for the clipboard programs keep the clipboard of the person who
+    runs this out of it.
+    """
+    directory.mkdir()
+    stored = directory / "stored"
+    programs = directory / "programs"
+    programs.mkdir()
+    for name, command in (
+        ("pbcopy", 'cat > "$STORED"'), ("pbpaste", 'cat "$STORED"'),
+        ("xclip", 'case "$1" in -in) cat > "$STORED";; -out) cat "$STORED";; esac'),
+    ):
+        program = programs / name
+        program.write_text(f"#!/bin/sh\n{command}\n")
+        program.chmod(0o755)
+    environment = {
+        "PATH": f"{programs}:/usr/bin:/bin", "STORED": str(stored), "DISPLAY": ":hiewbie",
+        "WAYLAND_DISPLAY": "", "SSH_TTY": "", "SSH_CONNECTION": "",
+        "XDG_CONFIG_HOME": str(directory / "config"),
+    }
+    path = directory / "clipboard.bin"
+    original = bytes(range(0x70, 0x90)) * 2
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    examples = Path(__file__).resolve().parents[1] / "examples/plugins"
+    for name in ("copy-as-c", "file-diff"):
+        for suffix in (".hxe", ".wasm"):
+            shutil.copyfile(examples / name / (name + suffix), directory / (name + suffix))
+    with PtySession(binary, path, "Clipboard programs", editor_environment=environment) as session:
+        def shows(marker: str) -> None:
+            session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x10*\r", "Copy the screen")
+        shows("Screen copied to the clipboard")
+        rows = stored.read_text(encoding="utf-8").split("\n")
+        if len(rows) != HEIGHT - 1 or "70 71 72 73" not in rows[0] or "pqrstuvwxyz{|}~⌂" not in rows[0]:
+            session.fail(f"the clipboard got the wrong screen: {rows[:2]}")
+        session.send(F5 + b"0F\r*" + F5 + b"10\r*", "Mark bytes 0Fh and 10h")
+        session.send(F11 + F2 + bracketed_paste(str(directory / "copy-as-c.hxe").encode()) + b"\r",
+                     "Load the output example")
+        shows("Block as a C array")
+        session.send(b"\r", "Run the output example")
+        shows("F2 saves 96 bytes of text")
+        session.send(F2 + b"*\r", "Copy the output")
+        shows("Copied 96 bytes of text")
+        if not stored.read_text().endswith("data[2] = {\n    0x7f, 0x80,\n};\n"):
+            session.fail(f"the clipboard got the wrong output: {stored.read_text()!r}")
+        stored.write_bytes(original[:8] + b"!" + original[9:16])
+        session.send(ESC + F2 + bracketed_paste(str(directory / "file-diff.hxe").encode()) + b"\r",
+                     "Load the example with a file argument")
+        shows("has values")
+        session.send(b"\r", "Open the form")
+        shows("at most 64 MiB")
+        session.send(b"*\r", "Compare with the clipboard")
+        shows("1 difference;")
+        session.send(ESC + ESC, "Return to the view")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
 
 
 def screen_export_nested_caret(binary: Path, directory: Path) -> None:
@@ -9846,6 +9917,7 @@ def main() -> int:
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
             screen_export_nested_caret(binary, root / "screen-nested-caret")
+            clipboard(binary, root / "clipboard")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")
