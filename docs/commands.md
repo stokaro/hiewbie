@@ -2815,9 +2815,9 @@ block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 `input=document` lets the module read any part of the open file, whatever its
 size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `storage=private` lets the
-module [keep data](#private-data) between runs, and `output=text` or
-`output=bytes` lets it [derive a file](#derived-output) from the input.
-`capability=edit` lets it propose [edits](#edit-extensions) instead of an output.
+module [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
+it [derive a file](#derived-output) from the input, and up to four `argument=`
+lines ask for [values](#values-for-a-module) before each run. `capability=edit` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
 
 Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
@@ -2864,12 +2864,13 @@ so moving the cursor never waits for it, and a newer position replaces an
 unfinished run. An edit, a search or an open dialog pauses it. One extension
 follows at a time. F3 on the same row stops it, as does unloading the extension,
 and its marks disappear at once. Following continues in the next file you open. If
-a run fails, it stops and the status line gives the reason. Extensions that propose edits or analyze a marked block
-cannot follow. The [same-bytes example](../examples/plugins/README.md) uses this
+a run fails, it stops and the status line gives the reason. Extensions that
+propose edits, analyze a marked block, keep data or ask for values cannot follow.
+The [same-bytes example](../examples/plugins/README.md) uses this
 to mark copies of the four bytes at the cursor.
 
 Loading rejects a module over 1 MiB, a module with a start function or with
-imports that its `input`, `storage` and `output` lines do not allow, a module
+imports that its other manifest lines do not allow, a module
 without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
 proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
 million fuel units and 10 seconds. A key in a view has the same limits.
@@ -2925,6 +2926,39 @@ A module that derives output prints its size and kind. `--extension-output OUTPU
 writes the output to a new path, under the same rule: the input file and an
 existing file are never replaced. You name the file, so no saved decision is
 needed.
+
+`--extension-argument ID=VALUE` sets one value the module asks for and can be
+repeated. The other values keep the defaults from the manifest. A value that does
+not fit its kind ends the command before the module runs.
+
+### Values for a module
+
+A module can ask for up to four values before it runs, for example a key or a
+range of addresses. Each one is a manifest line with an ID, a kind, a label and the
+text the field starts with:
+
+```text
+argument=low:number:Lowest value:400000
+argument=key:hex:Key bytes:
+```
+
+| Kind | What you enter | What the module gets |
+| --- | --- | --- |
+| `text` | Text, or nothing | UTF-8 |
+| `hex` | Pairs of hexadecimal digits, with or without spaces | The bytes |
+| `number` | Hexadecimal, or decimal with the suffix `t` | An unsigned 64-bit number, least significant byte first |
+
+Enter on such an entry opens a form. Typing replaces the value a field starts
+with; a caret key keeps it for editing. Tab, Up and Down change the field, Enter
+runs the module, and Escape returns to the catalog. A value that does not fit its
+kind is reported next to the form, and nothing runs. The form starts with your last
+values until the extension is unloaded. A value is limited to 256 bytes. The ID
+follows the rules of an extension ID, and a label has up to 24 characters. The
+catalog shows `has values` for such an entry.
+
+The browser shows the same form after you choose the entry.
+The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
+between two numbers.
 
 ### Derived output
 

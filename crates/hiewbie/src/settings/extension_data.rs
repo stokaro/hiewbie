@@ -77,6 +77,7 @@ mod tests {
             edits: false,
             storage,
             output: None,
+            arguments: Vec::new(),
         }
     }
 

@@ -82,7 +82,7 @@ pub fn parse_dos_address(input: &str) -> Result<DosAddress, Error> {
     })
 }
 
-pub(super) fn parse_number(value: &str) -> Result<u64, Error> {
+pub(crate) fn parse_number(value: &str) -> Result<u64, Error> {
     let (radix, digits) = if let Some(digits) = value.strip_suffix(['t', 'T']) {
         (10, digits)
     } else {

@@ -117,6 +117,8 @@ pub(super) struct ExtensionPicker {
     selected: usize,
     /// The manifest to load or, over results, the file to save output to.
     path: Option<TextField>,
+    /// The values to enter before the selected extension runs.
+    form: Option<ArgumentForm>,
     error: Option<String>,
     pointer: ListPointer,
     results: Option<Box<Results>>,
@@ -137,7 +139,73 @@ pub(super) struct Entries<'a> {
 pub(super) struct LoadedPlugin {
     id: String,
     plugin: Arc<Plugin>,
+    /// What the user entered for the last run, to start the next form with.
+    arguments: Option<Vec<String>>,
 }
+
+/// The values a module asks for before it runs.
+struct ArgumentForm {
+    manifest: AnalysisManifest,
+    fields: Vec<TextField>,
+    active: usize,
+}
+
+impl ArgumentForm {
+    fn new(manifest: &AnalysisManifest, texts: &[String]) -> Self {
+        Self {
+            manifest: manifest.clone(),
+            fields: texts
+                .iter()
+                .map(|text| TextField::extension_argument(text))
+                .collect(),
+            active: 0,
+        }
+    }
+
+    fn texts(&self) -> Vec<String> {
+        self.fields.iter().map(TextField::text).collect()
+    }
+
+    fn render(&self, frame: &mut Frame<'_>, body: Rect, error: Option<&str>) {
+        let title = format!("{} needs values", escaped_text(&self.manifest.name));
+        frame.render_widget(Paragraph::new(title).style(PANEL), row(body, 0));
+        for (index, (argument, field)) in
+            self.manifest.arguments.iter().zip(&self.fields).enumerate()
+        {
+            let active = index == self.active;
+            let line = row(body, 1 + index as u16);
+            let style = if active { FOCUSED_ROW } else { PANEL };
+            frame.render_widget(
+                Paragraph::new(format!("{}:", argument.label)).style(style),
+                line,
+            );
+            if line.width > ARGUMENT_COLUMN {
+                let area = Rect::new(
+                    line.x + ARGUMENT_COLUMN,
+                    line.y,
+                    line.width - ARGUMENT_COLUMN,
+                    1,
+                );
+                field.render(frame, area, active, false);
+            }
+        }
+        let hint = format!("Enter {}", self.manifest.arguments[self.active].kind.hint());
+        let keys = if self.fields.len() > 1 {
+            "Enter runs | Tab next value | Esc returns"
+        } else {
+            "Enter runs | Esc returns"
+        };
+        for (index, line) in [error.unwrap_or(&hint), keys].into_iter().enumerate() {
+            frame.render_widget(
+                Paragraph::new(line).style(PANEL),
+                row(body, (2 + self.fields.len() + index) as u16),
+            );
+        }
+    }
+}
+
+/// Where the fields of a form start: after the longest label and its colon.
+const ARGUMENT_COLUMN: u16 = 26;
 
 struct Results {
     manifest: AnalysisManifest,
@@ -270,6 +338,8 @@ impl ExtensionPicker {
             } else {
                 HELP_KEYS
             }
+        } else if self.form.is_some() {
+            HELP_KEYS
         } else if let Some(results) = &self.results {
             if results.proposal.is_some() {
                 REVIEW_KEYS
@@ -284,18 +354,24 @@ impl ExtensionPicker {
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
+        let form = self.form.as_ref();
         self.path
             .as_ref()
-            .filter(|path| self.help.is_none() && !path.browsing_history())
+            .or(form.and_then(|form| form.fields.get(form.active)))
+            .filter(|field| self.help.is_none() && !field.browsing_history())
             .map(TextField::limit)
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        if let Some(path) = &mut self.path
+        let form = self.form.as_mut();
+        if let Some(field) = self
+            .path
+            .as_mut()
+            .or(form.and_then(|form| form.fields.get_mut(form.active)))
             && self.help.is_none()
-            && !path.browsing_history()
+            && !field.browsing_history()
         {
-            self.error = path.paste(data).err().map(str::to_owned);
+            self.error = field.paste(data).err().map(str::to_owned);
         }
     }
 
@@ -325,6 +401,7 @@ impl ExtensionPicker {
             .map(|results| results.view.len());
         let (width, height) = match view_rows {
             _ if reviewing => (66, 11),
+            _ if self.form.is_some() => (66, 10),
             // An address column, a 120-character row, and the borders.
             Some(view_rows) => (
                 area.width.saturating_sub(2).clamp(66, 133),
@@ -371,6 +448,12 @@ impl ExtensionPicker {
                 row(body, 1),
             );
             path.render_history(frame, area, history);
+            return;
+        }
+
+        if let Some(form) = &self.form {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            form.render(frame, body, self.error.as_deref());
             return;
         }
 
@@ -582,12 +665,7 @@ impl ExtensionPicker {
                         (true, Some(EditDecision::Allow)) => " · edits allowed",
                         (true, Some(EditDecision::Deny)) => " · edits denied",
                     },
-                    match (manifest.storage, manifest.output) {
-                        (true, None) => " · keeps data",
-                        (true, Some(_)) => " · keeps data, has output",
-                        (false, Some(_)) => " · has output",
-                        (false, None) => "",
-                    },
+                    manifest.traits(),
                     if following == Some(manifest.id.as_str()) {
                         " · follows the cursor"
                     } else {
@@ -635,7 +713,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Ok(action)) = modal_keys::action(picker.functions(), key) {
             match action {
                 ExtensionAction::Help => {
-                    let topic = if picker.path.is_some() {
+                    let topic = if picker.path.is_some() || picker.form.is_some() {
                         HelpTopic::StringInput
                     } else {
                         HelpTopic::Extensions
@@ -775,6 +853,51 @@ impl<S: ByteSource> Ui<S> {
                     picker.error = None;
                 }
                 _ => match path.edit(key) {
+                    Ok(true) => picker.error = None,
+                    Ok(false) => {}
+                    Err(error) => picker.error = Some(error.into()),
+                },
+            }
+        } else if let Some(form) = &mut picker.form {
+            match (key.code, key.modifiers) {
+                (KeyCode::Esc, _) => {
+                    picker.form = None;
+                    picker.error = None;
+                }
+                _ if is_control_char(key, 'c') => {
+                    picker.form = None;
+                    picker.error = None;
+                }
+                (KeyCode::Up, KeyModifiers::NONE) | (KeyCode::BackTab, _) => {
+                    form.active = form.active.checked_sub(1).unwrap_or(form.fields.len() - 1);
+                    picker.error = None;
+                }
+                (KeyCode::Down | KeyCode::Tab, KeyModifiers::NONE) => {
+                    form.active = (form.active + 1) % form.fields.len();
+                    picker.error = None;
+                }
+                (KeyCode::Enter, KeyModifiers::NONE) => {
+                    let texts = form.texts();
+                    match form.manifest.argument_values(&texts) {
+                        Ok(values) => {
+                            let manifest = form.manifest.clone();
+                            self.remember_arguments(&manifest.id, texts);
+                            match self.prepare_analysis_run(&manifest, values) {
+                                Ok(run) => {
+                                    picker.pending = Some(run);
+                                    picker.form = None;
+                                    picker.error = None;
+                                }
+                                Err(error) => picker.error = Some(error),
+                            }
+                        }
+                        Err((index, error)) => {
+                            form.active = index.min(form.fields.len() - 1);
+                            picker.error = Some(error);
+                        }
+                    }
+                }
+                _ => match form.fields[form.active].edit(key) {
                     Ok(true) => picker.error = None,
                     Ok(false) => {}
                     Err(error) => picker.error = Some(error.into()),
@@ -928,9 +1051,19 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match self.extensions.entry(picker.selected) {
+                        Some(Entry::Analysis(manifest)) if !manifest.arguments.is_empty() => {
+                            let texts = self
+                                .extension_plugins
+                                .iter()
+                                .find(|loaded| loaded.id == manifest.id)
+                                .and_then(|loaded| loaded.arguments.clone())
+                                .unwrap_or_else(|| manifest.default_arguments());
+                            picker.form = Some(ArgumentForm::new(manifest, &texts));
+                            picker.error = None;
+                        }
                         Some(Entry::Analysis(manifest)) => {
                             let manifest = manifest.clone();
-                            match self.prepare_analysis_run(&manifest) {
+                            match self.prepare_analysis_run(&manifest, Vec::new()) {
                                 Ok(run) => {
                                     picker.pending = Some(run);
                                     picker.error = None;
@@ -1261,11 +1394,26 @@ impl<S: ByteSource> Ui<S> {
         self.extension_plugins.push(LoadedPlugin {
             id,
             plugin: Arc::new(plugin),
+            arguments: None,
         });
         Ok(index)
     }
 
-    fn prepare_analysis_run(&mut self, manifest: &AnalysisManifest) -> Result<PendingRun, String> {
+    fn remember_arguments(&mut self, id: &str, texts: Vec<String>) {
+        if let Some(loaded) = self
+            .extension_plugins
+            .iter_mut()
+            .find(|loaded| loaded.id == id)
+        {
+            loaded.arguments = Some(texts);
+        }
+    }
+
+    fn prepare_analysis_run(
+        &mut self,
+        manifest: &AnalysisManifest,
+        arguments: Vec<Vec<u8>>,
+    ) -> Result<PendingRun, String> {
         let plugin = self
             .extension_plugins
             .iter()
@@ -1276,6 +1424,7 @@ impl<S: ByteSource> Ui<S> {
             &mut self.editor,
             manifest,
             &plugin,
+            arguments,
             self.extension_data_directory.as_deref(),
         )
     }

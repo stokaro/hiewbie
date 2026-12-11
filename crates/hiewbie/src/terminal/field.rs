@@ -170,6 +170,7 @@ enum TextKind {
     Filter,
     CommandFilter,
     CommandArguments,
+    ExtensionArgument,
 }
 
 impl TextKind {
@@ -183,6 +184,7 @@ impl TextKind {
             Self::Filter => hiewbie_core::strings::MAX_STRING_FILTER_CHARS,
             Self::CommandFilter => 80,
             Self::CommandArguments => COMMAND_ARGUMENT_LIMIT,
+            Self::ExtensionArgument => hiewbie_core::extensions::MAX_ARGUMENT_BYTES,
         }
     }
 
@@ -254,13 +256,20 @@ impl TextField {
         Self::new("{}", TextKind::CommandArguments)
     }
 
+    /// The first typed character replaces `text`; a caret key keeps it.
+    pub(super) fn extension_argument(text: &str) -> Self {
+        Self::new(text, TextKind::ExtensionArgument)
+    }
+
     fn new(text: &str, kind: TextKind) -> Self {
         let input = match kind {
             TextKind::Path | TextKind::FileNumber => Field::default(),
             TextKind::MacroName | TextKind::CommandFilter | TextKind::CommandArguments => {
                 Field::new(text.chars().collect())
             }
-            TextKind::Filter | TextKind::CodePage => Field::inserting(text.chars().collect()),
+            TextKind::Filter | TextKind::CodePage | TextKind::ExtensionArgument => {
+                Field::inserting(text.chars().collect())
+            }
             TextKind::Integer => {
                 let mut input = Field::inserting(Vec::new());
                 input.reset(text.chars().collect(), 0);
@@ -271,7 +280,10 @@ impl TextField {
             kind,
             input,
             history: None,
-            replace_prefill: matches!(kind, TextKind::CodePage | TextKind::Integer),
+            replace_prefill: matches!(
+                kind,
+                TextKind::CodePage | TextKind::Integer | TextKind::ExtensionArgument
+            ),
         }
     }
 

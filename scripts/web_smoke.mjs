@@ -3843,6 +3843,57 @@ try {
     assert.deepEqual(await readFile(repeatedFixture), repeated);
     console.log("PASS: Chromium offered what a Wasm module derived from a block as a download.");
 
+    // A module that declares arguments runs only after the user entered them.
+    const valuesExample = fileURLToPath(new URL("../examples/plugins/dwords-in-range/", import.meta.url));
+    for (const name of ["dwords-in-range.hxe", "dwords-in-range.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(valuesExample, name)));
+    }
+    const addressFixture = join(directory, "addresses.bin");
+    const addresses = Buffer.alloc(0x20);
+    addresses.writeUInt32LE(0x401000, 8);
+    addresses.writeUInt32LE(0x402000, 16);
+    await writeFile(addressFixture, addresses);
+    await selectFile("#file", addressFixture);
+    await loadPlugin("dwords-in-range.hxe", "dwords-in-range.wasm");
+    await waitStatus("Extension registered");
+    const openValues = async () => {
+        await key("F11");
+        await runEntry("Dwords in a range");
+        await poll("the form of the module", async () =>
+            (await evaluate('document.querySelectorAll("#dialog-form label input").length')) === 2);
+    };
+    const formValues = () => evaluate(`[...document.querySelectorAll("#dialog-form label input")]
+        .map((field) => field.value)`);
+    const runValues = (low, high) => evaluate(`(() => {
+        const [low, high] = document.querySelectorAll("#dialog-form label input");
+        low.value = ${JSON.stringify(low)};
+        high.value = ${JSON.stringify(high)};
+        document.querySelector("#dialog-form button[type=submit]").click();
+    })()`);
+    await openValues();
+    assert.deepEqual(await formValues(), ["400000", "40FFFF"]);
+    await runValues("401000", "4Z1FFF");
+    await poll("the refused value", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("Highest value: enter hex, or decimal with t"));
+    assert.deepEqual(await formValues(), ["401000", "4Z1FFF"]);
+    await runValues("401000", "401FFF");
+    await poll("the results for the entered values", async () =>
+        (await text("#dialog-title")) === "Extensions · Dwords in a range"
+        && (await text("#dialog-form")).includes("1 dwords in the range"));
+    assert((await text("#dialog-form")).includes("dword 00401000"));
+    await key("Escape");
+    await poll("the closed results", () => evaluate('document.querySelector("#popup").hidden'));
+    await openValues();
+    assert.deepEqual(await formValues(), ["401000", "401FFF"]);
+    // Cancel returns to the catalog.
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((control) => control.textContent === "Cancel").click()`);
+    await poll("the catalog behind the form", async () => (await text("#dialog-title")) === "Extensions");
+    await key("Escape");
+    await poll("the closed catalog", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(addressFixture), addresses);
+    console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
+
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.
     const report = Buffer.from("C 16 2 analysis.reference-list Callers\n", "latin1");

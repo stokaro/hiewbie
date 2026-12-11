@@ -124,6 +124,106 @@ impl OutputKind {
     }
 }
 
+/// The most values one module can ask for.
+pub const MAX_ARGUMENTS: usize = 4;
+/// The longest text of one argument, as entered and as the module gets it.
+pub const MAX_ARGUMENT_BYTES: usize = 256;
+
+/// How the text a user enters becomes the bytes a module receives.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ArgumentKind {
+    /// UTF-8 text; may be empty.
+    Text,
+    /// Pairs of hexadecimal digits, with optional spaces between them.
+    Hex,
+    /// An unsigned 64-bit number: hexadecimal, or decimal with the suffix t.
+    /// The module gets eight bytes, least significant first.
+    Number,
+}
+
+impl ArgumentKind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Hex => "hex",
+            Self::Number => "number",
+        }
+    }
+
+    /// What to enter, for the line below the fields.
+    pub const fn hint(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Hex => "hex bytes, such as DE AD",
+            Self::Number => "hex number, or decimal with t",
+        }
+    }
+}
+
+/// A value the user enters before a module runs.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Argument {
+    pub id: String,
+    pub kind: ArgumentKind,
+    pub label: String,
+    /// The text the field starts with; may be empty.
+    pub default: String,
+}
+
+impl Argument {
+    /// Read `<id>:<kind>:<label>:<default>`. The default may contain colons.
+    fn parse(line: &str) -> Option<Self> {
+        let mut fields = line.splitn(4, ':');
+        let id = fields.next().filter(|id| valid_id(id))?;
+        let kind = match fields.next()? {
+            "text" => ArgumentKind::Text,
+            "hex" => ArgumentKind::Hex,
+            "number" => ArgumentKind::Number,
+            _ => return None,
+        };
+        let label = fields
+            .next()
+            .filter(|label| valid_name(label) && label.len() <= 24)?;
+        let default = fields.next()?;
+        let argument = Self {
+            id: id.into(),
+            kind,
+            label: label.into(),
+            default: default.into(),
+        };
+        (default.is_empty() || argument.value(default).is_ok()).then_some(argument)
+    }
+
+    /// The bytes the module receives for what the user entered.
+    pub fn value(&self, text: &str) -> Result<Vec<u8>, &'static str> {
+        if text.len() > MAX_ARGUMENT_BYTES {
+            return Err("longer than 256 bytes");
+        }
+        if text.chars().any(char::is_control) {
+            return Err("has a control character");
+        }
+        match self.kind {
+            ArgumentKind::Text => Ok(text.as_bytes().to_vec()),
+            ArgumentKind::Hex => {
+                let digits: Vec<u8> = text.bytes().filter(|&byte| byte != b' ').collect();
+                let pairs = digits.chunks(2).map(|pair| {
+                    let pair = std::str::from_utf8(pair).ok().filter(|pair| {
+                        pair.len() == 2 && pair.bytes().all(|digit| digit.is_ascii_hexdigit())
+                    })?;
+                    u8::from_str_radix(pair, 16).ok()
+                });
+                pairs
+                    .collect::<Option<Vec<u8>>>()
+                    .filter(|bytes| !bytes.is_empty())
+                    .ok_or("enter pairs of hex digits")
+            }
+            ArgumentKind::Number => crate::offset::parse_number(text.trim())
+                .map(|number| number.to_le_bytes().to_vec())
+                .map_err(|_| "enter hex, or decimal with t"),
+        }
+    }
+}
+
 /// A version 2 manifest for a WebAssembly analysis module. Analysis reads
 /// the selected bytes or the open document only, so it needs no permission.
 /// Proposing edits needs the declared edit capability and the user's consent
@@ -147,9 +247,56 @@ pub struct AnalysisManifest {
     /// Declared with `output=text` or `output=bytes`: the module derives data
     /// that the user may save. It never chooses a destination itself.
     pub output: Option<OutputKind>,
+    /// Declared with `argument=` lines: values the user enters before a run.
+    pub arguments: Vec<Argument>,
 }
 
 impl AnalysisManifest {
+    /// Convert what the user entered, one text for each argument. An error
+    /// carries the index of the argument to correct.
+    pub fn argument_values(&self, texts: &[String]) -> Result<Vec<Vec<u8>>, (usize, String)> {
+        if texts.len() != self.arguments.len() {
+            return Err((0, "the extension needs other arguments now".into()));
+        }
+        self.arguments
+            .iter()
+            .zip(texts)
+            .enumerate()
+            .map(|(index, (argument, text))| {
+                argument
+                    .value(text)
+                    .map_err(|error| (index, format!("{}: {error}", argument.label)))
+            })
+            .collect()
+    }
+
+    /// What a run does besides analyzing, for the catalog: ` · ` and a list,
+    /// or nothing.
+    #[must_use]
+    pub fn traits(&self) -> String {
+        let traits: Vec<&str> = [
+            (self.storage, "keeps data"),
+            (self.output.is_some(), "has output"),
+            (!self.arguments.is_empty(), "has values"),
+        ]
+        .into_iter()
+        .filter_map(|(present, name)| present.then_some(name))
+        .collect();
+        if traits.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", traits.join(", "))
+        }
+    }
+
+    /// The texts the fields start with.
+    pub fn default_arguments(&self) -> Vec<String> {
+        self.arguments
+            .iter()
+            .map(|argument| argument.default.clone())
+            .collect()
+    }
+
     /// The module hash as a manifest writes it.
     pub fn sha256_text(&self) -> String {
         hex_digest(&self.sha256)
@@ -304,6 +451,19 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             })
         }
     };
+    let mut arguments = Vec::<Argument>::new();
+    while let Some(argument) = line.and_then(|line| line.strip_prefix("argument=")) {
+        line = lines.next();
+        let argument = Argument::parse(argument)
+            .filter(|argument| arguments.iter().all(|other| other.id != argument.id))
+            .ok_or_else(|| {
+                manifest_error("expected argument=id:kind:label:default with a new id")
+            })?;
+        if arguments.len() == MAX_ARGUMENTS {
+            return Err(manifest_error("a module can ask for 4 arguments"));
+        }
+        arguments.push(argument);
+    }
     let edits = match line {
         None => false,
         Some("capability=edit") if input == Input::Document => {
@@ -335,6 +495,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         edits,
         storage,
         output,
+        arguments,
     })
 }
 
@@ -976,6 +1137,16 @@ mod tests {
             analysis(&[]) + "output=text\noutput=bytes\n",
             analysis(&[]) + "output=text\nstorage=private\n",
             analysis(&[]) + "output=text\ncapability=edit\n",
+            analysis(&[]) + "argument=key:hex:Key\n",
+            analysis(&[]) + "argument=key:bytes:Key:\n",
+            analysis(&[]) + "argument=Key:hex:Key:\n",
+            analysis(&[]) + "argument=key:hex::\n",
+            analysis(&[]) + "argument=key:hex:A label that is too long.:\n",
+            analysis(&[]) + "argument=key:hex:Key:5\n",
+            analysis(&[]) + "argument=key:number:Key:twelve\n",
+            analysis(&[]) + "argument=key:hex:Key:\nargument=key:hex:Other:\n",
+            analysis(&[]) + "capability=edit\nargument=key:hex:Key:\n",
+            analysis(&[]) + "argument=key:hex:Key:\noutput=text\n",
             analysis(&[]) + "capability=edit\ncapability=edit\n",
             analysis(&[]) + "capability=edit\nextra=1\n",
             analysis(&[]).replace("version=1.0.0\n", ""),
@@ -1370,5 +1541,56 @@ mod tests {
             assert!(!editor.document().is_dirty());
             assert!(!editor.is_editing());
         }
+    }
+
+    #[test]
+    fn arguments_turn_entered_text_into_bytes() {
+        let lines = "argument=key:hex:Key bytes:DE ad\nargument=count:number:Count:10\n\
+                     argument=note:text:Note:a:b\n";
+        let Descriptor::Analysis(manifest) =
+            Descriptor::parse(&(analysis(&[]) + lines + "capability=edit\n")).unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert!(manifest.edits);
+        assert_eq!(manifest.default_arguments(), ["DE ad", "10", "a:b"]);
+        let values = |texts: [&str; 3]| manifest.argument_values(&texts.map(String::from));
+        assert_eq!(
+            values(["DE ad", "10", "a:b"]).unwrap(),
+            [
+                vec![0xde, 0xad],
+                16_u64.to_le_bytes().to_vec(),
+                b"a:b".to_vec()
+            ]
+        );
+        assert_eq!(
+            values(["0011", "10t", ""]).unwrap(),
+            [vec![0, 0x11], 10_u64.to_le_bytes().to_vec(), Vec::new()]
+        );
+        let long = "x".repeat(MAX_ARGUMENT_BYTES + 1);
+        for (texts, index, message) in [
+            (["", "1", ""], 0, "Key bytes: enter pairs"),
+            (["D E A", "1", ""], 0, "Key bytes: enter pairs"),
+            (["+1", "1", ""], 0, "Key bytes: enter pairs"),
+            (["00", "", ""], 1, "Count: enter hex, or decimal with t"),
+            (["00", "1FFFFFFFFFFFFFFFF", ""], 1, "Count: enter"),
+            (["00", "1", "a\tb"], 2, "Note: has a control"),
+            (["00", "1", &long], 2, "Note: longer than 256"),
+        ] {
+            let (at, error) = values(texts).unwrap_err();
+            assert_eq!(at, index);
+            assert!(error.starts_with(message), "{error}");
+        }
+        assert!(manifest.argument_values(&[]).is_err());
+
+        // Four fit, five do not.
+        let many = |count: usize| {
+            let lines: String = (0..count)
+                .map(|index| format!("argument=a{index}:text:A:\n"))
+                .collect();
+            Descriptor::parse(&(analysis(&[]) + &lines))
+        };
+        assert!(many(MAX_ARGUMENTS).is_ok());
+        assert!(many(MAX_ARGUMENTS + 1).is_err());
     }
 }

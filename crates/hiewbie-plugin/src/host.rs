@@ -38,14 +38,27 @@ impl fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
-/// Read the input a manifest asks for and start its module on it. `state` is
-/// the private data the host keeps for the extension; empty when it has none.
+/// What a run gets besides its input.
+#[derive(Clone, Debug, Default)]
+pub struct Given {
+    /// The private data the host keeps for the extension; empty without any.
+    pub state: Vec<u8>,
+    /// One value for each argument in the manifest.
+    pub arguments: Vec<Vec<u8>>,
+}
+
+/// Read the input a manifest asks for and start its module on it.
 pub fn start<S: ByteSource>(
     plugin: &Plugin,
     manifest: &AnalysisManifest,
     editor: &mut Editor<S>,
-    state: Vec<u8>,
+    given: Given,
 ) -> Result<Started, StartError> {
+    if given.arguments.len() != manifest.arguments.len() {
+        return Err(StartError::Input(Error::Analysis(
+            "Extension: enter its values first".into(),
+        )));
+    }
     let (base, input) = editor
         .extension_input(manifest.input)
         .map_err(StartError::Input)?;
@@ -64,7 +77,9 @@ pub fn start<S: ByteSource>(
     }
     .map_err(StartError::Plugin)?;
     Ok(Started {
-        analysis: analysis.with_state(state),
+        analysis: analysis
+            .with_state(given.state)
+            .with_arguments(given.arguments),
         revision,
         base,
         input,
@@ -128,6 +143,8 @@ impl Follower {
         } else if manifest.storage {
             // Each move would write to the disk.
             Some("An extension that keeps private data cannot follow the cursor")
+        } else if !manifest.arguments.is_empty() {
+            Some("An extension that asks for values cannot follow the cursor")
         } else {
             None
         }
@@ -181,7 +198,7 @@ impl Follower {
             .filter(|run| run.cursor == cursor && run.started.revision.matches(editor.document()));
         let run = match &mut self.run {
             Some(run) => run,
-            None => match start(plugin, &self.manifest, editor, Vec::new()) {
+            None => match start(plugin, &self.manifest, editor, Given::default()) {
                 Ok(started) => self.run.insert(Run {
                     started,
                     cursor,

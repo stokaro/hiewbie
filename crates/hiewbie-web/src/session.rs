@@ -375,6 +375,9 @@ pub(crate) enum Request {
     },
     RunExtension {
         index: usize,
+        /// What the user entered, one text for each argument.
+        #[serde(default)]
+        arguments: Vec<String>,
     },
     ExtensionStep {
         ticket: u32,
@@ -1830,11 +1833,11 @@ impl<S: ByteSource> Session<S> {
                 self.status = "Extension registered".into();
                 return Ok(());
             }
-            Request::RunExtension { index } => match self.extensions.entry(index) {
+            Request::RunExtension { index, arguments } => match self.extensions.entry(index) {
                 Some(Entry::Operation { operation, .. }) => Command::RunExtension(operation),
                 Some(Entry::Analysis(manifest)) => {
                     let manifest = manifest.clone();
-                    return self.start_extension(&manifest);
+                    return self.start_extension(&manifest, arguments);
                 }
                 None => {
                     return Err(hiewbie_core::Error::Analysis(
@@ -5403,7 +5406,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let ticket = frame.extension_run.unwrap().ticket;
@@ -5485,7 +5491,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -5659,7 +5668,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -5697,7 +5709,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        denied.request(Request::RunExtension { index });
+        denied.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = denied.frame().extension_run.unwrap().ticket;
         while denied.extension_running(ticket) {
             denied.request(Request::ExtensionStep {
@@ -5725,7 +5740,10 @@ mod tests {
             .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
             .unwrap();
         let index = analysis_index(&mut session);
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -5873,7 +5891,10 @@ mod tests {
             mode: "text".into(),
         });
         let index = text.frame().extensions.len() - 1;
-        text.request(Request::RunExtension { index });
+        text.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = text.frame().extension_run.unwrap().ticket;
         while text.extension_running(ticket) {
             text.request(Request::ExtensionStep {
@@ -5901,7 +5922,10 @@ mod tests {
             .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
             .unwrap();
         let index = analysis_index(&mut session);
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let ticket = frame.extension_run.unwrap().ticket;
@@ -5970,7 +5994,10 @@ mod tests {
             .unwrap();
         let run = |session: &mut Session<MemorySource>| {
             let index = session.frame().extensions.len() - 1;
-            session.request(Request::RunExtension { index });
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
             let ticket = session.frame().extension_run.unwrap().ticket;
             while session.extension_running(ticket) {
                 session.request(Request::ExtensionStep {
@@ -6081,7 +6108,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "MZ and PE headers")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -6157,7 +6187,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "MZ and PE headers")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = finish_extension(&mut session);
         (session, ticket)
     }
@@ -6185,7 +6218,10 @@ mod tests {
                 .unwrap();
             session.editor.dispatch(Command::ToggleBlock).unwrap();
         }
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = finish_extension(&mut session);
         let results = session.frame().extension_results.unwrap();
         assert_eq!(results.summary, "2 bytes as a C array");
@@ -6197,6 +6233,63 @@ mod tests {
         session.request(Request::ExtensionResultsClose);
         assert!(session.extension_output(ticket).is_none());
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_asks_for_the_values_an_extension_needs() {
+        let mut bytes = vec![0; 32];
+        bytes[8..12].copy_from_slice(&0x40_1000_u32.to_le_bytes());
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe")
+                .as_bytes(),
+            include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        let entry = &frame.extensions[index];
+        assert!(entry.description.ends_with("· has values"));
+        assert_eq!(entry.follows, None);
+        let fields = |session: &mut Session<MemorySource>| {
+            session.frame().extensions[index]
+                .arguments
+                .iter()
+                .map(|argument| (argument.label.clone(), argument.text.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            fields(&mut session),
+            [
+                ("Lowest value".to_owned(), "400000".to_owned()),
+                ("Highest value".to_owned(), "40FFFF".to_owned()),
+            ]
+        );
+
+        // Wrong text or a missing value starts nothing and keeps the fields.
+        for (arguments, message) in [
+            (vec![], "the extension needs other arguments now"),
+            (
+                vec!["400000".to_owned(), "high".to_owned()],
+                "Highest value: enter hex, or decimal with t",
+            ),
+        ] {
+            session.request(Request::RunExtension { index, arguments });
+            let frame = session.frame();
+            assert!(frame.request_failed && frame.status.contains(message));
+            assert!(frame.extension_run.is_none());
+        }
+        assert_eq!(fields(&mut session)[1].1, "40FFFF");
+
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["401000".into(), "4198400t".into()],
+        });
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "1 dwords in the range");
+        assert_eq!(results.rows[0].label, "dword 00401000");
+        assert_eq!(fields(&mut session)[1].1, "4198400t");
     }
 
     #[test]
@@ -6227,7 +6320,10 @@ mod tests {
         session.request(Request::ExtensionCancel);
         assert!(session.frame().extension_data.is_none());
 
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = finish_extension(&mut session);
         fold(&mut session, ticket);
         let running = session.frame().extension_run.unwrap().ticket;
@@ -6253,7 +6349,10 @@ mod tests {
             data: data.data,
         });
         assert!(!second.frame().request_failed);
-        second.request(Request::RunExtension { index });
+        second.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         finish_extension(&mut second);
         assert_eq!(first_row(&mut second), "+ DOS header");
         assert!(second.frame().extension_data.is_none());
@@ -6265,7 +6364,10 @@ mod tests {
             "Removed the private data of MZ and PE headers"
         );
         assert_eq!(frame.extension_data.unwrap().data, "");
-        second.request(Request::RunExtension { index });
+        second.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         finish_extension(&mut second);
         assert_eq!(first_row(&mut second), "- DOS header");
 
@@ -6440,7 +6542,10 @@ mod tests {
             .unwrap();
         // The module needs no marked block.
         assert!(!frame.extensions[index].block);
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = finish_extension(&mut session);
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
@@ -6456,7 +6561,10 @@ mod tests {
     fn browser_cancels_or_times_out_an_analysis_and_verifies_the_module() {
         let mut session = session_with_plugin();
         let index = analysis_index(&mut session);
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionCancel);
         let frame = session.frame();
@@ -6472,7 +6580,10 @@ mod tests {
         assert!(session.frame().request_failed);
 
         // The worker's clock drives the same ten-second deadline.
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionStep {
             ticket,
@@ -6539,12 +6650,18 @@ mod tests {
         let before = state(&mut session);
         assert!(before.0.is_some());
 
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let canceled = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionCancel);
         assert_eq!(state(&mut session), before);
 
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let timed_out = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionStep {
             ticket: timed_out,
@@ -6565,7 +6682,10 @@ mod tests {
             assert_eq!(state(&mut session), before);
         }
 
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let ticket = frame.extension_run.unwrap().ticket;

@@ -105,8 +105,8 @@ fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no start function. A module has imports only if it
 [reads the document](#reading-the-document) itself,
-[keeps private data](#private-data) or [derives output](#derived-output). The
-module exports:
+[keeps private data](#private-data), [derives output](#derived-output) or
+[takes arguments](#arguments). The module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -246,6 +246,30 @@ choice would need one.
 The native editor and the command line only create new files, through a synced
 temporary file in the same directory. A module cannot declare both an output and
 `capability=edit`: accepting an edit closes the results that own the output.
+
+### Arguments
+
+A manifest can have up to four lines `argument=<id>:<kind>:<label>:<default>`. The
+module then has one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `argument` | `(index: i32, to: i32, len: i32) -> i32` | Copies up to `len` bytes of an argument to guest memory and returns its whole length |
+
+The index follows the order of the manifest lines; another one ends the call. A
+call costs 1,000 fuel units plus one per copied byte, and an argument stays the same
+for the whole run, including view events.
+
+The host draws the form, reads the keys and converts the text. The guest gets bytes
+that already fit the declared kind: UTF-8 text, bytes, or a 64-bit number, least
+significant byte first. So the module has no prompt of its own, cannot ask in the
+middle of a run and cannot imitate a question of the editor. It also never waits
+for the user, which keeps its deadline meaningful and lets the command line pass
+the same values as options.
+
+The manifest holds the questions because the host must know them before it runs
+any code. The form names the extension that asks. Arguments need no permission: the
+user typed them for this module. A module with arguments cannot follow the cursor.
 
 ### Row commands
 

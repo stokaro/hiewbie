@@ -3946,6 +3946,35 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A module that declares arguments runs only after the user entered them.
+    values_example = Path(__file__).resolve().parents[1] / "examples/plugins/dwords-in-range"
+    for file in ("dwords-in-range.hxe", "dwords-in-range.wasm"):
+        shutil.copyfile(values_example / file, directory / file)
+    addresses = directory / "addresses.bin"
+    address_bytes = bytes(8) + struct.pack("<I", 0x401000) + bytes(4) + struct.pack("<I", 0x402000)
+    addresses.write_bytes(address_bytes)
+    addresses_mtime = addresses.stat().st_mtime_ns
+    with PtySession(binary, addresses, "Wasm module with entered values") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "dwords-in-range.hxe").encode()) + b"\r",
+                     "Load and verify the example with values")
+        on_screen(session, "has values", "The example with values did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Dwords in a range needs values", "The form did not open")
+        on_screen(session, "40FFFF", "The form did not start with the manifest defaults")
+        session.send(b"401000\t" + bracketed_paste(b"4Z1FFF") + b"\r", "Try a value that is not a number")
+        on_screen(session, "Highest value: enter hex, or decimal with t", "The wrong value was not refused")
+        session.send(b"\x7f" * 6 + b"401FFF\r", "Correct the value and run the module")
+        on_screen(session, "1 dwords in the range", "The module did not use the entered values")
+        on_screen(session, "dword 00401000", "The finding is missing")
+        session.send(ESC, "Return to the catalog")
+        session.send(b"\r", "Open the form again")
+        on_screen(session, "401FFF", "The form forgot the last values")
+        session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # The first F11 loads the extension directory under the configuration
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"

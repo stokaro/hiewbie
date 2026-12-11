@@ -217,6 +217,33 @@ fn extension_prompts(output: &mut String) {
     assert!(
         observe(output, &mut app, "Extension output history", "H10, H24", 1).contains("fixture.h")
     );
+
+    // A module can ask for values before it runs.
+    for (name, bytes) in [
+        (
+            "dwords-in-range.hxe",
+            &include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.hxe")[..],
+        ),
+        (
+            "dwords-in-range.wasm",
+            &include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.wasm")[..],
+        ),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let mut app = ui(b"ABCD");
+    control(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::F(2));
+    app.paste(
+        directory
+            .path()
+            .join("dwords-in-range.hxe")
+            .to_str()
+            .unwrap(),
+    );
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    assert!(observe(output, &mut app, "Extension values", "H10, H24", 1).contains("needs values"));
 }
 
 fn save_decisions(output: &mut String) {
