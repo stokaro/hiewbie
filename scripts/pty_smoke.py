@@ -4143,7 +4143,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "entropy-map.hxe").encode()) + b"\r",
                      "Load and verify the entropy example")
         on_screen(session, "can take minutes", "The catalog does not name the long run")
-        session.send(b"\r", "Start reading 4 GiB")
+        # The screen does not get quiet: the progress changes all the time.
+        session.send(b"\r", "Start reading 4 GiB", wait_for_quiet=False)
         on_screen(session, " of 4096 MiB", "The module's progress did not appear")
         session.send(ESC, "Cancel the long run")
         on_screen(session, "Extension canceled; the document is unchanged",
@@ -4153,22 +4154,21 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.finish()
     # The parts that are done appear while the run goes on, and stay after it.
     with huge.open("wb") as file:
-        file.truncate(1 << 24)
+        file.truncate(1 << 29)
     with PtySession(binary, huge, "Wasm module that shows results early", session_seconds=60) as session:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "entropy-map.hxe").encode()) + b"\r",
                      "Load the entropy example for a shorter run")
         on_screen(session, "can take minutes", "The catalog does not name the long run")
-        session.send(b"\r", "Start reading 16 MiB")
-        # A debug build needs seconds for a part on a slow runner.
+        session.send(b"\r", "Start reading 512 MiB", wait_for_quiet=False)
         on_screen(session, "Esc stops and keeps these results", "No part appeared early", 20)
-        on_screen(session, "00020000 00020000 ....", "The second part did not appear early", 20)
+        on_screen(session, "00400000 00400000 ....", "The second part did not appear early", 20)
         session.send(ESC, "Stop the run")
         screen = session.wait_for_screen("Not complete", "the stopped run has no results")
-        if not screen.contains("00020000 00020000 ...."):
+        if not screen.contains("00400000 00400000 ...."):
             session.fail("a stopped run lost the parts that were done")
         session.send(DOWN + b"\r", "Go to the second part")
-        on_screen(session, "00020000│", "The row of a stopped run did not go to its part")
+        on_screen(session, "00400000│", "The row of a stopped run did not go to its part")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
     huge.unlink()
