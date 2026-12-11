@@ -1,5 +1,6 @@
 use super::*;
-use hiewbie_core::extensions::{Argument, ArgumentKind};
+use hiewbie_core::Command;
+use hiewbie_core::extensions::{Argument, ArgumentKind, Descriptor};
 
 const INPUT: i32 = 32768;
 
@@ -2069,6 +2070,7 @@ fn argument(id: &str, kind: ArgumentKind) -> Argument {
         kind,
         label: id.into(),
         default: String::new(),
+        choices: Vec::new(),
     }
 }
 
@@ -2504,6 +2506,50 @@ fn elf_with_sections() -> Vec<u8> {
         put(at + 48, &1_u64.to_le_bytes());
     }
     file
+}
+
+const BLOCK_SUM: &[u8] = include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm");
+
+#[test]
+fn the_checksum_example_computes_the_chosen_sum() {
+    let text = include_str!("../../../examples/plugins/block-sum/block-sum.hxe");
+    let Ok(Descriptor::Analysis(manifest)) = Descriptor::parse(text) else {
+        panic!("expected an analysis manifest");
+    };
+    let plugin = Plugin::load(BLOCK_SUM, &manifest).unwrap();
+    let sum = |choice: &str| {
+        let mut editor = editor(b"-123456789-".to_vec());
+        let block = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(1),
+            len: 9,
+        };
+        editor.dispatch(Command::SelectFileBlock(block)).unwrap();
+        let given = Given {
+            arguments: manifest
+                .argument_values(&[choice.into()], &mut |_, _| unreachable!())
+                .unwrap(),
+            ..Given::default()
+        };
+        let Started { mut analysis, .. } = start(&plugin, &manifest, &mut editor, given).unwrap();
+        let report = analysis.run(&AtomicBool::new(false), &mut no_document);
+        report.unwrap().message.unwrap()
+    };
+    // The check values of the algorithms for this text.
+    let sums: Vec<_> = manifest.arguments[0]
+        .choices
+        .iter()
+        .map(|choice| sum(choice))
+        .collect();
+    assert_eq!(
+        sums,
+        [
+            "CRC-32: CBF43926",
+            "CRC-16: BB3D",
+            "Adler-32: 091E01DE",
+            "Sum of bytes: 000001DD",
+            "XOR of bytes: 31",
+        ]
+    );
 }
 
 const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");

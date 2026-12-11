@@ -3002,6 +3002,7 @@ argument=key:hex:Key bytes:
 | `hex` | Pairs of hexadecimal digits, with or without spaces | The bytes |
 | `number` | Hexadecimal, or decimal with the suffix `t` | An unsigned 64-bit number, least significant byte first |
 | `file` | The path of a file of at most 1 MiB; in the browser, a file you choose | The content of the file |
+| `choice` | One of up to 16 texts that the manifest lists | The text |
 
 Enter on such an entry opens a form. Typing replaces the value a field starts
 with; a caret key keeps it for editing. Tab, Up and Down change the field, Enter
@@ -3010,6 +3011,18 @@ kind is reported next to the form, and nothing runs. The form starts with your l
 values until the extension is unloaded. A value is limited to 256 bytes. The ID
 follows the rules of an extension ID, and a label has up to 24 characters. The
 catalog shows `has values` for such an entry.
+
+For a `choice` the manifest lists the texts in place of the default, and the form starts
+with the first one:
+
+```text
+argument=sum:choice:Checksum:CRC-32|CRC-16|Adler-32
+```
+
+Left and Right go through the list, Home and End go to its ends, and a letter goes to
+the next text that starts with it. On the command line, give the text as it is in the
+manifest. The [block-sum example](../examples/plugins/README.md) computes the checksum
+that you choose.
 
 The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values

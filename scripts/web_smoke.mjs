@@ -3941,6 +3941,41 @@ try {
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
 
+    // A choice is a list in the form.
+    const choiceExample = fileURLToPath(new URL("../examples/plugins/block-sum/", import.meta.url));
+    for (const name of ["block-sum.hxe", "block-sum.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(choiceExample, name)));
+    }
+    await loadPlugin("block-sum.hxe", "block-sum.wasm");
+    await waitStatus("Extension registered");
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    assert.equal(await runNamed("block.select-file-range", '{"offset":8,"length":2}'), "completed",
+        await text("#dialog-form"));
+    const openChoice = async (chosen) => {
+        await key("F11");
+        await runEntry("Checksum of the block");
+        await poll("the list of the form", () => evaluate(
+            `document.querySelector("#dialog-form label select")?.value === ${JSON.stringify(chosen)}`));
+    };
+    await openChoice("CRC-32");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form label option")]
+        .map((item) => item.textContent)`), ["CRC-32", "CRC-16", "Adler-32", "Sum of bytes", "XOR of bytes"]);
+    await evaluate(`(() => {
+        document.querySelector("#dialog-form label select").value = "Sum of bytes";
+        document.querySelector("#dialog-form button[type=submit]").click();
+    })()`);
+    await poll("the result for the choice", async () =>
+        (await text("#dialog-form")).includes("Sum of bytes: 00000010"));
+    await key("Escape");
+    await poll("the closed checksum", () => evaluate('document.querySelector("#popup").hidden'));
+    await openChoice("Sum of bytes");
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((control) => control.textContent === "Cancel").click()`);
+    await key("Escape");
+    await poll("the closed choice", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(addressFixture), addresses);
+    console.log("PASS: Chromium offered the listed values of a Wasm module.");
+
     // One module calls the service of another one in the same session.
     for (const name of ["base64-text", "base64-decoder"]) {
         for (const file of [`${name}.hxe`, `${name}.wasm`]) {

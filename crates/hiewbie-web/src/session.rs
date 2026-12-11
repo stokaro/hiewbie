@@ -6408,6 +6408,44 @@ mod tests {
     }
 
     #[test]
+    fn browser_offers_the_listed_values_of_a_choice() {
+        let mut session = Session::new(MemorySource::new(b"123456789".to_vec()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/block-sum/block-sum.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm"),
+        );
+        let range = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(0),
+            len: 9,
+        };
+        let command = Command::SelectFileBlock(range);
+        session.editor.dispatch(command).unwrap();
+        let index = session.frame().extensions.len() - 1;
+        let field = |session: &mut Session<MemorySource>| {
+            let argument = &session.frame().extensions[index].arguments[0];
+            (argument.text.clone(), argument.choices.join("|"))
+        };
+        let choices = "CRC-32|CRC-16|Adler-32|Sum of bytes|XOR of bytes".to_owned();
+        assert_eq!(field(&mut session), ("CRC-32".into(), choices.clone()));
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["MD5".into()],
+        });
+        let frame = session.frame();
+        assert!(frame.request_failed && frame.extension_run.is_none());
+        assert!(frame.status.contains("Checksum: choose CRC-32, CRC-16"));
+
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["CRC-16".into()],
+        });
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "CRC-16: BB3D");
+        assert_eq!(field(&mut session), ("CRC-16".into(), choices));
+    }
+
+    #[test]
     fn browser_runs_an_extension_with_the_service_of_another_one() {
         let mut session = Session::new(MemorySource::new(
             b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0".to_vec(),

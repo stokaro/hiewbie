@@ -95,6 +95,10 @@ fn check_manifest(data: &[u8]) {
                 ArgumentKind::Number => assert_eq!(value.len(), 8),
                 ArgumentKind::Hex => assert!(!value.is_empty() && value.len() * 2 <= text.len()),
                 ArgumentKind::File => assert_eq!(value, [0x5a]),
+                ArgumentKind::Choice => {
+                    assert!(argument.choices.contains(text));
+                    assert_eq!(value, text.as_bytes());
+                }
             }
         }
     }
@@ -151,11 +155,15 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             ArgumentKind::Hex => "hex",
             ArgumentKind::Number => "number",
             ArgumentKind::File => "file",
+            ArgumentKind::Choice => "choice",
         };
-        format!(
-            "argument={}:{kind}:{}:{}",
-            argument.id, argument.label, argument.default
-        )
+        let rest = if argument.kind == ArgumentKind::Choice {
+            assert_eq!(argument.default, argument.choices[0]);
+            argument.choices.join("|")
+        } else {
+            argument.default.clone()
+        };
+        format!("argument={}:{kind}:{}:{rest}", argument.id, argument.label)
     }));
     lines.extend(manifest.edits.map(|capability| match capability {
         EditCapability::Overwrite => "capability=edit".into(),
@@ -536,6 +544,7 @@ fn argument(index: usize) -> Argument {
         kind: ArgumentKind::Text,
         label: "Value".into(),
         default: String::new(),
+        choices: Vec::new(),
     }
 }
 
@@ -1130,6 +1139,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
     for (name, manifest, module, header) in [
         example!("base64-decoder", 3, 0),
         example!("base64-text", 1, 0x80),
+        example!("block-sum", 0, 0x20),
         example!("copy-as-c", 0, 0x08),
         example!("dwords-in-range", 1, 0x40),
         example!("hex-to-bytes", 0, 0x10),

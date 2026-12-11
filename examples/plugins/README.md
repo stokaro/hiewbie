@@ -10,6 +10,7 @@ says what a module can do and what it still cannot.
 | --- | --- | --- |
 | [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
 | [base64-text](base64-text) | 64 KiB from the cursor | Base64 text and what it decodes to, with the service of `base64-decoder`; its manifest has a `uses=` line |
+| [block-sum](block-sum) | The marked block | The checksum that you choose in the form: CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes; its manifest has an `argument=` line with a `choice` |
 | [copy-as-c](copy-as-c) | The marked block | The block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | 32-bit values between two numbers that you enter before the run, for example the addresses that point into one section; its manifest has two `argument=` lines |
 | [entropy-map](entropy-map) | The whole file | The entropy of up to 128 equal parts of the file as bars, so that packed or encrypted data stands out, also by its color; each row goes to its part. Its manifest declares `run=long`, and it says how many MiB it has read and shows each part when it is done |
@@ -93,6 +94,9 @@ For the example with values, load `dwords-in-range/dwords-in-range.hxe` and run
 **Dwords in a range**. Enter the lowest and the highest value, for example the
 first and the last address of `.rdata`, and press Enter.
 
+For a value from a list, mark a block, load `block-sum/block-sum.hxe` and run
+**Checksum of the block**. Left and Right choose the checksum.
+
 To use your names outside the editor, add some with Shift+F12 in Hex, load
 `names-to-header/names-to-header.hxe` and run **Names as a C header**. F2 saves the
 header. From the command line the module gets the names you saved with Ctrl+F10.
@@ -158,5 +162,5 @@ Each plugin is a separate Cargo workspace without dependencies. It uses
 That keeps the module free of imports, apart from the ones its manifest
 declares: document reads in `zip-entries` and `same-bytes`, private data in
 `mz-header`, derived output in `copy-as-c` and `names-to-header`, arguments in
-`dwords-in-range` and `pattern-list`, replaced ranges in `hex-to-bytes`, and names in `names-to-header`.
+`dwords-in-range`, `pattern-list`, `block-sum` and `nm-names`, replaced ranges in `hex-to-bytes`, and names in `names-to-header`.
 ABI 1 rejects any other import.

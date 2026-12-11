@@ -1953,6 +1953,55 @@ fn an_extension_asks_for_its_values_and_remembers_them() {
 }
 
 #[test]
+fn a_choice_changes_with_the_arrows_and_takes_no_text() {
+    let mut ui = ui(b"123456789");
+    for offset in [0, 8] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/block-sum/block-sum.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    let shown = |ui: &mut Ui<MemorySource>, text: &str, number: usize| {
+        let form = screen(ui, 80, 25);
+        assert!(form.contains(&format!("< {text} >")), "{form}");
+        let hint = format!("Left and Right choose a value, {number} of 5");
+        assert!(form.contains(&hint), "{form}");
+    };
+    shown(&mut ui, "CRC-32", 1);
+    for (code, text, number) in [
+        (KeyCode::Right, "CRC-16", 2),
+        (KeyCode::Left, "CRC-32", 1),
+        (KeyCode::Left, "XOR of bytes", 5),
+        (KeyCode::Right, "CRC-32", 1),
+        (KeyCode::Char(' '), "CRC-16", 2),
+        (KeyCode::Char('s'), "Sum of bytes", 4),
+        (KeyCode::Char('C'), "CRC-32", 1),
+        (KeyCode::Char('c'), "CRC-16", 2),
+        (KeyCode::Char('q'), "CRC-16", 2),
+        (KeyCode::Backspace, "CRC-16", 2),
+        (KeyCode::End, "XOR of bytes", 5),
+        (KeyCode::Home, "CRC-32", 1),
+        (KeyCode::Char('a'), "Adler-32", 3),
+    ] {
+        key(&mut ui, code);
+        shown(&mut ui, text, number);
+    }
+    ui.paste("CRC-16");
+    shown(&mut ui, "Adler-32", 3);
+
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("Adler-32: 091E01DE"), "{results}");
+    // The next form starts with the last choice.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    shown(&mut ui, "Adler-32", 3);
+}
+
+#[test]
 fn every_label_and_error_of_a_value_fits_the_dialog() {
     for kind in ["text", "hex", "number", "file"] {
         let manifest = format!(

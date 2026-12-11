@@ -134,6 +134,8 @@ impl OutputKind {
 pub const MAX_ARGUMENTS: usize = 4;
 /// The longest text of one argument, as entered and as the module gets it.
 pub const MAX_ARGUMENT_BYTES: usize = 256;
+/// The most texts one argument can offer to choose from.
+pub const MAX_CHOICES: usize = 16;
 /// The most bytes a module gets from a file the user chose.
 pub const MAX_ARGUMENT_FILE_BYTES: usize = 1024 * 1024;
 
@@ -149,6 +151,8 @@ pub enum ArgumentKind {
     Number,
     /// The path of a file. The module gets its bytes and not the path.
     File,
+    /// One of the texts the manifest lists. The module gets that text.
+    Choice,
 }
 
 impl ArgumentKind {
@@ -158,6 +162,7 @@ impl ArgumentKind {
             Self::Hex => "hex",
             Self::Number => "number",
             Self::File => "file",
+            Self::Choice => "choice",
         }
     }
 
@@ -168,6 +173,7 @@ impl ArgumentKind {
             Self::Hex => "hex bytes, such as DE AD",
             Self::Number => "hex number, or decimal with t",
             Self::File => "the path of a file, at most 1 MiB",
+            Self::Choice => "one of the listed values",
         }
     }
 }
@@ -180,10 +186,14 @@ pub struct Argument {
     pub label: String,
     /// The text the field starts with; may be empty.
     pub default: String,
+    /// What a [`ArgumentKind::Choice`] offers, in the order of the manifest.
+    /// The first one is the default.
+    pub choices: Vec<String>,
 }
 
 impl Argument {
     /// Read `<id>:<kind>:<label>:<default>`. The default may contain colons.
+    /// For a choice it is the list of texts, with `|` between them.
     fn parse(line: &str) -> Option<Self> {
         let mut fields = line.splitn(4, ':');
         let id = fields.next().filter(|id| valid_id(id))?;
@@ -192,17 +202,34 @@ impl Argument {
             "hex" => ArgumentKind::Hex,
             "number" => ArgumentKind::Number,
             "file" => ArgumentKind::File,
+            "choice" => ArgumentKind::Choice,
             _ => return None,
         };
         let label = fields
             .next()
             .filter(|label| valid_name(label) && label.len() <= 24)?;
-        let default = fields.next()?;
+        let mut default = fields.next()?;
+        let mut choices = Vec::new();
+        if kind == ArgumentKind::Choice {
+            for choice in default.split('|') {
+                let valid = valid_name(choice) && choice.trim() == choice && choice.len() <= 24;
+                if !valid || choices.len() == MAX_CHOICES || choices.iter().any(|old| old == choice)
+                {
+                    return None;
+                }
+                choices.push(choice.to_owned());
+            }
+            if choices.len() < 2 {
+                return None;
+            }
+            default = &default[..choices[0].len()];
+        }
         let argument = Self {
             id: id.into(),
             kind,
             label: label.into(),
             default: default.into(),
+            choices,
         };
         // Only the user names a file: a manifest must not suggest one.
         (default.is_empty() || argument.value(default).is_ok()).then_some(argument)
@@ -210,12 +237,12 @@ impl Argument {
 
     /// The bytes the module receives for what the user entered. A frontend
     /// reads a file itself.
-    fn value(&self, text: &str) -> Result<Vec<u8>, &'static str> {
+    fn value(&self, text: &str) -> Result<Vec<u8>, String> {
         if text.len() > MAX_ARGUMENT_BYTES {
-            return Err("longer than 256 bytes");
+            return Err("longer than 256 bytes".into());
         }
         if text.chars().any(char::is_control) {
-            return Err("has a control character");
+            return Err("has a control character".into());
         }
         match self.kind {
             ArgumentKind::Text => Ok(text.as_bytes().to_vec()),
@@ -230,12 +257,19 @@ impl Argument {
                 pairs
                     .collect::<Option<Vec<u8>>>()
                     .filter(|bytes| !bytes.is_empty())
-                    .ok_or("enter pairs of hex digits")
+                    .ok_or_else(|| "enter pairs of hex digits".into())
             }
             ArgumentKind::Number => crate::offset::parse_number(text.trim())
                 .map(|number| number.to_le_bytes().to_vec())
-                .map_err(|_| "enter hex, or decimal with t"),
-            ArgumentKind::File => Err("choose a file"),
+                .map_err(|_| "enter hex, or decimal with t".into()),
+            ArgumentKind::File => Err("choose a file".into()),
+            ArgumentKind::Choice => {
+                if self.choices.iter().any(|choice| choice == text) {
+                    Ok(text.as_bytes().to_vec())
+                } else {
+                    Err(format!("choose {}", self.choices.join(", ")))
+                }
+            }
         }
     }
 }
@@ -414,7 +448,7 @@ impl AnalysisManifest {
                         Ok(bytes)
                     })
                 } else {
-                    argument.value(text).map_err(str::to_owned)
+                    argument.value(text)
                 }
                 .map_err(|error| (index, format!("{}: {error}", argument.label)))
             })
@@ -2096,6 +2130,48 @@ mod tests {
                 .argument_values(&[], &mut |_, _| unreachable!())
                 .is_err()
         );
+
+        // The first text of a choice is the default, and no other text passes.
+        let choice = |list: &str| {
+            Descriptor::parse(&format!(
+                "{}argument=sum:choice:Sum:{list}\n",
+                analysis(&[])
+            ))
+        };
+        let Descriptor::Analysis(with_choice) = choice("CRC-32|a:b = c|x").unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(with_choice.default_arguments(), ["CRC-32"]);
+        assert_eq!(with_choice.arguments[0].choices, ["CRC-32", "a:b = c", "x"]);
+        let value =
+            |text: &str| with_choice.argument_values(&[text.into()], &mut |_, _| unreachable!());
+        assert_eq!(value("a:b = c").unwrap(), [b"a:b = c"]);
+        for text in ["", "crc-32", "X", "CRC-32|x"] {
+            assert_eq!(
+                value(text).unwrap_err(),
+                (0, "Sum: choose CRC-32, a:b = c, x".into())
+            );
+        }
+        let list = |count: usize| {
+            let texts: Vec<_> = (0..count).map(|index| index.to_string()).collect();
+            texts.join("|")
+        };
+        assert!(choice(&list(MAX_CHOICES)).is_ok());
+        assert!(choice(&format!("a|{}", "x".repeat(24))).is_ok());
+        for bad in [
+            "",
+            "one",
+            "one|",
+            "|one",
+            "one||two",
+            "one|one",
+            "one| two",
+            "one|\u{3b2}",
+            &format!("a|{}", "x".repeat(25)),
+            &list(MAX_CHOICES + 1),
+        ] {
+            assert!(choice(bad).is_err(), "{bad}");
+        }
 
         // Four fit, five do not.
         let many = |count: usize| {

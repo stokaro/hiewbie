@@ -370,6 +370,13 @@ middle of a run and cannot imitate a question of the editor. It also never waits
 for the user, which keeps its deadline meaningful and lets the command line pass
 the same values as options.
 
+With the kind `choice` the last field of the manifest line is a list of 2 to 16 texts with
+`|` between them, such as `argument=sum:choice:Checksum:CRC-32|CRC-16`. Each text has up
+to 24 printable ASCII characters, without a space at either end, and no text occurs twice.
+The first one is the default. The guest gets the chosen text and not its number, so a
+module keeps working when the order of the list changes, and a command line shows what it
+asks for. The host refuses any other text.
+
 The manifest holds the questions because the host must know them before it runs
 any code. The form names the extension that asks. Arguments need no permission: the
 user typed them for this module. A module with arguments cannot follow the cursor.
