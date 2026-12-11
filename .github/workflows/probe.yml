@@ -1,0 +1,77 @@
+name: Terminal application probe
+on:
+  push:
+    branches: [tmp/editor-probe]
+permissions:
+  contents: read
+jobs:
+  macos:
+    name: Terminal.app and iTerm2 · ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            machine: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Build the native editor
+        run: |
+          cargo build --locked --package hiewbie
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          file target/debug/hiewbie | grep -w "${{ matrix.machine }}"
+      - name: Install iTerm2
+        run: |
+          brew install --cask iterm2
+          for setting in SUEnableAutomaticChecks PromptOnQuit NoSyncPermissionToShowTip; do
+            defaults write com.googlecode.iterm2 "$setting" -bool false
+          done
+          for setting in NoSyncTipsDisabled NoSyncOnboardingWindowHasBeenShown34 OpenNoWindowsAtStartup; do
+            defaults write com.googlecode.iterm2 "$setting" -bool true
+          done
+          # The bundle must be known by its identifier before AppleScript names
+          # it, and the first start must not ask about the download.
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+            -f /Applications/iTerm.app
+          xattr -dr com.apple.quarantine /Applications/iTerm.app
+      - name: Let this job control the terminals
+        run: |
+          # These hosts are discarded after the job. Nobody can answer the
+          # question that macOS asks before one application controls another.
+          database="Library/Application Support/com.apple.TCC/TCC.db"
+          for client in /bin/bash /usr/bin/osascript /opt/hca/hosted-compute-agent \
+              /usr/local/opt/runner/provisioner/provisioner; do
+            for target in com.apple.Terminal com.googlecode.iterm2 com.apple.systemevents; do
+              row="insert or replace into access (service, client, client_type, auth_value, auth_reason,
+                auth_version, indirect_object_identifier_type, indirect_object_identifier, flags)
+                values ('kTCCServiceAppleEvents', '$client', 1, 2, 0, 1, 0, '$target', 0)"
+              sudo sqlite3 "/$database" "$row"
+              sqlite3 "$HOME/$database" "$row"
+            done
+          done
+      - name: Replay the editor in each application
+        run: |
+          commit="$(git rev-parse HEAD)"
+          failed=
+          mkdir -p target/evidence
+          export HIEWBIE_SCREENSHOTS="$PWD/target/evidence"
+          open -g -a iTerm
+          python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie --commit "$commit" \
+              --application terminal --report "target/evidence/terminal.json" || true
+          python3 probe_smoke.py "$PWD/target/evidence/probe" target/debug/hiewbie
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: target/evidence
