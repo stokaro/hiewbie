@@ -52,7 +52,9 @@ class ScriptedWindow:
     report_keys: tuple[str, ...]
     report_checks: tuple[str, ...]
     command_arrows = False
-    # The first key in a new window sends only its release.
+    # The first key that goes through the input method of macOS is lost in a new
+    # window. The application gets only its release, if it asked for that. This
+    # happens without the editor too.
     loses_first_press = False
     private_text: tuple[str, ...] = ()
 
@@ -94,8 +96,10 @@ class ScriptedWindow:
         return role == "AXTextArea"
 
     def starts_with_return(self) -> bool:
-        # A second Return must not reach the editor, so wait for the first one.
-        self.key("enter")
+        # The letter is the key to lose, and Return starts the editor. It does not
+        # go through the input method. A second one must not reach the editor, so
+        # wait for the first.
+        self.key("b", "enter")
         deadline = time.monotonic() + 1.5
         while time.monotonic() < deadline:
             if (self.root / "started").exists():
