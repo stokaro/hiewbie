@@ -106,6 +106,24 @@ impl Input {
     }
 }
 
+/// What a module derives from its input besides the report.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OutputKind {
+    /// UTF-8 text, such as source code.
+    Text,
+    /// Any bytes, such as unpacked data.
+    Bytes,
+}
+
+impl OutputKind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Bytes => "bytes",
+        }
+    }
+}
+
 /// A version 2 manifest for a WebAssembly analysis module. Analysis reads
 /// the selected bytes or the open document only, so it needs no permission.
 /// Proposing edits needs the declared edit capability and the user's consent
@@ -126,6 +144,9 @@ pub struct AnalysisManifest {
     /// for this id between runs. No other extension or file is reachable, so
     /// it needs no permission.
     pub storage: bool,
+    /// Declared with `output=text` or `output=bytes`: the module derives data
+    /// that the user may save. It never chooses a destination itself.
+    pub output: Option<OutputKind>,
 }
 
 impl AnalysisManifest {
@@ -272,11 +293,27 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         _ => false,
     };
+    let output = match line.and_then(|line| line.strip_prefix("output=")) {
+        None => None,
+        Some(kind) => {
+            line = lines.next();
+            Some(match kind {
+                "text" => OutputKind::Text,
+                "bytes" => OutputKind::Bytes,
+                _ => return Err(manifest_error("expected output=text or output=bytes")),
+            })
+        }
+    };
     let edits = match line {
         None => false,
         Some("capability=edit") if input == Input::Document => {
             return Err(manifest_error(
                 "capability=edit needs input=block or input=window",
+            ));
+        }
+        Some("capability=edit") if output.is_some() => {
+            return Err(manifest_error(
+                "a module either proposes an edit or derives output",
             ));
         }
         Some("capability=edit") => true,
@@ -297,6 +334,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         input,
         edits,
         storage,
+        output,
     })
 }
 
@@ -880,6 +918,18 @@ mod tests {
             panic!("expected an analysis manifest");
         };
         assert!(editing.edits);
+        for (line, kind) in [
+            ("output=text\n", OutputKind::Text),
+            ("storage=private\noutput=bytes\n", OutputKind::Bytes),
+        ] {
+            let Descriptor::Analysis(writer) = Descriptor::parse(&(analysis(&[]) + line)).unwrap()
+            else {
+                panic!("expected an analysis manifest");
+            };
+            assert_eq!(writer.output, Some(kind));
+            assert!(!writer.edits);
+        }
+        assert!(!manifest.storage && manifest.output.is_none());
         assert!(manifest.verify(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
             Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
@@ -922,6 +972,10 @@ mod tests {
             analysis(&[]) + "storage=shared\n",
             analysis(&[]) + "storage=private\nstorage=private\n",
             analysis(&[]) + "capability=edit\nstorage=private\n",
+            analysis(&[]) + "output=file\n",
+            analysis(&[]) + "output=text\noutput=bytes\n",
+            analysis(&[]) + "output=text\nstorage=private\n",
+            analysis(&[]) + "output=text\ncapability=edit\n",
             analysis(&[]) + "capability=edit\ncapability=edit\n",
             analysis(&[]) + "capability=edit\nextra=1\n",
             analysis(&[]).replace("version=1.0.0\n", ""),

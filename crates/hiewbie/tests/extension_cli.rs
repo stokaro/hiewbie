@@ -407,3 +407,59 @@ fn private_data_is_shared_with_the_editor() {
     ));
     assert_eq!(json["view"][0]["text"], "+ DOS header", "{json}");
 }
+
+#[test]
+fn derived_output_is_written_only_to_the_named_new_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("data.bin"), [0xde, 0xad, 0xbe, 0xef]).unwrap();
+    let manifest = example("copy-as-c");
+    let run = |extra: &[&str]| {
+        let arguments = [
+            "--run-extension",
+            manifest.to_str().unwrap(),
+            "--extension-block",
+            "1:3",
+            "data.bin",
+        ];
+        invoke(root, &[&arguments[..], extra].concat())
+    };
+
+    let text = run(&[]);
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("Message: 2 bytes as a C array"), "{text}");
+    assert!(
+        text.contains("Output: 96 bytes (text); not saved, --extension-output names a file"),
+        "{text}"
+    );
+    assert_eq!(
+        report(&run(&["--json"]))["output"],
+        json!({"kind": "text", "length": 96, "written": false})
+    );
+
+    let saved = report(&run(&["--json", "--extension-output", "data.h"]));
+    assert_eq!(saved["output"]["written"], true);
+    let header = fs::read_to_string(root.join("data.h")).unwrap();
+    assert!(header.ends_with("    0xad, 0xbe,\n};\n"), "{header}");
+
+    // An existing file and the input stay as they are.
+    for path in ["data.h", "data.bin"] {
+        let before = fs::read(root.join(path)).unwrap();
+        let error = refusal(&run(&["--extension-output", path]));
+        assert!(
+            error.contains("cannot write the extension output"),
+            "{error}"
+        );
+        assert_eq!(fs::read(root.join(path)).unwrap(), before);
+    }
+
+    let runs = example("int3-runs");
+    let arguments = ["--run-extension", runs.to_str().unwrap(), "data.bin"];
+    let extra = ["--extension-output", "runs.txt"];
+    let error = refusal(&invoke(root, &[&arguments[..], &extra].concat()));
+    assert!(error.contains("declares output=text"), "{error}");
+    assert!(!root.join("runs.txt").exists());
+    let error = refusal(&invoke(root, &["--extension-output", "x.txt", "data.bin"]));
+    assert!(error.contains("require --run-extension"), "{error}");
+}

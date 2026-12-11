@@ -171,6 +171,9 @@ working directory. Each dialog's regressions cover its Enter action.
 | Extension edit review | shows Extension findings | no effect |
 | Extension findings | changes the panel | no effect |
 | Extension view | changes the panel | no effect |
+| Extension output | changes the panel | no effect |
+| Extension output path | returns to Extension output | no effect |
+| Extension output history | returns to Extension output path | no effect |
 | Save Copy As path history | changes the panel | no effect |
 | Dense save confirmation | closes | no effect |
 | Device write confirmation | closes | no effect |

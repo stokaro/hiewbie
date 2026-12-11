@@ -57,6 +57,7 @@ struct Guest {
     /// What the manifest declares.
     manifest_input: Input,
     manifest_storage: bool,
+    manifest_output: Option<OutputKind>,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -75,6 +76,7 @@ impl Guest {
             imports: Vec::new(),
             manifest_input: Input::Window,
             manifest_storage: false,
+            manifest_output: None,
             start: false,
             event: None,
         }
@@ -232,6 +234,7 @@ impl Guest {
     fn load(&self) -> Result<Plugin, Rejection> {
         let manifest = AnalysisManifest {
             storage: self.manifest_storage,
+            output: self.manifest_output,
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -1395,6 +1398,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         input,
         edits,
         storage: false,
+        output: None,
     }
 }
 
@@ -1677,4 +1681,141 @@ fn the_header_example_remembers_its_folded_sections() {
         let report = start(state).run(&canceled, &mut no_document).unwrap();
         assert_eq!(report.view[0].text, "- DOS header");
     }
+}
+
+const EMIT: [u8; 2] = [0x10, 0];
+
+impl Guest {
+    /// A module that derives output. `EMIT` calls its import.
+    fn emitting(kind: OutputKind, body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "emit", 6)],
+            manifest_output: Some(kind),
+            ..Self::analyze(body)
+        }
+    }
+}
+
+fn emit(from: i32, len: i32) -> Vec<u8> {
+    [i32_const(from), i32_const(len), EMIT.to_vec()].concat()
+}
+
+#[test]
+fn derived_output_is_complete_or_absent() {
+    let run = |kind, body: &[u8], input: &[u8]| Guest::emitting(kind, body).run(input);
+    let twice = [emit(INPUT, 4), emit(INPUT + 1, 2), i32_const(0)].concat();
+    assert_eq!(
+        run(OutputKind::Text, &twice, b"ab\xc3\xa9").unwrap_err(),
+        Rejection::Output("the text output is not UTF-8 or contains a NUL")
+    );
+    assert_eq!(
+        run(OutputKind::Text, &twice, b"abcd").unwrap().derived,
+        Some(b"abcdbc".to_vec())
+    );
+    // A character may be split between two calls.
+    let split = [emit(INPUT, 3), emit(INPUT + 3, 1), i32_const(0)].concat();
+    assert_eq!(
+        run(OutputKind::Text, &split, b"ab\xc3\xa9")
+            .unwrap()
+            .derived,
+        Some(b"ab\xc3\xa9".to_vec())
+    );
+    assert!(run(OutputKind::Text, &split, b"a\0bc").is_err());
+    assert_eq!(
+        run(OutputKind::Bytes, &split, b"a\0\xffc").unwrap().derived,
+        Some(b"a\0\xffc".to_vec())
+    );
+    // No output and empty output are the same.
+    for body in [i32_const(0), [emit(INPUT, 0), i32_const(0)].concat()] {
+        assert_eq!(
+            run(OutputKind::Bytes, &body, b"abcd").unwrap().derived,
+            None
+        );
+    }
+    // A call that traps or returns a bad report derives nothing.
+    let trap = [emit(INPUT, 4), vec![0]].concat();
+    assert_eq!(run(OutputKind::Bytes, &trap, b"abcd"), Err(Rejection::Trap));
+    let bad = [emit(INPUT, 4), i32_const(-1)].concat();
+    assert!(matches!(
+        run(OutputKind::Bytes, &bad, b"abcd"),
+        Err(Rejection::Output(_))
+    ));
+}
+
+#[test]
+fn derived_output_is_bounded_and_needs_its_declaration() {
+    // 64 KiB a call: the last call of 257 passes the 16 MiB limit.
+    let calls = |count: usize| {
+        let mut body = emit(0, 64 * 1024).repeat(count);
+        body.extend(i32_const(0));
+        Guest::emitting(OutputKind::Bytes, &body).run(&[1; 4])
+    };
+    assert_eq!(MAX_DERIVED_BYTES, 256 * 64 * 1024);
+    assert_eq!(
+        calls(256).unwrap().derived.unwrap().len(),
+        MAX_DERIVED_BYTES
+    );
+    assert_eq!(calls(257), Err(Rejection::DerivedSize));
+    for (from, len) in [(0, -1), (-1, 1), (64 * 1024 - 1, 2)] {
+        let body = [emit(from, len), i32_const(0)].concat();
+        assert_eq!(
+            Guest::emitting(OutputKind::Bytes, &body).run(&[0; 4]),
+            Err(Rejection::MemoryLimit)
+        );
+    }
+
+    let undeclared = Guest {
+        manifest_output: None,
+        ..Guest::emitting(OutputKind::Text, &i32_const(0))
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs output=text"), "{message}");
+    let unused = Guest {
+        manifest_output: Some(OutputKind::Text),
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.emit"), "{message}");
+}
+
+const C_ARRAY: &[u8] = include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.wasm");
+
+#[test]
+fn the_c_array_example_writes_every_byte_once() {
+    let plugin = Plugin::load(
+        C_ARRAY,
+        &AnalysisManifest {
+            output: Some(OutputKind::Text),
+            ..manifest(Input::Block, false)
+        },
+    )
+    .unwrap();
+    let text = |input: &[u8]| {
+        let report = plugin
+            .analyze(input, Access::Read, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(
+            report.message,
+            Some(format!("{} bytes as a C array", input.len()))
+        );
+        String::from_utf8(report.derived.unwrap()).unwrap()
+    };
+    assert_eq!(
+        text(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0xff]),
+        "/* Generated by hiewbie copy-as-c. */\n\
+         static const unsigned char data[13] = {\n    \
+         0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,\n    \
+         0xff,\n};\n"
+    );
+    // A whole window needs many `emit` calls.
+    let input: Vec<u8> = (0..64 * 1024).map(|index| (index * 7 / 8) as u8).collect();
+    let text = text(&input);
+    let parsed: Vec<u8> = text
+        .lines()
+        .skip(2)
+        .flat_map(|line| line.split(','))
+        .filter_map(|value| value.trim().strip_prefix("0x"))
+        .map(|value| u8::from_str_radix(value, 16).unwrap())
+        .collect();
+    assert_eq!(parsed, input);
 }

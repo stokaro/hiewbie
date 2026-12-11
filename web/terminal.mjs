@@ -541,6 +541,7 @@ let checksumPanel = null;
 let checksumTicket = 0;
 let stringsPanel = null;
 let extensionResultsPanel = null;
+let extensionOutputUrl;
 let stringsTicket = 0;
 let resourceStringsPanel = null;
 let logicalPanel = null;
@@ -841,6 +842,9 @@ function handleWorkerMessage(session, data) {
             if (data.kind === "crypt_export_error") cryptPanel.error.textContent = "The Crypt preview is unavailable.";
             else offerCryptDownload(data.blob, session.file.name + ".crypt.bin");
         }
+        break;
+    case "extension_output_download":
+        if (session === activeSession && extensionResultsPanel?.ticket === data.ticket) offerExtensionOutput(data.blob);
         break;
     case "screen_download":
         if (session === activeSession && data.version === documentVersion && !exporting) {
@@ -3393,12 +3397,42 @@ function discardExtensionProposal() {
     if (extensionResultsPanel) send("extension_discard", { ticket: extensionResultsPanel.ticket });
 }
 
+// The module only derives the bytes. The browser asks where to save them.
+function requestExtensionOutput() {
+    const { ticket, output } = extensionResultsPanel;
+    worker.postMessage({ kind: "extension_output", ticket, text: output.kind === "text" });
+}
+
+function offerExtensionOutput(blob) {
+    const save = dialogForm.querySelector(".extension-output");
+    if (!save) return;
+    if (!blob) {
+        status.textContent = "The extension output is unavailable. Run the extension again.";
+        return;
+    }
+    releaseExtensionOutput();
+    extensionOutputUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.className = "extension-output";
+    link.href = extensionOutputUrl;
+    link.download = `${activeSession.file.name}.${extensionResultsPanel.output.kind === "text" ? "txt" : "bin"}`;
+    link.textContent = `Download ${link.download}`;
+    save.replaceWith(link);
+    link.focus();
+}
+
+function releaseExtensionOutput() {
+    if (extensionOutputUrl) URL.revokeObjectURL(extensionOutputUrl);
+    extensionOutputUrl = undefined;
+}
+
 function closeExtensionResults() {
     // The first Escape stops a view event; the rows stay until the next one.
     if (frame?.extension_run) {
         cancelOperation();
         return;
     }
+    releaseExtensionOutput();
     extensionResultsPanel = null;
     send("extension_results_close");
     closePanel();
@@ -3407,6 +3441,7 @@ function closeExtensionResults() {
 function renderExtensionResults(data) {
     if (!data) {
         if (extensionResultsPanel) {
+            releaseExtensionOutput();
             extensionResultsPanel = null;
             panelStack.length = 0;
             closePanel();
@@ -3514,8 +3549,17 @@ function renderExtensionResults(data) {
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
-    extensionResultsPanel = shown;
-    openPanel(`Extensions · ${data.name}`, [summary, ...view, ...rows, mark, button("Esc", closeExtensionResults)]);
+    releaseExtensionOutput();
+    extensionResultsPanel = { ...shown, output: data.output };
+    const save = [];
+    if (data.output) {
+        const { kind, length } = data.output;
+        save.push(button(`F2 Save ${length} ${kind === "text" ? "bytes of text" : "bytes"}`, requestExtensionOutput));
+        save[0].classList.add("extension-output");
+        save[0].title = "Prepare a download of what the extension derived";
+    }
+    openPanel(`Extensions · ${data.name}`,
+        [summary, ...view, ...rows, ...save, mark, button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -5232,6 +5276,9 @@ document.addEventListener("keydown", (event) => {
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
             action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
+        }
+        else if (extensionResultsPanel?.output && key === "F2" && !panelStack.length) {
+            action = () => dialogForm.querySelector(".extension-output")?.click();
         }
         else if (extensionResultsPanel && key === "Escape" && !panelStack.length) action = closeExtensionResults;
         else if (checksumPanel && key === "Escape" && !panelStack.length) action = closeChecksum;

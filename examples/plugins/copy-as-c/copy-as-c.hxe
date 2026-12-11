@@ -1,0 +1,8 @@
+hiewbie-extension 2
+id=copy-as-c
+name=Block as a C array
+version=1.0.0
+module=copy-as-c.wasm
+sha256=7ea97a3a31ba0cb2d8a8265886f3bbd2f2d31260786637b30373db0cef8c3a4c
+input=block
+output=text

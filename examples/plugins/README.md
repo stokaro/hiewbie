@@ -7,6 +7,7 @@ version 2 manifest that names it.
 
 | Plugin | Input | Reports |
 | --- | --- | --- |
+| [copy-as-c](copy-as-c) | The marked block | The block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
@@ -44,10 +45,15 @@ load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
 NOP**. Enter applies the proposed bytes, F9 saves them, and Escape discards
 them.
 
+For the output example, mark a block, load `copy-as-c/copy-as-c.hxe` and run **Block
+as a C array**. F2 asks where to save the text.
+
 The same modules run without a terminal, for example in a script:
 
 ```sh
 hiewbie --run-extension zip-entries/zip-entries.hxe --json archive.zip
+hiewbie --run-extension copy-as-c/copy-as-c.hxe --extension-block 400:600 \
+    --extension-output code.h program.exe
 ```
 
 ## Build
@@ -69,5 +75,5 @@ x64 build.
 Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.
 That keeps the module free of imports, apart from the ones its manifest
-declares: document reads in `zip-entries` and `same-bytes`, and private data in
-`mz-header`. ABI 1 rejects any other import.
+declares: document reads in `zip-entries` and `same-bytes`, private data in
+`mz-header`, and derived output in `copy-as-c`. ABI 1 rejects any other import.

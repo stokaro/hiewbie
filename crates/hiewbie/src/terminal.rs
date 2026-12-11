@@ -1220,6 +1220,7 @@ fn run_session(
                 ui.report_transform_load(result);
             }
             UiAction::CryptFile(operation, path) => ui.write_transform_file(operation, &path),
+            UiAction::SaveExtensionOutput(path) => ui.save_extension_output(&path),
             UiAction::SaveStrings => {
                 let Some(path) = ui.strings_store_path() else {
                     continue;
@@ -1575,6 +1576,7 @@ enum UiAction {
     SaveScreen,
     SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
+    SaveExtensionOutput(PathBuf),
     Exit,
     ExitKeepTimestamp,
 }
@@ -1804,6 +1806,7 @@ struct Ui<S: ByteSource> {
     string_filter_history: History<String>,
     strings_store_history: History<String>,
     extension_path_history: History<String>,
+    extension_output_history: History<String>,
     integer_value_histories: [History<String>; 2],
     macro_histories: [History<String>; 3],
     command_index_history: command_index::CommandHistory,
@@ -1923,6 +1926,7 @@ impl<S: ByteSource> Ui<S> {
             string_filter_history: History::default(),
             strings_store_history: History::default(),
             extension_path_history: History::default(),
+            extension_output_history: History::default(),
             integer_value_histories: Default::default(),
             macro_histories: Default::default(),
             command_index_history: Default::default(),

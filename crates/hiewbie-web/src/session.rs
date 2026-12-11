@@ -6163,6 +6163,43 @@ mod tests {
     }
 
     #[test]
+    fn browser_offers_derived_output_until_the_results_close() {
+        let mut session = Session::new(MemorySource::new(vec![0xde, 0xad, 0xbe, 0xef]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/copy-as-c/copy-as-c.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        assert!(frame.extensions[index].block);
+        assert!(
+            frame.extensions[index]
+                .description
+                .ends_with("· has output")
+        );
+        for offset in [1, 2] {
+            session
+                .editor
+                .dispatch(Command::Goto(FileOffset::new(offset)))
+                .unwrap();
+            session.editor.dispatch(Command::ToggleBlock).unwrap();
+        }
+        session.request(Request::RunExtension { index });
+        let ticket = finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "2 bytes as a C array");
+        let output = results.output.unwrap();
+        assert_eq!((output.kind, output.length), ("text", 96));
+        let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
+        assert!(text.ends_with("    0xad, 0xbe,\n};\n"), "{text}");
+        assert!(session.extension_output(ticket + 1).is_none());
+        session.request(Request::ExtensionResultsClose);
+        assert!(session.extension_output(ticket).is_none());
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn browser_passes_private_data_to_the_page_and_back() {
         let (mut session, ticket) = session_with_open_view();
         let frame = session.frame();

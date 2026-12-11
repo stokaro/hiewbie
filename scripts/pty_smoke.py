@@ -3916,6 +3916,36 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # What a module derives goes only to the new file the user names.
+    output_example = Path(__file__).resolve().parents[1] / "examples/plugins/copy-as-c"
+    for file in ("copy-as-c.hxe", "copy-as-c.wasm"):
+        shutil.copyfile(output_example / file, directory / file)
+    header_path = directory / "block.h"
+    with PtySession(binary, path, "Wasm module output, refused and saved") as session:
+        session.send(F5 + b"0F\r*" + F5 + b"10\r*", "Mark bytes 0Fh and 10h")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "copy-as-c.hxe").encode()) + b"\r",
+                     "Load and verify the output example", expect_output=b"C array")
+        session.send(b"\r", "Run the output example on the marked block")
+        on_screen(session, "F2 saves 96 bytes of text", "The results did not offer the output")
+        session.send(F2, "Ask for the output path")
+        on_screen(session, "Enter creates a file with 96 bytes of text", "The output prompt did not open")
+        session.send(bracketed_paste(str(path).encode()) + b"\r", "Try to replace the open document")
+        on_screen(session, "this path is the open document", "The open document was not refused")
+        session.send(ESC + F2 + bracketed_paste(str(header_path).encode()) + b"\r", "Save the output")
+        on_screen(session, "Saved 96 bytes to", "The output was not saved")
+        derived = header_path.read_text(encoding="ascii")
+        if not derived.endswith(f"data[2] = {{\n    0x{source[0x0F]:02x}, 0x{source[0x10]:02x},\n}};\n"):
+            raise AssertionError(f"The module output is wrong: {derived!r}")
+        session.send(F2 + bracketed_paste(str(header_path).encode()) + b"\r", "Try to replace the saved output")
+        on_screen(session, "the file exists; choose a new path", "The existing file was not refused")
+        if header_path.read_text(encoding="ascii") != derived:
+            raise AssertionError("A refused save changed the existing file")
+        session.send(ESC + ESC + ESC, "Return to the view")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # The first F11 loads the extension directory under the configuration
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"
@@ -4140,7 +4170,7 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Refuse to apply to the read-only source", expect_output=b"read-only")
         session.send(F1, "Open Crypt preview Help", expect_output=b"[Crypt preview]")
         session.send(b" ", "Choose Export without a function key", expect_output=b"Export Crypt preview")
-        session.send(os.fsencode(path) + b"\r", "Refuse the source as output", expect_output=b"distinct")
+        session.send(os.fsencode(path) + b"\r", "Refuse the source as output", expect_output=b"document")
         session.send(CTRL_U + os.fsencode(export_path) + b"\r", "Export only the preview bytes", commit_path=export_path)
         if export_path.read_bytes() != original[2:6]:
             session.fail("Crypt export contains unexpected bytes")

@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use hiewbie::file::{FileSource, SaveError, SaveJob};
+use hiewbie::file::{self, FileSource, SaveError, SaveJob};
 use hiewbie_core::extensions::{
     AnalysisManifest, Descriptor, EditDecision, EditGrants, Input, ProposedEdit,
 };
@@ -32,6 +32,8 @@ pub(super) struct Request {
     pub(super) block: Option<Range<FileOffset>>,
     /// Where to write the file with the proposed edit applied.
     pub(super) copy: Option<PathBuf>,
+    /// Where to write what the module derives from its input.
+    pub(super) output: Option<PathBuf>,
     pub(super) json: bool,
 }
 
@@ -110,6 +112,12 @@ pub(super) fn run(
         }
         Approval::of(&manifest, decisions)?.check(&manifest)?;
     }
+    if request.output.is_some() && manifest.output.is_none() {
+        return Err(format!(
+            "--extension-output needs a module that declares output=text or output=bytes; {} does not",
+            manifest.name
+        ));
+    }
     select_input(editor, &manifest, request.block.as_ref())?;
     let plugin = extension_run::load_module(&request.manifest, &manifest)?;
     let mut run = PendingRun::prepare(editor, &manifest, &plugin, data)?;
@@ -150,7 +158,23 @@ pub(super) fn run(
             Some(EditRow::new(proposal, approval, copy.is_some()))
         }
     };
-    let result = Output::new(&manifest, (base, input_len), &report, edit);
+    // The user named the file, so this needs no saved decision.
+    let derived = match (report.derived.take().zip(manifest.output), &request.output) {
+        (None, None) => None,
+        (None, Some(_)) => return Err("the extension derived no output; no file written".into()),
+        (Some((bytes, kind)), path) => {
+            if let Some(path) = path {
+                file::write_new_file(editor.document().source(), path, &bytes)
+                    .map_err(|error| format!("cannot write the extension output: {error}"))?;
+            }
+            Some(DerivedRow {
+                kind: kind.name(),
+                length: bytes.len(),
+                written: path.is_some(),
+            })
+        }
+    };
+    let result = Output::new(&manifest, (base, input_len), &report, edit, derived);
     let written = if request.json {
         serde_json::to_writer_pretty(&mut *output, &result)
             .map_err(io::Error::from)
@@ -217,6 +241,7 @@ struct Output<'a> {
     findings: Vec<FindingRow<'a>>,
     view: Vec<ViewRow<'a>>,
     proposed_edit: Option<EditRow>,
+    output: Option<DerivedRow>,
 }
 
 #[derive(Serialize)]
@@ -275,6 +300,14 @@ struct ViewRow<'a> {
 }
 
 #[derive(Serialize)]
+struct DerivedRow {
+    kind: &'static str,
+    length: usize,
+    /// Whether this run wrote the output to a file.
+    written: bool,
+}
+
+#[derive(Serialize)]
 struct EditRow {
     #[serde(flatten)]
     range: RangeRow,
@@ -310,6 +343,7 @@ impl<'a> Output<'a> {
         (base, input_len): (FileOffset, u64),
         report: &'a Report,
         proposed_edit: Option<EditRow>,
+        output: Option<DerivedRow>,
     ) -> Self {
         // The plugin crate checked that every range lies inside the input.
         let range = |offset: u64, len: u64| RangeRow::new(base.get() + offset, len);
@@ -348,6 +382,7 @@ impl<'a> Output<'a> {
                 })
                 .collect(),
             proposed_edit,
+            output,
         }
     }
 
@@ -396,6 +431,19 @@ impl<'a> Output<'a> {
                     "copy written, the input file is unchanged"
                 } else {
                     "not applied"
+                }
+            )?;
+        }
+        if let Some(derived) = &self.output {
+            writeln!(
+                output,
+                "Output: {} bytes ({}); {}",
+                derived.length,
+                derived.kind,
+                if derived.written {
+                    "file written"
+                } else {
+                    "not saved, --extension-output names a file"
                 }
             )?;
         }

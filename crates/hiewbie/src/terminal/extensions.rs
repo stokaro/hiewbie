@@ -7,9 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hiewbie::file::FileSource;
+use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
-    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, Operation, ProposedEdit,
+    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, Operation, OutputKind,
+    ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
@@ -49,6 +50,7 @@ pub(super) enum ExtensionAction {
     Forget,
     Mark,
     Follow,
+    Save,
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
@@ -86,6 +88,15 @@ const RESULT_KEYS: &[Binding<ExtensionAction>] = &[
         .documented("Underline and label the findings until the document changes"),
 ];
 
+/// The keys of a report that came with derived output.
+const OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    Binding::new(2, "Save", ExtensionAction::Save)
+        .documented("Save what the extension derived to a new file"),
+    Binding::new(3, "Mark", ExtensionAction::Mark)
+        .documented("Underline and label the findings until the document changes"),
+];
+
 /// Directory entries examined in one scan. A larger directory is reported
 /// instead of read, so a scan stays bounded and its order deterministic.
 const MAX_DIRECTORY_ENTRIES: usize = 1024;
@@ -104,6 +115,7 @@ pub(super) struct Discovery {
 pub(super) struct ExtensionPicker {
     pub(super) help: Option<Help>,
     selected: usize,
+    /// The manifest to load or, over results, the file to save output to.
     path: Option<TextField>,
     error: Option<String>,
     pointer: ListPointer,
@@ -145,6 +157,8 @@ struct Results {
     /// Bytes the extension proposes. While present, the dialog asks for
     /// consent before it shows the findings.
     proposal: Option<ProposedEdit>,
+    /// Data derived from the input, until the user saves it somewhere.
+    derived: Option<Vec<u8>>,
     /// The guest behind an interactive view, between its events.
     guest: Option<Box<Analysis>>,
 }
@@ -178,11 +192,22 @@ impl Results {
     fn redraw(&mut self, report: Report, guest: Box<Analysis>) {
         self.guest = report.interactive.then_some(guest);
         self.message = report.message;
+        self.derived = report.derived;
         self.findings = report.findings;
         self.view = report.view;
         self.viewing = !self.view.is_empty();
         self.selected = self.selected.min(self.findings.len().saturating_sub(1));
         self.view_selected = self.view_selected.min(self.view.len().saturating_sub(1));
+    }
+
+    /// Size and kind of the derived data.
+    fn derived_summary(&self) -> Option<String> {
+        let derived = self.derived.as_ref()?;
+        let kind = match self.manifest.output? {
+            OutputKind::Text => "bytes of text",
+            OutputKind::Bytes => "bytes",
+        };
+        Some(format!("{} {kind}", derived.len()))
     }
 
     fn len(&self) -> usize {
@@ -248,6 +273,8 @@ impl ExtensionPicker {
         } else if let Some(results) = &self.results {
             if results.proposal.is_some() {
                 REVIEW_KEYS
+            } else if results.derived.is_some() {
+                OUTPUT_KEYS
             } else {
                 RESULT_KEYS
             }
@@ -277,7 +304,8 @@ impl ExtensionPicker {
         frame: &mut Frame<'_>,
         area: Rect,
         entries: &Entries<'_>,
-        history: &History<String>,
+        load_history: &History<String>,
+        save_history: &History<String>,
     ) {
         let Entries {
             catalog,
@@ -315,6 +343,19 @@ impl ExtensionPicker {
         let body = surface.content.inner(Margin::new(1, 0));
         if let Some(path) = &self.path {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            let saving = self.results.as_ref();
+            let hint = match saving.and_then(|results| results.derived_summary()) {
+                Some(summary) if cfg!(windows) => {
+                    format!("Enter creates a file with {summary}; * copies text")
+                }
+                Some(summary) => format!("Enter creates a file with {summary}"),
+                None => "Enter loads a local .hxe manifest".into(),
+            };
+            let history = if saving.is_some() {
+                save_history
+            } else {
+                load_history
+            };
             let field = row(body, 0);
             frame.render_widget(Paragraph::new("Path: ").style(FOCUSED_ROW), field);
             if field.width > 6 {
@@ -326,12 +367,7 @@ impl ExtensionPicker {
                 );
             }
             frame.render_widget(
-                Paragraph::new(
-                    self.error
-                        .as_deref()
-                        .unwrap_or("Enter loads a local .hxe manifest"),
-                )
-                .style(PANEL),
+                Paragraph::new(self.error.as_deref().unwrap_or(&hint)).style(PANEL),
                 row(body, 1),
             );
             path.render_history(frame, area, history);
@@ -399,6 +435,11 @@ impl ExtensionPicker {
                 .message
                 .as_deref()
                 .map_or_else(|| escaped_text(&results.manifest.name), escaped_text);
+            let save = if results.derived.is_some() {
+                " | F2 Save"
+            } else {
+                ""
+            };
             let tab = if results.findings.is_empty() {
                 ""
             } else {
@@ -414,7 +455,7 @@ impl ExtensionPicker {
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                format!("Enter {action}{tab} | Esc returns"),
+                format!("Enter {action}{save}{tab} | Esc returns"),
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
@@ -454,6 +495,7 @@ impl ExtensionPicker {
             }
             let summary = match (&results.message, results.findings.len()) {
                 (Some(message), _) => escaped_text(message),
+                (None, 0) if results.derived.is_some() => escaped_text(&results.manifest.name),
                 (None, 0) => format!("{}: no findings", escaped_text(&results.manifest.name)),
                 (None, 1) => format!("{}: 1 finding", escaped_text(&results.manifest.name)),
                 (None, count) => {
@@ -462,10 +504,24 @@ impl ExtensionPicker {
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                if results.view.is_empty() {
-                    "Enter goes to the finding | F3 Mark | Esc returns".into()
-                } else {
-                    "Enter goes to the finding | Tab View | F3 Mark | Esc returns".into()
+                match results.derived_summary() {
+                    Some(derived) if results.findings.is_empty() => {
+                        format!("F2 saves {derived} | Esc returns")
+                    }
+                    derived => format!(
+                        "Enter goes to {}{}{} | F3 Mark | Esc returns",
+                        if derived.is_some() {
+                            "it"
+                        } else {
+                            "the finding"
+                        },
+                        if derived.is_some() { " | F2 Save" } else { "" },
+                        if results.view.is_empty() {
+                            ""
+                        } else {
+                            " | Tab View"
+                        },
+                    ),
                 },
             ];
             for (index, label) in footer.into_iter().enumerate() {
@@ -526,10 +582,11 @@ impl ExtensionPicker {
                         (true, Some(EditDecision::Allow)) => " · edits allowed",
                         (true, Some(EditDecision::Deny)) => " · edits denied",
                     },
-                    if manifest.storage {
-                        " · keeps data"
-                    } else {
-                        ""
+                    match (manifest.storage, manifest.output) {
+                        (true, None) => " · keeps data",
+                        (true, Some(_)) => " · keeps data, has output",
+                        (false, Some(_)) => " · has output",
+                        (false, None) => "",
                     },
                     if following == Some(manifest.id.as_str()) {
                         " · follows the cursor"
@@ -563,8 +620,14 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
         };
+        let saving = picker.results.is_some();
+        let history = if saving {
+            &self.extension_output_history
+        } else {
+            &self.extension_path_history
+        };
         if let Some(path) = &mut picker.path
-            && path.history_key(key, &self.extension_path_history)
+            && path.history_key(key, history)
         {
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
@@ -579,7 +642,7 @@ impl<S: ByteSource> Ui<S> {
                     };
                     picker.help = Some(Help::new(topic).with_bindings(picker.functions()));
                 }
-                ExtensionAction::Load => {
+                ExtensionAction::Load | ExtensionAction::Save => {
                     picker.path = Some(TextField::path());
                     picker.error = None;
                 }
@@ -685,6 +748,15 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Esc, _) => {
                     picker.path = None;
                     picker.error = None;
+                }
+                (KeyCode::Enter, KeyModifiers::NONE) if saving => {
+                    let path = path.text();
+                    if path.is_empty() {
+                        picker.error = Some("Enter an output path".into());
+                    } else {
+                        self.dialog = Some(Dialog::Extensions(picker));
+                        return UiAction::SaveExtensionOutput(path.into());
+                    }
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match self.load_extension(Path::new(&path.text())) {
@@ -1328,6 +1400,7 @@ impl<S: ByteSource> Ui<S> {
                     guest: report.interactive.then_some(analysis),
                     manifest: run.manifest,
                     message: report.message,
+                    derived: report.derived,
                     base: run.base,
                     revision,
                     findings: report.findings,
@@ -1388,6 +1461,59 @@ impl<S: ByteSource> Ui<S> {
         };
         Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
     }
+}
+
+impl Ui<FileSource> {
+    /// Save the open results' output to a new file or, for text on Windows,
+    /// to the clipboard with `*`.
+    pub(super) fn save_extension_output(&mut self, path: &Path) {
+        let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
+            return;
+        };
+        let Some(results) = &picker.results else {
+            return;
+        };
+        let Some((derived, kind)) = results.derived.as_deref().zip(results.manifest.output) else {
+            return;
+        };
+        let saved = if path == Path::new("*") {
+            copy_output(derived, kind).map(|()| format!("Copied {} bytes of text", derived.len()))
+        } else {
+            file::write_new_file(self.editor.document().source(), path, derived)
+                .map(|()| {
+                    format!(
+                        "Saved {} bytes to {}",
+                        derived.len(),
+                        escaped_text(&path.to_string_lossy())
+                    )
+                })
+                .map_err(|error| error.to_string())
+        };
+        match saved {
+            Ok(message) => {
+                if let Some(path) = picker.path.take() {
+                    path.remember(&mut self.extension_output_history);
+                }
+                picker.error = Some(message);
+            }
+            Err(error) => picker.error = Some(error),
+        }
+    }
+}
+
+#[cfg(windows)]
+fn copy_output(derived: &[u8], kind: OutputKind) -> Result<(), String> {
+    let text = match kind {
+        OutputKind::Text => std::str::from_utf8(derived).map_err(|error| error.to_string())?,
+        OutputKind::Bytes => return Err("Only text output can go to the clipboard".into()),
+    };
+    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    hiewbie_windows_input::write_unicode_clipboard_text(&text).map_err(|error| error.to_string())
+}
+
+#[cfg(not(windows))]
+fn copy_output(_: &[u8], _: OutputKind) -> Result<(), String> {
+    Err("The * clipboard target needs Windows; enter a file path".into())
 }
 
 impl From<io::Error> for RunError {
