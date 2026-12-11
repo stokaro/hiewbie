@@ -98,6 +98,10 @@ public static class PromptConsole {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [StructLayout(LayoutKind.Sequential)]
+    struct WindowBox { public int left, top, right, bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out WindowBox box);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -271,6 +275,19 @@ public static class PromptConsole {
             SetForegroundWindow(terminal);
             Thread.Sleep(100);
         }
+    }
+
+    // A window in front does not always pass its keys on to the text area. A
+    // click there changes that, as it does for a person.
+    public static void ClickTerminal() {
+        BringTerminalToFront();
+        WindowBox box;
+        if (!GetWindowRect(FindWindow("CASCADIA_HOSTING_WINDOW_CLASS", null), out box)) throw LastError();
+        SetCursorPos((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+        var press = new NativeInput { type = 0, data = new InputUnion { mouse = new MouseInput { flags = 2 } } };
+        var release = new NativeInput { type = 0, data = new InputUnion { mouse = new MouseInput { flags = 4 } } };
+        SendKeys(new NativeInput[] { press, release });
+        Thread.Sleep(300);
     }
 
     static void SendKeys(NativeInput[] input) {

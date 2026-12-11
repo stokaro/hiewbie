@@ -516,8 +516,10 @@ def exercise(root: Path, fixture: Path, window, *, suspend: bool) -> list[list[i
     (root / "key-report-request").touch()
     wait_for(lambda: window.protocol in screen(), f"the diagnostic negotiating {window.protocol}")
     key(*window.report_keys)
-    wait_for(lambda: "text key (content omitted)" in screen(), "redaction of an Option character")
+    if window.private_text:
+        wait_for(lambda: "text key (content omitted)" in screen(), "redaction of an Option character")
     key("z")
+    wait_for(lambda: "text key (content omitted)" in screen(), "redaction of an ordinary character")
     paste("hiewbie-private-diagnostic-text")
     wait_for(lambda: "bracketed paste (content omitted)" in screen(), "the diagnostic recording redacted paste")
     key("escape", "escape")
