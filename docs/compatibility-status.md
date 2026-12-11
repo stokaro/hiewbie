@@ -636,8 +636,10 @@ Escape stops before the next file and can cancel the current staging work up
 to its publication boundary. A failed or uncertain publication pauses the
 batch. The outcome view distinguishes not started, unchanged, failed, applied,
 and published with a verification warning. An in-session retry rechecks the
-original file stamp and backups and skips published files. Use the existing
-`--recovery FILE` workflow if a save retains its recovery record.
+original file stamp and skips published files. It reuses the recovery copy of
+the canceled or failed attempt only if that copy still holds the original
+bytes. Use the existing `--recovery FILE` workflow if a save retains its
+recovery record.
 
 ```sh
 cargo test --locked -p hiewbie --lib file::replacement
