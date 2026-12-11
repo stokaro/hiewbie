@@ -38,6 +38,9 @@ The existing reader keeps these replies out of the application key stream.
 Its bounded, ambiguous DCS prefix handling retains ordinary Alt+P and
 following input. The terminal queries follow the
 [xterm control sequence reference](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+Terminal.app prints the final characters of the queries that it does not know. The
+exchange saves the cursor position first. If no private mode is reported, it goes
+back there and erases the rest of the line.
 
 The Mio and device-file readers share the Unix key parser. The parser
 uses a 35-millisecond window to distinguish bare Escape from a split

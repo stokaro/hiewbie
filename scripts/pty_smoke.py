@@ -6415,7 +6415,7 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
 
 
 def terminal_application_keys(binary: Path, directory: Path) -> None:
-    """Shift+F7 as Terminal.app and iTerm2 send it, recorded in these applications."""
+    """Startup queries and Shift+F7 as recorded in Terminal.app and iTerm2."""
     directory.mkdir(exist_ok=True)
     path = directory / "repeated.bin"
     original = b"ABC|abc|ABC"
@@ -6427,6 +6427,11 @@ def terminal_application_keys(binary: Path, directory: Path) -> None:
         application = {"TERM_PROGRAM": program}
         with PtySession(binary, path, f"Shift+F7 from {name}", editor_options=("--mode", "hex"),
                         kitty_keyboard=kitty, editor_environment=application) as session:
+            # Terminal.app prints the end of each query. Nothing of it may stay
+            # on the primary screen.
+            startup = session.output[:session.output.index(b"\x1b[?1049h")]
+            if not startup.startswith(b"\x1b7\x1bP$q q") or not startup.endswith(b"\x1b8\x1b[K"):
+                session.fail(f"the editor did not erase its queries: {bytes(startup)!r}")
             session.send(F7 + b"414243\r", "Find the first match")
             session.send(sequence, "Repeat the search with Shift+F7")
             session.wait_until(lambda lines, _: "00000008" in lines[0], f"{name} did not repeat the search")

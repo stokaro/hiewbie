@@ -105,6 +105,14 @@ class ScriptedWindow:
     def finish(self) -> None:
         pass
 
+    def close(self) -> None:
+        if sys.exc_info()[0] and (directory := os.environ.get("HIEWBIE_SCREENSHOTS")):
+            subprocess.run(["screencapture", "-x", f"{directory}/{self.process}.png"], check=False)
+        # Both applications ask about a window that still runs a program.
+        (self.root / "release").touch()
+        time.sleep(0.5)
+        self.close_window()
+
 
 class TerminalApp(ScriptedWindow):
     name = "Terminal.app"
@@ -138,7 +146,7 @@ class TerminalApp(ScriptedWindow):
         self.tell(f"set number of columns of selected tab of {self.window} to {width}",
                   f"set number of rows of selected tab of {self.window} to {height}")
 
-    def close(self) -> None:
+    def close_window(self) -> None:
         self.tell(f"close {self.window} saving no")
 
 
@@ -158,7 +166,7 @@ class ITerm2(ScriptedWindow):
 
     def open(self, starter: Path) -> str:
         window = self.tell("activate", f'set opened to (create window with default profile command "{starter}")',
-                           "id of opened")
+                           "select opened", "id of opened")
         return f"window id {window}"
 
     def session(self) -> str:
@@ -176,7 +184,7 @@ class ITerm2(ScriptedWindow):
     def resize(self, width: int, height: int) -> None:
         self.tell(f"set columns of {self.session()} to {width}", f"set rows of {self.session()} to {height}")
 
-    def close(self) -> None:
+    def close_window(self) -> None:
         # The window closes with the session that ended.
         if self.tell(f"exists {self.window}") == "true":
             self.tell(f"close {self.window}")

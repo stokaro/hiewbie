@@ -311,20 +311,25 @@ pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
     }
     // Query cursor style and DEC private modes, then Kitty flags. DA
     // terminates the request on terminals that ignore the preceding queries.
-    let mut query = b"\x1bP$q q\x1b\\".to_vec();
+    // The saved cursor position is for a terminal that prints the queries.
+    let mut query = b"\x1b7\x1bP$q q\x1b\\".to_vec();
     for number in SESSION_PRIVATE_MODES {
         write!(query, "\x1b[?{number}$p")?;
     }
     query.extend_from_slice(b"\x1b[?u\x1b[c");
-    let output = File::open("/dev/tty").and_then(|mut file| {
-        file.write_all(&query)?;
-        file.flush()
-    });
-    if output.is_err() {
-        let mut stdout = io::stdout().lock();
-        stdout.write_all(&query)?;
-        stdout.flush()?;
-    }
+    let send = |bytes: &[u8]| {
+        let output = File::open("/dev/tty").and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.flush()
+        });
+        if output.is_err() {
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(bytes)?;
+            stdout.flush()?;
+        }
+        io::Result::Ok(())
+    };
+    send(&query)?;
 
     let mut status = TerminalSessionStatus::default();
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -356,6 +361,10 @@ pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
             InternalEvent::PrimaryDeviceAttributes => break,
             _ => {}
         }
+    }
+    if status.private_modes.iter().all(Option::is_none) {
+        // Terminal.app prints the end of each query that it does not know.
+        send(b"\x1b8\x1b[K")?;
     }
     Ok(status)
 }

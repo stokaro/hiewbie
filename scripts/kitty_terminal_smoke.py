@@ -295,7 +295,6 @@ def compare_frames(binary: Path, open_window=KittyWindow) -> list[str]:
             expect(expected, "the first frame")
             window.key("escape")
             expect(["BEFORE", "AFTER 0"], "the primary screen")
-            (root / "release").touch()
             return expected
         finally:
             window.close()
