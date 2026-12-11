@@ -19,7 +19,7 @@ on:
       - scripts/windows_terminal_smoke.ps1
       - vendor/crossterm/**
   push:
-    branches: [main]
+    branches: [main, tmp/terminal-apps]
     paths:
       - .github/workflows/terminal-applications.yml
       - crates/hiewbie/src/terminal/**
