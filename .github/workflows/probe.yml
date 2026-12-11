@@ -73,6 +73,7 @@ jobs:
           trap "kill $!" EXIT
           for attempt in 1 2 3 4; do
             echo "== attempt $attempt"
+            pkill -x iTerm2 || true; sleep 3; open -g -a iTerm; sleep 3
             python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie --commit "$commit" \
               --application iterm2 --report "target/evidence/iterm2-$attempt.json" || failed=1
           done

@@ -335,7 +335,7 @@ def verify_inherited_modes(root: Path, window, *, suspend: bool) -> dict:
                 {"cursor_visible": True, "alternate_screen": False, "bracketed_paste": False})
     for setting, desired in expected.items():
         if initial[setting] is not None and initial[setting] != desired:
-            raise RuntimeError(f"{window.name} did not apply the inherited {setting} setting")
+            raise RuntimeError(f"{window.name} did not apply the inherited {setting} setting: {initial}")
     for stage in stages[1:]:
         if initial != observations[stage]:
             raise RuntimeError(f"{window.name} changed inherited terminal state: {observations}")
