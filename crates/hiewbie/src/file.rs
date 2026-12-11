@@ -335,6 +335,32 @@ impl FileSource {
         let Some(modified) = regular.restore_modified else {
             return Ok(());
         };
+        if self.write_modified(modified)? != modified {
+            return Err(SaveError::Unsupported(
+                "the filesystem did not retain the requested modification time",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Give the file another modification time. The result reads the same bytes
+    /// and takes the place of this source, which the new time makes stale. Its
+    /// time is the one that the file system keeps, which can be coarser, and
+    /// leaving the file after a later save restores it.
+    pub fn set_modified(&self, modified: SystemTime) -> Result<(Self, SystemTime), SaveError> {
+        let recorded = self.write_modified(modified)?;
+        let refreshed = save_io(
+            "reading the file after the change of its time",
+            self.regular()
+                .and_then(|regular| regular.handle.as_file().try_clone())
+                .and_then(|file| Self::from_file(self.path.clone(), file)),
+        )?;
+        Ok((refreshed, recorded))
+    }
+
+    /// Change the modification time of the unchanged file, and read it back.
+    fn write_modified(&self, modified: SystemTime) -> Result<SystemTime, SaveError> {
+        let regular = self.regular()?;
         #[cfg(windows)]
         let writer = {
             use std::os::windows::io::AsHandle;
@@ -356,25 +382,19 @@ impl FileSource {
 
         self.check_save_policy()?;
         save_io(
-            "restoring the original modification time",
+            "changing the modification time",
             writer.set_modified(modified),
         )?;
         #[cfg(windows)]
         drop(writer);
-        let recorded = save_io(
-            "reading the restored modification time",
+        save_io(
+            "reading the changed modification time",
             regular
                 .handle
                 .as_file()
                 .metadata()
                 .and_then(|metadata| metadata.modified()),
-        )?;
-        if recorded != modified {
-            return Err(SaveError::Unsupported(
-                "the filesystem did not retain the requested modification time",
-            ));
-        }
-        Ok(())
+        )
     }
 
     /// Check both the open handle and the file currently named by the path.

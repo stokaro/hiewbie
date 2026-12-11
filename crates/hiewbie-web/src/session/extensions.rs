@@ -15,7 +15,7 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
     Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin, Report,
-    RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow, ViewSize,
+    RowEffect, RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow, ViewSize,
 };
 use serde::Serialize;
 
@@ -1164,6 +1164,19 @@ impl<S: ByteSource> Session<S> {
             .view
             .get(index)
             .ok_or(Error::Unavailable("The row is no longer listed"))?;
+        match &row.effect {
+            // The results stay, so the page can go back to them.
+            Some(RowEffect::OpenLink(url)) => {
+                self.extension_link = Some(url.clone());
+                return Ok(());
+            }
+            Some(RowEffect::SetModified(_)) => {
+                return Err(Error::Unavailable(
+                    "A browser cannot change the time of a file",
+                ));
+            }
+            None => {}
+        }
         let part = row.part_at(column).map(|part| row.parts[part].link);
         let range = match part.or(row.link) {
             Some((offset, len)) => {
@@ -1289,7 +1302,10 @@ impl<S: ByteSource> Session<S> {
                                 (part.start, part.len, format!("{offset:08X}"))
                             })
                             .collect(),
-                        command: row.command.map(RowCommand::description),
+                        command: match &row.effect {
+                            Some(effect) => Some(effect.description()),
+                            None => row.command.map(RowCommand::description),
+                        },
                     })
                     .collect(),
                 interactive: results.guest.is_some(),

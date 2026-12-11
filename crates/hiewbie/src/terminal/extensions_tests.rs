@@ -1143,6 +1143,7 @@ fn show_rows(ui: &mut Ui<MemorySource>, rows: &[TestRow]) {
             text: (*text).into(),
             link: *range,
             command: Some(RowCommand::parse(command).unwrap()),
+            effect: None,
             styles: Vec::new(),
             parts: Vec::new(),
         })
@@ -3151,4 +3152,145 @@ fn a_request_waits_for_a_decision_of_the_user() {
     let other = screen(&mut ui, 80, 25);
     assert!(other.contains("https://hashlookup.circl.lu/"), "{other}");
     assert!(other.contains("Enter sends it once"), "{other}");
+}
+
+/// A PE file that was linked at this time, up to the COFF header.
+fn linked_at(seconds: u32) -> Vec<u8> {
+    let mut bytes = vec![0; 0x58];
+    bytes[..2].copy_from_slice(b"MZ");
+    bytes[0x3c] = 0x40;
+    bytes[0x40..0x44].copy_from_slice(b"PE\0\0");
+    bytes[0x48..0x4c].copy_from_slice(&seconds.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn a_row_changes_the_file_time_only_after_a_question() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("linked.exe");
+    std::fs::write(&path, linked_at(951_827_696)).unwrap();
+    let time = |seconds| std::time::UNIX_EPOCH + Duration::from_secs(seconds);
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_modified(time(1_200_000_000)).unwrap();
+    drop(file);
+    let modified = || std::fs::metadata(&path).unwrap().modified().unwrap();
+    let open = |read_only| {
+        let document = Document::new(FileSource::open(&path).unwrap());
+        let name = path.clone().into_os_string();
+        let mut ui = Ui::new(Editor::new(document, read_only), name);
+        let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/plugins/pe-time/pe-time.hxe");
+        load(&mut ui, &example);
+        let catalog = screen(&mut ui, 80, 25);
+        assert!(
+            catalog.contains("· has links, sets the time · v1.0.0"),
+            "{catalog}"
+        );
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.run_pending_extension());
+        key(&mut ui, KeyCode::Down);
+        let view = screen(&mut ui, 80, 25);
+        assert!(
+            view.contains("00000048 Linked 2000-02-29 12:34:56 UTC"),
+            "{view}"
+        );
+        assert!(
+            view.contains("Enter asks to set the time of the file | Esc returns"),
+            "{view}"
+        );
+        assert!(matches!(key(&mut ui, KeyCode::Enter), UiAction::Continue));
+        ui
+    };
+
+    let mut ui = open(false);
+    let question = screen(&mut ui, 80, 25);
+    for part in [
+        "PE link time wants to change the time of the file",
+        "2000-02-29 12:34:56 UTC",
+        "The editor cannot undo it",
+        "Enter changes it | Esc goes back",
+    ] {
+        assert!(question.contains(part), "{part}: {question}");
+    }
+    // Only Enter is an answer. Esc goes back to the rows.
+    for code in [KeyCode::Char('*'), KeyCode::Char('y'), KeyCode::F(5)] {
+        key(&mut ui, code);
+        assert_eq!(screen(&mut ui, 80, 25), question);
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Enter asks to set the time"));
+    assert_eq!(modified(), time(1_200_000_000));
+
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::CarryOutRow);
+    ui.carry_out_row();
+    let done = screen(&mut ui, 80, 25);
+    assert!(
+        done.contains("The time was 2008-01-10 21:20:00, now 2000-02-29 12:34:56"),
+        "{done}"
+    );
+    assert_eq!(modified(), time(951_827_696));
+    assert_eq!(std::fs::read(&path).unwrap(), linked_at(951_827_696));
+    // The view is still the one of this document, and the file can be edited.
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0x48);
+
+    // Pending changes come first: a save would lose the time again.
+    let mut ui = open(false);
+    for command in [Command::BeginEdit, Command::WriteByte(0x21)] {
+        ui.editor.dispatch(command).unwrap();
+    }
+    ui.carry_out_row();
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("Save or discard the changes of the file first"),
+        "{refused}"
+    );
+
+    let mut ui = open(true);
+    ui.carry_out_row();
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("The file is open for reading only"),
+        "{refused}"
+    );
+    assert_eq!(modified(), time(951_827_696));
+}
+
+#[test]
+fn a_link_is_shown_before_a_browser_gets_it() {
+    let mut ui = ui(&linked_at(0));
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/pe-time/pe-time.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    key(&mut ui, KeyCode::End);
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.contains("Linked 1970-01-01 00:00:00 UTC"), "{view}");
+    assert!(
+        view.contains("Enter asks to open a link | Esc returns"),
+        "{view}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    let question = screen(&mut ui, 80, 25);
+    for part in [
+        "PE link time wants to open a link",
+        // The whole URL, in rows of a fixed width.
+        "  https://learn.microsoft.com/windows/win32/debug/pe-form",
+        "It can contain parts of the open file",
+        "Enter opens it | * copies it | Esc goes back",
+    ] {
+        assert!(question.contains(part), "{part}: {question}");
+    }
+    // Enter would start the browser of whoever runs this test, so the PTY
+    // test does that with a program of its own.
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::CarryOutRow);
+    assert_eq!(screen(&mut ui, 80, 25), question);
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Enter asks to open a link"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(ui.dialog, Some(Dialog::Extensions(_))));
 }

@@ -1239,6 +1239,10 @@ pub(crate) struct Frame {
     /// The action of the page that an accepted row names, present once.
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_action: Option<&'static str>,
+    /// The link of an accepted row, which the page opens after a question,
+    /// present once.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extension_link: Option<String>,
     /// Every saved decision, present only after a change, for the page to
     /// store.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1299,6 +1303,7 @@ pub(crate) struct Session<S: ByteSource> {
     extension_follower: Option<hiewbie_plugin::Follower>,
     extension_results: Option<ExtensionResults>,
     extension_action: Option<&'static str>,
+    extension_link: Option<String>,
     extension_ticket: u32,
     /// How much of a view the page shows, for the next run as well.
     extension_view: ViewSize,
@@ -1363,6 +1368,7 @@ impl<S: ByteSource> Session<S> {
             extension_follower: None,
             extension_results: None,
             extension_action: None,
+            extension_link: None,
             extension_ticket: 0,
             extension_view: ViewSize::default(),
             replay: None,
@@ -1636,6 +1642,7 @@ impl<S: ByteSource> Session<S> {
         // any time, so they leave its state and status alone.
         self.request_failed = false;
         self.extension_action = None;
+        self.extension_link = None;
         self.assembly_seed = None;
         if !matches!(
             request,
@@ -5116,6 +5123,7 @@ impl<S: ByteSource> Session<S> {
             format_reader: self.format_reader(),
             extension_results: self.extension_results_frame(),
             extension_action: self.extension_action,
+            extension_link: self.extension_link.clone(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
             extension_data: self.changed_extension_data(),
@@ -6196,6 +6204,57 @@ mod tests {
         session.request(Request::PointerReturn);
         assert_eq!(session.editor.cursor().get(), 4);
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_gives_the_page_a_link_and_keeps_the_results() {
+        let mut file = vec![0; 0x60];
+        file[..2].copy_from_slice(b"MZ");
+        file[0x3c] = 0x40;
+        file[0x40..0x42].copy_from_slice(b"PE");
+        file[0x48..0x4c].copy_from_slice(&951_827_696_u32.to_le_bytes());
+        let mut session = Session::new(MemorySource::new(file));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/pe-time/pe-time.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/pe-time/pe-time.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let view = session.frame().extension_results.unwrap().view;
+        assert_eq!(view[0].text, "Linked 2000-02-29 12:34:56 UTC");
+        assert_eq!(view[1].command, Some("asks to set the time of the file"));
+        assert_eq!(view[2].command, Some("asks to open a link"));
+        let mut open = |index| {
+            session.request(Request::ExtensionViewRow {
+                ticket,
+                index,
+                column: 0,
+            });
+            let frame = session.frame();
+            assert!(frame.extension_results.is_some());
+            (frame.extension_link, frame.request_failed, frame.status)
+        };
+        let url = "https://learn.microsoft.com/windows/win32/debug/pe-format";
+        for _ in 0..2 {
+            assert_eq!(open(2).0.as_deref(), Some(url));
+        }
+        // The next request is not about the link any more.
+        let (link, failed, status) = open(1);
+        assert_eq!((link, failed), (None, true));
+        assert!(
+            status.contains("A browser cannot change the time of a file"),
+            "{status}"
+        );
     }
 
     #[test]

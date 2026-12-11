@@ -330,12 +330,16 @@ fn search(name: &str, directories: OsString) -> io::Result<Receiver<Result<Found
 
 /// Look for a program as a shell does, but only in absolute directories. A
 /// relative one could be where the open file came from.
-fn find(name: &str, directories: &OsStr) -> Result<Found, String> {
+pub(crate) fn find_program(name: &str, directories: &OsStr) -> Option<PathBuf> {
     let file = format!("{name}{}", env::consts::EXE_SUFFIX);
-    let path = env::split_paths(directories)
+    env::split_paths(directories)
         .filter(|directory| directory.is_absolute())
         .map(|directory| directory.join(&file))
         .find(|path| is_program(path))
+}
+
+fn find(name: &str, directories: &OsStr) -> Result<Found, String> {
+    let path = find_program(name, directories)
         .ok_or_else(|| format!("{name} is not in a directory of PATH"))?;
     let mut digest = Sha256::new();
     digest.update(path.as_os_str().as_encoded_bytes());
@@ -360,7 +364,7 @@ fn add_content(path: &Path, digest: &mut Sha256) -> io::Result<()> {
     }
 }
 
-fn is_program(path: &Path) -> bool {
+pub(crate) fn is_program(path: &Path) -> bool {
     let Ok(metadata) = fs::metadata(path) else {
         return false;
     };

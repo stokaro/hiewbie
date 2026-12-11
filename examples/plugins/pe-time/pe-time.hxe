@@ -1,0 +1,17 @@
+hiewbie-extension 2
+id=pe-time
+name=PE link time
+version=1.0.0
+module=pe-time.wasm
+sha256=2c6b527a95f288593bab8a1e6aaec5fab276fe56c4269facf72ad70f3b861181
+input=document
+link=https://learn.microsoft.com
+writes=modified-time
+help=Shows when the linker wrote a PE file, in UTC.
+help=
+help=One row gives the file this time as its modification time,
+help=another one opens the description of the field. The editor
+help=asks before it does either.
+help=
+help=Reproducible builds store a hash in this field, so the date
+help=can be nonsense.

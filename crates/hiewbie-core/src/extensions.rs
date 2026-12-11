@@ -528,6 +528,12 @@ pub struct AnalysisManifest {
     /// Declared with `program=` lines: the programs the module can run on this
     /// computer, each with its arguments and the user's consent.
     pub programs: Vec<String>,
+    /// Declared with `link=` lines: the servers that the module's rows can
+    /// link to. The user sees each link before a browser opens it.
+    pub links: Vec<String>,
+    /// Declared with `writes=modified-time`: a row can offer a modification
+    /// time for the open file, which the user confirms.
+    pub modified_time: bool,
     /// Declared with `key=` lines: function keys that do something in the
     /// module's view.
     pub actions: Vec<Action>,
@@ -706,6 +712,8 @@ impl AnalysisManifest {
             (!self.uses.is_empty(), "uses a service"),
             (!self.origins.is_empty(), "sends requests"),
             (!self.programs.is_empty(), "runs programs"),
+            (!self.links.is_empty(), "has links"),
+            (self.modified_time, "sets the time"),
             (!self.arguments.is_empty(), "has values"),
         ]
         .into_iter()
@@ -1200,19 +1208,24 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         arguments.push(argument);
     }
-    let mut origins = Vec::<String>::new();
-    while let Some(origin) = line.and_then(|line| line.strip_prefix("http=")) {
-        line = lines.next();
-        if !valid_origin(origin) || origins.iter().any(|other| other == origin) {
-            return Err(manifest_error(
-                "expected a new http=https://host, or http= with this computer",
-            ));
+    let mut servers = |prefix| {
+        let mut origins = Vec::<String>::new();
+        while let Some(origin) = line.and_then(|line| line.strip_prefix(prefix)) {
+            line = lines.next();
+            if !valid_origin(origin) || origins.iter().any(|other| other == origin) {
+                return Err(manifest_error(
+                    "expected a new http= or link= with https://host, or with this computer",
+                ));
+            }
+            if origins.len() == MAX_ORIGINS {
+                return Err(manifest_error("a module can name 8 servers"));
+            }
+            origins.push(origin.into());
         }
-        if origins.len() == MAX_ORIGINS {
-            return Err(manifest_error("a module can name 8 servers"));
-        }
-        origins.push(origin.into());
-    }
+        Ok(origins)
+    };
+    let origins = servers("http=")?;
+    let links = servers("link=")?;
     let mut programs = Vec::<String>::new();
     while let Some(command) = line.and_then(|line| line.strip_prefix("program=")) {
         line = lines.next();
@@ -1250,6 +1263,18 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         actions.push(action);
     }
+    let modified_time = match line {
+        Some("writes=modified-time") => {
+            line = lines.next();
+            true
+        }
+        Some(line) if line.starts_with("writes=") => {
+            return Err(manifest_error(
+                "the only writes= line is writes=modified-time",
+            ));
+        }
+        _ => false,
+    };
     let asks = !origins.is_empty() || !programs.is_empty();
     let edits = match line {
         None => None,
@@ -1301,6 +1326,8 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         view,
         origins,
         programs,
+        links,
+        modified_time,
         actions,
         edits,
         storage,
@@ -2275,6 +2302,49 @@ mod tests {
         assert!(window("a").is_ok());
         let error = window("a --file={document}").unwrap_err();
         assert!(error.contains("needs input=document"), "{error}");
+    }
+
+    #[test]
+    fn links_and_the_file_time_have_lines_of_their_own() {
+        let manifest = |lines: &str| match Descriptor::parse(&(analysis(&[]) + lines)) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(*manifest),
+            Ok(_) => unreachable!(),
+            Err(error) => Err(error.to_string()),
+        };
+        let both = manifest(
+            "http=https://a.example\nlink=https://a.example\nlink=http://localhost:8080\n\
+             program=a\nwrites=modified-time\n",
+        );
+        let both = both.unwrap();
+        assert_eq!(both.links, ["https://a.example", "http://localhost:8080"]);
+        assert!(both.modified_time);
+        assert!(both.traits().ends_with("has links, sets the time"));
+        let alone = manifest("link=https://a.example\nkey=F5:Again:Ask again\n").unwrap();
+        assert!(!alone.modified_time);
+        // The user decides about each link, so nothing is saved or asked again.
+        assert!(!alone.needs_decisions() && !alone.asks_during_run());
+        // A link in a file format view is fine: opening the view does nothing.
+        assert_eq!(alone.actions.len(), 1);
+        for (lines, reason) in [
+            (
+                "link=https://a.example\nlink=https://a.example\n",
+                "expected a new",
+            ),
+            ("link=https://a.example/path\n", "expected a new"),
+            ("link=http://a.example\n", "expected a new"),
+            ("writes=bytes\n", "the only writes= line"),
+            (
+                "writes=modified-time\nlink=https://a.example\n",
+                "extra line",
+            ),
+            (
+                "link=https://a.example\nhttp=https://a.example\n",
+                "extra line",
+            ),
+        ] {
+            let error = manifest(lines).unwrap_err();
+            assert!(error.contains(reason), "{lines}: {error}");
+        }
     }
 
     #[test]

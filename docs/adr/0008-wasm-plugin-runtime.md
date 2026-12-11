@@ -732,7 +732,27 @@ document without the user, who sees a dialog first. So a row needs no permission
 The host describes the command itself, because the module controls only the
 row text.
 
-The command is deferred. It may open a dialog of its own, so it cannot run
+Two commands do something outside of the editor. They have a value, and the manifest
+must declare them, else the report is refused:
+
+| Command | Manifest | Effect after the question | Browser |
+| --- | --- | --- | --- |
+| `link.open=<URL>` | `link=<origin>`, up to 8 lines | Shows the page in the web browser of the user | Opens a new tab without a reference to this one |
+| `file.set-modified=<seconds>` | `writes=modified-time` | Sets the modification time, in seconds since 1970 before the year 10000 | No |
+
+The `link=` lines come after the `http=` lines and have the same form, and the URL has the
+same [rules](#requests) as in a request. `writes=` comes after the `key=` lines. The host shows
+the value, asks each time, and saves no decision: the URL can carry any bytes of the document,
+so an answer says nothing about the next link. The view stays open, because neither command
+moves anything in the editor. A row with one of them cannot have linked parts.
+
+The host passes the URL to a program of the system as one argument, without a shell. Its
+characters are printable ASCII without spaces and quotes. A file time is refused while the
+document has pending changes, because saving them would replace it. After the change the host
+opens the file again through the same handle, so the document revision and the results stay
+valid.
+
+The other commands are deferred. A command may open a dialog of its own, so it cannot run
 while the module's view is open. Enter first checks the document revision of
 the run, the range, and whether the command is available in the current view.
 A failed check keeps the view open and moves nothing. Otherwise the host
@@ -941,5 +961,5 @@ browser extension set.
 [WIT contracts](https://component-model.bytecodealliance.org/design/wit.html)
 and the [jco transpilation model](https://bytecodealliance.github.io/jco/transpiling.html)
 describe the component route. The
-[Wasmi build and features](https://github.com/wasmi-labs/wasmi/tree/54af418101da4183aef27a1c6b5b12d8a92338be/crates/wasmi)
+[Wasmi build and features](https://github.com/wasmi-labs/wasmi/tree/b3e24c1ceb635df8248406784ff6970a550b8013/crates/wasmi)
 document its dispatch and validation choices.

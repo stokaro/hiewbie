@@ -86,6 +86,8 @@ mod tests {
             uses: Vec::new(),
             origins: Vec::new(),
             programs: Vec::new(),
+            links: Vec::new(),
+            modified_time: false,
             actions: Vec::new(),
             arguments: Vec::new(),
             help: Vec::new(),

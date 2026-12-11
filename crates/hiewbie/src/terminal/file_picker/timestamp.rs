@@ -1,17 +1,27 @@
 use std::fs::Metadata;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use time::{Duration, OffsetDateTime};
 
 pub(super) fn columns(metadata: &Metadata) -> (String, String) {
-    timestamp(metadata)
+    let modified = metadata.modified().ok();
+    modified
+        .and_then(timestamp)
         .and_then(|utc| dos_columns(utc, display_clock))
         .unwrap_or_else(|| ("----------".into(), "--------".into()))
 }
 
 pub(super) fn utc_modified(metadata: &Metadata) -> Option<String> {
-    let utc = timestamp(metadata)?;
-    Some(format!(
+    Some(utc_text(timestamp(metadata.modified().ok()?)?))
+}
+
+/// A time in UTC as text, for a message.
+pub(in crate::terminal) fn utc_time(time: SystemTime) -> String {
+    timestamp(time).map_or_else(|| "a time out of range".into(), utc_text)
+}
+
+fn utc_text(utc: OffsetDateTime) -> String {
+    format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
         utc.year(),
         u8::from(utc.month()),
@@ -19,7 +29,7 @@ pub(super) fn utc_modified(metadata: &Metadata) -> Option<String> {
         utc.hour(),
         utc.minute(),
         utc.second()
-    ))
+    )
 }
 
 fn dos_columns(
@@ -43,8 +53,8 @@ fn dos_columns(
     ))
 }
 
-fn timestamp(metadata: &Metadata) -> Option<OffsetDateTime> {
-    let nanos = match metadata.modified().ok()?.duration_since(UNIX_EPOCH) {
+fn timestamp(time: SystemTime) -> Option<OffsetDateTime> {
+    let nanos = match time.duration_since(UNIX_EPOCH) {
         Ok(age) => i128::try_from(age.as_nanos()).ok()?,
         Err(age) => -i128::try_from(age.duration().as_nanos()).ok()?,
     };

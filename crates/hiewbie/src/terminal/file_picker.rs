@@ -19,6 +19,8 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{Frame, Terminal};
 
+pub(super) use timestamp::utc_time;
+
 use super::EditorBackend;
 use super::field::History;
 use super::help::{Help, HelpTopic};

@@ -3125,6 +3125,12 @@ impl<S: ByteSource> Editor<S> {
         self.cursor = self.clamp(self.cursor.get());
     }
 
+    /// Read the same bytes through another source; see
+    /// [`Document::refresh_source`].
+    pub fn refresh_source(&mut self, source: S) {
+        self.document.refresh_source(source);
+    }
+
     fn structure_changed(&mut self) {
         self.cursor = self.clamp(self.cursor.get());
         self.block = None;

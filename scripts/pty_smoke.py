@@ -7366,6 +7366,74 @@ def extension_commands(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def extension_row_effects(binary: Path, directory: Path) -> None:
+    """Open a link and change the time of the file from the rows of an extension."""
+    directory.mkdir()
+    path = directory / "linked.exe"
+    linked = 951_827_696
+    original = bytearray(0x58)
+    original[:2], original[0x3C], original[0x40:0x42] = b"MZ", 0x40, b"PE"
+    original[0x48:0x4C] = linked.to_bytes(4, "little")
+    path.write_bytes(original)
+    programs = directory / "programs"
+    programs.mkdir()
+    opened = directory / "opened"
+    browser = programs / "show-link"
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/pe-time/pe-time.hxe"
+    # A browser of the test, and no desktop for another one.
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
+        "PATH": f"{programs}:/usr/bin:/bin", "BROWSER": "show-link", "SSH_CONNECTION": "192.0.2.1 1 192.0.2.2 22",
+    }
+    with PtySession(binary, path, "Extension links and file time", editor_environment=environment) as session:
+        def shows(marker: str) -> None:
+            session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+        session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
+        shows("has links, sets the time")
+        session.send(b"\r", "Run the example")
+        shows("Linked 2000-02-29 12:34:56 UTC")
+        session.send(DOWN + DOWN, "Select the link")
+        shows("Enter asks to open a link")
+        session.send(b"\r", "Ask for the link")
+        shows("https://learn.microsoft.com/windows/win32/debug/pe-form")
+        session.send(b"\r", "Open it without a browser")
+        shows("BROWSER names show-link, which is no program here")
+        browser.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\" > '{opened}.part'\n"
+                           f"mv '{opened}.part' '{opened}'\necho noise\necho noise >&2\nexec sleep 60\n",
+                           encoding="utf-8")
+        browser.chmod(0o755)
+        session.send(b"\r", "Open it again")
+        shows("The browser has the link")
+        assert opened.read_text(encoding="utf-8") == "1\nhttps://learn.microsoft.com/windows/win32/debug/pe-format\n"
+        assert b"noise" not in session.output, "The browser wrote to the terminal"
+
+        session.send(UP, "Select the file time")
+        shows("Enter asks to set the time of the file")
+        before = path.stat().st_mtime_ns
+        session.send(b"\r", "Ask for the file time")
+        shows("The editor cannot undo it")
+        session.send(ESC, "Keep the old time")
+        shows("Enter asks to set the time of the file")
+        session.expect_file(bytes(original), mtime_ns=before)
+        session.send(b"\r", "Ask again")
+        shows("The editor cannot undo it")
+        session.send(b"\r", "Change it")
+        shows("now 2000-02-29 12:34:56")
+        session.expect_file(bytes(original), mtime_ns=linked * 10**9)
+
+        # A save changes the time, and leaving the file restores the new one.
+        session.send(ESC, "Return to the catalog")
+        shows("Enter runs")
+        session.send(ESC, "Return to the editor")
+        session.save_hex_patch(b"21", "Change a byte and save", path)
+        assert path.stat().st_mtime_ns != linked * 10**9, "The save kept the time"
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+        original[0] = 0x21
+        session.expect_file(bytes(original), mtime_ns=linked * 10**9)
+
+
 def extension_programs(binary: Path, directory: Path) -> None:
     """Ask before a program runs, end it with Escape, and ask again when it changes."""
     directory.mkdir()
@@ -10281,6 +10349,7 @@ def main() -> int:
             extension_programs(binary, root / "extension-programs")
             print("PASS: an extension runs a program only after consent, and Escape ends the program")
             extension_commands(binary, root / "extension-commands")
+            extension_row_effects(binary, root / "extension-row-effects")
             print("PASS: rows of an extension open commands of the editor after the view closes")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
