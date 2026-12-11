@@ -1,0 +1,112 @@
+name: Terminal application probe
+on:
+  push:
+    branches: [tmp/terminal-probe]
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Session and permissions
+        run: |
+          sw_vers; uname -m; csrutil status || true; whoami
+          stat -f '%Su' /dev/console
+          defaults read /System/Applications/Utilities/Terminal.app/Contents/Info CFBundleShortVersionString
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" 'select service,client,auth_value,indirect_object_identifier from access' || true
+          sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" 'select service,client,auth_value,indirect_object_identifier from access' || true
+      - name: Terminal.app
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe"; cd "$RUNNER_TEMP/probe"
+          cat > raw.py <<'PY'
+          import os, sys, termios, tty, time, select
+          fd = sys.stdin.fileno(); old = termios.tcgetattr(fd); tty.setraw(fd)
+          out = open(sys.argv[1], "w", buffering=1)
+          os.write(1, b"\x1b[2J\x1b[HREADY\r\n")
+          end = time.time() + 45
+          while time.time() < end:
+              if select.select([fd], [], [], 0.2)[0]:
+                  data = os.read(fd, 256)
+                  out.write(repr(data) + "\n"); os.write(1, repr(data).encode() + b"\r\n")
+                  if data == b"q": break
+          termios.tcsetattr(fd, termios.TCSANOW, old)
+          PY
+          time timeout 60 osascript -e 'tell application "Terminal" to do script "python3 '"$PWD"'/raw.py '"$PWD"'/keys.txt"' || echo "do script failed $?"
+          sleep 4
+          timeout 20 osascript -e 'tell application "Terminal" to activate' || true
+          timeout 20 osascript -e 'tell application "Terminal" to get {number of columns, number of rows, name of current settings} of selected tab of front window' || true
+          key() { timeout 20 osascript -e "tell application \"System Events\" to $1" || echo "failed: $1"; sleep 0.4; }
+          key 'keystroke "a"'
+          key 'key code 98'
+          key 'key code 98 using shift down'
+          key 'key code 35 using option down'
+          key 'key code 53'
+          key 'key code 103'
+          key 'key code 114'
+          key 'key code 126 using command down'
+          key 'key code 125 using command down'
+          key 'key code 126 using option down'
+          key 'key code 97 using control down'
+          key 'key code 97 using option down'
+          key 'key code 115'
+          key 'key code 119'
+          key 'key code 45 using control down'
+          key 'keystroke "q"'
+          sleep 1
+          cat keys.txt || true
+          timeout 20 osascript -e 'tell application "Terminal" to get contents of selected tab of front window' || true
+          screencapture -x terminal.png || true; ls -la
+      - name: iTerm2
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/probe"
+          brew install --cask iterm2 2>&1 | tail -3
+          defaults read /Applications/iTerm.app/Contents/Info CFBundleShortVersionString
+          timeout 60 osascript -e 'tell application "iTerm2"' -e 'activate' -e 'set w to (create window with default profile command "/usr/bin/env python3 '"$PWD"'/raw.py '"$PWD"'/keys2.txt")' -e 'end tell' || echo "iterm failed $?"
+          sleep 5
+          key() { timeout 20 osascript -e "tell application \"System Events\" to $1" || echo "failed: $1"; sleep 0.4; }
+          for k in 'keystroke "a"' 'key code 98' 'key code 98 using shift down' 'key code 35 using option down' 'key code 53' 'key code 103' 'key code 114' 'key code 126 using command down' 'keystroke "q"'; do key "$k"; done
+          sleep 1; cat keys2.txt || true
+          timeout 20 osascript -e 'tell application "iTerm2" to tell current session of current window to get {columns, rows, contents}' || true
+          screencapture -x iterm.png || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.runner }}
+          path: ${{ runner.temp }}/probe
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: |
+          [Environment]::OSVersion.VersionString; [Environment]::UserInteractive
+          (Get-Process -Id $PID).SessionId
+          query session
+          Get-AppxPackage | Where-Object Name -like '*Terminal*' | Format-List Name,Version,Status
+          Get-Command wt.exe -ErrorAction SilentlyContinue | Format-List Source
+          Get-Process explorer -ErrorAction SilentlyContinue | Format-Table Id,SessionId
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP\probe | Out-Null
+          Set-Content $env:RUNNER_TEMP\probe\in.ps1 'Set-Content $args[0] "WT=$env:WT_SESSION size=$([Console]::WindowWidth)x$([Console]::WindowHeight)"; Start-Sleep 20'
+          try { Start-Process wt.exe -ArgumentList "--size","80,25","powershell","-NoProfile","-File","$env:RUNNER_TEMP\probe\in.ps1","$env:RUNNER_TEMP\probe\out.txt" } catch { "wt failed: $_" }
+          Start-Sleep 10
+          Get-Content $env:RUNNER_TEMP\probe\out.txt -ErrorAction SilentlyContinue
+          Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Format-Table Id,SessionId,MainWindowTitle
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "$b"
+          $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i)
+          try { $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save("$env:RUNNER_TEMP\probe\screen.png") } catch { "capture failed: $_" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.runner }}
+          path: ${{ runner.temp }}/probe
