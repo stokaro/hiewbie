@@ -20,18 +20,19 @@ complete format or command compatibility.
 | `decoder` | All six implemented modes: x86-16/32/64, ARM, Thumb and AArch64; both byte-order requests; invalid/truncated encodings, bounded instruction text, nonzero progress, raw-byte identity, addresses near overflow and raw fallback after unsupported interpretation |
 | `addresses` | File offsets, virtual addresses, image bases and slices; a separate `u128` interval model checks mapped, unmapped, zero-fill, ambiguous and overflowing translations; absolute/relative goto parsing remains within the document |
 | `search` | Byte and UTF-8 requests, ASCII case folding, forward/backward search, scopes and even-offset filtering; a separate brute-force matcher checks results; zero/nonzero step budgets, short reads, progress, completion, stale generations and rejected oversized patterns |
-| `edit_commands` | A bounded full-byte snapshot model checks the core's sparse overlay, cursor, edit/read-only state, mode, generation and undo/redo effects across command sequences; out-of-range/oversized edits and rejected commands preserve bytes and history; save completion, discard, undo and redo have explicit expected transitions |
+| `edit_commands` | A bounded full-byte snapshot model checks the core's sparse overlay, cursor, edit/read-only state, mode, generation and undo/redo effects across command sequences; out-of-range/oversized edits and rejected commands preserve bytes and history; save completion, discard, undo and redo have explicit expected transitions. A second model, a plain byte vector, covers the commands that change the length or work on a block: insert, delete, truncate, block delete, copy, move and fill, XOR patterns, integer writes and the range edits of an extension. Offsets and lengths go past 32 and 64 bits |
 | `crypt` | Arbitrary and generated programs, settings round trips, budgeted execution, output length and completion, and an independent XOR round trip across all four widths and both traversals. |
 
 Each input is at most **4,096 bytes**. The edit model uses at most 64 document
-bytes and 128 commands; the address model uses at most eight regions. Parser and
-symbol readers retain their separate production limits. Format inspection is
-capped at 1 MiB by default. Large ELF program tables have an 8 MiB phase limit;
-extended ELF program/section inspection shares a 16 MiB cumulative limit. Symbol
-inspection is capped at 8 MiB. The counting source checks actual read
-work even for short reads. Symbol-name limits apply to source bytes: lossy
-UTF-8 output can be three times larger, while the retained-text budget still
-applies to its actual output size.
+bytes and 128 commands, and the model for lengths and blocks starts with at most
+64 bytes, runs 96 commands and stops growing near 1 KiB; the address model uses
+at most eight regions. Parser and symbol readers retain their separate
+production limits. Format inspection is capped at 1 MiB by default. Large ELF
+program tables have an 8 MiB phase limit; extended ELF program/section
+inspection shares a 16 MiB cumulative limit. Symbol inspection is capped at 8
+MiB. The counting source checks actual read work even for short reads.
+Symbol-name limits apply to source bytes: lossy UTF-8 output can be three times
+larger, while the retained-text budget still applies to its actual output size.
 
 These handlers supplement the existing unit and integration tests. They do not
 exercise terminal input, filesystem save failures, every history-capacity limit,

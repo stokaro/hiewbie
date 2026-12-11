@@ -10,6 +10,7 @@ mod formats;
 mod native_encoding;
 mod search;
 mod source;
+mod structure_edits;
 
 #[path = "../../../tests/fixtures/a32_data_processing_conformance.rs"]
 mod a32_data_processing_conformance;
