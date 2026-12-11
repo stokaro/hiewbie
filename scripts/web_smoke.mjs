@@ -502,6 +502,21 @@ try {
             expectedColumns: Math.min(240, Math.max(28, Math.floor(viewport.clientWidth / meter.measureText("0").width))),
             expectedRows: Math.min(80, Math.max(1, Math.floor(viewport.clientHeight / parseFloat(style.lineHeight)))) };
     })()`);
+    // Chrome answers the override before the page has its new size. A viewport
+    // that still fits the old size would pass for the resized one.
+    const pageSize = () => evaluate("[innerWidth, innerHeight]");
+    const waitPageSize = (size) => poll(`the ${size.join("×")} page`, async () =>
+        String(await pageSize()) === String(size));
+    let ordinaryPageSize;
+    const resizePage = async (width, height) => {
+        ordinaryPageSize ??= await pageSize();
+        await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await waitPageSize([width, height]);
+    };
+    const restorePage = async () => {
+        await cdp("Emulation.clearDeviceMetricsOverride");
+        await waitPageSize(ordinaryPageSize);
+    };
     const waitRenderedViewport = async (frameName, previous, label) => {
         // Layout, ResizeObserver, the worker reply and DOM rendering are
         // separate steps. Waiting only for innerWidth can capture the old row.
@@ -958,10 +973,9 @@ try {
     assert((await text("#position")).includes(" Text "));
     assert((await text("#position")).includes("0000000000000000"));
     await mode("Hex");
-    const initialDesktopWidth = await evaluate("innerWidth");
     for (const width of [1024, 1440]) {
         const previous = await renderedViewport("keyboardFrameForTest");
-        await cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await resizePage(width, 900);
         await waitRenderedViewport("keyboardFrameForTest", previous, `the rendered ${width}-pixel desktop`);
         for (const visible of [true, false]) {
             const beforeBar = await renderedViewport("keyboardFrameForTest");
@@ -1004,8 +1018,7 @@ try {
         }
     }
     const beforeDesktopRestore = await renderedViewport("keyboardFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
-    await poll("the restored desktop viewport after function-bar layout checks", () => evaluate(`innerWidth === ${initialDesktopWidth}`));
+    await restorePage();
     await waitRenderedViewport("keyboardFrameForTest", beforeDesktopRestore, "the exact restored desktop WASM frame");
     console.log("PASS: Chromium kept all six application menus and the toolbar visible, fit F1–F12 at desktop widths 1024/1440, and routed F5/Ctrl+K identically with the bar hidden or shown.");
     const keyboardOriginalRow = await text("#viewport .row");
@@ -1419,7 +1432,7 @@ try {
     // browser zoom without claiming native browser/OS zoom-key delivery.
     for (const [width, height] of [[1280, 420], [1024, 300]]) {
         const previous = await renderedViewport("sampleFrameForTest");
-        await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await resizePage(width, height);
         await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
         // Start each gesture at the top after resize. Allow the renderer to
         // commit the new hit-test geometry before sending compositor input.
@@ -1463,7 +1476,7 @@ try {
         assert.equal(await text("#position"), sampleModalPosition);
     }
     const beforeModalRestore = await renderedViewport("sampleFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await waitRenderedViewport("sampleFrameForTest", beforeModalRestore, "the restored desktop after modal geometry checks");
     await evaluate(`(() => {
         globalThis.modalUnderlyingClicksForTest = 0;
@@ -2214,12 +2227,12 @@ try {
     await poll("second redo restored the low nibble", () => changedHex("A5"));
     await assertStableViewport();
     await evaluate("window.viewportProbe.observer.disconnect(); delete window.viewportProbe");
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 680, height: 320, deviceScaleFactor: 1, mobile: false });
+    await resizePage(680, 320);
     await poll("the smaller viewport", () =>
         evaluate(`document.querySelector("#viewport").children.length < ${viewportRowCount}`));
     assert(await changedHex("A5"));
     await waitPosition("0000000000000001");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await poll("the restored viewport", () =>
         evaluate(`document.querySelector("#viewport").children.length === ${viewportRowCount}`));
     await key("s", true);
@@ -2766,11 +2779,10 @@ try {
     assert(ordinaryHexBytes < 32, "ordinary desktop Hex starts with fewer than 32 bytes per row");
     for (const width of [2560, 3440]) {
         const previous = await renderedViewport("contextFrameForTest");
-        await cdp("Emulation.setDeviceMetricsOverride", { width, height: 1440, deviceScaleFactor: 1, mobile: false });
+        await resizePage(width, 1440);
         // Once the centered workspace reaches its width bound, a wider window
         // may not resize the editor or produce another worker frame at all.
         await waitRenderedViewport("contextFrameForTest", previous, `the acknowledged ${width}-pixel desktop layout`);
-        assert.equal(await evaluate("innerWidth"), width);
         const wide = await evaluate(`(() => {
             const frame = contextFrameForTest.frame;
             const viewport = document.querySelector("#viewport");
@@ -2800,9 +2812,8 @@ try {
         assert.deepEqual(await readFile(contextFixture), contextOriginal);
     }
     beforeContextResize = await renderedViewport("contextFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the ordinary desktop frame restored after ultrawide layouts");
-    assert.equal(await evaluate("innerWidth"), initialDesktopWidth);
     assert.equal(await evaluate('new Set(contextFrameForTest.frame.lines[0].filter((cell) => cell.hit).map((cell) => cell.hit.offset)).size'), ordinaryHexBytes);
     assert.deepEqual(await wideState(), beforeWide);
     await runNamed("block.clear");
@@ -2821,7 +2832,7 @@ try {
     console.log("PASS: Chromium kept shifted menu type-ahead out of dirty bytes, supported ContextMenu/Shift+F10/navigation/Enter/Space/Tab with either function-bar setting, and downloaded the exact one-byte edit without changing its source.");
 
     beforeContextResize = await renderedViewport("contextFrameForTest");
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 640, deviceScaleFactor: 1, mobile: false });
+    await resizePage(1024, 640);
     await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the resized desktop context fixture");
     const edgePoint = await evaluate(`(() => {
         const points = [];
@@ -2849,7 +2860,7 @@ try {
     assert(edgePoint.y + bounds.height > bounds.viewHeight, "the lower-edge menu actually needs vertical repositioning");
     await cdpKey("Escape", "Escape");
     beforeContextResize = await renderedViewport("contextFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the restored desktop context layout");
     await runMenuAction("Navigate", "navigate.open-goto");
     await poll("the native Goto input", async () => (await text("#dialog-title")) === "Goto");
@@ -4491,13 +4502,13 @@ try {
         const view = await mapView();
         return fitted(view) && view.columns > 80 && view;
     });
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 800, height: 620, deviceScaleFactor: 1, mobile: false });
+    await resizePage(800, 620);
     const narrow = await poll("the map that fits a smaller window", async () => {
         const view = await mapView();
         return fitted(view) && view.columns < shown.columns && view;
     });
     assert(narrow.rows < shown.rows, `the map has ${narrow.rows} rows after ${shown.rows}`);
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     shown = await poll("the map at its first size", async () => {
         const view = await mapView();
         return fitted(view) && view.columns === shown.columns && view.rows === shown.rows && view;
@@ -9405,6 +9416,7 @@ try {
             const name = message?.kind === "open" && message.file?.name;
             if (remaining.has(name)) {
                 this.addEventListener("message", function onOpeningFrame({ data }) {
+                    if (data.kind === "error") fileSetWorkerErrorsForTest.push(name + ": " + data.text);
                     if (data.kind !== "frame" || data.name !== name) return;
                     this.removeEventListener("message", onOpeningFrame);
                     remaining.delete(name);
@@ -9414,11 +9426,22 @@ try {
             return Reflect.apply(post, this, [message, ...options]);
         };
         globalThis.fileSetOpeningFramesForTest = remaining;
+        globalThis.fileSetWorkerErrorsForTest = [];
         Worker.prototype.postMessage = observe;
     })()`);
     await setFileInput("#file", [fileSetA, fileSetB, fileSetC, fileSetCancel]);
-    await poll("all selected file-set opening frames", () => evaluate("fileSetOpeningFramesForTest.size === 0"));
-    await evaluate("delete globalThis.fileSetOpeningFramesForTest");
+    await poll("all selected file-set opening frames", () => evaluate("fileSetOpeningFramesForTest.size === 0"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                remaining: [...fileSetOpeningFramesForTest],
+                errors: fileSetWorkerErrorsForTest,
+                filename: document.querySelector("#filename").textContent,
+                status: document.querySelector("#status").textContent,
+                dialog: document.querySelector("#popup").hidden ? null
+                    : document.querySelector("#dialog-title").textContent,
+            })`))}`);
+        });
+    await evaluate("delete globalThis.fileSetOpeningFramesForTest; delete globalThis.fileSetWorkerErrorsForTest");
     await poll("the first reviewed file-set session", async () =>
         (await text("#filename")) === "file-set-a.bin" && (await text("#position")).length > 0);
 
