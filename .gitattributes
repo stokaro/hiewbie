@@ -18,3 +18,7 @@ docs/evidence/loadmapex-336/observed/*.namet -whitespace
 
 # The original DeDe exporter evidence retains its exact CRLF bytes.
 docs/evidence/dede-335/original-3.50.02-antloupe.map -text -whitespace
+
+# A POSIX shell runs the check on Windows too, and compares the text exactly.
+build/extension-check.* text eol=lf
+examples/plugins/*/*.hxe text eol=lf

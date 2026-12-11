@@ -3727,8 +3727,12 @@ function renderExtensionResults(data) {
     const view = [];
     const sendViewKey = (index, key) =>
         send("extension_view_event", { ticket: data.ticket, index, column: extensionViewColumn, key });
-    const openViewRow = (index) =>
-        send("extension_view_row", { ticket: data.ticket, index, column: extensionViewColumn });
+    const openViewRow = async (index) => {
+        const next = await send("extension_view_row",
+            { ticket: data.ticket, index, column: extensionViewColumn });
+        // The row named a command with a dialog of this page.
+        if (next?.extension_action) executeBrowserAction(next.extension_action);
+    };
     if (data.view.length) {
         const list = document.createElement("div");
         list.className = "extension-view";
@@ -3800,7 +3804,7 @@ function renderExtensionResults(data) {
                 const entry = partRow(index, row);
                 entry.disabled = data.live;
                 list.append(entry);
-            } else if (row.offset) {
+            } else if (row.offset || row.command) {
                 const entry = fill(button("", () => openViewRow(index)), row);
                 if (row.command) {
                     const command = document.createElement("small");
@@ -4354,6 +4358,8 @@ const browserCommandActions = new Map([
     ["analysis", showAnalysis],
     ["offset-table", showOffsetTable],
     ["display-base", showDisplayBase],
+    ["goto", goto],
+    ["macro", showMacro],
     ["file-sessions", showFileSessions],
     ["next-session", () => cycleSession(1)],
     ["previous-session", () => cycleSession(-1)],

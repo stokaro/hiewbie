@@ -3,7 +3,7 @@ import { readSnapshot, releaseAllSnapshots, releaseSnapshot, stageSnapshot } fro
 const PAGE_BYTES = 64 * 1024;
 const CACHE_PAGES = 8;
 const MAX_MACRO_BYTES = 512 * 1024;
-const MAX_SIDECAR_BYTES = 1024 * 1024;
+const MAX_SIDECAR_BYTES = 8 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 4096;
 const MAX_MODULE_BYTES = 1024 * 1024;
 const MAX_LARGE_FILE_BYTES = 64 * 1024 * 1024;
@@ -542,7 +542,7 @@ async function transferAnnotations(file) {
     const importing = file != null;
     if (importing) {
         if (!(file instanceof File) || file.size > MAX_SIDECAR_BYTES) {
-            throw new Error("Choose an annotation sidecar of at most 1 MiB.");
+            throw new Error("Choose an annotation sidecar of at most 8 MiB.");
         }
         const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
         const pointer = wasm.hx_reserve_annotations(bytes.length) >>> 0;

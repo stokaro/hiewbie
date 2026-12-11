@@ -1,7 +1,7 @@
 use super::extensions::{render_run, view_size};
 use super::*;
 use crate::extension_run::{PendingRun, RunError};
-use hiewbie_core::extensions::{Decision, RowCommand};
+use hiewbie_core::extensions::{BUNDLED, Decision, RowCommand};
 use hiewbie_plugin::{Finding, MAX_LONG_RUN_TIME, News, Rejection, Report, ViewRow};
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
@@ -1129,16 +1129,19 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+/// A command, its range if it has one, and the text.
+type TestRow<'a> = (&'a str, Option<(u64, u64)>, &'a str);
+
 /// Run the example from the open catalog, and show these view rows as if it
 /// had reported them.
-fn show_rows(ui: &mut Ui<MemorySource>, rows: &[(&str, (u64, u64), &str)]) {
+fn show_rows(ui: &mut Ui<MemorySource>, rows: &[TestRow]) {
     start_mz_header(ui);
     let run = ui.take_extension_run().unwrap();
     let view = rows
         .iter()
         .map(|(command, range, text)| hiewbie_plugin::ViewRow {
             text: (*text).into(),
-            link: Some(*range),
+            link: *range,
             command: Some(RowCommand::parse(command).unwrap()),
             styles: Vec::new(),
             parts: Vec::new(),
@@ -1165,7 +1168,7 @@ fn jump_sample() -> Vec<u8> {
 fn a_row_command_opens_its_dialog_once_after_the_view_closes() {
     let mut ui = ui(&jump_sample());
     ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
-    let rows = [("analysis.reference-list", (0x10, 2), "Callers")];
+    let rows = [("analysis.reference-list", Some((0x10, 2)), "Callers")];
     let _directory = load_mz_header(&mut ui);
     show_rows(&mut ui, &rows);
     let view = screen(&mut ui, 80, 25);
@@ -1199,6 +1202,174 @@ fn a_row_command_opens_its_dialog_once_after_the_view_closes() {
     ui.editor.dispatch(Command::ReturnNavigation).unwrap();
     assert_eq!(ui.editor.cursor().get(), 0);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn a_key_map_changes_typed_text_until_it_is_turned_off_or_unloaded() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("russian-keys.hxe"),
+        include_str!("../../../../examples/key-maps/russian-keys.hxe"),
+    )
+    .unwrap();
+    let mut ui = ui(&[b'.'; 0x20]);
+    ui.extension_directory = Some(directory.path().to_owned());
+    ui.text.set_profile(crate::settings::Text {
+        encoding: crate::settings::Encoding::Cp866,
+        ..Default::default()
+    });
+    // The map comes after the bundled entries.
+    let select = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::F(11));
+        for _ in BUNDLED {
+            key(ui, KeyCode::Down);
+        }
+        screen(ui, 80, 25)
+    };
+    let toggle = |ui: &mut Ui<MemorySource>| {
+        let view = select(ui);
+        key(ui, KeyCode::Enter);
+        assert!(ui.dialog.is_none());
+        view
+    };
+    let type_text = |ui: &mut Ui<MemorySource>, text: &str| {
+        for character in text.chars() {
+            key(ui, KeyCode::Char(character));
+        }
+    };
+    let bytes = |ui: &mut Ui<MemorySource>, length: usize| {
+        let mut bytes = vec![0; length];
+        let read = ui
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes);
+        assert_eq!(read.unwrap(), length);
+        bytes
+    };
+    let view = toggle(&mut ui);
+    assert!(
+        view.contains("Type other characters in Text and Hex edit"),
+        "{view}"
+    );
+    let view = screen(&mut ui, 80, 25);
+    assert!(
+        view.contains("Russian keyboard: on for typed text"),
+        "{view}"
+    );
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Text))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "Ghbdtn");
+    // In CP866.
+    let hello = b"\x8f\xe0\xa8\xa2\xa5\xe2.";
+    assert_eq!(bytes(&mut ui, 7), hello, "{}", ui.message);
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.editor.is_editing());
+
+    // Digits are digits: in Hex the map is for the characters, which the
+    // column shows as CP437 here.
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "7a");
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "?G");
+    assert_eq!(bytes(&mut ui, 4), b"z,..");
+    assert!(ui.message.contains("cannot encode"), "{}", ui.message);
+    key(&mut ui, KeyCode::Esc);
+
+    // It does not change what a dialog reads.
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "c");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0xc);
+
+    let view = toggle(&mut ui);
+    assert!(view.contains("On: typed text uses this key map"), "{view}");
+    assert_eq!(ui.message, "Russian keyboard: off");
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Text))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "Gh");
+    assert_eq!(bytes(&mut ui, 3), b"Gh.");
+    key(&mut ui, KeyCode::Esc);
+
+    toggle(&mut ui);
+    select(&mut ui);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Russian keyboard"));
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "Gh");
+    assert_eq!(bytes(&mut ui, 3), b"Gh.");
+}
+
+#[test]
+fn a_row_without_a_place_runs_a_plain_command() {
+    use hiewbie_core::{BookmarkCommand, BookmarkViewport, FileNavigation};
+
+    for (index, command) in hiewbie_core::extensions::PLAIN_COMMANDS.iter().enumerate() {
+        let mut ui = ui(&jump_sample());
+        ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        if ["block.resize", "block.export"].contains(&command.name) {
+            ui.editor.dispatch(Command::SelectWholeBlock).unwrap();
+        }
+        for command in [
+            Command::Goto(FileOffset::new(8)),
+            Command::Bookmark(BookmarkCommand::Store(BookmarkViewport {
+                top: FileOffset::new(0),
+                column: 0,
+            })),
+            Command::Goto(FileOffset::new(0)),
+        ] {
+            ui.editor.dispatch(command).unwrap();
+        }
+        let _directory = load_mz_header(&mut ui);
+        // Half of the rows have a place, where the cursor goes first.
+        let place = (index % 2 == 0).then_some((0x10, 2));
+        show_rows(&mut ui, &[(command.name, place, "Choose")]);
+        let view = screen(&mut ui, 80, 25);
+        let hint = format!("Enter {} |", RowCommand::Plain(command).description());
+        assert!(view.contains(&hint), "{hint}: {view}");
+        let action = key(&mut ui, KeyCode::Enter);
+        assert!(!matches!(ui.dialog, Some(Dialog::Extensions(_))));
+        let opened = match command.name {
+            "annotations.open" => matches!(ui.dialog, Some(Dialog::Annotations(_))),
+            "block.export" => ui.dialog.is_some(),
+            "block.resize" => ui.editor.block_selection().unwrap().range.len < 0x40,
+            "block.select-all" => ui.editor.block_selection().unwrap().range.len == 0x40,
+            "bookmark.recall" => ui.editor.cursor().get() == 8,
+            "file.arguments" => {
+                matches!(action, UiAction::NavigateFile(FileNavigation::Arguments))
+            }
+            "file.history" => matches!(action, UiAction::NavigateFile(FileNavigation::History)),
+            "file.information" => matches!(action, UiAction::FileInformation),
+            "macro.open" => matches!(ui.dialog, Some(Dialog::Macro(_))),
+            "macro.record" => ui.editor.is_recording(),
+            "navigate.open-goto" => {
+                matches!(&ui.dialog, Some(Dialog::Input(input)) if input.kind == PromptKind::Goto)
+            }
+            "patch.review" => ui.dialog.is_some(),
+            "search.open" => matches!(ui.dialog, Some(Dialog::Search(_))),
+            "search.repeat" => screen(&mut ui, 80, 25).to_lowercase().contains("search"),
+            "tools.calculator" => matches!(ui.dialog, Some(Dialog::Calculator)),
+            "tools.strings" => matches!(ui.dialog, Some(Dialog::Strings(_))),
+            name => panic!("{name} has no expectation"),
+        };
+        let shown = screen(&mut ui, 80, 25);
+        assert!(opened, "{}: {shown}", command.name);
+        assert!(!ui.editor.document().is_dirty());
+    }
 }
 
 #[test]
@@ -1256,8 +1427,8 @@ fn a_refused_row_command_keeps_the_view_open() {
     show_rows(
         &mut ui,
         &[
-            ("block.select-file-range", (0x10, 2), "Mark"),
-            ("view.set-mode=hex", (0x10, 2), "Show"),
+            ("block.select-file-range", Some((0x10, 2)), "Mark"),
+            ("view.set-mode=hex", Some((0x10, 2)), "Show"),
         ],
     );
     key(&mut ui, KeyCode::Enter);

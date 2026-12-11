@@ -1076,6 +1076,9 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::TextTables),
         Command::ViewControl(ViewControl::TextEncoding),
         Command::ViewControl(ViewControl::TextTabs),
+        Command::ViewControl(ViewControl::FileInformation),
+        Command::ViewControl(ViewControl::RecordMacro),
+        Command::ViewControl(ViewControl::Macros),
         Command::OpenIntegerEdit(crate::IntegerEditor::ByteBits),
         Command::WriteInteger {
             target: crate::IntegerTarget {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -3620,6 +3620,38 @@ try {
     await discardEdits();
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
 
+    // A key map changes typed text until it is turned off.
+    const typingFixture = join(directory, "typing.txt");
+    await writeFile(typingFixture, "Текст\n......\n");
+    await selectFile("#file", typingFixture);
+    const russianKeys = fileURLToPath(new URL("../examples/key-maps/russian-keys.hxe", import.meta.url));
+    await click("#extension-menu");
+    await selectFile('#dialog-form input[type="file"]', russianKeys);
+    await waitStatus("Extension registered");
+    const toggleKeyMap = async (message) => {
+        await click("#extension-menu");
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Russian keyboard").click()`);
+        await waitStatus(message);
+    };
+    await toggleKeyMap("Russian keyboard: on");
+    await mode("Text");
+    await configureText({ encoding: "utf8" });
+    await goto("b");
+    await key("e", true);
+    await poll("the Text edit", async () => (await text("#position")).includes("EDITMODE"));
+    for (const typed of "ghbdtn") await key(typed);
+    await poll("the typed Russian word", async () => (await text("#viewport")).includes("привет"));
+    await discardEdits();
+    await toggleKeyMap("Russian keyboard: off");
+    await goto("b");
+    await key("e", true);
+    for (const typed of "gh") await key(typed);
+    await poll("the typed Latin letters", async () => (await text("#viewport")).includes("gh...."));
+    await discardEdits();
+    assert.equal(await readFile(typingFixture, "utf8"), "Текст\n......\n");
+    console.log("PASS: Chromium typed Russian text with a key map until it was turned off.");
+
     // A version 2 manifest runs a hash-pinned Wasm analysis on the worker in
     // fuel slices, so Escape still reaches it.
     const pluginExample = fileURLToPath(new URL("../examples/plugins/int3-runs/", import.meta.url));
@@ -3643,7 +3675,13 @@ try {
     padding.fill(0xcc, 0x38, 0x40);
     await writeFile(paddingFixture, padding);
     await selectFile("#file", paddingFixture);
+    // The checked-in modules that ran here, with the SHA-256 of the bytes.
+    const modulesRun = new Map();
     const loadPlugin = async (...names) => {
+        for (const name of names.filter((file) => file.endsWith(".wasm"))) {
+            const hash = createHash("sha256").update(await readFile(join(pluginDirectory, name))).digest("hex");
+            modulesRun.set(basename(name, ".wasm"), hash);
+        }
         await click("#extension-menu");
         await setFileInput('#dialog-form input[type="file"]', names.map((name) => join(pluginDirectory, name)));
     };
@@ -3760,6 +3798,35 @@ try {
     await poll("the closed view", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(peFixture), peHeader);
     console.log("PASS: Chromium showed a Wasm module's own view, folded a section with a key, and went to the address of a field.");
+
+    // A row without an address opens a command, here a dialog of the page.
+    const menuExample = fileURLToPath(new URL("../examples/plugins/command-menu/", import.meta.url));
+    for (const name of ["command-menu.hxe", "command-menu.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(menuExample, name)));
+    }
+    await loadPlugin("command-menu.hxe", "command-menu.wasm");
+    await waitStatus("Extension registered");
+    const openCommand = async (label) => {
+        await key("F11");
+        await runEntry("Command menu");
+        await poll("the command menu", async () =>
+            (await text("#dialog-title")) === "Extensions · Command menu");
+        await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
+            .find((button) => button.textContent.includes(${JSON.stringify(label)})).click()`);
+    };
+    for (const [label, title] of [["Calculator", "Calculator"], ["Go to an address", "Goto"]]) {
+        await openCommand(label);
+        await poll(`the dialog of ${label}`, async () => (await text("#dialog-title")).includes(title));
+        await key("Escape");
+        await poll("the closed dialog", () => evaluate('document.querySelector("#popup").hidden'));
+    }
+    // The page does not have this one, and the menu says so.
+    await openCommand("Information about this file");
+    await waitStatus("The browser does not tell a page these details.");
+    assert.equal(await text("#dialog-title"), "Extensions · Command menu");
+    await key("Escape");
+    await key("Escape");
+    console.log("PASS: Chromium opened dialogs of the editor from the rows of a Wasm module.");
 
     // The module keeps the folded sections as private data. A File opened
     // later runs in another worker and gets them from localStorage.
@@ -4181,6 +4248,23 @@ try {
     assert.equal(lookups.length, 2);
     assert.deepEqual(await readFile(knownFixture), known);
     console.log("PASS: Chromium asked before a Wasm module sent a request, kept to the decisions, and stopped a silent request.");
+
+    // A browser has no programs, so the module gets a refusal without a question.
+    for (const name of ["file-type.hxe", "file-type.wasm"]) {
+        const source = fileURLToPath(new URL(`../examples/plugins/file-type/${name}`, import.meta.url));
+        await writeFile(join(pluginDirectory, name), await readFile(source));
+    }
+    await loadPlugin("file-type.hxe", "file-type.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Ask a program for the file type");
+    await poll("the program field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
+    await runEntry("Run");
+    await poll("the refused program", async () =>
+        (await text("#dialog-form")).includes("a browser cannot run file"));
+    await key("Escape");
+    await poll("the closed refusal", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium refused to run a program for a Wasm module, and the module went on.");
 
     // A long run says how far it is, and Escape still ends it.
     const entropyExample = fileURLToPath(new URL("../examples/plugins/entropy-map/", import.meta.url));
@@ -4681,6 +4765,17 @@ try {
     await evaluate('localStorage.removeItem("hiewbie.extension-decisions")');
     assert.deepEqual(await readFile(paddingFixture), padding);
     console.log("PASS: Chromium reviewed, discarded, applied, exported, denied and saved decisions on Wasm edit proposals.");
+
+    // The browser ran every checked-in module, byte for byte the same file that
+    // `build/extension-check.sh` runs in the native editor.
+    const examples = fileURLToPath(new URL("../examples/plugins/", import.meta.url));
+    const directories = (await readdir(examples, { withFileTypes: true })).filter((entry) => entry.isDirectory());
+    for (const { name } of directories) {
+        const hash = createHash("sha256").update(await readFile(join(examples, name, `${name}.wasm`))).digest("hex");
+        assert.equal(modulesRun.get(name), hash, `the browser did not run ${name}`);
+        console.log(`Extension ${name} ${hash}`);
+    }
+    console.log(`HIEWBIE_EXTENSIONS=${directories.length}`);
 
     const assemblyFixture = join(directory, "asm-review.bin");
     const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Run the checked-in example extensions with a release binary and compare what
-# they report. The minimum-runtime guests use this, so it needs only a POSIX
-# shell. hiewbie itself checks each module against the SHA-256 in its manifest.
+# they report. The minimum-runtime guests and the native CI jobs use this, so it
+# needs only a POSIX shell, on Windows the one of Git. hiewbie itself checks each
+# module against the SHA-256 in its manifest.
 # Usage: extension-check.sh <hiewbie> <directory with .hxe and .wasm> <expected>
 set -eu
 
@@ -10,8 +11,8 @@ extensions=$(cd "$2" && pwd)
 expected=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-# One example keeps private data.
-export XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config"
+# One example keeps private data. Windows has one directory for all of it.
+export XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" LOCALAPPDATA="$work/local"
 cd "$work"
 
 printf 'MZ\220\000\314\314\314\314\125\213\354 aGVsbG8gd29ybGQgZnJvbSBoaWV3Ymll \314\314\314\314\314\000' >code.bin
@@ -54,6 +55,7 @@ run() {
         tr -d '\r' >>identities.txt
 }
 
+run command-menu code.bin
 run int3-runs code.bin
 run int3-to-nop --extension-block 4:8 code.bin
 run same-bytes --offset 4 code.bin

@@ -59,7 +59,7 @@ pub(super) fn parse(input: &[u8]) -> Result<ImportedNames, TransferError> {
     while !remaining.is_empty() {
         index += 1;
         if index > MAX_ANNOTATIONS {
-            return Err(failure(index, "Names input exceeds 1024 entries"));
+            return Err(failure(index, super::TOO_MANY));
         }
         let (prefix, text) = remaining
             .split_first_chunk::<RECORD_HEADER_SIZE>()
@@ -465,7 +465,7 @@ mod tests {
             parse(&literal_envelope(&repeated))
                 .unwrap_err()
                 .to_string()
-                .contains("1024 entries")
+                .contains("16384 entries")
         );
     }
 }

@@ -7273,6 +7273,99 @@ def extension_requests(binary: Path, directory: Path) -> None:
         raise SmokeFailure(f"the server got other requests: {requests}")
 
 
+def key_map(binary: Path, directory: Path) -> None:
+    """Type Russian text with a key map, then turn the map off."""
+    directory.mkdir()
+    path = directory / "russian.txt"
+    # The second line makes the editor read the file as UTF-8.
+    path.write_text("........\nТекст\n", encoding="utf-8")
+    map_file = directory / "russian-keys.hxe"
+    example = Path(__file__).resolve().parents[1] / "examples/key-maps/russian-keys.hxe"
+    shutil.copyfile(example, map_file)
+    with PtySession(binary, path, "typing with a key map") as session:
+        def shows(marker: str) -> None:
+            session.wait_until(lambda rows, _: any(marker in row for row in rows),
+                               f"The screen does not show {marker!r}")
+
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(map_file).encode()) + b"\r", "Load the key map")
+        shows("Type other characters in Text and Hex edit")
+        session.send(b"\r", "Turn the key map on")
+        shows("Russian keyboard: on for typed text")
+        session.send(F4 + F1, "Select Text mode", expect_output=b"LnFeed")
+        session.send(CTRL_E, "Begin a Text edit", expect_output=b"TEXT ENTRY")
+        session.send(b"Ghbdtn", "Type a Russian word on Latin keys")
+        session.send(F9, "Save the text", commit_path=path)
+        session.expect_file("Привет..\nТекст\n".encode())
+        session.send(F11 + DOWN + DOWN, "Select the key map again")
+        shows("On: typed text uses this key map")
+        session.send(b"\r", "Turn the key map off")
+        shows("Russian keyboard: off")
+        session.send(CTRL_E, "Begin another Text edit", expect_output=b"TEXT ENTRY")
+        session.send(HOME + b"Gh", "Type Latin letters again")
+        shows("Gh")
+        session.send(ESC, "Discard the edit")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file("Привет..\nТекст\n".encode())
+
+
+def extension_commands(binary: Path, directory: Path) -> None:
+    """Open commands of the editor from the rows of an extension."""
+    directory.mkdir()
+    path = directory / "commands.bin"
+    original = bytes(range(64))
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/command-menu/command-menu.hxe"
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
+    }
+    with PtySession(binary, path, "Extension commands", editor_environment=environment) as session:
+        def shows(marker: str) -> None:
+            session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+        def choose(row: int, hint: str) -> None:
+            shows("Information about this file")
+            session.send(DOWN * row, "Select a command")
+            shows(f"Enter {hint}")
+            session.send(b"\r", "Run the command after the menu closes")
+
+        def menu() -> None:
+            session.send(F11 + DOWN + DOWN + b"\r", "Open the menu again")
+
+        session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
+        shows("Command menu")
+        session.send(b"\r", "Run the example")
+        choose(1, "shows information about the file")
+        shows("File size     64 bytes")
+        session.send(ESC, "Return to the editor")
+        menu()
+        choose(5, "marks the whole file as a block")
+        session.wait_until(lambda rows, _: not any("Information about" in row for row in rows),
+                           "The menu did not close")
+        menu()
+        choose(16, "opens the calculator")
+        shows("Calculator")
+        session.send(ESC, "Return to the editor")
+        # A recording starts only without a block.
+        session.send(b"*", "Remove the block")
+        menu()
+        choose(18, "starts or stops the recording of a macro")
+        shows("Recording commands")
+        session.send(DOWN, "Record a move of the cursor")
+        menu()
+        choose(18, "starts or stops the recording of a macro")
+        shows("Recorded 1 commands")
+        menu()
+        choose(2, "lists the visited files")
+        shows("commands.bin")
+        session.send(ESC, "Return to the editor")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+
 def extension_programs(binary: Path, directory: Path) -> None:
     """Ask before a program runs, end it with Escape, and ask again when it changes."""
     directory.mkdir()
@@ -10170,6 +10263,8 @@ def main() -> int:
             print("PASS: mouse block marking, reversed range, and click reset after resize")
             extensions(binary, root / "extensions")
             print("PASS: F11/Ctrl+N extension discovery, local manifest, undo/redo, and exact save")
+            key_map(binary, root / "key-map")
+            print("PASS: a key map types Russian text until it is turned off")
             wasm_analysis(binary, root / "wasm-analysis")
             print("PASS: Wasm analysis extension, findings, jump, worker cancellation, extension directory rescan, and edit consent")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
@@ -10185,6 +10280,8 @@ def main() -> int:
             print("PASS: an extension sends a request only after consent, and Escape leaves a silent server")
             extension_programs(binary, root / "extension-programs")
             print("PASS: an extension runs a program only after consent, and Escape ends the program")
+            extension_commands(binary, root / "extension-commands")
+            print("PASS: rows of an extension open commands of the editor after the view closes")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")

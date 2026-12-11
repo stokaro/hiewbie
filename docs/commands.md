@@ -12,6 +12,9 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `file.next-recent` | None | Cycle to the next visited file |
 | `file.arguments` | None | Show files supplied on the command line |
 | `file.previous-argument` / `file.next-argument` | None | Move backward or forward through the argument list |
+| `file.information` | None | Show the name, size, attributes and times of the file; native only |
+| `macro.record` | None | Start to record commands, or stop; native only |
+| `macro.open` | None | Open the macros; the browser asks for a macro file to play |
 | `edit.begin` | None | Enter edit mode unless readonly |
 | `edit.discard` | None | Discard the active overlay/history and leave edit mode |
 | `edit.write-byte` | `u8` | Write at the cursor using the explicit Hex insert/overwrite state and advance |
@@ -2770,13 +2773,42 @@ name=Complement the selection
 operation=invert-block
 ```
 
-Supported operation identifiers are `first-block-byte` and `invert-block`.
+Supported operation identifiers are `first-block-byte`, `invert-block` and
+`key-map`.
 Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
 hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
 are supported. A manifest is limited to 4,096 bytes and each opened document
 can register up to 16 local entries. Registration is in memory for that
 document's session. Original Windows HEM DLL loading remains unavailable.
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
+
+### Key maps
+
+An entry with `operation=key-map` changes the characters that keys type. It has
+1 to 16 `map=` lines. Each one names printable ASCII keys, a space, and the
+characters that they type, in the same order.
+
+```text
+hiewbie-extension 1
+id=greek-keys
+name=Greek letters
+operation=key-map
+map=abgd αβγδ
+map=ABGD ΑΒΓΔ
+```
+
+A key without a pair types itself, and a manifest names each key once. Put the
+file in the extension directory, or load it with F2. Enter on its row turns it
+on and Enter again turns it off; another map that was on goes off. F8 and a
+rescan with F5 turn it off too. The map applies to characters that you type in
+a Text edit and in the character column of a Hex edit. Hexadecimal digits,
+dialogs, pasted text and commands do not use it. A character that the selected
+encoding does not have is refused with a message. The
+[examples](../examples/key-maps/README.md) have Russian and Ukrainian layouts
+and box drawing characters.
+
+The character column takes the characters that it shows: CP437 unless F8 selects
+UTF-8, which takes only ASCII there, or a table.
 
 ### Installed extensions
 
@@ -2854,9 +2886,11 @@ decoding it. The last line of the dialog names the command of the selected
 row in the editor's own words. Enter closes the dialog and then runs the
 command once on that range; Escape leaves without running it. If the document
 changed after the run, or the command is unavailable in the current view, the
-dialog stays open and says why. No such command changes bytes or writes a
-file; the [ABI](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
-lists them.
+dialog stays open and says why. A row without a range can have a command too,
+such as opening the file history, the search, the macros or the calculator. The
+[command-menu example](../examples/plugins/README.md) is a menu of these. No such
+command changes bytes, and only a dialog that you confirm writes a file. The
+[ABI](adr/0008-wasm-plugin-runtime.md#row-commands) lists them.
 Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
 A row can also have several addresses, one for each part of its text, like a map of the
@@ -2923,7 +2957,8 @@ Escape cancels it. The findings panel lists the module's view first, then
 the same findings; choosing a finding or a view row with an address jumps to
 it with a return position, and Escape closes the panel. A row with a command
 shows what it does after its text; choosing it closes the panel and runs the
-command once. When a view accepts keys, they go to the module with the
+command once. The panel stays open with the reason if the browser does not have the
+command, as for file information and the recording of macros. When a view accepts keys, they go to the module with the
 focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor

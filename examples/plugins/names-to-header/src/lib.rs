@@ -10,9 +10,10 @@
 #![no_std]
 
 use core::ptr::{addr_of, addr_of_mut};
+use core::slice::Iter;
 
-/// More than 1,024 annotations of 160 bytes with their numbers need.
-const MAX_NAMES: usize = 256 * 1024;
+/// More than 16,384 annotations of 160 bytes with their numbers need.
+const MAX_NAMES: usize = 4 * 1024 * 1024;
 const MAX_REPORT: usize = 128;
 /// Text collected before one `emit` call.
 const CHUNK: usize = 4096;
@@ -61,25 +62,27 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
         len: 0,
     };
     let mut written = 0;
-    for line in list.split(|&byte| byte == b'\n') {
+    let mut rest = list.iter();
+    while let Some(kind) = rest.next() {
         // `N <offset> <virtual address or -> <name>`; `C` lines are comments.
-        let mut fields = line.splitn(4, |&byte| byte == b' ');
-        let (Some(b"N"), Some(offset), Some(address), Some(name)) =
-            (fields.next(), fields.next(), fields.next(), fields.next())
-        else {
+        // A long list has millions of characters, so each is read only once.
+        if *kind != b'N' {
+            rest.find(|&&byte| byte == b'\n');
             continue;
-        };
+        }
+        rest.next();
+        let offset = number(&mut rest);
+        let address = number(&mut rest);
         if written == 0 {
             text.put(b"/* Names from hiewbie, for a file of ");
             text.number(size as u64);
             text.put(b" bytes. */\n");
         }
         text.put(b"#define ");
-        identifier(name, &mut text);
+        identifier(&mut rest, &mut text);
         text.put(b" 0x");
-        let mapped = address != b"-";
-        text.hexadecimal(decimal(if mapped { address } else { offset }));
-        text.put(if mapped {
+        text.hexadecimal(address.or(offset).unwrap_or(0));
+        text.put(if address.is_some() {
             b"\n"
         } else {
             b" /* file offset */\n"
@@ -108,25 +111,46 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
     report.len as i32
 }
 
-/// Write a name as a C identifier: other characters become `_`.
-fn identifier(name: &[u8], text: &mut Writer<'_>) {
-    if name.first().is_none_or(u8::is_ascii_digit) {
+/// Write the rest of the line as a C identifier: other characters become `_`.
+fn identifier(rest: &mut Iter<'_, u8>, text: &mut Writer<'_>) {
+    if rest.as_slice().first().is_none_or(|&byte| !starts(byte)) {
         text.put(b"_");
     }
-    for &byte in name {
+    let mut len = text.len;
+    for &byte in rest {
+        if byte == b'\n' {
+            break;
+        }
         // Count a character of several bytes once.
-        if byte & 0xc0 != 0x80 {
-            text.put(&[if byte.is_ascii_alphanumeric() { byte } else { b'_' }]);
+        if byte & 0xc0 != 0x80
+            && let Some(to) = text.buffer.get_mut(len)
+        {
+            *to = if byte.is_ascii_alphanumeric() { byte } else { b'_' };
+            len += 1;
         }
     }
+    text.len = len;
 }
 
-fn decimal(digits: &[u8]) -> u64 {
-    digits.iter().fold(0, |value: u64, digit| {
-        value
-            .wrapping_mul(10)
-            .wrapping_add(u64::from(digit.wrapping_sub(b'0')))
-    })
+/// Whether an identifier needs nothing before this character.
+fn starts(byte: u8) -> bool {
+    byte != b'\n' && !byte.is_ascii_digit()
+}
+
+/// A decimal number up to the next space, or `None` for `-`.
+fn number(rest: &mut Iter<'_, u8>) -> Option<u64> {
+    let mut value = None;
+    for &byte in rest {
+        match byte {
+            b'0'..=b'9' => {
+                let digits: u64 = value.unwrap_or(0);
+                value = Some(digits.wrapping_mul(10).wrapping_add(u64::from(byte - b'0')));
+            }
+            b' ' => break,
+            _ => {}
+        }
+    }
+    value
 }
 
 struct Writer<'a> {

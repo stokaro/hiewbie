@@ -1,0 +1,11 @@
+hiewbie-extension 1
+id=ukrainian-keys
+name=Ukrainian keyboard
+operation=key-map
+map=`qwertyuiop[]\ 'йцукенгшщзхїґ
+map=asdfghjkl;' фівапролджє
+map=zxcvbnm,./ ячсмитьбю.
+map=QWERTYUIOP{}| ЙЦУКЕНГШЩЗХЇҐ
+map=ASDFGHJKL:" ФІВАПРОЛДЖЄ
+map=ZXCVBNM<>? ЯЧСМИТЬБЮ,
+map=@#$^& "№;:?

@@ -35,6 +35,8 @@ pub(crate) enum Support {
     Analysis,
     OffsetTable,
     DisplayBase,
+    Goto,
+    Macro,
     FileSessions,
     NextSession,
     PreviousSession,
@@ -81,7 +83,7 @@ pub(crate) fn support(id: &str) -> Support {
         "navigate.text-eof" => Unsupported("The browser Text view has no end-of-file row."),
         "view.help" => Help,
         "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
-        "navigate.open-goto" => Unsupported("Use the browser Goto control or navigate.goto."),
+        "navigate.open-goto" => Goto,
         "search.open" => Search,
         "search.files" => FileSetSearch,
         "search.replace" => FileSetReplace,
@@ -102,11 +104,14 @@ pub(crate) fn support(id: &str) -> Support {
         | "text.choose-encoding"
         | "text.toggle-tabs" => TextOptions,
         "file.save-state" => Unsupported("Session state files use the native terminal editor."),
+        "file.information" => Unsupported("The browser does not tell a page these details."),
         "file.history" | "file.arguments" => FileSessions,
         "file.next-recent" | "file.next-argument" => NextSession,
         "file.previous-argument" => PreviousSession,
         "file.reload" | "file.reread" => ReloadFile,
         "file.close" => CloseFile,
+        "macro.open" => Macro,
+        "macro.record" => Unsupported("The browser plays macros that the native editor recorded."),
         "edit.begin"
         | "edit.discard"
         | "edit.write-byte"

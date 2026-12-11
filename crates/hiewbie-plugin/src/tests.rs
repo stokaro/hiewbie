@@ -452,6 +452,30 @@ fn view_rows_carry_only_listed_commands() {
             ("Who", Some((3, 1)), Some(RowCommand::References)),
         ]
     );
+    // Some commands work without a place in the file.
+    let report = Guest::report("C - - file.history Files\nC 1 2 block.resize Grow\n")
+        .run(&[0; 4])
+        .unwrap();
+    let rows = report.view.iter();
+    let rows: Vec<_> = rows
+        .map(|row| (row.link, row.command.map(RowCommand::name)))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (None, Some("file.history")),
+            (Some((1, 2)), Some("block.resize"))
+        ]
+    );
+    assert_eq!(
+        Guest::report("C - - view.set-mode=hex Hex\n").run(&[0; 4]),
+        Err(Rejection::Output(
+            "the command of a view row needs an offset and a length"
+        ))
+    );
+    for report in ["G - - text\n", "C - 2 file.history Files\n", "C - -\n"] {
+        assert!(Guest::report(report).run(&[0; 4]).is_err(), "{report}");
+    }
     // Commands that change bytes, write files, or end the session exist in
     // the catalog, but a module cannot name them.
     for name in [
@@ -2789,6 +2813,26 @@ fn the_header_example_writes_the_names_as_identifiers() {
          #define _2nd_caf_ 0x4 /* file offset */\n\
          #define __Notify___ 0x1f /* file offset */\n"
     );
+
+    // The longest list that an editor can have.
+    use hiewbie_core::annotations::name_transfer::{ImportChoice, NameFormat, parse};
+    use hiewbie_core::annotations::{MAX_ANNOTATION_TEXT, MAX_ANNOTATIONS};
+    let name = "n".repeat(MAX_ANNOTATION_TEXT);
+    let rows: String = (0..MAX_ANNOTATIONS)
+        .map(|offset| format!(" {offset:08X}  {name}\r\n"))
+        .collect();
+    let mut editor = self::editor(vec![0; MAX_ANNOTATIONS]);
+    let imported = parse(rows.as_bytes(), NameFormat::Namet).unwrap();
+    let preview = editor.preview_name_transfer(imported).unwrap();
+    editor
+        .apply_name_transfer(&preview, ImportChoice::Merge)
+        .unwrap();
+    let report = run(&mut editor);
+    assert_eq!(report.message.unwrap(), "16384 names as a C header");
+    let derived = String::from_utf8(report.derived.unwrap()).unwrap();
+    assert_eq!(derived.lines().count(), 1 + MAX_ANNOTATIONS);
+    let last = format!("#define {name} 0x3fff /* file offset */");
+    assert_eq!(derived.lines().last(), Some(&*last));
 }
 
 const SECTIONS: &[u8] =

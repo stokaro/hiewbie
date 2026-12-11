@@ -641,6 +641,13 @@ impl<S: ByteSource> Ui<S> {
         use ViewControl::*;
 
         match control {
+            FileInformation => {
+                return super::UiAction::FileInformation;
+            }
+            RecordMacro => self.toggle_recording(),
+            Macros => {
+                self.dialog = Some(super::Dialog::Macro(super::macros::MacroPanel::manage()));
+            }
             ViewControl::ReplaceCurrent => {
                 self.dialog = Some(super::Dialog::MultiSearch(Box::new(
                     super::multi_search::Panel::replace_current(),

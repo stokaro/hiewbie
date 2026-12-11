@@ -127,7 +127,7 @@ text is a name for the first byte, which F4 can keep. `K <color>` gives the find
 before it one of the colors `yellow`, `cyan`, `green` or `magenta`. `M <text>` gives at most one summary message. `V <text>` adds a row
 to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
-a command on a range. `S <column> <length> <style>` gives a part of the row before it
+a [command](#row-commands) on a range, or `C - - <command> <text>` one that needs no range. `S <column> <length> <style>` gives a part of the row before it
 a [style](#row-styles), and `L <column> <length> <offset> <length>` a
 [range of its own](#parts-with-their-own-ranges). View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 4,096 rows. Labels are limited to
@@ -239,7 +239,7 @@ input, the virtual address or `-` when the byte has none or more than one, and t
 text up to the end of the line. Numbers are decimal. Lines follow the file offset;
 at the same byte comments come first. A text has no control characters, so a line
 never splits. With `input=document` the offsets are file offsets. A document has at
-most 1,024 annotations of 160 bytes, so the list stays below 256 KiB.
+most 16,384 annotations of 160 bytes, so the list stays below 4 MiB.
 
 The host makes the list when the run starts, and view events get the same one. A
 call costs 1,000 fuel units plus one per copied byte. Reading past the end copies
@@ -707,9 +707,28 @@ A command row names one of these commands:
 | `block.select-file-range` | Marks it as a block, in Hex and Code |
 | `analysis.reference-list` | Lists references to its start, in Hex and Code |
 
+Some commands do not need a range. A row without one has `-` in place of the
+offset and of the length, as in `C - - tools.calculator Calculator`. If the row
+has a range, the cursor goes to its start first.
+
+| Command | Effect | Browser |
+| --- | --- | --- |
+| `annotations.open` | Lists names and comments | Yes |
+| `block.export` | Asks where to write the block | Yes |
+| `block.resize`, `block.select-all` | Moves the nearer end of the block to the cursor, marks the whole file | Yes |
+| `bookmark.recall` | Goes to the current bookmark | Yes |
+| `file.arguments`, `file.history` | Lists the files of the command line, lists the visited files | Both list its open files |
+| `file.information` | Shows the name, size and times of the file | No |
+| `macro.open` | Opens the macros | Plays a macro file |
+| `macro.record` | Starts or stops the recording of a macro | No |
+| `navigate.open-goto` | Asks for an address | Yes |
+| `patch.review` | Lists the pending changes | Yes |
+| `search.open`, `search.repeat` | Asks for a pattern, continues the last search | Yes |
+| `tools.calculator`, `tools.strings` | Opens the calculator, opens the list of strings | Yes |
+
 The names are IDs from the editor's command catalog. The list is short on
 purpose: none of these commands changes bytes, writes a file or leaves the
-document, so a row needs no permission. Any other name rejects the report.
+document without the user, who sees a dialog first. So a row needs no permission. Any other name rejects the report.
 The host describes the command itself, because the module controls only the
 row text.
 
@@ -721,7 +740,10 @@ closes the view and then dispatches the command through the same path as a
 key, and the jump leaves a return position. The accepted row is gone with the
 view, so the command runs once. Escape drops it. The native
 view is modal, so a module cannot be unloaded between the two steps; in the
-browser the results ticket is spent before the command runs.
+browser the results ticket is spent before the command runs. The page has an
+action with the same ID for a command that opens a dialog, and gets the ID in the
+answer to the request. A command that the browser lacks leaves the view open with
+the reason.
 
 Guests may use Wasm 1.0 plus the mutable-global, sign-extension, saturating
 float-to-int, multi-value, bulk-memory and reference-types proposals. This
@@ -787,7 +809,7 @@ finding, and records the extension ID as the owner of the entry.
 replaces the earlier ones, or removes them if nothing would change. A byte with a
 name from anyone else keeps it, the same holds for a comment, and both are counted as
 skipped. A name and a comment can share a byte. The change is complete or does not
-happen, for example when it would exceed 1,024 annotations. Editing an owned
+happen, for example when it would exceed 16,384 annotations. Editing an owned
 entry clears the owner, so no later run can overwrite the user's text. This is a
 host action like F3, so the module needs no capability and cannot cause it.
 

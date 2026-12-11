@@ -9,10 +9,12 @@ mod grants;
 
 use sha2::{Digest, Sha256};
 
+use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::patch::hex;
 use crate::{
-    ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
+    BookmarkCommand, ByteSource, Command, Document, DocumentRevision, Error, FileNavigation,
+    FileOffset, LiteralReplacement, ViewControl, ViewMode,
 };
 
 pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision, SavedProgram};
@@ -21,14 +23,117 @@ pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
 pub const MAX_LOCAL_EXTENSIONS: usize = 16;
 
-/// A command a module attaches to a row of its view. The host runs it on the
-/// row's range once, after the user accepts the row and the view closes. Only
-/// these commands are accepted: none changes the document or writes a file.
+/// A command a module attaches to a row of its view. The host runs it once,
+/// after the user accepts the row and the view closes. Only these commands are
+/// accepted: none changes the document or writes a file without the user.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RowCommand {
     View(ViewMode),
     MarkBlock,
     References,
+    /// Works without the range of the row. The cursor goes to it first, if the
+    /// row has one.
+    Plain(&'static PlainCommand),
+}
+
+/// A command that marks or opens something, and leaves the rest to the user.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PlainCommand {
+    pub name: &'static str,
+    description: &'static str,
+    pub command: Command,
+}
+
+/// The IDs of the command catalog that a row can name without a range.
+pub const PLAIN_COMMANDS: &[PlainCommand] = &[
+    plain(
+        "annotations.open",
+        "lists names and comments",
+        Command::OpenAnnotations(AnnotationDialog::List),
+    ),
+    plain(
+        "block.export",
+        "asks where to write the block",
+        Command::ExportBlock,
+    ),
+    plain(
+        "block.resize",
+        "moves the nearer end of the block to the cursor",
+        Command::ResizeBlock,
+    ),
+    plain(
+        "block.select-all",
+        "marks the whole file as a block",
+        Command::SelectWholeBlock,
+    ),
+    plain(
+        "bookmark.recall",
+        "goes to the current bookmark",
+        Command::Bookmark(BookmarkCommand::Recall),
+    ),
+    plain(
+        "file.arguments",
+        "lists the files of the command line",
+        Command::FileNavigation(FileNavigation::Arguments),
+    ),
+    plain(
+        "file.history",
+        "lists the visited files",
+        Command::FileNavigation(FileNavigation::History),
+    ),
+    plain(
+        "file.information",
+        "shows information about the file",
+        Command::ViewControl(ViewControl::FileInformation),
+    ),
+    plain(
+        "macro.open",
+        "opens the macros",
+        Command::ViewControl(ViewControl::Macros),
+    ),
+    plain(
+        "macro.record",
+        "starts or stops the recording of a macro",
+        Command::ViewControl(ViewControl::RecordMacro),
+    ),
+    plain(
+        "navigate.open-goto",
+        "asks for an address",
+        Command::ViewControl(ViewControl::Goto),
+    ),
+    plain(
+        "patch.review",
+        "lists the pending changes",
+        Command::ReviewPatches,
+    ),
+    plain(
+        "search.open",
+        "asks for a pattern to search",
+        Command::ViewControl(ViewControl::Search),
+    ),
+    plain(
+        "search.repeat",
+        "continues the last search",
+        Command::ViewControl(ViewControl::RepeatSearch),
+    ),
+    plain(
+        "tools.calculator",
+        "opens the calculator",
+        Command::OpenCalculator,
+    ),
+    plain(
+        "tools.strings",
+        "opens the list of strings",
+        Command::OpenStrings,
+    ),
+];
+
+const fn plain(name: &'static str, description: &'static str, command: Command) -> PlainCommand {
+    PlainCommand {
+        name,
+        description,
+        command,
+    }
 }
 
 impl RowCommand {
@@ -41,8 +146,17 @@ impl RowCommand {
             "view.set-mode=code" => Self::View(ViewMode::Code),
             "block.select-file-range" => Self::MarkBlock,
             "analysis.reference-list" => Self::References,
-            _ => return None,
+            _ => {
+                let mut commands = PLAIN_COMMANDS.iter();
+                Self::Plain(commands.find(|command| command.name == name)?)
+            }
         })
+    }
+
+    /// Whether a row needs a range for this command.
+    #[must_use]
+    pub const fn needs_range(self) -> bool {
+        !matches!(self, Self::Plain(_))
     }
 
     /// The name [`Self::parse`] reads.
@@ -54,6 +168,7 @@ impl RowCommand {
             Self::View(ViewMode::Code) => "view.set-mode=code",
             Self::MarkBlock => "block.select-file-range",
             Self::References => "analysis.reference-list",
+            Self::Plain(command) => command.name,
         }
     }
 
@@ -67,6 +182,7 @@ impl RowCommand {
             Self::View(ViewMode::Code) => "shows the address in Decode",
             Self::MarkBlock => "marks the range as a block",
             Self::References => "lists references to the address",
+            Self::Plain(command) => command.description,
         }
     }
 }
@@ -91,6 +207,68 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub operation: Operation,
+}
+
+/// Lines of one key map.
+pub const MAX_KEY_MAP_LINES: usize = 16;
+/// Pairs of one key map, one for each printable ASCII character but the space.
+const MAX_KEY_MAP_PAIRS: usize = 94;
+
+/// What a key types while the map is on.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KeyMap {
+    pub id: String,
+    pub name: String,
+    pairs: Vec<(char, char)>,
+}
+
+impl KeyMap {
+    /// Read `map=KEYS CHARACTERS` lines.
+    fn parse(id: &str, name: &str, lines: std::str::Lines<'_>) -> Result<Self, Error> {
+        let mut pairs = Vec::with_capacity(MAX_KEY_MAP_PAIRS);
+        for (index, line) in lines.enumerate() {
+            let (keys, characters) = line
+                .strip_prefix("map=")
+                .filter(|_| index < MAX_KEY_MAP_LINES)
+                .and_then(|map| map.split_once(' '))
+                .filter(|(keys, _)| !keys.is_empty())
+                .ok_or_else(|| manifest_error("expected 1 to 16 lines of map=KEYS CHARACTERS"))?;
+            if keys.len() != characters.chars().count() {
+                return Err(manifest_error(
+                    "a map line needs as many characters as it has keys",
+                ));
+            }
+            for (key, character) in keys.chars().zip(characters.chars()) {
+                if !key.is_ascii_graphic() || !is_printable(character) {
+                    return Err(manifest_error(
+                        "a map goes from printable ASCII to printable characters",
+                    ));
+                }
+                if pairs.iter().any(|(known, _)| *known == key) {
+                    return Err(manifest_error("a map names a key twice"));
+                }
+                pairs.push((key, character));
+            }
+        }
+        if pairs.is_empty() {
+            return Err(manifest_error(
+                "expected 1 to 16 lines of map=KEYS CHARACTERS",
+            ));
+        }
+        Ok(Self {
+            id: id.into(),
+            name: name.into(),
+            pairs,
+        })
+    }
+
+    /// What this key types. A key without a pair types itself.
+    pub fn typed(&self, key: char) -> char {
+        self.pairs
+            .iter()
+            .find(|(known, _)| *known == key)
+            .map_or(key, |(_, character)| *character)
+    }
 }
 
 /// Which read-only bytes an analysis module receives.
@@ -591,10 +769,11 @@ impl AnalysisManifest {
     }
 }
 
-/// Either kind of manifest.
+/// Any kind of manifest.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Descriptor {
     Operation(Manifest),
+    Keys(KeyMap),
     Analysis(Box<AnalysisManifest>),
 }
 
@@ -602,7 +781,16 @@ impl Descriptor {
     pub fn id(&self) -> &str {
         match self {
             Self::Operation(manifest) => &manifest.id,
+            Self::Keys(map) => &map.id,
             Self::Analysis(manifest) => &manifest.id,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Operation(manifest) => &manifest.name,
+            Self::Keys(map) => &map.name,
+            Self::Analysis(manifest) => &manifest.name,
         }
     }
 
@@ -617,7 +805,7 @@ impl Descriptor {
         if input.lines().next() == Some("hiewbie-extension 2") {
             return parse_analysis(input).map(Box::new).map(Self::Analysis);
         }
-        Manifest::parse(input).map(Self::Operation)
+        parse_data(input)
     }
 }
 
@@ -1466,70 +1654,69 @@ fn read_exact<S: ByteSource>(
     }
 }
 
-impl Manifest {
-    /// Parse one versioned descriptor. Only printable ASCII labels are accepted.
-    pub fn parse(input: &str) -> Result<Self, Error> {
-        if input.len() > MAX_MANIFEST_BYTES {
-            return Err(Error::LimitExceeded {
-                resource: "extension manifest",
-                limit: MAX_MANIFEST_BYTES,
-            });
+/// Parse a version 1 manifest, which has no module. Only printable ASCII
+/// labels are accepted.
+fn parse_data(input: &str) -> Result<Descriptor, Error> {
+    let mut lines = input.lines();
+    let invalid = manifest_error;
+    match lines.next() {
+        Some("hiewbie-extension 1") => {}
+        Some(line) if line.starts_with("hiewbie-extension ") => {
+            return Err(invalid("unsupported version"));
         }
-        let mut lines = input.lines();
-        let invalid = |message: &str| Error::Analysis(format!("Extension manifest: {message}"));
-        match lines.next() {
-            Some("hiewbie-extension 1") => {}
-            Some(line) if line.starts_with("hiewbie-extension ") => {
-                return Err(invalid("unsupported version"));
-            }
-            _ => return Err(invalid("missing header")),
-        }
-        let id = lines
-            .next()
-            .and_then(|line| line.strip_prefix("id="))
-            .filter(|id| {
-                !id.is_empty()
-                    && id.len() <= 32
-                    && id
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-            })
-            .ok_or_else(|| invalid("expected a lowercase ASCII id of 1 to 32 characters"))?;
-        let name = lines
-            .next()
-            .and_then(|line| line.strip_prefix("name="))
-            .filter(|name| {
-                !name.trim().is_empty()
-                    && name.len() <= 40
-                    && name.bytes().all(|b| (b' '..=b'~').contains(&b))
-            })
-            .ok_or_else(|| invalid("expected a printable ASCII name of 1 to 40 characters"))?;
-        let operation = match lines.next() {
-            Some("operation=first-block-byte") => Operation::FirstBlockByte,
-            Some("operation=invert-block") => Operation::InvertBlock,
-            _ => return Err(invalid("unknown or missing operation")),
-        };
-        if lines.next().is_some() {
-            return Err(invalid("unexpected extra line"));
-        }
-        Ok(Self {
-            id: id.into(),
-            name: name.into(),
-            operation,
-        })
+        _ => return Err(invalid("missing header")),
     }
+    let id = lines
+        .next()
+        .and_then(|line| line.strip_prefix("id="))
+        .filter(|id| {
+            !id.is_empty()
+                && id.len() <= 32
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+        .ok_or_else(|| invalid("expected a lowercase ASCII id of 1 to 32 characters"))?;
+    let name = lines
+        .next()
+        .and_then(|line| line.strip_prefix("name="))
+        .filter(|name| {
+            !name.trim().is_empty()
+                && name.len() <= 40
+                && name.bytes().all(|b| (b' '..=b'~').contains(&b))
+        })
+        .ok_or_else(|| invalid("expected a printable ASCII name of 1 to 40 characters"))?;
+    let operation = match lines.next() {
+        Some("operation=first-block-byte") => Operation::FirstBlockByte,
+        Some("operation=invert-block") => Operation::InvertBlock,
+        Some("operation=key-map") => {
+            return KeyMap::parse(id, name, lines).map(Descriptor::Keys);
+        }
+        _ => return Err(invalid("unknown or missing operation")),
+    };
+    if lines.next().is_some() {
+        return Err(invalid("unexpected extra line"));
+    }
+    Ok(Descriptor::Operation(Manifest {
+        id: id.into(),
+        name: name.into(),
+        operation,
+    }))
 }
 
 /// Entries may only be registered by explicit frontend actions.
 #[derive(Default)]
 pub struct Catalog {
     local: Vec<Descriptor>,
+    /// The ID of the key map that is on.
+    keys: Option<String>,
 }
 
 /// One catalog row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Entry<'a> {
     Operation { name: &'a str, operation: Operation },
+    Keys { map: &'a KeyMap, on: bool },
     Analysis(&'a AnalysisManifest),
 }
 
@@ -1537,6 +1724,7 @@ impl Entry<'_> {
     pub fn name(&self) -> &str {
         match self {
             Self::Operation { name, .. } => name,
+            Self::Keys { map, .. } => &map.name,
             Self::Analysis(manifest) => &manifest.name,
         }
     }
@@ -1544,6 +1732,8 @@ impl Entry<'_> {
     pub fn description(&self) -> &'static str {
         match self {
             Self::Operation { operation, .. } => operation.description(),
+            Self::Keys { on: false, .. } => "Type other characters in Text and Hex edit",
+            Self::Keys { on: true, .. } => "On: typed text uses this key map",
             Self::Analysis(manifest) => manifest.input.description(),
         }
     }
@@ -1581,8 +1771,42 @@ impl Catalog {
                     name: &manifest.name,
                     operation: manifest.operation,
                 },
+                Descriptor::Keys(map) => Entry::Keys {
+                    map,
+                    on: self.keys.as_ref() == Some(&map.id),
+                },
                 Descriptor::Analysis(manifest) => Entry::Analysis(manifest),
             })
+    }
+
+    /// Turn the key map in a row on, in place of another one, or off. Returns
+    /// what to say, or nothing if the row is no key map.
+    pub fn toggle_keys(&mut self, index: usize) -> Option<String> {
+        let Some(Entry::Keys { map, on }) = self.entry(index) else {
+            return None;
+        };
+        let (id, name) = (map.id.clone(), &map.name);
+        let message = if on {
+            format!("{name}: off")
+        } else {
+            format!("{name}: on for typed text until you turn it off in the same way")
+        };
+        self.keys = (!on).then_some(id);
+        Some(message)
+    }
+
+    /// The character that a key types into Text or into the characters of Hex.
+    pub fn typed(&self, key: char) -> char {
+        let Some(id) = &self.keys else {
+            return key;
+        };
+        self.local
+            .iter()
+            .find_map(|entry| match entry {
+                Descriptor::Keys(map) if map.id == *id => Some(map.typed(key)),
+                _ => None,
+            })
+            .unwrap_or(key)
     }
 
     /// The first module whose manifest has a signature that matches.
@@ -1594,18 +1818,18 @@ impl Catalog {
                     .formats
                     .iter()
                     .any(|signature| signature.matches(document)),
-                Descriptor::Operation(_) => false,
+                Descriptor::Operation(_) | Descriptor::Keys(_) => false,
             })
             .map(|index| BUNDLED.len() + index)
     }
 
-    /// Register a version 1 operation manifest.
+    /// Register a version 1 manifest.
     pub fn register(&mut self, input: &str) -> Result<usize, Error> {
         match Descriptor::parse(input)? {
-            Descriptor::Operation(manifest) => self.add(Descriptor::Operation(manifest)),
             Descriptor::Analysis(_) => Err(Error::Analysis(
                 "Analysis extensions are loaded with their module".into(),
             )),
+            descriptor => self.add(descriptor),
         }
     }
 
@@ -1637,7 +1861,11 @@ impl Catalog {
         if local >= self.local.len() {
             return Err(Error::Analysis("Extension is no longer available".into()));
         }
-        Ok(self.local.remove(local))
+        let removed = self.local.remove(local);
+        if self.keys.as_deref() == Some(removed.id()) {
+            self.keys = None;
+        }
+        Ok(removed)
     }
 
     fn add(&mut self, descriptor: Descriptor) -> Result<usize, Error> {
@@ -1665,14 +1893,27 @@ mod tests {
 
     #[test]
     fn every_row_command_has_the_name_it_parses_from() {
+        let plain = PLAIN_COMMANDS.iter().map(RowCommand::Plain);
         for command in [
             RowCommand::View(ViewMode::Hex),
             RowCommand::View(ViewMode::Text),
             RowCommand::View(ViewMode::Code),
             RowCommand::MarkBlock,
             RowCommand::References,
-        ] {
+        ]
+        .into_iter()
+        .chain(plain)
+        {
             assert_eq!(RowCommand::parse(command.name()), Some(command));
+            if let RowCommand::Plain(plain) = command {
+                // The names are those of the command catalog.
+                let known = crate::resolve_command(plain.name, &serde_json::Map::new());
+                assert_eq!(known, Ok(plain.command));
+            }
+        }
+        // A row cannot save, close or edit the file.
+        for name in ["file.save", "file.close", "view.quit", "block.delete"] {
+            assert_eq!(RowCommand::parse(name), None);
         }
     }
     use crate::formats::FileRange;
@@ -1921,7 +2162,7 @@ mod tests {
 
         let parse = |lines: &str| match Descriptor::parse(&(analysis(&[]) + lines)) {
             Ok(Descriptor::Analysis(manifest)) => Ok(manifest.actions),
-            Ok(Descriptor::Operation(_)) => panic!("expected an analysis manifest"),
+            Ok(_) => panic!("expected an analysis manifest"),
             Err(error) => Err(error.to_string()),
         };
         let long = "a".repeat(MAX_ACTION_HELP);
@@ -2005,7 +2246,7 @@ mod tests {
 
         let parse = |text: String| match Descriptor::parse(&text) {
             Ok(Descriptor::Analysis(manifest)) => Ok(*manifest),
-            Ok(Descriptor::Operation(_)) => panic!("expected an analysis manifest"),
+            Ok(_) => panic!("expected an analysis manifest"),
             Err(error) => Err(error.to_string()),
         };
         let programs = |lines: &str| parse(analysis(&[("input", "document")]) + lines);
@@ -2081,7 +2322,7 @@ mod tests {
 
         let origins = |lines: &str| match Descriptor::parse(&(analysis(&[]) + lines)) {
             Ok(Descriptor::Analysis(manifest)) => Ok(manifest.origins),
-            Ok(Descriptor::Operation(_)) => panic!("expected an analysis manifest"),
+            Ok(_) => panic!("expected an analysis manifest"),
             Err(error) => Err(error.to_string()),
         };
         assert_eq!(
@@ -2136,12 +2377,112 @@ mod tests {
         assert_eq!(catalog.len(), BUNDLED.len() + 2);
     }
 
+    const RUSSIAN: &str = include_str!("../../../examples/key-maps/russian-keys.hxe");
+    const BOXES: &str = include_str!("../../../examples/key-maps/box-drawing.hxe");
+
+    #[test]
+    fn one_key_map_at_a_time_changes_what_a_key_types() {
+        let mut catalog = Catalog::default();
+        assert_eq!(catalog.toggle_keys(0), None);
+        let russian = catalog.register(RUSSIAN).unwrap();
+        let boxes = catalog.register(BOXES).unwrap();
+        catalog
+            .register(include_str!(
+                "../../../examples/key-maps/ukrainian-keys.hxe"
+            ))
+            .unwrap();
+        let typed = |catalog: &Catalog, text: &str| -> String {
+            text.chars().map(|key| catalog.typed(key)).collect()
+        };
+        assert_eq!(typed(&catalog, "Ghbdtn? 7"), "Ghbdtn? 7");
+
+        assert_eq!(
+            catalog.toggle_keys(russian).unwrap(),
+            "Russian keyboard: on for typed text until you turn it off in the same way"
+        );
+        assert!(matches!(
+            catalog.entry(russian),
+            Some(Entry::Keys { on: true, .. })
+        ));
+        assert_eq!(typed(&catalog, "Ghbdtn? 7"), "Привет, 7");
+        // A character that no map names stays what it is.
+        assert_eq!(typed(&catalog, "é"), "é");
+
+        catalog.toggle_keys(boxes).unwrap();
+        assert!(matches!(
+            catalog.entry(russian),
+            Some(Entry::Keys { on: false, .. })
+        ));
+        assert_eq!(typed(&catalog, "789G"), "┌┬┐G");
+        assert_eq!(
+            catalog.toggle_keys(boxes).unwrap(),
+            "Box drawing characters: off"
+        );
+        assert_eq!(typed(&catalog, "789G"), "789G");
+
+        // Unloading the map turns it off, and the same file does not come back on.
+        catalog.toggle_keys(russian).unwrap();
+        assert_eq!(catalog.unload(russian).unwrap().name(), "Russian keyboard");
+        assert_eq!(typed(&catalog, "Ghbdtn"), "Ghbdtn");
+        catalog.register(RUSSIAN).unwrap();
+        assert_eq!(typed(&catalog, "Ghbdtn"), "Ghbdtn");
+        // Unloading another entry does not touch it.
+        let russian = catalog.len() - 1;
+        catalog.toggle_keys(russian).unwrap();
+        catalog.unload(russian - 1).unwrap();
+        assert_eq!(typed(&catalog, "Ghbdtn"), "Привет");
+    }
+
+    #[test]
+    fn a_key_map_names_each_key_once_and_types_printable_characters() {
+        let parse = |lines: &str| {
+            Descriptor::parse(&format!(
+                "hiewbie-extension 1\nid=keys\nname=Keys\noperation=key-map\n{lines}"
+            ))
+        };
+        let Ok(Descriptor::Keys(map)) = parse("map=ab  b\r\nmap=~ \u{451}\r\n") else {
+            panic!("expected a key map");
+        };
+        // The text after the first space can have spaces of its own.
+        assert_eq!((map.typed('a'), map.typed('b')), (' ', 'b'));
+        assert_eq!(map.typed('~'), 'ё');
+
+        let many = "map=a b\n".repeat(MAX_KEY_MAP_LINES + 1);
+        for (lines, reason) in [
+            ("", "1 to 16 lines"),
+            ("map=\n", "1 to 16 lines"),
+            ("map=ab\n", "1 to 16 lines"),
+            ("map= a\n", "1 to 16 lines"),
+            ("map=a b\nhelp=x\n", "1 to 16 lines"),
+            ("map=ab c\n", "as many characters"),
+            ("map=a bc\n", "as many characters"),
+            ("map=aa bc\n", "names a key twice"),
+            (&many, "names a key twice"),
+            ("map=a \t\n", "printable"),
+            ("map=a \u{202e}\n", "printable"),
+        ] {
+            let error = parse(lines).unwrap_err().to_string();
+            assert!(error.contains(reason), "{lines:?}: {error}");
+        }
+        // A key is an ASCII character, so its bytes are its length.
+        assert!(parse("map=ё e\n").is_err());
+        let lines: String = ('!'..='~')
+            .collect::<Vec<_>>()
+            .chunks(6)
+            .map(|keys| {
+                let keys: String = keys.iter().collect();
+                format!("map={keys} {keys}\n")
+            })
+            .collect();
+        assert!(parse(&lines).is_ok());
+    }
+
     #[test]
     fn help_comes_last_in_a_manifest_and_stays_inside_its_frame() {
         let parse = |lines: &str| Descriptor::parse(&(analysis(&[]) + lines));
         let help = |lines: &str| match parse(lines).unwrap() {
             Descriptor::Analysis(manifest) => manifest.help,
-            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+            _ => panic!("expected an analysis manifest"),
         };
         assert!(help("").is_empty());
         assert_eq!(
@@ -2292,7 +2633,7 @@ mod tests {
         for command in [mark, RowCommand::References] {
             assert!(
                 editor
-                    .prepare_extension_command(&revision, range(0x10, 2), command)
+                    .prepare_extension_command(&revision, Some(range(0x10, 2)), command)
                     .is_err()
             );
         }
@@ -2300,14 +2641,14 @@ mod tests {
         editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         for outside in [range(0x3f, 2), range(0, 0), range(u64::MAX, 2)] {
             assert!(matches!(
-                editor.prepare_extension_command(&revision, outside, hex),
+                editor.prepare_extension_command(&revision, Some(outside), hex),
                 Err(Error::OutOfBounds { .. })
             ));
         }
 
         // Checking starts nothing; the returned commands do the work.
         let commands = editor
-            .prepare_extension_command(&revision, range(0x10, 2), RowCommand::References)
+            .prepare_extension_command(&revision, Some(range(0x10, 2)), RowCommand::References)
             .unwrap();
         assert_eq!(editor.cursor(), FileOffset::new(0));
         assert!(editor.reference_list().is_none());
@@ -2320,22 +2661,59 @@ mod tests {
         assert_eq!(editor.cursor(), FileOffset::new(0));
         assert_eq!(
             editor
-                .prepare_extension_command(&revision, range(0x10, 2), mark)
+                .prepare_extension_command(&revision, Some(range(0x10, 2)), mark)
                 .unwrap(),
             [Command::SelectFileBlock(range(0x10, 2))]
         );
 
+        // A command without a range leaves the cursor alone, or goes to the
+        // range that the row has.
+        let plain = |name| RowCommand::parse(name).unwrap();
+        let history = Command::FileNavigation(FileNavigation::History);
+        for (at, name, expected) in [
+            (None, "file.history", vec![history]),
+            (
+                Some(range(0x10, 2)),
+                "block.select-all",
+                vec![
+                    Command::GotoFileTarget(FileOffset::new(0x10)),
+                    Command::SelectWholeBlock,
+                ],
+            ),
+        ] {
+            let commands = editor.prepare_extension_command(&revision, at, plain(name));
+            assert_eq!(commands.unwrap(), expected, "{name}");
+        }
+        for (at, command) in [
+            (None, mark),
+            (Some(range(0x3f, 2)), plain("tools.calculator")),
+            // There is no block yet.
+            (None, plain("block.resize")),
+            (None, plain("block.export")),
+        ] {
+            let prepared = editor.prepare_extension_command(&revision, at, command);
+            assert!(prepared.is_err(), "{command:?}");
+        }
+        editor.dispatch(Command::SelectWholeBlock).unwrap();
+        let resize = plain("block.resize");
+        assert!(
+            editor
+                .prepare_extension_command(&revision, None, resize)
+                .is_ok()
+        );
+        editor.dispatch(Command::ClearBlock).unwrap();
+
         // An edit in progress and a changed document refuse every command.
         editor.dispatch(Command::BeginEdit).unwrap();
         assert!(matches!(
-            editor.prepare_extension_command(&revision, range(0x10, 2), hex),
+            editor.prepare_extension_command(&revision, Some(range(0x10, 2)), hex),
             Err(Error::EditingInProgress)
         ));
         editor.dispatch(Command::WriteByte(0x11)).unwrap();
         editor.dispatch(Command::DiscardEdit).unwrap();
         for command in [hex, mark, RowCommand::References] {
             let error = editor
-                .prepare_extension_command(&revision, range(0x10, 2), command)
+                .prepare_extension_command(&revision, Some(range(0x10, 2)), command)
                 .unwrap_err();
             assert!(error.to_string().contains("changed after"), "{error}");
         }

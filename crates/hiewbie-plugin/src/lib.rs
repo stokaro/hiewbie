@@ -2230,18 +2230,30 @@ fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<
                     parts: Vec::new(),
                 }
             } else {
-                let (offset, len, rest) = range(fields, input_len, VIEW_RANGE)?;
-                let (command, text) = if line.starts_with('C') {
+                let is_command = line.starts_with('C');
+                let (link, rest) = match fields.strip_prefix("- - ") {
+                    Some(rest) if is_command => (None, rest),
+                    _ => {
+                        let (offset, len, rest) = range(fields, input_len, VIEW_RANGE)?;
+                        (Some((offset, len)), rest)
+                    }
+                };
+                let (command, text) = if is_command {
                     let (name, text) = rest.split_once(' ').unwrap_or((rest, ""));
                     let command = RowCommand::parse(name)
                         .ok_or(Rejection::Output("a view row names an unknown command"))?;
+                    if link.is_none() && command.needs_range() {
+                        return Err(Rejection::Output(
+                            "the command of a view row needs an offset and a length",
+                        ));
+                    }
                     (Some(command), text)
                 } else {
                     (None, rest)
                 };
                 ViewRow {
                     text: view_text(text)?,
-                    link: Some((offset, len)),
+                    link,
                     command,
                     styles: Vec::new(),
                     parts: Vec::new(),

@@ -646,7 +646,7 @@ impl ExtensionPicker {
         form.or(results)
             .or_else(|| match catalog.entry(self.selected)? {
                 Entry::Analysis(manifest) => Some(manifest),
-                Entry::Operation { .. } => None,
+                Entry::Operation { .. } | Entry::Keys { .. } => None,
             })
     }
 
@@ -863,15 +863,15 @@ impl ExtensionPicker {
                 " | Tab Findings | F3 Mark"
             };
             let action = match results.view.get(results.view_selected) {
+                Some(ViewRow {
+                    command: Some(command),
+                    ..
+                }) => command.description(),
                 Some(row)
                     if row.link.is_none() && row.parts.is_empty() && results.guest.is_some() =>
                 {
                     "acts on the row"
                 }
-                Some(ViewRow {
-                    command: Some(command),
-                    ..
-                }) => command.description(),
                 _ => "goes to the address",
             };
             let footer = [
@@ -1411,7 +1411,7 @@ impl<S: ByteSource> Ui<S> {
                             None => results.view_range(row),
                         };
                         match (range, row.command) {
-                            (Some(range), Some(command)) => {
+                            (_, Some(command)) => {
                                 match self.editor.prepare_extension_command(
                                     &results.revision,
                                     range,
@@ -1503,6 +1503,12 @@ impl<S: ByteSource> Ui<S> {
                                 }
                                 Err(error) => picker.error = Some(error),
                             }
+                        }
+                        Some(Entry::Keys { .. }) => {
+                            if let Some(message) = self.extensions.toggle_keys(picker.selected) {
+                                self.notice(message);
+                            }
+                            return UiAction::Continue;
                         }
                         Some(Entry::Operation { operation, .. }) => {
                             let command = Command::RunExtension(operation);
@@ -1875,10 +1881,7 @@ impl<S: ByteSource> Ui<S> {
         self.extension_discovery
             .loaded
             .retain(|loaded| loaded != id);
-        Ok(match descriptor {
-            Descriptor::Operation(manifest) => manifest.name,
-            Descriptor::Analysis(manifest) => manifest.name,
-        })
+        Ok(descriptor.name().to_owned())
     }
 
     /// Register a version 1 manifest, or load, verify, and register the
@@ -1886,7 +1889,7 @@ impl<S: ByteSource> Ui<S> {
     fn load_extension(&mut self, path: &Path) -> Result<usize, String> {
         let input = read_manifest(path)?;
         let manifest = match Descriptor::parse(&input).map_err(|error| error.to_string())? {
-            Descriptor::Operation(_) => {
+            Descriptor::Operation(_) | Descriptor::Keys(_) => {
                 return self
                     .extensions
                     .register(&input)

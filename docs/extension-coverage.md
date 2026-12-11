@@ -31,9 +31,10 @@ there, not that a particular module has a replacement.
 | Append to a file | Works | The user can add the same data to the end of a file with F2 in the prompt or `--extension-append`. Native only: a browser page can only download a new file |
 | Change file times | Missing | |
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
-| Search | Part | A module scans the bytes itself. It cannot start the editor's search or continue it with F7 |
+| Open other commands of the editor | Works | 16 commands that mark or open something, such as file information, file history, macros, the calculator and the search, without a place in the file (`command-menu`). Not saving, quitting or editing |
+| Search | Part | A module scans the bytes itself. A row can open the search of the editor or continue the last one, but it cannot set the pattern |
 | Read names and comments | Works | `names-to-header` |
-| Add names and comments | Works | The user keeps the findings of a run as names and comments with F4, up to 1,024 for a file (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
+| Add names and comments | Works | The user keeps the findings of a run as names and comments with F4, up to 16,384 for a file (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
 | Color ranges in the views | Works | F3 marks findings in Hex, Decode and, in the native editor, Text, in one of four colors that the module chooses (`png-chunks`) or only underlined. The user's colors come first |
 | Clipboard | Works | The user copies text output (`copy-as-c`) and gives the text on the clipboard to a module in place of a file (`file-diff`). A module never reads or writes the clipboard itself |
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
@@ -62,7 +63,7 @@ there, not that a particular module has a replacement.
 | Graphs and maps | Works | Rows of characters, each with an address of its own, that fill the window and are drawn again after a resize (`byte-map`). The keys or the mouse select a character, and the module learns the place with the next key. No pixels, and no event for the mouse or the focus alone |
 | Progress, early results and cancel | Works | `entropy-map` |
 | Work after each cursor move | Works | `same-bytes`, until the user stops it |
-| Change the meaning of keys | Missing | |
+| Change what keys type | Works | A [key map](../examples/key-maps/README.md) changes the characters that keys type into Text and Hex. It is data, not a module, and one is on at a time. No map for commands or for dialogs |
 
 ## Limits that a module cannot cross
 
@@ -91,13 +92,13 @@ These hold for every extension and have tests of their own:
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |
 | BL_FILE, Locate, CRACK | Works | |
-| NamesPeMap, LoadMapEx, DSymLoad | Part | More than 1,024 names and comments in a file, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
+| NamesPeMap, LoadMapEx, DSymLoad | Part | Choice of what wins when a name exists: the name of the user always stays. A file has at most 16,384 names and comments. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |
 | SciView | Missing | A text editor as a service |
-| Hiewkey | Part | Commands that run after the dialog closes are limited to the five row commands |
+| Hiewkey | Works | `command-menu` is such a menu |
 | cursor | Part | A color for the whole line |
-| KBD_CYR | Missing | Key mappings |
+| KBD_CYR | Works | |
 | PE_TIME | Missing | File times |
 | Detect It Easy HEM, Strings.py | Works | The program or the script must be in a directory of `PATH` |
 | IDA-Names-Server.py | Missing | Local connections |

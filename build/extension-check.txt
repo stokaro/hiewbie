@@ -1,3 +1,29 @@
+Extension: Command menu 1.0.0 (command-menu)
+Input: window FO 0000000000000000+33
+Message: 16 commands
+View rows (20):
+  File
+    Information about this file
+    Visited files
+    Files of the command line
+  Block
+    Mark the whole file
+    Move the end of the block to the cursor
+    Write the block to a file
+  Places
+    Go to an address
+    Go to the current bookmark
+    Names and comments
+    Search
+    Search again
+  Tools
+    Pending changes
+    Calculator
+    Strings
+    Start or stop the recording of a macro
+    Macros
+Findings (0):
+
 Extension: Int3 padding runs 1.0.0 (int3-runs)
 Input: window FO 0000000000000000+33
 Message: 2 int3 runs of 4 or more bytes

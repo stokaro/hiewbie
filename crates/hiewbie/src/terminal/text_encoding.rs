@@ -450,6 +450,8 @@ impl HexTable<'_> {
         }
         match self {
             Self::Mapping(table) => table.encode(character),
+            // What this table shows for the byte, it also takes.
+            Self::Raw => encode_cp437(character),
             _ if character.is_ascii() => Some(character as u8),
             _ => None,
         }
@@ -1679,6 +1681,19 @@ fn yes(enabled: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_raw_hex_table_takes_the_characters_it_shows() {
+        for byte in 0x20..0x7f {
+            let shown = char::from(byte);
+            assert_eq!(HexTable::Raw.encode_byte(shown), Some(byte));
+        }
+        for byte in 0x80..=0xfe {
+            assert_eq!(HexTable::Raw.encode_byte(cp437(byte)), Some(byte));
+        }
+        assert_eq!(HexTable::Raw.encode_byte('Ж'), None);
+        assert_eq!(HexTable::Utf8.encode_byte('é'), None);
+    }
 
     #[test]
     fn unicode_code_page_aliases_separate_conversion_and_system_oem_glyphs() {

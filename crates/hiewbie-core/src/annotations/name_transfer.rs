@@ -20,8 +20,10 @@ use crate::{
     formats::{BinaryFormat, Executable, FileRange, Machine, VirtualAddress},
 };
 
-pub const MAX_NAME_TRANSFER_BYTES: usize = 1024 * 1024;
+pub const MAX_NAME_TRANSFER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 1024;
+/// For more than [`MAX_ANNOTATIONS`] records.
+const TOO_MANY: &str = "Names input exceeds 16384 entries";
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum NameFormat {
@@ -220,7 +222,7 @@ type Records = BTreeMap<(Address, bool), Record>;
 
 fn check_input_size(input: &[u8]) -> Result<(), TransferError> {
     if input.len() > MAX_NAME_TRANSFER_BYTES {
-        return Err(failure(0, "Names input exceeds 1 MiB"));
+        return Err(failure(0, "Names input exceeds 8 MiB"));
     }
     Ok(())
 }
@@ -333,7 +335,7 @@ fn add_record(
         return Ok(());
     }
     if records.len() == MAX_ANNOTATIONS {
-        return Err(failure(line, "Names input exceeds 1024 entries"));
+        return Err(failure(line, TOO_MANY));
     }
     records.insert(
         (address, comment),
@@ -570,11 +572,9 @@ impl<S: ByteSource> Editor<S> {
         }
         let mut next = preview.before.clone();
         if choice == ImportChoice::Replace {
-            next.0.retain(|entry| entry.value.text().is_none());
+            next.clear_texts();
         }
-        for (anchor, value) in &preview.records {
-            next.put(None, *anchor, value.clone())?;
-        }
+        let mut records = preview.records.clone();
         for (&(address, comment), index) in &preview.selected_aliases {
             let anchor = preview
                 .alias_anchors
@@ -589,8 +589,9 @@ impl<S: ByteSource> Editor<S> {
             } else {
                 AnnotationValue::Name(candidate.name.clone())
             };
-            next.put(None, *anchor, value)?;
+            records.push((*anchor, value));
         }
+        next.put_all(records.into_iter())?;
         if next == preview.before {
             return Ok(false);
         }
@@ -1103,6 +1104,34 @@ mod tests {
                 .is_err()
         );
         assert!(editor.annotations().entries().is_empty());
+    }
+
+    #[test]
+    fn a_full_list_of_names_is_imported_stored_and_exported() {
+        let text = "n".repeat(crate::annotations::MAX_ANNOTATION_TEXT);
+        let rows = |count| -> String {
+            (0..count)
+                .map(|offset| format!(" {offset:08X}  {text}\r\n"))
+                .collect()
+        };
+        let source = MemorySource::new(vec![0; MAX_ANNOTATIONS]);
+        let mut editor = Editor::new(Document::new(source), false);
+        let input = rows(MAX_ANNOTATIONS);
+        for changed in [true, false] {
+            let imported = parse(input.as_bytes(), NameFormat::Namet).unwrap();
+            let preview = editor.preview_name_transfer(imported).unwrap();
+            let outcome = editor.apply_name_transfer(&preview, ImportChoice::Merge);
+            assert_eq!(outcome.unwrap(), changed);
+        }
+        let annotations = editor.annotations();
+        assert_eq!(annotations.entries().len(), MAX_ANNOTATIONS);
+        assert!(annotations.validate());
+        let stored = serde_json::to_vec_pretty(annotations).unwrap();
+        assert!(stored.len() < crate::annotations::sidecar::MAX_SIDECAR_BYTES);
+        let exported = editor.export_names(NameFormat::Namet).unwrap();
+        assert_eq!(exported, input.as_bytes());
+        let more = rows(MAX_ANNOTATIONS + 1);
+        assert!(parse(more.as_bytes(), NameFormat::Namet).is_err());
     }
 
     #[test]

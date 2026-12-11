@@ -73,12 +73,13 @@ ordinary History state file remains independently configurable.
   Old profiles without this field retain their previous interpretation.
   Registry positions and loaded XLT-table positions are never persisted as
   native encoding identity. Annotations always use UTF-8. Unknown versions, invalid JSON,
-  conflicting paths, and sidecars over 1 MiB are reported while raw file
+  conflicting paths, and sidecars over 8 MiB are reported while raw file
   access remains available. Invalid sidecar content is retained.
 - Annotations have positive numeric IDs, a typed anchor with a physical
   offset and length, and text or a color. Virtual and slice addresses retain
   their distinct coordinate and selected member. The editor limits the
-  sidecar to 1,024 annotations and 160 UTF-8 bytes per name or comment.
+  sidecar to 16,384 annotations, 1,024 of them color marks, and 160 UTF-8 bytes
+  per name or comment.
 - A revision mismatch quarantines entries and withholds saved bookmarks.
   F4 and Y authorize saving the reviewed data for the current revision.
   Entries stay stale until individually reattached with R or removed.
@@ -158,7 +159,7 @@ label. Convert text in another encoding before import and review the decoded
 names and comments before applying them. A UTF-8 byte order mark is rejected
 with a conversion diagnostic.
 
-Import has a 1 MiB file limit, 1,024 records of up to 1,024 source bytes each,
+Import has an 8 MiB file limit, 16,384 records of up to 1,024 source bytes each,
 and the sidecar's 160 UTF-8 byte limit per decoded name or comment.
 Duplicate identical rows collapse. Conflicting rows for the same address
 domain, address, and kind reject the entire plan and identify the conflicting
@@ -331,7 +332,7 @@ browser sidecar.
 
 The binary adapter validates the Names header, the version-1 BriefLZ envelope,
 exact packed and decoded lengths, and HIEW's decoded-data checksum before
-offering a preview. The shared 1,024-record and 160-byte UTF-8 annotation
+offering a preview. The shared 16,384-record and 160-byte UTF-8 annotation
 limits apply after decoding. The decoder also caps output at the maximum
 record count and wire record width. Unknown record flags, truncated records,
 and conflicting names at the same address fail the whole import. Export uses

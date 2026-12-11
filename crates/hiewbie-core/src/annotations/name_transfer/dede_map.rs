@@ -203,7 +203,7 @@ pub(super) fn parse(text: &str) -> Result<ImportedNames, TransferError> {
             std::collections::btree_map::Entry::Occupied(_) => omitted += 1,
         }
         if rows.len() > MAX_ANNOTATIONS {
-            return Err(failure(line_number, "Names input exceeds 1024 entries"));
+            return Err(failure(line_number, super::TOO_MANY));
         }
     }
     let entry = entry.ok_or_else(|| failure(0, "Missing DeDe entry point"))?;

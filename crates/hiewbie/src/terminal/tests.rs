@@ -666,7 +666,8 @@ fn hex_eof_selects_blank_cells_and_restores_the_last_byte_from_either_column() {
     key(&mut ui, KeyCode::Tab);
     terminal.draw(|frame| ui.render(frame)).unwrap();
     terminal.backend_mut().assert_cursor_position((67, 1));
-    key(&mut ui, KeyCode::Char('é'));
+    // The column shows no byte as this character.
+    key(&mut ui, KeyCode::Char('Ж'));
     assert_eq!(bytes(&mut ui), b"ABCDE");
     key(&mut ui, KeyCode::Backspace);
     type_text(&mut ui, "Z");
