@@ -199,7 +199,7 @@ archive keyring. The build context also carries the two compressed amd64
 compressed hash in `InRelease`. The `universe` index came from the snapshot.
 APT checks the indexes against the signed metadata and verifies packages
 against those indexes. The first APT invocation uses HTTPS with the CA bundle
-mounted from a digest-pinned Alpine 3.23.8 build stage.
+mounted from a digest-pinned Alpine 3.25.0 build stage.
 The same installation step installs Ubuntu's `ca-certificates` package for
 subsequent connections. The MIT mirror, the Ubuntu archive, and Ubuntu Snapshot
 can each supply verified indexes and packages. Each fallback to the next mirror
@@ -212,6 +212,13 @@ more passes resume partial files. Ubuntu Ports supplies the RISC-V guest
 packages. The build stops
 if the expected release metadata, index, or exact package cannot be verified. Snapshot refreshes replace the release
 metadata and the corresponding by-hash indexes together.
+
+Each Dockerfile names its Ubuntu release and the image digest. A digest without
+a tag made [Renovate](../renovate.json) propose the newest release, 26.04, whose
+glibc is newer than the minimum of the archives. Renovate now updates only the
+digest of the 22.04 image. The 24.04 images have to change together with the
+snapshot: a newer base image contains packages that an older snapshot cannot
+extend.
 
 The builder context is the shared directory `build`. Use
 `--file build/freebsd/Dockerfile build` or `--file build/riscv/Dockerfile build`
@@ -719,7 +726,7 @@ install rustup first. No Cloudflare credentials are needed to build or check.
 the actual compiled WASM command catalog, and the hosting Worker contract. It
 then runs the complete existing `scripts/web_smoke.mjs` harness on the exact
 archive, including local-file import, editing, and exact patched downloads.
-`scripts/smoke_online.mjs` uses pinned `@sparticuz/chromium` 158.0.0. Its
+`scripts/smoke_online.mjs` uses pinned `@sparticuz/chromium` 158.0.1. Its
 temporary launcher adds only the container sandbox and shared-memory flags;
 browser web security and CSP enforcement remain enabled. The ordinary
 `Packaged editor in Chromium` GitHub job continues using its installed Chrome.

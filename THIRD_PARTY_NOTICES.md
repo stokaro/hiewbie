@@ -28,8 +28,8 @@ inspected license files, and the native/core boundary are recorded in the
 | miniz_oxide, Rust backend for flate2 | `0.9.1` | MIT OR Zlib OR Apache-2.0 |
 | ruzstd, portable ELF Zstandard decoder | `0.9.1` | MIT |
 | twox-hash, Zstandard content checksum | `2.1.5` | MIT |
-| Serde, portable core and adapters | `1.0.229` | MIT OR Apache-2.0 |
-| Serde JSON, `xtask` and browser adapter | `1.0.154` | MIT OR Apache-2.0 |
+| Serde, portable core and adapters | `1.0.230` | MIT OR Apache-2.0 |
+| Serde JSON, `xtask` and browser adapter | `1.0.157` | MIT OR Apache-2.0 |
 
 The complete transitive graph is not exclusively MIT. Notable distinctions are
 `foldhash 0.1.5` (Zlib), `unicode-ident 1.0.27` (`(MIT OR Apache-2.0) AND
@@ -103,10 +103,10 @@ not relicensed as MIT. The favicon, interface icons, and deterministic ELF
 sample generator are original hiewbie source under the project's MIT license.
 
 The online deployment's Node tooling is pinned in `package-lock.json`.
-Wrangler `4.171.0` declares MIT OR Apache-2.0; the inspected upstream revision is
-[`c7e9f258`](https://github.com/cloudflare/workers-sdk/tree/c7e9f2586e3f30cdcca9d575d9b18d5f7157577b),
-with `LICENSE-MIT` and `LICENSE-APACHE`. `@sparticuz/chromium` `158.0.0` declares
-MIT for its distribution code; its inspected [license at `8fdcb7b0`](https://github.com/Sparticuz/chromium/blob/8fdcb7b0a4a2a80b91ea70f79fb9a123cebdca53/LICENSE)
+Wrangler `4.173.1` declares MIT OR Apache-2.0; the inspected upstream revision is
+[`8ec5f3dd`](https://github.com/cloudflare/workers-sdk/tree/8ec5f3dd6ed1492198b961ce5ebe51b269fecb86),
+with `LICENSE-MIT` and `LICENSE-APACHE`. `@sparticuz/chromium` `158.0.1` declares
+MIT for its distribution code; its inspected [license at `3c846b31`](https://github.com/Sparticuz/chromium/blob/3c846b31d319d38bbc381cf01ddaacdf20de8035/LICENSE)
 retains the Alix Axel and Kyle McNally notices. The Chromium binary has separate
 Chromium and third-party licenses; the wrapper's MIT license does not replace them.
 These are build/test tools; neither Wrangler nor the Chromium browser binary is

@@ -1,6 +1,9 @@
+# The tag keeps digest updates on this release. The image and the package
+# snapshot that it installs from change together.
+ARG BUILDER_IMAGE=ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 FROM docker.io/library/alpine:3.25.0@sha256:9a02d613f3a6d99870f9a9dd74a8cd2fe7cd1e61ff8d0b44381464e26b8b8d0d AS bootstrap-roots
 
-FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+FROM ${BUILDER_IMAGE}
 
 COPY --chmod=0755 ubuntu-snapshot-apt.sh /usr/local/bin/ubuntu-snapshot-apt
 COPY ubuntu-snapshot/dists/ /var/lib/hiewbie-ubuntu-snapshot/dists/
@@ -31,5 +34,6 @@ RUN curl --fail --location --retry 3 --silent --show-error \
         --target riscv64gc-unknown-linux-gnu \
     && rm /tmp/rustup-init
 ENV PATH="/root/.cargo/bin:${PATH}"
-ENV HIEWBIE_BUILDER_IMAGE="ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b"
+ARG BUILDER_IMAGE
+ENV HIEWBIE_BUILDER_IMAGE="${BUILDER_IMAGE}"
 ENV HIEWBIE_BUILDER_SNAPSHOT="20261129T100000Z"
