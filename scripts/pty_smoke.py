@@ -6469,6 +6469,43 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def terminal_application_keys(binary: Path, directory: Path) -> None:
+    """Shift+F7 as Terminal.app and iTerm2 send it, recorded in these applications."""
+    directory.mkdir(exist_ok=True)
+    path = directory / "repeated.bin"
+    original = b"ABC|abc|ABC"
+    path.write_bytes(original)
+    for name, program, kitty, sequence in (
+        ("Terminal.app", "Apple_Terminal", False, b"\x1b[28~"),
+        ("iTerm2", "iTerm.app", True, b"\x1b[18:0;2~"),
+    ):
+        application = {"TERM_PROGRAM": program}
+        with PtySession(binary, path, f"Shift+F7 from {name}", editor_options=("--mode", "hex"),
+                        kitty_keyboard=kitty, editor_environment=application) as session:
+            session.send(F7 + b"414243\r", "Find the first match")
+            session.send(sequence, "Repeat the search with Shift+F7")
+            session.wait_until(lambda lines, _: "00000008" in lines[0], f"{name} did not repeat the search")
+            session.send(ESC if not kitty else KITTY_ESC, "Exit from view", expect_exit=True)
+            session.finish()
+            session.expect_file(original)
+    # Terminal.app sends the codes of F13 to F20 for Shift with F5 to F12. They are
+    # the keys F13 to F20 in other terminals.
+    codes = (25, 26, 28, 29, 31, 32, 33, 34)
+    for program, first, modifiers in (("Apple_Terminal", 5, "SHIFT"), ("", 13, "0x0")):
+        with PtySession(binary, path, "The key report names the shifted keys", start_in_picker=True,
+                        editor_options=("--key-report",),
+                        editor_environment={"TERM_PROGRAM": program}) as session:
+            session.send(b"".join(b"\x1b[%d~" % code for code in codes), "Send eight function keys")
+            session.send(ESC, "Report Esc alone", expect_output=b"code=Esc")
+            session.send(ESC, "Print the report", expect_exit=True)
+            session.finish()
+            report = session.output[session.output.rfind(b"\x1b[?1049l"):].decode()
+            for slot, code in enumerate(codes, first):
+                wire = f"\x1b[{code}~".encode().hex(" ").upper()
+                if not re.search(rf"code=F\({slot}\)[^\n]*{modifiers}[^\n]*VT bytes {wire}", report):
+                    session.fail(f"the report does not show F{slot} for code {code}: {report!r}")
+
+
 def unix_legacy_escape(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "legacy Escape followed by a function key") as session:
@@ -9767,6 +9804,7 @@ def main() -> int:
                 macos_command_arrows(binary, root / "macos-command-arrows")
                 print("PASS: macOS Cmd+Up/Down navigation on a legacy VT")
             terminal_key_report(binary, root / "key-report")
+            terminal_application_keys(binary, root / "application-keys")
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_legacy_escape(binary, root / "legacy-escape")
             print("PASS: legacy Escape, consecutive cancellations, and an immediate function key")

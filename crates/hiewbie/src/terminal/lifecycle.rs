@@ -119,6 +119,8 @@ pub(super) struct TerminalGuard {
     #[cfg(unix)]
     inherited_modes: TerminalSessionStatus,
     #[cfg(unix)]
+    terminal_app: bool,
+    #[cfg(unix)]
     requests: signals::Requests,
     #[cfg(windows)]
     input: Input,
@@ -170,6 +172,8 @@ impl TerminalGuard {
         })?;
         #[cfg(unix)]
         {
+            guard.terminal_app =
+                std::env::var_os("TERM_PROGRAM").is_some_and(|program| program == "Apple_Terminal");
             guard.requests = requests;
             guard.requests.check_termination()?;
         }
@@ -190,6 +194,8 @@ impl TerminalGuard {
             inherited_cursor_visible: true,
             #[cfg(unix)]
             inherited_modes: TerminalSessionStatus::default(),
+            #[cfg(unix)]
+            terminal_app: false,
             #[cfg(unix)]
             requests: signals::Requests::default(),
             #[cfg(windows)]
@@ -296,12 +302,16 @@ impl TerminalGuard {
             match readiness {
                 Ok(true) if report => {
                     let (event, wire) = event::read_with_key_wire()?;
+                    let event = self.delivered(event);
                     Ok(Some(ReportedInput {
                         event: Some(InputEvent::Terminal(event)),
                         wire,
                     }))
                 }
-                Ok(true) => Ok(Some(InputEvent::Terminal(event::read()?).into())),
+                Ok(true) => {
+                    let event = self.delivered(event::read()?);
+                    Ok(Some(InputEvent::Terminal(event).into()))
+                }
                 Ok(false) => Ok(None),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(None),
                 Err(error) => Err(error),
@@ -312,6 +322,16 @@ impl TerminalGuard {
             self.check_control()?;
             let event = self.input.poll(timeout, report);
             self.check_control()?;
+            event
+        }
+    }
+
+    /// The key that the user pressed, if the terminal reports another one.
+    #[cfg(unix)]
+    fn delivered(&self, event: Event) -> Event {
+        if self.terminal_app {
+            super::input::restore_terminal_app_shift(event)
+        } else {
             event
         }
     }

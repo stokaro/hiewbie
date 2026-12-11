@@ -9,8 +9,8 @@ use ratatui::crossterm::event::Event;
 #[cfg(unix)]
 use ratatui::crossterm::{
     event::{
-        KeyEventKind, KeyboardEnhancementFlags, ModifierKeyCode, PopKeyboardEnhancementFlags,
-        PushKeyboardEnhancementFlags,
+        KeyCode, KeyEvent, KeyEventKind, KeyboardEnhancementFlags, ModifierKeyCode,
+        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute,
 };
@@ -189,6 +189,23 @@ pub(super) fn enhance_keyboard(enable: bool) -> io::Result<()> {
         | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
         | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES;
     execute!(io::stdout(), PushKeyboardEnhancementFlags(flags))
+}
+
+/// Terminal.app sends Shift+F5 to Shift+F12 as F13 to F20 without the modifier.
+/// No key of its own has these codes by default.
+#[cfg(unix)]
+pub(super) fn restore_terminal_app_shift(event: Event) -> Event {
+    match event {
+        Event::Key(key) if key.modifiers.is_empty() => match key.code {
+            KeyCode::F(slot @ 13..=20) => Event::Key(KeyEvent {
+                code: KeyCode::F(slot - 8),
+                modifiers: KeyModifiers::SHIFT,
+                ..key
+            }),
+            _ => event,
+        },
+        _ => event,
+    }
 }
 
 #[cfg(unix)]

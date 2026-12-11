@@ -677,8 +677,14 @@ pub(crate) fn parse_csi_special_key_code(buffer: &[u8]) -> io::Result<Option<Int
         .map_err(|_| could_not_parse_event_error())?;
     let mut split = s.split(';');
 
-    // This CSI sequence can be a list of semicolon-separated numbers.
-    let first = next_parsed::<u8>(&mut split)?;
+    // This CSI sequence can be a list of semicolon-separated numbers. iTerm2 adds
+    // alternate key codes to the first one, as in `CSI 18:0;2~` for Shift+F7.
+    let first = split
+        .next()
+        .and_then(|codes| codes.split(':').next())
+        .ok_or_else(could_not_parse_event_error)?
+        .parse::<u8>()
+        .map_err(|_| could_not_parse_event_error())?;
 
     let (modifiers, kind, state) =
         if let Ok((modifier_mask, kind_code)) = modifier_and_kind_parsed(&mut split) {
@@ -701,8 +707,8 @@ pub(crate) fn parse_csi_special_key_code(buffer: &[u8]) -> io::Result<Option<Int
         v @ 11..=15 => KeyCode::F(v - 10),
         v @ 17..=21 => KeyCode::F(v - 11),
         v @ 23..=26 => KeyCode::F(v - 12),
-        v @ 28..=29 => KeyCode::F(v - 15),
-        v @ 31..=34 => KeyCode::F(v - 17),
+        v @ 28..=29 => KeyCode::F(v - 13),
+        v @ 31..=34 => KeyCode::F(v - 14),
         _ => return Err(could_not_parse_event_error()),
     };
 
