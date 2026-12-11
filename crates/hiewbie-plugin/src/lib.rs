@@ -58,6 +58,7 @@ use std::{
     time::Instant,
 };
 
+use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand, Service, is_printable,
 };
@@ -232,6 +233,8 @@ pub struct Finding {
     /// The label is a name for the first byte. When the user keeps the
     /// findings, it becomes a name and not a comment.
     pub is_name: bool,
+    /// The color of the range when the user marks the findings.
+    pub color: Option<MarkColor>,
 }
 
 impl Finding {
@@ -1640,8 +1643,8 @@ fn printable(text: &str) -> String {
 /// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings
 /// and `N <offset> <length> <name>` for findings that name a place, at most one `M <text>` message, and view rows: `V <text>` for plain text
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
-/// are decimal. `S <column> <length> <style>` styles a part of the row before
-/// it.
+/// are decimal. `K <color>` gives the finding before it a color, and
+/// `S <column> <length> <style>` styles a part of the row before it.
 fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
@@ -1666,6 +1669,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 len,
                 label,
                 is_name,
+                color: None,
             });
         } else if line == "V"
             || ["V ", "G ", "C "]
@@ -1701,6 +1705,18 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 }
             };
             parsed.view.push(row);
+        } else if let Some(name) = line.strip_prefix("K ") {
+            let color = MarkColor::ALL
+                .into_iter()
+                .find(|color| color.name() == name);
+            let color = color.ok_or(Rejection::Output("a finding has an unknown color"))?;
+            let finding = parsed
+                .findings
+                .last_mut()
+                .ok_or(Rejection::Output("a color needs a finding before it"))?;
+            if finding.color.replace(color).is_some() {
+                return Err(Rejection::Output("a finding has more than one color"));
+            }
         } else if let Some(span) = line.strip_prefix("S ") {
             let row = parsed
                 .view

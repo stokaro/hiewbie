@@ -33,6 +33,21 @@ pub enum MarkColor {
     Magenta,
 }
 
+impl MarkColor {
+    pub const ALL: [Self; 4] = [Self::Yellow, Self::Cyan, Self::Green, Self::Magenta];
+
+    /// The name a sidecar, a command and a report use.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Yellow => "yellow",
+            Self::Cyan => "cyan",
+            Self::Green => "green",
+            Self::Magenta => "magenta",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TextAnnotation {

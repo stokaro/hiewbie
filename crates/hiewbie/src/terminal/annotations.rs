@@ -680,7 +680,8 @@ fn owner_prefix(entry: &Annotation) -> String {
         .map_or_else(String::new, |owner| format!("[{owner}] "))
 }
 
-/// A user color first; otherwise an underline for a visible extension mark.
+/// A user color first; otherwise an underline for a visible extension mark, in
+/// the color the extension chose.
 pub(super) fn byte_mark_style<S: ByteSource>(
     editor: &Editor<S>,
     style: Style,
@@ -688,7 +689,12 @@ pub(super) fn byte_mark_style<S: ByteSource>(
 ) -> Style {
     match editor.annotation_color(position) {
         Some(color) => mark_style(style, color),
-        None if editor.extension_mark(position) => style.add_modifier(Modifier::UNDERLINED),
+        None if editor.extension_mark(position) => {
+            let color = editor.extension_color(position);
+            color
+                .map_or(style, |color| mark_style(style, color))
+                .add_modifier(Modifier::UNDERLINED)
+        }
         None => style,
     }
 }

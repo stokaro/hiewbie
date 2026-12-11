@@ -3622,8 +3622,12 @@ function renderExtensionResults(data) {
     const rows = data.rows.map((row, index) => {
         // Labels are plugin text the runtime has already checked for
         // controls and bidirectional formatting.
-        const entry = button(`${row.offset} ${row.length.padStart(5)}  ${row.label}`,
-            () => send("extension_finding", { ticket: data.ticket, index }));
+        const entry = button("", () => send("extension_finding", { ticket: data.ticket, index }));
+        // The offset has the color that the bytes get with F3.
+        const offset = document.createElement("span");
+        offset.textContent = row.offset;
+        if (row.color) offset.className = `extension_${row.color}`;
+        entry.append(offset, ` ${row.length.padStart(5)}  ${row.label}`);
         entry.dataset.dialogContent = "";
         entry.classList.add("extension-finding");
         entry.disabled = data.live;

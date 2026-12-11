@@ -610,6 +610,58 @@ fn a_session_decision_applies_or_discards_later_proposals_until_unload() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+#[test]
+fn f3_shows_the_colors_that_the_extension_chose() {
+    use ratatui::style::{Color, Modifier};
+    let chunk = |kind: &[u8; 4], crc: [u8; 4]| [&[0; 4], &kind[..], &crc].concat();
+    let image = [
+        &b"\x89PNG\r\n\x1a\n"[..],
+        &chunk(b"IHDR", [0; 4]),
+        &chunk(b"IEND", [0xae, 0x42, 0x60, 0x82]),
+    ]
+    .concat();
+    let mut ui = ui(&image);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/png-chunks/png-chunks.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let color_at = |ui: &mut Ui<MemorySource>, text: &str, after: usize| {
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let line = |y: u16| -> String { (0..80).map(|x| buffer[(x, y)].symbol()).collect() };
+        let (x, y) = (0..25)
+            .find_map(|y| {
+                let line = line(y);
+                let at = line.find(text)?;
+                Some((line[..at].chars().count() + after, y))
+            })
+            .unwrap_or_else(|| panic!("{text} is not shown"));
+        let cell = &buffer[(x as u16, y)];
+        (cell.fg, cell.modifier.contains(Modifier::UNDERLINED))
+    };
+    // The offsets in the list have the same colors.
+    key(&mut ui, KeyCode::Tab);
+    assert_eq!(
+        color_at(&mut ui, "0000000C     4  IHDR", 0).0,
+        Color::LightCyan
+    );
+    assert_eq!(
+        color_at(&mut ui, "00000010     4  wrong CRC", 0).0,
+        Color::LightMagenta
+    );
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    let row = "00000000:";
+    let byte = |index: usize| "00000000:  ".len() + 3 * index;
+    assert_eq!(color_at(&mut ui, row, byte(8)), (Color::LightYellow, true));
+    assert_eq!(color_at(&mut ui, row, byte(12)), (Color::LightCyan, true));
+    assert!(!color_at(&mut ui, row, byte(0)).1);
+}
+
 /// Load the edit example from an existing directory and run it on the
 /// block that is still marked.
 fn propose_again(ui: &mut Ui<MemorySource>, directory: &tempfile::TempDir) {
@@ -1643,6 +1695,7 @@ fn an_extension_follows_the_cursor_until_it_is_stopped_or_unloaded() {
         },
         label: "kept".into(),
         is_name: false,
+        color: None,
     };
     let revision = ui.editor.document().revision().unwrap();
     ui.editor
@@ -2188,6 +2241,7 @@ fn a_running_analysis_shows_its_newest_rows() {
         len: 3,
         label: "header".into(),
         is_name: false,
+        color: None,
     }];
     let screen = shown(&report, false, 80, 25);
     assert!(screen.contains("00001002     3  header"), "{screen}");

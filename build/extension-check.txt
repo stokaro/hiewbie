@@ -124,6 +124,17 @@ Findings (2):
   FO 0000000000000050+16 end record
   FO 0000000000000021+2E central directory
 
+Extension: PNG chunks 1.0.0 (png-chunks)
+Input: document FO 0000000000000000+14
+Message: 1 chunk
+View rows (1):
+  IEND          0
+    Target: FO 0000000000000008+C
+Findings (3):
+  FO 0000000000000008+4 length
+  FO 000000000000000C+4 IEND
+  FO 0000000000000010+4 CRC
+
 Extension: Entropy of sections 1.0.0 (section-entropy)
 Input: document FO 0000000000000000+80
 Message: 0 of 1 mapped parts have more than 7.50 bits per byte in program.elf

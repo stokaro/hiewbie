@@ -106,6 +106,7 @@ impl<S: ByteSource> Editor<S> {
                      range,
                      label,
                      is_name,
+                     ..
                  }| {
                     let value = if is_name {
                         AnnotationValue::Name(label)

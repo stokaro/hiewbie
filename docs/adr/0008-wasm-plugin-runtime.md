@@ -122,7 +122,8 @@ Plugin ABI 1 has no start function. A module has imports only if it
 The report is UTF-8 text with one record per line. `F <offset> <length>
 <label>` reports a nonempty range relative to the input start, with decimal
 numbers. `N <offset> <length> <name>` reports such a range too, and says that its
-text is a name for the first byte, which F4 can keep. `M <text>` gives at most one summary message. `V <text>` adds a row
+text is a name for the first byte, which F4 can keep. `K <color>` gives the finding
+before it one of the colors `yellow`, `cyan`, `green` or `magenta`. `M <text>` gives at most one summary message. `V <text>` adds a row
 to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
 a command on a range. `S <column> <length> <style>` gives a part of the row before it
@@ -569,7 +570,12 @@ of the mark, after the extension ID in brackets, so module text cannot pass
 for the user's. Where marks overlap, the shortest range gives the label. A
 user color covers the underline. Clearing the marks, unloading the extension,
 or marking another run removes them and leaves user annotations alone. Marks
-are never persisted. Module-supplied colors remain open.
+are never persisted.
+
+A `K` record names one of the four colors that a user can give a range, and not a color
+value. So each frontend has a readable pair for it, and the mark keeps its underline, which
+tells it from a range that the user colored. Where marks overlap, the one that gives the
+label gives the color too. F4 keeps the text of a finding and not its color.
 
 Findings become annotations only when the user presses F4. The editor then adds a
 comment at the first byte of each `F` finding and a name at the first byte of each `N`

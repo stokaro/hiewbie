@@ -2857,7 +2857,10 @@ next run.
 changes; F3 again clears the marks, and unloading the extension removes
 them. With the cursor on a marked byte, the status line shows the finding's
 label after the extension ID, as in `[int3-runs] int3 padding`. Your own name
-and comment for that byte come first, and a user color keeps its color. Marks
+and comment for that byte come first, and a user color keeps its color. An extension can
+also choose one of the four colors of [Names](annotations.md) for a finding. The list
+shows its offset in that color, and F3 the bytes, underlined. The
+[png-chunks example](../examples/plugins/README.md) colors the fields of a PNG image. Marks
 are not annotations: they are never saved and do not appear in the annotation
 list. Analysis without the edit capability never changes the document and needs
 no permission. The module sees only the selected bytes, or with

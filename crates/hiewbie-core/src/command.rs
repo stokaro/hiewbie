@@ -392,6 +392,8 @@ pub struct ExtensionMark {
     pub label: String,
     /// The label is a name for the first byte and not a remark about the range.
     pub is_name: bool,
+    /// The color of the range. Without one it is only underlined.
+    pub color: Option<MarkColor>,
 }
 
 /// Findings of one extension run, bound to the revision it analyzed. They
@@ -3500,13 +3502,24 @@ impl<S: ByteSource> Editor<S> {
     /// finished run comes before the extension that follows the cursor.
     #[must_use]
     pub fn extension_label(&self, offset: FileOffset) -> Option<(&str, &str)> {
+        let (owner, mark) = self.closest_mark(offset)?;
+        Some((owner, &mark.label))
+    }
+
+    /// The color of the mark that gives this byte its label.
+    #[must_use]
+    pub fn extension_color(&self, offset: FileOffset) -> Option<MarkColor> {
+        self.closest_mark(offset)?.1.color
+    }
+
+    fn closest_mark(&self, offset: FileOffset) -> Option<(&str, &ExtensionMark)> {
         self.visible_extension_marks().find_map(|marks| {
             marks
                 .marks
                 .iter()
                 .filter(|mark| mark.range.contains(offset))
                 .min_by_key(|mark| mark.range.len)
-                .map(|mark| (marks.owner.as_str(), mark.label.as_str()))
+                .map(|mark| (marks.owner.as_str(), mark))
         })
     }
 

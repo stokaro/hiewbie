@@ -238,8 +238,12 @@ fn report_text(report: &Report) -> String {
     lines.extend(report.message.iter().map(|message| format!("M {message}")));
     lines.extend(report.findings.iter().map(|finding| {
         let record = if finding.is_name { 'N' } else { 'F' };
+        let color = match finding.color {
+            Some(color) => format!("\nK {}", color.name()),
+            None => String::new(),
+        };
         format!(
-            "{record} {} {} {}",
+            "{record} {} {} {}{color}",
             finding.offset, finding.len, finding.label
         )
     }));
@@ -1173,7 +1177,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
     seeds.push((
         "report-every-record".into(),
         report(
-            "M Two parts\nF 0 16 header\nF 4095 1 last \u{3b2}\nN 7 1 _start\nV Name   Size\nS 0 4 heading\n\
+            "M Two parts\nF 0 16 header\nF 4095 1 last \u{3b2}\nK cyan\nN 7 1 _start\nV Name   Size\nS 0 4 heading\n\
              S 7 4 heading\nV\nG 16 32  text   \nS 1 2 good\nS 3 90 dim\n\
              C 48 4 view.set-mode=code start\nC 0 8 block.select-file-range\n",
         ),

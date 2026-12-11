@@ -3946,6 +3946,38 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A module can give each finding a color.
+    image = directory / "pixel.png"
+    image_bytes = bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55"
+        "0000000a49444154789c6368000000820081000000000000000049454e44ae426082")
+    image.write_bytes(image_bytes)
+    os.utime(image, ns=(mtime_ns, mtime_ns))
+    png_example = Path(__file__).resolve().parents[1] / "examples/plugins/png-chunks"
+    for file in ("png-chunks.hxe", "png-chunks.wasm"):
+        shutil.copyfile(png_example / file, readers / file)
+    with PtySession(binary, image, "Wasm module that colors fields",
+                    editor_options=("--mode", "hex"),
+                    editor_environment={"XDG_CONFIG_HOME": str(directory / "reader-config")}) as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
+        session.send(F8, "Open the chunks of the image")
+        on_screen(session, "3 chunks; 1 wrong CRC", "F8 did not list the chunks")
+        session.send(F3, "Color the fields in the view")
+        on_screen(session, "Marked 9 findings", "F3 did not mark the fields")
+        # The screen model has no styles. Light cyan is 96 in the 16-color
+        # palette and color 14 in the larger one.
+        start = len(session.output)
+        session.send(ESC, "Return to the view")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        colored = re.compile(rb"\x1b\[(?:[0-9;]*;)?(?:96|38;5;14)(?:;[0-9;]*)?m")
+        while not colored.search(session.output, start):
+            if time.monotonic() >= deadline:
+                session.fail("The view did not show a type in its color")
+            session.read_available(0.025)
+        session.expect_file(image_bytes, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # An extension that follows the cursor marks copies of the bytes there
     # after each move, without a key of its own.
     repeated = directory / "repeated.bin"

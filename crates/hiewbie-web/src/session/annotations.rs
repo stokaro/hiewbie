@@ -65,9 +65,14 @@ impl<S: ByteSource> Session<S> {
                 MarkColor::Magenta => Style::AnnotationMagenta,
             })
             .or_else(|| {
-                self.editor
-                    .extension_mark(offset)
-                    .then_some(Style::ExtensionMark)
+                let marked = self.editor.extension_mark(offset);
+                marked.then(|| match self.editor.extension_color(offset) {
+                    None => Style::ExtensionMark,
+                    Some(MarkColor::Yellow) => Style::ExtensionYellow,
+                    Some(MarkColor::Cyan) => Style::ExtensionCyan,
+                    Some(MarkColor::Green) => Style::ExtensionGreen,
+                    Some(MarkColor::Magenta) => Style::ExtensionMagenta,
+                })
             })
     }
 

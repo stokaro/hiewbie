@@ -511,6 +511,10 @@ enum Style {
     AnnotationMagenta,
     /// A range an extension reported, until the document changes.
     ExtensionMark,
+    ExtensionYellow,
+    ExtensionCyan,
+    ExtensionGreen,
+    ExtensionMagenta,
     Edge,
     Selected,
     Changed,

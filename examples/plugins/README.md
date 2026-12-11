@@ -21,6 +21,7 @@ says what a module can do and what it still cannot.
 | [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
 | [nm-names](nm-names) | The whole file | Names for the addresses in the output of `nm`, or in any list with a hexadecimal address and a name in each line. It translates the addresses with `reads=image` and reports each name with an `N` record; F4 keeps them in Names |
 | [pattern-list](pattern-list) | 64 KiB from the cursor | Matches of the byte patterns in a text file that you name before the run, one `name: 55 8B ?? 5D` in each line; its manifest has an `argument=` line of the kind `file` |
+| [png-chunks](png-chunks) | The whole file | The chunks of a PNG image with their size, and whether the CRC is correct. Each row goes to its chunk, and F3 shows the length, the type and the CRC of each in a color of its own; it uses `K` records. Its manifest has a `format=` line, so F8 opens it |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
 | [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and a packed or encrypted section is also a finding. The editor gives it the sections, because its manifest declares `reads=image` |
 | [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one. Its manifest has two `format=` lines, so F8 opens it for an archive |
@@ -161,7 +162,7 @@ x64 build.
 Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.
 That keeps the module free of imports, apart from the ones its manifest
-declares: document reads in `zip-entries` and `same-bytes`, private data in
+declares: document reads in `zip-entries`, `png-chunks` and `same-bytes`, private data in
 `mz-header`, derived output in `copy-as-c` and `names-to-header`, arguments in
 `dwords-in-range`, `pattern-list`, `block-sum` and `nm-names`, replaced ranges in `hex-to-bytes`, and names in `names-to-header`.
 ABI 1 rejects any other import.
