@@ -112,8 +112,8 @@ To find a packed section of a program, load `section-entropy/section-entropy.hxe
 
 To bring names from another tool into the editor, run `nm program > symbols.txt` or
 export a list of addresses and names, load `nm-names/nm-names.hxe`, run **Names from
-nm** and enter the path of the list. F4 adds the names. One run takes the first 256 of
-them, or fewer if they are long.
+nm** and enter the path of the list. F4 adds the names. One run takes the first 1,000 of
+them.
 
 To see one module use another, load `base64-decoder/base64-decoder.hxe` and
 `base64-text/base64-text.hxe`, and run **Base64 text** on a script, a certificate or a

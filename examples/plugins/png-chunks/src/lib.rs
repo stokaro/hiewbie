@@ -23,9 +23,9 @@ unsafe extern "C" {
 }
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
-const MAX_OUTPUT: usize = 16 * 1024;
-/// Three findings for each chunk: a report holds 256.
-const MAX_CHUNKS: u64 = 80;
+const MAX_OUTPUT: usize = 256 * 1024;
+/// Three findings for each chunk: a report holds 4,096.
+const MAX_CHUNKS: u64 = 1000;
 /// The records of one chunk and the message at the end, at most.
 const CHUNK_TEXT: usize = 256;
 const MESSAGE: usize = 128;
