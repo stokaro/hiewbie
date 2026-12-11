@@ -335,15 +335,25 @@ author of a module choose the file.
 
 ### Long runs
 
-A module that declares `run=long` in its manifest has one more import:
+A module that declares `run=long` in its manifest has two more imports:
 
 | Import | Type | Meaning |
 | --- | --- | --- |
 | `progress` | `(from: i32, len: i32)` | Shows up to 40 printable characters from guest memory to the user |
+| `show` | `(from: i32, len: i32)` | Shows what the analysis has found so far; optional |
 
 A call costs 1,000 fuel units plus one per byte. Only the latest text counts; the host
 takes it between fuel slices, so a guest that reports each step does not slow the
 screen. Text that is empty, too long or not printable ends the run, as in a report.
+
+What `show` passes has the form and the limits of a report, and replaces what it showed
+before. So a module needs no second format, and the host needs no limit on the number of
+calls. An early report cannot propose an edit, keep data or offer a file, because those
+belong to a finished analysis. Its rows do nothing while the run goes on: the run owns
+the session. When the user or a limit ends the run, the host keeps the last early report
+and says that it is not complete. After a trap or an invalid report it keeps nothing,
+since the module has shown that it is wrong. Only the analysis may call `show`; the
+answer to a key is one report.
 
 The analysis of such a module gets 200 billion fuel units and 600 seconds instead of
 200 million and ten. A view event keeps the short limits, because the user waits for
@@ -352,10 +362,10 @@ are not what keeps a run under control: that is Escape, which works within one s
 for a run of any length.
 
 The two belong together. A module with short runs has nothing to report, and a module
-may not take minutes without saying how far it is, so one without the other is rejected
-when it loads. The declaration is in the manifest because the catalog tells the user
-before the first run. A long run needs no permission, but it cannot follow the cursor,
-since each move would start it again.
+may not take minutes without saying how far it is, so `run=long` and `progress` are
+rejected without each other when the module loads. The declaration is in the manifest
+because the catalog tells the user before the first run. A long run needs no permission,
+but it cannot follow the cursor, since each move would start it again.
 
 ### Services
 

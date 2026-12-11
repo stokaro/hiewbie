@@ -2381,11 +2381,14 @@ fn a_long_run_says_how_far_it_is_and_has_larger_limits() {
         .unwrap();
     // The ABI probes take the first steps.
     for _ in 0..3 {
-        assert_eq!(analysis.take_progress(), None);
+        assert_eq!(analysis.take_news().progress, None);
         assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
     }
-    assert_eq!(analysis.take_progress().as_deref(), Some("7% \u{3b2} ok"));
-    assert_eq!(analysis.take_progress(), None);
+    assert_eq!(
+        analysis.take_news().progress.as_deref(),
+        Some("7% \u{3b2} ok")
+    );
+    assert_eq!(analysis.take_news().progress, None);
     assert_eq!(analysis.step(MAX_RUN_TIME, &mut no_document), None);
     let error = Rejection::Deadline(MAX_LONG_RUN_TIME);
     assert!(error.to_string().contains("600-second"), "{error}");
@@ -2398,16 +2401,106 @@ fn a_long_run_says_how_far_it_is_and_has_larger_limits() {
     let mut analysis = plugin.start(b"50% done", Access::Read).unwrap();
     let canceled = AtomicBool::new(false);
     let mut texts = Vec::new();
-    let result = analysis.run_with_progress(
+    let result = analysis.run_with_news(
         &canceled,
-        &mut |text| {
-            texts.push(text);
+        &mut |news| {
+            texts.extend(news.progress);
             canceled.store(true, Ordering::Release);
         },
         &mut no_document,
     );
     assert_eq!(result, Err(Rejection::Canceled));
     assert_eq!(texts, ["50% done"]);
+}
+
+/// `hiewbie.show` of a part of the input.
+fn show(from: i32, len: i32) -> Vec<u8> {
+    [i32_const(INPUT + from), i32_const(len), vec![0x10, 1]].concat()
+}
+
+impl Guest {
+    /// A module with a long run that may show results early.
+    fn early(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "progress", 6), ("hiewbie", "show", 6)],
+            ..Self::long(body)
+        }
+    }
+}
+
+#[test]
+fn a_long_run_shows_what_it_found_so_far() {
+    // Two early reports, then a loop that only the host can end.
+    let mut body = [show(0, 18), show(18, 29)].concat();
+    body.extend([0x03, 0x40, 0x0c, 0, 0x0b]);
+    body.extend(i32_const(0));
+    let plugin = Guest::early(&body).load().unwrap();
+    let mut analysis = plugin
+        .start(
+            b"F 0 2 first\nV row\nM 2\nG 1 1 one\nS 0 3 dim\nV two",
+            Access::Read,
+        )
+        .unwrap();
+    let canceled = AtomicBool::new(false);
+    let mut early = Vec::new();
+    let result = analysis.run_with_news(
+        &canceled,
+        &mut |news| {
+            early.extend(news.report);
+            canceled.store(true, Ordering::Release);
+        },
+        &mut no_document,
+    );
+    assert_eq!(result, Err(Rejection::Canceled));
+    // Both came in one slice, and only the last one counts.
+    let [report] = &early[..] else {
+        panic!("{early:?}");
+    };
+    assert_eq!(report.message.as_deref(), Some("2"));
+    assert!(report.findings.is_empty() && !report.interactive);
+    assert_eq!(report.view.len(), 2);
+    assert_eq!(report.view[0].link, Some((1, 1)));
+    assert_eq!(
+        report.clone().incomplete().message.as_deref(),
+        Some("Not complete: 2")
+    );
+    assert_eq!(
+        Report::default().incomplete().message.as_deref(),
+        Some("Not complete")
+    );
+    assert!(Rejection::Fuel.is_stop() && !Rejection::Trap.is_stop());
+}
+
+#[test]
+fn an_early_report_has_the_rules_of_a_report() {
+    let run = |input: &[u8], len| Guest::early(&[show(0, len), i32_const(0)].concat()).run(input);
+    assert!(run(b"F 0 1 ok", 8).is_ok());
+    assert!(run(b"x", 0).is_ok());
+    assert_eq!(
+        run(b"F 1 9 far", 9),
+        Err(Rejection::Output(
+            "a finding lies outside the analyzed bytes"
+        ))
+    );
+    assert_eq!(
+        run(b"\xff", 1),
+        Err(Rejection::Output("the report is not UTF-8"))
+    );
+    assert_eq!(
+        run(b"a", MAX_OUTPUT_BYTES as i32 + 1),
+        Err(Rejection::Output(
+            "the report length is negative or exceeds 16 KiB"
+        ))
+    );
+    assert_eq!(run(b"a", -1), Err(Rejection::MemoryLimit));
+
+    let short = Guest {
+        imports: vec![("hiewbie", "show", 6)],
+        manifest_long: false,
+        ..Guest::returning(0)
+    };
+    let message = short.load().err().unwrap().to_string();
+    assert!(message.contains("shows results early"), "{message}");
 }
 
 #[test]
@@ -2483,9 +2576,9 @@ fn the_entropy_example_maps_the_whole_file() {
         let report = plugin
             .start_document(DocumentInfo { len, cursor: 0 })
             .unwrap()
-            .run_with_progress(
+            .run_with_news(
                 &AtomicBool::new(false),
-                &mut |text| texts.push(text),
+                &mut |news| texts.extend(news.progress),
                 &mut |offset, out| {
                     for (index, slot) in out.iter_mut().enumerate() {
                         *slot = byte(offset + index as u64);

@@ -3,6 +3,6 @@ id=entropy-map
 name=Entropy map
 version=1.0.0
 module=entropy-map.wasm
-sha256=9949219510cd2af6283f92e14934c193e8903bacf01acbc09cd5616cd75c8ba4
+sha256=ff5a69a47e45769a202242ada3444df512792c4e7632199244418c55ba7fad06
 input=document
 run=long

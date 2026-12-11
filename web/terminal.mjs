@@ -3530,14 +3530,21 @@ function renderExtensionResults(data) {
         return;
     }
     const reviewing = Boolean(data.proposal);
-    const shown = { ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive };
-    // While a view event runs, the rows it may replace stay as they are.
-    if (extensionResultsPanel && (frame?.extension_run
+    const shown = {
+        ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive,
+        live: data.live, earlier: data.earlier,
+    };
+    // While a view event runs, the rows it may replace stay as they are. An
+    // analysis that shows results early replaces them itself.
+    if (extensionResultsPanel && ((frame?.extension_run && !data.live)
         || Object.entries(shown).every(([name, value]) => extensionResultsPanel[name] === value))) return;
     const previous = extensionResultsPanel && dialogForm.querySelector(".extension-view");
     const position = previous && {
         row: [...previous.children].indexOf(document.activeElement),
-        scrollTop: previous.scrollTop,
+        // New rows of a running analysis come into view, unless the user
+        // scrolled away from the end.
+        scrollTop: data.live && previous.scrollTop + previous.clientHeight >= previous.scrollHeight - 1
+            ? Number.MAX_SAFE_INTEGER : previous.scrollTop,
         scrollLeft: previous.scrollLeft,
     };
     if (extensionResultsPanel) {
@@ -3583,6 +3590,7 @@ function renderExtensionResults(data) {
             () => send("extension_finding", { ticket: data.ticket, index }));
         entry.dataset.dialogContent = "";
         entry.classList.add("extension-finding");
+        entry.disabled = data.live;
         return entry;
     });
     // The module's own view comes before its findings. Rows with an address
@@ -3614,6 +3622,7 @@ function renderExtensionResults(data) {
                     command.textContent = ` · ${row.command}`;
                     entry.append(command);
                 }
+                entry.disabled = data.live;
                 list.append(entry);
             } else if (data.interactive) {
                 list.append(fill(button("", () => sendViewKey(index, "Enter")), row));
@@ -3650,6 +3659,12 @@ function renderExtensionResults(data) {
         save.push(button(`F2 Save ${length} ${kind === "text" ? "bytes of text" : "bytes"}`, requestExtensionOutput));
         save[0].classList.add("extension-output");
         save[0].title = "Prepare a download of what the extension derived";
+    }
+    if (data.live) {
+        // The run owns the session. Escape stops it and keeps these rows.
+        openPanel(`Extensions · ${data.name}`, [summary, ...view, ...rows, button("Esc Stop", closeExtensionResults)]);
+        if (view.length) view[0].scrollTo(position?.scrollLeft ?? 0, position?.scrollTop ?? Number.MAX_SAFE_INTEGER);
+        return;
     }
     const header = [];
     if (extensionOpensFormat(data.name)) {

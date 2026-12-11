@@ -1,6 +1,8 @@
+use super::extensions::render_run;
 use super::*;
+use crate::extension_run::{PendingRun, RunError};
 use hiewbie_core::extensions::{EditDecision, RowCommand};
-use hiewbie_plugin::Report;
+use hiewbie_plugin::{Finding, MAX_LONG_RUN_TIME, News, Rejection, Report, ViewRow};
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
 const MODULE: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.wasm");
@@ -122,7 +124,7 @@ fn a_canceled_or_failed_analysis_keeps_the_catalog_and_document() {
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     let run = ui.take_extension_run().unwrap();
-    ui.finish_extension_run(run, None);
+    ui.finish_extension_run(run, None, None);
     assert!(screen(&mut ui, 80, 25).contains("Extension canceled; the document is unchanged"));
     key(&mut ui, KeyCode::Enter);
     let run = ui.take_extension_run().unwrap();
@@ -131,6 +133,7 @@ fn a_canceled_or_failed_analysis_keeps_the_catalog_and_document() {
         Some(Err(crate::extension_run::RunError::Plugin(
             hiewbie_plugin::Rejection::Fuel,
         ))),
+        None,
     );
     assert!(screen(&mut ui, 80, 25).contains("Extension: module exceeded its instruction budget"));
     assert_eq!(bytes(&mut ui), sample());
@@ -171,7 +174,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
     // Canceled: the catalog stays open on the same entry.
     key(&mut ui, KeyCode::Enter);
     let run = ui.take_extension_run().unwrap();
-    ui.finish_extension_run(run, None);
+    ui.finish_extension_run(run, None, None);
     assert!(screen(&mut ui, 80, 25).contains("Extension canceled; the document is unchanged"));
     assert_kept(&mut ui);
 
@@ -183,6 +186,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
         Some(Err(crate::extension_run::RunError::Plugin(
             hiewbie_plugin::Rejection::Trap,
         ))),
+        None,
     );
     assert!(screen(&mut ui, 80, 25).contains("Extension: "));
     assert_kept(&mut ui);
@@ -194,7 +198,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
     assert!(ui.dialog.is_none());
     let report = run.analyze_here(&mut ui.editor);
     assert!(report.is_ok());
-    ui.finish_extension_run(run, Some(report));
+    ui.finish_extension_run(run, Some(report), None);
     assert!(ui.dialog.is_none());
     assert!(!screen(&mut ui, 80, 25).contains("int3 padding"));
     assert_kept(&mut ui);
@@ -1066,6 +1070,7 @@ fn show_rows(ui: &mut Ui<MemorySource>, rows: &[(&str, (u64, u64), &str)]) {
             view,
             ..Report::default()
         })),
+        None,
     );
 }
 
@@ -1342,7 +1347,7 @@ fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
         let _directory = run_mz_header(&mut ui);
         key(&mut ui, KeyCode::Char(' '));
         let run = ui.take_extension_run().unwrap();
-        ui.finish_extension_run(run, result);
+        ui.finish_extension_run(run, result, None);
         let view = screen(&mut ui, 100, 50);
         assert!(view.contains(message), "{view}");
         assert_eq!(titles(&mut ui), ["- DOS header", "- PE file header"]);
@@ -1485,7 +1490,7 @@ fn the_header_command_opens_the_extension_that_names_the_format() {
     key(&mut archive, KeyCode::Esc);
     key(&mut archive, KeyCode::F(8));
     let run = archive.take_extension_run().unwrap();
-    archive.finish_extension_run(run, None);
+    archive.finish_extension_run(run, None, None);
     assert!(screen(&mut archive, 80, 25).contains("Extension canceled"));
     key(&mut archive, KeyCode::Enter);
     assert!(archive.run_pending_extension());
@@ -1723,7 +1728,7 @@ fn private_data_returns_in_the_next_session_until_f6_removes_it() {
     fold(&mut first);
     let mut run = first.take_extension_run().unwrap();
     assert!(run.analyze_here(&mut first.editor).is_ok());
-    first.finish_extension_run(run, None);
+    first.finish_extension_run(run, None, None);
     assert!(!file.exists());
     key(&mut first, KeyCode::Esc);
     key(&mut first, KeyCode::Enter);
@@ -1992,6 +1997,108 @@ fn a_long_run_shows_what_the_module_says() {
     assert!(screen.contains("Running the analysis extension"));
     let screen = shown("12 of 99 MiB", true, 80);
     assert!(screen.contains("Canceling") && !screen.contains("12 of"));
+}
+
+/// A started run of the entropy example, and what it shows before it is done.
+fn early_report() -> (Ui<MemorySource>, PendingRun, Report) {
+    let mut ui = ui(&[0; 0x300]);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/entropy-map/entropy-map.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    let mut run = ui.take_extension_run().unwrap();
+    let mut early = Vec::new();
+    let finished = run.run(
+        &mut ui.editor,
+        &std::sync::atomic::AtomicBool::new(false),
+        &mut |news| early.extend(news.report),
+    );
+    assert!(finished.is_ok());
+    // A small file fits into one slice, and only the latest report counts.
+    let mut report = early.pop().unwrap();
+    assert_eq!((report.view.len(), report.message.take()), (3, None));
+    report.view.pop();
+    (ui, run, report)
+}
+
+#[test]
+fn a_running_analysis_shows_its_newest_rows() {
+    let (_, _, mut report) = early_report();
+    let shown = |report: &Report, canceled, width, height| {
+        let news = News {
+            progress: Some("12 of 99 MiB".into()),
+            report: Some(report.clone()),
+        };
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| render_run(frame, FileOffset::new(0x1000), &news, canceled))
+            .unwrap();
+        terminal.backend().to_string()
+    };
+    let screen = shown(&report, false, 80, 25);
+    for text in [
+        "00001000 00000000 ....",
+        "00001100 00000100 ....",
+        "12 of 99 MiB",
+        "Esc stops and keeps these results",
+    ] {
+        assert!(screen.contains(text), "{text}: {screen}");
+    }
+    assert!(shown(&report, true, 80, 25).contains("Canceling"));
+
+    let row = report.view[0].clone();
+    report.view = (0..200)
+        .map(|index| ViewRow {
+            text: format!("part {index}"),
+            ..row.clone()
+        })
+        .collect();
+    report.message = Some("so far".into());
+    for (width, height) in [(80, 25), (60, 12), (133, 60)] {
+        let screen = shown(&report, false, width, height);
+        assert!(screen.contains("part 199"), "{screen}");
+        assert!(!screen.contains("part 0 "), "{screen}");
+        assert!(screen.contains("12 of 99 MiB | so far"), "{screen}");
+    }
+    // Findings stand in for a module without a view.
+    report.view.clear();
+    report.findings = vec![Finding {
+        offset: 2,
+        len: 3,
+        label: "header".into(),
+    }];
+    let screen = shown(&report, false, 80, 25);
+    assert!(screen.contains("00001002     3  header"), "{screen}");
+}
+
+#[test]
+fn a_stopped_analysis_keeps_what_it_showed() {
+    let stopped = |result| {
+        let (mut ui, run, report) = early_report();
+        ui.finish_extension_run(run, result, Some(report));
+        let shown = screen(&mut ui, 80, 25);
+        (ui, shown)
+    };
+    let failed = |rejection| Some(Err(RunError::Plugin(rejection)));
+    for result in [None, failed(Rejection::Canceled)] {
+        let (mut ui, shown) = stopped(result);
+        assert!(shown.contains("00000100 00000100 ...."), "{shown}");
+        assert!(shown.contains("Not complete"), "{shown}");
+        // The rows work as in any other view.
+        key(&mut ui, KeyCode::Down);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
+        assert!(!ui.editor.document().is_dirty());
+    }
+    let limit = Rejection::Deadline(MAX_LONG_RUN_TIME);
+    let (_, shown) = stopped(failed(limit));
+    assert!(shown.contains("00000100 00000100 ...."), "{shown}");
+    assert!(shown.contains("600-second time limit"), "{shown}");
+    // After a fault in the module nothing it said counts.
+    let (_, shown) = stopped(failed(Rejection::Trap));
+    assert!(shown.contains("module trapped"), "{shown}");
+    assert!(!shown.contains("00000100"), "{shown}");
 }
 
 #[test]

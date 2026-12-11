@@ -3985,6 +3985,28 @@ try {
     await waitStatus(" of 4096 MiB · Esc cancels");
     await key("Escape");
     await waitStatus("Extension canceled; the document is unchanged");
+    console.log("PASS: Chromium showed the progress of a long Wasm run over 4 GiB and canceled it.");
+
+    // The parts that are done appear while the run goes on, and stay after it.
+    await truncate(hugeFixture, 2 ** 26);
+    await selectFile("#file", hugeFixture);
+    await loadPlugin("entropy-map.hxe", "entropy-map.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Entropy map");
+    const mapRows = () => evaluate('document.querySelectorAll("#dialog-form .extension-view > *").length');
+    await poll("the first parts of a running analysis", async () => await mapRows() >= 2);
+    assert.ok(await evaluate('[...document.querySelectorAll("#dialog-form .extension-view > button")].every((row) => row.disabled)'));
+    assert.match(await text("#dialog-form"), /Esc Stop/);
+    await key("Escape");
+    await poll("the results of a stopped analysis", async () =>
+        (await text("#dialog-form")).includes("Not complete"));
+    const stoppedRows = await mapRows();
+    assert.ok(stoppedRows >= 2 && stoppedRows < 128, `${stoppedRows} rows`);
+    await evaluate('document.querySelectorAll("#dialog-form .extension-view > button")[1].click()');
+    await waitPosition("0000000000080000");
+    console.log("PASS: Chromium showed the parts of a running Wasm analysis and kept them after it was stopped.");
+
     await selectFile("#file", addressFixture);
     await loadPlugin("entropy-map.hxe", "entropy-map.wasm");
     await waitStatus("Extension registered");
@@ -3994,7 +4016,6 @@ try {
         (await text("#dialog-form")).includes("parts have more than 7.50 bits per byte"));
     await key("Escape");
     await poll("the closed entropy map", () => evaluate('document.querySelector("#popup").hidden'));
-    console.log("PASS: Chromium showed the progress of a long Wasm run over 4 GiB and canceled it.");
 
     // A value can be a file. The page reads it, and the module gets its content.
     const listExample = fileURLToPath(new URL("../examples/plugins/pattern-list/", import.meta.url));

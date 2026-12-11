@@ -13,8 +13,8 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, Plugin, Report, RowStyle,
-    StartError, Started, ViewEvent, ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin, Report,
+    RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow,
 };
 use serde::Serialize;
 
@@ -62,6 +62,23 @@ pub(super) struct ExtensionResults {
     derived: Option<Vec<u8>>,
     /// The guest behind an interactive view, between its events.
     guest: Option<Analysis>,
+    /// The analysis still runs, and this is what it showed early.
+    live: bool,
+    /// How many reports the run has shown before this one.
+    earlier: u32,
+}
+
+impl ExtensionResults {
+    /// What an analysis showed early, after the host ended it.
+    fn incomplete(mut self) -> Self {
+        let report = Report {
+            message: self.message.take(),
+            ..Report::default()
+        };
+        self.message = report.incomplete().message;
+        self.live = false;
+        self
+    }
 }
 
 /// Shown after an event the guest did not answer.
@@ -164,6 +181,10 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) marked: bool,
     /// Data the page can fetch with `hx_extension_output`.
     pub(super) output: Option<ExtensionOutputFrame>,
+    /// The analysis still runs, and these are its results so far.
+    pub(super) live: bool,
+    /// How many reports the run has shown before this one.
+    pub(super) earlier: u32,
 }
 
 #[derive(Serialize, Debug)]
@@ -436,8 +457,29 @@ impl<S: ByteSource> Session<S> {
             },
         );
         let Some(result) = result else {
-            if let Some(progress) = run.analysis.take_progress() {
+            let News { progress, report } = run.analysis.take_news();
+            if let Some(progress) = progress {
                 self.status = format!("{}: {progress} · Esc cancels", run.manifest.name);
+            }
+            if let Some((report, source)) = report.zip(run.source.as_ref()) {
+                let earlier = self
+                    .extension_results
+                    .as_ref()
+                    .map_or(0, |results| results.earlier + 1);
+                self.extension_results = Some(ExtensionResults {
+                    ticket,
+                    manifest: run.manifest.clone(),
+                    message: report.message,
+                    base: source.base,
+                    revision: run.revision.clone(),
+                    findings: report.findings,
+                    view: report.view,
+                    derived: None,
+                    proposal: None,
+                    guest: None,
+                    live: true,
+                    earlier,
+                });
             }
             return Ok(());
         };
@@ -472,8 +514,13 @@ impl<S: ByteSource> Session<S> {
             }
             return Ok(());
         };
-        let report =
-            result.map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
+        let earlier = self.extension_results.take();
+        let report = result.map_err(|rejection| {
+            if rejection.is_stop() {
+                self.extension_results = earlier.map(ExtensionResults::incomplete);
+            }
+            Error::Analysis(format!("Extension: {rejection}"))
+        })?;
         self.status.clear();
         let mut proposal = match report.edited {
             Some(_) if let Some(reason) = self.editor.extension_edit_blocker(&manifest) => {
@@ -517,6 +564,8 @@ impl<S: ByteSource> Session<S> {
                     derived: report.derived,
                     proposal,
                     guest: report.interactive.then_some(analysis),
+                    live: false,
+                    earlier: 0,
                 });
                 return staged;
             }
@@ -541,6 +590,8 @@ impl<S: ByteSource> Session<S> {
             derived: report.derived,
             proposal,
             guest: report.interactive.then_some(analysis),
+            live: false,
+            earlier: 0,
         });
         Ok(())
     }
@@ -850,6 +901,9 @@ impl<S: ByteSource> Session<S> {
     pub(super) fn cancel_extension(&mut self) {
         if let Some(run) = self.extension_run.take() {
             self.status = if run.source.is_some() {
+                // What it showed early is still right.
+                let earlier = self.extension_results.take();
+                self.extension_results = earlier.map(ExtensionResults::incomplete);
                 "Extension canceled; the document is unchanged".into()
             } else {
                 format!("Canceled; {VIEW_STOPPED}")
@@ -1040,6 +1094,8 @@ impl<S: ByteSource> Session<S> {
                     })
                     .collect(),
                 interactive: results.guest.is_some(),
+                live: results.live,
+                earlier: results.earlier,
                 marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),
                 output: results.derived.as_ref().zip(results.manifest.output).map(
                     |(derived, kind)| ExtensionOutputFrame {

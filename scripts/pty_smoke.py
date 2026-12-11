@@ -4072,6 +4072,25 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the catalog")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
+    # The parts that are done appear while the run goes on, and stay after it.
+    with huge.open("wb") as file:
+        file.truncate(1 << 26)
+    with PtySession(binary, huge, "Wasm module that shows results early") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "entropy-map.hxe").encode()) + b"\r",
+                     "Load the entropy example for a shorter run")
+        on_screen(session, "can take minutes", "The catalog does not name the long run")
+        session.send(b"\r", "Start reading 64 MiB")
+        on_screen(session, "Esc stops and keeps these results", "No part appeared early")
+        on_screen(session, "00080000 00080000 ....", "The second part did not appear early")
+        session.send(ESC, "Stop the run")
+        screen = session.wait_for_screen("Not complete", "the stopped run has no results")
+        if not screen.contains("00080000 00080000 ...."):
+            session.fail("a stopped run lost the parts that were done")
+        session.send(DOWN + b"\r", "Go to the second part")
+        on_screen(session, "00080000│", "The row of a stopped run did not go to its part")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
     huge.unlink()
     with PtySession(binary, addresses, "Wasm module that reads the whole file") as session:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")

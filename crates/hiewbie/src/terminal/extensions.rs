@@ -18,7 +18,7 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Plugin, Rejection, Report, RowStyle, ViewEvent,
+    Analysis, Finding, FollowStep, Follower, News, Plugin, Rejection, Report, RowStyle, ViewEvent,
     ViewKey, ViewRow,
 };
 use ratatui::{
@@ -27,7 +27,7 @@ use ratatui::{
     layout::{Margin, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::Paragraph,
+    widgets::{Block, Paragraph},
 };
 
 use crate::extension_run::{PendingRun, RunError, load_module, read_argument_file, read_manifest};
@@ -35,6 +35,7 @@ use crate::settings::extension_data;
 
 use super::analysis::AnalysisPage;
 use super::field::{History, TextField};
+use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{self, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
@@ -545,23 +546,12 @@ impl ExtensionPicker {
                 } else {
                     PANEL
                 };
-                let address = results.view_range(view_row).map_or_else(
-                    || " ".repeat(9),
-                    |range| format!("{:08X} ", range.offset.get()),
+                let line = view_line(
+                    results.base,
+                    view_row,
+                    results.column,
+                    index != results.view_selected,
                 );
-                let mut line = Line::raw(address);
-                let mut hidden = results.column;
-                for (text, role) in view_row.segments() {
-                    let shown: String = text.chars().skip(hidden).collect();
-                    hidden = hidden.saturating_sub(text.chars().count());
-                    // The selected row keeps its own colors, which are
-                    // readable for every role.
-                    let role = role.filter(|_| index != results.view_selected);
-                    line.push_span(Span::styled(
-                        escaped_text(&shown),
-                        role.map_or_else(Style::new, row_style),
-                    ));
-                }
                 frame.render_widget(
                     Paragraph::new(line).style(style),
                     row(body, (index - first) as u16),
@@ -618,14 +608,8 @@ impl ExtensionPicker {
                 } else {
                     PANEL
                 };
-                let label = format!(
-                    "{:08X} {:>5X}  {}",
-                    results.target(finding).get(),
-                    finding.len,
-                    escaped_text(&finding.label)
-                );
                 frame.render_widget(
-                    Paragraph::new(label).style(style),
+                    Paragraph::new(finding_line(results.base, finding)).style(style),
                     row(body, (index - first) as u16),
                 );
             }
@@ -1545,9 +1529,10 @@ impl<S: ByteSource> Ui<S> {
         &mut self,
         run: PendingRun,
         result: Option<Result<Report, RunError>>,
+        early: Option<Report>,
     ) {
         let kept = self.keep_extension_data(&run, result.as_ref());
-        self.show_extension_run(run, result);
+        self.show_extension_run(run, result, early);
         if let Err(error) = kept {
             match &mut self.dialog {
                 Some(Dialog::Extensions(picker)) => picker.error = Some(error),
@@ -1580,8 +1565,14 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Show a finished analysis. A session decision for the module applies or
-    /// discards a proposal without asking.
-    fn show_extension_run(&mut self, run: PendingRun, result: Option<Result<Report, RunError>>) {
+    /// discards a proposal without asking. `early` is what the analysis
+    /// showed last before it was done.
+    fn show_extension_run(
+        &mut self,
+        run: PendingRun,
+        result: Option<Result<Report, RunError>>,
+        early: Option<Report>,
+    ) {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
         };
@@ -1607,6 +1598,18 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let mut error = None;
+        // What the analysis showed before the host ended it is still right.
+        // It cannot propose an edit, so it just opens.
+        let result = match (early, result) {
+            (Some(early), None | Some(Err(RunError::Plugin(Rejection::Canceled)))) => {
+                Some(Ok(early.incomplete()))
+            }
+            (Some(early), Some(Err(RunError::Plugin(limit)))) if limit.is_stop() => {
+                error = Some(RunError::Plugin(limit).to_string());
+                Some(Ok(early.incomplete()))
+            }
+            (_, result) => result,
+        };
         let results = match result {
             Some(Ok(report)) => {
                 let mut proposal = match report.edited {
@@ -1699,7 +1702,7 @@ impl<S: ByteSource> Ui<S> {
             return false;
         };
         let result = run.analyze_here(&mut self.editor);
-        self.finish_extension_run(run, Some(result));
+        self.finish_extension_run(run, Some(result), None);
         true
     }
 
@@ -1798,8 +1801,12 @@ pub(super) fn run(
     // the guest takes a moment.
     let shown = Cell::new(false);
     let stopping = Cell::new(false);
-    let progress = Mutex::new(String::new());
-    let new_progress = AtomicBool::new(false);
+    let base = run
+        .source
+        .as_ref()
+        .map_or(FileOffset::new(0), |source| source.base);
+    let latest = Mutex::new(News::default());
+    let new_rows = AtomicBool::new(false);
     let terminal = RefCell::new(terminal);
     let guard = RefCell::new(guard);
     let show = |canceled| {
@@ -1807,10 +1814,10 @@ pub(super) fn run(
             guard.borrow_mut().set_input_caret(false)?;
         }
         stopping.set(canceled);
-        let progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+        let latest = latest.lock().unwrap_or_else(PoisonError::into_inner);
         terminal
             .borrow_mut()
-            .draw(|frame| render::render_extension_run(frame, &progress, canceled))?;
+            .draw(|frame| render_run(frame, base, &latest, canceled))?;
         io::Result::Ok(())
     };
     if run.source.is_some() {
@@ -1819,15 +1826,16 @@ pub(super) fn run(
     let resumed = Cell::new(false);
     let result = save::prepare_cancellable_with_events(
         |canceled| {
-            run.run(&mut ui.editor, canceled, &mut |text| {
-                *progress.lock().unwrap_or_else(PoisonError::into_inner) = text;
-                new_progress.store(true, Ordering::Release);
+            run.run(&mut ui.editor, canceled, &mut |news| {
+                let mut latest = latest.lock().unwrap_or_else(PoisonError::into_inner);
+                latest.progress = news.progress.or(latest.progress.take());
+                latest.report = news.report.or(latest.report.take());
+                new_rows.store(true, Ordering::Release);
             })
         },
         |timeout| {
             let due = !shown.get() && started.elapsed() >= EVENT_PROGRESS_DELAY;
-            let news =
-                shown.get() && !stopping.get() && new_progress.swap(false, Ordering::Acquire);
+            let news = shown.get() && !stopping.get() && new_rows.swap(false, Ordering::Acquire);
             if due || news {
                 show(false)?;
             }
@@ -1840,8 +1848,91 @@ pub(super) fn run(
         deferred_keys,
     )?;
     redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
-    ui.finish_extension_run(run, result);
+    let latest = latest.into_inner().unwrap_or_else(PoisonError::into_inner);
+    ui.finish_extension_run(run, result, latest.report);
     Ok(())
+}
+
+/// A view row after its address, without the first `hidden` characters. The
+/// selected row keeps its own colors, which are readable for every role.
+fn view_line(base: FileOffset, row: &ViewRow, mut hidden: usize, colored: bool) -> Line<'static> {
+    let mut line = Line::raw(row.link.map_or_else(
+        || " ".repeat(9),
+        |(offset, _)| format!("{:08X} ", base.get() + offset),
+    ));
+    for (text, role) in row.segments() {
+        let shown: String = text.chars().skip(hidden).collect();
+        hidden = hidden.saturating_sub(text.chars().count());
+        line.push_span(Span::styled(
+            escaped_text(&shown),
+            role.filter(|_| colored).map_or_else(Style::new, row_style),
+        ));
+    }
+    line
+}
+
+fn finding_line(base: FileOffset, finding: &Finding) -> String {
+    format!(
+        "{:08X} {:>5X}  {}",
+        base.get() + finding.offset,
+        finding.len,
+        escaped_text(&finding.label)
+    )
+}
+
+/// The panel of a running analysis: what it showed so far, with the newest
+/// rows at the bottom, and how far it is.
+pub(super) fn render_run(frame: &mut Frame<'_>, base: FileOffset, news: &News, canceled: bool) {
+    let Some(report) = news.report.as_ref().filter(|_| !canceled) else {
+        let progress = news.progress.as_deref().unwrap_or_default();
+        render::render_extension_run(frame, progress, canceled);
+        return;
+    };
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    let rows = if report.view.is_empty() {
+        report.findings.len()
+    } else {
+        report.view.len()
+    };
+    let surface = dialog_surface_layout(
+        frame,
+        area,
+        if report.view.is_empty() {
+            66
+        } else {
+            area.width.saturating_sub(2).clamp(66, 133)
+        },
+        (rows as u16).saturating_add(7).max(10),
+        Line::from(" Extensions ").centered(),
+        PANEL,
+    );
+    let body = surface.content.inner(Margin::new(1, 0));
+    let height = usize::from(body.height.saturating_sub(3));
+    let first = rows.saturating_sub(height);
+    let lines: Vec<Line<'_>> = if report.view.is_empty() {
+        let findings = report.findings.iter().skip(first);
+        findings
+            .map(|finding| Line::raw(finding_line(base, finding)))
+            .collect()
+    } else {
+        let rows = report.view.iter().skip(first);
+        rows.map(|row| view_line(base, row, 0, true)).collect()
+    };
+    let count = lines.len();
+    for (index, line) in lines.into_iter().enumerate() {
+        frame.render_widget(Paragraph::new(line).style(PANEL), row(body, index as u16));
+    }
+    let said = [news.progress.as_deref(), report.message.as_deref()];
+    let said: Vec<_> = said.into_iter().flatten().map(escaped_text).collect();
+    let footer = [said.join(" | "), "Esc stops and keeps these results".into()];
+    let top = height.max(count) + 1;
+    for (index, line) in footer.into_iter().enumerate() {
+        frame.render_widget(
+            Paragraph::new(line).style(PANEL),
+            row(body, (top + index) as u16),
+        );
+    }
 }
 
 /// Colors that are readable on the panel of a dialog.

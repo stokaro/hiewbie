@@ -36,6 +36,10 @@
 //! fewer bytes. [`Report::edited`] returns either as a proposal, which needs
 //! the user's consent.
 //!
+//! A module whose manifest says `run=long` imports `hiewbie.progress` to say
+//! how far it is. It may also import `hiewbie.show` and pass a report of what it
+//! found so far. [`Analysis::take_news`] returns both between the steps.
+//!
 //! A module that also exports `hiewbie_event` can redraw its view. The host
 //! then keeps the instance while the view is open, and [`Analysis::event`]
 //! starts one more bounded call that returns a new report.
@@ -198,6 +202,14 @@ impl fmt::Display for Rejection {
 
 impl std::error::Error for Rejection {}
 
+impl Rejection {
+    /// The host ended the call, and the module did nothing wrong. What an
+    /// analysis showed before is still right, only not complete.
+    pub fn is_stop(&self) -> bool {
+        matches!(self, Self::Canceled | Self::Deadline(_) | Self::Fuel)
+    }
+}
+
 /// The open document, as a module with `input=document` sees it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DocumentInfo {
@@ -315,6 +327,30 @@ pub struct Report {
     pub interactive: bool,
 }
 
+impl Report {
+    /// The last report an analysis showed before the host ended it. The
+    /// message says that it does not cover the whole input.
+    #[must_use]
+    pub fn incomplete(mut self) -> Self {
+        self.message = Some(match self.message {
+            Some(message) => format!("Not complete: {message}"),
+            None => "Not complete".into(),
+        });
+        self
+    }
+}
+
+/// What a running analysis told the host since it was last asked.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct News {
+    /// How far it is, in at most [`MAX_PROGRESS_CHARS`] characters.
+    pub progress: Option<String>,
+    /// What it found so far. It replaces what the analysis showed before, and
+    /// the report at the end replaces it. Only the message, the findings and
+    /// the view can be set.
+    pub report: Option<Report>,
+}
+
 /// What the host does with the guest's input buffer after a run.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Access {
@@ -416,6 +452,8 @@ pub struct Analysis {
     serves: bool,
     /// What the guest last said about its progress, until the host takes it.
     progress: Option<String>,
+    /// The last report the guest showed early, until the host takes it.
+    shown: Option<Report>,
     used: u64,
     budget: u64,
     run_time: Duration,
@@ -463,6 +501,8 @@ enum HostCall {
     Argument { index: i32, to: i32, len: i32 },
     /// `hiewbie.progress(from, len)`
     Progress { from: i32, len: i32 },
+    /// `hiewbie.show(from, len)`
+    Show { from: i32, len: i32 },
     /// `hiewbie.call(service, from, len) -> length`
     Call { service: i32, from: i32, len: i32 },
     /// `hiewbie.reply(to, len) -> length`
@@ -622,6 +662,12 @@ impl Plugin {
             }
             _ => {}
         }
+        // A short analysis ends before anyone can read an early result.
+        if imports(&SHOW_IMPORTS) && !manifest.long {
+            return Err(Rejection::Manifest(
+                "the module shows results early, so its manifest needs run=long",
+            ));
+        }
         let resizes = manifest.edits == Some(EditCapability::Resize);
         match (imports(&REPLACE_IMPORTS), resizes) {
             (true, false) => {
@@ -763,6 +809,7 @@ impl Plugin {
             reply: Vec::new(),
             serves: self.provides.is_some(),
             progress: None,
+            shown: None,
             budget,
             run_time: self.run_time,
             long: self.long,
@@ -830,15 +877,16 @@ impl Analysis {
         canceled: &AtomicBool,
         document: &mut Reader<'_>,
     ) -> Result<Report, Rejection> {
-        self.run_with_progress(canceled, &mut |_| {}, document)
+        self.run_with_news(canceled, &mut |_| {}, document)
     }
 
-    /// As [`Self::run`], and pass on what the guest says about its progress.
+    /// As [`Self::run`], and pass on what the guest says about its progress
+    /// and what it shows before it is done.
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-    pub fn run_with_progress(
+    pub fn run_with_news(
         &mut self,
         canceled: &AtomicBool,
-        progress: &mut dyn FnMut(String),
+        news: &mut dyn FnMut(News),
         document: &mut Reader<'_>,
     ) -> Result<Report, Rejection> {
         let started = Instant::now();
@@ -851,16 +899,20 @@ impl Analysis {
             if let Some(result) = self.step(started.elapsed(), document) {
                 return result;
             }
-            if let Some(text) = self.take_progress() {
-                progress(text);
+            let latest = self.take_news();
+            if latest != News::default() {
+                news(latest);
             }
         }
     }
 
-    /// What the guest said about its progress since the last call of this
-    /// function. Only the latest text counts.
-    pub fn take_progress(&mut self) -> Option<String> {
-        self.progress.take()
+    /// What the guest said and showed since the last call of this function.
+    /// Only the latest of each counts.
+    pub fn take_news(&mut self) -> News {
+        News {
+            progress: self.progress.take(),
+            report: self.shown.take(),
+        }
     }
 
     /// Pass one event to the guest after its last call returned a report.
@@ -873,6 +925,7 @@ impl Analysis {
         }
         self.used = 0;
         self.progress = None;
+        self.shown = None;
         if self.long {
             // A key waits for its answer.
             self.budget = MAX_FUEL;
@@ -1016,6 +1069,10 @@ impl Analysis {
                     HostCall::Reply { to, len } => Some(self.load_reply(to, len)?),
                     HostCall::Progress { from, len } => {
                         self.report_progress(from, len)?;
+                        None
+                    }
+                    HostCall::Show { from, len } => {
+                        self.show(from, len)?;
                         None
                     }
                 };
@@ -1168,6 +1225,24 @@ impl Analysis {
         Ok(())
     }
 
+    /// Keep what the analysis found so far for the host to show. It has the
+    /// form and the limits of a report.
+    fn show(&mut self, from: i32, len: i32) -> Result<(), Rejection> {
+        let (from, len) = guest_range(from, len)?;
+        if !matches!(self.phase, Phase::Analyze) {
+            return Err(Rejection::Output(
+                "only the analysis may show results early",
+            ));
+        }
+        if len > MAX_OUTPUT_BYTES {
+            return Err(Rejection::Output(REPORT_LENGTH));
+        }
+        self.charge(len)?;
+        let report = self.guest_bytes(from, len)?;
+        self.shown = Some(parse_report(&report, self.extent)?);
+        Ok(())
+    }
+
     /// Copy one argument into guest memory and return its whole length.
     fn load_argument(&mut self, index: i32, to: i32, len: i32) -> Result<i32, Rejection> {
         let value = usize::try_from(index)
@@ -1291,9 +1366,7 @@ impl Analysis {
                 usize::try_from(value)
                     .ok()
                     .filter(|len| *len <= MAX_OUTPUT_BYTES)
-                    .ok_or(Rejection::Output(
-                        "the report length is negative or exceeds 16 KiB",
-                    ))?,
+                    .ok_or(Rejection::Output(REPORT_LENGTH))?,
             ),
             Phase::Output(len) => {
                 let mut report = vec![0; len];
@@ -1372,6 +1445,7 @@ const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 const NAMES_IMPORTS: [&str; 1] = ["names"];
 const PROGRESS_IMPORTS: [&str; 1] = ["progress"];
+const SHOW_IMPORTS: [&str; 1] = ["show"];
 const SERVICE_IMPORTS: [&str; 2] = ["call", "reply"];
 
 /// Whether the host provides this import, with its exact type.
@@ -1384,7 +1458,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "document_len" | "cursor") => (&[], &[I64]),
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load" | "reply") => (&[I32, I32], &[I32]),
-        ("hiewbie", "store" | "emit" | "progress") => (&[I32, I32], &[]),
+        ("hiewbie", "store" | "emit" | "progress" | "show") => (&[I32, I32], &[]),
         ("hiewbie", "argument" | "names" | "call") => (&[I32, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
@@ -1478,6 +1552,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
             "progress",
             |from: i32, len: i32| -> Result<(), wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Progress { from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "show",
+            |from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Show { from, len }))
             },
         )?;
     Ok(linker)
@@ -1576,6 +1657,8 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     }
     Ok(parsed)
 }
+
+const REPORT_LENGTH: &str = "the report length is negative or exceeds 16 KiB";
 
 /// Rejections for a malformed range and one outside the input.
 const FINDING_RANGE: [&str; 2] = [

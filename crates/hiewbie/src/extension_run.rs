@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{AnalysisManifest, MAX_ARGUMENT_FILE_BYTES, MAX_MANIFEST_BYTES};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
-use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, Plugin, Rejection, Report};
+use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report};
 
 use crate::settings::extension_data;
 use crate::terminal::escaped_text;
@@ -148,7 +148,7 @@ impl PendingRun {
         &mut self,
         editor: &mut Editor<S>,
         canceled: &AtomicBool,
-        progress: &mut dyn FnMut(String),
+        news: &mut dyn FnMut(News),
     ) -> Result<Report, RunError> {
         let revision = &self.revision;
         let mut document = |offset, out: &mut [u8]| {
@@ -157,7 +157,7 @@ impl PendingRun {
                 .map_err(|error| error.to_string())
         };
         self.analysis
-            .run_with_progress(canceled, progress, &mut document)
+            .run_with_news(canceled, news, &mut document)
             .map_err(RunError::Plugin)
     }
 }

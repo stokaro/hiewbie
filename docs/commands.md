@@ -2972,9 +2972,15 @@ the status line in the browser, shows what the module says about its progress, s
 `--run-extension` shows the same text on a terminal, and nothing when standard error
 goes to a file.
 
+A module can also show what it has found so far. The rows appear during the run, with the
+newest ones at the bottom. They do nothing until the run ends. Escape then stops the run
+and keeps them: the message starts with **Not complete**, and Enter, F3 and F4 work as
+after a finished run. The rows also stay when the run reaches its limit, but not when
+the module fails.
+
 The [entropy-map example](../examples/plugins/README.md) reads the whole file and shows
-how random each of its parts is. It needs about 30 seconds for each GiB on a current
-computer.
+how random each of its parts is. Each part appears when it is done. The example needs
+about 30 seconds for each GiB on a current computer.
 
 ### Values for a module
 
