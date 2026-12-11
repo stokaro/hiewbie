@@ -833,7 +833,29 @@ impl Analysis {
     }
 
     pub fn refresh_code<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        // HIEW 8.63 keeps decoding with the opened format while pending overwrites
+        // in Code break its headers: a NOP over `MZ` leaves a PE32+ image in a64.
+        // Saving or discarding the edits inspects the file again.
+        let opened = if document.is_dirty()
+            && !self.is_current(document)
+            && self
+                .revision
+                .as_ref()
+                .is_some_and(|revision| revision.same_layout(document))
+        {
+            self.executable.take()
+        } else {
+            None
+        };
         self.refresh(document);
+        if let Some(mut image) = opened
+            && self.executable.is_none()
+            && self.is_current(document)
+        {
+            image.generation = document.generation();
+            self.executable = Some(image);
+            self.problem = None;
+        }
         if self.arm_reference_mappings_needed() && self.elf_mapping_load.is_none() {
             self.refresh_symbols(document);
         }

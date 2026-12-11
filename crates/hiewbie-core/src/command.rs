@@ -2403,7 +2403,10 @@ impl<S: ByteSource> Editor<S> {
                     AssemblySpan::CurrentInstruction,
                     AssemblyPadding::Nop,
                 )?;
+                let cursor = self.cursor;
                 self.apply_assembly_patch(&patch)?;
+                // HIEW 8.63 leaves the cursor on the NOPs it wrote.
+                self.cursor = cursor;
             }
             Command::WriteByte(byte) => {
                 self.require_editing()?;

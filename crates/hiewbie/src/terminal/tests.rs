@@ -7169,6 +7169,46 @@ fn pe_fixture() -> Vec<u8> {
 }
 
 #[test]
+fn nop_over_the_dos_signature_keeps_the_cursor_and_the_opened_format() {
+    let original = pe_fixture();
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut ui, KeyCode::F(3));
+    let before = screen(&mut ui, 80, 25);
+    assert!(
+        before.lines().next().unwrap().contains("EDITMODE a64 PE+"),
+        "{before}"
+    );
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    // HIEW 8.63 writes 90 90 over `MZ`, stays on offset 0 and keeps decoding as a64.
+    ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    let view = screen(&mut ui, 80, 25);
+    let title = view.lines().next().unwrap();
+    assert!(
+        title.contains("EDITMODE a64 PE+ 00000000`00000000"),
+        "{view}"
+    );
+    assert!(view.lines().nth(1).unwrap().contains("nop"), "{view}");
+    assert!(view.lines().nth(2).unwrap().contains("[rax],al"), "{view}");
+    let mut expected = original.clone();
+    expected[..2].copy_from_slice(&[0x90, 0x90]);
+    assert_eq!(bytes(&mut ui), expected);
+
+    // Discarding the edit inspects the restored header again.
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains("a64 PE+.00000001`40000000")
+    );
+}
+
+#[test]
 fn hex_pe_uses_the_full_title_address_and_raw_offsets_during_edit() {
     let mut ui = ui(&pe_fixture());
     let compact = screen(&mut ui, 80, 25);
@@ -14077,7 +14117,8 @@ fn analysis_catalog_and_shortcuts_produce_the_same_hits_and_instruction_edit() {
     for terminal in [&mut physical, &mut catalog] {
         assert!(terminal.dialog.is_none());
         assert!(terminal.editor.is_editing());
-        assert_eq!(terminal.editor.cursor(), FileOffset::new(0x21));
+        // HIEW 8.63 leaves the cursor on the NOPs.
+        assert_eq!(terminal.editor.cursor(), FileOffset::new(0x20));
         assert_eq!(terminal.editor.document().generation(), 1);
         assert_eq!(bytes(terminal), expected);
         control(terminal, KeyCode::Char('z'));

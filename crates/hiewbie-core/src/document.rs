@@ -222,6 +222,11 @@ impl DocumentRevision {
     pub fn matches<S: ByteSource>(&self, document: &Document<S>) -> bool {
         self.generation == document.generation && Arc::ptr_eq(&self.layout, &document.layout)
     }
+
+    /// No insertion or deletion has moved any byte since this revision.
+    pub(crate) fn same_layout<S: ByteSource>(&self, document: &Document<S>) -> bool {
+        Arc::ptr_eq(&self.layout, &document.layout)
+    }
 }
 
 impl<S: ByteSource> Document<S> {
