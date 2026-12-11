@@ -3,5 +3,5 @@ id=mz-header
 name=MZ and PE headers
 version=1.0.0
 module=mz-header.wasm
-sha256=9c7f0b021940eb1e9970a59053237f3f0bf6c59ba3148c3079cd24fbb068207c
+sha256=14d2ad8564373b8d29cda8bff9192fa8c3153717341e967d78cf7cdbac682c04
 input=window

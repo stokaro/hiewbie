@@ -3797,6 +3797,13 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Run the view example on a worker")
         on_screen(session, "00000000 e_magic", "The module view did not appear")
         on_screen(session, "Tab Findings", "The view did not offer the findings")
+        # The module redraws its view for Space and Enter on a section title.
+        session.send(b" ", "Fold the DOS header section")
+        on_screen(session, "+ DOS header", "Space did not fold the section")
+        on_screen(session, "Enter acts on the row", "The section row did not offer its action")
+        session.send(b"\r", "Unfold the section")
+        on_screen(session, "- DOS header", "Enter did not unfold the section")
+        on_screen(session, "00000000 e_magic", "The unfolded section did not show its fields")
         session.send(RIGHT, "Scroll the view rows sideways")
         on_screen(session, "00000000               5A4D  'MZ'", "The view rows did not scroll")
         session.send(LEFT + b"\t", "Show the signature findings")

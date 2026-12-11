@@ -11,7 +11,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, ExtensionMark, FileOffset};
-use hiewbie_plugin::{Access, Analysis, Finding, Plugin, ViewRow};
+use hiewbie_plugin::{Access, Analysis, Finding, Plugin, ViewEvent, ViewKey, ViewRow};
 use serde::Serialize;
 
 use super::Session;
@@ -24,11 +24,17 @@ pub(super) struct LoadedPlugin {
 pub(super) struct ExtensionRun {
     ticket: u32,
     manifest: AnalysisManifest,
+    /// What the analysis reads. An event of an open view has none: its
+    /// report replaces the view of the open results.
+    source: Option<RunSource>,
+    analysis: Analysis,
+}
+
+struct RunSource {
     base: FileOffset,
     revision: DocumentRevision,
     /// The bytes the guest received, kept to bind a proposed edit.
     input: Vec<u8>,
-    analysis: Analysis,
 }
 
 pub(super) struct ExtensionResults {
@@ -43,7 +49,12 @@ pub(super) struct ExtensionResults {
     view: Vec<ViewRow>,
     /// Bytes the extension proposes, until the user applies or discards them.
     proposal: Option<ProposedEdit>,
+    /// The guest behind an interactive view, between its events.
+    guest: Option<Analysis>,
 }
+
+/// Shown after an event the guest did not answer.
+const VIEW_STOPPED: &str = "the view no longer takes keys";
 
 /// Bytes of the first change shown before consent, as in the native editor.
 const PREVIEW_BYTES: usize = 8;
@@ -92,6 +103,8 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) rows: Vec<ExtensionFindingFrame>,
     /// Rows of the module's own view; the panel opens on them when present.
     pub(super) view: Vec<ExtensionViewFrame>,
+    /// The view takes keys; see `extension_view_event`.
+    pub(super) interactive: bool,
     pub(super) proposal: Option<ExtensionProposalFrame>,
     /// The findings are marked in the views.
     pub(super) marked: bool,
@@ -215,9 +228,11 @@ impl<S: ByteSource> Session<S> {
         self.extension_run = Some(ExtensionRun {
             ticket: self.extension_ticket,
             manifest: manifest.clone(),
-            base,
-            revision,
-            input,
+            source: Some(RunSource {
+                base,
+                revision,
+                input,
+            }),
             analysis,
         });
         self.status = format!("Running {} · Esc cancels", manifest.name);
@@ -239,7 +254,27 @@ impl<S: ByteSource> Session<S> {
             self.status = format!("Running {} · Esc cancels", run.manifest.name);
             return Ok(());
         };
-        let Some(run) = self.extension_run.take() else {
+        let Some(ExtensionRun {
+            ticket,
+            manifest,
+            source,
+            analysis,
+        }) = self.extension_run.take()
+        else {
+            return Ok(());
+        };
+        let Some(run) = source else {
+            let report = result.map_err(|rejection| {
+                Error::Analysis(format!("Extension: {rejection}; {VIEW_STOPPED}"))
+            })?;
+            self.status.clear();
+            if let Some(results) = &mut self.extension_results {
+                results.ticket = ticket;
+                results.guest = report.interactive.then_some(analysis);
+                results.message = report.message;
+                results.findings = report.findings;
+                results.view = report.view;
+            }
             return Ok(());
         };
         let report =
@@ -253,37 +288,38 @@ impl<S: ByteSource> Session<S> {
             Some(edited) => ProposedEdit::new(run.base, run.revision.clone(), run.input, edited)?,
             None => None,
         };
-        let lasting = if self.extension_grants.is_saved(&run.manifest) {
+        let lasting = if self.extension_grants.is_saved(&manifest) {
             "always allowed"
         } else {
             "allowed this session"
         };
-        match (&proposal, self.extension_grants.decision(&run.manifest)) {
+        match (&proposal, self.extension_grants.decision(&manifest)) {
             (Some(edit), Some(EditDecision::Allow)) => {
                 let staged = self.stage_extension_edit(edit);
                 if staged.is_ok() {
                     self.status = format!(
                         "Staged {} changed bytes; {} edits {lasting} · F9 saves",
                         edit.changed_bytes(),
-                        run.manifest.name
+                        manifest.name
                     );
                     return Ok(());
                 }
                 proposal = None;
                 self.extension_results = Some(ExtensionResults {
-                    ticket: run.ticket,
-                    manifest: run.manifest,
+                    ticket,
+                    manifest,
                     message: report.message,
                     base: run.base,
                     revision: run.revision,
                     findings: report.findings,
                     view: report.view,
                     proposal,
+                    guest: report.interactive.then_some(analysis),
                 });
                 return staged;
             }
             (Some(_), Some(EditDecision::Deny)) => {
-                self.status = if self.extension_grants.is_saved(&run.manifest) {
+                self.status = if self.extension_grants.is_saved(&manifest) {
                     "Proposed changes discarded: edits never allowed".into()
                 } else {
                     "Proposed changes discarded: edits denied this session".into()
@@ -293,14 +329,15 @@ impl<S: ByteSource> Session<S> {
             _ => {}
         }
         self.extension_results = Some(ExtensionResults {
-            ticket: run.ticket,
-            manifest: run.manifest,
+            ticket,
+            manifest,
             message: report.message,
             base: run.base,
             revision: run.revision,
             findings: report.findings,
             view: report.view,
             proposal,
+            guest: report.interactive.then_some(analysis),
         });
         Ok(())
     }
@@ -491,9 +528,53 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(super) fn cancel_extension(&mut self) {
-        if self.extension_run.take().is_some() {
-            self.status = "Extension canceled; the document is unchanged".into();
+        if let Some(run) = self.extension_run.take() {
+            self.status = if run.source.is_some() {
+                "Extension canceled; the document is unchanged".into()
+            } else {
+                format!("Canceled; {VIEW_STOPPED}")
+            };
         }
+    }
+
+    /// Pass a key on a view row to the guest. `extension_step` then runs it
+    /// under a new ticket, and its report replaces the view.
+    pub(super) fn start_extension_view_event(
+        &mut self,
+        ticket: u32,
+        index: usize,
+        key: &str,
+    ) -> Result<(), Error> {
+        let results = self
+            .extension_results
+            .as_mut()
+            .filter(|results| results.ticket == ticket && results.proposal.is_none())
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        if index >= results.view.len() {
+            return Err(Error::Unavailable("The row is no longer listed"));
+        }
+        let mut characters = key.chars();
+        let key = match (key, characters.next(), characters.next()) {
+            ("Enter", ..) => Some(ViewKey::Enter),
+            (_, Some(character), None) => ViewKey::from_char(character),
+            _ => None,
+        }
+        .ok_or(Error::Unavailable("Extension views do not take this key"))?;
+        let mut analysis = results
+            .guest
+            .take()
+            .ok_or(Error::Unavailable("This view does not take keys"))?;
+        if !analysis.event(ViewEvent { row: index, key }) {
+            return Err(Error::Unavailable("This view does not take keys"));
+        }
+        self.extension_ticket = self.extension_ticket.wrapping_add(1);
+        self.extension_run = Some(ExtensionRun {
+            ticket: self.extension_ticket,
+            manifest: results.manifest.clone(),
+            source: None,
+            analysis,
+        });
+        Ok(())
     }
 
     /// Go to a reported range. The jump records a return position, as other
@@ -617,6 +698,7 @@ impl<S: ByteSource> Session<S> {
                         command: row.command.map(RowCommand::description),
                     })
                     .collect(),
+                interactive: results.guest.is_some(),
                 marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),
                 proposal: results
                     .proposal

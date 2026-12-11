@@ -6,6 +6,9 @@
 //! commands: one decodes the DOS program, the other marks the PE header. The
 //! two signatures are also reported as findings, so F3 can mark them.
 //!
+//! The view takes events: Space or Enter on one of the two title rows folds
+//! or unfolds the fields under it.
+//!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.
 
@@ -21,6 +24,27 @@ const PE_HEADER: usize = 24;
 
 static mut INPUT: [u8; MAX_INPUT] = [0; MAX_INPUT];
 static mut OUTPUT: [u8; MAX_OUTPUT] = [0; MAX_OUTPUT];
+static mut STATE: State = State {
+    len: 0,
+    sections: [Section {
+        title: None,
+        folded: false,
+    }; 2],
+};
+
+/// What the module remembers between the events of one view.
+struct State {
+    len: usize,
+    /// The DOS and the PE header.
+    sections: [Section; 2],
+}
+
+#[derive(Clone, Copy)]
+struct Section {
+    /// The view row of the title, if the last report has one.
+    title: Option<usize>,
+    folded: bool,
+}
 
 /// Name, offset in the DOS header, and size of each field.
 const DOS_FIELDS: [(&[u8], usize, usize); 19] = [
@@ -73,57 +97,88 @@ pub extern "C" fn hiewbie_output() -> *const u8 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_analyze(len: i32) -> i32 {
-    let len = usize::try_from(len).unwrap_or(0).min(MAX_INPUT);
     // SAFETY: the host calls one export at a time, on one thread, and does
     // not touch guest memory during a call.
+    let state = unsafe { &mut *addr_of_mut!(STATE) };
+    state.len = usize::try_from(len).unwrap_or(0).min(MAX_INPUT);
+    report(state)
+}
+
+/// Fold or unfold the section whose title is on `row`; other rows and keys
+/// repeat the view.
+#[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_event(row: i32, key: i32) -> i32 {
+    const ENTER: i32 = 13;
+    const SPACE: i32 = 32;
+    // SAFETY: as in `hiewbie_analyze`.
+    let state = unsafe { &mut *addr_of_mut!(STATE) };
+    if key == ENTER || key == SPACE {
+        for section in &mut state.sections {
+            if section.title == usize::try_from(row).ok() {
+                section.folded = !section.folded;
+            }
+        }
+    }
+    report(state)
+}
+
+fn report(state: &mut State) -> i32 {
+    // SAFETY: as in `hiewbie_analyze`.
     let (input, output) = unsafe { (&*addr_of!(INPUT), &mut *addr_of_mut!(OUTPUT)) };
-    let input = &input[..len];
-    let mut report = Report { output, len: 0 };
+    let input = &input[..state.len];
+    let mut report = Report {
+        output,
+        len: 0,
+        rows: 0,
+    };
+    let [dos, pe_section] = &mut state.sections;
     if input.len() < DOS_HEADER || &input[..2] != b"MZ" {
         report.text(b"M No DOS header at the cursor; place it on the MZ signature\n");
         return report.len as i32;
     }
-    report.text(b"F 0 2 MZ signature\n");
-    report.text(b"V DOS header\n");
-    for (name, offset, size) in DOS_FIELDS {
-        report.field(input, name, offset, size);
-    }
     let lfanew = u32::from_le_bytes([input[0x3c], input[0x3d], input[0x3e], input[0x3f]]);
     let pe = usize::try_from(lfanew).unwrap_or(usize::MAX);
-    // The DOS program follows the header, whose size is in paragraphs.
-    let program = usize::from(u16::from_le_bytes([input[0x08], input[0x09]])) * 16;
-    if program >= DOS_HEADER && program < pe.min(input.len()) {
-        report.text(b"C ");
-        report.number(program);
-        report.text(b" ");
-        report.number(pe.min(input.len()) - program);
-        report.text(b" view.set-mode=code Decode the DOS program\n");
+    report.text(b"F 0 2 MZ signature\n");
+    if report.title(dos, b"DOS header") {
+        for (name, offset, size) in DOS_FIELDS {
+            report.field(input, name, offset, size);
+        }
+        // The DOS program follows the header, whose size is in paragraphs.
+        let program = usize::from(u16::from_le_bytes([input[0x08], input[0x09]])) * 16;
+        if program >= DOS_HEADER && program < pe.min(input.len()) {
+            report.row(b"C ");
+            report.number(program);
+            report.text(b" ");
+            report.number(pe.min(input.len()) - program);
+            report.text(b" view.set-mode=code Decode the DOS program\n");
+        }
     }
-    report.text(b"V\n");
+    report.row(b"V\n");
     match pe.checked_add(PE_HEADER) {
         Some(end) if end <= input.len() && &input[pe..pe + 4] == b"PE\0\0" => {
             report.text(b"F ");
             report.number(pe);
             report.text(b" 4 PE signature\n");
-            report.text(b"V PE file header\n");
-            report.text(b"C ");
-            report.number(pe);
-            report.text(b" ");
-            report.number(PE_HEADER);
-            report.text(b" block.select-file-range Mark this header as a block\n");
-            report.field(input, b"Signature", pe, 4);
-            for (name, offset, size) in FILE_FIELDS {
-                report.field(input, name, pe + offset, size);
+            if report.title(pe_section, b"PE file header") {
+                report.row(b"C ");
+                report.number(pe);
+                report.text(b" ");
+                report.number(PE_HEADER);
+                report.text(b" block.select-file-range Mark this header as a block\n");
+                report.field(input, b"Signature", pe, 4);
+                for (name, offset, size) in FILE_FIELDS {
+                    report.field(input, name, pe + offset, size);
+                }
             }
-            report.text(b"M DOS and PE file headers\n");
+            report.text(b"M DOS and PE file headers; Space folds a section\n");
         }
         Some(end) if end <= input.len() => {
-            report.text(b"V No PE signature at e_lfanew\n");
-            report.text(b"M DOS header\n");
+            report.row(b"V No PE signature at e_lfanew\n");
+            report.text(b"M DOS header; Space folds it\n");
         }
         _ => {
-            report.text(b"V e_lfanew points past the analyzed bytes\n");
-            report.text(b"M DOS header\n");
+            report.row(b"V e_lfanew points past the analyzed bytes\n");
+            report.text(b"M DOS header; Space folds it\n");
         }
     }
     report.len as i32
@@ -132,6 +187,8 @@ pub extern "C" fn hiewbie_analyze(len: i32) -> i32 {
 struct Report<'a> {
     output: &'a mut [u8],
     len: usize,
+    /// View rows written so far.
+    rows: usize,
 }
 
 impl Report<'_> {
@@ -140,6 +197,21 @@ impl Report<'_> {
             slot.copy_from_slice(text);
             self.len += text.len();
         }
+    }
+
+    /// Start the next view row with `text`.
+    fn row(&mut self, text: &[u8]) {
+        self.text(text);
+        self.rows += 1;
+    }
+
+    /// A section title with its fold mark. Returns whether the fields follow.
+    fn title(&mut self, section: &mut Section, text: &[u8]) -> bool {
+        section.title = Some(self.rows);
+        self.row(if section.folded { b"V + " } else { b"V - " });
+        self.text(text);
+        self.text(b"\n");
+        !section.folded
     }
 
     fn number(&mut self, mut value: usize) {
@@ -159,7 +231,7 @@ impl Report<'_> {
     /// A view row that goes to the field: its name, then a 2- or 4-byte
     /// field as a little-endian hex value, or a longer one as bytes.
     fn field(&mut self, input: &[u8], name: &[u8], offset: usize, size: usize) {
-        self.text(b"G ");
+        self.row(b"G ");
         self.number(offset);
         self.text(b" ");
         self.number(size);
@@ -202,7 +274,10 @@ impl Report<'_> {
 
     fn hex(&mut self, byte: u8) {
         const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
-        self.text(&[DIGITS[usize::from(byte >> 4)], DIGITS[usize::from(byte & 15)]]);
+        self.text(&[
+            DIGITS[usize::from(byte >> 4)],
+            DIGITS[usize::from(byte & 15)],
+        ]);
     }
 }
 

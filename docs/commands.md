@@ -2834,6 +2834,13 @@ file; the [ABI](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 lists them.
 Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
+Some modules accept keys in their view. Letters, digits, punctuation and
+Space go to the module with the selected row, and so does Enter on a row
+without an address; the last line then reads **Enter acts on the row**. The
+module answers with new rows, for example with a section folded. Escape
+cancels a slow answer. After a canceled or failed answer the rows stay and
+still go to their addresses, but the module receives no more keys until the
+next run.
 **F3 Mark** underlines every finding in Hex, Code and Text until the document
 changes; F3 again clears the marks, and unloading the extension removes
 them. With the cursor on a marked byte, the status line shows the finding's
@@ -2847,7 +2854,7 @@ network or host callback.
 Loading rejects a module over 1 MiB, a module with imports or a start
 function, a module without the plugin ABI 1 exports, and a module that uses
 an unsupported Wasm proposal. Each run uses a fresh instance with at most
-16 MiB of memory, 200 million fuel units and 10 seconds.
+16 MiB of memory, 200 million fuel units and 10 seconds. A key in a view has the same limits.
 
 In the browser, choose **Load manifest** in the Extensions panel and select
 the manifest and its module together. Selecting only the manifest names the
@@ -2856,8 +2863,8 @@ Escape cancels it. The findings panel lists the module's view first, then
 the same findings; choosing a finding or a view row with an address jumps to
 it with a return position, and Escape closes the panel. A row with a command
 shows what it does after its text; choosing it closes the panel and runs the
-command once. **F3 Mark
-in views**, or F3, underlines the findings in Hex and Code until the
+command once. When a view accepts keys, they go to the module with the
+focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor
 marks. The

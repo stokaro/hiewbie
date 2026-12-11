@@ -9,7 +9,7 @@ version 2 manifest that names it.
 | --- | --- | --- |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
-| [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
+| [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 
 ## Run
 
@@ -19,14 +19,15 @@ press Enter. Enter on a finding jumps to it.
 
 To try the view example, open a PE or DOS executable with the cursor on its
 `MZ` signature, load `mz-header/mz-header.hxe`, and run **MZ and PE
-headers**. Enter on a field row goes to its bytes, and Tab shows the two
-signature findings.
+headers**. Space or Enter on **DOS header** folds that section, Enter on a
+field row goes to its bytes, and Tab shows the two signature findings.
 
 ![MZ and PE headers Wasm plugin demonstration](hiewbie-wasm-plugin.gif)
 
 The animation shows the real Wasm plugin running on the browser engine at
 commit `ead58e9`, with its output rendered into demonstration frames.
-It is not a direct screen recording of the browser UI.
+It is not a direct screen recording of the browser UI, and it predates the
+folding sections.
 
 To try the edit example, mark a block in Hex or Decode with `*` at both ends,
 load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to

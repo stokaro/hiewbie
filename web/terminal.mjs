@@ -3350,6 +3350,11 @@ function discardExtensionProposal() {
 }
 
 function closeExtensionResults() {
+    // The first Escape stops a view event; the rows stay until the next one.
+    if (frame?.extension_run) {
+        cancelOperation();
+        return;
+    }
     extensionResultsPanel = null;
     send("extension_results_close");
     closePanel();
@@ -3365,8 +3370,16 @@ function renderExtensionResults(data) {
         return;
     }
     const reviewing = Boolean(data.proposal);
-    if (extensionResultsPanel?.ticket === data.ticket && extensionResultsPanel.reviewing === reviewing
-        && extensionResultsPanel.marked === data.marked) return;
+    const shown = { ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive };
+    // While a view event runs, the rows it may replace stay as they are.
+    if (extensionResultsPanel && (frame?.extension_run
+        || Object.entries(shown).every(([name, value]) => extensionResultsPanel[name] === value))) return;
+    const previous = extensionResultsPanel && dialogForm.querySelector(".extension-view");
+    const position = previous && {
+        row: [...previous.children].indexOf(document.activeElement),
+        scrollTop: previous.scrollTop,
+        scrollLeft: previous.scrollLeft,
+    };
     if (extensionResultsPanel) {
         // Replace the review with the findings instead of stacking them.
         panelStack.length = 0;
@@ -3385,7 +3398,7 @@ function renderExtensionResults(data) {
         lines[0].classList.add("extension-proposal");
         const note = document.createElement("p");
         note.textContent = "Applied bytes stay pending until F9 saves the session; Undo reverts them.";
-        extensionResultsPanel = { ticket: data.ticket, reviewing, marked: data.marked };
+        extensionResultsPanel = shown;
         const allow = button("Allow", () => send("extension_apply", { ticket: data.ticket, session: true }));
         allow.title = "Apply, and apply this module's later proposals until the page reloads";
         const deny = button("Deny", () => send("extension_discard", { ticket: data.ticket, session: true }));
@@ -3411,8 +3424,11 @@ function renderExtensionResults(data) {
         return entry;
     });
     // The module's own view comes before its findings. Rows with an address
-    // go to it or run the named command on it; the others are text.
+    // go to it or run the named command on it. The others are text, unless
+    // the view is interactive: then they pass Enter to the module, and every
+    // row passes it the printable characters.
     const view = [];
+    const sendViewKey = (index, key) => send("extension_view_event", { ticket: data.ticket, index, key });
     if (data.view.length) {
         const list = document.createElement("div");
         list.className = "extension-view";
@@ -3427,19 +3443,42 @@ function renderExtensionResults(data) {
                     entry.append(command);
                 }
                 list.append(entry);
+            } else if (data.interactive) {
+                list.append(button(text, () => sendViewKey(index, "Enter")));
             } else {
                 const line = document.createElement("div");
                 line.textContent = text;
                 list.append(line);
             }
         }
+        if (data.interactive) {
+            const printable = (event) => /^[ -~]$/.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey;
+            list.addEventListener("keydown", (event) => {
+                const index = [...list.children].indexOf(document.activeElement);
+                if (index < 0 || !printable(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (!frame?.extension_run) sendViewKey(index, event.key);
+            });
+            // Some browsers press a focused button when Space is released.
+            list.addEventListener("keyup", (event) => {
+                if (event.key === " ") event.preventDefault();
+            });
+        }
         view.push(list);
     }
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
-    extensionResultsPanel = { ticket: data.ticket, reviewing, marked: data.marked };
+    extensionResultsPanel = shown;
     openPanel(`Extensions · ${data.name}`, [summary, ...view, ...rows, mark, button("Esc", closeExtensionResults)]);
+    if (position && view.length) {
+        const [list] = view;
+        if (position.row >= 0) {
+            list.children[Math.min(position.row, list.children.length - 1)].focus?.({ preventScroll: true });
+        }
+        list.scrollTo(position.scrollLeft, position.scrollTop);
+    }
 }
 
 function parseHexQuantity(field, label, allowZero = false) {

@@ -1509,6 +1509,10 @@ const EXTENSION_LIST: &[Entry] = &[
         "Run the selected extension, or go to the selected finding",
     ),
     key("Enter", "Go to the address of the selected view row"),
+    key(
+        "Space / letters",
+        "Pass the key to an extension whose view accepts keys",
+    ),
     key("Tab", "Switch between an extension's view and its findings"),
     key("Left / Right", "Scroll the rows of an extension's view"),
     key(
