@@ -3767,6 +3767,35 @@ try {
     assert.deepEqual(await readFile(peFixture), peHeader);
     console.log("PASS: Chromium showed a Wasm module's own view, folded a section with a key, and went to the address of a field.");
 
+    // A row without an address opens a command, here a dialog of the page.
+    const menuExample = fileURLToPath(new URL("../examples/plugins/command-menu/", import.meta.url));
+    for (const name of ["command-menu.hxe", "command-menu.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(menuExample, name)));
+    }
+    await loadPlugin("command-menu.hxe", "command-menu.wasm");
+    await waitStatus("Extension registered");
+    const openCommand = async (label) => {
+        await key("F11");
+        await runEntry("Command menu");
+        await poll("the command menu", async () =>
+            (await text("#dialog-title")) === "Extensions · Command menu");
+        await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
+            .find((button) => button.textContent.includes(${JSON.stringify(label)})).click()`);
+    };
+    for (const [label, title] of [["Calculator", "Calculator"], ["Go to an address", "Goto"]]) {
+        await openCommand(label);
+        await poll(`the dialog of ${label}`, async () => (await text("#dialog-title")).includes(title));
+        await key("Escape");
+        await poll("the closed dialog", () => evaluate('document.querySelector("#popup").hidden'));
+    }
+    // The page does not have this one, and the menu says so.
+    await openCommand("Information about this file");
+    await waitStatus("The browser does not tell a page these details.");
+    assert.equal(await text("#dialog-title"), "Extensions · Command menu");
+    await key("Escape");
+    await key("Escape");
+    console.log("PASS: Chromium opened dialogs of the editor from the rows of a Wasm module.");
+
     // The module keeps the folded sections as private data. A File opened
     // later runs in another worker and gets them from localStorage.
     const extensionData = () => evaluate('localStorage.getItem("hiewbie.extension-data.mz-header")');

@@ -452,6 +452,30 @@ fn view_rows_carry_only_listed_commands() {
             ("Who", Some((3, 1)), Some(RowCommand::References)),
         ]
     );
+    // Some commands work without a place in the file.
+    let report = Guest::report("C - - file.history Files\nC 1 2 block.resize Grow\n")
+        .run(&[0; 4])
+        .unwrap();
+    let rows = report.view.iter();
+    let rows: Vec<_> = rows
+        .map(|row| (row.link, row.command.map(RowCommand::name)))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (None, Some("file.history")),
+            (Some((1, 2)), Some("block.resize"))
+        ]
+    );
+    assert_eq!(
+        Guest::report("C - - view.set-mode=hex Hex\n").run(&[0; 4]),
+        Err(Rejection::Output(
+            "the command of a view row needs an offset and a length"
+        ))
+    );
+    for report in ["G - - text\n", "C - 2 file.history Files\n", "C - -\n"] {
+        assert!(Guest::report(report).run(&[0; 4]).is_err(), "{report}");
+    }
     // Commands that change bytes, write files, or end the session exist in
     // the catalog, but a module cannot name them.
     for name in [

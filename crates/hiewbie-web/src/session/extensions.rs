@@ -21,6 +21,7 @@ use serde::Serialize;
 
 use super::Session;
 use super::extension_requests::{ExtensionRequestFrame, Requests};
+use crate::command_catalog::{Support, support};
 
 pub(super) struct LoadedPlugin {
     id: String,
@@ -1163,29 +1164,48 @@ impl<S: ByteSource> Session<S> {
             .get(index)
             .ok_or(Error::Unavailable("The row is no longer listed"))?;
         let part = row.part_at(column).map(|part| row.parts[part].link);
-        let (offset, len) = part
-            .or(row.link)
-            .ok_or(Error::Unavailable("This row has no address"))?;
-        let offset = results
-            .base
-            .get()
-            .checked_add(offset)
-            .map(FileOffset::new)
-            .ok_or(Error::Unavailable("The row lies beyond the file"))?;
+        let range = match part.or(row.link) {
+            Some((offset, len)) => {
+                let offset = results.base.get().checked_add(offset);
+                let offset = offset.ok_or(Error::Unavailable("The row lies beyond the file"))?;
+                let offset = FileOffset::new(offset);
+                Some(FileRange { offset, len })
+            }
+            None => None,
+        };
         if let Some(command) = row.command {
-            let commands = self.editor.prepare_extension_command(
-                &results.revision,
-                FileRange { offset, len },
-                command,
-            )?;
+            // The page has an action for a command that opens a dialog.
+            let page = match command {
+                RowCommand::Plain(plain) => match support(plain.name) {
+                    Support::Unsupported(reason) => return Err(Error::Unavailable(reason)),
+                    Support::Editor => None,
+                    Support::FileSessions => Some("file.history"),
+                    Support::Macro => Some("macro.play"),
+                    _ => Some(plain.name),
+                },
+                _ => None,
+            };
+            let mut commands =
+                self.editor
+                    .prepare_extension_command(&results.revision, range, command)?;
+            if page.is_some() {
+                commands.pop();
+            }
             self.capture_viewport();
             self.extension_results = None;
             for command in commands {
                 self.dispatch(command)?;
             }
-            self.status = format!("Extension row at {:016X}", offset.get());
+            self.status = match range {
+                Some(range) => format!("Extension row at {:016X}", range.offset.get()),
+                None => format!("An extension row {}", command.description()),
+            };
+            self.extension_action = page;
             return Ok(());
         }
+        let offset = range
+            .ok_or(Error::Unavailable("This row has no address"))?
+            .offset;
         self.capture_viewport();
         self.dispatch(Command::GotoFileTarget(offset))?;
         self.extension_results = None;

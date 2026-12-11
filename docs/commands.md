@@ -12,6 +12,9 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `file.next-recent` | None | Cycle to the next visited file |
 | `file.arguments` | None | Show files supplied on the command line |
 | `file.previous-argument` / `file.next-argument` | None | Move backward or forward through the argument list |
+| `file.information` | None | Show the name, size, attributes and times of the file; native only |
+| `macro.record` | None | Start to record commands, or stop; native only |
+| `macro.open` | None | Open the macros; the browser asks for a macro file to play |
 | `edit.begin` | None | Enter edit mode unless readonly |
 | `edit.discard` | None | Discard the active overlay/history and leave edit mode |
 | `edit.write-byte` | `u8` | Write at the cursor using the explicit Hex insert/overwrite state and advance |
@@ -2854,9 +2857,11 @@ decoding it. The last line of the dialog names the command of the selected
 row in the editor's own words. Enter closes the dialog and then runs the
 command once on that range; Escape leaves without running it. If the document
 changed after the run, or the command is unavailable in the current view, the
-dialog stays open and says why. No such command changes bytes or writes a
-file; the [ABI](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
-lists them.
+dialog stays open and says why. A row without a range can have a command too,
+such as opening the file history, the search, the macros or the calculator. The
+[command-menu example](../examples/plugins/README.md) is a menu of these. No such
+command changes bytes, and only a dialog that you confirm writes a file. The
+[ABI](adr/0008-wasm-plugin-runtime.md#row-commands) lists them.
 Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
 A row can also have several addresses, one for each part of its text, like a map of the
@@ -2923,7 +2928,8 @@ Escape cancels it. The findings panel lists the module's view first, then
 the same findings; choosing a finding or a view row with an address jumps to
 it with a return position, and Escape closes the panel. A row with a command
 shows what it does after its text; choosing it closes the panel and runs the
-command once. When a view accepts keys, they go to the module with the
+command once. The panel stays open with the reason if the browser does not have the
+command, as for file information and the recording of macros. When a view accepts keys, they go to the module with the
 focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor

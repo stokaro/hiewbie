@@ -7273,6 +7273,62 @@ def extension_requests(binary: Path, directory: Path) -> None:
         raise SmokeFailure(f"the server got other requests: {requests}")
 
 
+def extension_commands(binary: Path, directory: Path) -> None:
+    """Open commands of the editor from the rows of an extension."""
+    directory.mkdir()
+    path = directory / "commands.bin"
+    original = bytes(range(64))
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/command-menu/command-menu.hxe"
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
+    }
+    with PtySession(binary, path, "Extension commands", editor_environment=environment) as session:
+        def shows(marker: str) -> None:
+            session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+        def choose(row: int, hint: str) -> None:
+            shows("Information about this file")
+            session.send(DOWN * row, "Select a command")
+            shows(f"Enter {hint}")
+            session.send(b"\r", "Run the command after the menu closes")
+
+        def menu() -> None:
+            session.send(F11 + DOWN + DOWN + b"\r", "Open the menu again")
+
+        session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
+        shows("Command menu")
+        session.send(b"\r", "Run the example")
+        choose(1, "shows information about the file")
+        shows("File size     64 bytes")
+        session.send(ESC, "Return to the editor")
+        menu()
+        choose(5, "marks the whole file as a block")
+        session.wait_until(lambda rows, _: not any("Information about" in row for row in rows),
+                           "The menu did not close")
+        menu()
+        choose(16, "opens the calculator")
+        shows("Calculator")
+        session.send(ESC, "Return to the editor")
+        # A recording starts only without a block.
+        session.send(b"*", "Remove the block")
+        menu()
+        choose(18, "starts or stops the recording of a macro")
+        shows("Recording commands")
+        session.send(DOWN, "Record a move of the cursor")
+        menu()
+        choose(18, "starts or stops the recording of a macro")
+        shows("Recorded 1 commands")
+        menu()
+        choose(2, "lists the visited files")
+        shows("commands.bin")
+        session.send(ESC, "Return to the editor")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+
 def extension_programs(binary: Path, directory: Path) -> None:
     """Ask before a program runs, end it with Escape, and ask again when it changes."""
     directory.mkdir()
@@ -10185,6 +10241,8 @@ def main() -> int:
             print("PASS: an extension sends a request only after consent, and Escape leaves a silent server")
             extension_programs(binary, root / "extension-programs")
             print("PASS: an extension runs a program only after consent, and Escape ends the program")
+            extension_commands(binary, root / "extension-commands")
+            print("PASS: rows of an extension open commands of the editor after the view closes")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")

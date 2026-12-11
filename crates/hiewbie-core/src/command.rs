@@ -338,6 +338,10 @@ pub enum ViewControl {
     TextTables,
     TextEncoding,
     TextTabs,
+    FileInformation,
+    /// Start recording the commands of the user, or stop it.
+    RecordMacro,
+    Macros,
 }
 
 /// View-mode actions for documents retained by a frontend session.
@@ -803,7 +807,7 @@ impl<S: ByteSource> Editor<S> {
                 Some("Available in Text view")
             }
             Mode | Goto | Search | RepeatSearch | ReverseSearch | FindDifferentByte | Header
-            | Profiles | Bitness | Quit
+            | Profiles | Bitness | Quit | FileInformation
                 if self.is_editing() =>
             {
                 Some("Finish the edit transaction first")
@@ -3331,7 +3335,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn prepare_extension_command(
         &mut self,
         revision: &DocumentRevision,
-        range: FileRange,
+        range: Option<FileRange>,
         command: RowCommand,
     ) -> Result<Vec<Command>, Error> {
         self.require_extension_context()?;
@@ -3340,22 +3344,14 @@ impl<S: ByteSource> Editor<S> {
                 "The document changed after the extension ran; run it again".into(),
             ));
         }
-        let document_len = self.document.len();
-        if range.len == 0
-            || range
-                .offset
-                .get()
-                .checked_add(range.len)
-                .is_none_or(|end| end > document_len)
-        {
-            return Err(Error::OutOfBounds {
-                offset: range.offset.get(),
-                length: range.len,
-                document_len,
-            });
+        if let RowCommand::Plain(plain) = command {
+            return self.prepare_plain_command(range, plain.command);
         }
+        let range = range.ok_or(Error::Unavailable("This row has no address"))?;
+        self.check_extension_range(range)?;
         let goto = Command::GotoFileTarget(range.offset);
         Ok(match command {
+            RowCommand::Plain(plain) => vec![plain.command],
             RowCommand::View(mode) => vec![goto, Command::SetMode(mode)],
             RowCommand::MarkBlock => {
                 self.require_block_view()?;
@@ -3379,6 +3375,55 @@ impl<S: ByteSource> Editor<S> {
                 ]
             }
         })
+    }
+
+    /// Check a command of a row that needs no range, as far as it can be known
+    /// before the cursor moves.
+    fn prepare_plain_command(
+        &self,
+        range: Option<FileRange>,
+        command: Command,
+    ) -> Result<Vec<Command>, Error> {
+        if let Some(range) = range {
+            self.check_extension_range(range)?;
+        }
+        match command {
+            Command::ViewControl(control) => {
+                if let Some(reason) = self.view_control_unavailable(control) {
+                    return Err(Error::Unavailable(reason));
+                }
+            }
+            Command::SelectWholeBlock => self.require_block_view()?,
+            Command::ResizeBlock | Command::ExportBlock
+                if self.block_selection().is_none_or(|block| block.is_marking) =>
+            {
+                return Err(Error::Unavailable("Finish marking a block first"));
+            }
+            Command::FileNavigation(_) if self.document.is_dirty() => {
+                return Err(Error::EditingInProgress);
+            }
+            _ => {}
+        }
+        let goto = range.map(|range| Command::GotoFileTarget(range.offset));
+        Ok(goto.into_iter().chain([command]).collect())
+    }
+
+    fn check_extension_range(&self, range: FileRange) -> Result<(), Error> {
+        let document_len = self.document.len();
+        if range.len == 0
+            || range
+                .offset
+                .get()
+                .checked_add(range.len)
+                .is_none_or(|end| end > document_len)
+        {
+            return Err(Error::OutOfBounds {
+                offset: range.offset.get(),
+                length: range.len,
+                document_len,
+            });
+        }
+        Ok(())
     }
 
     /// Show ranges an extension reported in the views. They replace earlier

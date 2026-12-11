@@ -11,13 +11,14 @@ use crate::terminal::render::{PANEL, dialog_surface_layout};
 use crate::terminal::{Ui, escaped_native_name, escaped_text, is_control_char};
 
 pub(in crate::terminal) struct FileInformation {
-    pub(in crate::terminal) origin: LicenseReturn,
+    /// The dialog that opened this one, unless a command did.
+    pub(in crate::terminal) origin: Option<LicenseReturn>,
     lines: Vec<Line<'static>>,
     scroll: u16,
 }
 
 impl FileInformation {
-    pub(in crate::terminal) fn new(ui: &Ui<FileSource>, origin: LicenseReturn) -> Self {
+    pub(in crate::terminal) fn new(ui: &Ui<FileSource>, origin: Option<LicenseReturn>) -> Self {
         let document = ui.editor.document();
         let source = document.source();
         let access = match (ui.editor.is_read_only(), ui.editor.is_editing()) {

@@ -1466,6 +1466,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         example!("base64-text", 1, 0x80),
         example!("block-sum", 0, 0x20),
         example!("byte-map", 66, 0),
+        example!("command-menu", 1, 0),
         example!("copy-as-c", 0, 0x08),
         example!("dwords-in-range", 1, 0x40),
         example!("file-diff", 34, 0x24),

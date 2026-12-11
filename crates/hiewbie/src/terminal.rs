@@ -1534,12 +1534,16 @@ impl Ui<FileSource> {
 
 impl Ui<FileSource> {
     fn open_file_information(&mut self) {
-        self.dialog = match self.dialog.take() {
-            Some(Dialog::License(origin)) => Some(Dialog::FileInformation(Box::new(
-                file_picker::FileInformation::new(self, origin),
-            ))),
-            dialog => dialog,
+        let origin = match self.dialog.take() {
+            Some(Dialog::License(origin)) => Some(origin),
+            None => None,
+            dialog => {
+                self.dialog = dialog;
+                return;
+            }
         };
+        let information = file_picker::FileInformation::new(self, origin);
+        self.dialog = Some(Dialog::FileInformation(Box::new(information)));
     }
 }
 
@@ -3697,7 +3701,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::FileInformation(mut information) => {
                 self.shortcut_pointer.reset();
                 self.dialog = if information.close_or_scroll(key) {
-                    Some(Dialog::License(information.origin))
+                    information.origin.map(Dialog::License)
                 } else {
                     Some(Dialog::FileInformation(information))
                 };

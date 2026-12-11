@@ -9,10 +9,12 @@ mod grants;
 
 use sha2::{Digest, Sha256};
 
+use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::patch::hex;
 use crate::{
-    ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
+    BookmarkCommand, ByteSource, Command, Document, DocumentRevision, Error, FileNavigation,
+    FileOffset, LiteralReplacement, ViewControl, ViewMode,
 };
 
 pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision, SavedProgram};
@@ -21,14 +23,117 @@ pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
 pub const MAX_LOCAL_EXTENSIONS: usize = 16;
 
-/// A command a module attaches to a row of its view. The host runs it on the
-/// row's range once, after the user accepts the row and the view closes. Only
-/// these commands are accepted: none changes the document or writes a file.
+/// A command a module attaches to a row of its view. The host runs it once,
+/// after the user accepts the row and the view closes. Only these commands are
+/// accepted: none changes the document or writes a file without the user.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RowCommand {
     View(ViewMode),
     MarkBlock,
     References,
+    /// Works without the range of the row. The cursor goes to it first, if the
+    /// row has one.
+    Plain(&'static PlainCommand),
+}
+
+/// A command that marks or opens something, and leaves the rest to the user.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PlainCommand {
+    pub name: &'static str,
+    description: &'static str,
+    pub command: Command,
+}
+
+/// The IDs of the command catalog that a row can name without a range.
+pub const PLAIN_COMMANDS: &[PlainCommand] = &[
+    plain(
+        "annotations.open",
+        "lists names and comments",
+        Command::OpenAnnotations(AnnotationDialog::List),
+    ),
+    plain(
+        "block.export",
+        "asks where to write the block",
+        Command::ExportBlock,
+    ),
+    plain(
+        "block.resize",
+        "moves the nearer end of the block to the cursor",
+        Command::ResizeBlock,
+    ),
+    plain(
+        "block.select-all",
+        "marks the whole file as a block",
+        Command::SelectWholeBlock,
+    ),
+    plain(
+        "bookmark.recall",
+        "goes to the current bookmark",
+        Command::Bookmark(BookmarkCommand::Recall),
+    ),
+    plain(
+        "file.arguments",
+        "lists the files of the command line",
+        Command::FileNavigation(FileNavigation::Arguments),
+    ),
+    plain(
+        "file.history",
+        "lists the visited files",
+        Command::FileNavigation(FileNavigation::History),
+    ),
+    plain(
+        "file.information",
+        "shows information about the file",
+        Command::ViewControl(ViewControl::FileInformation),
+    ),
+    plain(
+        "macro.open",
+        "opens the macros",
+        Command::ViewControl(ViewControl::Macros),
+    ),
+    plain(
+        "macro.record",
+        "starts or stops the recording of a macro",
+        Command::ViewControl(ViewControl::RecordMacro),
+    ),
+    plain(
+        "navigate.open-goto",
+        "asks for an address",
+        Command::ViewControl(ViewControl::Goto),
+    ),
+    plain(
+        "patch.review",
+        "lists the pending changes",
+        Command::ReviewPatches,
+    ),
+    plain(
+        "search.open",
+        "asks for a pattern to search",
+        Command::ViewControl(ViewControl::Search),
+    ),
+    plain(
+        "search.repeat",
+        "continues the last search",
+        Command::ViewControl(ViewControl::RepeatSearch),
+    ),
+    plain(
+        "tools.calculator",
+        "opens the calculator",
+        Command::OpenCalculator,
+    ),
+    plain(
+        "tools.strings",
+        "opens the list of strings",
+        Command::OpenStrings,
+    ),
+];
+
+const fn plain(name: &'static str, description: &'static str, command: Command) -> PlainCommand {
+    PlainCommand {
+        name,
+        description,
+        command,
+    }
 }
 
 impl RowCommand {
@@ -41,8 +146,17 @@ impl RowCommand {
             "view.set-mode=code" => Self::View(ViewMode::Code),
             "block.select-file-range" => Self::MarkBlock,
             "analysis.reference-list" => Self::References,
-            _ => return None,
+            _ => {
+                let mut commands = PLAIN_COMMANDS.iter();
+                Self::Plain(commands.find(|command| command.name == name)?)
+            }
         })
+    }
+
+    /// Whether a row needs a range for this command.
+    #[must_use]
+    pub const fn needs_range(self) -> bool {
+        !matches!(self, Self::Plain(_))
     }
 
     /// The name [`Self::parse`] reads.
@@ -54,6 +168,7 @@ impl RowCommand {
             Self::View(ViewMode::Code) => "view.set-mode=code",
             Self::MarkBlock => "block.select-file-range",
             Self::References => "analysis.reference-list",
+            Self::Plain(command) => command.name,
         }
     }
 
@@ -67,6 +182,7 @@ impl RowCommand {
             Self::View(ViewMode::Code) => "shows the address in Decode",
             Self::MarkBlock => "marks the range as a block",
             Self::References => "lists references to the address",
+            Self::Plain(command) => command.description,
         }
     }
 }
@@ -1665,14 +1781,27 @@ mod tests {
 
     #[test]
     fn every_row_command_has_the_name_it_parses_from() {
+        let plain = PLAIN_COMMANDS.iter().map(RowCommand::Plain);
         for command in [
             RowCommand::View(ViewMode::Hex),
             RowCommand::View(ViewMode::Text),
             RowCommand::View(ViewMode::Code),
             RowCommand::MarkBlock,
             RowCommand::References,
-        ] {
+        ]
+        .into_iter()
+        .chain(plain)
+        {
             assert_eq!(RowCommand::parse(command.name()), Some(command));
+            if let RowCommand::Plain(plain) = command {
+                // The names are those of the command catalog.
+                let known = crate::resolve_command(plain.name, &serde_json::Map::new());
+                assert_eq!(known, Ok(plain.command));
+            }
+        }
+        // A row cannot save, close or edit the file.
+        for name in ["file.save", "file.close", "view.quit", "block.delete"] {
+            assert_eq!(RowCommand::parse(name), None);
         }
     }
     use crate::formats::FileRange;
@@ -2292,7 +2421,7 @@ mod tests {
         for command in [mark, RowCommand::References] {
             assert!(
                 editor
-                    .prepare_extension_command(&revision, range(0x10, 2), command)
+                    .prepare_extension_command(&revision, Some(range(0x10, 2)), command)
                     .is_err()
             );
         }
@@ -2300,14 +2429,14 @@ mod tests {
         editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         for outside in [range(0x3f, 2), range(0, 0), range(u64::MAX, 2)] {
             assert!(matches!(
-                editor.prepare_extension_command(&revision, outside, hex),
+                editor.prepare_extension_command(&revision, Some(outside), hex),
                 Err(Error::OutOfBounds { .. })
             ));
         }
 
         // Checking starts nothing; the returned commands do the work.
         let commands = editor
-            .prepare_extension_command(&revision, range(0x10, 2), RowCommand::References)
+            .prepare_extension_command(&revision, Some(range(0x10, 2)), RowCommand::References)
             .unwrap();
         assert_eq!(editor.cursor(), FileOffset::new(0));
         assert!(editor.reference_list().is_none());
@@ -2320,22 +2449,59 @@ mod tests {
         assert_eq!(editor.cursor(), FileOffset::new(0));
         assert_eq!(
             editor
-                .prepare_extension_command(&revision, range(0x10, 2), mark)
+                .prepare_extension_command(&revision, Some(range(0x10, 2)), mark)
                 .unwrap(),
             [Command::SelectFileBlock(range(0x10, 2))]
         );
 
+        // A command without a range leaves the cursor alone, or goes to the
+        // range that the row has.
+        let plain = |name| RowCommand::parse(name).unwrap();
+        let history = Command::FileNavigation(FileNavigation::History);
+        for (at, name, expected) in [
+            (None, "file.history", vec![history]),
+            (
+                Some(range(0x10, 2)),
+                "block.select-all",
+                vec![
+                    Command::GotoFileTarget(FileOffset::new(0x10)),
+                    Command::SelectWholeBlock,
+                ],
+            ),
+        ] {
+            let commands = editor.prepare_extension_command(&revision, at, plain(name));
+            assert_eq!(commands.unwrap(), expected, "{name}");
+        }
+        for (at, command) in [
+            (None, mark),
+            (Some(range(0x3f, 2)), plain("tools.calculator")),
+            // There is no block yet.
+            (None, plain("block.resize")),
+            (None, plain("block.export")),
+        ] {
+            let prepared = editor.prepare_extension_command(&revision, at, command);
+            assert!(prepared.is_err(), "{command:?}");
+        }
+        editor.dispatch(Command::SelectWholeBlock).unwrap();
+        let resize = plain("block.resize");
+        assert!(
+            editor
+                .prepare_extension_command(&revision, None, resize)
+                .is_ok()
+        );
+        editor.dispatch(Command::ClearBlock).unwrap();
+
         // An edit in progress and a changed document refuse every command.
         editor.dispatch(Command::BeginEdit).unwrap();
         assert!(matches!(
-            editor.prepare_extension_command(&revision, range(0x10, 2), hex),
+            editor.prepare_extension_command(&revision, Some(range(0x10, 2)), hex),
             Err(Error::EditingInProgress)
         ));
         editor.dispatch(Command::WriteByte(0x11)).unwrap();
         editor.dispatch(Command::DiscardEdit).unwrap();
         for command in [hex, mark, RowCommand::References] {
             let error = editor
-                .prepare_extension_command(&revision, range(0x10, 2), command)
+                .prepare_extension_command(&revision, Some(range(0x10, 2)), command)
                 .unwrap_err();
             assert!(error.to_string().contains("changed after"), "{error}");
         }

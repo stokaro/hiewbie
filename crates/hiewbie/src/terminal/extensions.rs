@@ -863,15 +863,15 @@ impl ExtensionPicker {
                 " | Tab Findings | F3 Mark"
             };
             let action = match results.view.get(results.view_selected) {
+                Some(ViewRow {
+                    command: Some(command),
+                    ..
+                }) => command.description(),
                 Some(row)
                     if row.link.is_none() && row.parts.is_empty() && results.guest.is_some() =>
                 {
                     "acts on the row"
                 }
-                Some(ViewRow {
-                    command: Some(command),
-                    ..
-                }) => command.description(),
                 _ => "goes to the address",
             };
             let footer = [
@@ -1411,7 +1411,7 @@ impl<S: ByteSource> Ui<S> {
                             None => results.view_range(row),
                         };
                         match (range, row.command) {
-                            (Some(range), Some(command)) => {
+                            (_, Some(command)) => {
                                 match self.editor.prepare_extension_command(
                                     &results.revision,
                                     range,

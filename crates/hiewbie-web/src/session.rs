@@ -1236,6 +1236,9 @@ pub(crate) struct Frame {
     /// The extension to open instead of the executable inspection.
     format_reader: Option<usize>,
     extension_results: Option<ExtensionResultsFrame>,
+    /// The action of the page that an accepted row names, present once.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extension_action: Option<&'static str>,
     /// Every saved decision, present only after a change, for the page to
     /// store.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1295,6 +1298,7 @@ pub(crate) struct Session<S: ByteSource> {
     extension_run: Option<ExtensionRun>,
     extension_follower: Option<hiewbie_plugin::Follower>,
     extension_results: Option<ExtensionResults>,
+    extension_action: Option<&'static str>,
     extension_ticket: u32,
     /// How much of a view the page shows, for the next run as well.
     extension_view: ViewSize,
@@ -1358,6 +1362,7 @@ impl<S: ByteSource> Session<S> {
             extension_run: None,
             extension_follower: None,
             extension_results: None,
+            extension_action: None,
             extension_ticket: 0,
             extension_view: ViewSize::default(),
             replay: None,
@@ -1630,6 +1635,7 @@ impl<S: ByteSource> Session<S> {
         // A resize and a restore of saved decisions can reach any session at
         // any time, so they leave its state and status alone.
         self.request_failed = false;
+        self.extension_action = None;
         self.assembly_seed = None;
         if !matches!(
             request,
@@ -5097,6 +5103,7 @@ impl<S: ByteSource> Session<S> {
             extension_follow_pending: self.extension_follow_pending(),
             format_reader: self.format_reader(),
             extension_results: self.extension_results_frame(),
+            extension_action: self.extension_action,
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
             extension_data: self.changed_extension_data(),
@@ -6177,6 +6184,75 @@ mod tests {
         session.request(Request::PointerReturn);
         assert_eq!(session.editor.cursor().get(), 4);
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_passes_a_plain_row_command_to_the_page_once() {
+        let mut session = Session::new(MemorySource::new(vec![0x90; 0x40]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/command-menu/command-menu.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/command-menu/command-menu.wasm"),
+        );
+        session
+            .editor
+            .dispatch(Command::SetMode(ViewMode::Hex))
+            .unwrap();
+        let choose = |session: &mut Session<MemorySource>, text: &str| {
+            let index = session.frame().extensions.len() - 1;
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
+            let ticket = session.frame().extension_run.unwrap().ticket;
+            while session.extension_running(ticket) {
+                session.request(Request::ExtensionStep {
+                    ticket,
+                    elapsed_ms: 0,
+                });
+            }
+            let view = session.frame().extension_results.unwrap().view;
+            let index = view.iter().position(|row| row.text.contains(text)).unwrap();
+            session.request(Request::ExtensionViewRow {
+                ticket,
+                index,
+                column: 0,
+            });
+            session.frame()
+        };
+
+        // The page has the dialog of this command, and opens it once.
+        let frame = choose(&mut session, "Calculator");
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.extension_action, Some("tools.calculator"));
+        assert!(frame.extension_results.is_none());
+        session.request(Request::ExtensionResultsClose);
+        assert_eq!(session.frame().extension_action, None);
+
+        // The editor runs this one itself.
+        let frame = choose(&mut session, "Mark the whole file");
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.extension_action, None);
+        let block = session.editor.block_selection().unwrap().range;
+        assert_eq!((block.offset.get(), block.len), (0, 0x40));
+
+        // The page names these two differently.
+        for (text, action) in [
+            ("Files of the command line", "file.history"),
+            ("Macros", "macro.play"),
+        ] {
+            let frame = choose(&mut session, text);
+            assert_eq!(frame.extension_action, Some(action), "{}", frame.status);
+        }
+
+        // These need the native editor. The view stays open.
+        for text in ["Information about", "recording"] {
+            let frame = choose(&mut session, text);
+            assert!(frame.request_failed, "{text}");
+            assert!(frame.status.contains("browser"), "{}", frame.status);
+            assert_eq!(frame.extension_action, None);
+            assert!(frame.extension_results.is_some());
+            session.request(Request::ExtensionResultsClose);
+        }
     }
 
     #[test]

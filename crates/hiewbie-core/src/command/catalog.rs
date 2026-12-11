@@ -826,6 +826,12 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::TextEncoding);
     Command::ViewControl(ViewControl::TextTabs) => "text.toggle-tabs", "Toggle tab expansion", Frontend,
         [] => Command::ViewControl(ViewControl::TextTabs);
+    Command::ViewControl(ViewControl::FileInformation) => "file.information", "Show the name, size and times of the current file", Frontend,
+        [] => Command::ViewControl(ViewControl::FileInformation);
+    Command::ViewControl(ViewControl::RecordMacro) => "macro.record", "Start or stop recording commands", Frontend,
+        [] => Command::ViewControl(ViewControl::RecordMacro);
+    Command::ViewControl(ViewControl::Macros) => "macro.open", "Open the macro list", Frontend,
+        [] => Command::ViewControl(ViewControl::Macros);
     Command::BrowseFiles => "file.browse", "Open the file selection dialog from view mode", Frontend,
         [] => Command::BrowseFiles;
     Command::FileNavigation(FileNavigation::History) => "file.history", "List visited files and their last positions", Frontend,

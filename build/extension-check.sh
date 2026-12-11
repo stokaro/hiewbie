@@ -54,6 +54,7 @@ run() {
         tr -d '\r' >>identities.txt
 }
 
+run command-menu code.bin
 run int3-runs code.bin
 run int3-to-nop --extension-block 4:8 code.bin
 run same-bytes --offset 4 code.bin

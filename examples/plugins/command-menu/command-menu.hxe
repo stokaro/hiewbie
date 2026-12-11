@@ -1,0 +1,7 @@
+hiewbie-extension 2
+id=command-menu
+name=Command menu
+version=1.0.0
+module=command-menu.wasm
+sha256=391d38237884c393c980e256d0e785b49e03a44166ae84e5de3dd16f8589f6f7
+input=window
