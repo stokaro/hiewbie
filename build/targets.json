@@ -167,10 +167,10 @@
         "host": "x86_64-pc-windows-msvc",
         "pty": false
       },
-      "runtime_plan": "Run workspace tests and help/version on the named native runner. ConPTY startup, keyboard, resize, edit/save, and terminal restoration coverage remains required.",
+      "runtime_plan": "Run workspace tests, help/version, the ConPTY scenarios and the device fixtures on the named native runner. The Release candidate workflow repeats the console scenarios on build 17763 with the same executable.",
       "release_blockers": [
-        "Packaging and checksums are not implemented.",
-        "ConPTY interaction tests and supported Windows/console baselines are not validated."
+        "Minimum Windows evidence comes from the replay on build 17763 in release-candidate.yml.",
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
         "id": "x86_64-pc-windows-msvc-baseline-v1",
@@ -208,7 +208,7 @@
         "system": "windows",
         "machine": "x86_64",
         "binary_format": "pe",
-        "selection_note": "Selected Windows 11 ARM64 or Windows 10 1809 x64 (Server 2019 equivalent API generation) for ConPTY. PE subsystem/import inspection alone cannot prove API availability or minimum-version execution; ConPTY and minimum-runtime tests remain pending."
+        "selection_note": "Windows 10 1809 and Windows Server 2019, the first releases with ConPTY, for x64. The LTSC and Server editions of build 17763 are supported until January 2029. PE inspection alone does not prove API availability, so each candidate runs the console scenarios on this build."
       },
       "capability_profile": "native",
       "evidence_status": "pending"
@@ -239,16 +239,16 @@
         "host": "aarch64-pc-windows-msvc",
         "pty": false
       },
-      "runtime_plan": "Verify rustc's host is ARM64, then run workspace tests and help/version on the named native runner. ConPTY interaction and terminal restoration coverage remains required.",
+      "runtime_plan": "Verify rustc's host is ARM64, then run workspace tests, help/version, the ConPTY scenarios and the device fixtures on the named native runner, which has the selected minimum build.",
       "release_blockers": [
-        "Packaging and checksums are not implemented.",
-        "ConPTY interaction tests and supported Windows/console baselines are not validated."
+        "Minimum Windows evidence comes from the native ConPTY replay in rust.yml, promoted by release-candidate.yml.",
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
-        "id": "aarch64-pc-windows-msvc-baseline-v1",
+        "id": "aarch64-pc-windows-msvc-baseline-v2",
         "minimum_versions": {
           "os": "10.0",
-          "build": "22000"
+          "build": "26200"
         },
         "required_features": [
           "Windows console",
@@ -280,7 +280,7 @@
         "system": "windows",
         "machine": "aarch64",
         "binary_format": "pe",
-        "selection_note": "Selected Windows 11 ARM64 (reported by the OS as NT kernel 10.0, build 22000) or Windows 10 1809 x64 (Server 2019 equivalent API generation) for ConPTY. PE subsystem/import inspection alone cannot prove API availability or minimum-version execution; ConPTY and minimum-runtime tests remain pending."
+        "selection_note": "Windows 11 25H2, reported by the OS as NT kernel 10.0, build 26200. It is the oldest ARM64 build that a hosted runner offers. Build 22000, the earlier floor, left support in October 2024. PE inspection alone does not prove API availability, so each candidate runs the console scenarios on this build."
       },
       "capability_profile": "native",
       "evidence_status": "pending"
@@ -314,8 +314,8 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Inspect release ABI requirements before claiming a minimum glibc or kernel.",
       "release_blockers": [
-        "Packaging and checksums are not implemented.",
-        "Linked ABI requirements and minimum Linux/glibc baseline are not validated."
+        "Minimum Ubuntu 22.04 evidence comes from the QEMU guest replay in linux-release.yml.",
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
         "id": "x86_64-unknown-linux-gnu-baseline-v1",
@@ -386,8 +386,8 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Inspect release ABI requirements before claiming a minimum glibc or kernel.",
       "release_blockers": [
-        "Packaging and checksums are not implemented.",
-        "Linked ABI requirements and minimum Linux/glibc baseline are not validated."
+        "Minimum Ubuntu 22.04 evidence comes from the QEMU guest replay in linux-release.yml.",
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
         "id": "aarch64-unknown-linux-gnu-baseline-v1",

@@ -1,0 +1,227 @@
+name: Release candidate
+
+# Collects one commit's tested artifacts, adds the platforms that need signing or
+# an old system, and runs the release gate. It does not publish anything.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/freebsd-release.yml'
+      - '.github/workflows/linux-release.yml'
+      - '.github/workflows/macos-release.yml'
+      - '.github/workflows/release-candidate.yml'
+      - '.github/workflows/riscv-release.yml'
+      - '.github/workflows/rust.yml'
+      - '.github/workflows/web.yml'
+      - 'build/release_candidate.py'
+      - 'build/targets.json'
+      - 'build/test_release_candidate.py'
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Check the candidate assembler
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s build -p 'test_release_candidate.py' -v
+
+  runs:
+    name: Find the green runs of this commit
+    if: ${{ github.event_name != 'pull_request' && github.repository == 'stokaro/hiewbie' }}
+    needs: tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      rust: ${{ steps.select.outputs.rust }}
+      web: ${{ steps.select.outputs.web }}
+      riscv: ${{ steps.select.outputs.riscv }}
+      freebsd: ${{ steps.select.outputs.freebsd }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select a complete run of every required workflow
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 build/release_candidate.py runs --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA"
+
+  macos:
+    name: macOS
+    needs: runs
+    uses: ./.github/workflows/macos-release.yml
+    secrets:
+      APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+
+  linux:
+    name: Linux GNU
+    needs: runs
+    uses: ./.github/workflows/linux-release.yml
+
+  windows:
+    name: Windows at the selected builds
+    needs: runs
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      MINIMUM_IMAGE: mcr.microsoft.com/windows/servercore:ltsc2019
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the executables that the Rust run tested
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*-pc-windows-msvc
+          path: ${{ runner.temp }}/windows
+          run-id: ${{ needs.runs.outputs.rust }}
+          github-token: ${{ github.token }}
+      - name: Replay the x64 executable on build 17763
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = 'x86_64-pc-windows-msvc'
+          $tested = Join-Path $env:RUNNER_TEMP 'windows'
+          $probe = Join-Path $env:RUNNER_TEMP 'probe'
+          New-Item -ItemType Directory -Path (Join-Path $probe 'candidate') | Out-Null
+          Copy-Item -Recurse -LiteralPath scripts -Destination $probe
+          Copy-Item -LiteralPath (Join-Path $tested "native-conpty-$target\hiewbie.exe"),
+            (Join-Path $tested "native-inspection-$target\inspection.json") -Destination (Join-Path $probe 'candidate')
+          docker create --isolation=hyperv --memory 2g --name minimum $env:MINIMUM_IMAGE `
+            powershell -NoLogo -NoProfile -File C:\probe\scripts\windows_minimum_replay.ps1 `
+            -Binary C:\probe\candidate\hiewbie.exe -Inspection C:\probe\candidate\inspection.json `
+            -Report C:\probe\candidate\minimum.json -Commit $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'The minimum Windows container was not created.' }
+          docker cp $probe minimum:/probe
+          if ($LASTEXITCODE -ne 0) { throw 'The candidate was not copied into the container.' }
+          docker start -a minimum
+          $status = $LASTEXITCODE
+          foreach ($name in 'minimum.json', 'minimum.vt') {
+            docker cp "minimum:/probe/candidate/$name" (Join-Path $tested "native-conpty-$target")
+          }
+          if ($status -ne 0) { throw "The minimum Windows replay ended with $status." }
+      - name: Promote both executables with their minimum reports
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tested = Join-Path $env:RUNNER_TEMP 'windows'
+          # The hosted ARM64 runner has the selected build, so its full replay counts.
+          $reports = @{ 'x86_64-pc-windows-msvc' = 'minimum.json'; 'aarch64-pc-windows-msvc' = 'run.json' }
+          foreach ($target in $reports.Keys) {
+            $source = Join-Path $tested "native-conpty-$target"
+            $output = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "promoted\$target")
+            Copy-Item -LiteralPath (Join-Path $source 'hiewbie.exe') -Destination $output.FullName
+            Copy-Item -LiteralPath (Join-Path $source $reports[$target]) -Destination (Join-Path $output.FullName 'replay.json')
+            ./scripts/promote_windows_minimum_evidence.ps1 `
+              -Binary (Join-Path $source 'hiewbie.exe') `
+              -BaseEvidence (Join-Path $source 'artifact-evidence.json') `
+              -PromptReport (Join-Path $source $reports[$target]) `
+              -Output (Join-Path $output.FullName 'runtime-verified.json') `
+              -LogRef 'replay.json'
+          }
+      - name: Retain the x64 executable and evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-windows-x86_64-pc-windows-msvc
+          path: ${{ runner.temp }}/promoted/x86_64-pc-windows-msvc
+          if-no-files-found: error
+      - name: Retain the ARM64 executable and evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-windows-aarch64-pc-windows-msvc
+          path: ${{ runner.temp }}/promoted/aarch64-pc-windows-msvc
+          if-no-files-found: error
+      - name: Retain the failed replay
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-minimum-diagnostics
+          path: |
+            ${{ runner.temp }}/windows/native-conpty-x86_64-pc-windows-msvc/minimum.json
+            ${{ runner.temp }}/windows/native-conpty-x86_64-pc-windows-msvc/minimum.vt
+          if-no-files-found: ignore
+
+  assemble:
+    name: Verify the complete candidate
+    needs: [runs, macos, linux, windows]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Take the archives of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{hiewbie,universal-runtime}-*'
+          path: ${{ runner.temp }}/downloads
+      - name: Take the browser archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: hiewbie-browser-*
+          path: ${{ runner.temp }}/downloads
+          run-id: ${{ needs.runs.outputs.web }}
+          github-token: ${{ github.token }}
+      - name: Take the RISC-V archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: hiewbie-riscv-*
+          path: ${{ runner.temp }}/downloads
+          run-id: ${{ needs.runs.outputs.riscv }}
+          github-token: ${{ github.token }}
+      - name: Take the FreeBSD archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: hiewbie-*-unknown-freebsd-*
+          path: ${{ runner.temp }}/downloads
+          run-id: ${{ needs.runs.outputs.freebsd }}
+          github-token: ${{ github.token }}
+      - name: Lay out the assets and their evidence
+        run: |
+          cargo fetch --locked
+          python3 build/release_candidate.py assemble --commit "$GITHUB_SHA" \
+            --downloads "$RUNNER_TEMP/downloads" --out "$RUNNER_TEMP/candidate"
+      - name: Run the release gate
+        run: |
+          set -o pipefail
+          cargo xtask verify-release --commit "$GITHUB_SHA" \
+            --assets "$RUNNER_TEMP/candidate/assets" --evidence "$RUNNER_TEMP/candidate/evidence" |
+            tee "$RUNNER_TEMP/candidate/verification.json"
+      - name: Retain the verified candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-release-candidate
+          path: |
+            ${{ runner.temp }}/candidate/assets
+            ${{ runner.temp }}/candidate/evidence
+            ${{ runner.temp }}/candidate/verification.json
+          if-no-files-found: error
