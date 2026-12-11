@@ -716,16 +716,17 @@ fn normalize_temporary_attributes(
         "clearing the temporary file attribute",
         temporary.keep().map_err(|error| error.error),
     )?;
-    Ok(tempfile::NamedTempFile::from_parts(
-        file,
-        tempfile::TempPath::from_path(path),
-    ))
+    let path = save_io(
+        "restoring the cleanup of the temporary file",
+        tempfile::TempPath::try_from_path(path),
+    )?;
+    Ok(tempfile::NamedTempFile::from_parts(file, path))
 }
 
 fn commit_temporary(temporary: tempfile::NamedTempFile, path: &Path) -> Result<File, SaveError> {
     #[cfg(windows)]
     {
-        // tempfile 3.23 uses MoveFileExW alone, which cannot replace our open
+        // tempfile 3.27 uses MoveFileExW alone, which cannot replace our open
         // source. Rust 1.90 fs::rename retries access-denied with POSIX rename
         // semantics while retaining existing handles to the original bytes.
         let (file, mut cleanup) = temporary.into_parts();
