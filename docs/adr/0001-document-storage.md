@@ -133,7 +133,7 @@ is blocked, and Esc exits so the user can reopen it. The application never
 reports that an already completed replacement was rolled back.
 
 The Windows distinction is required while readers retain open handles.
-`tempfile` 3.23.0's Windows `persist` calls `MoveFileExW` alone;
+`tempfile` 3.27.0's Windows `persist` calls `MoveFileExW` alone;
 [Rust 1.90.0's implementation](https://github.com/rust-lang/rust/blob/1.90.0/library/std/src/sys/fs/windows.rs)
 can retry an access-denied replacement with `FileRenameInfoEx` and POSIX
 replacement semantics. [Microsoft documents](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)
