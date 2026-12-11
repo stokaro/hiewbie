@@ -85,6 +85,19 @@ function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds =
     } while ($deadline.Elapsed.TotalSeconds -lt $Seconds)
     throw ("Timed out waiting for '{0}' (without '{1}').{2}{3}" -f $Marker, $Absent, $newline, $frame)
 }
+# With the keyboard flush on, the editor drops the keys that arrive before it
+# has drawn the last one, so a key right after a burst can need another press.
+function Send-KeyUntil([string] $Marker, [ConsoleKey] $Key, [int] $Flags = 0) {
+    foreach ($attempt in 1..5) {
+        Send-Key $Key 0 $Flags
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        while ($deadline.Elapsed.TotalSeconds -lt 3) {
+            if ([PromptConsole]::Screen().Contains($Marker)) { return }
+            Start-Sleep -Milliseconds 40
+        }
+    }
+    Expect-Screen $Marker
+}
 function Expect-Caret([string] $Position) {
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -625,8 +638,7 @@ try {
         Exercise "settings-$flush.bin" ([byte[]](0..31)) {
             [PromptConsole]::KeyBurst([uint16][ConsoleKey]::RightArrow, 0, 256, 4)
             Expect-Screen $marker
-            Send-Key F10 0 $control
-            Expect-Screen 'Session positions saved'
+            Send-KeyUntil 'Session positions saved' F10 $control
         } -HexOptions "/INI=settings.ini /SAV=$state --theme monochrome $override"
         $stored = Get-Content -LiteralPath (Join-Path $root $state) -Raw | ConvertFrom-Json
         if ($stored.version -ne 1 -or $stored.visits[0].offset -ne $offset -or
