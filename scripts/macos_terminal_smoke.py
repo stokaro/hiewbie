@@ -93,8 +93,10 @@ class ScriptedWindow:
     def key(self, *keys: str) -> None:
         if self.loses_first_press:
             # Home does nothing at the start of the file if it arrives after all.
+            # On a slow host the next press is lost too if it follows at once.
             self.loses_first_press = False
-            keys = ("home", *keys)
+            self.key("home")
+            time.sleep(1)
         lines = []
         for value in keys:
             *modifiers, name = value.split("+")
@@ -199,8 +201,9 @@ class ITerm2(ScriptedWindow):
         return self.tell(f"contents of {self.session()}")
 
     def screen(self) -> str:
-        # The text also has the lines that a smaller window pushed out of view.
-        return "\n".join(self.history().split("\n")[-self.rows:])
+        # The text also has the lines that a smaller window pushed out of view,
+        # and a line break after a row that the application did not fill.
+        return "\n".join(self.history().removesuffix("\n").split("\n")[-self.rows:])
 
     def dimensions(self) -> list[int]:
         size = self.tell(f"{{columns, rows}} of {self.session()}")

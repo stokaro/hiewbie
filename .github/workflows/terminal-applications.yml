@@ -219,11 +219,20 @@ jobs:
         shell: powershell
         run: |
           # The ARM64 image asks about a Microsoft account in a window that takes
-          # the focus and comes back. Nobody can answer on these discarded hosts.
+          # the focus, and without it the start menu can open. Nobody can answer
+          # on these discarded hosts, and a key must reach the terminal.
           $null = Start-Job {
+            Add-Type -Namespace Desktop -Name Front -MemberDefinition @'
+              [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+              [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint id);
+          '@
             while ($true) {
-              Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
-              Start-Sleep -Milliseconds 500
+              [uint32] $id = 0
+              $null = [Desktop.Front]::GetWindowThreadProcessId([Desktop.Front]::GetForegroundWindow(), [ref] $id)
+              Get-Process -Id $id -ErrorAction SilentlyContinue |
+                Where-Object ProcessName -In WWAHost, SearchHost, StartMenuExperienceHost |
+                Stop-Process -Force
+              Start-Sleep -Milliseconds 300
             }
           }
           ./scripts/windows_terminal_host.ps1 -Binary target/release/hiewbie.exe `
