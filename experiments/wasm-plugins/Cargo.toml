@@ -13,4 +13,4 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 hiewbie-core = { path = "../../crates/hiewbie-core" }
-wasmi = { version = "=2.0.4", default-features = false, features = ["portable-dispatch", "std", "validate"] }
+wasmi = { version = "=2.0.5", default-features = false, features = ["portable-dispatch", "std", "validate"] }
