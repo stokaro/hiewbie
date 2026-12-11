@@ -10,7 +10,7 @@ use crate::{Bookmarks, encoding::EncodingId};
 const FORMAT: &str = "hiewbie-annotations";
 const NATIVE_VERSION: u32 = 2;
 const PORTABLE_VERSION: u32 = 3;
-pub const MAX_SIDECAR_BYTES: usize = 1024 * 1024;
+pub const MAX_SIDECAR_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -151,7 +151,7 @@ impl Sidecar {
 
 fn check_length(bytes: &[u8]) -> io::Result<()> {
     if bytes.len() > MAX_SIDECAR_BYTES {
-        return Err(invalid("annotation sidecar exceeds 1 MiB"));
+        return Err(invalid("annotation sidecar exceeds 8 MiB"));
     }
     Ok(())
 }

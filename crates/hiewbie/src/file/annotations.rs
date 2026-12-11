@@ -163,7 +163,7 @@ fn read_sidecar(path: &Path, source: &FileSource) -> io::Result<Option<Vec<u8>>>
     file.take(MAX_SIDECAR_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() > MAX_SIDECAR_BYTES {
-        return Err(invalid("annotation sidecar exceeds 1 MiB"));
+        return Err(invalid("annotation sidecar exceeds 8 MiB"));
     }
     Ok(Some(bytes))
 }

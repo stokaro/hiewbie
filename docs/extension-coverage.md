@@ -33,7 +33,7 @@ there, not that a particular module has a replacement.
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
 | Search | Part | A module scans the bytes itself. It cannot start the editor's search or continue it with F7 |
 | Read names and comments | Works | `names-to-header` |
-| Add names and comments | Works | The user keeps the findings of a run as names and comments with F4, up to 1,024 for a file (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
+| Add names and comments | Works | The user keeps the findings of a run as names and comments with F4, up to 16,384 for a file (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
 | Color ranges in the views | Works | F3 marks findings in Hex, Decode and, in the native editor, Text, in one of four colors that the module chooses (`png-chunks`) or only underlined. The user's colors come first |
 | Clipboard | Works | The user copies text output (`copy-as-c`) and gives the text on the clipboard to a module in place of a file (`file-diff`). A module never reads or writes the clipboard itself |
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
@@ -91,7 +91,7 @@ These hold for every extension and have tests of their own:
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |
 | BL_FILE, Locate, CRACK | Works | |
-| NamesPeMap, LoadMapEx, DSymLoad | Part | More than 1,024 names and comments in a file, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
+| NamesPeMap, LoadMapEx, DSymLoad | Part | Choice of what wins when a name exists: the name of the user always stays. A file has at most 16,384 names and comments. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |
 | SciView | Missing | A text editor as a service |

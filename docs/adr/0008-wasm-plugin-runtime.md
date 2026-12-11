@@ -239,7 +239,7 @@ input, the virtual address or `-` when the byte has none or more than one, and t
 text up to the end of the line. Numbers are decimal. Lines follow the file offset;
 at the same byte comments come first. A text has no control characters, so a line
 never splits. With `input=document` the offsets are file offsets. A document has at
-most 1,024 annotations of 160 bytes, so the list stays below 256 KiB.
+most 16,384 annotations of 160 bytes, so the list stays below 4 MiB.
 
 The host makes the list when the run starts, and view events get the same one. A
 call costs 1,000 fuel units plus one per copied byte. Reading past the end copies
@@ -787,7 +787,7 @@ finding, and records the extension ID as the owner of the entry.
 replaces the earlier ones, or removes them if nothing would change. A byte with a
 name from anyone else keeps it, the same holds for a comment, and both are counted as
 skipped. A name and a comment can share a byte. The change is complete or does not
-happen, for example when it would exceed 1,024 annotations. Editing an owned
+happen, for example when it would exceed 16,384 annotations. Editing an owned
 entry clears the owner, so no later run can overwrite the user's text. This is a
 host action like F3, so the module needs no capability and cannot cause it.
 

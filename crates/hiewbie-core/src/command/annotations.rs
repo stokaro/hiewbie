@@ -27,15 +27,9 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() {
             return None;
         }
-        self.annotations.entries().iter().rev().find_map(|entry| {
-            let AnnotationValue::Color(color) = entry.value else {
-                return None;
-            };
-            entry
-                .anchor
-                .resolve(self.document.len(), None)?
-                .contains(offset)
-                .then_some(color)
+        self.annotations.colors().find_map(|(anchor, color)| {
+            let range = anchor.resolve(self.document.len(), None)?;
+            range.contains(offset).then_some(color)
         })
     }
 
@@ -239,18 +233,9 @@ impl<S: ByteSource> Editor<S> {
         self.check_annotation_context()?;
         let offset = self
             .annotations
-            .entries()
-            .iter()
-            .filter_map(|entry| {
-                matches!(entry.value, AnnotationValue::Color(_))
-                    .then(|| {
-                        entry
-                            .anchor
-                            .resolve(self.document.len(), None)
-                            .map(|range| range.offset)
-                    })
-                    .flatten()
-            })
+            .colors()
+            .filter_map(|(anchor, _)| anchor.resolve(self.document.len(), None))
+            .map(|range| range.offset)
             .min_by_key(|&offset| (offset <= self.cursor, offset))
             .ok_or(Error::Unavailable("No active color marks"))?;
         self.dispatch(Command::GotoFileTarget(offset))

@@ -2,7 +2,7 @@
 
 pub mod sidecar;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
@@ -12,10 +12,13 @@ use crate::{ByteSource, Document, Error, FileOffset};
 
 pub mod name_transfer;
 
-pub const MAX_ANNOTATIONS: usize = 1024;
+/// Names, comments and color marks of one file together.
+pub const MAX_ANNOTATIONS: usize = 16 * 1024;
+/// A view looks at all color marks for each byte that it shows.
+pub const MAX_COLOR_MARKS: usize = 1024;
 pub const MAX_ANNOTATION_TEXT: usize = 160;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnnotationDomain {
     #[default]
@@ -104,7 +107,7 @@ impl AnnotationValue {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnnotationAnchor {
     pub domain: AnnotationDomain,
@@ -260,19 +263,54 @@ impl KeptFindings {
     }
 }
 
+/// The annotations of a file, in the order of their IDs.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(transparent)]
-pub struct Annotations(Vec<Annotation>);
+#[serde(from = "Vec<Annotation>", into = "Vec<Annotation>")]
+pub struct Annotations {
+    entries: Vec<Annotation>,
+    /// Where the color marks are. A view asks for the color of every byte.
+    colors: Vec<usize>,
+}
+
+impl From<Vec<Annotation>> for Annotations {
+    fn from(entries: Vec<Annotation>) -> Self {
+        let colors = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.value.text().is_none())
+            .map(|(index, _)| index)
+            .collect();
+        Self { entries, colors }
+    }
+}
+
+impl From<Annotations> for Vec<Annotation> {
+    fn from(annotations: Annotations) -> Self {
+        annotations.entries
+    }
+}
 
 impl Annotations {
     pub fn entries(&self) -> &[Annotation] {
-        &self.0
+        &self.entries
+    }
+
+    /// The color marks, the latest first.
+    pub(crate) fn colors(&self) -> impl Iterator<Item = (&AnnotationAnchor, MarkColor)> {
+        self.colors.iter().rev().filter_map(|&index| {
+            let Annotation { anchor, value, .. } = &self.entries[index];
+            match value {
+                AnnotationValue::Color(color) => Some((anchor, *color)),
+                AnnotationValue::Name(_) | AnnotationValue::Comment(_) => None,
+            }
+        })
     }
 
     pub fn validate(&self) -> bool {
-        self.0.len() <= MAX_ANNOTATIONS
-            && self.0.windows(2).all(|pair| pair[0].id < pair[1].id)
-            && self.0.iter().all(|entry| {
+        self.entries.len() <= MAX_ANNOTATIONS
+            && self.colors.len() <= MAX_COLOR_MARKS
+            && self.entries.windows(2).all(|pair| pair[0].id < pair[1].id)
+            && self.entries.iter().all(|entry| {
                 let anchor = entry.anchor;
                 entry.id != 0
                     && anchor.length != 0
@@ -299,11 +337,14 @@ impl Annotations {
             })
     }
 
+    fn position(&self, id: u64) -> Result<usize, Error> {
+        self.entries
+            .binary_search_by_key(&id, |entry| entry.id)
+            .map_err(|_| Error::Unavailable("Annotation no longer exists"))
+    }
+
     pub(crate) fn find(&self, id: u64) -> Result<&Annotation, Error> {
-        self.0
-            .iter()
-            .find(|entry| entry.id == id)
-            .ok_or(Error::Unavailable("Annotation no longer exists"))
+        self.position(id).map(|index| &self.entries[index])
     }
 
     pub(crate) fn put(
@@ -313,44 +354,92 @@ impl Annotations {
         value: AnnotationValue,
     ) -> Result<(), Error> {
         let existing = match id {
-            Some(id) => Some(self.find(id)?),
-            None => self.0.iter().find(|entry| {
-                entry.anchor == anchor
-                    && std::mem::discriminant(&entry.value) == std::mem::discriminant(&value)
-            }),
-        };
-        if let Some(existing) = existing {
-            let id = existing.id;
-            let index = self
-                .0
-                .binary_search_by_key(&id, |entry| entry.id)
-                .expect("existing annotation");
-            self.0[index] = Annotation {
-                id,
-                anchor,
-                value,
-                owner: None,
-            };
-        } else {
-            if self.0.len() >= MAX_ANNOTATIONS {
-                return Err(Error::LimitExceeded {
-                    resource: "annotations",
-                    limit: MAX_ANNOTATIONS,
-                });
+            Some(id) => Some(self.position(id)?),
+            None => {
+                let key = key(&anchor, &value);
+                let mut entries = self.entries.iter();
+                entries.position(|entry| self::key(&entry.anchor, &entry.value) == key)
             }
-            let id = self.next_id()?;
-            self.0.push(Annotation {
-                id,
-                anchor,
-                value,
-                owner: None,
-            });
+        };
+        self.place(existing, anchor, value).map(|_| ())
+    }
+
+    /// Put many names and comments. Each replaces the one of its kind at the
+    /// same anchor.
+    pub(crate) fn put_all(
+        &mut self,
+        values: impl Iterator<Item = (AnnotationAnchor, AnnotationValue)>,
+    ) -> Result<(), Error> {
+        let mut places = HashMap::new();
+        for (index, entry) in self.entries.iter().enumerate() {
+            // The first one counts, as in [`Self::put`].
+            places
+                .entry(key(&entry.anchor, &entry.value))
+                .or_insert(index);
+        }
+        for (anchor, value) in values {
+            let key = key(&anchor, &value);
+            let index = self.place(places.get(&key).copied(), anchor, value)?;
+            places.entry(key).or_insert(index);
         }
         Ok(())
     }
 
+    /// Put an annotation in place of the one at `index`, or after the last.
+    fn place(
+        &mut self,
+        index: Option<usize>,
+        anchor: AnnotationAnchor,
+        value: AnnotationValue,
+    ) -> Result<usize, Error> {
+        let is_color = value.text().is_none();
+        let index = match index {
+            Some(index) => {
+                let id = self.entries[index].id;
+                self.entries[index] = Annotation {
+                    id,
+                    anchor,
+                    value,
+                    owner: None,
+                };
+                // A repair or an edit keeps the kind.
+                return Ok(index);
+            }
+            None => self.entries.len(),
+        };
+        if index >= MAX_ANNOTATIONS {
+            return Err(too_many());
+        }
+        if is_color {
+            if self.colors.len() >= MAX_COLOR_MARKS {
+                return Err(Error::LimitExceeded {
+                    resource: "color marks",
+                    limit: MAX_COLOR_MARKS,
+                });
+            }
+            self.colors.push(index);
+        }
+        let id = self.next_id()?;
+        self.entries.push(Annotation {
+            id,
+            anchor,
+            value,
+            owner: None,
+        });
+        Ok(index)
+    }
+
+    /// Remove the names and comments, and keep the color marks.
+    pub(crate) fn clear_texts(&mut self) {
+        let entries = std::mem::take(&mut self.entries);
+        let colors = entries
+            .into_iter()
+            .filter(|entry| entry.value.text().is_none());
+        *self = colors.collect::<Vec<_>>().into();
+    }
+
     fn next_id(&self) -> Result<u64, Error> {
-        self.0
+        self.entries
             .last()
             .map_or(0, |entry| entry.id)
             .checked_add(1)
@@ -365,35 +454,30 @@ impl Annotations {
         owner: &str,
         findings: impl Iterator<Item = (FileOffset, AnnotationValue)>,
     ) -> Result<KeptFindings, Error> {
-        let mut kept = Self(
-            self.0
-                .iter()
-                .filter(|entry| entry.owner.as_deref() != Some(owner))
-                .cloned()
-                .collect(),
-        );
+        let mut kept: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.owner.as_deref() != Some(owner))
+            .cloned()
+            .collect();
         let is_name = |value: &AnnotationValue| matches!(value, AnnotationValue::Name(_));
         let mut taken: BTreeSet<(u64, bool)> = kept
-            .0
             .iter()
             .filter(|entry| !entry.anchor.stale && entry.value.text().is_some())
             .map(|entry| (entry.anchor.offset, is_name(&entry.value)))
             .collect();
-        let (first, mut skipped) = (kept.0.len(), 0);
+        let (first, mut skipped) = (kept.len(), 0);
         let mut id = self.next_id()?;
         for (offset, value) in findings {
             if !taken.insert((offset.get(), is_name(&value))) {
                 skipped += 1;
                 continue;
             }
-            if kept.0.len() == MAX_ANNOTATIONS {
-                return Err(Error::LimitExceeded {
-                    resource: "annotations",
-                    limit: MAX_ANNOTATIONS,
-                });
+            if kept.len() == MAX_ANNOTATIONS {
+                return Err(too_many());
             }
             let point = FileRange { offset, len: 1 };
-            kept.0.push(Annotation {
+            kept.push(Annotation {
                 id,
                 anchor: AnnotationAnchor::at(point, AnnotationDomain::File, None)?,
                 value: match value {
@@ -407,9 +491,9 @@ impl Annotations {
                 .checked_add(1)
                 .ok_or(Error::Unavailable("Annotation IDs exhausted"))?;
         }
-        let added = kept.0.split_off(first);
+        let added = kept.split_off(first);
         let earlier: Vec<_> = self
-            .0
+            .entries
             .iter()
             .filter(|entry| entry.owner.as_deref() == Some(owner))
             .map(|entry| (entry.anchor, &entry.value))
@@ -427,29 +511,28 @@ impl Annotations {
             KeptFindings::Removed { names, comments }
         } else {
             let (names, comments) = count(&mut added.iter().map(|entry| &entry.value));
-            kept.0.extend(added);
+            kept.extend(added);
             KeptFindings::Added {
                 names,
                 comments,
                 skipped,
             }
         };
-        *self = kept;
+        *self = kept.into();
         Ok(result)
     }
 
     pub(crate) fn remove(&mut self, id: u64) -> Result<(), Error> {
-        let index = self
-            .0
-            .binary_search_by_key(&id, |entry| entry.id)
-            .map_err(|_| Error::Unavailable("Annotation no longer exists"))?;
-        self.0.remove(index);
+        let index = self.position(id)?;
+        let mut entries = std::mem::take(&mut self.entries);
+        entries.remove(index);
+        *self = entries.into();
         Ok(())
     }
 
     /// Retain the old coordinates as quarantined records for explicit repair.
     pub fn mark_stale(&mut self) {
-        for entry in &mut self.0 {
+        for entry in &mut self.entries {
             entry.anchor.stale = true;
         }
     }
@@ -459,7 +542,7 @@ impl Annotations {
             return;
         }
         let map = document.source_provenance();
-        for entry in &mut self.0 {
+        for entry in &mut self.entries {
             let anchor = &mut entry.anchor;
             if anchor.stale {
                 continue;
@@ -473,6 +556,21 @@ impl Annotations {
                 anchor.address = offset;
             }
         }
+    }
+}
+
+/// What [`Annotations::put`] replaces: one value of each kind at an anchor.
+fn key(
+    anchor: &AnnotationAnchor,
+    value: &AnnotationValue,
+) -> (AnnotationAnchor, std::mem::Discriminant<AnnotationValue>) {
+    (*anchor, std::mem::discriminant(value))
+}
+
+fn too_many() -> Error {
+    Error::LimitExceeded {
+        resource: "annotations",
+        limit: MAX_ANNOTATIONS,
     }
 }
 
@@ -538,22 +636,20 @@ mod tests {
         assert!(AnnotationText::new(&"é".repeat(MAX_ANNOTATION_TEXT / 2 + 1)).is_none());
         assert!(AnnotationText::new("line\nbreak").is_none());
 
-        let entries = (1..=MAX_ANNOTATIONS as u64)
+        let valid = |entries: &Vec<_>| Annotations::from(entries.clone()).validate();
+        let mut entries: Vec<_> = (1..=MAX_ANNOTATIONS as u64)
             .map(|id| name(id, "n".into()))
             .collect();
-        let mut annotations = Annotations(entries);
-        assert!(annotations.validate());
-        annotations
-            .0
-            .push(name(MAX_ANNOTATIONS as u64 + 1, "n".into()));
-        assert!(!annotations.validate());
+        assert!(valid(&entries));
+        entries.push(name(MAX_ANNOTATIONS as u64 + 1, "n".into()));
+        assert!(!valid(&entries));
 
-        annotations.0.pop();
-        annotations.0[1].id = 1;
-        assert!(!annotations.validate());
-        annotations.0[1].id = 2;
-        annotations.0[1].value = AnnotationValue::Name("x".repeat(MAX_ANNOTATION_TEXT + 1));
-        assert!(!annotations.validate());
+        entries.pop();
+        entries[1].id = 1;
+        assert!(!valid(&entries));
+        entries[1].id = 2;
+        entries[1].value = AnnotationValue::Name("x".repeat(MAX_ANNOTATION_TEXT + 1));
+        assert!(!valid(&entries));
     }
 
     #[test]
@@ -682,13 +778,14 @@ mod tests {
             annotations
         );
         assert_eq!(stored.matches("owner").count(), 1);
-        annotations.0.last_mut().unwrap().owner = Some("Not an ID".into());
-        assert!(!annotations.validate());
+        let mut entries = Vec::from(annotations);
+        entries.last_mut().unwrap().owner = Some("Not an ID".into());
+        assert!(!Annotations::from(entries).validate());
     }
 
     #[test]
     fn names_of_an_extension_do_not_replace_a_name_of_the_user() {
-        let mut annotations = Annotations(vec![name(5, "mine".into())]);
+        let mut annotations = Annotations::from(vec![name(5, "mine".into())]);
         let before = annotations.clone();
         let at = |offset| FileOffset::new(offset);
         let name = |text: &str| AnnotationValue::Name(text.into());
@@ -733,17 +830,76 @@ mod tests {
         assert_eq!(outcome.summary(), "Nothing added; 1 already there");
         assert!(!outcome.changed());
         // A color has no owner.
-        annotations.0[0].value = AnnotationValue::Color(MarkColor::Cyan);
-        annotations.0[0].owner = Some("map".into());
-        assert!(!annotations.validate());
+        let mut entries = Vec::from(annotations);
+        entries[0].value = AnnotationValue::Color(MarkColor::Cyan);
+        assert!(Annotations::from(entries.clone()).validate());
+        entries[0].owner = Some("map".into());
+        assert!(!Annotations::from(entries).validate());
+    }
+
+    #[test]
+    fn color_marks_stay_found_when_other_entries_come_and_go() {
+        let at = |offset: u64, length| AnnotationAnchor {
+            address: offset,
+            offset,
+            length,
+            ..name(1, String::new()).anchor
+        };
+        let text = |text: &str| AnnotationValue::Name(text.into());
+        let colors = |annotations: &Annotations| -> Vec<_> {
+            let marks = annotations.colors();
+            marks
+                .map(|(anchor, color)| (anchor.offset, color))
+                .collect()
+        };
+        let mut annotations = Annotations::default();
+        annotations.put(None, at(0, 1), text("a")).unwrap();
+        let cyan = AnnotationValue::Color(MarkColor::Cyan);
+        annotations.put(None, at(4, 8), cyan).unwrap();
+        annotations.put(None, at(9, 1), text("b")).unwrap();
+        let green = AnnotationValue::Color(MarkColor::Green);
+        annotations.put(None, at(6, 2), green.clone()).unwrap();
+        // The latest mark comes first, and another color replaces the same one.
+        let both = [(6, MarkColor::Green), (4, MarkColor::Cyan)];
+        assert_eq!(colors(&annotations), both);
+        annotations.remove(1).unwrap();
+        assert_eq!(colors(&annotations), both);
+        annotations.put(None, at(4, 8), green).unwrap();
+        assert_eq!(annotations.entries().len(), 3);
+
+        // Records of an import replace a name at the same place, also one of
+        // the same import, and leave the colors alone.
+        let records = [(9, "c"), (2, "d"), (2, "e")];
+        let records = records.map(|(offset, name)| (at(offset, 1), text(name)));
+        annotations.put_all(records.into_iter()).unwrap();
+        let texts = annotations.entries().iter();
+        let texts: Vec<_> = texts.filter_map(|entry| entry.value.text()).collect();
+        assert_eq!(texts, ["c", "e"]);
+        assert!(annotations.validate());
+        annotations.clear_texts();
+        assert_eq!(annotations.entries().len(), 2);
+        assert_eq!(colors(&annotations).len(), 2);
+
+        // More marks than a view can look at are refused.
+        let mark = |offset| (at(offset, 1), AnnotationValue::Color(MarkColor::Cyan));
+        let mut full = Annotations::default();
+        let marks = (0..MAX_COLOR_MARKS as u64).map(mark);
+        full.put_all(marks).unwrap();
+        assert!(full.validate() && full.put_all([mark(1 << 20)].into_iter()).is_err());
+        let mut entries = Vec::from(full);
+        entries.push(Annotation {
+            id: 1 << 20,
+            ..entries[0].clone()
+        });
+        assert!(!Annotations::from(entries).validate());
     }
 
     #[test]
     fn keeping_findings_is_complete_or_changes_nothing() {
-        let entries = (1..MAX_ANNOTATIONS as u64)
+        let entries: Vec<_> = (1..MAX_ANNOTATIONS as u64)
             .map(|id| name(id, "n".into()))
             .collect();
-        let mut annotations = Annotations(entries);
+        let mut annotations = Annotations::from(entries);
         let before = annotations.clone();
         let findings = |count: u64| {
             (0..count).map(|offset| {
