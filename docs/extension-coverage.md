@@ -63,7 +63,7 @@ there, not that a particular module has a replacement.
 | Graphs and maps | Works | Rows of characters, each with an address of its own, that fill the window and are drawn again after a resize (`byte-map`). The keys or the mouse select a character, and the module learns the place with the next key. No pixels, and no event for the mouse or the focus alone |
 | Progress, early results and cancel | Works | `entropy-map` |
 | Work after each cursor move | Works | `same-bytes`, until the user stops it |
-| Change the meaning of keys | Missing | |
+| Change what keys type | Works | A [key map](../examples/key-maps/README.md) changes the characters that keys type into Text and Hex. It is data, not a module, and one is on at a time. No map for commands or for dialogs |
 
 ## Limits that a module cannot cross
 
@@ -98,7 +98,7 @@ These hold for every extension and have tests of their own:
 | SciView | Missing | A text editor as a service |
 | Hiewkey | Works | `command-menu` is such a menu |
 | cursor | Part | A color for the whole line |
-| KBD_CYR | Missing | Key mappings |
+| KBD_CYR | Works | |
 | PE_TIME | Missing | File times |
 | Detect It Easy HEM, Strings.py | Works | The program or the script must be in a directory of `PATH` |
 | IDA-Names-Server.py | Missing | Local connections |

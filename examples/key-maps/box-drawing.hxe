@@ -1,0 +1,7 @@
+hiewbie-extension 1
+id=box-drawing
+name=Box drawing characters
+operation=key-map
+map=7894561230. ┌┬┐├┼┤└┴┘─│
+map=qweasdzxcrf ╔╦╗╠╬╣╚╩╝═║
+map=tghb ░▒▓█

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Run the checked-in example extensions with a release binary and compare what
 # they report. The minimum-runtime guests and the native CI jobs use this, so it
-# needs only a POSIX shell, on Windows the one of Git. hiewbie itself checks each module against the SHA-256 in its manifest.
+# needs only a POSIX shell, on Windows the one of Git. hiewbie itself checks each
+# module against the SHA-256 in its manifest.
 # Usage: extension-check.sh <hiewbie> <directory with .hxe and .wasm> <expected>
 set -eu
 

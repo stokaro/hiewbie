@@ -3405,6 +3405,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             EntryColumn::Ascii => {
+                let character = self.extensions.typed(character);
                 if self.editor.mode() == ViewMode::Text {
                     return self.enter_text_character(character);
                 }

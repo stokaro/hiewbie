@@ -360,7 +360,7 @@ mod tests {
         );
         match Descriptor::parse(&text).unwrap() {
             Descriptor::Analysis(manifest) => *manifest,
-            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+            _ => panic!("expected an analysis manifest"),
         }
     }
 

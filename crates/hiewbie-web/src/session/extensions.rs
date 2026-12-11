@@ -329,6 +329,7 @@ impl<S: ByteSource> Session<S> {
                 },
                 block: match entry {
                     Entry::Operation { .. } => true,
+                    Entry::Keys { .. } => false,
                     Entry::Analysis(manifest) => manifest.input == Input::Block,
                 },
                 decided: match entry {
@@ -349,15 +350,15 @@ impl<S: ByteSource> Session<S> {
                 },
                 version: match entry {
                     Entry::Analysis(manifest) => manifest.version.clone(),
-                    Entry::Operation { .. } => String::new(),
+                    Entry::Operation { .. } | Entry::Keys { .. } => String::new(),
                 },
                 help: match entry {
                     Entry::Analysis(manifest) => manifest.help.clone(),
-                    Entry::Operation { .. } => Vec::new(),
+                    Entry::Operation { .. } | Entry::Keys { .. } => Vec::new(),
                 },
                 arguments: match entry {
                     Entry::Analysis(manifest) => self.argument_frames(manifest),
-                    Entry::Operation { .. } => Vec::new(),
+                    Entry::Operation { .. } | Entry::Keys { .. } => Vec::new(),
                 },
             })
             .collect()

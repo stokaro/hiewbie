@@ -3620,6 +3620,38 @@ try {
     await discardEdits();
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
 
+    // A key map changes typed text until it is turned off.
+    const typingFixture = join(directory, "typing.txt");
+    await writeFile(typingFixture, "Текст\n......\n");
+    await selectFile("#file", typingFixture);
+    const russianKeys = fileURLToPath(new URL("../examples/key-maps/russian-keys.hxe", import.meta.url));
+    await click("#extension-menu");
+    await selectFile('#dialog-form input[type="file"]', russianKeys);
+    await waitStatus("Extension registered");
+    const toggleKeyMap = async (message) => {
+        await click("#extension-menu");
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Russian keyboard").click()`);
+        await waitStatus(message);
+    };
+    await toggleKeyMap("Russian keyboard: on");
+    await mode("Text");
+    await configureText({ encoding: "utf8" });
+    await goto("b");
+    await key("e", true);
+    await poll("the Text edit", async () => (await text("#position")).includes("EDITMODE"));
+    for (const typed of "ghbdtn") await key(typed);
+    await poll("the typed Russian word", async () => (await text("#viewport")).includes("привет"));
+    await discardEdits();
+    await toggleKeyMap("Russian keyboard: off");
+    await goto("b");
+    await key("e", true);
+    for (const typed of "gh") await key(typed);
+    await poll("the typed Latin letters", async () => (await text("#viewport")).includes("gh...."));
+    await discardEdits();
+    assert.equal(await readFile(typingFixture, "utf8"), "Текст\n......\n");
+    console.log("PASS: Chromium typed Russian text with a key map until it was turned off.");
+
     // A version 2 manifest runs a hash-pinned Wasm analysis on the worker in
     // fuel slices, so Escape still reaches it.
     const pluginExample = fileURLToPath(new URL("../examples/plugins/int3-runs/", import.meta.url));

@@ -206,10 +206,9 @@ pub(super) fn run(
     let text = extension_run::read_manifest(&request.manifest)?;
     let manifest = match Descriptor::parse(&text).map_err(|error| error.to_string())? {
         Descriptor::Analysis(manifest) => manifest,
-        Descriptor::Operation(_) => {
+        Descriptor::Operation(_) | Descriptor::Keys(_) => {
             return Err(
-                "this manifest selects a built-in command; --run-extension runs WebAssembly modules"
-                    .into(),
+                "this manifest names no module; --run-extension runs WebAssembly modules".into(),
             );
         }
     };

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use hiewbie_core::extensions::{
     Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, Descriptor, EditCapability,
-    Edited, Input, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES,
-    MAX_SIGNATURES, OutputKind, Service, Signature,
+    Edited, Input, KeyMap, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES,
+    MAX_SIGNATURES, OutputKind, Service, Signature, is_printable,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use hiewbie_plugin::{
@@ -49,9 +49,10 @@ pub(super) fn check(input: &[u8]) {
 fn check_manifest(data: &[u8]) {
     let split = data.iter().position(|&byte| byte == 0);
     let (text, entered) = data.split_at(split.unwrap_or(data.len()));
-    let Ok(Descriptor::Analysis(manifest)) = Descriptor::parse(&String::from_utf8_lossy(text))
-    else {
-        return;
+    let manifest = match Descriptor::parse(&String::from_utf8_lossy(text)) {
+        Ok(Descriptor::Analysis(manifest)) => manifest,
+        Ok(Descriptor::Keys(map)) => return check_key_map(&map),
+        Ok(Descriptor::Operation(_)) | Err(_) => return,
     };
     assert!(manifest.formats.len() <= MAX_SIGNATURES);
     assert!(manifest.uses.len() <= MAX_SERVICES);
@@ -130,6 +131,27 @@ fn check_manifest(data: &[u8]) {
             }
         }
     }
+}
+
+/// A key map changes printable ASCII keys only, and types only what the screen
+/// can show.
+fn check_key_map(map: &KeyMap) {
+    let mut lines = format!(
+        "hiewbie-extension 1\nid={}\nname={}\noperation=key-map\n",
+        map.id, map.name
+    );
+    for keys in ('!'..='~').collect::<Vec<_>>().chunks(16) {
+        let typed: String = keys.iter().map(|&key| map.typed(key)).collect();
+        assert!(typed.chars().all(is_printable));
+        lines += &format!("map={} {typed}\n", String::from_iter(keys));
+    }
+    for other in ['\0', ' ', '\u{7f}', '\u{e9}', '\u{451}'] {
+        assert_eq!(map.typed(other), other);
+    }
+    let Ok(Descriptor::Keys(written)) = Descriptor::parse(&lines) else {
+        panic!("a written key map does not parse");
+    };
+    assert!(('!'..='~').all(|key| written.typed(key) == map.typed(key)));
 }
 
 /// A module sends any text as a request, and the server sends it on to any
@@ -349,7 +371,10 @@ fn assert_bounded(report: &Report, extent: u64) {
         if let Some((offset, len)) = row.link {
             inside(offset, len);
         }
-        assert!(row.command.is_none() || row.link.is_some() && row.parts.is_empty());
+        if let Some(command) = row.command {
+            assert!(row.link.is_some() || !command.needs_range());
+            assert!(row.parts.is_empty());
+        }
         let mut end = 0;
         for (index, part) in row.parts.iter().enumerate() {
             inside(part.link.0, part.link.1);
@@ -396,8 +421,10 @@ fn report_text(report: &Report) -> String {
     }));
     for row in &report.view {
         lines.push(match (row.link, row.command) {
-            (None, _) if row.text.is_empty() => "V".into(),
-            (None, _) => format!("V {}", row.text),
+            (None, Some(command)) if row.text.is_empty() => format!("C - - {}", command.name()),
+            (None, Some(command)) => format!("C - - {} {}", command.name(), row.text),
+            (None, None) if row.text.is_empty() => "V".into(),
+            (None, None) => format!("V {}", row.text),
             (Some((offset, len)), None) if row.text.is_empty() => format!("G {offset} {len}"),
             (Some((offset, len)), None) => format!("G {offset} {len} {}", row.text),
             (Some((offset, len)), Some(command)) if row.text.is_empty() => {
@@ -1549,6 +1576,22 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         .concat(),
     ));
 
+    macro_rules! key_map {
+        ($name:literal) => {
+            (
+                concat!("manifest-", $name),
+                &include_bytes!(concat!("../../../examples/key-maps/", $name, ".hxe"))[..],
+            )
+        };
+    }
+    for (name, manifest) in [
+        key_map!("box-drawing"),
+        key_map!("russian-keys"),
+        key_map!("ukrainian-keys"),
+    ] {
+        seeds.push((name.into(), [&[0], manifest].concat()));
+    }
+
     let report = |text: &str| [&[1], &0x1000_u64.to_le_bytes()[..], &[0], text.as_bytes()].concat();
     seeds.push((
         "report-every-record".into(),
@@ -1556,6 +1599,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
             "M Two parts\nF 0 16 header\nF 4095 1 last \u{3b2}\nK cyan\nN 7 1 _start\nV Name   Size\nS 0 4 heading\n\
              S 7 4 heading\nV\nG 16 32  text   \nS 1 2 good\nS 3 90 dim\nL 0 2 16 1\nL 3 1 17 31\n\
              C 48 4 view.set-mode=code start\nC 0 8 block.select-file-range\n\
+             C - - tools.calculator Count\nC - - search.open\nC 1 2 bookmark.recall Back\n\
              U Alt+F9 Nothing to undo\n",
         ),
     ));
@@ -1614,7 +1658,9 @@ mod tests {
     fn the_written_manifests_parse() {
         let seeds = seeds();
         let written = seeds.iter().filter(|(name, _)| {
-            name.starts_with("manifest-request") || name == "manifest-every-line"
+            name.starts_with("manifest-request")
+                || name == "manifest-every-line"
+                || name.ends_with("-keys")
         });
         let mut count = 0;
         for (name, seed) in written {
@@ -1624,7 +1670,7 @@ mod tests {
             assert!(parsed.is_ok(), "{name}: {:?}", parsed.err());
             count += 1;
         }
-        assert_eq!(count, 4);
+        assert_eq!(count, 6);
     }
 
     /// Host calls from a fixed sequence of numbers. Most are well formed, so

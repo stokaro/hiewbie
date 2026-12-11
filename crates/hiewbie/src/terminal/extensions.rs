@@ -646,7 +646,7 @@ impl ExtensionPicker {
         form.or(results)
             .or_else(|| match catalog.entry(self.selected)? {
                 Entry::Analysis(manifest) => Some(manifest),
-                Entry::Operation { .. } => None,
+                Entry::Operation { .. } | Entry::Keys { .. } => None,
             })
     }
 
@@ -1504,6 +1504,12 @@ impl<S: ByteSource> Ui<S> {
                                 Err(error) => picker.error = Some(error),
                             }
                         }
+                        Some(Entry::Keys { .. }) => {
+                            if let Some(message) = self.extensions.toggle_keys(picker.selected) {
+                                self.notice(message);
+                            }
+                            return UiAction::Continue;
+                        }
                         Some(Entry::Operation { operation, .. }) => {
                             let command = Command::RunExtension(operation);
                             let result = match operation {
@@ -1875,10 +1881,7 @@ impl<S: ByteSource> Ui<S> {
         self.extension_discovery
             .loaded
             .retain(|loaded| loaded != id);
-        Ok(match descriptor {
-            Descriptor::Operation(manifest) => manifest.name,
-            Descriptor::Analysis(manifest) => manifest.name,
-        })
+        Ok(descriptor.name().to_owned())
     }
 
     /// Register a version 1 manifest, or load, verify, and register the
@@ -1886,7 +1889,7 @@ impl<S: ByteSource> Ui<S> {
     fn load_extension(&mut self, path: &Path) -> Result<usize, String> {
         let input = read_manifest(path)?;
         let manifest = match Descriptor::parse(&input).map_err(|error| error.to_string())? {
-            Descriptor::Operation(_) => {
+            Descriptor::Operation(_) | Descriptor::Keys(_) => {
                 return self
                     .extensions
                     .register(&input)

@@ -1,7 +1,7 @@
 use super::extensions::{render_run, view_size};
 use super::*;
 use crate::extension_run::{PendingRun, RunError};
-use hiewbie_core::extensions::{Decision, RowCommand};
+use hiewbie_core::extensions::{BUNDLED, Decision, RowCommand};
 use hiewbie_plugin::{Finding, MAX_LONG_RUN_TIME, News, Rejection, Report, ViewRow};
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
@@ -1202,6 +1202,116 @@ fn a_row_command_opens_its_dialog_once_after_the_view_closes() {
     ui.editor.dispatch(Command::ReturnNavigation).unwrap();
     assert_eq!(ui.editor.cursor().get(), 0);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn a_key_map_changes_typed_text_until_it_is_turned_off_or_unloaded() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("russian-keys.hxe"),
+        include_str!("../../../../examples/key-maps/russian-keys.hxe"),
+    )
+    .unwrap();
+    let mut ui = ui(&[b'.'; 0x20]);
+    ui.extension_directory = Some(directory.path().to_owned());
+    ui.text.set_profile(crate::settings::Text {
+        encoding: crate::settings::Encoding::Cp866,
+        ..Default::default()
+    });
+    // The map comes after the bundled entries.
+    let select = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::F(11));
+        for _ in BUNDLED {
+            key(ui, KeyCode::Down);
+        }
+        screen(ui, 80, 25)
+    };
+    let toggle = |ui: &mut Ui<MemorySource>| {
+        let view = select(ui);
+        key(ui, KeyCode::Enter);
+        assert!(ui.dialog.is_none());
+        view
+    };
+    let type_text = |ui: &mut Ui<MemorySource>, text: &str| {
+        for character in text.chars() {
+            key(ui, KeyCode::Char(character));
+        }
+    };
+    let bytes = |ui: &mut Ui<MemorySource>, length: usize| {
+        let mut bytes = vec![0; length];
+        let read = ui
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes);
+        assert_eq!(read.unwrap(), length);
+        bytes
+    };
+    let view = toggle(&mut ui);
+    assert!(
+        view.contains("Type other characters in Text and Hex edit"),
+        "{view}"
+    );
+    let view = screen(&mut ui, 80, 25);
+    assert!(
+        view.contains("Russian keyboard: on for typed text"),
+        "{view}"
+    );
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Text))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "Ghbdtn");
+    // In CP866.
+    let hello = b"\x8f\xe0\xa8\xa2\xa5\xe2.";
+    assert_eq!(bytes(&mut ui, 7), hello, "{}", ui.message);
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.editor.is_editing());
+
+    // Digits are digits: in Hex the map is for the characters, which the
+    // column shows as CP437 here.
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "7a");
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "?G");
+    assert_eq!(bytes(&mut ui, 4), b"z,..");
+    assert!(ui.message.contains("cannot encode"), "{}", ui.message);
+    key(&mut ui, KeyCode::Esc);
+
+    // It does not change what a dialog reads.
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "c");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0xc);
+
+    let view = toggle(&mut ui);
+    assert!(view.contains("On: typed text uses this key map"), "{view}");
+    assert_eq!(ui.message, "Russian keyboard: off");
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Text))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "Gh");
+    assert_eq!(bytes(&mut ui, 3), b"Gh.");
+    key(&mut ui, KeyCode::Esc);
+
+    toggle(&mut ui);
+    select(&mut ui);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Russian keyboard"));
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    ui.begin_edit();
+    type_text(&mut ui, "Gh");
+    assert_eq!(bytes(&mut ui, 3), b"Gh.");
 }
 
 #[test]

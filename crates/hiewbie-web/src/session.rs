@@ -1896,6 +1896,12 @@ impl<S: ByteSource> Session<S> {
             }
             Request::RunExtension { index, arguments } => match self.extensions.entry(index) {
                 Some(Entry::Operation { operation, .. }) => Command::RunExtension(operation),
+                Some(Entry::Keys { .. }) => {
+                    if let Some(message) = self.extensions.toggle_keys(index) {
+                        self.status = message;
+                    }
+                    return Ok(());
+                }
                 Some(Entry::Analysis(manifest)) => {
                     let manifest = manifest.clone();
                     return self.start_extension(&manifest, arguments);
@@ -2123,7 +2129,7 @@ impl<S: ByteSource> Session<S> {
             Request::Key { input }
                 if self.editor.is_editing() && self.editor.mode() == ViewMode::Text =>
             {
-                return self.write_text_character(input);
+                return self.write_text_character(self.extensions.typed(input));
             }
             Request::Key { input }
                 if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex =>
@@ -2132,7 +2138,13 @@ impl<S: ByteSource> Session<S> {
                     if !matches!(input, ' '..='~') {
                         return Ok(());
                     }
-                    Command::WriteByte(input as u8)
+                    // The column shows bytes as CP437, so it takes the same.
+                    let Some(byte) = encode_cp437(self.extensions.typed(input)) else {
+                        return Err(hiewbie_core::Error::Unavailable(
+                            "This character is no byte in Hex. Type it in Text.",
+                        ));
+                    };
+                    Command::WriteByte(byte)
                 } else {
                     let Some(digit) = input.to_digit(16) else {
                         return Ok(());
@@ -9778,6 +9790,63 @@ mod tests {
                 .iter()
                 .any(|cell| cell.text == "Ж" && matches!(cell.style, Style::Search))
         );
+    }
+
+    #[test]
+    fn browser_types_through_the_key_map_that_is_on() {
+        let mut session = Session::new(MemorySource::new(b"........".to_vec()));
+        session.request(Request::RegisterExtension {
+            input: include_str!("../../../examples/key-maps/russian-keys.hxe").into(),
+        });
+        let toggle = |session: &mut Session<MemorySource>| {
+            let index = session.frame().extensions.len() - 1;
+            assert!(!session.frame().extensions[index].block);
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
+            assert!(!session.request_failed, "{}", session.status);
+        };
+        toggle(&mut session);
+        assert!(session.status.starts_with("Russian keyboard: on"));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        session.text_options.encoding = TextEncoding::Utf8;
+        request(&mut session, r#"{"action":"begin"}"#);
+        for input in ["G", "h"] {
+            let action = format!(r#"{{"action":"key","input":"{input}"}}"#);
+            request(&mut session, &action);
+            assert!(!session.request_failed, "{}", session.status);
+        }
+        assert_eq!(current_bytes(&mut session), "Пр......".as_bytes());
+        request(&mut session, r#"{"action":"discard"}"#);
+
+        // Hex shows bytes as CP437, which has no Russian letters.
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        request(&mut session, r#"{"action":"goto","input":"0"}"#);
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"input_column"}"#);
+        request(&mut session, r#"{"action":"key","input":"G"}"#);
+        assert!(session.request_failed);
+        assert!(session.status.contains("Type it in Text"));
+        request(&mut session, r#"{"action":"key","input":"?"}"#);
+        assert!(!session.request_failed, "{}", session.status);
+        assert_eq!(current_bytes(&mut session), b",.......");
+        request(&mut session, r#"{"action":"discard"}"#);
+
+        toggle(&mut session);
+        assert_eq!(session.status, "Russian keyboard: off");
+
+        session.request(Request::RegisterExtension {
+            input: include_str!("../../../examples/key-maps/box-drawing.hxe").into(),
+        });
+        toggle(&mut session);
+        // The next edit starts in the column of the last one.
+        request(&mut session, r#"{"action":"begin"}"#);
+        for input in ["7", "0", "9"] {
+            let action = format!(r#"{{"action":"key","input":"{input}"}}"#);
+            request(&mut session, &action);
+        }
+        assert_eq!(current_bytes(&mut session), b".\xda\xc4\xbf....");
     }
 
     #[test]

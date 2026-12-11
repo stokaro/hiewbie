@@ -2773,13 +2773,42 @@ name=Complement the selection
 operation=invert-block
 ```
 
-Supported operation identifiers are `first-block-byte` and `invert-block`.
+Supported operation identifiers are `first-block-byte`, `invert-block` and
+`key-map`.
 Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
 hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
 are supported. A manifest is limited to 4,096 bytes and each opened document
 can register up to 16 local entries. Registration is in memory for that
 document's session. Original Windows HEM DLL loading remains unavailable.
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
+
+### Key maps
+
+An entry with `operation=key-map` changes the characters that keys type. It has
+1 to 16 `map=` lines. Each one names printable ASCII keys, a space, and the
+characters that they type, in the same order.
+
+```text
+hiewbie-extension 1
+id=greek-keys
+name=Greek letters
+operation=key-map
+map=abgd αβγδ
+map=ABGD ΑΒΓΔ
+```
+
+A key without a pair types itself, and a manifest names each key once. Put the
+file in the extension directory, or load it with F2. Enter on its row turns it
+on and Enter again turns it off; another map that was on goes off. F8 and a
+rescan with F5 turn it off too. The map applies to characters that you type in
+a Text edit and in the character column of a Hex edit. Hexadecimal digits,
+dialogs, pasted text and commands do not use it. A character that the selected
+encoding does not have is refused with a message. The
+[examples](../examples/key-maps/README.md) have Russian and Ukrainian layouts
+and box drawing characters.
+
+The character column takes the characters that it shows: CP437 unless F8 selects
+UTF-8, which takes only ASCII there, or a table.
 
 ### Installed extensions
 

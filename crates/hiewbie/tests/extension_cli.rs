@@ -399,17 +399,13 @@ fn invalid_requests_fail_before_the_module_runs() {
     let changed = invoke(root, &["--run-extension", "int3-runs.hxe", "in.bin"]);
     assert!(refusal(&changed).contains("SHA-256"), "{changed:?}");
 
-    // Version 1 manifests name a built-in command, not a module.
-    fs::write(
-        root.join("builtin.hxe"),
-        "hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n",
-    )
-    .unwrap();
-    let builtin = invoke(root, &["--run-extension", "builtin.hxe", "in.bin"]);
-    assert!(
-        refusal(&builtin).contains("built-in command"),
-        "{builtin:?}"
-    );
+    // Version 1 manifests name a built-in command or a key map, not a module.
+    for lines in ["operation=invert-block", "operation=key-map\nmap=a b"] {
+        let manifest = format!("hiewbie-extension 1\nid=one\nname=One\n{lines}\n");
+        fs::write(root.join("data.hxe"), manifest).unwrap();
+        let data = invoke(root, &["--run-extension", "data.hxe", "in.bin"]);
+        assert!(refusal(&data).contains("names no module"), "{data:?}");
+    }
 }
 
 /// A module that loads 16 bytes of its private data, sets the first one to 7,
