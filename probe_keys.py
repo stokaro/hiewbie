@@ -18,7 +18,7 @@ for name, query in (("kitty", b"\x1b[?u"), ("da1", b"\x1b[c"), ("xtversion", b"\
                     *((f"mode{m}", b"\x1b[?%d$p" % m) for m in (25, 1049, 2004, 1004, 1002, 1006))):
     out.write(f"query {name} {answer(query)!r}\n")
 if len(sys.argv) > 2 and sys.argv[2] == "kitty":
-    os.write(1, b"\x1b[>5u"); out.write(f"query pushed {answer(bytes([27]) + b'[?u')!r}\n")
+    os.write(1, b"\x1b[>15u"); out.write(f"query pushed {answer(bytes([27]) + b'[?u')!r}\n")
 out.write("ready\n")
 end = time.time() + 150
 while time.time() < end:
@@ -42,7 +42,7 @@ def events(command): return script('tell application "System Events"', command, 
 F = dict(zip(range(1, 13), (122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111)))
 KEYS = {f"F{n}": code for n, code in F.items()}
 KEYS |= {"Up": 126, "Down": 125, "Left": 123, "Right": 124, "Home": 115, "End": 119, "PageUp": 116, "PageDown": 121,
-         "Insert": 114, "Delete": 117, "Backspace": 51, "Enter": 36, "Tab": 48, "P": 35, "R": 15, "B": 11, "N": 45}
+         "Insert": 114, "Delete": 117, "Backspace": 51, "Enter": 36, "Tab": 48, "P": 35, "R": 15, "B": 11, "N": 45, "T": 17, "S": 1, "K": 40, "G": 5}
 
 def run(kitty):
     log = OUT / ("keys-kitty.txt" if kitty else "keys.txt")
@@ -63,8 +63,10 @@ def run(kitty):
     seen = len(log.read_text())
     for modifier in ("", "shift", "control", "option", "command"):
         for name, code in KEYS.items():
+            # Control with F1 to F8 moves the focus to the menu bar or the Dock.
+            if modifier == "control" and name.startswith("F"): continue
             if modifier == "command" and name not in ("Up", "Down", "Left", "Right", "Home", "End"): continue
-            if modifier == "" and name in "PRBN": continue
+            if modifier == "" and name in "PRBNTSKG": continue
             if (modifier, name) in (("control", "Up"), ("control", "Down"), ("control", "Left"), ("control", "Right")): pass
             using = f" using {{{modifier} down}}" if modifier else ""
             events(f"key code {code}{using}")
