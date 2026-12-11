@@ -128,7 +128,7 @@ pub(crate) fn check(data: &[u8]) {
         assert!(read.get() <= format_limit);
         if let Ok(Some(image)) = parsed {
             assert!(image.regions.len() <= formats::MAX_FORMAT_ENTRIES);
-            assert!(image.fields.len() <= formats::MAX_FORMAT_FIELDS);
+            assert!(image.fields.len() <= image.format.max_fields());
             assert!(image.slices.len() <= formats::MAX_FAT_SLICES);
             assert!(image.records.len() <= formats::MAX_FORMAT_RECORDS);
             assert!(image.notes.len() <= formats::MAX_FORMAT_NOTES);
