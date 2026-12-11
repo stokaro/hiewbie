@@ -68,6 +68,7 @@ struct Guest {
     manifest_long: bool,
     manifest_provides: Option<Service>,
     manifest_uses: Vec<Service>,
+    manifest_origins: Vec<String>,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -94,6 +95,7 @@ impl Guest {
             manifest_long: false,
             manifest_provides: None,
             manifest_uses: Vec::new(),
+            manifest_origins: Vec::new(),
             manifest_edits: None,
             start: false,
             event: None,
@@ -266,6 +268,7 @@ impl Guest {
             long: self.manifest_long,
             provides: self.manifest_provides.clone(),
             uses: self.manifest_uses.clone(),
+            origins: self.manifest_origins.clone(),
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -1701,6 +1704,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         long: false,
         provides: None,
         uses: Vec::new(),
+        origins: Vec::new(),
         arguments: Vec::new(),
         help: Vec::new(),
     }
@@ -3167,13 +3171,15 @@ fn a_long_run_says_how_far_it_is_and_has_larger_limits() {
     let mut texts = Vec::new();
     let result = analysis.run_with_news(
         &canceled,
+        &mut Duration::default(),
         &mut |news| {
             texts.extend(news.progress);
             canceled.store(true, Ordering::Release);
         },
         &mut no_document,
+        &mut NoNetwork,
     );
-    assert_eq!(result, Err(Rejection::Canceled));
+    assert_eq!(result, Some(Err(Rejection::Canceled)));
     assert_eq!(texts, ["50% done"]);
 }
 
@@ -3209,13 +3215,15 @@ fn a_long_run_shows_what_it_found_so_far() {
     let mut early = Vec::new();
     let result = analysis.run_with_news(
         &canceled,
+        &mut Duration::default(),
         &mut |news| {
             early.extend(news.report);
             canceled.store(true, Ordering::Release);
         },
         &mut no_document,
+        &mut NoNetwork,
     );
-    assert_eq!(result, Err(Rejection::Canceled));
+    assert_eq!(result, Some(Err(Rejection::Canceled)));
     // Both came in one slice, and only the last one counts.
     let [report] = &early[..] else {
         panic!("{early:?}");
@@ -3342,6 +3350,7 @@ fn the_entropy_example_maps_the_whole_file() {
             .unwrap()
             .run_with_news(
                 &AtomicBool::new(false),
+                &mut Duration::default(),
                 &mut |news| texts.extend(news.progress),
                 &mut |offset, out| {
                     for (index, slot) in out.iter_mut().enumerate() {
@@ -3349,7 +3358,9 @@ fn the_entropy_example_maps_the_whole_file() {
                     }
                     Ok(())
                 },
+                &mut NoNetwork,
             )
+            .unwrap()
             .unwrap();
         (report, texts)
     };
@@ -3649,6 +3660,7 @@ fn a_service_can_do_nothing_but_answer() {
         ("hiewbie", "names", 7),
         ("hiewbie", "call", 7),
         ("hiewbie", "progress", 6),
+        ("hiewbie", "request", 3),
     ] {
         let guest = Guest {
             imports: vec![imports],
@@ -3767,4 +3779,266 @@ fn the_base64_example_shows_what_the_decoder_example_returns() {
         ]
     );
     assert_eq!(run(b"nothing here").1, "0 base64 texts");
+}
+
+impl Guest {
+    /// A module that sends requests. `request` and `response` are its imports.
+    fn asking(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "request", 3), ("hiewbie", "response", 3)],
+            manifest_origins: vec!["https://one.example".into()],
+            ..Self::analyze(body)
+        }
+    }
+
+    /// Send the whole input as a request and read the answer as the report.
+    fn fetching() -> Self {
+        Self::asking(&[send(), vec![0x1a], receive(0, 4096)].concat())
+    }
+}
+
+fn send() -> Vec<u8> {
+    [i32_const(INPUT), vec![0x20, 0, 0x10, 0]].concat()
+}
+
+fn receive(to: i32, len: i32) -> Vec<u8> {
+    [i32_const(to), i32_const(len), vec![0x10, 1]].concat()
+}
+
+/// Step until the run needs an answer or ends.
+fn advance(analysis: &mut Analysis) -> Option<Result<Report, Rejection>> {
+    loop {
+        if let Some(result) = analysis.step(Duration::ZERO, &mut no_document) {
+            return Some(result);
+        }
+        if analysis.wanted().is_some() {
+            return None;
+        }
+    }
+}
+
+const GET: &[u8] = b"GET https://one.example/a\n\n";
+
+fn asked(guest: &Guest, input: &[u8]) -> Analysis {
+    let mut analysis = guest.load().unwrap().start(input, Access::Read).unwrap();
+    assert!(advance(&mut analysis).is_none());
+    analysis
+}
+
+fn url(analysis: &Analysis) -> &str {
+    match analysis.wanted() {
+        Some(Wanted::Answer(request)) => &request.url,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_guest_reads_the_answer_of_a_request() {
+    let mut analysis = asked(&Guest::fetching(), GET);
+    assert_eq!(url(&analysis), "https://one.example/a");
+    // Steps do nothing while only the caller can go on, except that the time
+    // limit still holds.
+    let used = analysis.used;
+    for _ in 0..100 {
+        assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    }
+    assert_eq!(analysis.used, used);
+    // An answer to something else is ignored.
+    analysis.answer(Answer::Body(b"M early\n".to_vec()));
+    assert_eq!(url(&analysis), "https://one.example/a");
+    analysis.answer(Answer::Status(200));
+    assert!(advance(&mut analysis).is_none());
+    assert_eq!(analysis.wanted(), Some(Wanted::Body));
+    analysis.answer(Answer::Status(500));
+    analysis.answer(Answer::Body(b"M here\n".to_vec()));
+    let report = advance(&mut analysis).unwrap().unwrap();
+    assert_eq!(report.message.as_deref(), Some("here"));
+    assert_eq!(report.problem, None);
+
+    let mut late = asked(&Guest::fetching(), GET);
+    let result = late.step(MAX_RUN_TIME, &mut no_document);
+    assert_eq!(result, Some(Err(Rejection::Deadline(MAX_RUN_TIME))));
+    assert_eq!(late.wanted(), None);
+}
+
+#[test]
+fn a_guest_gets_every_part_of_an_answer_once() {
+    // Three reads of 3 bytes get 3, 2 and 3 of them, because a part ends first.
+    let mut body = [send(), vec![0x1a]].concat();
+    for to in [0, 3, 5] {
+        body.extend([receive(to, 3), vec![0x1a]].concat());
+    }
+    // Two more reads return 0, so the report has 8 bytes.
+    body.extend([receive(64, 3), receive(64, 3), vec![0x6a]].concat());
+    body.extend([i32_const(8), vec![0x6a]].concat());
+    let mut analysis = asked(&Guest::asking(&body), GET);
+    analysis.answer(Answer::Status(200));
+    let mut parts = vec![b"".to_vec(), b"ab\n".to_vec(), b"M ell".to_vec()];
+    while advance(&mut analysis).is_none() {
+        assert_eq!(analysis.wanted(), Some(Wanted::Body));
+        analysis.answer(Answer::Body(parts.pop().unwrap()));
+        if parts.is_empty() {
+            break;
+        }
+    }
+    let report = advance(&mut analysis).unwrap().unwrap();
+    assert_eq!(report.message.as_deref(), Some("ellab"));
+}
+
+#[test]
+fn a_failed_request_returns_a_code_and_tells_the_user_why() {
+    // The offset of the finding is the status without its sign.
+    let mut body = [i32_const(2), i32_const(48), send()].concat();
+    body.extend([0x6b, 0x3a, 0, 0]);
+    body.extend(i32_const(8));
+    let guest = Guest {
+        data: b"F 0 1 x\n".to_vec(),
+        ..Guest::asking(&body)
+    };
+    for (failure, code) in [
+        (Failure::Denied, 1),
+        (Failure::Connection, 2),
+        (Failure::Timeout, 3),
+        (Failure::Redirect, 4),
+    ] {
+        let mut analysis = asked(&guest, GET);
+        analysis.answer(Answer::Failed(failure, "because".into()));
+        let report = advance(&mut analysis).unwrap().unwrap();
+        assert_eq!(report.findings[0].offset, code);
+        assert_eq!(report.problem.as_deref(), Some("because"));
+    }
+
+    // An answer can break off after its start.
+    let mut analysis = asked(&Guest::fetching(), GET);
+    analysis.answer(Answer::Status(200));
+    assert!(advance(&mut analysis).is_none());
+    analysis.answer(Answer::Failed(Failure::Connection, "cut off".into()));
+    // The guest returns the code as its length, which is no valid report.
+    assert!(advance(&mut analysis).unwrap().is_err());
+
+    let silent = Guest::asking(&[send(), vec![0x1a], i32_const(0)].concat());
+    let report = silent
+        .load()
+        .unwrap()
+        .analyze(GET, Access::Read, &AtomicBool::new(false))
+        .unwrap();
+    let problem = report.problem.unwrap();
+    assert!(problem.contains("nothing can be sent"), "{problem}");
+}
+
+#[test]
+fn a_request_that_the_manifest_does_not_cover_ends_the_run() {
+    let run = |guest: &Guest, input: &[u8]| {
+        let mut analysis = guest.load().unwrap().start(input, Access::Read).unwrap();
+        let result = advance(&mut analysis);
+        assert_eq!(analysis.wanted(), None);
+        result.unwrap().unwrap_err()
+    };
+    let error = run(&Guest::fetching(), b"GET https://two.example/\n\n");
+    assert!(matches!(error, Rejection::Request(_)), "{error}");
+    assert!(error.to_string().contains("https://two.example/"));
+    let ask = |from: i32, len: i32| {
+        Guest::asking(&[i32_const(from), i32_const(len), vec![0x10, 0]].concat())
+    };
+    assert_eq!(run(&ask(0, -1), GET), Rejection::MemoryLimit);
+    assert_eq!(run(&ask(1 << 30, 4), GET), Rejection::MemoryLimit);
+    let error = run(&ask(0, 2 << 20), GET);
+    assert!(error.to_string().contains("1 MiB"), "{error}");
+    let read = Guest::asking(&receive(1 << 30, -4));
+    assert_eq!(run(&read, GET), Rejection::MemoryLimit);
+
+    // Without a request there is no answer to wait for.
+    let idle = Guest::asking(&receive(0, 16)).load().unwrap();
+    let mut idle = idle.start(GET, Access::Read).unwrap();
+    assert_eq!(advance(&mut idle), Some(Ok(Report::default())));
+
+    let undeclared = Guest {
+        manifest_origins: Vec::new(),
+        ..Guest::fetching()
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs http= lines"), "{message}");
+    let unused = Guest {
+        manifest_origins: vec!["https://one.example".into()],
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.request"), "{message}");
+}
+
+#[test]
+fn a_redirect_is_a_request_of_its_own() {
+    let mut analysis = asked(&Guest::fetching(), GET);
+    for step in 0..5 {
+        analysis.answer(Answer::Redirect(format!("/{step}")));
+        assert_eq!(url(&analysis), format!("https://one.example/{step}"));
+        assert!(advance(&mut analysis).is_none());
+    }
+    analysis.answer(Answer::Redirect("/again".into()));
+    assert_eq!(analysis.wanted(), None);
+    assert_eq!(analysis.network.status, Some(Failure::Redirect.code()));
+
+    let mut analysis = asked(&Guest::fetching(), GET);
+    analysis.answer(Answer::Redirect("https://two.example/".into()));
+    assert_eq!(analysis.wanted(), None);
+    let problem = analysis.network.problem.as_deref().unwrap();
+    assert!(problem.contains("https://two.example/"), "{problem}");
+}
+
+#[test]
+fn a_run_sends_a_limited_number_of_requests() {
+    let mut body = vec![0x03, 0x40];
+    body.extend(send());
+    body.extend([0x1a, 0x0c, 0, 0x0b]);
+    body.extend(i32_const(0));
+    let mut analysis = asked(&Guest::asking(&body), GET);
+    for _ in 1..MAX_REQUESTS {
+        analysis.answer(Answer::Status(204));
+        assert!(advance(&mut analysis).is_none());
+    }
+    // A redirect counts too.
+    analysis.answer(Answer::Redirect("/next".into()));
+    assert_eq!(analysis.network.status, Some(Failure::Redirect.code()));
+    let error = advance(&mut analysis).unwrap().unwrap_err();
+    assert!(error.to_string().contains("sent 256 already"), "{error}");
+}
+
+#[test]
+fn a_run_pauses_while_the_user_decides() {
+    struct Ask(u32);
+    impl Network for Ask {
+        fn poll(&mut self, wanted: Wanted<'_>) -> Exchanged {
+            self.0 += 1;
+            match (wanted, self.0) {
+                (Wanted::Answer(_), 1) => Exchanged::Nothing,
+                (Wanted::Answer(_), 2) => Exchanged::Ask,
+                (Wanted::Answer(_), _) => Exchanged::Answer(Answer::Status(200)),
+                (Wanted::Body, _) => Exchanged::Answer(Answer::Body(b"M yes\n".to_vec())),
+            }
+        }
+    }
+    let plugin = Guest::fetching().load().unwrap();
+    let mut analysis = plugin.start(GET, Access::Read).unwrap();
+    let (mut network, mut spent) = (Ask(0), Duration::ZERO);
+    let canceled = AtomicBool::new(false);
+    let mut run = |analysis: &mut Analysis, spent: &mut Duration| {
+        analysis.run_with_news(
+            &canceled,
+            spent,
+            &mut |_| {},
+            &mut no_document,
+            &mut network,
+        )
+    };
+    assert_eq!(run(&mut analysis, &mut spent), None);
+    assert!(spent > Duration::ZERO && spent < MAX_RUN_TIME);
+    assert_eq!(url(&analysis), "https://one.example/a");
+    let report = run(&mut analysis, &mut spent).unwrap().unwrap();
+    assert_eq!(report.message.as_deref(), Some("yes"));
+
+    // The time of the run goes on from where it was.
+    let mut analysis = plugin.start(GET, Access::Read).unwrap();
+    let mut spent = MAX_RUN_TIME;
+    let result = run(&mut analysis, &mut spent);
+    assert_eq!(result, Some(Err(Rejection::Deadline(MAX_RUN_TIME))));
 }

@@ -792,11 +792,19 @@ assets remain 404 responses. CSP permits same-origin modules and workers plus
 `wasm-unsafe-eval`; it does not permit general JavaScript eval. The same CSP is
 sent on the dedicated worker script, which has its own execution context.
 
+One directive differs there. `connect-src` is `'self'` for pages and every other file,
+and `worker.mjs` also gets `https:` and `http:` on `localhost` and `127.0.0.1`. An
+extension can ask to send a request to a server that its manifest names, and the worker
+sends it after the user allowed it. The policy cannot know which extension a user loads,
+so it cannot list the servers; the editor checks the server, see
+[ADR 0008](adr/0008-wasm-plugin-runtime.md#requests). The script has no other request than
+the one for its own WASM file.
+
 Fixed asset filenames revalidate through ETags instead of using an immutable
 browser cache. Deployments use one Worker version at 100%; revalidation does not
 pin separate requests to one version during deployment propagation. After a
 deployment, check a fresh page on the actual preview or production hostname:
-the WASM and module MIME types, CSP, `build-info.json` source SHA, local-file open,
+the WASM and module MIME types, the CSP of the page and of `worker.mjs`, `build-info.json` source SHA, local-file open,
 mode switching, one edit and exact patched download, and absence of file uploads.
 The original file must remain unchanged. Preserve that distinction between a
 hosted development build and a qualified browser release.

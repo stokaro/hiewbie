@@ -18,7 +18,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | Workspace component | Third-party dependency boundary |
 | --- | --- |
 | `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
-| `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. The application depends on the local MIT-licensed `hiewbie-core`. |
+| `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. ureq sends the [HTTP requests of extensions](#http-requests-of-extensions), and nothing else in the editor uses the network. The application depends on the local MIT-licensed `hiewbie-core`. |
 | `hiewbie-plugin` | Wasmi 2.0.5 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
 | `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
 | `fuzz/replay` | Development-only portable invariant handlers and generated corpus, depending on the local core and `hiewbie-plugin`. Isolated libFuzzer and WASM adapters reuse this helper; no fuzz engine enters the application dependency graph. |
@@ -31,7 +31,7 @@ complete target and verification requirements are in
 
 ## Direct native dependencies
 
-All direct third-party native dependencies below provide an MIT option.
+All direct third-party native dependencies in this table provide an MIT option.
 The alternatives are recorded as published rather than relabeling the packages
 as exclusively MIT. Native dependency versions are exact manifest pins.
 
@@ -239,6 +239,44 @@ optional dependencies of these crates, such as `string-interner` and
 them. The example plugin under `examples/plugins` is a separate workspace
 without dependencies and is not part of the editor package.
 
+## HTTP requests of extensions
+
+The native editor sends a request only for an extension and only after the user allowed
+it, see [ADR 0008](adr/0008-wasm-plugin-runtime.md#requests). It uses ureq with default
+features off and `rustls-no-provider` and `platform-verifier` enabled, so there is no
+asynchronous runtime, cookie store, compression or JSON. rustls checks certificates with
+the verifier of the operating system: Security.framework on macOS, CryptoAPI on Windows,
+and the certificate files of the system on Linux and FreeBSD. The browser adapter uses
+`fetch` and has none of these packages.
+
+ring does the cryptography instead of AWS-LC, the default of rustls. AWS-LC needs CMake on
+some release targets. ring needs only the C compiler that each target has already, and
+its archive contains the assembly for the architectures that it supports. The price is
+that the key exchange has no post-quantum algorithm.
+
+| Package | Locked version | License, source revision, notice |
+| --- | --- | --- |
+| [ureq](https://github.com/algesten/ureq/tree/3334a22684b9fef6e84753523322886c5bb5b538) | `=3.6.0` | `MIT OR Apache-2.0`, `3334a22684b9fef6e84753523322886c5bb5b538` |
+| [ureq-proto](https://github.com/algesten/ureq-proto/tree/24dc66a19b86f2ef1b73b4c67aa9df7eb764ec48), [utf8-zero](https://github.com/algesten/utf8-zero/tree/b6967a15edb15bde05b587f23783109c92acc0bb) | `0.7.2`, `0.8.1` | `MIT OR Apache-2.0`, `24dc66a19b86f2ef1b73b4c67aa9df7eb764ec48` and `b6967a15edb15bde05b587f23783109c92acc0bb` |
+| [rustls](https://github.com/rustls/rustls/tree/caa8b108a545eebbb9e7425a501660f464389a82) | `=0.23.48` | `Apache-2.0 OR ISC OR MIT`, `caa8b108a545eebbb9e7425a501660f464389a82` |
+| [rustls-webpki](https://github.com/rustls/webpki/tree/7d4f8d83cc13d3f4169ef774aebb6319a376e000) | `0.103.17` | `ISC`, `7d4f8d83cc13d3f4169ef774aebb6319a376e000`, `LICENSE` |
+| [rustls-pki-types](https://github.com/rustls/pki-types/tree/26de75cf1eab9143c5a97faa1effca237b401b86) | `1.16.0` | `MIT OR Apache-2.0`, `26de75cf1eab9143c5a97faa1effca237b401b86` |
+| [rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier/tree/252e25161a91af476cbea620e29d277592d27ec7) | `0.7.1` | `MIT OR Apache-2.0`, `252e25161a91af476cbea620e29d277592d27ec7` |
+| [rustls-native-certs](https://github.com/rustls/rustls-native-certs/tree/4bcc4bb91d0b0bdffa49a9b3c85bb0fc03d49899), [openssl-probe](https://github.com/rustls/openssl-probe/tree/f5964f9e8994251dea150d3e82fcabca8433731c) | `0.8.5`, `0.2.2` | Linux and FreeBSD. `Apache-2.0 OR ISC OR MIT` and `MIT OR Apache-2.0`. openssl-probe only looks for the certificate files; OpenSSL itself is not used |
+| [security-framework](https://github.com/kornelski/rust-security-framework/tree/5f6e65114b77d5bc161d2b099cad09f2a67609d2), [core-foundation](https://github.com/servo/core-foundation-rs/tree/548b65cd3046bb46fc5cebb9f39e7bfd56eaeaa2) | `3.7.0`, `0.10.1` | macOS. `MIT OR Apache-2.0` |
+| [ring](https://github.com/briansmith/ring/tree/2723abbca9e83347d82b056d5b239c6604f786df) | `0.17.14` | `Apache-2.0 AND ISC`, `2723abbca9e83347d82b056d5b239c6604f786df`. The archive has `LICENSE`, `LICENSE-BoringSSL` and `LICENSE-other-bits`, and all three apply. There is no MIT option |
+| [untrusted](https://github.com/briansmith/untrusted/tree/89c8b8415f692d3803d183fc5fbf9ec08a6adcf4) | `0.9.0` | `ISC`, `89c8b8415f692d3803d183fc5fbf9ec08a6adcf4`, `LICENSE.txt` |
+| [subtle](https://github.com/dalek-cryptography/subtle/tree/5457b5448b021d1da101ababbb854e6657233943) | `2.6.1` | `BSD-3-Clause`, `5457b5448b021d1da101ababbb854e6657233943`, `LICENSE` |
+| [zeroize](https://github.com/RustCrypto/utils/tree/c66481d9952cb8f363e7140c7122e3d238581ca6) | `1.9.2` | `Apache-2.0 OR MIT`, `c66481d9952cb8f363e7140c7122e3d238581ca6` |
+| [http](https://github.com/hyperium/http/tree/91b02a18413b9fe27eab7c1978953abb6445be7d), [httparse](https://github.com/seanmonstar/httparse/tree/9f29e79f9832dbd0ae5220acb17c1866745bdecd), [bytes](https://github.com/tokio-rs/bytes/tree/67edc2b999d669eb4f471aff576e213dbcb58871) | `1.6.0`, `1.10.1`, `1.12.2` | `MIT OR Apache-2.0`, `MIT OR Apache-2.0` and `MIT` |
+| [base64](https://github.com/marshallpierce/rust-base64/tree/069bf7067b949f5c0a92b6ceb82492920502f2c2), [percent-encoding](https://github.com/servo/rust-url/tree/91377f48bf35011d042aa5abef9e7f2a0a625aaa), [getrandom](https://github.com/rust-random/getrandom/tree/b625985d852600a3eeb68556811e59e7c9a6a098) | `0.23.1`, `2.3.2`, `0.2.17` | `MIT OR Apache-2.0` |
+| [cc, find-msvc-tools](https://github.com/rust-lang/cc-rs/tree/5935be10609d2bbd2ad19da8d7bea6efffd12e32), [shlex](https://github.com/comex/rust-shlex/tree/e82b1411beb7c92871c2c078c9ab415bbcf207ef) | `1.14.0`, `0.1.18`, `2.0.1` | Build of ring only. `MIT OR Apache-2.0` |
+
+The notice collector adds the license files of these packages to every native package. The
+lockfile also lists packages for Android, such as `jni` and `webpki-root-certs`. No release
+target builds them, and the notice inventory excludes them. On Windows ARM64 ring also
+uses `windows-sys 0.52.0` and `windows-targets 0.52.6`, both `MIT OR Apache-2.0`.
+
 ## Isolated fuzzing dependencies
 
 The stable `hiewbie-fuzz-replay` helper has no registry dependency beyond those of
@@ -311,6 +349,7 @@ the following distinctions, and the listed license texts were inspected:
 | [foldhash 0.2.0](https://github.com/orlp/foldhash/tree/8f878c636fda9c9e93384824ea45e06d03f009f5) | `Zlib` | Ratatui → `ratatui-core` → `lru` → `hashbrown` → `foldhash`; package `LICENSE` names Orson Peters and retains the Zlib origin, altered-source, and notice conditions |
 | [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident/tree/c1ac3afb721f3cea6527bc2255340a04d0de3ca0) | `(MIT OR Apache-2.0) AND Unicode-3.0` | Procedural-macro parsing dependencies used by Ratatui and Serde derives; inspected `LICENSE-MIT`, `LICENSE-APACHE`, and `LICENSE-UNICODE`. Choosing MIT does not remove the additional Unicode-3.0 notice |
 | [ryu 1.0.23](https://github.com/dtolnay/ryu/tree/f0b52bb194befe6fd242154f2182fafd43a819b8) | `Apache-2.0 OR BSL-1.0` | Ratatui → `compact_str` → `ryu`; inspected `LICENSE-APACHE` and `LICENSE-BOOST`. This package does not offer an MIT option |
+| ring 0.17.14, rustls-webpki 0.103.17, untrusted 0.9.0, subtle 2.6.1 | `Apache-2.0 AND ISC`, `ISC`, `ISC`, `BSD-3-Clause` | ureq → rustls. See [HTTP requests of extensions](#http-requests-of-extensions) |
 
 These observations include build-time dependencies and do not assert that every
 locked package is linked into every target artifact. Target-specific native

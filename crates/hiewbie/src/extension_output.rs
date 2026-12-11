@@ -10,13 +10,14 @@ use std::sync::atomic::AtomicBool;
 use hiewbie::file::{self, FileSource, SaveError, SaveJob};
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Descriptor, EditDecision, EditGrants, Input, ProposedEdit,
+    AnalysisManifest, Decision, Descriptor, Grants, Input, Permission, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
 use hiewbie_plugin::{MAX_PROGRESS_CHARS, Plugin, Report, ViewSize};
 use serde::Serialize;
 
+use crate::extension_http::{Choice, Client};
 use crate::extension_run::{self, PendingRun, RunSource};
 use crate::settings::extension_data;
 use crate::settings::extension_grants;
@@ -40,6 +41,8 @@ pub(super) struct Request {
     pub(super) arguments: Vec<(String, String)>,
     /// Manifests of the modules that provide the services it uses.
     pub(super) services: Vec<PathBuf>,
+    /// Servers of the manifest that it can send requests to in this run.
+    pub(super) allowed: Vec<String>,
     pub(super) json: bool,
 }
 
@@ -108,17 +111,11 @@ impl Approval {
     /// The saved decision for this exact module. Session decisions belong to
     /// an open editor and do not count here.
     fn of(manifest: &AnalysisManifest, decisions: Option<&Path>) -> Result<Self, String> {
-        let Some(path) = decisions else {
-            return Ok(Self::Required);
-        };
-        let mut grants = EditGrants::default();
-        grants
-            .restore(&extension_grants::read(path)?)
-            .map_err(|error| error.to_string())?;
-        Ok(match grants.decision(manifest) {
+        let decision = saved_decisions(decisions)?.decision(manifest, Permission::Edits);
+        Ok(match decision {
             None => Self::Required,
-            Some(EditDecision::Allow) => Self::Allowed,
-            Some(EditDecision::Deny) => Self::Denied,
+            Some(Decision::Allow) => Self::Allowed,
+            Some(Decision::Deny) => Self::Denied,
         })
     }
 
@@ -143,6 +140,44 @@ impl Approval {
             Self::Denied => "denied by a saved decision",
         }
     }
+}
+
+fn saved_decisions(path: Option<&Path>) -> Result<Grants, String> {
+    let mut grants = Grants::default();
+    if let Some(path) = path {
+        grants
+            .restore(&extension_grants::read(path)?)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(grants)
+}
+
+/// Let the run send requests to the servers that the command line or a saved
+/// decision allows. Nobody is asked about the others.
+fn allow_requests(
+    requests: &mut Client,
+    manifest: &AnalysisManifest,
+    allowed: &[String],
+    decisions: Option<&Path>,
+) -> Result<(), String> {
+    for origin in allowed {
+        if !manifest.origins.contains(origin) {
+            return Err(format!(
+                "--extension-allow needs a server of the manifest; {} names {}",
+                manifest.name,
+                match &manifest.origins[..] {
+                    [] => "none".into(),
+                    origins => origins.join(", "),
+                }
+            ));
+        }
+        requests.decide(origin, Choice::Run(Decision::Allow));
+    }
+    if !manifest.origins.is_empty() {
+        requests.remember(manifest, &saved_decisions(decisions)?);
+        requests.never_ask("allow it with --extension-allow or a saved decision");
+    }
+    Ok(())
 }
 
 pub(super) fn run(
@@ -199,6 +234,7 @@ pub(super) fn run(
         data,
         ViewSize::default(),
     )?;
+    allow_requests(&mut run.requests, &manifest, &request.allowed, decisions)?;
     let report = run.run(editor, &AtomicBool::new(false), &mut |news| {
         // What the module shows early is part of its report.
         if let Some(text) = news.progress {
@@ -208,7 +244,9 @@ pub(super) fn run(
     if manifest.long {
         show_progress("");
     }
-    let mut report = report.map_err(|error| error.to_string())?;
+    let mut report = report
+        .map_err(|error| error.to_string())?
+        .ok_or("the extension waits for a decision")?;
     if let Some(kept) = report.stored.take() {
         extension_data::write(data, &manifest, &kept)?;
     }
@@ -343,6 +381,9 @@ struct Output<'a> {
     extension: ExtensionRow<'a>,
     input: InputRow,
     message: Option<&'a str>,
+    /// Why the last request had no answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failed_request: Option<&'a str>,
     findings: Vec<FindingRow<'a>>,
     view: Vec<ViewRow<'a>>,
     proposed_edit: Option<EditRow>,
@@ -490,6 +531,7 @@ impl<'a> Output<'a> {
                 range: range(0, input_len),
             },
             message: report.message.as_deref(),
+            failed_request: report.problem.as_deref(),
             findings: report
                 .findings
                 .iter()
@@ -535,6 +577,9 @@ impl<'a> Output<'a> {
         writeln!(output, "Input: {} {}", self.input.kind, self.input.range)?;
         if let Some(message) = self.message {
             writeln!(output, "Message: {}", escaped_text(message))?;
+        }
+        if let Some(problem) = self.failed_request {
+            writeln!(output, "Failed request: {}", escaped_text(problem))?;
         }
         if !self.view.is_empty() {
             writeln!(output, "View rows ({}):", self.view.len())?;

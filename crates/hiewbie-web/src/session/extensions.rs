@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit, RowCommand,
-    SavedEditDecision,
+    AnalysisManifest, Decision, Descriptor, Entry, Input, Permission, ProposedEdit, RowCommand,
+    SavedDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -20,6 +20,7 @@ use hiewbie_plugin::{
 use serde::Serialize;
 
 use super::Session;
+use super::extension_requests::{ExtensionRequestFrame, Requests};
 
 pub(super) struct LoadedPlugin {
     id: String,
@@ -31,14 +32,15 @@ pub(super) struct LoadedPlugin {
 }
 
 pub(super) struct ExtensionRun {
-    ticket: u32,
-    manifest: AnalysisManifest,
+    pub(super) ticket: u32,
+    pub(super) manifest: AnalysisManifest,
     /// The document state a module with `input=document` may read.
     revision: DocumentRevision,
     /// What the analysis starts from. An event of an open view has none: its
     /// report replaces the view of the open results.
     source: Option<RunSource>,
-    analysis: Analysis,
+    pub(super) analysis: Analysis,
+    pub(super) requests: Requests,
 }
 
 struct RunSource {
@@ -67,6 +69,8 @@ pub(super) struct ExtensionResults {
     live: bool,
     /// How many reports the run has shown before this one.
     earlier: u32,
+    /// Why the last request of the module had no answer.
+    problem: Option<String>,
 }
 
 impl ExtensionResults {
@@ -96,8 +100,9 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) description: String,
     /// The entry needs a finished block in Hex or Decode.
     pub(super) block: bool,
-    /// A session or saved edit decision exists; Forget removes it.
-    pub(super) decided: bool,
+    /// What a session or saved decision is about, if there is one; Forget
+    /// removes it.
+    pub(super) decided: Option<&'static str>,
     /// Whether the entry follows the cursor; `None` when it cannot.
     pub(super) follows: Option<bool>,
     /// The ID the page stores private data under, if the module keeps any.
@@ -147,10 +152,10 @@ fn hex_bytes(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// How long a decision about an edit proposal lasts.
+/// How long a decision about an edit proposal or a request lasts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum DecisionScope {
-    /// This proposal only.
+    /// This proposal or request only.
     Once,
     /// Until the page reloads.
     Session,
@@ -168,9 +173,13 @@ pub(super) fn decision_scope(session: bool, save: bool) -> DecisionScope {
 
 #[derive(Serialize, Debug)]
 pub(super) struct ExtensionRunFrame {
+    /// `scanning` while the worker steps the module, `asking` while a request
+    /// needs a decision of the user, `sending` while the worker sends it, and
+    /// `receiving` while the module waits for more of the answer.
     pub(super) state: &'static str,
     pub(super) ticket: u32,
     pub(super) name: String,
+    pub(super) request: Option<ExtensionRequestFrame>,
 }
 
 #[derive(Serialize, Debug)]
@@ -194,6 +203,7 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) live: bool,
     /// How many reports the run has shown before this one.
     pub(super) earlier: u32,
+    pub(super) problem: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -259,22 +269,21 @@ impl<S: ByteSource> Session<S> {
             .map(|entry| ExtensionEntryFrame {
                 name: entry.name().into(),
                 description: match entry {
-                    Entry::Analysis(manifest) if let Some(edits) = manifest.edits => format!(
-                        "{} · {}",
-                        entry.description(),
-                        match (
-                            self.extension_grants.decision(manifest),
-                            self.extension_grants.is_saved(manifest),
-                        ) {
-                            (None, _) => edits.description(),
-                            (Some(EditDecision::Allow), true) => "edits always allowed",
-                            (Some(EditDecision::Deny), true) => "edits never allowed",
-                            (Some(EditDecision::Allow), false) => "edits allowed",
-                            (Some(EditDecision::Deny), false) => "edits denied",
-                        }
-                    ),
                     Entry::Analysis(manifest) => {
-                        format!("{}{}", entry.description(), manifest.traits())
+                        let mut text = entry.description().to_owned();
+                        if let Some(edits) = manifest.edits {
+                            text.push_str(" · ");
+                            text.push_str(
+                                self.edit_decision(manifest).unwrap_or(edits.description()),
+                            );
+                        }
+                        text.push_str(&manifest.traits());
+                        text.push_str(match self.extension_grants.requests(manifest) {
+                            None => "",
+                            Some(Decision::Allow) => " · requests allowed",
+                            Some(Decision::Deny) => " · requests denied",
+                        });
+                        text
                     }
                     _ => entry.description().into(),
                 },
@@ -282,8 +291,12 @@ impl<S: ByteSource> Session<S> {
                     Entry::Operation { .. } => true,
                     Entry::Analysis(manifest) => manifest.input == Input::Block,
                 },
-                decided: matches!(entry, Entry::Analysis(manifest)
-                    if self.extension_grants.decision(manifest).is_some()),
+                decided: match entry {
+                    Entry::Analysis(manifest) if self.extension_grants.any(manifest) => {
+                        Some(manifest.protected_effects())
+                    }
+                    _ => None,
+                },
                 follows: match entry {
                     Entry::Analysis(manifest) if Follower::supports(manifest) => {
                         Some(self.follows(&manifest.id))
@@ -308,6 +321,19 @@ impl<S: ByteSource> Session<S> {
                 },
             })
             .collect()
+    }
+
+    fn edit_decision(&self, manifest: &AnalysisManifest) -> Option<&'static str> {
+        let decision = self
+            .extension_grants
+            .decision(manifest, Permission::Edits)?;
+        let saved = self.extension_grants.is_saved(manifest, Permission::Edits);
+        Some(match (decision, saved) {
+            (Decision::Allow, true) => "edits always allowed",
+            (Decision::Deny, true) => "edits never allowed",
+            (Decision::Allow, false) => "edits allowed",
+            (Decision::Deny, false) => "edits denied",
+        })
     }
 
     fn argument_frames(&self, manifest: &AnalysisManifest) -> Vec<ExtensionArgumentFrame> {
@@ -460,9 +486,15 @@ impl<S: ByteSource> Session<S> {
             revision,
             source: Some(RunSource { base, input }),
             analysis,
+            requests: Requests::default(),
         });
-        self.status = format!("Running {} · Esc cancels", manifest.name);
+        self.status = self.running_status();
         Ok(())
+    }
+
+    pub(super) fn running_status(&self) -> String {
+        let name = self.extension_run.as_ref().map(|run| &run.manifest.name);
+        name.map_or_else(String::new, |name| format!("Running {name} · Esc cancels"))
     }
 
     /// Run one fuel slice. `elapsed_ms` is the worker's time since the run
@@ -505,8 +537,10 @@ impl<S: ByteSource> Session<S> {
                     guest: None,
                     live: true,
                     earlier,
+                    problem: None,
                 });
             }
+            self.check_extension_request();
             return Ok(());
         };
         let Some(ExtensionRun {
@@ -515,6 +549,7 @@ impl<S: ByteSource> Session<S> {
             revision,
             source,
             analysis,
+            ..
         }) = self.extension_run.take()
         else {
             return Ok(());
@@ -537,6 +572,7 @@ impl<S: ByteSource> Session<S> {
                 results.findings = report.findings;
                 results.view = report.view;
                 results.derived = report.derived;
+                results.problem = report.problem;
             }
             return Ok(());
         };
@@ -562,13 +598,15 @@ impl<S: ByteSource> Session<S> {
             )?,
             None => None,
         };
-        let lasting = if self.extension_grants.is_saved(&manifest) {
+        let edits = Permission::Edits;
+        let saved = self.extension_grants.is_saved(&manifest, edits);
+        let lasting = if saved {
             "always allowed"
         } else {
             "allowed this session"
         };
-        match (&proposal, self.extension_grants.decision(&manifest)) {
-            (Some(edit), Some(EditDecision::Allow)) => {
+        match (&proposal, self.extension_grants.decision(&manifest, edits)) {
+            (Some(edit), Some(Decision::Allow)) => {
                 let staged = self.stage_extension_edit(edit);
                 if staged.is_ok() {
                     self.status = format!(
@@ -592,11 +630,12 @@ impl<S: ByteSource> Session<S> {
                     guest: report.interactive.then_some(analysis),
                     live: false,
                     earlier: 0,
+                    problem: report.problem,
                 });
                 return staged;
             }
-            (Some(_), Some(EditDecision::Deny)) => {
-                self.status = if self.extension_grants.is_saved(&manifest) {
+            (Some(_), Some(Decision::Deny)) => {
+                self.status = if saved {
                     "Proposed changes discarded: edits never allowed".into()
                 } else {
                     "Proposed changes discarded: edits denied this session".into()
@@ -618,6 +657,7 @@ impl<S: ByteSource> Session<S> {
             guest: report.interactive.then_some(analysis),
             live: false,
             earlier: 0,
+            problem: report.problem,
         });
         Ok(())
     }
@@ -632,20 +672,21 @@ impl<S: ByteSource> Session<S> {
     }
 
     /// Record a decision for its scope. A saved decision needs page storage.
-    fn record_decision(
+    pub(super) fn record_decision(
         &mut self,
         manifest: &AnalysisManifest,
-        decision: EditDecision,
+        permission: Permission<'_>,
+        decision: Decision,
         scope: DecisionScope,
     ) -> Result<(), Error> {
         match scope {
             DecisionScope::Once => Ok(()),
-            DecisionScope::Session => self.extension_grants.set(manifest, decision),
+            DecisionScope::Session => self.extension_grants.set(manifest, permission, decision),
             DecisionScope::Saved if !self.extension_decision_storage => Err(Error::Unavailable(
                 "This browser cannot store decisions; choose Allow or Deny",
             )),
             DecisionScope::Saved => {
-                self.extension_grants.save(manifest, decision)?;
+                self.extension_grants.save(manifest, permission, decision)?;
                 self.extension_decisions_changed = true;
                 Ok(())
             }
@@ -662,7 +703,7 @@ impl<S: ByteSource> Session<S> {
         scope: DecisionScope,
     ) -> Result<(), Error> {
         let manifest = self.pending_proposal_manifest(ticket)?;
-        self.record_decision(&manifest, EditDecision::Allow, scope)?;
+        self.record_decision(&manifest, Permission::Edits, Decision::Allow, scope)?;
         let (proposal, _) = self.take_proposal(ticket)?;
         self.stage_extension_edit(&proposal)?;
         let staged = proposal.staged();
@@ -689,7 +730,7 @@ impl<S: ByteSource> Session<S> {
         scope: DecisionScope,
     ) -> Result<(), Error> {
         let manifest = self.pending_proposal_manifest(ticket)?;
-        self.record_decision(&manifest, EditDecision::Deny, scope)?;
+        self.record_decision(&manifest, Permission::Edits, Decision::Deny, scope)?;
         self.take_proposal(ticket)?;
         self.status = match scope {
             DecisionScope::Once => "Changes discarded; the document is unchanged",
@@ -745,7 +786,7 @@ impl<S: ByteSource> Session<S> {
     }
 
     /// Remove what the page keeps for a catalog entry: its private data and
-    /// the session and saved decisions about its edits.
+    /// the session and saved decisions about it.
     pub(super) fn forget_extension(&mut self, index: usize) -> Result<(), Error> {
         let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
             return Err(Error::Unavailable("Nothing is kept for this command"));
@@ -756,7 +797,7 @@ impl<S: ByteSource> Session<S> {
             self.keep_extension_data(&manifest.id, Vec::new());
             self.status.clone_from(&removed);
         }
-        if manifest.edits.is_some() || !manifest.storage {
+        if manifest.edits.is_some() || !manifest.origins.is_empty() || !manifest.storage {
             self.forget_extension_decision(&manifest);
             if manifest.storage {
                 self.status = format!("{removed}; {}", self.status);
@@ -767,21 +808,21 @@ impl<S: ByteSource> Session<S> {
 
     fn forget_extension_decision(&mut self, manifest: &AnalysisManifest) {
         let (id, name) = (&manifest.id, &manifest.name);
-        if self.extension_grants.decision(manifest).is_none() {
+        if !self.extension_grants.any(manifest) {
             self.status = format!("No decision for {name}");
             return;
         }
         if self.extension_grants.forget(id) {
             self.extension_decisions_changed = true;
         }
-        self.status = format!("{name} asks again before applying edits");
+        self.status = format!("{name} asks again before {}", manifest.protected_effects());
     }
 
     /// Replace the saved decisions with the ones the page stored, and allow
     /// saving new ones.
     pub(super) fn restore_extension_decisions(
         &mut self,
-        records: &[SavedEditDecision],
+        records: &[SavedDecision],
     ) -> Result<(), Error> {
         self.extension_decision_storage = true;
         self.extension_grants.restore(records)
@@ -924,6 +965,13 @@ impl<S: ByteSource> Session<S> {
             .is_some_and(|run| run.ticket == ticket)
     }
 
+    /// Whether the run waits for the user or for a server.
+    pub(crate) fn extension_waits(&self, ticket: u32) -> bool {
+        self.extension_run
+            .as_ref()
+            .is_some_and(|run| run.ticket == ticket && run.analysis.wanted().is_some())
+    }
+
     pub(super) fn cancel_extension(&mut self) {
         if let Some(run) = self.extension_run.take() {
             self.status = if run.source.is_some() {
@@ -1013,6 +1061,7 @@ impl<S: ByteSource> Session<S> {
             revision: results.revision.clone(),
             source: None,
             analysis,
+            requests: Requests::default(),
         });
         Ok(())
     }
@@ -1100,10 +1149,14 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(super) fn extension_run_frame(&self) -> Option<ExtensionRunFrame> {
-        self.extension_run.as_ref().map(|run| ExtensionRunFrame {
-            state: "scanning",
-            ticket: run.ticket,
-            name: run.manifest.name.clone(),
+        self.extension_run.as_ref().map(|run| {
+            let wanted = run.analysis.wanted();
+            ExtensionRunFrame {
+                state: run.requests.state(wanted),
+                ticket: run.ticket,
+                name: run.manifest.name.clone(),
+                request: run.requests.frame(wanted),
+            }
         })
     }
 
@@ -1173,6 +1226,7 @@ impl<S: ByteSource> Session<S> {
                 sized: results.guest.is_some() && results.manifest.view,
                 live: results.live,
                 earlier: results.earlier,
+                problem: results.problem.clone(),
                 marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),
                 output: results.derived.as_ref().zip(results.manifest.output).map(
                     |(derived, kind)| ExtensionOutputFrame {

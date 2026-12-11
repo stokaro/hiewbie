@@ -38,7 +38,8 @@ there, not that a particular module has a replacement.
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
 | Packaged data files | Part | Data can be a part of the module, which has at most 1 MiB |
 | Use another module | Works | A versioned service gets bytes and returns bytes (`base64-text` and `base64-decoder`). A service has no state between calls and returns one reply, not a stream |
-| HTTP, other network access, local connections | Missing | |
+| HTTP | Works | GET, HEAD and POST to servers that the manifest names, each after a decision of the user (`known-file`). In the browser the server must allow requests from the site |
+| Other network access, local connections | Missing | |
 | Run another program | Missing | |
 | Open a link | Missing | |
 | Documents that are not files, such as a process | Missing | The editor itself opens [devices](commands.md#native-devices); no test runs a module on one |

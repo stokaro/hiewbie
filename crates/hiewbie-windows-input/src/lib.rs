@@ -12,16 +12,22 @@ pub use clipboard::{
 pub use control::{ConsoleControl, finish_console_session};
 pub use state::ConsoleState;
 
-use std::{fs::File, io, os::windows::io::AsRawHandle, time::Duration};
+use std::{
+    fs::{File, OpenOptions},
+    io,
+    os::windows::io::AsRawHandle,
+    time::Duration,
+};
 
 use windows_sys::Win32::{
     Foundation::{WAIT_FAILED, WAIT_OBJECT_0},
     Globalization::{GetACP, GetOEMCP},
     System::{
         Console::{
-            INPUT_RECORD, KEY_EVENT, KEY_EVENT_RECORD, LEFT_ALT_PRESSED, LEFT_CTRL_PRESSED,
+            GetNumberOfConsoleInputEvents, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT,
+            KEY_EVENT_RECORD, KEY_EVENT_RECORD_0, LEFT_ALT_PRESSED, LEFT_CTRL_PRESSED,
             PeekConsoleInputW, RIGHT_ALT_PRESSED, RIGHT_CTRL_PRESSED, ReadConsoleInputW,
-            SHIFT_PRESSED,
+            SHIFT_PRESSED, WriteConsoleInputW,
         },
         Threading::WaitForSingleObject,
     },
@@ -77,11 +83,134 @@ pub struct ConsoleHead {
     pub vt_unit: Option<u16>,
 }
 
+/// A key record that arrived as a sequence, because the console is in
+/// win32-input-mode.
+#[derive(Clone, Copy)]
+pub struct EncodedKey(KEY_EVENT_RECORD);
+
+impl EncodedKey {
+    /// Read `CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`. An omitted number counts as
+    /// zero, and an omitted repeat count as one.
+    pub fn parse(sequence: &[u8]) -> Option<Self> {
+        let fields = sequence.strip_prefix(b"\x1b[")?.strip_suffix(b"_")?;
+        let mut numbers = [0_u32, 0, 0, 0, 0, 1];
+        for (index, field) in fields.split(|&byte| byte == b';').enumerate() {
+            let number = numbers.get_mut(index)?;
+            if !field.is_empty() {
+                *number = std::str::from_utf8(field).ok()?.parse().ok()?;
+            }
+        }
+        let [key, scan, unit, pressed, flags, repeat] = numbers;
+        Some(Self(KEY_EVENT_RECORD {
+            bKeyDown: (pressed != 0).into(),
+            wRepeatCount: repeat.try_into().ok()?,
+            wVirtualKeyCode: key.try_into().ok()?,
+            wVirtualScanCode: scan.try_into().ok()?,
+            uChar: KEY_EVENT_RECORD_0 {
+                UnicodeChar: unit.try_into().ok()?,
+            },
+            dwControlKeyState: flags,
+        }))
+    }
+
+    pub fn virtual_key(&self) -> u16 {
+        self.0.wVirtualKeyCode
+    }
+
+    pub fn scan_code(&self) -> u16 {
+        self.0.wVirtualScanCode
+    }
+
+    pub fn unit(&self) -> u16 {
+        // SAFETY: `parse` is the only constructor and sets this field.
+        unsafe { self.0.uChar.UnicodeChar }
+    }
+
+    pub fn pressed(&self) -> bool {
+        self.0.bKeyDown != 0
+    }
+
+    pub fn control_flags(&self) -> u32 {
+        self.0.dwControlKeyState
+    }
+
+    pub fn modifier(&self) -> Option<Transition> {
+        transition(self.0)
+    }
+
+    pub fn diagnostic(&self) -> Option<DiagnosticKey> {
+        Some(diagnostic_key(self.0))
+    }
+
+    /// The UTF-16 unit that this record enters as text.
+    pub fn text(&self) -> Option<u16> {
+        const ALT: u16 = 0x12;
+        // Alt with digits on the numeric keypad enters its character when Alt
+        // is released.
+        let entered = self.pressed() || self.virtual_key() == ALT;
+        (entered && self.unit() != 0).then(|| self.unit())
+    }
+
+    /// Whether a terminal without this mode sends only the character: typed
+    /// text, Ctrl with a letter, or Esc alone.
+    pub fn is_plain(&self) -> bool {
+        let flags = self.control_flags();
+        let shift = flags & SHIFT_PRESSED != 0;
+        let alt = flags & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED) != 0;
+        let control = flags & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED) != 0;
+        match self.unit() {
+            0x1b => !(shift || alt || control),
+            0x01..=0x1a => control && !alt && !shift && matches!(self.virtual_key(), 0x41..=0x5a),
+            0 | 0x1c..=0x1f | 0x7f => false,
+            _ => !self.pressed() || is_alt_gr(flags) || !(alt || control),
+        }
+    }
+}
+
 pub struct ConsoleInput(File);
 
 impl ConsoleInput {
     pub fn open() -> io::Result<Self> {
-        File::open("CONIN$").map(Self)
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("CONIN$")
+            .map(Self)
+    }
+
+    /// Whether the console drops a modifier that is pressed without another
+    /// key, as Windows Terminal 1.20 and later do while VT input is on.
+    ///
+    /// The release of a Shift key that is not held tells it. Other consoles keep
+    /// this record in the queue, where it changes nothing.
+    pub fn drops_modifiers(&self) -> io::Result<bool> {
+        let record = INPUT_RECORD {
+            EventType: KEY_EVENT as u16,
+            Event: INPUT_RECORD_0 {
+                KeyEvent: KEY_EVENT_RECORD {
+                    wRepeatCount: 1,
+                    wVirtualKeyCode: 0x10,
+                    wVirtualScanCode: 0x2a,
+                    ..Default::default()
+                },
+            },
+        };
+        let waiting = self.waiting_records()?;
+        let mut written = 0;
+        // SAFETY: The record is initialized, and the owned file keeps the handle live.
+        state::status(unsafe {
+            WriteConsoleInputW(self.0.as_raw_handle(), &record, 1, &mut written)
+        })?;
+        Ok(self.waiting_records()? == waiting)
+    }
+
+    fn waiting_records(&self) -> io::Result<u32> {
+        let mut count = 0;
+        // SAFETY: The count is writable, and the owned file keeps the handle live.
+        state::status(unsafe {
+            GetNumberOfConsoleInputEvents(self.0.as_raw_handle(), &mut count)
+        })?;
+        Ok(count)
     }
 
     pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
@@ -150,7 +279,10 @@ fn modifier_record(record: INPUT_RECORD) -> Option<Transition> {
 }
 
 fn diagnostic_record(record: INPUT_RECORD) -> Option<DiagnosticKey> {
-    let key = key_record(record)?;
+    key_record(record).map(diagnostic_key)
+}
+
+fn diagnostic_key(key: KEY_EVENT_RECORD) -> DiagnosticKey {
     let vk = key.wVirtualKeyCode;
     let flags = key.dwControlKeyState;
     // SAFETY: The Unicode console API populates UnicodeChar on a key record.
@@ -170,16 +302,16 @@ fn diagnostic_record(record: INPUT_RECORD) -> Option<DiagnosticKey> {
         || (matches!(vk, 0x12 | 0xa4 | 0xa5) && control_unit.is_none());
     let reportable = chord || (named_key && control_unit.is_some());
     if composed || !reportable {
-        return Some(DiagnosticKey::Text);
+        return DiagnosticKey::Text;
     }
-    Some(DiagnosticKey::Physical {
+    DiagnosticKey::Physical {
         virtual_key: vk,
         scan_code: key.wVirtualScanCode,
         repeat: key.wRepeatCount,
         control_flags: flags,
         pressed: key.bKeyDown != 0,
         control_unit,
-    })
+    }
 }
 
 fn is_alt_gr(flags: u32) -> bool {

@@ -1,7 +1,3 @@
-use std::fs::OpenOptions;
-
-use windows_sys::Win32::System::Console::{INPUT_RECORD_0, WriteConsoleInputW};
-
 use super::*;
 
 fn key(code: u16, flags: u32, pressed: bool) -> INPUT_RECORD {
@@ -55,6 +51,60 @@ fn diagnostics_keep_key_metadata_and_omit_text_from_both_edges() {
         assert_eq!(diagnostic_record(composition), Some(DiagnosticKey::Text));
         let alt_numpad = key(0x61, LEFT_ALT_PRESSED, pressed);
         assert_eq!(diagnostic_record(alt_numpad), Some(DiagnosticKey::Text));
+    }
+}
+
+#[test]
+fn encoded_records_keep_their_numbers_and_separate_text_from_chords() {
+    let key = |text: &str| EncodedKey::parse(text.as_bytes()).unwrap();
+    let held = key("\x1b[17;29;0;1;8;1_");
+    assert_eq!(
+        held.modifier(),
+        Some(Transition {
+            held: Modifiers {
+                shift: false,
+                control: true,
+                alt: false
+            },
+            pressed: true,
+        })
+    );
+    assert_eq!(held.text(), None);
+
+    // Vk, Sc and Uc; what the record enters as text; whether it is plain.
+    for (sequence, text, plain) in [
+        ("\x1b[65;30;97;1;0;1_", Some(0x61), true),
+        ("\x1b[65;30;97;0;0;1_", None, true),
+        ("\x1b[80;25;16;1;8;1_", Some(0x10), true),
+        ("\x1b[80;25;16;1;24;1_", Some(0x10), false),
+        ("\x1b[80;25;112;1;2;1_", Some(0x70), false),
+        ("\x1b[106;55;42;1;8;1_", Some(0x2a), false),
+        // AltGr is a right Alt with a left Ctrl.
+        ("\x1b[81;16;64;1;9;1_", Some(0x40), true),
+        // Alt+0233 on the numeric keypad.
+        ("\x1b[18;56;233;0;0;1_", Some(0xe9), true),
+        ("\x1b[27;1;27;1;0;1_", Some(0x1b), true),
+        ("\x1b[27;1;27;1;16;1_", Some(0x1b), false),
+        ("\x1b[13;28;13;1;0;1_", Some(0x0d), false),
+        ("\x1b[114;61;0;1;0;1_", None, false),
+    ] {
+        assert_eq!(
+            (key(sequence).text(), key(sequence).is_plain()),
+            (text, plain),
+            "{sequence:?}"
+        );
+    }
+
+    let omitted = key("\x1b[112;;;1_").0;
+    assert_eq!((omitted.wVirtualKeyCode, omitted.wRepeatCount), (112, 1));
+    for wrong in [
+        "\x1b[1;2;3;4;5;6;7_",
+        "\x1b[65536_",
+        "\x1b[1;x_",
+        "\x1b[1;2",
+        "1_",
+    ] {
+        assert!(EncodedKey::parse(wrong.as_bytes()).is_none(), "{wrong:?}");
     }
 }
 

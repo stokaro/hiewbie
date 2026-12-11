@@ -223,6 +223,16 @@ executable, terminal version, architecture, observed modes, and measured
 viewport sizes. Physical keys and OS shortcut interception require their own
 observations.
 
+`scripts/macos_terminal_smoke.py` runs the same scenario in Terminal.app or iTerm2 on
+macOS. It types into the window in front and replaces the clipboard, so leave the
+keyboard alone while it runs. macOS asks once whether the calling terminal may control
+the application and the keyboard:
+
+```sh
+python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie \
+  --commit "$(git rev-parse HEAD)" --application terminal --report target/terminal.json
+```
+
 Run the transport replay in a disposable Linux container with Python 3.11 or
 newer, tmux, and the OpenSSH client and server. Provide the editor built for the
 container architecture. Use a container user allowed to run the test server
@@ -571,7 +581,9 @@ most 4 MiB. It also rejects unconsumed input or resize requests and known termin
 query sequences. The native MSVC jobs schedule the prompt and lifecycle replays
 and retain per-target traces, the tested executable, and structured run metadata.
 
-Raw ConPTY transport is not Windows Terminal host evidence. For that evidence,
+Raw ConPTY transport is not Windows Terminal host evidence. The
+[terminal application jobs](../.github/workflows/terminal-applications.yml) get it on
+hosted runners, where `windows_terminal_host.ps1` opens the window. To do it by hand,
 open an 80×25 Windows Terminal pane and run the wrapper below. It requires a live
 `WT_SESSION`, runs the architecture and scenario checks through that pane, and
 labels the resulting report `WindowsTerminal` rather than `RawConPTY`. Keep the

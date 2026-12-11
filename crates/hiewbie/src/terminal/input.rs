@@ -9,8 +9,8 @@ use ratatui::crossterm::event::Event;
 #[cfg(unix)]
 use ratatui::crossterm::{
     event::{
-        KeyEventKind, KeyboardEnhancementFlags, ModifierKeyCode, PopKeyboardEnhancementFlags,
-        PushKeyboardEnhancementFlags,
+        KeyCode, KeyEvent, KeyEventKind, KeyboardEnhancementFlags, ModifierKeyCode,
+        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute,
 };
@@ -76,6 +76,15 @@ impl Input {
         self.console.is_some()
     }
 
+    /// Whether only win32-input-mode brings a modifier that is pressed alone.
+    pub(super) fn needs_encoded_keys(&self) -> bool {
+        self.vt_enabled
+            && self
+                .console
+                .as_ref()
+                .is_some_and(|console| console.drops_modifiers().unwrap_or(false))
+    }
+
     pub(super) fn has_waiting_records(&self) -> io::Result<bool> {
         self.console
             .as_ref()
@@ -87,7 +96,7 @@ impl Input {
         timeout: Duration,
         report: bool,
     ) -> io::Result<Option<ReportedInput>> {
-        if let Some(input) = self.deferred.take() {
+        if let Some(input) = self.deferred.take().or_else(|| self.vt.take_ready()) {
             return Ok(Some(input));
         }
         if let Some(console) = &self.console {
@@ -104,10 +113,7 @@ impl Input {
                         return Ok(Some(input));
                     }
                 } else if let Some(transition) = head.modifier {
-                    let mut held = KeyModifiers::empty();
-                    held.set(KeyModifiers::SHIFT, transition.held.shift);
-                    held.set(KeyModifiers::CONTROL, transition.held.control);
-                    held.set(KeyModifiers::ALT, transition.held.alt);
+                    let held = windows_vt::held_modifiers(transition);
                     self.vt.set_held_modifiers(held);
                     if !self.vt.is_pasting() {
                         return Ok(Some(ReportedInput {
@@ -189,6 +195,23 @@ pub(super) fn enhance_keyboard(enable: bool) -> io::Result<()> {
         | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
         | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES;
     execute!(io::stdout(), PushKeyboardEnhancementFlags(flags))
+}
+
+/// Terminal.app sends Shift+F5 to Shift+F12 as F13 to F20 without the modifier.
+/// No key of its own has these codes by default.
+#[cfg(unix)]
+pub(super) fn restore_terminal_app_shift(event: Event) -> Event {
+    match event {
+        Event::Key(key) if key.modifiers.is_empty() => match key.code {
+            KeyCode::F(slot @ 13..=20) => Event::Key(KeyEvent {
+                code: KeyCode::F(slot - 8),
+                modifiers: KeyModifiers::SHIFT,
+                ..key
+            }),
+            _ => event,
+        },
+        _ => event,
+    }
 }
 
 #[cfg(unix)]

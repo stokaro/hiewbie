@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterable, Iterator
 import contextlib
 import errno
 import hashlib
+import http.server
 import json
 from itertools import count
 import os
@@ -34,6 +35,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import TYPE_CHECKING
 import zipfile
@@ -239,6 +241,7 @@ class PtySession:
         wait_for_startup: bool = True,
         editor_environment: dict[str, str] | None = None,
         session_seconds: float = SESSION_SECONDS,
+        late_input: bytes = b"",
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -262,6 +265,8 @@ class PtySession:
         self.wait_for_startup = wait_for_startup
         self.editor_environment = editor_environment
         self.keyboard_query_answered = False
+        # What the terminal sent before it saw the end of the session.
+        self.late_input = late_input
         self.master: int | None = None
         self.slave: int | None = None
         self.process: subprocess.Popen[bytes] | None = None
@@ -397,6 +402,12 @@ class PtySession:
             self.output.extend(chunk)
             self.last_output = time.monotonic()
             self.event("o", self.decoder.decode(chunk))
+            if (
+                self.keyboard_query_answered
+                and self.answer_device_attributes
+                and b"\x1b[c" in self.output[-len(chunk) - 2:]
+            ):
+                os.write(self.master, self.late_input + b"\x1b[?62;52;c")
             if (
                 self.answer_keyboard_query
                 and not self.keyboard_query_answered
@@ -6470,6 +6481,59 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def terminal_application_keys(binary: Path, directory: Path) -> None:
+    """Startup queries and Shift+F7 as recorded in Terminal.app and iTerm2."""
+    directory.mkdir(exist_ok=True)
+    path = directory / "repeated.bin"
+    original = b"ABC|abc|ABC"
+    path.write_bytes(original)
+    for name, program, kitty, sequence in (
+        ("Terminal.app", "Apple_Terminal", False, b"\x1b[28~"),
+        ("iTerm2", "iTerm.app", True, b"\x1b[18:0;2~"),
+    ):
+        application = {"TERM_PROGRAM": program}
+        with PtySession(binary, path, f"Shift+F7 from {name}", editor_options=("--mode", "hex"),
+                        kitty_keyboard=kitty, editor_environment=application) as session:
+            # Terminal.app prints the end of each query. Nothing of it may stay
+            # on the primary screen.
+            startup = session.output[:session.output.index(b"\x1b[?1049h")]
+            if not startup.startswith(b"\x1b7\x1bP$q q") or not startup.endswith(b"\x1b8\x1b[K"):
+                session.fail(f"the editor did not erase its queries: {bytes(startup)!r}")
+            session.send(F7 + b"414243\r", "Find the first match")
+            session.send(sequence, "Repeat the search with Shift+F7")
+            session.wait_until(lambda lines, _: "00000008" in lines[0], f"{name} did not repeat the search")
+            session.send(ESC if not kitty else KITTY_ESC, "Exit from view", expect_exit=True)
+            session.finish()
+            session.expect_file(original)
+    # Over a slow connection the release of Esc and of the mouse button arrive
+    # after the editor is gone. The shell must get neither.
+    late = b"\x1b[27;1:3u\x1b[<0;70;25m"
+    with PtySession(binary, path, "Reports that arrive after the end", editor_options=("--mode", "hex"),
+                    kitty_keyboard=True, late_input=late) as session:
+        session.send(KITTY_ESC, "Exit from view", expect_exit=True)
+        session.finish(check_shell=True)
+        after = session.output[session.output.rfind(b"\x1b[?1049l"):]
+        if b"27;1:3u" in after or b"0;70;25" in after:
+            session.fail("the shell got a report of the terminal")
+        session.expect_file(original)
+    # Terminal.app sends the codes of F13 to F20 for Shift with F5 to F12. They are
+    # the keys F13 to F20 in other terminals.
+    codes = (25, 26, 28, 29, 31, 32, 33, 34)
+    for program, first, modifiers in (("Apple_Terminal", 5, "SHIFT"), ("", 13, "0x0")):
+        with PtySession(binary, path, "The key report names the shifted keys", start_in_picker=True,
+                        editor_options=("--key-report",),
+                        editor_environment={"TERM_PROGRAM": program}) as session:
+            session.send(b"".join(b"\x1b[%d~" % code for code in codes), "Send eight function keys")
+            session.send(ESC, "Report Esc alone", expect_output=b"code=Esc")
+            session.send(ESC, "Print the report", expect_exit=True)
+            session.finish()
+            report = session.output[session.output.rfind(b"\x1b[?1049l"):].decode()
+            for slot, code in enumerate(codes, first):
+                wire = f"\x1b[{code}~".encode().hex(" ").upper()
+                if not re.search(rf"code=F\({slot}\)[^\n]*{modifiers}[^\n]*VT bytes {wire}", report):
+                    session.fail(f"the report does not show F{slot} for code {code}: {report!r}")
+
+
 def unix_legacy_escape(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "legacy Escape followed by a function key") as session:
@@ -7098,6 +7162,98 @@ def clipboard(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
+
+
+def extension_requests(binary: Path, directory: Path) -> None:
+    """Ask before a request, send it after consent, and leave a silent server with Escape."""
+    directory.mkdir()
+    path = directory / "request.bin"
+    original = b"abc"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    digest = hashlib.sha256(original).hexdigest().upper()
+    answers = threading.Event()
+    answers.set()
+    requests: list[str] = []
+
+    class Lookup(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            requests.append(self.path)
+            answers.wait(60)
+            body = b'{"FileName": "abc.txt", "FileSize": "3", "source": "test"}'
+            with contextlib.suppress(OSError):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Lookup)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_port}"
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/known-file"
+    text = (example / "known-file.hxe").read_text(encoding="utf-8")
+    manifest = directory / "known-file.hxe"
+    manifest.write_text(re.sub(r"(?m)^argument=.*$", f"argument=server:choice:Server:{origin}|https://other.example",
+                               text.replace("http=http://127.0.0.1:5000", f"http={origin}\nhttp=https://other.example")),
+                        encoding="utf-8")
+    shutil.copyfile(example / "known-file.wasm", directory / "known-file.wasm")
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
+        # Nothing listens there. A server on this computer needs no proxy.
+        "ALL_PROXY": "http://127.0.0.1:1",
+    }
+    run, question = "Look up the file by its hash", "wants to send a request"
+    try:
+        for number in range(2):
+            with PtySession(binary, path, f"Extension requests {number + 1}", editor_environment=environment) as session:
+                def shows(marker: str) -> None:
+                    session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+                session.send(F11 + F2 + bracketed_paste(str(manifest).encode()) + b"\r", "Load the example")
+                shows("sends requests")
+                if number:
+                    # The decision was saved, so there is no question.
+                    session.send(b"\r\r", "Run the example again")
+                    shows("The server knows this file")
+                else:
+                    session.send(b"\r", "Open the form")
+                    shows(origin)
+                    session.send(b"\r", "Run the example")
+                    shows(question)
+                    shows("Enter sends it once")
+                    if requests:
+                        session.fail(f"the editor sent a request without a decision: {requests}")
+                    session.send(ESC, "Refuse the request")
+                    shows(f"requests to {origin} are refused")
+                    session.send(ESC, "Return to the catalog")
+                    shows(run)
+                    answers.clear()
+                    session.send(b"\r\r", "Run the example again")
+                    shows(question)
+                    session.send(b"\r", "Send one request to a silent server")
+                    session.wait_until(lambda _rows, _caret: len(requests) == 1, "the server got no request")
+                    session.send(ESC, "Cancel the run")
+                    shows("Extension canceled")
+                    answers.set()
+                    session.send(b"\r\r", "Run the example a third time")
+                    shows(question)
+                    session.send(b"\x1b[15;3~", "Always allow this server")
+                    shows("The server knows this file")
+                    shows("abc.txt")
+                session.send(ESC + ESC, "Return to the view")
+                session.expect_file(original, mtime_ns=mtime_ns)
+                session.send(ESC, "Exit from view", expect_exit=True)
+                session.finish()
+    finally:
+        answers.set()
+        server.shutdown()
+        server.server_close()
+    if requests != [f"/lookup/sha256/{digest}"] * 3:
+        raise SmokeFailure(f"the server got other requests: {requests}")
 
 
 def screen_export_nested_caret(binary: Path, directory: Path) -> None:
@@ -9838,6 +9994,7 @@ def main() -> int:
                 macos_command_arrows(binary, root / "macos-command-arrows")
                 print("PASS: macOS Cmd+Up/Down navigation on a legacy VT")
             terminal_key_report(binary, root / "key-report")
+            terminal_application_keys(binary, root / "application-keys")
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_legacy_escape(binary, root / "legacy-escape")
             print("PASS: legacy Escape, consecutive cancellations, and an immediate function key")
@@ -9918,6 +10075,8 @@ def main() -> int:
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
             screen_export_nested_caret(binary, root / "screen-nested-caret")
             clipboard(binary, root / "clipboard")
+            extension_requests(binary, root / "extension-requests")
+            print("PASS: an extension sends a request only after consent, and Escape leaves a silent server")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")

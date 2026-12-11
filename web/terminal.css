@@ -230,6 +230,7 @@ body[data-workspace-mode=browser] #keys { display: none; }
 #dialog-form p { margin: 8px 0 12px; }
 #dialog-form>div { max-width: 100%; overflow-wrap: anywhere; }
 #dialog-form pre { font-family: var(--mono); font-size: 10px; line-height: 1.6; max-width: 100%; overflow: auto; }
+.extension-request-url { font: 11px/1.5 var(--mono); overflow-wrap: anywhere; }
 #dialog-form > .dialog-content > .extension-view { max-height: 50vh; max-height: 50dvh; overflow: auto; overflow-wrap: normal; margin-bottom: 8px; font: 11px/1.5 var(--mono); }
 .extension-view > div { padding: 1px 7px; white-space: pre; }
 .extension-view .row-heading { color: var(--cyan); }

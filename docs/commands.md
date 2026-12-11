@@ -166,6 +166,11 @@ individual modifier transitions.
 If a terminal reports a held Shift separately, the editor also accepts bare
 F1–F12 and their extended F13–F24 forms as that Shift layer's shortcuts.
 
+Terminal.app on macOS sends Shift+F5 to Shift+F12 but nothing for Shift+F1 to
+Shift+F4, and no Alt with a function key. Use F1 and Tab for these, or the alternative
+chords, such as Ctrl+P for the screen export. iTerm2 and Kitty send all of them. macOS
+can keep F11 for itself; Ctrl+N does the same.
+
 On macOS, Cmd+Up and Cmd+Down use Ctrl+Home and Ctrl+End document navigation.
 They go to the first or last file byte in Hex and Decode. In Text, Cmd+Down
 shows the last full page. The terminal must pass the chords to hiewbie.
@@ -2979,6 +2984,58 @@ On the command line, `--extension-service MANIFEST` loads the service. The
 [base64-text example](../examples/plugins/README.md) finds base64 and shows the text in
 it with the help of the base64-decoder example.
 
+### Requests to a server
+
+A module can ask a server on the Internet, for example whether a file with this hash is
+known. Its manifest names every server:
+
+```text
+http=https://hashlookup.circl.lu
+http=http://127.0.0.1:5000
+```
+
+The catalog shows `sends requests` for such an entry. Nothing is sent without your
+decision. When the module wants to send something, the run stops and the dialog shows
+the extension, the method, the whole address, and which headers and how many bytes go
+with it. Read the address: it can contain parts of the open file.
+
+| Key | Effect |
+| --- | --- |
+| Enter | Send this request, and ask again for the next one |
+| F5 Allow | Send it and the later requests of this module to this server, until the module is unloaded or the editor exits |
+| F8 Deny | Refuse them for the same time |
+| Alt+F5 Always, Alt+F8 Never | The same, and save the decision |
+| Escape | Refuse this module's requests to this server for the rest of the run |
+
+A decision belongs to one module with its ID and SHA-256, and to one server. A changed
+module asks again, and so does another server. The catalog shows `requests allowed` or
+`requests denied` when there is a decision, and **F6 Forget** removes it. Ctrl+C at the question ends the run. Saved decisions are in the same `extension-grants.json` as those about
+[edits](#edit-extensions). The time you need for an answer does not count for the
+limits of the run.
+
+A module that gets no answer can go on without it. The results then say why, for example
+that the requests to the server are refused or that there is no connection.
+
+On the command line nobody can answer, so `--run-extension` sends a request only with the
+saved decision **Always**, or if you name the server:
+
+```sh
+hiewbie --run-extension known-file.hxe --extension-allow https://hashlookup.circl.lu FILE
+```
+
+`--extension-allow SERVER` counts for this run and saves nothing. The server must be one
+of the manifest. You can repeat the option.
+
+The browser asks the same question with the buttons **Send**, **Allow**, **Deny**,
+**Always**, **Never** and **Esc Refuse**. It has two limits of its own. A server
+answers a web page only if it allows other sites, and many do not. The request then fails
+with "no connection, or the server does not allow requests from this page". And a page cannot see where a redirect
+goes, so the browser does not follow one.
+
+The [known-file example](../examples/plugins/README.md) looks up the hash of the open
+file. The public server in its list does not allow other sites, so use it from the
+terminal.
+
 ### Long runs
 
 The usual limits end a module after about 200 MB of input. A module that reads more
@@ -3044,8 +3101,8 @@ values until the extension is unloaded. A value is limited to 256 bytes. The ID
 follows the rules of an extension ID, and a label has up to 24 characters. The
 catalog shows `has values` for such an entry.
 
-For a `choice` the manifest lists the texts in place of the default, and the form starts
-with the first one:
+For a `choice` the manifest lists the texts in place of the default, each with at most
+32 characters, and the form starts with the first one:
 
 ```text
 argument=sum:choice:Checksum:CRC-32|CRC-16|Adler-32
@@ -3208,8 +3265,8 @@ the module.
 **Alt+F5 Always** and **Alt+F8 Never** make the same decisions and save
 them in `extension-grants.json` in the configuration directory
 (`$XDG_CONFIG_HOME/hiewbie`, `~/.config/hiewbie`, or `%APPDATA%\hiewbie`).
-The file holds the extension ID, the module SHA-256 and the decision; no
-paths or document bytes. A saved decision survives unload, rescan and
+The file holds the extension ID, the module SHA-256, the decision, and the server if
+it is about [requests](#requests-to-a-server); no paths or document bytes. A saved decision survives unload, rescan and
 restart, and still matches only that module: an updated module asks again.
 The catalog shows `edits always allowed` or `edits never allowed`. **F6
 Forget** in the catalog removes the session and saved decisions of the

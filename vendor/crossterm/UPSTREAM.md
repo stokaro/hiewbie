@@ -38,6 +38,14 @@ The existing reader keeps these replies out of the application key stream.
 Its bounded, ambiguous DCS prefix handling retains ordinary Alt+P and
 following input. The terminal queries follow the
 [xterm control sequence reference](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+Terminal.app prints the final characters of the queries that it does not know. The
+exchange saves the cursor position first. If no private mode is reported, it goes
+back there and erases the rest of the line.
+
+At the end of a session the frontend sends one more terminal attributes query and
+discards the input before its answer, for at most 500 milliseconds. The release of the
+last key or mouse button can arrive after the application turned these reports off, for
+example over SSH. Without raw mode the shell would print it.
 
 The Mio and device-file readers share the Unix key parser. The parser
 uses a 35-millisecond window to distinguish bare Escape from a split
@@ -47,10 +55,17 @@ cursor API. Outside that query, the Unix decoder recognizes xterm's modified
 F3 sequence, including Ctrl+F3. Explicit enhanced key-event types remain
 unambiguous during cursor queries.
 
+The numbered function keys follow the VT220 codes: 28 and 29 are F15 and F16, and 31
+to 34 are F17 to F20. Version 0.29.0 reads them as F13 to F17, so that F15 looks like
+F13. A numbered key can also have alternate key codes, which iTerm2 sends when the
+application asks for them, as in `CSI 18:0;2~` for Shift+F7. The parser reads the first
+code and ignores the others.
+
 On Windows, the frontend can pass a buffered Windows VT packet to the same
 parser for keyboard and mouse escape decoding. The frontend owns bracketed
 paste framing and limits. The Windows VT entry point recognizes the modified
-F3 sequence, while the Win32 reader handles the remaining native records.
+F3 sequence, while the Win32 reader handles the remaining native records. Another
+entry point decodes a key record that a console sent as a win32-input-mode sequence.
 Native mouse acquisition preserves the VT input bit.
 
 The Windows adapter uses the same shortcut eligibility filter for the opt-in

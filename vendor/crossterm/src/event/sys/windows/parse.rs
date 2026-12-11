@@ -1,7 +1,7 @@
-use crossterm_winapi::{ControlKeyState, EventFlags, KeyEventRecord, ScreenBuffer};
+use crossterm_winapi::{ControlKeyState, EventFlags, InputRecord, KeyEventRecord, ScreenBuffer};
 use winapi::um::{
     wincon::{
-        CAPSLOCK_ON, LEFT_ALT_PRESSED, LEFT_CTRL_PRESSED, RIGHT_ALT_PRESSED, RIGHT_CTRL_PRESSED,
+        CAPSLOCK_ON, INPUT_RECORD, KEY_EVENT, LEFT_ALT_PRESSED, LEFT_CTRL_PRESSED, RIGHT_ALT_PRESSED, RIGHT_CTRL_PRESSED,
         SHIFT_PRESSED,
     },
     winuser::{
@@ -32,6 +32,31 @@ pub(crate) fn handle_mouse_event(
     }
 
     None
+}
+
+pub(crate) fn parse_key_record(
+    virtual_key_code: u16,
+    virtual_scan_code: u16,
+    unit: u16,
+    key_down: bool,
+    control_key_state: u32,
+) -> Option<Event> {
+    // SAFETY: Every field of the record accepts zero.
+    let mut record: INPUT_RECORD = unsafe { std::mem::zeroed() };
+    record.EventType = KEY_EVENT;
+    // SAFETY: The event type above selects this field.
+    let key = unsafe { record.Event.KeyEvent_mut() };
+    key.bKeyDown = key_down.into();
+    key.wRepeatCount = 1;
+    key.wVirtualKeyCode = virtual_key_code;
+    key.wVirtualScanCode = virtual_scan_code;
+    // SAFETY: The wide console functions use this field for the character.
+    unsafe { *key.uChar.UnicodeChar_mut() = unit };
+    key.dwControlKeyState = control_key_state;
+    match InputRecord::from(record) {
+        InputRecord::KeyEvent(key) => handle_key_event(key, &mut None),
+        _ => None,
+    }
 }
 
 enum WindowsKeyEvent {

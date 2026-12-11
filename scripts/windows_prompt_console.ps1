@@ -42,9 +42,20 @@ public static class PromptConsole {
         public uint time;
         public IntPtr extraInfo;
     }
+    // The largest member. SendInput refuses a record of any other size.
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseInput {
+        public int x;
+        public int y;
+        public uint data;
+        public uint flags;
+        public uint time;
+        public IntPtr extraInfo;
+    }
     [StructLayout(LayoutKind.Explicit)]
     struct InputUnion {
         [FieldOffset(0)] public KeyboardInput keyboard;
+        [FieldOffset(0)] public MouseInput mouse;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct NativeInput {
@@ -82,6 +93,13 @@ public static class PromptConsole {
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint kind);
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint count, NativeInput[] inputs, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string name);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern IntPtr CreateWindowEx(int ex, string type, string name, int style, int x, int y,
         int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameters);
@@ -89,6 +107,8 @@ public static class PromptConsole {
     [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32.dll", SetLastError = true)] static extern bool EmptyClipboard();
     [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll", SetLastError = true)] static extern uint EnumClipboardFormats(uint previous);
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr GetClipboardData(uint format);
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetClipboardData(uint format, IntPtr memory);
@@ -234,7 +254,50 @@ public static class PromptConsole {
         } };
     }
 
+    // A physical key goes to the window in front, whatever that is. Windows lets
+    // a process change it after a key press, so press Alt first.
+    // Windows Terminal shows the title of the console for its window. Other
+    // windows of it can be open, for example one that Windows opens itself.
+    public const string TerminalTitle = "hiewbie replay";
+
+    static IntPtr TerminalWindow() {
+        for (int attempt = 0; attempt < 50; attempt++) {
+            var window = IntPtr.Zero;
+            while ((window = FindWindowEx(IntPtr.Zero, window, "CASCADIA_HOSTING_WINDOW_CLASS", null)) != IntPtr.Zero) {
+                var title = new StringBuilder(256);
+                GetWindowText(window, title, title.Capacity);
+                if (title.ToString().Contains(TerminalTitle)) return window;
+            }
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException("Windows Terminal has no window for this replay.");
+    }
+
+    static void BringTerminalToFront() {
+        var terminal = TerminalWindow();
+        for (int attempt = 0; GetForegroundWindow() != terminal; attempt++) {
+            var front = GetForegroundWindow();
+            if (attempt == 50) {
+                var title = new StringBuilder(256);
+                GetWindowText(front, title, title.Capacity);
+                uint process;
+                GetWindowThreadProcessId(front, out process);
+                throw new InvalidOperationException("In front of Windows Terminal: " + title +
+                    " of " + System.Diagnostics.Process.GetProcessById((int)process).ProcessName);
+            }
+            SendKeys(new NativeInput[] { PhysicalKeyRecord(0x12, false), PhysicalKeyRecord(0x12, true) });
+            SetForegroundWindow(terminal);
+            Thread.Sleep(100);
+        }
+    }
+
+    static void SendKeys(NativeInput[] input) {
+        uint sent = SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(NativeInput)));
+        if (sent != input.Length) throw LastError();
+    }
+
     public static void PhysicalKey(ushort key, uint state) {
+        BringTerminalToFront();
         var records = new List<NativeInput>();
         bool shift = (state & 0x10) != 0;
         bool control = (state & 0x0C) != 0;
@@ -247,9 +310,7 @@ public static class PromptConsole {
         if (alt) records.Add(PhysicalKeyRecord(0x12, true));
         if (control) records.Add(PhysicalKeyRecord(0x11, true));
         if (shift) records.Add(PhysicalKeyRecord(0x10, true));
-        var input = records.ToArray();
-        uint sent = SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(NativeInput)));
-        if (sent != input.Length) throw LastError();
+        SendKeys(records.ToArray());
     }
 
     public static void Mouse(short x, short y, uint buttons, uint state, uint flags) {
@@ -307,6 +368,15 @@ public static class PromptConsole {
         WaitForClipboard(IntPtr.Zero);
         try { return EnumClipboardFormats(0); }
         finally { CloseClipboard(); }
+    }
+
+    // For a failure: who changed the clipboard, and what is in it now.
+    public static string ClipboardState() {
+        uint process;
+        GetWindowThreadProcessId(GetClipboardOwner(), out process);
+        return String.Format("format {0} now, change {1}, owner {2}", FirstClipboardFormat(),
+            GetClipboardSequenceNumber(),
+            process == 0 ? "none" : System.Diagnostics.Process.GetProcessById((int)process).ProcessName);
     }
 
     public static byte[] ClipboardBytes(uint format) {

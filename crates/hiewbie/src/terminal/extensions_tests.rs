@@ -1,7 +1,7 @@
 use super::extensions::{render_run, view_size};
 use super::*;
 use crate::extension_run::{PendingRun, RunError};
-use hiewbie_core::extensions::{EditDecision, RowCommand};
+use hiewbie_core::extensions::{Decision, RowCommand};
 use hiewbie_plugin::{Finding, MAX_LONG_RUN_TIME, News, Rejection, Report, ViewRow};
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
@@ -196,9 +196,9 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
     let mut run = ui.take_extension_run().unwrap();
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
-    let report = run.analyze_here(&mut ui.editor);
-    assert!(report.is_ok());
-    ui.finish_extension_run(run, Some(report), None);
+    let report = run.analyze_here(&mut ui.editor).transpose();
+    assert!(matches!(report, Some(Ok(_))));
+    ui.finish_extension_run(run, report, None);
     assert!(ui.dialog.is_none());
     assert!(!screen(&mut ui, 80, 25).contains("int3 padding"));
     assert_kept(&mut ui);
@@ -877,7 +877,7 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     let saved = crate::settings::extension_grants::read(&grants).unwrap();
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].id, "int3-to-nop");
-    assert_eq!(saved[0].decision, EditDecision::Allow);
+    assert_eq!(saved[0].decision, Decision::Allow);
     // Only the ID, the module hash and the decision are stored; no paths.
     assert!(!std::fs::read_to_string(&grants).unwrap().contains(".hxe"));
 
@@ -973,7 +973,7 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     );
     assert_eq!(
         crate::settings::extension_grants::read(&grants).unwrap()[0].decision,
-        EditDecision::Deny
+        Decision::Deny
     );
     assert_eq!(bytes(&mut second), sample());
 
@@ -2576,4 +2576,224 @@ fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
         "{stopped}"
     );
     assert!(!ui.editor.extension_mark(FileOffset::new(1)));
+}
+
+/// The example that sends requests, with a server of this test in place of the
+/// one that it expects on this computer.
+fn known_file(origin: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/known-file/known-file.hxe");
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("known-file.hxe");
+    let text = std::fs::read_to_string(&example).unwrap();
+    std::fs::write(&manifest, text.replace("http://127.0.0.1:5000", origin)).unwrap();
+    let module = example.with_extension("wasm");
+    std::fs::copy(module, directory.path().join("known-file.wasm")).unwrap();
+    (directory, manifest)
+}
+
+/// Load the example for a server on this computer and run it up to the question.
+fn ask_the_server(ui: &mut Ui<MemorySource>, manifest: &Path) -> String {
+    load(ui, manifest);
+    key(ui, KeyCode::Enter);
+    key(ui, KeyCode::End);
+    key(ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    screen(ui, 80, 25)
+}
+
+#[test]
+fn a_key_in_the_results_can_send_another_request() {
+    use crate::extension_http::test_server::{answer, serve};
+
+    let server = serve(vec![
+        answer("200 OK", b"{}"),
+        answer("404 Not Found", b"{}"),
+    ]);
+    let (_directory, manifest) = known_file(&server.origin);
+    let mut ui = ui(b"abc");
+    let question = ask_the_server(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.run_pending_extension());
+    let refused = screen(&mut ui, 80, 25);
+    assert!(refused.contains("are refused"), "{refused}");
+
+    // The refusal was for that run, so the key asks again.
+    let again = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::Char('r'));
+        assert!(ui.run_pending_extension());
+        screen(ui, 80, 25)
+    };
+    assert_eq!(again(&mut ui), question);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let known = screen(&mut ui, 80, 25);
+    assert!(known.contains("The server knows this file"), "{known}");
+
+    // Ctrl+C leaves the rows as they were.
+    assert_eq!(again(&mut ui), question);
+    control(&mut ui, KeyCode::Char('c'));
+    assert!(!ui.run_pending_extension());
+    let canceled = screen(&mut ui, 80, 25);
+    assert!(canceled.contains("SHA-256  BA7816BF"), "{canceled}");
+    assert!(canceled.contains("no longer takes keys"), "{canceled}");
+    assert_eq!(server.requests.try_iter().count(), 1);
+}
+
+#[test]
+fn a_redirect_to_another_server_asks_again() {
+    use crate::extension_http::test_server::serve;
+
+    let path = "a/".repeat(140);
+    let server = serve(vec![
+        format!("HTTP/1.1 302 Found\r\nLocation: https://hashlookup.circl.lu/{path}\r\nConnection: close\r\n\r\n")
+            .into_bytes(),
+    ]);
+    let (_directory, manifest) = known_file(&server.origin);
+    let mut ui = ui(b"abc");
+    let question = ask_the_server(&mut ui, &manifest);
+    assert!(question.contains(&server.origin), "{question}");
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    let other = screen(&mut ui, 80, 25);
+    for part in [
+        "GET to",
+        // A row shows all of its part of the address.
+        &format!("║   https://hashlookup.circl.lu/{} ║", "a/".repeat(14)),
+        &format!("║   {} ║", "a/".repeat(28)),
+        // 28 characters up to the path and 280 of it, less four rows.
+        "║   and 84 more characters",
+        "with headers accept",
+        "It can contain parts of the open file",
+        "F5/F8 count for this server until unload; with Alt always",
+        "Enter sends it once | F5 Allow | F8 Deny | Esc refuses",
+    ] {
+        assert!(other.contains(part), "{part}: {other}");
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.run_pending_extension());
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("requests to https://hashlookup.circl.lu are refused"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_request_waits_for_a_decision_of_the_user() {
+    use crate::extension_http::test_server::{answer, serve};
+
+    let server = serve(vec![
+        answer("200 OK", b"{}"),
+        answer("404 Not Found", b"{}"),
+    ]);
+    let config = tempfile::tempdir().unwrap();
+    let (_directory, manifest) = known_file(&server.origin);
+    let mut ui = ui(b"abc");
+    ui.extension_grants_path = Some(config.path().join("extension-grants.json"));
+    load(&mut ui, &manifest);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("sends requests"), "{catalog}");
+
+    // Choose the server on this computer and run up to the question.
+    let ask = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::Enter);
+        key(ui, KeyCode::End);
+        key(ui, KeyCode::Enter);
+        assert!(ui.run_pending_extension());
+        screen(ui, 80, 25)
+    };
+    let close = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::Esc);
+        screen(ui, 80, 25)
+    };
+    let question = ask(&mut ui);
+    for part in [
+        "Look up the file by its hash wants to send a request",
+        "GET to",
+        &format!("  {}/lookup/sha256/BA7816BF", server.origin),
+        "with headers accept",
+        "It can contain parts of the open file",
+        "Enter sends it once | F5 Allow | F8 Deny | Esc refuses",
+    ] {
+        assert!(question.contains(part), "{part}: {question}");
+    }
+    // Other keys change nothing.
+    key(&mut ui, KeyCode::Char('x'));
+    assert_eq!(screen(&mut ui, 80, 25), question);
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("Look up the file by its hash"), "{help}");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), question);
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.run_pending_extension());
+    let refused = screen(&mut ui, 80, 25);
+    assert!(refused.contains("SHA-256  BA7816BF"), "{refused}");
+    assert!(
+        refused.contains(&format!("requests to {} are refused", server.origin)),
+        "{refused}"
+    );
+    close(&mut ui);
+    // That counted for one run only, and Ctrl+C ends a run.
+    assert_eq!(ask(&mut ui), question);
+    control(&mut ui, KeyCode::Char('c'));
+    let canceled = screen(&mut ui, 80, 25);
+    assert!(canceled.contains("Extension canceled"), "{canceled}");
+    assert!(!ui.run_pending_extension());
+    assert!(server.requests.try_recv().is_err());
+
+    assert_eq!(ask(&mut ui), question);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let known = screen(&mut ui, 80, 25);
+    assert!(known.contains("The server knows this file"), "{known}");
+    close(&mut ui);
+
+    // F5 counts until the module unloads.
+    assert_eq!(ask(&mut ui), question);
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    let unknown = screen(&mut ui, 80, 25);
+    assert!(
+        unknown.contains("The server does not know this file"),
+        "{unknown}"
+    );
+    close(&mut ui);
+    // The server of this test is gone, so the request fails without a question.
+    drop(server);
+    let failed = ask(&mut ui);
+    assert!(failed.contains("http://127.0.0.1:"), "{failed}");
+    assert!(!failed.contains("wants to send a request"), "{failed}");
+    close(&mut ui);
+    key(&mut ui, KeyCode::F(6));
+    let forgotten = screen(&mut ui, 80, 25);
+    assert!(
+        forgotten.contains("Look up the file by its hash asks again before sending"),
+        "{forgotten}"
+    );
+
+    // Alt+F8 saves the decision for this module and this server only.
+    assert_eq!(ask(&mut ui), question);
+    alt(&mut ui, KeyCode::F(8));
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("are refused"));
+    close(&mut ui);
+    let path = ui.extension_grants_path.clone().unwrap();
+    let saved = crate::settings::extension_grants::read(&path).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].decision, Decision::Deny);
+    let origin = saved[0].origin.clone().unwrap();
+    assert!(question.contains(&origin), "{origin}");
+    let refused = ask(&mut ui);
+    assert!(refused.contains("are refused"), "{refused}");
+    close(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let other = screen(&mut ui, 80, 25);
+    assert!(other.contains("https://hashlookup.circl.lu/"), "{other}");
+    assert!(other.contains("Enter sends it once"), "{other}");
 }
