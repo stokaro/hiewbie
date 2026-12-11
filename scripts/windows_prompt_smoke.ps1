@@ -1859,8 +1859,9 @@ try {
         Expect-Screen 'Save screen (HIEW)'
         [PromptConsole]::Clipboard('*')
         Send-Key V 22 $control
-        if ([PromptConsole]::FirstClipboardFormat() -ne 13) {
-            throw 'Pasting the reserved destination published the screen.'
+        $format = [PromptConsole]::FirstClipboardFormat()
+        if ($format -ne 13) {
+            throw "The clipboard has format $format before Enter accepts the reserved destination."
         }
         Send-Key Enter 13
         Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'

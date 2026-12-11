@@ -96,6 +96,8 @@ public static class PromptConsole {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern IntPtr FindWindow(string type, string name);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int command);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
@@ -252,16 +254,23 @@ public static class PromptConsole {
     }
 
     // A physical key goes to the window in front, whatever that is. Windows lets
-    // a process change it after a key press, so press Alt first.
+    // a process change it after a key press, so press Alt first. A window that
+    // stays in front, such as the question about a Microsoft account that
+    // Windows 11 asks some minutes after the first sign-in, is minimized.
     static void BringTerminalToFront() {
         var terminal = FindWindow("CASCADIA_HOSTING_WINDOW_CLASS", null);
         if (terminal == IntPtr.Zero) throw new InvalidOperationException("Windows Terminal has no window.");
         for (int attempt = 0; GetForegroundWindow() != terminal; attempt++) {
+            var front = GetForegroundWindow();
             if (attempt == 50) {
                 var title = new StringBuilder(256);
-                GetWindowText(GetForegroundWindow(), title, title.Capacity);
-                throw new InvalidOperationException("In front of Windows Terminal: " + title);
+                GetWindowText(front, title, title.Capacity);
+                uint process;
+                GetWindowThreadProcessId(front, out process);
+                throw new InvalidOperationException("In front of Windows Terminal: " + title +
+                    " of " + System.Diagnostics.Process.GetProcessById((int)process).ProcessName);
             }
+            if (attempt % 10 == 9) ShowWindowAsync(front, 6);
             SendKeys(new NativeInput[] { PhysicalKeyRecord(0x12, false), PhysicalKeyRecord(0x12, true) });
             SetForegroundWindow(terminal);
             Thread.Sleep(100);
