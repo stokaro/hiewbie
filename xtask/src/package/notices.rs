@@ -201,8 +201,8 @@ const UPSTREAM_NOTICES: &[(&str, &str, &str)] = &[
         "1.22.0",
         "web/notices/iced-x86-1.22.0-LICENSE.txt",
     ),
-    ("wasmi", "2.0.4", "data/notices/wasmi-2.0.4/LICENSE-MIT"),
-    ("wasmi", "2.0.4", "data/notices/wasmi-2.0.4/LICENSE-APACHE"),
+    ("wasmi", "2.0.5", "data/notices/wasmi-2.0.5/LICENSE-MIT"),
+    ("wasmi", "2.0.5", "data/notices/wasmi-2.0.5/LICENSE-APACHE"),
     (
         "wasmi_core",
         "2.0.5",

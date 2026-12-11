@@ -19,7 +19,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | --- | --- |
 | `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. ureq sends the [HTTP requests of extensions](#http-requests-of-extensions), and nothing else in the editor uses the network. The application depends on the local MIT-licensed `hiewbie-core`. |
-| `hiewbie-plugin` | Wasmi 2.0.4 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
+| `hiewbie-plugin` | Wasmi 2.0.5 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
 | `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
 | `fuzz/replay` | Development-only portable invariant handlers and generated corpus, depending on the local core and `hiewbie-plugin`. Isolated libFuzzer and WASM adapters reuse this helper; no fuzz engine enters the application dependency graph. |
 
@@ -223,8 +223,8 @@ notice inventory.
 
 | Package | Locked version | License, source revision, notice |
 | --- | --- | --- |
-| [wasmi](https://github.com/wasmi-labs/wasmi/tree/54af418101da4183aef27a1c6b5b12d8a92338be) | `=2.0.4` | `MIT/Apache-2.0`, `54af418101da4183aef27a1c6b5b12d8a92338be`. The archive has no license file; packaging ships `LICENSE-MIT` and `LICENSE-APACHE` from that revision |
-| [wasmi_core, wasmi_ir, wasmi_collections](https://github.com/wasmi-labs/wasmi/tree/b3e24c1ceb635df8248406784ff6970a550b8013) | `2.0.5` | `MIT/Apache-2.0`, `b3e24c1ceb635df8248406784ff6970a550b8013`. Same as wasmi; the two revisions carry identical license files |
+| [wasmi](https://github.com/wasmi-labs/wasmi/tree/b3e24c1ceb635df8248406784ff6970a550b8013) | `=2.0.5` | `MIT/Apache-2.0`, `b3e24c1ceb635df8248406784ff6970a550b8013`. The archive has no license file; packaging ships `LICENSE-MIT` and `LICENSE-APACHE` from that revision |
+| [wasmi_core, wasmi_ir, wasmi_collections](https://github.com/wasmi-labs/wasmi/tree/b3e24c1ceb635df8248406784ff6970a550b8013) | `2.0.5` | `MIT/Apache-2.0`, `b3e24c1ceb635df8248406784ff6970a550b8013`. Same as wasmi |
 | [wasmparser](https://github.com/bytecodealliance/wasm-tools/tree/e66235859a6ec0502bf6f9dcc358953eda4cafcc) | `0.228.0` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`, `e66235859a6ec0502bf6f9dcc358953eda4cafcc`. The archive has no license file; packaging ships the three license files from that revision |
 | [spin](https://github.com/mvdnes/spin-rs/tree/d882207a7befa5dd74981306e9c2cc2c3ef21cd7) | `0.9.9` | `MIT`, `d882207a7befa5dd74981306e9c2cc2c3ef21cd7`, `LICENSE` |
 | [libm](https://github.com/rust-lang/compiler-builtins/tree/dfd2203a4d6110820ad7bb65cafe1bf331a03a3d/libm) | `0.2.16` | `MIT`, `dfd2203a4d6110820ad7bb65cafe1bf331a03a3d`, `LICENSE.txt` |
