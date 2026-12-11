@@ -629,8 +629,15 @@ class PtySession:
         return redrawn
 
     def expect_current_frame(self, expected: bytes, description: str) -> None:
-        if expected not in self.current_frame_output():
-            self.fail(description)
+        """Redraw the screen until it has the text, within one action deadline.
+
+        A dialog and the text typed into it can have frames of their own, so the
+        first redraw may come before the editor has read all of the input.
+        """
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        while expected not in self.current_frame_output():
+            if time.monotonic() >= deadline:
+                self.fail(description)
 
     def send_signal(self, command: bytes) -> None:
         if self.poll_editor() is not None or self.release_writer is None:
