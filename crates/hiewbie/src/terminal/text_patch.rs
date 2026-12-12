@@ -1,6 +1,6 @@
 use hiewbie_core::encoding::{EncodingId, IsoPatchDraft, IsoPatchPreview, IsoPatchProgress};
 use hiewbie_core::strings::StringEncoding;
-use hiewbie_core::{ByteSource, Command, ViewMode};
+use hiewbie_core::{ByteSource, ViewMode};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
@@ -9,7 +9,10 @@ use ratatui::widgets::Paragraph;
 
 use super::field::Field;
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
-use super::{Dialog, RECOVERY_EDIT_NOTICE, Ui, UiAction, escaped_text, unsafe_terminal_character};
+use super::{
+    Dialog, EntryColumn, RECOVERY_EDIT_NOTICE, Ui, UiAction, escaped_text,
+    unsafe_terminal_character,
+};
 
 const LABELS: [&str; 3] = [
     "Source offset (hex)",
@@ -319,29 +322,18 @@ impl<S: ByteSource> Ui<S> {
             Phase::Review(preview) if key.modifiers.is_empty() => match key.code {
                 KeyCode::Enter if key.kind == KeyEventKind::Press => {
                     let opened = !self.editor.is_editing();
-                    if opened {
-                        self.begin_edit();
-                    }
-                    if self.editor.is_editing() {
-                        let old_length = self.editor.document().len();
-                        let result = self.editor.stage_iso_text_patch(preview);
-                        if opened && !matches!(result, Ok(true)) {
-                            self.dispatch(Command::DiscardEdit);
-                        }
-                        match result {
-                            Ok(true) => {
-                                self.mode_viewports = Default::default();
-                                self.text.end_search_anchor = None;
-                                if self.editor.document().len() != old_length {
-                                    self.reset_structural_view();
-                                }
-                                self.hint("Text patch staged. F9 saves and Esc discards");
+                    let generation = self.editor.document().generation();
+                    match self.stage_edit(|editor| editor.stage_iso_text_patch(preview).map(|_| ()))
+                    {
+                        Ok(()) if self.editor.document().generation() != generation => {
+                            if opened {
+                                self.entry_column = EntryColumn::Ascii;
                             }
-                            Ok(false) => {
-                                self.notice("The reviewed bytes already match the document")
-                            }
-                            Err(error) => self.notice(error.to_string()),
+                            self.text.end_search_anchor = None;
+                            self.hint("Text patch staged. F9 saves and Esc discards");
                         }
+                        Ok(()) => self.notice("The reviewed bytes already match the document"),
+                        Err(error) => self.notice(error),
                     }
                     return UiAction::Continue;
                 }

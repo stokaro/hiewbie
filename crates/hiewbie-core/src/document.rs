@@ -820,13 +820,10 @@ impl<S: ByteSource> Document<S> {
 
     /// Discard all pending edits and history without writing the source.
     pub fn discard(&mut self) {
-        let changed = self.is_dirty();
-        if changed {
+        if self.is_dirty() {
             self.invalidate_generation();
         }
-        // Opening an edit transaction must keep a review of the unchanged
-        // source valid. The undo and redo history still starts empty.
-        self.clear_transaction(changed);
+        self.clear_transaction();
     }
 
     /// Adopt backing bytes after a platform adapter has completed persistence.
@@ -836,7 +833,7 @@ impl<S: ByteSource> Document<S> {
     pub fn rebase(&mut self, source: S) {
         self.source_len = source.len();
         self.source = source;
-        self.clear_transaction(true);
+        self.clear_transaction();
         self.invalidate_generation();
     }
 
@@ -1095,11 +1092,9 @@ impl<S: ByteSource> Document<S> {
         self.generation = self.generation.saturating_add(1);
     }
 
-    fn clear_transaction(&mut self, reset_layout: bool) {
-        if reset_layout {
-            self.len = self.source_len;
-            self.layout = Arc::new(Layout::original(self.len));
-        }
+    fn clear_transaction(&mut self) {
+        self.len = self.source_len;
+        self.layout = Arc::new(Layout::original(self.len));
         self.overlay.clear();
         self.undo.clear();
         self.redo.clear();

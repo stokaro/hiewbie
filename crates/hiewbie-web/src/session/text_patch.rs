@@ -1,5 +1,5 @@
 use hiewbie_core::encoding::{IsoPatchDraft, IsoPatchPreview, IsoPatchProgress};
-use hiewbie_core::{ByteSource, Command, Error, ViewMode};
+use hiewbie_core::{ByteSource, Error, ViewMode};
 use serde::Serialize;
 
 use super::{Session, hex_bytes};
@@ -158,14 +158,12 @@ impl<S: ByteSource> Session<S> {
         let opened = !self.editor.is_editing();
         if opened {
             self.capture_viewport();
-            self.editor.dispatch(Command::BeginEdit)?;
+        }
+        let changed = self.editor.stage_iso_text_patch(&preview)?;
+        if opened && changed {
             self.text_edit_encoding = Some(self.text_options.encoding);
         }
-        let result = self.editor.stage_iso_text_patch(&preview);
-        if opened && !matches!(result, Ok(true)) {
-            self.dispatch(Command::DiscardEdit)?;
-        }
-        self.status = if result? {
+        self.status = if changed {
             "Text patch staged · Undo or save as usual".into()
         } else {
             "The reviewed bytes already match the document".into()

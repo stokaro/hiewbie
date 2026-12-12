@@ -657,12 +657,14 @@ mod tests {
     fn editor_stages_the_reviewed_patch_and_discards_the_whole_transaction() {
         let original = b"\x1b$B$\x22$\x24$\x26\x1b(BZ";
         let mut editor = Editor::new(document(original), false);
+        let unchanged = preview(editor.document_mut(), range(5, 2), "い").unwrap();
+        assert!(!editor.stage_iso_text_patch(&unchanged).unwrap());
+        assert!(!editor.is_editing());
         let patch = preview(editor.document_mut(), range(5, 2), "A").unwrap();
-        assert!(editor.stage_iso_text_patch(&patch).is_err());
         assert_eq!(content(editor.document_mut()), original);
 
-        editor.dispatch(Command::BeginEdit).unwrap();
         assert!(editor.stage_iso_text_patch(&patch).unwrap());
+        assert!(editor.is_editing());
         assert_eq!(
             content(editor.document_mut()),
             b"\x1b$B$\x22\x1b(BA\x1b$B$\x26\x1b(BZ"

@@ -548,14 +548,30 @@ impl<S: ByteSource> Editor<S> {
         Ok(changed)
     }
 
-    /// Stage a reviewed ISO-2022-JP patch in the active edit transaction.
-    /// The caller can still discard the transaction after staging it.
+    /// Stage a reviewed ISO-2022-JP patch. Start an edit transaction when
+    /// necessary and leave it open only after a successful change.
     pub fn stage_iso_text_patch(
         &mut self,
         preview: &crate::encoding::IsoPatchPreview,
     ) -> Result<bool, Error> {
         let replacement = preview.checked_replacement(&self.document)?;
-        self.replace_many_literal(&[replacement])
+        if self.is_editing() {
+            return self.replace_many_literal(&[replacement]);
+        }
+        if self.document.is_dirty() {
+            return Err(Error::Unavailable(
+                "Resolve pending edits before opening Text edit mode",
+            ));
+        }
+        // Validate the review before BeginEdit creates a fresh layout. This
+        // transition leaves clean source bytes intact, so the checked splice
+        // can be staged within the same exclusive editor borrow.
+        self.dispatch(Command::BeginEdit)?;
+        let result = self.replace_many_literal(&[replacement]);
+        if !matches!(result, Ok(true)) {
+            self.dispatch(Command::DiscardEdit)?;
+        }
+        result
     }
 
     #[must_use]
