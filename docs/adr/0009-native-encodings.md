@@ -245,6 +245,13 @@ integration test and the WebAssembly replay execute the same fixture. Both
 FreeBSD guest qualifiers run that integration test and the encoding consumer
 suite.
 
+At `65fb37d5`, both FreeBSD 14.5 guests printed the 121-vector success marker
+and passed all 20 encoding tests and six consumer tests. The identical corpus
+also passed the hosted Node WebAssembly replay at that revision.
+[FreeBSD x86-64](https://github.com/stokaro/hiewbie/actions/runs/48987270035/job/150673530007)
+· [FreeBSD ARM64](https://github.com/stokaro/hiewbie/actions/runs/48987270035/job/150673530282)
+· [Node WebAssembly](https://github.com/stokaro/hiewbie/actions/runs/48987270010).
+
 - [ICU UCM format and precision](https://unicode-org.github.io/icu/userguide/conversion/data.html)
 - [Pinned ICU data](https://github.com/unicode-org/icu-data/tree/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/charset/data/ucm)
 - [Pinned encoding_rs source](https://github.com/hsivonen/encoding_rs/tree/8e8556af3cf976392b993a9dbe07456a5ef58469)
