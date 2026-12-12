@@ -33,6 +33,69 @@ fn hits(editor: &Editor<MemorySource>) -> Vec<(u64, u64, u64, &str)> {
 }
 
 #[test]
+fn cold_strings_scope_indexes_before_publishing_iso2022_source_spans() {
+    let target = 2 * MAX_READ_BYTES + 1;
+    let mut bytes = b"\x1b$B".to_vec();
+    bytes.extend(b"$\x22".repeat(target / 2 + 8));
+    let mut editor = memory(&bytes);
+    let request = StringRequest {
+        encoding: StringEncoding::Native(crate::encoding::resolve("iso-2022-jp").unwrap()),
+        scope: StringScope::Range(FileRange {
+            offset: FileOffset::new(target as u64),
+            len: 8,
+        }),
+        ..StringRequest::default()
+    };
+    editor.start_strings(&request).unwrap();
+    assert_eq!(editor.step_strings(4096).unwrap(), StringProgress::Scanning);
+    assert_eq!(
+        editor
+            .strings()
+            .unwrap()
+            .decoder_index_position()
+            .unwrap()
+            .indexed_until,
+        0
+    );
+    assert!(hits(&editor).is_empty());
+    assert_eq!(editor.step_strings(4096).unwrap(), StringProgress::Scanning);
+    assert_eq!(
+        editor
+            .strings()
+            .unwrap()
+            .decoder_index_position()
+            .unwrap()
+            .indexed_until,
+        4096
+    );
+    assert_eq!(editor.strings().unwrap().scanned(), 0);
+    editor.cancel_strings();
+    assert!(editor.strings().is_none());
+
+    editor.start_strings(&request).unwrap();
+    editor.step_strings(4096).unwrap();
+    editor.step_strings(4096).unwrap();
+    assert_eq!(
+        editor
+            .strings()
+            .unwrap()
+            .decoder_index_position()
+            .unwrap()
+            .indexed_until,
+        8192
+    );
+    for _ in 0..128 {
+        if editor.step_strings(4096).unwrap() == StringProgress::Complete {
+            break;
+        }
+    }
+    assert_eq!(hits(&editor), [(target as u64, 8, 4, "ああああ")]);
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    assert_eq!(editor.document().source().as_slice(), bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn ascii_uses_selected_inclusive_range_and_keeps_controls_as_boundaries() {
     let mut editor = memory(b"outside!\0Alpha\0xx\xff Bravo!tail");
     editor.dispatch(Command::Goto(FileOffset::new(9))).unwrap();

@@ -67,6 +67,9 @@ try {
   const module = await WebAssembly.compile(bytes);
   assert.deepEqual(WebAssembly.Module.imports(module), [], "Replay must not import host functions");
   const instance = await WebAssembly.instantiate(module, {});
+  const encodingCases = instance.exports.hiewbie_replay_encoding_golden();
+  assert(Number.isInteger(encodingCases) && encodingCases >= 80, "Encoding golden corpus did not run");
+  report.encoding_golden_vectors = encodingCases;
   for (const [index, target] of report.config.targets.entries()) {
     const result = { target, status: "running", initial_corpus: await digestFiles(join(corpus, target)) };
     report.results.push(result);

@@ -1,5 +1,6 @@
 [package]
 name = "hiewbie-wasm-plugin-probe"
+default-run = "hiewbie-wasm-plugin-probe"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.100"

@@ -113,10 +113,11 @@ def copy(source, destination):
     shutil.copyfile(source, destination)
 
 
-def package(target, executable, commit, evidence, archive):
+def package(target, executable, commit, evidence, archive, helpers=()):
+    options = [argument for helper in helpers for argument in ("--helper", helper)]
     subprocess.run(
         ["cargo", "xtask", "package", "--target", target, "--artifact", executable,
-         "--commit", commit, "--evidence", evidence, "--archive", archive],
+         "--commit", commit, "--evidence", evidence, "--archive", archive, *options],
         check=True, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
     )
 
@@ -144,9 +145,14 @@ def assemble(commit, downloads, out, repackage=package):
         directory = downloads / directory
         copy(directory / record, evidence / f"{triple}.json")
         if target["runtime"]["system"] == "windows":
-            copy(directory / "hiewbie.exe", out / "executables" / triple / "hiewbie.exe")
-            repackage(triple, out / "executables" / triple / "hiewbie.exe", commit,
-                      evidence / f"{triple}.json", assets / name(target))
+            executables = out / "executables" / triple
+            copy(directory / "hiewbie.exe", executables / "hiewbie.exe")
+            # Helpers such as the 32-bit HEM host come from the same tested run.
+            helpers = [executables / helper["file"] for helper in target["build"].get("helpers", [])]
+            for helper in helpers:
+                copy(directory / helper.name, helper)
+            repackage(triple, executables / "hiewbie.exe", commit,
+                      evidence / f"{triple}.json", assets / name(target), helpers)
         else:
             copy(directory / name(target), assets / name(target))
     for supplement in (row for row in targets["supplemental_artifacts"] if row["required"]):

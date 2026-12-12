@@ -15,6 +15,7 @@ on:
       - 'crates/hiewbie-unix-device/**'
       - 'scripts/patch_verify.py'
       - 'scripts/pty_smoke.py'
+      - 'tests/fixtures/native_encoding_golden.rs'
       - 'xtask/**'
       - 'Cargo.toml'
       - 'Cargo.lock'

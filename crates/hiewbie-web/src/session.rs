@@ -3,6 +3,7 @@ pub(crate) mod blocks;
 mod crypt;
 mod extension_requests;
 mod extensions;
+mod text_patch;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -45,6 +46,7 @@ use extensions::{
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
 use hiewbie_plugin::ViewSize;
+use text_patch::{TextPatch, TextPatchFrame};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -62,6 +64,21 @@ pub(crate) enum Request {
         input: char,
     },
     TextCharacterCancel {
+        ticket: u32,
+    },
+    TextPatchPrepare {
+        ticket: u32,
+        offset: String,
+        length: String,
+        input: String,
+    },
+    TextPatchStep {
+        ticket: u32,
+    },
+    TextPatchApply {
+        ticket: u32,
+    },
+    TextPatchCancel {
         ticket: u32,
     },
     AnnotationHide,
@@ -328,6 +345,10 @@ pub(crate) enum Request {
     },
     ReferenceStep,
     SearchCancel,
+    TextIndexStep {
+        ticket: u32,
+    },
+    TextIndexCancel,
     MacroStep,
     MacroCancel,
     MarkBlock,
@@ -336,6 +357,9 @@ pub(crate) enum Request {
         line_feed: LineFeed,
         wrap: bool,
         tabs: bool,
+    },
+    TextDetect {
+        selection: bool,
     },
     TextHorizontal {
         direction: i8,
@@ -529,7 +553,7 @@ struct FileSetSearch {
     ticket: u32,
     generation: u64,
     stream: Option<SearchStream>,
-    match_len: u64,
+    stateful_text: bool,
     hits: usize,
     frame: FileSetSearchFrame,
 }
@@ -887,6 +911,8 @@ struct StringsFrame {
     range_start: String,
     range_length: String,
     scanned: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index_status: Option<String>,
     page: String,
     selected: usize,
     has_previous: bool,
@@ -1008,13 +1034,43 @@ struct CalculatorFrame {
 struct TextFrame {
     encoding: TextEncoding,
     resolved_encoding: TextEncoding,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detection_evidence: Option<&'static str>,
     can_edit: bool,
+    can_patch: bool,
     encoding_label: &'static str,
     line_feed: LineFeed,
     line_feed_label: &'static str,
     wrap: bool,
     tabs: bool,
     horizontal: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct TextDetectionFrame {
+    generation: String,
+    profile: TextEncoding,
+    selection: bool,
+    offset: String,
+    length: String,
+    sampled_bytes: usize,
+    complete: bool,
+    encoding: Option<&'static str>,
+    evidence: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+struct TextIndexFrame {
+    ticket: u32,
+    indexed_until: String,
+}
+
+struct TextIndex {
+    ticket: u32,
+    encoding: encoding::EncodingId,
+    target: FileOffset,
+    indexed_until: u64,
+    revision: DocumentRevision,
 }
 
 struct TextCharacterTarget {
@@ -1204,6 +1260,7 @@ pub(crate) struct Frame {
     ascii_input: bool,
     low_nibble: bool,
     searching: bool,
+    decoder_indexing: bool,
     replaying: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     file_set_search: Option<FileSetSearchFrame>,
@@ -1230,6 +1287,12 @@ pub(crate) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     crypt: Option<CryptFrame>,
     text: TextFrame,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_detection: Option<TextDetectionFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_index: Option<TextIndexFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_patch: Option<TextPatchFrame>,
     analysis: Option<AnalysisFrame>,
     offset_table: Option<OffsetTableFrame>,
     bookmarks: [char; 8],
@@ -1289,9 +1352,13 @@ pub(crate) struct Session<S: ByteSource> {
     low_nibble: bool,
     ascii_input: bool,
     text_options: TextOptions,
+    text_detection: Option<TextDetectionFrame>,
     text_edit_encoding: Option<TextEncoding>,
     text_character_target: Option<TextCharacterTarget>,
+    text_patch: Option<TextPatch>,
     text_horizontal: usize,
+    text_index: Option<TextIndex>,
+    text_index_ticket: u32,
     status: String,
     request_failed: bool,
     file_set_search: Option<FileSetSearch>,
@@ -1359,9 +1426,13 @@ impl<S: ByteSource> Session<S> {
             low_nibble: false,
             ascii_input: false,
             text_options: TextOptions::default(),
+            text_detection: None,
             text_edit_encoding: None,
             text_character_target: None,
+            text_patch: None,
             text_horizontal: 0,
+            text_index: None,
+            text_index_ticket: 0,
             status: String::new(),
             request_failed: false,
             file_set_search: None,
@@ -1429,6 +1500,7 @@ impl<S: ByteSource> Session<S> {
         self.editor.complete_save(source);
         self.text_edit_encoding = None;
         self.text_character_target = None;
+        self.text_patch = None;
         self.low_nibble = false;
         self.ascii_input = false;
         self.copy_export = None;
@@ -1647,12 +1719,52 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
+        match &request {
+            Request::TextPatchStep { ticket }
+                if self
+                    .text_patch
+                    .as_ref()
+                    .is_none_or(|patch| patch.ticket != *ticket || !patch.is_preparing()) =>
+            {
+                return;
+            }
+            Request::TextPatchCancel { ticket }
+                if self
+                    .text_patch
+                    .as_ref()
+                    .is_none_or(|patch| patch.ticket != *ticket) =>
+            {
+                return;
+            }
+            _ => {}
+        }
+        match (&request, &self.text_index) {
+            (Request::TextIndexStep { ticket }, index)
+                if index.as_ref().is_none_or(|index| index.ticket != *ticket) =>
+            {
+                return;
+            }
+            (Request::TextIndexCancel, None) => return,
+            _ => {}
+        }
         // A resize and a restore of saved decisions can reach any session at
         // any time, so they leave its state and status alone.
         self.request_failed = false;
         self.extension_action = None;
         self.extension_link = None;
         self.assembly_seed = None;
+        if self.text_index.is_some()
+            && !matches!(
+                request,
+                Request::TextIndexStep { .. }
+                    | Request::TextIndexCancel
+                    | Request::Mode { .. }
+                    | Request::Resize { .. }
+                    | Request::ExtensionDecisionsRestore { .. }
+            )
+        {
+            return;
+        }
         if !matches!(
             request,
             Request::Resize { .. }
@@ -1661,6 +1773,16 @@ impl<S: ByteSource> Session<S> {
                 | Request::TextCharacterCancel { .. }
         ) {
             self.text_character_target = None;
+        }
+        if !matches!(
+            request,
+            Request::Resize { .. }
+                | Request::ExtensionDecisionsRestore { .. }
+                | Request::TextPatchStep { .. }
+                | Request::TextPatchApply { .. }
+                | Request::TextPatchCancel { .. }
+        ) {
+            self.text_patch = None;
         }
         if !matches!(
             request,
@@ -1700,6 +1822,8 @@ impl<S: ByteSource> Session<S> {
             request,
             Request::SearchStep
                 | Request::FileSetSearchStep { .. }
+                | Request::TextIndexStep { .. }
+                | Request::TextPatchStep { .. }
                 | Request::ReferenceStep
                 | Request::BlockTransferStep { .. }
                 | Request::BlockFillStep
@@ -1714,8 +1838,14 @@ impl<S: ByteSource> Session<S> {
         ) {
             self.status.clear();
         }
+        let may_need_text_context =
+            matches!(request, Request::TextOptions { .. } | Request::SearchStep);
         if let Err(error) = self.apply(request) {
-            self.error(error);
+            if may_need_text_context {
+                self.handle_text_index_error(error);
+            } else {
+                self.error(error);
+            }
         }
     }
 
@@ -1891,12 +2021,16 @@ impl<S: ByteSource> Session<S> {
                 self.editor.set_file_name(&name);
                 return Ok(());
             }
-            Request::Mode { mode } => Command::SetMode(match mode.as_str() {
-                "text" => ViewMode::Text,
-                "hex" => ViewMode::Hex,
-                "decode" => ViewMode::Code,
-                _ => return Err(hiewbie_core::Error::Analysis("invalid view mode".into())),
-            }),
+            Request::Mode { mode } => {
+                let mode = match mode.as_str() {
+                    "text" => ViewMode::Text,
+                    "hex" => ViewMode::Hex,
+                    "decode" => ViewMode::Code,
+                    _ => return Err(hiewbie_core::Error::Analysis("invalid view mode".into())),
+                };
+                self.text_index = None;
+                Command::SetMode(mode)
+            }
             Request::Cycle => Command::CycleMode,
             Request::MarkBlock => Command::ToggleBlock,
             Request::RegisterExtension { input } => {
@@ -2150,6 +2284,23 @@ impl<S: ByteSource> Session<S> {
                 {
                     self.text_character_target = None;
                 }
+                return Ok(());
+            }
+            Request::TextPatchPrepare {
+                ticket,
+                offset,
+                length,
+                input,
+            } => {
+                return self.prepare_text_patch(ticket, &offset, &length, input);
+            }
+            Request::TextPatchStep { ticket } => {
+                self.step_text_patch(ticket);
+                return Ok(());
+            }
+            Request::TextPatchApply { ticket } => return self.apply_text_patch(ticket),
+            Request::TextPatchCancel { .. } => {
+                self.text_patch = None;
                 return Ok(());
             }
             Request::Key { input }
@@ -2717,11 +2868,17 @@ impl<S: ByteSource> Session<S> {
                         "Start string collection again",
                     ))?;
                 self.status = match progress {
-                    StringProgress::Scanning => format!(
-                        "Collecting strings · {} / {} bytes · Esc cancels",
-                        scan.scanned(),
-                        scan.range().len
-                    ),
+                    StringProgress::Scanning => match scan.decoder_index_position() {
+                        Some(position) => format!(
+                            "Indexing string context · {:X} / {:X} · Esc cancels",
+                            position.indexed_until, position.target
+                        ),
+                        None => format!(
+                            "Collecting strings · {} / {} bytes · Esc cancels",
+                            scan.scanned(),
+                            scan.range().len
+                        ),
+                    },
                     StringProgress::More => {
                         "String page is full · open the next page to continue".into()
                     }
@@ -3143,7 +3300,13 @@ impl<S: ByteSource> Session<S> {
                 let different_byte = self.editor.is_searching_different_byte();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
                     Some(SearchProgress::Pending { next }) => {
-                        if let Some(bytes) = self.editor.instruction_search_preparation_bytes_read()
+                        if let Some(position) = self.editor.search_decoder_index_position() {
+                            format!(
+                                "Indexing search context · {:X} / {:X} · Esc cancels",
+                                position.indexed_until, position.target
+                            )
+                        } else if let Some(bytes) =
+                            self.editor.instruction_search_preparation_bytes_read()
                         {
                             format!("Preparing instruction mapping · {bytes} B read · Esc cancels")
                         } else {
@@ -3308,6 +3471,17 @@ impl<S: ByteSource> Session<S> {
                     self.columns.saturating_sub(1),
                     self.text_options,
                 )?;
+                return Ok(());
+            }
+            Request::TextDetect { selection } => {
+                return self.detect_text_encoding(selection);
+            }
+            Request::TextIndexStep { ticket } => return self.step_text_index(ticket),
+            Request::TextIndexCancel => {
+                if self.text_index.take().is_some() {
+                    self.dispatch(Command::SetMode(ViewMode::Hex))?;
+                    self.status = "Text indexing canceled · Showing raw bytes".into();
+                }
                 return Ok(());
             }
             Request::TextHorizontal { direction } => {
@@ -3507,7 +3681,7 @@ impl<S: ByteSource> Session<S> {
         let generation = self.editor.document().generation();
         let stream = SearchStream::new(request, self.editor.document().len(), generation);
         let match_len = stream.match_len();
-        if match_len == 0 || match_len > MAX_READ_BYTES as u64 {
+        if match_len > MAX_READ_BYTES as u64 {
             return Err(hiewbie_core::Error::LimitExceeded {
                 resource: "file-set search match bytes",
                 limit: MAX_READ_BYTES,
@@ -3518,7 +3692,7 @@ impl<S: ByteSource> Session<S> {
             ticket,
             generation,
             stream: Some(stream),
-            match_len,
+            stateful_text: match_len == 0,
             hits: 0,
             frame: FileSetSearchFrame {
                 ticket,
@@ -3575,12 +3749,23 @@ impl<S: ByteSource> Session<S> {
                     self.status =
                         format!("File-set search retained the first {MAX_FILE_SET_HITS} matches");
                 } else {
-                    let length = usize::try_from(search.match_len).map_err(|_| {
+                    let range = stream.last_match_range().ok_or_else(|| {
+                        hiewbie_core::Error::Analysis(
+                            "File-set search did not report its match range".into(),
+                        )
+                    })?;
+                    let length = usize::try_from(range.len).map_err(|_| {
                         hiewbie_core::Error::LimitExceeded {
                             resource: "file-set search match bytes",
                             limit: MAX_READ_BYTES,
                         }
                     })?;
+                    if length > MAX_READ_BYTES {
+                        return Err(hiewbie_core::Error::LimitExceeded {
+                            resource: "file-set search match bytes",
+                            limit: MAX_READ_BYTES,
+                        });
+                    }
                     let mut original = vec![0; length];
                     let read = self.editor.document_mut().read_at(offset, &mut original)?;
                     if read != length {
@@ -3600,7 +3785,7 @@ impl<S: ByteSource> Session<S> {
                     search.frame.hit = Some(FileSetHitFrame {
                         offset: offset.get().to_string(),
                         display_offset: format!("{:016X}", offset.get()),
-                        length: search.match_len.to_string(),
+                        length: range.len.to_string(),
                         original,
                     });
                     self.status = format!("File-set match at {:016X}", offset.get());
@@ -3740,6 +3925,11 @@ impl<S: ByteSource> Session<S> {
         match encoding {
             TextEncoding::Auto => unreachable!("resolved text encoding cannot be automatic"),
             TextEncoding::Native(id) => {
+                if id.is_stateful() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Stateful text replacements require a checked patch; use Hex for raw byte replacements",
+                    ));
+                }
                 let id = hiewbie_core::encoding::decoder_at(self.editor.document_mut(), id, 0)?
                     .resolved_encoding();
                 hiewbie_core::encoding::encode(id, input)
@@ -3796,6 +3986,11 @@ impl<S: ByteSource> Session<S> {
         if search.ticket != ticket {
             return Err(hiewbie_core::Error::Analysis(
                 "File-set search ticket is stale".into(),
+            ));
+        }
+        if search.stateful_text {
+            return Err(hiewbie_core::Error::Unavailable(
+                "ISO-2022-JP search results require a checked text patch",
             ));
         }
         let generation = parse_file_set_number(generation, "generation")?;
@@ -3928,14 +4123,28 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn text_frame(&mut self) -> TextFrame {
-        let resolved_encoding = self.text_edit_encoding.unwrap_or_else(|| {
+        let selection = self.text_options.encoding;
+        let text_view = self.editor.mode() == ViewMode::Text;
+        let resolved_encoding = if let Some(encoding) = self.text_edit_encoding {
+            encoding
+        } else if text_view {
             crate::text::resolved_encoding(self.text_options, self.editor.document_mut())
-                .unwrap_or(self.text_options.encoding)
-        });
+                .unwrap_or(selection)
+        } else {
+            selection
+        };
+        let detection_evidence =
+            (text_view && self.text_edit_encoding.is_none() && selection == TextEncoding::Auto)
+                .then(|| self.editor.document_mut().auto_text_detection().ok())
+                .flatten()
+                .map(encoding::Detection::explanation);
         TextFrame {
-            encoding: self.text_options.encoding,
+            encoding: selection,
             resolved_encoding,
+            detection_evidence,
             can_edit: resolved_encoding.edit_encoding().is_some(),
+            can_patch: !self.editor.is_read_only()
+                && matches!(resolved_encoding, TextEncoding::Native(id) if encoding::IsoPatchDraft::supports_encoding(id)),
             encoding_label: self.text_options.encoding.label(),
             line_feed: self.text_options.line_feed,
             line_feed_label: self.text_options.line_feed.label(),
@@ -3943,6 +4152,43 @@ impl<S: ByteSource> Session<S> {
             tabs: self.text_options.tabs,
             horizontal: self.text_horizontal,
         }
+    }
+
+    fn detect_text_encoding(&mut self, selection: bool) -> Result<(), hiewbie_core::Error> {
+        if self.editor.mode() != ViewMode::Text
+            || self.editor.is_editing()
+            || self.editor.is_searching()
+        {
+            return Err(hiewbie_core::Error::Unavailable("Available in Text view"));
+        }
+        let scope = if selection {
+            self.editor
+                .block_selection()
+                .filter(|block| !block.is_marking)
+                .ok_or(hiewbie_core::Error::Block(
+                    "Mark a block before detecting its encoding",
+                ))?
+                .range
+        } else {
+            FileRange {
+                offset: FileOffset::new(0),
+                len: self.editor.document().len(),
+            }
+        };
+        let document = self.editor.document_mut();
+        let report = encoding::detect_range(document, scope, encoding::MAX_DETECTION_BYTES)?;
+        self.text_detection = Some(TextDetectionFrame {
+            generation: document.generation().to_string(),
+            profile: self.text_options.encoding,
+            selection,
+            offset: format!("{:016X}", report.sample.offset.get()),
+            length: format!("{:X}", report.scope.len),
+            sampled_bytes: report.result.sampled_bytes,
+            complete: report.complete,
+            encoding: report.result.encoding.map(encoding::EncodingId::as_str),
+            evidence: report.result.explanation(),
+        });
+        Ok(())
     }
 
     fn strings_frame(&self) -> Option<StringsFrame> {
@@ -3973,6 +4219,7 @@ impl<S: ByteSource> Session<S> {
                 range_start: String::new(),
                 range_length: String::new(),
                 scanned: String::new(),
+                index_status: None,
                 page: String::new(),
                 selected: review.selected,
                 has_previous: false,
@@ -4000,6 +4247,12 @@ impl<S: ByteSource> Session<S> {
             range_start: format!("{:016X}", scan.range().offset.get()),
             range_length: format!("{:X}", scan.range().len),
             scanned: scan.scanned().to_string(),
+            index_status: scan.decoder_index_position().map(|position| {
+                format!(
+                    "Indexing text context {:X} / {:X} · Esc cancels",
+                    position.indexed_until, position.target
+                )
+            }),
             page: scan.page().to_string(),
             selected: review.selected,
             has_previous: scan.has_previous_page(),
@@ -5026,17 +5279,18 @@ impl<S: ByteSource> Session<S> {
     pub(crate) fn frame(&mut self) -> Frame {
         let mode = self.editor.mode();
         let cursor = self.editor.cursor().get();
-        let result = if mode == ViewMode::Code {
-            self.code_lines()
-        } else if mode == ViewMode::Text {
-            self.text_lines().map(|lines| (lines, Vec::new()))
-        } else {
-            self.byte_lines().map(|lines| (lines, Vec::new()))
+        let result = match mode {
+            ViewMode::Code => self.code_lines(),
+            ViewMode::Text if self.text_index.is_none() => {
+                self.text_lines().map(|lines| (lines, Vec::new()))
+            }
+            ViewMode::Text => Ok((Vec::new(), Vec::new())),
+            ViewMode::Hex => self.byte_lines().map(|lines| (lines, Vec::new())),
         };
         let (lines, branches) = match result {
             Ok(frame) => frame,
             Err(error) => {
-                self.error(error);
+                self.handle_text_index_error(error);
                 (Vec::new(), Vec::new())
             }
         };
@@ -5078,6 +5332,10 @@ impl<S: ByteSource> Session<S> {
             ascii_input: self.ascii_input,
             low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
+            decoder_indexing: self.editor.search_decoder_index_position().is_some()
+                || strings
+                    .as_ref()
+                    .is_some_and(|frame| frame.index_status.is_some()),
             replaying: self.replay.is_some(),
             file_set_search: self
                 .file_set_search
@@ -5130,6 +5388,12 @@ impl<S: ByteSource> Session<S> {
             calculator: self.calculator.clone(),
             crypt: self.crypt_frame(),
             text,
+            text_detection: self.text_detection.take(),
+            text_index: self.text_index.as_ref().map(|index| TextIndexFrame {
+                ticket: index.ticket,
+                indexed_until: format!("{:016X}", index.indexed_until),
+            }),
+            text_patch: self.text_patch.as_ref().map(TextPatch::frame),
             analysis,
             offset_table,
             bookmarks,
@@ -5174,18 +5438,102 @@ impl<S: ByteSource> Session<S> {
         frame
     }
 
+    fn handle_text_index_error(&mut self, error: hiewbie_core::Error) {
+        if self.editor.mode() != ViewMode::Text
+            || self.editor.is_editing()
+            || self.editor.is_searching()
+            || self.replay.is_some()
+            || self.extension_run.is_some()
+        {
+            self.error(error);
+            return;
+        }
+        let hiewbie_core::Error::DecoderCheckpointRequired {
+            encoding,
+            offset: target,
+        } = error
+        else {
+            self.error(error);
+            return;
+        };
+        let revision = match self.editor.document().revision() {
+            Ok(revision) => revision,
+            Err(error) => {
+                self.error(error);
+                return;
+            }
+        };
+        let Some(ticket) = self.text_index_ticket.checked_add(1) else {
+            self.error("Reopen the file to start another Text index");
+            return;
+        };
+        self.text_index_ticket = ticket;
+        self.text_index = Some(TextIndex {
+            ticket,
+            encoding,
+            target,
+            indexed_until: 0,
+            revision,
+        });
+        self.status = format!("Indexing {} Text · Esc shows raw bytes", encoding.as_str());
+    }
+
+    fn step_text_index(&mut self, ticket: u32) -> Result<(), hiewbie_core::Error> {
+        let Some(index) = self
+            .text_index
+            .as_mut()
+            .filter(|index| index.ticket == ticket)
+        else {
+            return Ok(());
+        };
+        let document = self.editor.document_mut();
+        let result = if index.revision.matches(document) {
+            encoding::index_decoder_step(
+                document,
+                index.encoding,
+                index.target.get(),
+                16 * 1024,
+                || false,
+            )
+        } else {
+            Err(hiewbie_core::Error::Unavailable(
+                "The document changed during Text indexing",
+            ))
+        };
+        match result {
+            Ok(encoding::DecoderIndexProgress::Pending { indexed_until }) => {
+                index.indexed_until = indexed_until;
+                self.status = format!(
+                    "Indexing {} Text · {indexed_until:X} / {:X} · Esc shows raw bytes",
+                    index.encoding.as_str(),
+                    index.target.get(),
+                );
+            }
+            Ok(encoding::DecoderIndexProgress::Ready(_)) => {
+                self.text_index = None;
+                self.status.clear();
+            }
+            Err(error) => {
+                self.text_index = None;
+                self.dispatch(Command::SetMode(ViewMode::Hex))?;
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
     fn text_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
         let columns = self.columns.saturating_sub(1);
         let cursor = self.editor.cursor().get();
         let options = self.active_text_options();
         let editing = self.editor.is_editing();
-        if cursor < self.top {
-            self.top =
-                crate::text::align_row(self.editor.document_mut(), cursor, columns, options)?;
+        let mut top = self.top;
+        if cursor < top {
+            top = crate::text::align_row(self.editor.document_mut(), cursor, columns, options)?;
         }
         let mut rendered = crate::text::render(
             self.editor.document_mut(),
-            self.top,
+            top,
             columns,
             self.rows,
             self.text_horizontal,
@@ -5193,7 +5541,7 @@ impl<S: ByteSource> Session<S> {
         )?;
         if cursor >= rendered.end && rendered.rows.len() >= self.rows {
             let row = crate::text::align_row(self.editor.document_mut(), cursor, columns, options)?;
-            self.top = crate::text::move_rows(
+            top = crate::text::move_rows(
                 self.editor.document_mut(),
                 row,
                 -1,
@@ -5203,13 +5551,14 @@ impl<S: ByteSource> Session<S> {
             )?;
             rendered = crate::text::render(
                 self.editor.document_mut(),
-                self.top,
+                top,
                 columns,
                 self.rows,
                 self.text_horizontal,
                 options,
             )?;
         }
+        self.top = top;
         Ok(rendered
             .rows
             .into_iter()
@@ -7946,6 +8295,51 @@ mod tests {
     }
 
     #[test]
+    fn browser_file_set_iso_text_reports_variable_spans_and_requires_checked_patches() {
+        let source = b"Z\x1b(JQZQ".to_vec();
+        let mut session = Session::new(MemorySource::new(source.clone()));
+        session.request(Request::Mode {
+            mode: "text".into(),
+        });
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"whatwg-iso-2022-jp","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        assert!(!session.request_failed, "{}", session.status);
+        session.request(Request::FileSetSearchStart {
+            ticket: 21,
+            input: "ZQ".into(),
+            hex: false,
+            backward: true,
+            insensitive: false,
+        });
+        let hits = file_set_hits(&mut session, 21);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(
+            (&*hits[0].offset, &*hits[0].length, &*hits[0].original),
+            ("5", "2", b"ZQ".as_slice())
+        );
+        assert_eq!(
+            (&*hits[1].offset, &*hits[1].length, &*hits[1].original),
+            ("0", "5", b"Z\x1b(JQ".as_slice())
+        );
+        session.request(Request::FileSetReplace {
+            ticket: 21,
+            generation: "0".into(),
+            replacement: "N".into(),
+            hex: false,
+            replacements: vec![FileSetReplacementInput {
+                offset: hits[1].offset.clone(),
+                original: hits[1].original.clone(),
+            }],
+        });
+        let frame = session.frame();
+        assert!(frame.request_failed && !frame.editing && !frame.dirty);
+        assert!(frame.status.contains("checked text patch"));
+        assert_eq!(session.editor.document().source().as_slice(), source);
+    }
+
+    #[test]
     fn browser_file_set_navigation_revalidates_generation_and_source_bytes() {
         let mut session = Session::new(MemorySource::new(b"zero cat tail".to_vec()));
         session.request(Request::FileSetSearchStart {
@@ -10137,6 +10531,138 @@ mod tests {
     }
 
     #[test]
+    fn browser_auto_detects_legacy_text_and_review_preserves_manual_profile_and_selection() {
+        let id = encoding::resolve("windows-1250").unwrap();
+        let original =
+            encoding::encode(id, &"Příliš žluťoučký kůň úpěl ďábelské ódy.\n".repeat(10)).unwrap();
+        let mut session = Session::new(MemorySource::new(original.clone()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.text.resolved_encoding, TextEncoding::Native(id));
+        assert!(
+            frame
+                .text
+                .detection_evidence
+                .unwrap()
+                .contains("Statistical")
+        );
+        session.request(Request::Begin);
+        request(&mut session, r#"{"action":"key","input":"Č"}"#);
+        assert_eq!(
+            session.frame().text.resolved_encoding,
+            TextEncoding::Native(id)
+        );
+        assert_eq!(
+            current_bytes(&mut session)[0],
+            encoding::encode_char(id, 'Č').unwrap()
+        );
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), original);
+        session.request(Request::Discard);
+
+        let mut binary = b"MZ\0\0".to_vec();
+        binary.extend(original);
+        let mut session = Session::new(MemorySource::new(binary.clone()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        assert_eq!(session.frame().text.resolved_encoding, TextEncoding::Cp437);
+        let manual = TextEncoding::Native(encoding::resolve("windows-1251").unwrap());
+        session.request(Request::TextOptions {
+            encoding: manual,
+            line_feed: LineFeed::Auto,
+            wrap: true,
+            tabs: true,
+        });
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        request(
+            &mut session,
+            &format!(
+                r#"{{"action":"named","id":"block.select-file-range","arguments":{{"offset":4,"length":{}}}}}"#,
+                binary.len() - 4
+            ),
+        );
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        let cursor = session.editor.cursor();
+        let block = session.editor.block_selection().unwrap();
+        session.request(Request::TextDetect { selection: true });
+        let frame = session.frame();
+        let review = frame.text_detection.unwrap();
+        assert_eq!(review.encoding, Some("windows-1250"));
+        assert!(review.selection && review.complete);
+        assert_eq!(review.offset, "0000000000000004");
+        assert_eq!(review.generation, frame.generation);
+        assert_eq!(review.profile, manual);
+        assert_eq!(frame.text.resolved_encoding, manual);
+        assert_eq!(session.editor.cursor(), cursor);
+        assert_eq!(session.editor.block_selection(), Some(block));
+        assert_eq!(current_bytes(&mut session), binary);
+        assert_eq!(frame.generation, "0");
+        assert!(!session.dirty());
+        assert!(session.frame().text_detection.is_none());
+    }
+
+    #[test]
+    fn browser_iso_text_patch_requires_review_and_is_undoable() {
+        let original = b"A\x1b$B$\x22$$\x1b(BZ";
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"iso-2022-jp","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        assert!(session.frame().text.can_patch);
+        assert!(!session.frame().text.can_edit);
+
+        let prepare = |session: &mut Session<_>, ticket| {
+            session.request(Request::TextPatchPrepare {
+                ticket,
+                offset: "4".into(),
+                length: "2".into(),
+                input: "Q".into(),
+            });
+        };
+        let finish = |session: &mut Session<_>, ticket| {
+            for _ in 0..8 {
+                session.request(Request::TextPatchStep { ticket });
+            }
+            serde_json::to_value(session.frame()).unwrap()["text_patch"].clone()
+        };
+        prepare(&mut session, 1);
+        session.request(Request::TextPatchApply { ticket: 1 });
+        assert!(session.request_failed);
+        assert!(!session.editor.is_editing());
+        assert_eq!(current_bytes(&mut session), original);
+
+        prepare(&mut session, 2);
+        session.request(Request::TextPatchCancel { ticket: 1 });
+        let preview = finish(&mut session, 2);
+        assert_eq!(preview["state"], "ready", "{preview}");
+        assert_eq!(preview["offset"], "0000000000000001");
+        assert_eq!(preview["length"], "5");
+        assert_eq!(preview["bytes"], "51 1B 24 42");
+        assert_eq!(preview["transitions"], serde_json::json!(["+1  1B 24 42"]));
+        assert_eq!(preview["delta"], "-1");
+        assert_eq!(current_bytes(&mut session), original);
+        session.request(Request::TextPatchCancel { ticket: 2 });
+        session.request(Request::TextPatchApply { ticket: 2 });
+        assert!(session.request_failed);
+        assert!(!session.dirty());
+
+        prepare(&mut session, 3);
+        assert_eq!(finish(&mut session, 3)["state"], "ready");
+        session.request(Request::TextPatchApply { ticket: 3 });
+        assert!(!session.request_failed, "{}", session.status);
+        assert!(session.editor.is_editing());
+        let revised = b"AQ\x1b$B$$\x1b(BZ";
+        assert_eq!(current_bytes(&mut session), revised);
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), original);
+        session.request(Request::Redo);
+        assert_eq!(current_bytes(&mut session), revised);
+        session.request(Request::Discard);
+        assert_eq!(current_bytes(&mut session), original);
+    }
+
+    #[test]
     fn browser_text_character_rejects_decode_only_profiles_and_raw_payloads() {
         let mut session = Session::new(MemorySource::new(b"ABC".to_vec()));
         request(&mut session, r#"{"action":"mode","mode":"text"}"#);
@@ -10219,6 +10745,141 @@ mod tests {
         );
         assert_eq!(session.editor.document().generation(), 0);
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_cold_text_goto_indexes_in_steps_and_can_fall_back_to_hex() {
+        let mut bytes = b"\x1b$B".to_vec();
+        bytes.extend(b"$\x22".repeat(4 * MAX_READ_BYTES));
+        let target = 4 * MAX_READ_BYTES + 1;
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"iso-2022-jp","line_feed":"lf","wrap":true,"tabs":false}"#,
+        );
+        let goto = || Request::Goto {
+            input: format!("{target:X}"),
+        };
+        let progress = |session: &mut Session<MemorySource>| {
+            serde_json::to_value(session.frame()).unwrap()["text_index"].clone()
+        };
+        let step = |session: &mut Session<MemorySource>, ticket: u64| {
+            request(
+                session,
+                &format!(r#"{{"action":"text_index_step","ticket":{ticket}}}"#),
+            );
+        };
+
+        session.request(goto());
+        let started = progress(&mut session);
+        let ticket = started["ticket"]
+            .as_u64()
+            .expect("cold Text Goto starts indexing");
+        step(&mut session, ticket);
+        assert_ne!(
+            progress(&mut session)["indexed_until"],
+            started["indexed_until"]
+        );
+        request(&mut session, r#"{"action":"text_index_cancel"}"#);
+        let raw = session.frame();
+        assert_eq!(raw.mode, "Hex");
+        assert_eq!(raw.cursor, format!("{target:016X}"));
+        assert!(
+            raw.lines
+                .iter()
+                .flatten()
+                .any(|cell| cell.text.contains("24"))
+        );
+        assert!(!raw.dirty);
+
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        session.request(goto());
+        let resumed = progress(&mut session);
+        assert_ne!(
+            resumed["ticket"]
+                .as_u64()
+                .expect("Text can retry after cancellation"),
+            ticket,
+        );
+        step(&mut session, ticket);
+        assert_eq!(progress(&mut session), resumed);
+        step(&mut session, resumed["ticket"].as_u64().unwrap());
+        assert!(
+            progress(&mut session)["indexed_until"].as_str().unwrap()
+                > started["indexed_until"].as_str().unwrap()
+        );
+        for _ in 0..64 {
+            let Some(ticket) = progress(&mut session)["ticket"].as_u64() else {
+                break;
+            };
+            step(&mut session, ticket);
+        }
+        let result = session.frame();
+        assert_eq!(result.mode, "Text");
+        assert!(!result.request_failed, "{}", result.status);
+        assert!(result.lines.iter().flatten().any(|cell| cell.text == "あ"));
+        assert_eq!(result.cursor, format!("{target:016X}"));
+        assert_eq!(result.generation, "0");
+        assert!(!result.dirty);
+        assert_eq!(session.editor.document().source().as_slice(), bytes);
+    }
+
+    #[test]
+    fn browser_cold_strings_reports_context_progress_and_can_cancel() {
+        let target = 2 * MAX_READ_BYTES + 1;
+        let mut bytes = b"\x1b$B".to_vec();
+        bytes.extend(b"$\x22".repeat(target / 2 + 8));
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        session
+            .editor
+            .dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(target as u64),
+                len: 8,
+            }))
+            .unwrap();
+        let open = |ticket| Request::StringsOpen {
+            ticket,
+            encoding: "whatwg-iso-2022-jp".into(),
+            minimum: 4,
+            scope: "selection".into(),
+            policy: "printable".into(),
+            filter: String::new(),
+        };
+        session.request(open(1));
+        session.request(Request::StringsStep { ticket: 1 });
+        let frame = session.frame();
+        assert!(frame.decoder_indexing);
+        let strings = frame.strings.unwrap();
+        assert_eq!(strings.state, "scanning");
+        assert!(strings.rows.is_empty());
+        assert!(
+            strings
+                .index_status
+                .unwrap()
+                .contains("Indexing text context")
+        );
+        session.request(Request::StringsStep { ticket: 1 });
+        session.request(Request::StringsCancel);
+        assert!(!session.frame().decoder_indexing);
+        assert!(!session.dirty());
+
+        session.request(open(2));
+        for _ in 0..16 {
+            session.request(Request::StringsStep { ticket: 2 });
+            if session.editor.strings().unwrap().progress() == StringProgress::Complete {
+                break;
+            }
+        }
+        let frame = session.frame();
+        assert!(!frame.decoder_indexing);
+        let strings = frame.strings.unwrap();
+        assert_eq!(strings.state, "complete");
+        let hits = session.editor.strings().unwrap().hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].range.offset.get(), target as u64);
+        assert_eq!(hits[0].preview, "ああああ");
+        assert_eq!(session.editor.document().source().as_slice(), bytes);
     }
 
     #[test]

@@ -287,6 +287,72 @@ fn catalog_names(ui: &Ui<MemorySource>) -> Vec<String> {
 }
 
 #[test]
+fn the_extension_catalog_footer_stays_outside_the_selectable_list() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+
+    const FIRST_DETAIL: &str = "Go to the first byte of the marked block";
+    const SECOND_DETAIL: &str = "Stage a bitwise complement of the marked block";
+    const HEM_STATUS: &str = "Original Windows HEM loader unavailable";
+    let position = |screen: &str, text: &str| {
+        screen
+            .lines()
+            .enumerate()
+            .find_map(|(y, line)| {
+                let offset = line.find(text)?;
+                Some((line[..offset].chars().count() as u16, y as u16))
+            })
+            .unwrap_or_else(|| panic!("{text} missing in {screen}"))
+    };
+
+    let mut ui = ui(&sample());
+    key(&mut ui, KeyCode::F(11));
+    let first = screen(&mut ui, 80, 25);
+    let (_, last_entry) = position(&first, "Invert block bits");
+    let (_, divider) = position(&first, "────────");
+    assert_eq!(divider, last_entry + 1);
+    assert_eq!(position(&first, FIRST_DETAIL).1, divider + 1);
+    assert_eq!(position(&first, HEM_STATUS).1, divider + 2);
+    assert_eq!(position(&first, "Enter runs | F2 load").1, divider + 3);
+
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::Down);
+    }
+    let second = screen(&mut ui, 80, 25);
+    assert_eq!(position(&second, SECOND_DETAIL).1, divider + 1);
+    assert!(!second.contains(FIRST_DETAIL));
+
+    let now = Instant::now();
+    for label in [
+        "────────",
+        SECOND_DETAIL,
+        HEM_STATUS,
+        "Enter runs | F2 load",
+    ] {
+        let (column, row) = position(&second, label);
+        for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+            ui.mouse_at(
+                MouseEvent {
+                    kind,
+                    column,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                },
+                now,
+            );
+        }
+    }
+    assert_eq!(screen(&mut ui, 80, 25), second);
+
+    key(&mut ui, KeyCode::Up);
+    assert!(screen(&mut ui, 52, 8).contains("First block byte"));
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 52, 8).contains("Invert block bits"));
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("Path: "));
+    assert_unchanged(&mut ui, &sample());
+}
+
+#[test]
 fn the_extension_directory_loads_in_name_order_and_rescans() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path();

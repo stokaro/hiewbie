@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -2023,6 +2023,263 @@ try {
     assert(!(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(nativeTextFixture), nativeTextBytes);
     console.log("PASS: Chromium used the shared 80+ native catalog, canceled alias filtering without mutation, and kept UTF-32 search/Strings byte offsets.");
+
+    const legacyLine = Buffer.from("50f8ed6c699a209e6c759d6f75e86bfd206bf9f220fa70ec6c20efe162656c736be920f364792e0a", "hex");
+    const legacyText = Buffer.concat(Array(10).fill(legacyLine));
+    const legacyFile = join(directory, "windows-1250.txt");
+    await writeFile(legacyFile, legacyText);
+    await selectFile("#file", legacyFile);
+    await mode("Text");
+    await configureText({ encoding: "auto" });
+    await poll("Windows-1250 Auto glyphs", async () => (await text("#viewport")).includes("Příliš žluťoučký kůň"));
+
+    const embeddedFile = join(directory, "embedded-text.bin");
+    const embedded = Buffer.concat([Buffer.from("MZ\0\0"), legacyText]);
+    await writeFile(embeddedFile, embedded);
+    const originalTime = (await stat(embeddedFile)).mtimeMs;
+    await selectFile("#file", embeddedFile);
+    await mode("Text");
+    await configureText({ encoding: "windows-1251" });
+    await mode("Hex");
+    assert.equal(await runNamed("block.select-file-range", JSON.stringify({ offset: 4, length: legacyText.length })), "completed");
+    await mode("Text");
+    const originalPosition = await text("#position");
+    await clickLabel("F8 Table");
+    await poll("Text detection controls", async () => (await text("#dialog-title")) === "Text presentation");
+    await clickFormButton("Detect file");
+    await poll("binary file detection abstains", async () => (await text("#dialog-form")).includes("Binary signature"));
+    await clickFormButton("Detect selection");
+    await poll("embedded Windows-1250 detection", async () => {
+        const report = await text('#dialog-form [role="status"]');
+        return report.includes("windows-1250") && report.includes("Selection 0x0000000000000004") && report.includes("complete");
+    });
+    assert.equal(await evaluate('document.querySelector("#dialog-form select").value'), "windows-1251");
+    await key("Escape");
+    assert.equal(await text("#position"), originalPosition);
+    assert.deepEqual(await readFile(embeddedFile), embedded);
+    assert.equal((await stat(embeddedFile)).mtimeMs, originalTime);
+    console.log("PASS: Chromium detected Windows-1250 in Auto and in a marked text range inside a binary while preserving the explicit profile and file.");
+
+    const isoPatchFixture = join(directory, "iso-2022-jp-patch.bin");
+    const isoPatchOriginal = Buffer.from("pre\x1b$B$\x22$\x24\x1b(BZ", "ascii");
+    const isoPatchExpected = Buffer.from("preA\x1b$B$\x24\x1b(BZ", "ascii");
+    await writeFile(isoPatchFixture, isoPatchOriginal);
+    await selectFile("#file", isoPatchFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-iso-2022-jp" });
+    const submitIsoPatch = (offset, length, input) => evaluate(`(() => {
+        const form = document.querySelector("#dialog-form");
+        const [offset, length] = form.querySelectorAll("input");
+        offset.value = ${JSON.stringify(offset)};
+        length.value = ${JSON.stringify(length)};
+        form.querySelector("textarea").value = ${JSON.stringify(input)};
+        form.requestSubmit();
+    })()`);
+    for (const apply of [false, true]) {
+        if (apply) await key("e", true);
+        else await runMenuAction("Edit", "edit.text-patch");
+        await poll("the ISO-2022-JP patch form", async () =>
+            (await text("#dialog-title")) === "Edit ISO-2022-JP text");
+        await submitIsoPatch("6", "2", "A");
+        await poll("checked ISO-2022-JP bytes before apply", () => evaluate(`
+            (() => {
+                const review = document.querySelector("#dialog-form pre");
+                return !review?.hidden
+                    && review.textContent.includes("0x0000000000000003 + 0x5")
+                    && review.textContent.includes("41 1B 24 42")
+                    && review.textContent.includes("+1  1B 24 42");
+            })()
+        `));
+        assert(!(await text("#position")).includes("EDITMODE"));
+        assert((await text("#viewport")).includes("preあいZ"));
+        if (apply) await clickFormButton("Apply");
+        else await key("Escape");
+        await poll("the closed Text patch review", () => evaluate('document.querySelector("#popup").hidden'));
+    }
+    await poll("the staged checked Text patch", async () => (await text("#viewport")).includes("preAいZ"));
+    await key("z", true);
+    await poll("undo of the complete checked patch", async () => (await text("#viewport")).includes("preあいZ"));
+    await key("y", true);
+    await poll("redo of the complete checked patch", async () => (await text("#viewport")).includes("preAいZ"));
+    await key("F9");
+    await waitStatus("Modified in this browser session");
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("iso-2022-jp-patch.bin.patched", isoPatchExpected.length), isoPatchExpected);
+    assert.deepEqual(await readFile(isoPatchFixture), isoPatchOriginal);
+    await runMenuAction("File", "file.reload");
+    await poll("confirmation for reloading the ISO-2022-JP file", async () =>
+        (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("the reloaded ISO-2022-JP session", async () => {
+        const position = await text("#position");
+        return position.includes(" Text ") && !position.includes("EDITMODE") && !position.includes("*");
+    });
+    await configureText({ encoding: "whatwg-iso-2022-jp" });
+    await poll("the original ISO-2022-JP text after reload", async () => (await text("#viewport")).includes("preあいZ"));
+    console.log("PASS: Chromium reviewed and canceled an ISO-2022-JP patch, then applied, undid, redid, and checked the exact downloaded bytes.");
+
+    const roman = Buffer.from("\x1b(JY\\~\x1b(BZ", "ascii");
+    const withKatakana = Buffer.concat([roman.subarray(0, 4), Buffer.from("\x1b(I1\x1b(J", "ascii"), roman.subarray(4)]);
+    const deletedKatakana = Buffer.concat([withKatakana.subarray(0, 4), withKatakana.subarray(8)]);
+    for (const { name, original, length, input, review, expected, glyphs } of [
+        { name: "insert", original: roman, length: "0", input: "ｱ", review: "1B 28 49 31 1B 28 4A", expected: withKatakana, glyphs: "Yｱ¥‾Z" },
+        { name: "delete", original: withKatakana, length: "4", input: "", review: "Length change -4 bytes", expected: deletedKatakana, glyphs: "Y¥‾Z" },
+    ]) {
+        const filename = `iso-2022-jp-${name}.bin`;
+        const fixture = join(directory, filename);
+        await writeFile(fixture, original);
+        const originalTime = (await stat(fixture)).mtimeMs;
+        await selectFile("#file", fixture);
+        await mode("Text");
+        await configureText({ encoding: "whatwg-iso-2022-jp" });
+        await key("e", true);
+        await poll(`the checked ISO-2022-JP ${name} form`, async () => (await text("#dialog-title")) === "Edit ISO-2022-JP text");
+        if (name === "insert") {
+            await submitIsoPatch("1", "1", "A");
+            await poll("the rejection of a split designation", async () =>
+                (await text('#dialog-form [role="alert"]')).includes("splits an ISO-2022-JP source unit"));
+            assert(!(await text("#position")).includes("EDITMODE"));
+        }
+        await submitIsoPatch("4", length, input);
+        await poll(`ISO-2022-JP ${name} review`, async () => (await text("#dialog-form pre")).includes(review));
+        await clickFormButton("Apply");
+        await poll(`staged ISO-2022-JP ${name}`, async () => (await text("#viewport")).includes(glyphs));
+        await key("F9");
+        await waitStatus("Modified in this browser session");
+        await runMenuAction("File", "file.save-copy");
+        await waitStatus("Patched copy ready");
+        await click("#download");
+        assert.deepEqual(await downloadBytes(`${filename}.patched`, expected.length), expected);
+        assert.deepEqual(await readFile(fixture), original);
+        assert.equal((await stat(fixture)).mtimeMs, originalTime);
+        await runMenuAction("File", "file.reload");
+        await poll(`confirmation for reloading the ISO-2022-JP ${name} fixture`, async () =>
+            (await text("#dialog-title")).includes("reload file"));
+        await clickFormButton("Discard edits");
+        await poll(`the reloaded ISO-2022-JP ${name} fixture`, async () => {
+            const position = await text("#position");
+            return position.includes(" Text ") && !position.includes("EDITMODE") && !position.includes("*");
+        });
+    }
+    console.log("PASS: Chromium rejected a split ISO-2022-JP designation and saved exact insertion and deletion copies with the Roman suffix intact.");
+
+    const isoTextFixture = join(directory, "iso-2022-jp-seek.bin");
+    const isoTextBytes = Buffer.alloc(4 * 1024 * 1024 + 3);
+    isoTextBytes.set([0x1b, 0x24, 0x42]);
+    isoTextBytes.fill(Buffer.of(0x24, 0x22), 3);
+    isoTextBytes[0x300002] = 0x24;
+    await writeFile(isoTextFixture, isoTextBytes);
+    await selectFile("#file", isoTextFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-iso-2022-jp", lineFeed: "lf" });
+    await goto("300001");
+    await waitStatus("Esc shows raw bytes");
+    await poll("incremental ISO-2022-JP progress", async () =>
+        /[0-9A-F]+ \/ [0-9A-F]+/.test(await text("#status")));
+    await key("Escape");
+    await waitStatus("Text indexing canceled");
+    await poll("Hex fallback at the requested offset", async () =>
+        (await text("#position")).includes(" Hex ") &&
+        (await text("#position")).includes("0000000000300001") &&
+        (await text("#viewport")).includes("24"));
+    await mode("Text");
+    await poll("resumed ISO-2022-JP at the original byte offset", async () =>
+        (await text("#position")).includes("0000000000300001") &&
+        (await text("#viewport")).includes("い") &&
+        !(await text("#status")).includes("Indexing"), 30_000);
+    assert.deepEqual(await readFile(isoTextFixture), isoTextBytes);
+    console.log("PASS: Chromium indexed a cold Text Goto in slices, exposed raw bytes on Escape, and resumed with unchanged source bytes.");
+
+    const isoSearchFixture = join(directory, "iso-2022-jp-search.bin");
+    const isoSearchBytes = Buffer.from("prefix Z\x1b(JQ\nZQ\nZ\x1b(BQ", "ascii");
+    await writeFile(isoSearchFixture, isoSearchBytes);
+    await selectFile("#file", isoSearchFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-iso-2022-jp" });
+    await clickLabel("F7 Search");
+    await submit("ZQ");
+    await waitStatus("Match at 0000000000000007");
+    await poll("the complete ISO-2022-JP Text highlight", () => evaluate(
+        `[...document.querySelectorAll("#viewport .search")].map(cell => cell.textContent).join("") === "ZQ"`));
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000000D");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000010");
+    await mode("Hex");
+    assert.equal(await runNamed("block.select-file-range", '{"offset":13,"length":2}'), "completed");
+    await mode("Text");
+    await goto("10");
+    await clickLabel("F7 Search");
+    await evaluate(`(() => {
+        const options = [...document.querySelectorAll("#dialog-form label")];
+        for (const option of options) {
+            if (["Backward", "Marked block only"].includes(option.textContent.trim())) {
+                option.querySelector("input").checked = true;
+            }
+        }
+    })()`);
+    await submit("ZQ");
+    await waitStatus("Match at 000000000000000D");
+    assert.deepEqual(await readFile(isoSearchFixture), isoSearchBytes);
+    console.log("PASS: Chromium found equivalent ISO-2022-JP text across designations, repeated by source span, and respected a backward marked range.");
+
+    const cjkSearchFixture = join(directory, "shift-jis-search.bin");
+    const cjkSearchBytes = Buffer.alloc(0x300003);
+    cjkSearchBytes.fill(Buffer.of(0x82, 0xa0));
+    cjkSearchBytes.set([0x82, 0xa6, 0xa6], 0x300000);
+    await writeFile(cjkSearchFixture, cjkSearchBytes);
+    await selectFile("#file", cjkSearchFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-shift-jis" });
+    await clickLabel("F7 Search");
+    await submit("ｦ");
+    await waitStatus("Indexing search context");
+    await key("Escape");
+    await waitStatus("Search canceled");
+    await waitPosition("0000000000000000");
+    await clickLabel("F7 Search");
+    await submit("ｦ");
+    await waitPosition("0000000000300002");
+    assert.deepEqual(await readFile(cjkSearchFixture), cjkSearchBytes);
+    console.log("PASS: Chromium canceled CJK search context indexing and resumed at the valid character after rejecting a trail-byte match.");
+
+    const selectedIsoFixture = join(directory, "iso-selected-strings.bin");
+    const selectedIsoBytes = Buffer.alloc(0x300009);
+    selectedIsoBytes.set([0x1b, 0x24, 0x42]);
+    selectedIsoBytes.fill(Buffer.of(0x24, 0x22), 3);
+    await writeFile(selectedIsoFixture, selectedIsoBytes);
+    await selectFile("#file", selectedIsoFixture);
+    await mode("Hex");
+    const selectedIsoRange = JSON.stringify({ offset: 0x300001, length: 8 });
+    assert.equal(await runNamed("block.select-file-range", selectedIsoRange), "completed");
+    const runIsoStrings = async () => {
+        await runMenuAction("Analyze", "tools.strings");
+        await poll("the initial Strings collection to finish", async () => {
+            const form = await text("#dialog-form");
+            return (await text("#dialog-title")) === "Strings" &&
+                (form.includes("Collection complete") || form.includes("No matching strings"));
+        });
+        await evaluate(`(() => {
+            document.querySelector('select[aria-label="String encoding"]').value = "whatwg-iso-2022-jp";
+            document.querySelector('select[aria-label="String collection scope"]').value = "selection";
+            document.querySelector("#dialog-form").requestSubmit();
+        })()`);
+    };
+    await runIsoStrings();
+    await poll("Strings context progress", async () => (await text("#dialog-form")).includes("Indexing text context"));
+    await key("Escape");
+    await poll("the canceled Strings dialog", () => evaluate('document.querySelector("#popup").hidden'));
+    await runIsoStrings();
+    const collectedStrings = 'select[aria-label="Collected strings"]';
+    await poll("the complete selected strings", async () =>
+        (await text("#dialog-form")).includes("Collection complete") &&
+        (await text(collectedStrings)).includes("ああああ"));
+    assert.match(await text(collectedStrings), /0000000000300001\+8.*ああああ/);
+    await key("Escape");
+    assert.deepEqual(await readFile(selectedIsoFixture), selectedIsoBytes);
+    console.log("PASS: Chromium canceled ISO-2022-JP Strings context indexing and recovered the selected glyphs with the exact source span.");
 
     const big5Fixture = join(directory, "big5-screen.bin");
     const big5Bytes = Buffer.of(0x41, 0x88, 0xa3, 0x42, 0x0d, 0x0a, 0x43);

@@ -10,6 +10,7 @@ description = "Portable bounded document and command model for hiewbie"
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+chardetng = { version = "=1.0.0", default-features = false }
 encoding_rs = "=0.8.44"
 sha2 = "=0.11.3"
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }

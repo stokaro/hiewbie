@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 const TAB_STOP: usize = 8;
 const UNWRAPPED_COLUMNS: usize = 512;
-const SAMPLE_BYTES: usize = 4096;
 const ROW_LOOKAHEAD: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -31,7 +30,7 @@ impl TextEncoding {
             Self::Utf16Be => EncodingId::UTF16BE,
             Self::Native(id) => id,
         };
-        id.profile().capabilities.edit.then_some(id)
+        id.supports_character_edit().then_some(id)
     }
 
     pub(crate) fn label(self) -> &'static str {
@@ -145,23 +144,18 @@ struct Unit {
 pub(crate) fn detected_encoding<S: ByteSource>(
     document: &mut Document<S>,
 ) -> Result<TextEncoding, Error> {
-    let mut sample = vec![0; usize::try_from(document.len().min(SAMPLE_BYTES as u64)).unwrap_or(0)];
-    let count = document.read_at(FileOffset::new(0), &mut sample)?;
-    sample.truncate(count);
     if document.is_empty() {
         // Empty input has no detection evidence; retain the existing UTF-8
         // presentation default for a newly created document.
         return Ok(TextEncoding::Utf8);
     }
-    Ok(
-        match encoding::detect(&sample, count as u64 == document.len()).encoding {
-            Some(EncodingId::UTF8) => TextEncoding::Utf8,
-            Some(EncodingId::UTF16LE) => TextEncoding::Utf16Le,
-            Some(EncodingId::UTF16BE) => TextEncoding::Utf16Be,
-            Some(id) => TextEncoding::Native(id),
-            None => TextEncoding::Cp437,
-        },
-    )
+    Ok(match document.auto_text_detection()?.encoding {
+        Some(EncodingId::UTF8) => TextEncoding::Utf8,
+        Some(EncodingId::UTF16LE) => TextEncoding::Utf16Le,
+        Some(EncodingId::UTF16BE) => TextEncoding::Utf16Be,
+        Some(id) => TextEncoding::Native(id),
+        None => TextEncoding::Cp437,
+    })
 }
 
 pub(crate) fn resolved_encoding<S: ByteSource>(
@@ -614,6 +608,33 @@ mod tests {
         let rows = render(&mut document, 12, 20, 2, 0, options).unwrap();
         assert_eq!(rows.rows[0][0].text, "い");
         assert_eq!((rows.rows[0][0].offset, rows.rows[0][0].len), (12, 2));
+    }
+
+    #[test]
+    fn browser_text_reuses_decoder_context_beyond_the_cold_seek_window() {
+        let id = encoding::resolve("iso-2022-jp").unwrap();
+        let options = TextOptions {
+            encoding: TextEncoding::Native(id),
+            ..TextOptions::default()
+        };
+        let mut bytes = b"\x1b$B".to_vec();
+        bytes.extend(b"$\x22".repeat(encoding::MAX_SEEK_BYTES));
+        let mut document = Document::new(MemorySource::new(bytes));
+        let before = encoding::MAX_SEEK_BYTES as u64 - 1;
+        let after = before + 6;
+
+        assert!(matches!(
+            render(&mut document, after, 20, 2, 0, options),
+            Err(Error::DecoderCheckpointRequired { encoding, offset })
+                if encoding == id && offset.get() == after
+        ));
+        render(&mut document, before, 20, 2, 0, options).unwrap();
+        let rows = render(&mut document, after, 20, 2, 0, options).unwrap();
+        assert_eq!(rows.starts[0], after);
+        assert_eq!(rows.rows[0][0].text, "あ");
+        assert_eq!((rows.rows[0][0].offset, rows.rows[0][0].len), (after, 2));
+        assert_eq!(document.generation(), 0);
+        assert!(!document.is_dirty());
     }
 
     #[test]

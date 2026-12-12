@@ -602,7 +602,7 @@ fn parse_metadata(metadata: &mut BinaryMetadata, output: &str) {
 
 /// Visual C++ runtime DLLs that a portable Windows archive cannot assume. The
 /// Universal CRT (`ucrtbase.dll`, `api-ms-win-crt-*`) ships with Windows 10.
-fn is_redistributable_runtime(name: &str) -> bool {
+pub(crate) fn is_redistributable_runtime(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     ["vcruntime", "msvcp", "concrt", "vcomp", "vccorlib"]
         .iter()

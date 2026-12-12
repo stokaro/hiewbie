@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "archives": [
+    {
+      "filename": "PeEntryPointHere105.zip",
+      "version": "1.05",
+      "url": "https://www.hiew.ru/files/PeEntryPointHere105.zip",
+      "catalog_class": "HEM gateway and PE-header edit",
+      "bytes": 2245,
+      "sha256": "d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9",
+      "members": [
+        {
+          "path": "PeEntryPointHere.hem",
+          "role": "hem",
+          "bytes": 12288,
+          "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47"
+        }
+      ]
+    },
+    {
+      "filename": "XorBlock.zip",
+      "version": "1.00",
+      "url": "https://www.hiew.ru/files/XorBlock.zip",
+      "catalog_class": "Stateful transform and CRT",
+      "bytes": 18921,
+      "sha256": "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced",
+      "members": [
+        {
+          "path": "XorBlock.hem",
+          "role": "hem",
+          "bytes": 45056,
+          "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c"
+        }
+      ]
+    },
+    {
+      "filename": "HemSdk054.zip",
+      "version": "0.54",
+      "url": "https://www.hiew.ru/files/HemSdk054.zip",
+      "catalog_class": "SDK sample modules",
+      "bytes": 83038,
+      "sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "members": [
+        {
+          "path": "Compliled/Sample1.hem",
+          "role": "hem",
+          "bytes": 53248,
+          "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11"
+        },
+        {
+          "path": "Compliled/Sample2.hem",
+          "role": "hem",
+          "bytes": 45056,
+          "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d"
+        },
+        {
+          "path": "Compliled/Sample3.hem",
+          "role": "hem",
+          "bytes": 49152,
+          "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed"
+        }
+      ]
+    },
+    {
+      "filename": "hem-copyas-v2.00.zip",
+      "version": "2.00",
+      "url": "https://github.com/merces/hem-copyas/releases/download/v2.00/hem-copyas-v2.00.zip",
+      "catalog_class": "Clipboard and formatted output",
+      "bytes": 130477,
+      "sha256": "5e0f78246deb62a016c821845edd877d91d7a925fa6e28d1627a34778aec89ed",
+      "members": [
+        {
+          "path": "hem-copyas/CopyAs.hem",
+          "role": "hem",
+          "bytes": 113152,
+          "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579"
+        }
+      ]
+    },
+    {
+      "filename": "hem-hashes_v2.00.zip",
+      "version": "2.00",
+      "url": "https://github.com/merces/hem-hashes/releases/download/v2.00/hem-hashes_v2.00.zip",
+      "catalog_class": "Cryptography and clipboard",
+      "bytes": 78787,
+      "sha256": "4180bcb2231b04340b3a7ce643425444b31082916008f5d1da170e7cbf62d9ae",
+      "members": [
+        {
+          "path": "hem-hashes/Hashes_200.hem",
+          "role": "hem",
+          "bytes": 116224,
+          "sha256": "6b9bff31b5f59bd2566e904f63e555d494b323ed67ba72f39418c85110572474"
+        }
+      ]
+    },
+    {
+      "filename": "HiewLua102.zip",
+      "version": "1.02",
+      "url": "https://www.hiew.ru/files/HiewLua102.zip",
+      "catalog_class": "HEM-to-HEM Lua service",
+      "bytes": 56729,
+      "sha256": "ce902c9be41ea4e9e0e845292506461bfe3b53e2ddf6dc29e4585e615042e045",
+      "members": [
+        {
+          "path": "Hem/HiewLua.hem",
+          "role": "hem",
+          "bytes": 4096,
+          "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6"
+        },
+        {
+          "path": "HiewLua.dll",
+          "role": "companion-dll",
+          "bytes": 91136,
+          "sha256": "5b059fdad2a820239fbdadbd94e6dde9e166587a4c8be634bf9df43b8f50001c"
+        }
+      ]
+    },
+    {
+      "filename": "SciView102.zip",
+      "version": "1.02",
+      "url": "https://www.hiew.ru/files/SciView102.zip",
+      "catalog_class": "HEM-to-HEM graphical service",
+      "bytes": 55516,
+      "sha256": "a89f5e347ed5e39126f5aa3d000bed53db125d5965c030ded7b3d2ec806c21b2",
+      "members": [
+        {
+          "path": "HEM/SciView.hem",
+          "role": "hem",
+          "bytes": 71168,
+          "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d"
+        }
+      ]
+    },
+    {
+      "filename": "CalcLuator102.zip",
+      "version": "1.02",
+      "url": "https://www.hiew.ru/files/CalcLuator102.zip",
+      "catalog_class": "Consumer of HiewLua and SciView",
+      "bytes": 26099,
+      "sha256": "5090fe8217e712c2cfcb78fdd98f2bbbfb345808949a6d868c43e6cb1197008f",
+      "members": [
+        {
+          "path": "Hem/CalcLuator.hem",
+          "role": "hem",
+          "bytes": 12288,
+          "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008"
+        }
+      ]
+    },
+    {
+      "filename": "pyhiew030.zip",
+      "version": "0.30",
+      "url": "https://www.hiew.ru/files/pyhiew030.zip",
+      "catalog_class": "Python 2.7 bridge and archived Python 2.5 alternative",
+      "bytes": 322953,
+      "sha256": "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686",
+      "members": [
+        {
+          "path": "pyhiew.hem",
+          "role": "hem",
+          "bytes": 71168,
+          "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d"
+        },
+        {
+          "path": "python25/pyhiew.hem",
+          "role": "hem",
+          "bytes": 71168,
+          "sha256": "c8501ca22b58420bdd3e3d6fb67f2dfefe2d72fc728ede2fabf3d4047f92a57a"
+        },
+        {
+          "path": "PyHiew/fsPlus.dll",
+          "role": "companion-dll",
+          "bytes": 175104,
+          "sha256": "2937d34803ceb271791df981fc980d22f14f50f0c34c54201236b3511bccf971"
+        }
+      ]
+    },
+    {
+      "filename": "kiewtai-0.5.zip",
+      "version": "0.5",
+      "url": "https://github.com/taviso/kiewtai/releases/download/v0.5/kiewtai-0.5.zip",
+      "catalog_class": "Embedded binary-format parser",
+      "bytes": 824796,
+      "sha256": "2a872490bbfbe3baa7c2614e1bf85d6a767b9e8fa90cd1d64411ee1e6bc122dd",
+      "members": [
+        {
+          "path": "kiewtai.hem",
+          "role": "hem",
+          "bytes": 4453888,
+          "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3"
+        }
+      ]
+    },
+    {
+      "filename": "EntropyAnalyzer102.zip",
+      "version": "1.02",
+      "url": "https://www.hiew.ru/files/EntropyAnalyzer102.zip",
+      "catalog_class": "Graphical .NET companion",
+      "bytes": 95367,
+      "sha256": "6ab6951c66cc2abd1f20ef965ed6ef9951c28660cbcfecf7d7a0f73254591cb0",
+      "members": [
+        {
+          "path": "Hem/Entropy.hem",
+          "role": "hem",
+          "bytes": 37376,
+          "sha256": "06350e948a24594530c96b5235f22fc6ec707239d31bc8b6c71606bde4d18540"
+        },
+        {
+          "path": "EntropyViewer.dll",
+          "role": "companion-dll",
+          "bytes": 19968,
+          "sha256": "056004d9de99c1c6bc8b9588a12f615691a51e4b50ff0d6d59fcc0eea8225bf4"
+        }
+      ]
+    },
+    {
+      "filename": "PInvoker100.zip",
+      "version": "1.00",
+      "url": "https://www.hiew.ru/files/PInvoker100.zip",
+      "catalog_class": "Graphical .NET companion",
+      "bytes": 105808,
+      "sha256": "8be8e96ed36aef127a4627a27b4f21a88e91e65aa1b81ef450c996b1c7200e00",
+      "members": [
+        {
+          "path": "HEM/PInvoker.hem",
+          "role": "hem",
+          "bytes": 39424,
+          "sha256": "b4d9a70d634187f6b4a2d4caba2ef45080c3c576201182ffd33d729c7284d38d"
+        },
+        {
+          "path": "PInvokerViewer.dll",
+          "role": "companion-dll",
+          "bytes": 50688,
+          "sha256": "dad67f69d3a655d550b1cb10e9e37257fa4680d8a1e326ed8ec84c19aa273bfc"
+        }
+      ]
+    },
+    {
+      "filename": "Elevate103.zip",
+      "version": "1.03",
+      "url": "https://www.hiew.ru/files/Elevate103.zip",
+      "catalog_class": "Windows UAC elevation",
+      "bytes": 3888,
+      "sha256": "a5938a827bef5993a99de0cfae51854449872a689730eee6d4980c15aa6b5554",
+      "members": [
+        {
+          "path": "Elevate.hem",
+          "role": "hem",
+          "bytes": 5632,
+          "sha256": "eae30a071192de53e2499ac6a1b9b94127a9d53dbce9e9560383a726243bbfda"
+        }
+      ]
+    }
+  ]
+}

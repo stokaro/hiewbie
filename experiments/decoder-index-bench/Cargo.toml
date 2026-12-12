@@ -1,0 +1,24 @@
+[workspace]
+
+[package]
+name = "hiewbie-decoder-index-measure"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "Standalone allocation and timing measurements for decoder checkpoints"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+hiewbie-core = { path = "../../crates/hiewbie-core" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
