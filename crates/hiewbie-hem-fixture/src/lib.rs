@@ -17,6 +17,8 @@
 //! 6. Ask for another module's short name and call its Hem2Hem gate. The
 //!    fixture's own gate answers with its handle and the document length.
 //! 7. Sleep for a minute without calling the host.
+//! 8. Name the cursor, comment the next byte, name a local address, color the
+//!    cursor, and show what Names returns.
 
 #[cfg(all(windows, target_arch = "x86"))]
 mod module;

@@ -8,6 +8,7 @@ mod extension_http;
 mod extension_output;
 mod extension_program;
 mod extension_run;
+mod hem_labels;
 mod hem_output;
 mod hem_run;
 mod hiew_ini;
