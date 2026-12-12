@@ -444,7 +444,12 @@ and Text on one document. Packaged Chromium exercises cancel and retry for
 cold Shift JIS search and selected ISO-2022-JP Strings. The [checkpoint
 measurements](encoding-benchmarks.md#shared-decoder-checkpoint-navigation)
 record cold and warm sequential and permuted navigation on native macOS and
-in Chrome WebAssembly.
+in Chrome WebAssembly. The [core regressions](../crates/hiewbie-core/tests/native_encoding.rs)
+verify that warm revisits reuse only the selected codec's state. Switching
+between explicit and BOM-aware profiles, changing the BOM, undoing or redoing
+the change, and replacing the source resolve byte order against the current
+document. A cold seek resumes with bounded progress or leaves the raw view
+available after cancellation.
 
 Case-insensitive native search is explicitly ASCII-only. CJK queries use exact
 case. ISO-2022-JP Text queries find equivalent decoded text across legal

@@ -535,6 +535,73 @@ impl ByteSource for Sparse {
 }
 
 #[test]
+fn cached_unicode_state_is_isolated_by_profile_and_rebuilt_after_bom_changes() {
+    let cases = [
+        (
+            EncodingId::UTF16,
+            EncodingId::UTF16LE,
+            EncodingId::UTF16BE,
+            b"\xff\xfeB\0".as_slice(),
+            b"\xfe\xffB\0".as_slice(),
+            "B",
+            "䈀",
+        ),
+        (
+            EncodingId::UTF32,
+            EncodingId::UTF32LE,
+            EncodingId::UTF32BE,
+            b"\xff\xfe\0\0\0\x01\0\0".as_slice(),
+            b"\0\0\xfe\xff\0\x01\0\0".as_slice(),
+            "Ā",
+            "𐀀",
+        ),
+    ];
+    for (generic, little, big, initial, changed, little_text, big_text) in cases {
+        let source = |bytes| Sparse {
+            at: 0,
+            bytes,
+            fill: b'\0',
+            read: Cell::new(0),
+        };
+        let width = initial.len() / 2;
+        let mut document = Document::new(source(initial));
+        let check = |document: &mut Document<Sparse>, profile, resolved, expected, reads| {
+            document.source().read.set(0);
+            let DecoderIndexProgress::Ready(mut decoder) =
+                index_decoder_step(document, profile, width as u64, width, || false).unwrap()
+            else {
+                panic!("a bounded step must reach the end of the BOM");
+            };
+            assert_eq!(document.source().read.get(), reads);
+            assert_eq!(decoder.resolved_encoding(), resolved);
+            let units = decoder.feed(&initial[width..], false, 1).unwrap().units;
+            assert_eq!(units[0].source, width as u64..initial.len() as u64);
+            assert_eq!(units[0].text.as_str(), expected);
+        };
+
+        check(&mut document, generic, little, little_text, width);
+        check(&mut document, generic, little, little_text, 0);
+        check(&mut document, big, big, big_text, width);
+        check(&mut document, generic, little, little_text, 0);
+
+        document
+            .overwrite(FileOffset::new(0), &changed[..width])
+            .unwrap();
+        check(&mut document, generic, big, big_text, width);
+        check(&mut document, little, little, little_text, width);
+        assert!(document.undo().unwrap());
+        check(&mut document, generic, little, little_text, width);
+        assert!(document.redo().unwrap());
+        check(&mut document, generic, big, big_text, width);
+        check(&mut document, generic, big, big_text, 0);
+
+        document.rebase(source(initial));
+        check(&mut document, generic, little, little_text, width);
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
 fn one_tebibyte_seek_is_bounded_cancellable_and_requires_honest_state() {
     let at = 1 << 40;
     let id = resolve("whatwg-iso-2022-jp").unwrap();
