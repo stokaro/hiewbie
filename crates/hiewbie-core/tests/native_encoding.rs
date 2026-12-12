@@ -10,6 +10,16 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::strings::{StringEncoding, TextUtf8Decoder};
 use hiewbie_core::{ByteSource, Document, Error, FileOffset, MemorySource};
 
+#[path = "../../../tests/fixtures/native_encoding_golden.rs"]
+mod native_encoding_golden;
+
+#[test]
+fn portable_encoding_golden_corpus_matches_expected_bytes_and_source_spans() {
+    let cases = native_encoding_golden::check();
+    assert!(cases > profiles().len());
+    println!("Portable encoding golden corpus passed: {cases} vectors");
+}
+
 fn text(units: &[DecodedUnit]) -> String {
     units.iter().map(|unit| unit.text.as_str()).collect()
 }

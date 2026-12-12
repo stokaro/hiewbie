@@ -11,3 +11,10 @@ pub extern "C" fn hiewbie_replay_fuzz_target(index: u32) -> u32 {
     };
     hiewbie_fuzz_replay::replay(*target) as u32
 }
+
+/// Verify the same known answers as the native encoding integration test.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_replay_encoding_golden() -> u32 {
+    hiewbie_fuzz_replay::replay_encoding_golden() as u32
+}

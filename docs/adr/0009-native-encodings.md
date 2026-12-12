@@ -236,6 +236,12 @@ undefined bytes, unique IDs/aliases, mapping-count witnesses, and known-answer
 Unicode/OEM/CJK/EBCDIC examples. The shared consumer corpus covers chunk splits,
 large offsets, original-byte spans, and side-effect-free inspection.
 
+The [portable known-answer fixture](../../tests/fixtures/native_encoding_golden.rs)
+specifies expected bytes for every selectable profile and checks text, status,
+and source spans at every possible chunk split. The native integration test
+and the WebAssembly replay execute the same fixture. Both FreeBSD guest
+qualifiers run that integration test and the encoding consumer suite.
+
 - [ICU UCM format and precision](https://unicode-org.github.io/icu/userguide/conversion/data.html)
 - [Pinned ICU data](https://github.com/unicode-org/icu-data/tree/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/charset/data/ucm)
 - [Pinned encoding_rs source](https://github.com/hsivonen/encoding_rs/tree/8e8556af3cf976392b993a9dbe07456a5ef58469)

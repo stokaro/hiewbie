@@ -263,7 +263,10 @@ firmware. A read-only ISO carries each exact tarball and its cross-built test
 programs. The guest checks its kernel and userspace, the
 executable digest, and version/help. It runs the portable core and native
 persistence suites, the publication watch tests, and the editor's `file::`
-save-fault tests, decodes AArch64 code, and opens real FreeBSD PTYs for Code
+save-fault tests. Both guests also run the native encoding and consumer
+integration tests. Their logs report the size of the
+[portable known-answer corpus](../tests/fixtures/native_encoding_golden.rs).
+Each guest decodes AArch64 code and opens real FreeBSD PTYs for Code
 navigation, save, reopen, discard, and sparse-file navigation. It uses
 FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
 mode, and stable inode/mtime after cancel. The single system-attribute

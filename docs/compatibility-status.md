@@ -434,6 +434,11 @@ native/WASM [fuzz handler](../fuzz/replay/src/native_encoding.rs). The mapping
 generator validates pinned source checksums, UCM precision, strict inverses,
 distinct mappings, and independent CPython differences.
 
+The [portable known-answer corpus](../tests/fixtures/native_encoding_golden.rs)
+uses fixed expected bytes and source spans for all selectable profiles. Native
+integration tests and the WebAssembly replay share that corpus. The FreeBSD
+qualifiers also run the encoding consumer suite inside each guest.
+
 This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010.
 Full target-specific qualification remains open under #169.
 The qualified Auto detector and advisory range

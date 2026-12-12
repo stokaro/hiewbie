@@ -104,10 +104,12 @@ python3 build/freebsd/evidence.py inspected "$out"
 # Build normal fixture binaries for the target and select their Cargo artifact paths.
 tests=(--locked --release --target "$target" --no-run --message-format=json)
 cargo test "${tests[@]}" -p hiewbie-core --lib > "$work/core.json" 2> "$out/core-build.log"
+cargo test "${tests[@]}" -p hiewbie-core --test native_encoding > "$work/encoding.json" 2> "$out/encoding-build.log"
+cargo test "${tests[@]}" -p hiewbie-core --test native_encoding_consumers > "$work/encoding-consumers.json" 2> "$out/encoding-consumers-build.log"
 cargo test "${tests[@]}" -p hiewbie --test persistence > "$work/persistence.json" 2> "$out/persistence-build.log"
 cargo test "${tests[@]}" -p hiewbie --lib > "$work/editor.json" 2> "$out/editor-build.log"
 cargo test "${tests[@]}" -p hiewbie-unix-publish --lib > "$work/publish.json" 2> "$out/publish-build.log"
-for suite in core persistence editor publish; do
+for suite in core encoding encoding-consumers persistence editor publish; do
     test_executable=$(python3 - "$work/$suite.json" <<'PY'
 import json
 import sys
@@ -139,7 +141,7 @@ if ! python3 build/freebsd/run_guest.py "$guest" "$work/freebsd.raw" "$work/medi
     tail -70 "$out/runtime.log"
     exit 1
 fi
-grep -aE '^HIEWBIE_RUNTIME_JSON=|^test result:|^Persistence (control|suite)|^Publication ' "$out/runtime.log"
+grep -aE '^HIEWBIE_RUNTIME_JSON=|^test result:|^Portable encoding golden corpus passed:|^Persistence (control|suite)|^Publication ' "$out/runtime.log"
 
 python3 build/freebsd/evidence.py runtime-verified "$out"
 cargo xtask validate-evidence "${args[@]}" --evidence "$out/runtime-verified.json"
