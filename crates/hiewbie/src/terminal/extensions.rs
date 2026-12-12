@@ -178,7 +178,7 @@ pub(super) struct ExtensionPicker {
     path: Option<TextField>,
     /// The values to enter before the selected extension runs.
     form: Option<Box<ArgumentForm>>,
-    error: Option<String>,
+    pub(super) error: Option<String>,
     pointer: ListPointer,
     results: Option<Box<Results>>,
     pending: Option<Box<PendingRun>>,
@@ -186,6 +186,9 @@ pub(super) struct ExtensionPicker {
     question: Option<Box<PendingRun>>,
     /// The header command opened this, so the results close to the view.
     format: bool,
+    /// An original HEM module that asks for its grant, runs or waits for
+    /// review.
+    pub(super) hem: Option<Box<super::hem::HemDialog>>,
 }
 
 /// What the catalog lists, and the state it shows for each entry.
@@ -196,6 +199,7 @@ pub(super) struct Entries<'a> {
     pub(super) grants: &'a Grants,
     /// The id of the extension that follows the cursor.
     pub(super) following: Option<&'a str>,
+    pub(super) hem: &'a super::hem::HemModules,
 }
 
 /// A loaded analysis module, kept beside its catalog entry.
@@ -581,6 +585,11 @@ impl Results {
 }
 
 impl ExtensionPicker {
+    #[cfg(test)]
+    pub(super) fn selected_row(&self) -> usize {
+        self.selected
+    }
+
     pub(super) fn clear_pointer(&mut self) {
         self.pointer = ListPointer::default();
     }
@@ -727,8 +736,14 @@ impl ExtensionPicker {
             failures,
             grants,
             following,
+            hem,
         } = *entries;
-        let rows = catalog.len() + failures.len();
+        if let Some(dialog) = &self.hem {
+            self.pointer.frame(Rect::default(), 0, 0, Rect::default());
+            super::hem::render(frame, area, dialog, self.error.as_deref());
+            return;
+        }
+        let rows = catalog.len() + failures.len() + hem.len();
         let reviewing = self
             .results
             .as_ref()
@@ -1039,7 +1054,13 @@ impl ExtensionPicker {
                     .and_then(|failure| failures.get(failure))
                 {
                     Some((file, _)) => format!("{file} (not loaded)"),
-                    None => continue,
+                    None => match index
+                        .checked_sub(catalog.len() + failures.len())
+                        .and_then(|module| hem.files.get(module))
+                    {
+                        Some(module) => format!("{} (HEM)", module.file),
+                        None => continue,
+                    },
                 },
             };
             frame.render_widget(
@@ -1098,13 +1119,18 @@ impl ExtensionPicker {
                     manifest.version
                 )),
                 Some(entry) => Some(entry.description().to_owned()),
-                None => failures
-                    .get(self.selected.checked_sub(catalog.len())?)
-                    .map(|(_, error)| error.clone()),
+                None => {
+                    let index = self.selected.checked_sub(catalog.len())?;
+                    match failures.get(index) {
+                        Some((_, error)) => Some(error.clone()),
+                        None => hem.detail(index - failures.len()),
+                    }
+                }
             });
+        let hem_status = hem.status();
         let footer = [
             detail.as_deref().unwrap_or(""),
-            "Original Windows HEM loader unavailable",
+            hem_status.as_str(),
             "Enter runs | F2 load | F5 rescan | F8 unload | Esc closes",
         ];
         for (index, label) in footer
@@ -1126,6 +1152,10 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
         };
+        if picker.hem.is_some() {
+            self.dialog = Some(Dialog::Extensions(picker));
+            return self.hem_key(key).unwrap_or(UiAction::Continue);
+        }
         let saving = picker.results.is_some();
         let history = if saving {
             &self.extension_output_history
@@ -1654,12 +1684,22 @@ impl<S: ByteSource> Ui<S> {
                             }
                         }
                         None => {
-                            if let Some((file, error)) = picker
-                                .selected
-                                .checked_sub(self.extensions.len())
+                            let failures = self.extension_discovery.failures.len();
+                            let index = picker.selected.checked_sub(self.extensions.len());
+                            if let Some((file, error)) = index
                                 .and_then(|failure| self.extension_discovery.failures.get(failure))
                             {
                                 picker.error = Some(format!("{file}: {error}"));
+                            } else if let Some(module) =
+                                index.and_then(|index| index.checked_sub(failures))
+                            {
+                                match self.select_hem(module) {
+                                    Ok(dialog) => {
+                                        picker.hem = Some(Box::new(dialog));
+                                        picker.error = None;
+                                    }
+                                    Err(error) => picker.error = Some(error),
+                                }
                             }
                         }
                     }
@@ -1767,11 +1807,12 @@ impl<S: ByteSource> Ui<S> {
 
     /// Catalog rows plus the manifests that failed to load.
     pub(super) fn extension_rows(&self) -> usize {
-        self.extensions.len() + self.extension_discovery.failures.len()
+        self.extensions.len() + self.extension_discovery.failures.len() + self.hem.len()
     }
 
     /// Load the extension directory the first time the catalog opens.
     pub(super) fn discover_extensions_once(&mut self) {
+        self.hem.scan(false);
         if !self.extension_discovery.done {
             self.extension_discovery.done = true;
             self.discover_extensions();
@@ -1819,6 +1860,7 @@ impl<S: ByteSource> Ui<S> {
         }
         self.discover_extensions();
         self.restore_edit_decisions();
+        self.hem.scan(true);
     }
 
     /// Load every `.hxe` file in the extension directory, in byte order of
@@ -2318,6 +2360,9 @@ impl<S: ByteSource> Ui<S> {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return None;
         };
+        if picker.hem.is_some() {
+            return Some(UiAction::Continue);
+        }
         let gesture = picker.pointer.gesture(event, now)?;
         let column = picker.pointer.column(event);
         let code = match gesture {

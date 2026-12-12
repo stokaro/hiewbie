@@ -926,6 +926,7 @@ impl<S: ByteSource> Ui<S> {
                         .extension_follower
                         .as_ref()
                         .map(hiewbie_plugin::Follower::id),
+                    hem: &self.hem,
                 },
                 &self.extension_path_history,
                 &self.extension_output_history,

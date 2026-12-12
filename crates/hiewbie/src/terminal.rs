@@ -17,6 +17,7 @@ mod dos_header;
 mod extensions;
 mod fill;
 mod help;
+mod hem;
 mod hex_view;
 mod input;
 mod integer_edit;
@@ -301,6 +302,8 @@ fn run_session(
     ui.extension_directory = crate::settings::extension_directory();
     ui.extension_grants_path = crate::settings::extension_grants_path();
     ui.extension_data_directory = crate::settings::extension_data_directory();
+    ui.hem.directory = hem::default_directory();
+    ui.hem.grants_path = crate::settings::hem_grants_path();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
@@ -591,6 +594,7 @@ fn run_session(
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none()
                 || ui.follow_pending()
                 || ui.text_patch_pending()
+                || ui.hem_pending()
             {
                 // Advance incremental work as soon as no input is waiting.
                 Duration::ZERO
@@ -703,6 +707,9 @@ fn run_session(
                 continue 'draw;
             }
             if ui.step_follower() {
+                continue 'draw;
+            }
+            if ui.hem_pending() && ui.step_hem() {
                 continue 'draw;
             }
             if ui.text_patch_pending() {
@@ -1856,6 +1863,8 @@ struct Ui<S: ByteSource> {
     extension_grants_path: Option<PathBuf>,
     extension_data_directory: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
+    /// Original HEM modules in the `Hem` folder, and the grants to run them.
+    hem: hem::HemModules,
     /// Runs again after each cursor move and marks its findings.
     extension_follower: Option<hiewbie_plugin::Follower>,
     /// Session decisions about edit proposals, per module artifact.
@@ -1976,6 +1985,7 @@ impl<S: ByteSource> Ui<S> {
             extension_grants_path: None,
             extension_data_directory: None,
             extension_discovery: extensions::Discovery::default(),
+            hem: hem::HemModules::default(),
             extension_follower: None,
             extension_grants: hiewbie_core::extensions::Grants::default(),
             assembly_select: false,

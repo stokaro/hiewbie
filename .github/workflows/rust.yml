@@ -151,6 +151,9 @@ jobs:
           $env:HIEWBIE_HEM_FIXTURE = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll).Path
           cargo test --locked -p hiewbie --test hem_cli
           if ($LASTEXITCODE -ne 0) { throw 'The HEM fixture tests failed.' }
+          # The F11 tests drive the terminal editor with the same fixture.
+          cargo test --locked -p hiewbie --bin hiewbie hem_tests
+          if ($LASTEXITCODE -ne 0) { throw 'The F11 HEM tests failed.' }
           # Debug builds check the preconditions of unsafe copies, which the
           # release build that ships does not.
           cargo test --locked --target i686-pc-windows-msvc -p hiewbie-hem -p hiewbie-hem-host
