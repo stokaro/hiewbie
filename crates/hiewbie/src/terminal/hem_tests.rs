@@ -86,6 +86,28 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
 }
 
 #[test]
+fn a_module_marked_for_dep_asks_without_the_dep_line() {
+    let mut marked = dll(b"marked");
+    // DllCharacteristics: IMAGE_DLLCHARACTERISTICS_NX_COMPAT.
+    marked[0x9E..0xA0].copy_from_slice(&0x0100u16.to_le_bytes());
+    let (_directory, mut ui) = with_modules(b"data", &[("one.hem", &marked)]);
+    ui.hem.scan(false);
+    ui.hem.unavailable = None;
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Run the HEM module one.hem?"), "{text}");
+    assert!(!text.contains("data execution prevention"), "{text}");
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Consent {
+            without_dep: false,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     let first = dll(b"first");
     let (directory, mut ui) = with_modules(b"data", &[("one.hem", &first), ("zz.hem", b"MZ")]);
@@ -97,6 +119,10 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("Run the HEM module one.hem?"), "{text}");
     assert!(text.contains("does not contain it"), "{text}");
+    assert!(
+        text.contains("predates data execution prevention"),
+        "{text}"
+    );
     assert!(!text.contains("Rescan"), "{text}");
     let digest: String = sha2::Sha256::digest(&first)
         .iter()

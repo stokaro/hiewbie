@@ -24,6 +24,20 @@ fn kernel_version_size() -> u32 {
 )]
 unsafe extern "system" {
     fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+    fn GetCurrentProcess() -> *mut c_void;
+    fn GetProcessDEPPolicy(process: *mut c_void, flags: *mut u32, permanent: *mut i32) -> i32;
+}
+
+/// Reports the helper's data execution prevention, which depends on whether
+/// this module carries the mark that it runs with DEP.
+fn data_execution() -> i32 {
+    let (mut flags, mut permanent) = (0u32, 0i32);
+    // SAFETY: both outputs are valid; the handle is the current process.
+    let read = unsafe { GetProcessDEPPolicy(GetCurrentProcess(), &mut flags, &mut permanent) };
+    if read == 0 {
+        return message("", "DEP unknown");
+    }
+    message("", &format!("DEP flags {flags}, permanent {permanent}"))
 }
 
 /// Reports how many processes share this module's console. Modules that find
@@ -648,6 +662,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Stay silent",
         "Label the cursor",
         "Console",
+        "Data execution prevention",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -683,6 +698,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         }
         8 => label(&data),
         9 => console(),
+        10 => data_execution(),
         _ => OK,
     }
 }

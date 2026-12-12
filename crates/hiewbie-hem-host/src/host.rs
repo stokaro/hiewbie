@@ -46,6 +46,9 @@ use windows_sys::Win32::System::LibraryLoader::{
 use windows_sys::Win32::System::Memory::{
     GetProcessHeap, HEAP_ZERO_MEMORY, HeapAlloc, HeapFree, HeapReAlloc,
 };
+use windows_sys::Win32::System::Threading::{
+    PROCESS_DEP_ENABLE, PROCESS_DEP_NONE, SetProcessDEPPolicy,
+};
 
 use crate::memory;
 
@@ -970,6 +973,48 @@ fn search_helper_folder(folder: &Path) {
     unsafe { SetDllDirectoryW(wide.as_ptr()) };
 }
 
+/// Decides data execution prevention (DEP) before any module loads, since
+/// it cannot change once on. Modules for HIEW's 32-bit process predate DEP:
+/// some run code from sections they did not mark executable, as ASPack and
+/// other packers do. DEP stays on when the module and every peer carry the
+/// mark that they run with it. Otherwise it is off for this run, and the
+/// returned note names the file without the mark.
+fn data_execution(images: &[&OsStr]) -> Option<String> {
+    let unmarked = images.iter().find(|image| !nx_compatible(Path::new(image)));
+    let Some(image) = unmarked else {
+        // SAFETY: changes this process's DEP setting only. The helper is
+        // linked without the compatible mark, so the call can still do it.
+        unsafe { SetProcessDEPPolicy(PROCESS_DEP_ENABLE) };
+        return None;
+    };
+    let name = Path::new(image).file_name().map_or_else(
+        || Path::new(image).display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    // SAFETY: as above.
+    if unsafe { SetProcessDEPPolicy(PROCESS_DEP_NONE) } != 0 {
+        return Some(format!(
+            "Data execution prevention is off for this run: {name} is not marked compatible with it"
+        ));
+    }
+    // SAFETY: reads this thread's last error.
+    let error = unsafe { GetLastError() };
+    Some(format!(
+        "{name} is not marked compatible with data execution prevention, and Windows keeps it on (error {error}); the module may fail to load or run"
+    ))
+}
+
+/// Whether an image carries the DEP-compatible mark. A file that cannot be
+/// read as a PE32 image does not.
+fn nx_compatible(path: &Path) -> bool {
+    let mut bytes = Vec::new();
+    let read = File::open(path).and_then(|file| file.take(HEADER_BYTES).read_to_end(&mut bytes));
+    read.is_ok() && imports::header(&bytes).is_ok_and(|image| image.is_nx_compatible())
+}
+
+/// Enough of a file for its PE headers.
+const HEADER_BYTES: u64 = 64 << 10;
+
 /// The most bytes read from a module or a companion DLL to list its imports.
 const MAX_IMAGE: u64 = 64 << 20;
 
@@ -1333,6 +1378,11 @@ pub fn main() -> ExitCode {
     };
     if send(&hello).is_err() {
         return ExitCode::from(PROTOCOL_FAILURE);
+    }
+    let mut images = vec![path.as_os_str()];
+    images.extend(peers.iter().map(|peer| peer.as_os_str()));
+    if let Some(note) = data_execution(&images) {
+        let _ = send(&FromHelper::Note(note));
     }
     let loaded = match load(&path, MODULE_HANDLE, false) {
         Ok(loaded) => loaded,

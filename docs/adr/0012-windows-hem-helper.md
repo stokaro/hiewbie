@@ -23,9 +23,9 @@ The helper process has further benefits:
 
 - A module that crashes, stops or corrupts memory ends the helper, not the
   editor. The editor reports the exception code and keeps the document.
-- A module that writes to a console cannot disturb the editor's screen. The
-  helper has no console window, and its standard handles go to `NUL` after it
-  takes the protocol pipes.
+- The helper's standard handles go to `NUL` after it takes the protocol pipes.
+  A module that writes to the console it shares with the editor (see "Shared
+  console") changes the screen only until the editor repaints after the run.
 - A module that keeps state between calls, such as XorBlock's last mask,
   keeps it, because one helper serves one module for the whole session.
 
@@ -118,6 +118,10 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks. With the runtime, see below |
 | pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python. With Python, see below |
+| PeVerify 0.43 | Its window lists what it checks in the PE header, such as a zero checksum. DEP is off: the module is packed with ASPack |
+| Names PE (map) 1.30 | Asks for a map file next to the input; Esc ends it. DEP is off, as for PeVerify |
+| PE Sniffer 1.02 | Loads `PESniffer.dll` from the program folder, reads its 638 signatures from `Signs.txt` there and shows its verdict for the file. DEP is off: the DLL has its entry point in its data section |
+| WhereComesFrom 2.02 | Loads with DEP off, as for PeVerify, then crashes with an access violation in code mode |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window. A manual run with a console window, in a container where the account is already elevated, returned 1 without a message. It restarts the host program, which is the helper, so it cannot elevate the editor |
 
 [The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
@@ -216,6 +220,30 @@ yellow, the default highlight. The report keeps the byte the module gave.
 for another revision is skipped with a note. The report lists what the module
 proposes only when it returns without an error. Offering the proposals with
 keep and drop in the editor belongs to the F11 integration.
+
+## Data execution prevention
+
+Modules written for HIEW's 32-bit process often predate DEP. Before this rule,
+PeVerify, Names PE (map) and WhereComesFrom failed in DllMain (error 1114): ASPack
+leaves none of their sections executable and starts them from its own. PE
+Sniffer reported that it could not find `PESniffer.dll`, whose entry point is in
+its data section. They were published for HIEW and run there only without DEP.
+
+The helper is linked without the DEP-compatible mark, so DEP is not yet fixed
+when it starts. Before it loads anything, it reads the headers of the module and
+of every peer. When all carry `IMAGE_DLLCHARACTERISTICS_NX_COMPAT`, it turns DEP
+on for good, as before. Otherwise it turns DEP off for that run and sends a note
+that names the file without the mark; a system policy that keeps DEP on is
+reported the same way. The F11 grant dialog says it before the first run.
+
+This follows the rule Windows applies to programs: the mark is the author's
+statement that the code runs with DEP. Most published modules lack it, the HEM
+SDK samples, XorBlock and PeEntryPointHere among them, so most runs are without
+DEP, which matches what HIEW gives them. Two alternatives were rejected. A
+heuristic on section flags would miss companion DLLs, which a module loads after
+the decision, as PE Sniffer does. Turning DEP off for every module would drop a
+mitigation that marked modules ask for. DEP is not containment either way: the
+module runs as native code with the user's rights.
 
 ## F11 and the grant
 

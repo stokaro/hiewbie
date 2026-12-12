@@ -473,3 +473,48 @@ fn the_module_shares_the_editors_console() {
         .unwrap_or_else(|| panic!("{text}"));
     assert!(count >= 2, "{text}");
 }
+
+#[test]
+fn data_execution_prevention_follows_the_modules_own_mark() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let answers = ["--hem-answer", "10", "--hem-answer", "Enter"];
+    let dep = |output: &Value| {
+        output["exchanges"][1]["text"][0]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let notes = |output: &Value| output["notes"].to_string();
+
+    // The fixture is linked with the DEP-compatible mark, as current
+    // linkers do by default: the helper keeps DEP on, for good.
+    let marked = report(&run(&host, &module, &answers, &file));
+    assert_eq!(dep(&marked), "DEP flags 1, permanent 1");
+    assert!(
+        !notes(&marked).contains("Data execution prevention"),
+        "{marked}"
+    );
+
+    // A module from before DEP lacks the mark, and the helper runs it with
+    // DEP off, saying so.
+    let mut bytes = std::fs::read(&module).unwrap();
+    let header = u32::from_le_bytes(bytes[0x3C..0x40].try_into().unwrap()) as usize;
+    let characteristics = header + 24 + 70;
+    let value = u16::from_le_bytes([bytes[characteristics], bytes[characteristics + 1]]);
+    assert_ne!(value & 0x0100, 0, "the fixture should carry the mark");
+    bytes[characteristics..characteristics + 2].copy_from_slice(&(value & !0x0100).to_le_bytes());
+    let old = directory.path().join("old.hem");
+    std::fs::write(&old, &bytes).unwrap();
+    let unmarked = report(&run(&host, old.to_str().unwrap(), &answers, &file));
+    assert_eq!(dep(&unmarked), "DEP flags 0, permanent 0");
+    assert!(
+        notes(&unmarked).contains(
+            "Data execution prevention is off for this run: old.hem is not marked compatible with it"
+        ),
+        "{unmarked}"
+    );
+}

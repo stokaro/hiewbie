@@ -53,6 +53,14 @@ ARCHIVES = {
                         "8be8e96ed36aef127a4627a27b4f21a88e91e65aa1b81ef450c996b1c7200e00"),
     "pyhiew030.zip": ("https://www.hiew.ru/files/pyhiew030.zip",
                       "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686"),
+    "PeVerify043.zip": ("https://www.hiew.ru/files/PeVerify043.zip",
+                        "c5264cbf372fcc4048d87bd19b6178038130caa4a79f9b44107b29febb60fbb3"),
+    "NamesPeMap130.zip": ("https://www.hiew.ru/files/NamesPeMap130.zip",
+                          "a8d38166b0839884066e6816128628d2326dbd527dffec60d923e3addb0da0a9"),
+    "WhereComesFrom202.zip": ("https://www.hiew.ru/files/WhereComesFrom202.zip",
+                              "919f47b89a6df40c3aee71ba3cb25a7b99a3f9288449944747afb5b1862f7983"),
+    "PESniffer102.zip": ("https://www.hiew.ru/files/PESniffer102.zip",
+                         "149551cdcd9c75e789c68cc16baaeb50603faa2bd8c687bce4d25bc33b8e189c"),
 }
 
 # Installers of runtimes that modules need: file, (URL, SHA-256, what it is).
@@ -88,6 +96,10 @@ MODULES = {
     "Entropy": ("EntropyAnalyzer102.zip", "Hem/Entropy.hem", "mods/Entropy.hem"),
     "PInvoker": ("PInvoker100.zip", "HEM/PInvoker.hem", "mods/PInvoker.hem"),
     "pyhiew": ("pyhiew030.zip", "pyhiew.hem", "mods/pyhiew.hem"),
+    "PeVerify": ("PeVerify043.zip", "PeVerify.hem", "mods/PeVerify.hem"),
+    "NamesPeMap": ("NamesPeMap130.zip", "NamesPeMap.hem", "mods/NamesPeMap.hem"),
+    "WhereComesFrom": ("WhereComesFrom202.zip", "WhereComesFrom.hem", "mods/WhereComesFrom.hem"),
+    "PESniffer": ("PESniffer102.zip", "Hem/PESniffer.hem", "mods/PESniffer.hem"),
 }
 # The kit folder holds hiewbie.exe and the helper, so it plays the HIEW
 # folder: companion DLLs, settings and Lua scripts go there, as their
@@ -100,6 +112,8 @@ EXTRA_FILES = [
     ("EntropyAnalyzer102.zip", "EntropyViewer.cfg", "EntropyViewer.cfg"),
     ("PInvoker100.zip", "PInvokerViewer.dll", "PInvokerViewer.dll"),
     ("PInvoker100.zip", "PInvokerViewer.cfg", "PInvokerViewer.cfg"),
+    ("PESniffer102.zip", "PESniffer.dll", "PESniffer.dll"),
+    ("PESniffer102.zip", "Signs.txt", "Signs.txt"),
 ]
 # pyhiew runs the scripts of the PyHiew folder next to the program.
 PYHIEW_FOLDER = ("pyhiew030.zip", "PyHiew/")
@@ -153,6 +167,12 @@ SCENARIOS = [
     ("entropy", "Entropy", ["--mode", "hex"], "data.bin", None),
     ("pinvoker", "PInvoker", ["--mode", "hex"], "data.bin", None),
     ("pyhiew", "pyhiew", ["--mode", "hex"], "data.bin", None),
+    # These predate data execution prevention: the first three are packed
+    # with ASPack, and PE Sniffer's DLL runs code from its data section.
+    ("peverify", "PeVerify", ["--mode", "code"], "pe.exe", None),
+    ("names-pe-map", "NamesPeMap", ["--mode", "code", *answers("Esc")], "pe.exe", None),
+    ("where-comes-from", "WhereComesFrom", ["--mode", "code"], "pe.exe", None),
+    ("pe-sniffer", "PESniffer", ["--mode", "code", *answers("Enter")], "pe.exe", None),
 ]
 
 # The runtime scenarios. "window" runs the editor in a console window of its

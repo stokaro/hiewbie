@@ -3310,6 +3310,12 @@ your account can, outside the editor. Run only modules you trust. The helper kee
 the module out of the editor's process, but it is not a sandbox, and the module
 shares the editor's console.
 
+Most published modules predate data execution prevention (DEP), and some run
+code that DEP stops, such as modules packed with ASPack. The helper keeps DEP on
+when the module and every `--hem-peer` are marked compatible with it, as current
+linkers mark them. Otherwise DEP is off for that run, and the report says so and
+names the file; the F11 grant dialog says so before the first run.
+
 The module runs only when its registration accepts the view mode, the kind of
 file and the block, as in the F11 menu of HIEW; otherwise the command names what is
 missing. `--mode` selects the view mode for this run. The module's questions
