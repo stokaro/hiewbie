@@ -266,3 +266,35 @@ profiles, and the policy added eight correct results. Four were Windows-1250
 and four were ISO-8859-2. Each profile added two complete samples and two
 sample-limited prefixes, spanning two source documents. It added zero binary
 proposals on the 18 calibration controls.
+
+The first holdout run evaluated the policy and thresholds frozen in `5a196dbe`.
+It failed both document gates. Each eligible profile returned two exact
+results from one Polish edition, below the required two distinct documents.
+On the Czech edition, the candidate abstained on four Windows-1250 and
+ISO-8859-2 inputs because both native profiles produced identical text. It
+admitted one 256-byte CP852 prefix as Windows-1250. CP852 was the only profile
+that reproduced the independently decoded reference for that sample. The
+deterministic detector returned 18 exact results, and the policy added four
+correct and one incorrect result. It added zero false positives on the 18
+binary controls. Auto retains deterministic detection.
+
+| Source profile | Windows-1250 admitted | ISO-8859-2 admitted | Policy abstained |
+| --- | ---: | ---: | ---: |
+| Windows-1250 | 2 | 0 | 4 |
+| ISO-8859-2 | 0 | 2 | 4 |
+| CP852 | 1 | 0 | 5 |
+| Other text or ambiguous ASCII | 0 | 0 | 81 |
+
+The same holdout also measured the unfiltered comparators on 90 text samples
+from seven works. Nine ambiguous ASCII samples were scored separately. UTF
+false positives count raw labels that start with UTF.
+
+| Candidate | Exact top result | Text-compatible top result | Exact within first three ranks | Raw binary proposals | Raw UTF proposals on binary |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| chardetng 1.0.0 | 35/90 | 64/90 | Single guess | 18/18 | 3/18 |
+| Charset Normalizer 1.1.0 | 34/90 | 59/90 | 40/90 | 3/18 | 0/18 |
+| chardet 7.7.0 | 56/90 | 81/90 | 62/90 | 1/18 | 1/18 |
+
+Future admission rules need a fresh document holdout. The v2 holdout results
+can inform development and serve as regressions for the ambiguity and CP852
+cases.

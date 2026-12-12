@@ -143,3 +143,8 @@ result must remain unchanged across the joined reports. Preserve all reasons
 for abstention and keep compatible-only outcomes separately visible. A passing
 policy still requires native and browser cost measurements, product wiring,
 and revision and file-state integration tests before adoption.
+
+The frozen policy failed v2 holdout coverage for both profiles and incorrectly
+admitted a CP852 prefix as Windows-1250. The holdout recorded zero additional
+binary proposals. Auto continues to use the deterministic detector. Further
+admission experiments require a new independent holdout. [Detailed measurements](../../experiments/encoding-detection/README.md#frozen-central-european-admission-policy)
