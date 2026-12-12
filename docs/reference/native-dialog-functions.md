@@ -197,10 +197,10 @@ The labels remain visible in those measured states.
 | Extension edit review | H24 | `F1` / `Ctrl+G` Help<br>`F5` Allow<br>`F8` Deny |
 | Extension findings | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
 | Extension view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
-| Extension output | H24 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Mark<br>`F4` Keep |
+| Extension output | H24 | `F1` / `Ctrl+G` Help<br>`F2` Save |
 | Extension output path | H10, H24 | `F1` / `Ctrl+G` Help<br>`F2` Append |
 | Extension output history | H10, H24 | Empty binding table |
-| Extension format view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep<br>`F8` Header |
+| Extension format view | H24 | `F1` / `Ctrl+G` Help<br>`F8` Header |
 | Extension values | H10, H24 | `F1` / `Ctrl+G` Help |
 | Save Copy As path history | H05, H10 | Empty binding table |
 | Dense save confirmation | H05 | Empty binding table |
