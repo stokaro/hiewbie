@@ -1,9 +1,9 @@
 # 0007. Portable manifests and the Windows HEM ABI
 
-> **Portable runtime update:** [ADR 0011](0011-portable-hem-runtime.md)
-> accepts a restricted interpreter direction after executable research on two
-> original modules. The defer decision below remains the shipped product state:
-> hiewbie still has no production HEM adapter.
+> **Portable runtime research:** [ADR 0011](0011-portable-hem-runtime.md)
+> records the candidate restricted-interpreter direction and the blockers that
+> still prevent a final decision. The defer decision below remains the shipped
+> product state: hiewbie still has no production HEM adapter.
 
 The portable extension interface starts with a declarative version 1 manifest.
 The host parses an explicitly selected local file and resolves one operation
@@ -60,8 +60,8 @@ licensed and independently written against Win32 loader APIs.
 
 The investigation in [#84](https://github.com/stokaro/hiewbie/issues/84)
 deferred implementation of a Windows adapter. The later portable-runtime
-research in [#159](https://github.com/stokaro/hiewbie/issues/159) accepts a
-restricted interpreter direction and records the qualified subset in
+research in [#159](https://github.com/stokaro/hiewbie/issues/159) evaluates a
+restricted interpreter direction and records its evidence and blockers in
 [ADR 0011](0011-portable-hem-runtime.md). The product goal is still to run
 existing Windows HEM modules without recompilation through a compatible host,
 qualified for each supported architecture and gateway ABI. The loader evidence

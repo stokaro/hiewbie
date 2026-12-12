@@ -29,6 +29,26 @@ the Ratatui backend share the same resolved Crossterm 0.29.0 instance. The
 complete target and verification requirements are in
 [build and release](build-and-release.md).
 
+## External HEM runtime research dependencies
+
+The [portable HEM experiment](../experiments/hem-loader/README.md) is not part
+of the workspace dependency graph or a shipped hiewbie feature. It evaluates
+external tools and user-supplied original modules under
+[ADR 0011](adr/0011-portable-hem-runtime.md).
+
+| Research input | Pinned version or revision | Current boundary |
+| --- | --- | --- |
+| Unicorn | 2.1.4 | GPLv2 native emulator used only by the Python development oracle; it cannot enter an MIT hiewbie distribution under the tested arrangement |
+| pefile | 2024.8.26 | MIT Python package used only by opt-in inventory and Unicorn probes |
+| retrowin32 | `7c9243072755da54054bcaa9e1351371af638ded` | Top-level repository declares Apache-2.0; the revision is the upstream abandonment commit, and the exact enabled Cargo feature and transitive license graph remain unaudited |
+| ARET | pinned in the experiment record | External static-translation research input; no source or generated artifact is distributed by hiewbie |
+| Theseus | pinned in the experiment record | External static-translation research input; its translated example is not a HEM runtime dependency |
+
+Original HEM modules are neither dependencies nor redistributable fixtures.
+The probes accept user-supplied paths and retain only metadata and independently
+generated results. A production selection must first add the exact locked graph
+and notices to this inventory.
+
 ## Direct native dependencies
 
 All direct third-party native dependencies in this table provide an MIT option.
