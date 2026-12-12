@@ -54,18 +54,19 @@ try {
         if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
         if (message.method === "Log.entryAdded" && message.params.entry.level === "error") errors.push({text: message.params.entry.text, url: message.params.entry.url});
         if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args.map((arg) => arg.description ?? arg.value));
-        calls.get(message.id)?.(message);
+        if (!Number.isSafeInteger(message.id)) return;
+        const pending = calls.get(message.id);
+        if (!pending) return;
+        calls.delete(message.id);
+        clearTimeout(pending.timeout);
+        if (message.error) pending.reject(new Error(message.error.message));
+        else pending.resolve(message.result);
     });
     function cdp(method, params = {}) {
         const ownId = ++id;
         return new Promise((resolve, reject) => {
             const timeout = setTimeout(() => { calls.delete(ownId); reject(new Error(`${method} timed out`)); }, 12_000);
-            calls.set(ownId, (message) => {
-                clearTimeout(timeout);
-                calls.delete(ownId);
-                if (message.error) reject(new Error(message.error.message));
-                else resolve(message.result);
-            });
+            calls.set(ownId, { timeout, resolve, reject });
             socket.send(JSON.stringify({ id: ownId, method, params }));
         });
     }
