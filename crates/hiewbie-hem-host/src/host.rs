@@ -8,9 +8,10 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::{OsStr, c_void};
 use std::fs::File;
-use std::io;
+use std::io::{self, Read};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::FromRawHandle;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::ptr::null_mut;
 
@@ -18,6 +19,7 @@ use hiewbie_hem::abi::{
     self, CALL_SIZE, DUAL_INPUT_MAX, FILENAME_SIZE, HEADER, Header, Invocation, Packet,
     REGISTRATION_SIZE, Registration, Service, find, names, status,
 };
+use hiewbie_hem::imports;
 use hiewbie_hem::wire::{
     self, CHUNK, FromHelper, Keys, MAX_LINES, MAX_TEXT, Module, Reply, Request, ToHelper,
 };
@@ -37,7 +39,8 @@ use windows_sys::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX, SetErrorMode,
 };
 use windows_sys::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
+    GetProcAddress, LOAD_LIBRARY_AS_DATAFILE, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
+    SetDllDirectoryW,
 };
 use windows_sys::Win32::System::Memory::{
     GetProcessHeap, HEAP_ZERO_MEMORY, HeapAlloc, HeapFree, HeapReAlloc,
@@ -911,7 +914,107 @@ fn image_range(library: HMODULE) -> Option<(u32, u32)> {
     Some((base, base.checked_add(size)?))
 }
 
+/// The folder of this helper, next to `hiewbie.exe`. It plays the role of the
+/// HIEW folder, where modules expect their companion DLLs and settings.
+fn helper_folder() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()?
+        .parent()
+        .map(Path::to_path_buf)
+}
+
+/// Search the helper's folder for DLLs after the module's own folder, and
+/// never the current directory, which belongs to the user's file.
+fn search_helper_folder(folder: &Path) {
+    let wide: Vec<u16> = folder.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: the path is zero-terminated. The call only changes this
+    // process's DLL search path.
+    unsafe { SetDllDirectoryW(wide.as_ptr()) };
+}
+
+/// The most bytes read from a module or a companion DLL to list its imports.
+const MAX_IMAGE: u64 = 64 << 20;
+
+fn imports_of(path: &Path) -> Option<Vec<String>> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(MAX_IMAGE)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    imports::read(&bytes).ok().map(|image| image.imports)
+}
+
+/// Where Windows finds a DLL for a module in `module_folder`: a file in the
+/// module's or the helper's folder, or elsewhere on the search path.
+enum Found {
+    Beside(PathBuf),
+    Elsewhere,
+    Missing,
+}
+
+fn find_dll(name: &str, module_folder: &Path, helper: Option<&Path>) -> Found {
+    for folder in [Some(module_folder), helper].into_iter().flatten() {
+        let path = folder.join(name);
+        if path.is_file() {
+            return Found::Beside(path);
+        }
+    }
+    let wide: Vec<u16> = OsStr::new(name).encode_wide().chain(Some(0)).collect();
+    // SAFETY: the name is zero-terminated. A data-file load maps the file
+    // without running its code or resolving its imports.
+    let library = unsafe { LoadLibraryExW(wide.as_ptr(), null_mut(), LOAD_LIBRARY_AS_DATAFILE) };
+    if library.is_null() {
+        return Found::Missing;
+    }
+    // SAFETY: the handle comes from the successful load above.
+    unsafe { FreeLibrary(library) };
+    Found::Elsewhere
+}
+
+/// The DLLs that keep a module from loading: its own imports and those of
+/// the companion DLLs found beside it or beside the helper.
+fn missing_dlls(module: &Path, helper: Option<&Path>) -> Vec<String> {
+    let Some(module_folder) = module.parent() else {
+        return Vec::new();
+    };
+    let mut missing: Vec<String> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut pending = vec![(module.to_path_buf(), 0)];
+    while let Some((image, depth)) = pending.pop() {
+        for name in imports_of(&image).unwrap_or_default() {
+            if imports::is_api_set(&name) || !seen.insert(name.to_ascii_lowercase()) {
+                continue;
+            }
+            match find_dll(&name, module_folder, helper) {
+                Found::Beside(path) if depth < 2 => pending.push((path, depth + 1)),
+                Found::Missing => missing.push(name),
+                Found::Beside(_) | Found::Elsewhere => {}
+            }
+        }
+    }
+    missing
+}
+
+fn describe_missing(missing: &[String]) -> String {
+    let named: Vec<String> = missing
+        .iter()
+        .map(|name| match imports::provider(name) {
+            Some(provider) => format!("{name} (from {provider})"),
+            None => name.clone(),
+        })
+        .collect();
+    format!(
+        "The module needs {}, which Windows cannot find. Put the DLL next to the module or next to hiewbie.exe, or install what provides it (error 126)",
+        named.join(", ")
+    )
+}
+
 fn load(path: &OsStr) -> Result<Loaded, (i32, String)> {
+    let helper = helper_folder();
+    if let Some(folder) = &helper {
+        search_helper_folder(folder);
+    }
     let wide: Vec<u16> = path.encode_wide().chain(Some(0)).collect();
     // SAFETY: the path is zero-terminated. Loading runs the module's own
     // initialization, which the user agreed to run.
@@ -920,8 +1023,15 @@ fn load(path: &OsStr) -> Result<Loaded, (i32, String)> {
     if library.is_null() {
         // SAFETY: reads this thread's last error.
         let error = unsafe { GetLastError() };
+        let missing = if error == 126 {
+            missing_dlls(Path::new(path), helper.as_deref())
+        } else {
+            Vec::new()
+        };
         let detail = if error == 193 {
             "Windows reports that the module is not a 32-bit DLL (error 193)".to_owned()
+        } else if !missing.is_empty() {
+            describe_missing(&missing)
         } else {
             format!("Windows could not load the module (error {error})")
         };

@@ -98,8 +98,23 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
 | CopyAs 2.00 | Its menu of the block in six notations appears |
 | kiewtai 0.5 | Its MicrosoftPe parser runs; it names and colors fields through Names and ColorMarker (162 calls each), which return an error for now |
-| SDK Sample2 | Refused: it only serves other modules through Hem2Hem |
+| SDK Sample2, HiewLua 1.02, SciView 1.02 | Refused: they only serve other modules through Hem2Hem. HiewLua loads its `HiewLua.dll` from the program folder |
+| CalcLuator 1.02 | Runs and reports that it cannot reach SciView, which it calls through Hem2Hem |
+| EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks |
+| pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window and restarts the host program, which is the helper |
+
+## Program folder
+
+HIEW keeps modules in `%HIEW%\Hem` and their companion DLLs, settings and
+scripts next to `hiew32.exe`. Modules find them there because HIEW is the
+process that loads them. For the helper, its own folder next to `hiewbie.exe`
+plays that role. The helper adds it to the DLL search path, after the module's
+folder and before the system folders, and the current directory is no longer
+searched. When Windows cannot load a module (error 126), the helper reads the
+import tables of the module and of companion DLLs it finds in those two
+folders, and names each DLL that it cannot find, with the runtime that
+provides well-known ones.
 
 ## Consequences
 

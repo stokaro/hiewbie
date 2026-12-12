@@ -8,4 +8,5 @@
 //! touches module memory.
 
 pub mod abi;
+pub mod imports;
 pub mod wire;

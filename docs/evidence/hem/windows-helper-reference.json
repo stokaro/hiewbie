@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "f176a14c4cd2dccc700ea8f1fc4a3bdd7f111403",
+  "source_commit": "c59dec66607b6914ed5aae4ac2a5569f96a646d2",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -13,10 +13,10 @@
     "container": "mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "c3155cd25990421fd6c38bd6f55d8c4e682a359fda082a6eeb405f53164c5caf"
+        "sha256": "93c93d4d44d6e6013e7486a4f5fa9bf91aca0e33202d412fbb84e964cf82b0da"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "e70eae3877901475ffa967a011c0dc21470bae578b0f6b99e543b44345525867"
+        "sha256": "b94482cc71c8befcc586a06c4de4b71cb7180b353d938df4d4da07d28915d946"
       }
     }
   },
@@ -29,8 +29,8 @@
     },
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
-      "size": 270336,
-      "sha256": "e70eae3877901475ffa967a011c0dc21470bae578b0f6b99e543b44345525867",
+      "size": 300032,
+      "sha256": "b94482cc71c8befcc586a06c4de4b71cb7180b353d938df4d4da07d28915d946",
       "unchanged": true
     }
   },
@@ -88,6 +88,42 @@
       "archive_sha256": "a5938a827bef5993a99de0cfae51854449872a689730eee6d4980c15aa6b5554",
       "member": "Elevate.hem",
       "sha256": "eae30a071192de53e2499ac6a1b9b94127a9d53dbce9e9560383a726243bbfda"
+    },
+    "HiewLua": {
+      "archive": "https://www.hiew.ru/files/HiewLua102.zip",
+      "archive_sha256": "ce902c9be41ea4e9e0e845292506461bfe3b53e2ddf6dc29e4585e615042e045",
+      "member": "Hem/HiewLua.hem",
+      "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6"
+    },
+    "CalcLuator": {
+      "archive": "https://www.hiew.ru/files/CalcLuator102.zip",
+      "archive_sha256": "5090fe8217e712c2cfcb78fdd98f2bbbfb345808949a6d868c43e6cb1197008f",
+      "member": "Hem/CalcLuator.hem",
+      "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008"
+    },
+    "SciView": {
+      "archive": "https://www.hiew.ru/files/SciView102.zip",
+      "archive_sha256": "a89f5e347ed5e39126f5aa3d000bed53db125d5965c030ded7b3d2ec806c21b2",
+      "member": "HEM/SciView.hem",
+      "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d"
+    },
+    "Entropy": {
+      "archive": "https://www.hiew.ru/files/EntropyAnalyzer102.zip",
+      "archive_sha256": "6ab6951c66cc2abd1f20ef965ed6ef9951c28660cbcfecf7d7a0f73254591cb0",
+      "member": "Hem/Entropy.hem",
+      "sha256": "06350e948a24594530c96b5235f22fc6ec707239d31bc8b6c71606bde4d18540"
+    },
+    "PInvoker": {
+      "archive": "https://www.hiew.ru/files/PInvoker100.zip",
+      "archive_sha256": "8be8e96ed36aef127a4627a27b4f21a88e91e65aa1b81ef450c996b1c7200e00",
+      "member": "HEM/PInvoker.hem",
+      "sha256": "b4d9a70d634187f6b4a2d4caba2ef45080c3c576201182ffd33d729c7284d38d"
+    },
+    "pyhiew": {
+      "archive": "https://www.hiew.ru/files/pyhiew030.zip",
+      "archive_sha256": "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686",
+      "member": "pyhiew.hem",
+      "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d"
     }
   },
   "scenarios": [
@@ -339,17 +375,17 @@
         }
       },
       "copy": {
-        "size": 270336,
-        "sha256": "b142ab1bb46a1787e6f5b87133a6d0d3ce0929a3f2b5482e37afce15f72f822f",
+        "size": 300032,
+        "sha256": "328475243624dd48fe1e7708392ed4d99a179d16126b55718d95310fe00bebc8",
         "changed": [
           {
             "offset": "A0",
-            "before": "E2",
+            "before": "D2",
             "after": "00"
           },
           {
             "offset": "A1",
-            "before": "1A",
+            "before": "82",
             "after": "11"
           },
           {
@@ -1110,6 +1146,112 @@
       "input": "data.bin",
       "exit_code": 1,
       "stderr": "hiewbie: the module stopped itself at a breakpoint (exception 80000003)",
+      "report": null
+    },
+    {
+      "name": "hiewlua",
+      "module": "HiewLua",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem, which hiewbie does not provide",
+      "report": null
+    },
+    {
+      "name": "calcluator",
+      "module": "CalcLuator",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\CalcLuator.hem",
+          "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008",
+          "name": "Lua Calculator",
+          "short_name": "CalcLuator",
+          "version": "1.02",
+          "sdk": "0.30",
+          "flags": "00000FDF",
+          "about": [
+            "**********************************************",
+            "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
+            "**********************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Message",
+            "title": "CalcLuator Error",
+            "text": [
+              "Could not load SciView plugin"
+            ],
+            "answer": "Esc",
+            "result": 27
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "sciview",
+      "module": "SciView",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem, which hiewbie does not provide",
+      "report": null
+    },
+    {
+      "name": "entropy",
+      "module": "Entropy",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: The module needs MSVCR100.dll (from the Visual C++ 2010 runtime (x86)), which Windows cannot find. Put the DLL next to the module or next to hiewbie.exe, or install what provides it (error 126)",
+      "report": null
+    },
+    {
+      "name": "pinvoker",
+      "module": "PInvoker",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: The module needs MSVCR100.dll (from the Visual C++ 2010 runtime (x86)), which Windows cannot find. Put the DLL next to the module or next to hiewbie.exe, or install what provides it (error 126)",
+      "report": null
+    },
+    {
+      "name": "pyhiew",
+      "module": "pyhiew",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: The module needs python27.dll (from a 32-bit Python of the same version), which Windows cannot find. Put the DLL next to the module or next to hiewbie.exe, or install what provides it (error 126)",
       "report": null
     }
   ],

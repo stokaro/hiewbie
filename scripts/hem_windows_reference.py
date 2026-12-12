@@ -36,6 +36,18 @@ ARCHIVES = {
                         "2a872490bbfbe3baa7c2614e1bf85d6a767b9e8fa90cd1d64411ee1e6bc122dd"),
     "Elevate103.zip": ("https://www.hiew.ru/files/Elevate103.zip",
                        "a5938a827bef5993a99de0cfae51854449872a689730eee6d4980c15aa6b5554"),
+    "HiewLua102.zip": ("https://www.hiew.ru/files/HiewLua102.zip",
+                       "ce902c9be41ea4e9e0e845292506461bfe3b53e2ddf6dc29e4585e615042e045"),
+    "CalcLuator102.zip": ("https://www.hiew.ru/files/CalcLuator102.zip",
+                          "5090fe8217e712c2cfcb78fdd98f2bbbfb345808949a6d868c43e6cb1197008f"),
+    "SciView102.zip": ("https://www.hiew.ru/files/SciView102.zip",
+                       "a89f5e347ed5e39126f5aa3d000bed53db125d5965c030ded7b3d2ec806c21b2"),
+    "EntropyAnalyzer102.zip": ("https://www.hiew.ru/files/EntropyAnalyzer102.zip",
+                               "6ab6951c66cc2abd1f20ef965ed6ef9951c28660cbcfecf7d7a0f73254591cb0"),
+    "PInvoker100.zip": ("https://www.hiew.ru/files/PInvoker100.zip",
+                        "8be8e96ed36aef127a4627a27b4f21a88e91e65aa1b81ef450c996b1c7200e00"),
+    "pyhiew030.zip": ("https://www.hiew.ru/files/pyhiew030.zip",
+                      "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686"),
 }
 
 # Module name: archive, member, file in the kit.
@@ -49,9 +61,25 @@ MODULES = {
     "CopyAs": ("hem-copyas-v2.00.zip", "hem-copyas/CopyAs.hem", "mods/CopyAs.hem"),
     "kiewtai": ("kiewtai-0.5.zip", "kiewtai.hem", "mods/kiewtai.hem"),
     "Elevate": ("Elevate103.zip", "Elevate.hem", "mods/Elevate.hem"),
+    "HiewLua": ("HiewLua102.zip", "Hem/HiewLua.hem", "mods/HiewLua.hem"),
+    "CalcLuator": ("CalcLuator102.zip", "Hem/CalcLuator.hem", "mods/CalcLuator.hem"),
+    "SciView": ("SciView102.zip", "HEM/SciView.hem", "mods/SciView.hem"),
+    "Entropy": ("EntropyAnalyzer102.zip", "Hem/Entropy.hem", "mods/Entropy.hem"),
+    "PInvoker": ("PInvoker100.zip", "HEM/PInvoker.hem", "mods/PInvoker.hem"),
+    "pyhiew": ("pyhiew030.zip", "pyhiew.hem", "mods/pyhiew.hem"),
 }
-# Elevate reads its settings next to the module.
-EXTRA_FILES = [("Elevate103.zip", "Elevate.ini", "mods/Elevate.ini")]
+# The kit folder holds hiewbie.exe and the helper, so it plays the HIEW
+# folder: companion DLLs, settings and Lua scripts go there, as their
+# installation notes say. Elevate reads its settings next to the module.
+EXTRA_FILES = [
+    ("Elevate103.zip", "Elevate.ini", "mods/Elevate.ini"),
+    ("HiewLua102.zip", "HiewLua.dll", "HiewLua.dll"),
+    ("CalcLuator102.zip", "LuaScripts/CalcLuatorInit.lua", "LuaScripts/CalcLuatorInit.lua"),
+    ("EntropyAnalyzer102.zip", "EntropyViewer.dll", "EntropyViewer.dll"),
+    ("EntropyAnalyzer102.zip", "EntropyViewer.cfg", "EntropyViewer.cfg"),
+    ("PInvoker100.zip", "PInvokerViewer.dll", "PInvokerViewer.dll"),
+    ("PInvoker100.zip", "PInvokerViewer.cfg", "PInvokerViewer.cfg"),
+]
 
 
 def answers(*values: str) -> list[str]:
@@ -81,6 +109,14 @@ SCENARIOS = [
     # Item 69 of kiewtai's parser menu is MicrosoftPe.
     ("kiewtai-pe", "kiewtai", ["--mode", "hex", *answers("69", "Esc", "Esc", "Esc")], "pe.exe", None),
     ("elevate", "Elevate", ["--mode", "hex"], "data.bin", None),
+    # HiewLua.hem finds HiewLua.dll in the kit folder; it only serves Hem2Hem.
+    ("hiewlua", "HiewLua", ["--mode", "hex"], "data.bin", None),
+    ("calcluator", "CalcLuator", ["--mode", "hex", *answers("Esc")], "data.bin", None),
+    ("sciview", "SciView", ["--mode", "hex"], "data.bin", None),
+    # Windows Server Core lacks these runtimes; the error names them.
+    ("entropy", "Entropy", ["--mode", "hex"], "data.bin", None),
+    ("pinvoker", "PInvoker", ["--mode", "hex"], "data.bin", None),
+    ("pyhiew", "pyhiew", ["--mode", "hex"], "data.bin", None),
 ]
 
 PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe")
@@ -107,6 +143,7 @@ def kit(arguments: argparse.Namespace) -> None:
     (output / "mods").mkdir(parents=True)
     (output / "out").mkdir()
     for archive, member, path in [entry for entry in MODULES.values()] + EXTRA_FILES:
+        (output / path).parent.mkdir(parents=True, exist_ok=True)
         (output / path).write_bytes(extract(arguments.archives, archive, member))
     release = arguments.target
     shutil.copyfile(release / "x86_64-pc-windows-msvc/release/hiewbie.exe", output / "hiewbie.exe")
