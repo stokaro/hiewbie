@@ -1,0 +1,1020 @@
+//! The protocol between hiewbie and the helper process that hosts one module.
+//!
+//! Each message is a frame: a little-endian `u32` length and that many bytes.
+//! The helper starts with [`FromHelper::Hello`], loads the module and reports
+//! [`FromHelper::Loaded`] or [`FromHelper::LoadFailed`]. While the module runs,
+//! the helper forwards each gateway call that needs the editor as a
+//! [`FromHelper::Request`] and waits for one [`ToHelper::Reply`]. Pointers never
+//! leave the helper: requests and replies carry copied values and bytes.
+
+use std::io::{self, Read, Write};
+
+use crate::abi::{Invocation, KeyRow};
+
+/// Changes when a message changes its meaning or layout.
+pub const PROTOCOL: u32 = 1;
+
+/// The most bytes one read or write request carries. The helper splits
+/// larger transfers.
+pub const CHUNK: usize = 1 << 20;
+
+/// The longest frame either side accepts.
+pub const MAX_FRAME: usize = CHUNK + 64 * 1024;
+
+/// The longest text a request carries.
+pub const MAX_TEXT: usize = 4096;
+
+/// The most lines a window or a menu shows.
+pub const MAX_LINES: usize = 4096;
+
+/// Function key rows: plain, Alt, Ctrl and Shift.
+pub type Keys = [Option<KeyRow>; 4];
+
+/// A module's registration as the editor shows it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Module {
+    pub flags: u32,
+    pub sdk: (u8, u8),
+    pub version: (u8, u8),
+    pub short_name: String,
+    pub name: String,
+    pub about: [String; 3],
+    pub unload: bool,
+    pub hem2hem: bool,
+}
+
+/// What the helper sends.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FromHelper {
+    Hello {
+        protocol: u32,
+        pointer_bits: u8,
+    },
+    Loaded(Module),
+    LoadFailed {
+        status: i32,
+        detail: String,
+    },
+    Request(Request),
+    /// The entry point returned.
+    Returned {
+        result: i32,
+        actions: u32,
+        offset: u64,
+        mode: u8,
+    },
+    /// Something the module did wrong, such as an invalid pointer. The call
+    /// returns an error to the module and the module continues.
+    Note(String),
+    Unloaded {
+        result: i32,
+    },
+}
+
+/// What the editor sends.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ToHelper {
+    Invoke(Invocation),
+    Reply(Reply),
+    Unload,
+}
+
+/// A gateway call that needs the editor.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Request {
+    GetData,
+    OpenForWrite,
+    Read {
+        offset: u64,
+        length: u32,
+    },
+    Write {
+        offset: u64,
+        bytes: Vec<u8>,
+    },
+    Message {
+        title: String,
+        text: String,
+    },
+    Window {
+        title: String,
+        lines: Vec<String>,
+        width: i32,
+        keys: Box<Keys>,
+    },
+    Menu {
+        title: String,
+        lines: Vec<String>,
+        width: i32,
+        /// Starting from 1.
+        start: i32,
+        keys: Box<Keys>,
+    },
+    GetString {
+        title: String,
+        initial: String,
+        /// Bytes, with the terminating zero.
+        capacity: u32,
+    },
+    GetStringDual {
+        title: String,
+        initial: Vec<u8>,
+        capacity: u32,
+        hex: bool,
+    },
+    GetFilename {
+        title: String,
+        initial: String,
+    },
+    WaitOpen {
+        text: String,
+    },
+    WaitClose,
+    KeyBreak,
+    SetError {
+        text: String,
+    },
+    MarkBlock {
+        start: u64,
+        end: u64,
+    },
+    Names {
+        function: i32,
+        offset: u64,
+        local: bool,
+        comment: bool,
+        name: String,
+        capacity: u32,
+    },
+    GlobalToLocal {
+        offset: u64,
+    },
+    LocalToGlobal {
+        offset: u64,
+    },
+    Find {
+        flags: i32,
+        offset: u64,
+        data: Vec<u8>,
+        mask: Option<Vec<u8>>,
+    },
+    ColorMarker {
+        offset: u64,
+        length: u32,
+        color: u8,
+    },
+}
+
+/// The editor's answer to a request.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Reply {
+    Status(i32),
+    Data {
+        path: String,
+        length: u64,
+        cursor: u64,
+        block: Option<(u64, u64)>,
+    },
+    Read {
+        status: i32,
+        bytes: Vec<u8>,
+    },
+    /// A window or a menu: the result and the function key pressed, or 0.
+    Choice {
+        status: i32,
+        key: u32,
+    },
+    Text {
+        status: i32,
+        text: String,
+    },
+    Dual {
+        status: i32,
+        bytes: Vec<u8>,
+        hex: bool,
+    },
+    Offset {
+        status: i32,
+        offset: u64,
+    },
+    Name {
+        status: i32,
+        name: String,
+        offset: u64,
+        local: bool,
+    },
+}
+
+/// A message that does not follow the protocol.
+#[derive(Debug, Eq, PartialEq)]
+pub struct Malformed(pub &'static str);
+
+impl std::fmt::Display for Malformed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "malformed helper message: {}", self.0)
+    }
+}
+
+impl std::error::Error for Malformed {}
+
+impl From<Malformed> for io::Error {
+    fn from(error: Malformed) -> Self {
+        Self::new(io::ErrorKind::InvalidData, error)
+    }
+}
+
+#[derive(Default)]
+struct Writer(Vec<u8>);
+
+impl Writer {
+    fn u8(&mut self, value: u8) -> &mut Self {
+        self.0.push(value);
+        self
+    }
+
+    fn u32(&mut self, value: u32) -> &mut Self {
+        self.0.extend_from_slice(&value.to_le_bytes());
+        self
+    }
+
+    fn i32(&mut self, value: i32) -> &mut Self {
+        self.u32(value as u32)
+    }
+
+    fn u64(&mut self, value: u64) -> &mut Self {
+        self.0.extend_from_slice(&value.to_le_bytes());
+        self
+    }
+
+    fn bool(&mut self, value: bool) -> &mut Self {
+        self.u8(u8::from(value))
+    }
+
+    fn bytes(&mut self, value: &[u8]) -> &mut Self {
+        self.u32(value.len() as u32);
+        self.0.extend_from_slice(value);
+        self
+    }
+
+    fn text(&mut self, value: &str) -> &mut Self {
+        self.bytes(value.as_bytes())
+    }
+
+    fn keys(&mut self, keys: &Keys) -> &mut Self {
+        for row in keys {
+            match row {
+                None => {
+                    self.u8(0);
+                }
+                Some(row) => {
+                    self.u8(1);
+                    for (active, label) in &row.keys {
+                        self.bool(*active).text(label);
+                    }
+                }
+            }
+        }
+        self
+    }
+}
+
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn take(&mut self, count: usize) -> Result<&[u8], Malformed> {
+        if self.0.len() < count {
+            return Err(Malformed("truncated"));
+        }
+        let (taken, rest) = self.0.split_at(count);
+        self.0 = rest;
+        Ok(taken)
+    }
+
+    fn u8(&mut self) -> Result<u8, Malformed> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn u32(&mut self) -> Result<u32, Malformed> {
+        let bytes = self.take(4)?;
+        Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    }
+
+    fn i32(&mut self) -> Result<i32, Malformed> {
+        Ok(self.u32()? as i32)
+    }
+
+    fn u64(&mut self) -> Result<u64, Malformed> {
+        let mut value = [0; 8];
+        value.copy_from_slice(self.take(8)?);
+        Ok(u64::from_le_bytes(value))
+    }
+
+    fn bool(&mut self) -> Result<bool, Malformed> {
+        match self.u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(Malformed("flag")),
+        }
+    }
+
+    fn bytes(&mut self, limit: usize) -> Result<Vec<u8>, Malformed> {
+        let length = self.u32()? as usize;
+        if length > limit {
+            return Err(Malformed("too long"));
+        }
+        Ok(self.take(length)?.to_vec())
+    }
+
+    fn text(&mut self) -> Result<String, Malformed> {
+        String::from_utf8(self.bytes(MAX_TEXT * 4)?).map_err(|_| Malformed("text"))
+    }
+
+    fn lines(&mut self) -> Result<Vec<String>, Malformed> {
+        let count = self.u32()? as usize;
+        if count > MAX_LINES {
+            return Err(Malformed("too many lines"));
+        }
+        (0..count).map(|_| self.text()).collect()
+    }
+
+    fn keys(&mut self) -> Result<Keys, Malformed> {
+        let mut keys = Keys::default();
+        for row in &mut keys {
+            if self.bool()? {
+                let mut read = KeyRow::default();
+                for key in &mut read.keys {
+                    *key = (self.bool()?, self.text()?);
+                }
+                *row = Some(read);
+            }
+        }
+        Ok(keys)
+    }
+
+    fn end(&self) -> Result<(), Malformed> {
+        if self.0.is_empty() {
+            Ok(())
+        } else {
+            Err(Malformed("trailing bytes"))
+        }
+    }
+}
+
+fn lines(writer: &mut Writer, lines: &[String]) {
+    writer.u32(lines.len() as u32);
+    for line in lines {
+        writer.text(line);
+    }
+}
+
+impl Request {
+    fn write(&self, writer: &mut Writer) {
+        match self {
+            Self::GetData => {
+                writer.u8(1);
+            }
+            Self::OpenForWrite => {
+                writer.u8(5);
+            }
+            Self::Read { offset, length } => {
+                writer.u8(6).u64(*offset).u32(*length);
+            }
+            Self::Write { offset, bytes } => {
+                writer.u8(7).u64(*offset).bytes(bytes);
+            }
+            Self::Message { title, text } => {
+                writer.u8(8).text(title).text(text);
+            }
+            Self::Window {
+                title,
+                lines: rows,
+                width,
+                keys,
+            } => {
+                writer.u8(9).text(title);
+                lines(writer, rows);
+                writer.i32(*width).keys(keys);
+            }
+            Self::Menu {
+                title,
+                lines: rows,
+                width,
+                start,
+                keys,
+            } => {
+                writer.u8(10).text(title);
+                lines(writer, rows);
+                writer.i32(*width).i32(*start).keys(keys);
+            }
+            Self::GetString {
+                title,
+                initial,
+                capacity,
+            } => {
+                writer.u8(11).text(title).text(initial).u32(*capacity);
+            }
+            Self::WaitOpen { text } => {
+                writer.u8(12).text(text);
+            }
+            Self::WaitClose => {
+                writer.u8(13);
+            }
+            Self::KeyBreak => {
+                writer.u8(14);
+            }
+            Self::SetError { text } => {
+                writer.u8(15).text(text);
+            }
+            Self::GetStringDual {
+                title,
+                initial,
+                capacity,
+                hex,
+            } => {
+                writer
+                    .u8(16)
+                    .text(title)
+                    .bytes(initial)
+                    .u32(*capacity)
+                    .bool(*hex);
+            }
+            Self::GetFilename { title, initial } => {
+                writer.u8(17).text(title).text(initial);
+            }
+            Self::MarkBlock { start, end } => {
+                writer.u8(19).u64(*start).u64(*end);
+            }
+            Self::Names {
+                function,
+                offset,
+                local,
+                comment,
+                name,
+                capacity,
+            } => {
+                writer
+                    .u8(20)
+                    .i32(*function)
+                    .u64(*offset)
+                    .bool(*local)
+                    .bool(*comment)
+                    .text(name)
+                    .u32(*capacity);
+            }
+            Self::GlobalToLocal { offset } => {
+                writer.u8(21).u64(*offset);
+            }
+            Self::LocalToGlobal { offset } => {
+                writer.u8(22).u64(*offset);
+            }
+            Self::Find {
+                flags,
+                offset,
+                data,
+                mask,
+            } => {
+                writer.u8(23).i32(*flags).u64(*offset).bytes(data);
+                match mask {
+                    Some(mask) => writer.u8(1).bytes(mask),
+                    None => writer.u8(0),
+                };
+            }
+            Self::ColorMarker {
+                offset,
+                length,
+                color,
+            } => {
+                writer.u8(24).u64(*offset).u32(*length).u8(*color);
+            }
+        }
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
+        Ok(match reader.u8()? {
+            1 => Self::GetData,
+            5 => Self::OpenForWrite,
+            6 => Self::Read {
+                offset: reader.u64()?,
+                length: reader.u32()?,
+            },
+            7 => Self::Write {
+                offset: reader.u64()?,
+                bytes: reader.bytes(CHUNK)?,
+            },
+            8 => Self::Message {
+                title: reader.text()?,
+                text: reader.text()?,
+            },
+            9 => Self::Window {
+                title: reader.text()?,
+                lines: reader.lines()?,
+                width: reader.i32()?,
+                keys: Box::new(reader.keys()?),
+            },
+            10 => Self::Menu {
+                title: reader.text()?,
+                lines: reader.lines()?,
+                width: reader.i32()?,
+                start: reader.i32()?,
+                keys: Box::new(reader.keys()?),
+            },
+            11 => Self::GetString {
+                title: reader.text()?,
+                initial: reader.text()?,
+                capacity: reader.u32()?,
+            },
+            12 => Self::WaitOpen {
+                text: reader.text()?,
+            },
+            13 => Self::WaitClose,
+            14 => Self::KeyBreak,
+            15 => Self::SetError {
+                text: reader.text()?,
+            },
+            16 => Self::GetStringDual {
+                title: reader.text()?,
+                initial: reader.bytes(MAX_TEXT)?,
+                capacity: reader.u32()?,
+                hex: reader.bool()?,
+            },
+            17 => Self::GetFilename {
+                title: reader.text()?,
+                initial: reader.text()?,
+            },
+            19 => Self::MarkBlock {
+                start: reader.u64()?,
+                end: reader.u64()?,
+            },
+            20 => Self::Names {
+                function: reader.i32()?,
+                offset: reader.u64()?,
+                local: reader.bool()?,
+                comment: reader.bool()?,
+                name: reader.text()?,
+                capacity: reader.u32()?,
+            },
+            21 => Self::GlobalToLocal {
+                offset: reader.u64()?,
+            },
+            22 => Self::LocalToGlobal {
+                offset: reader.u64()?,
+            },
+            23 => Self::Find {
+                flags: reader.i32()?,
+                offset: reader.u64()?,
+                data: reader.bytes(crate::abi::find::MAX_PATTERN)?,
+                mask: if reader.bool()? {
+                    Some(reader.bytes(crate::abi::find::MAX_PATTERN)?)
+                } else {
+                    None
+                },
+            },
+            24 => Self::ColorMarker {
+                offset: reader.u64()?,
+                length: reader.u32()?,
+                color: reader.u8()?,
+            },
+            _ => return Err(Malformed("request")),
+        })
+    }
+}
+
+impl Reply {
+    fn write(&self, writer: &mut Writer) {
+        match self {
+            Self::Status(status) => {
+                writer.u8(1).i32(*status);
+            }
+            Self::Data {
+                path,
+                length,
+                cursor,
+                block,
+            } => {
+                writer.u8(2).text(path).u64(*length).u64(*cursor);
+                match block {
+                    Some((first, last)) => writer.u8(1).u64(*first).u64(*last),
+                    None => writer.u8(0),
+                };
+            }
+            Self::Read { status, bytes } => {
+                writer.u8(3).i32(*status).bytes(bytes);
+            }
+            Self::Choice { status, key } => {
+                writer.u8(4).i32(*status).u32(*key);
+            }
+            Self::Text { status, text } => {
+                writer.u8(5).i32(*status).text(text);
+            }
+            Self::Dual { status, bytes, hex } => {
+                writer.u8(6).i32(*status).bytes(bytes).bool(*hex);
+            }
+            Self::Offset { status, offset } => {
+                writer.u8(7).i32(*status).u64(*offset);
+            }
+            Self::Name {
+                status,
+                name,
+                offset,
+                local,
+            } => {
+                writer
+                    .u8(8)
+                    .i32(*status)
+                    .text(name)
+                    .u64(*offset)
+                    .bool(*local);
+            }
+        }
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
+        Ok(match reader.u8()? {
+            1 => Self::Status(reader.i32()?),
+            2 => Self::Data {
+                path: reader.text()?,
+                length: reader.u64()?,
+                cursor: reader.u64()?,
+                block: if reader.bool()? {
+                    Some((reader.u64()?, reader.u64()?))
+                } else {
+                    None
+                },
+            },
+            3 => Self::Read {
+                status: reader.i32()?,
+                bytes: reader.bytes(CHUNK)?,
+            },
+            4 => Self::Choice {
+                status: reader.i32()?,
+                key: reader.u32()?,
+            },
+            5 => Self::Text {
+                status: reader.i32()?,
+                text: reader.text()?,
+            },
+            6 => Self::Dual {
+                status: reader.i32()?,
+                bytes: reader.bytes(MAX_TEXT)?,
+                hex: reader.bool()?,
+            },
+            7 => Self::Offset {
+                status: reader.i32()?,
+                offset: reader.u64()?,
+            },
+            8 => Self::Name {
+                status: reader.i32()?,
+                name: reader.text()?,
+                offset: reader.u64()?,
+                local: reader.bool()?,
+            },
+            _ => return Err(Malformed("reply")),
+        })
+    }
+}
+
+impl FromHelper {
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut writer = Writer::default();
+        match self {
+            Self::Hello {
+                protocol,
+                pointer_bits,
+            } => {
+                writer.u8(1).u32(*protocol).u8(*pointer_bits);
+            }
+            Self::Loaded(module) => {
+                writer
+                    .u8(2)
+                    .u32(module.flags)
+                    .u8(module.sdk.0)
+                    .u8(module.sdk.1)
+                    .u8(module.version.0)
+                    .u8(module.version.1)
+                    .text(&module.short_name)
+                    .text(&module.name);
+                for line in &module.about {
+                    writer.text(line);
+                }
+                writer.bool(module.unload).bool(module.hem2hem);
+            }
+            Self::LoadFailed { status, detail } => {
+                writer.u8(3).i32(*status).text(detail);
+            }
+            Self::Request(request) => {
+                writer.u8(4);
+                request.write(&mut writer);
+            }
+            Self::Returned {
+                result,
+                actions,
+                offset,
+                mode,
+            } => {
+                writer
+                    .u8(5)
+                    .i32(*result)
+                    .u32(*actions)
+                    .u64(*offset)
+                    .u8(*mode);
+            }
+            Self::Note(text) => {
+                writer.u8(6).text(text);
+            }
+            Self::Unloaded { result } => {
+                writer.u8(7).i32(*result);
+            }
+        }
+        writer.0
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, Malformed> {
+        let mut reader = Reader(bytes);
+        let message = match reader.u8()? {
+            1 => Self::Hello {
+                protocol: reader.u32()?,
+                pointer_bits: reader.u8()?,
+            },
+            2 => Self::Loaded(Module {
+                flags: reader.u32()?,
+                sdk: (reader.u8()?, reader.u8()?),
+                version: (reader.u8()?, reader.u8()?),
+                short_name: reader.text()?,
+                name: reader.text()?,
+                about: [reader.text()?, reader.text()?, reader.text()?],
+                unload: reader.bool()?,
+                hem2hem: reader.bool()?,
+            }),
+            3 => Self::LoadFailed {
+                status: reader.i32()?,
+                detail: reader.text()?,
+            },
+            4 => Self::Request(Request::read(&mut reader)?),
+            5 => Self::Returned {
+                result: reader.i32()?,
+                actions: reader.u32()?,
+                offset: reader.u64()?,
+                mode: reader.u8()?,
+            },
+            6 => Self::Note(reader.text()?),
+            7 => Self::Unloaded {
+                result: reader.i32()?,
+            },
+            _ => return Err(Malformed("message")),
+        };
+        reader.end()?;
+        Ok(message)
+    }
+}
+
+impl ToHelper {
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut writer = Writer::default();
+        match self {
+            Self::Invoke(call) => {
+                writer
+                    .u8(1)
+                    .u32(call.flags)
+                    .u32(call.columns)
+                    .u32(call.rows)
+                    .u32(call.file_hash);
+            }
+            Self::Reply(reply) => {
+                writer.u8(2);
+                reply.write(&mut writer);
+            }
+            Self::Unload => {
+                writer.u8(3);
+            }
+        }
+        writer.0
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, Malformed> {
+        let mut reader = Reader(bytes);
+        let message = match reader.u8()? {
+            1 => Self::Invoke(Invocation {
+                flags: reader.u32()?,
+                columns: reader.u32()?,
+                rows: reader.u32()?,
+                file_hash: reader.u32()?,
+            }),
+            2 => Self::Reply(Reply::read(&mut reader)?),
+            3 => Self::Unload,
+            _ => return Err(Malformed("message")),
+        };
+        reader.end()?;
+        Ok(message)
+    }
+}
+
+/// Writes one frame.
+pub fn write_frame(output: &mut impl Write, payload: &[u8]) -> io::Result<()> {
+    if payload.len() > MAX_FRAME {
+        return Err(Malformed("frame too long").into());
+    }
+    output.write_all(&(payload.len() as u32).to_le_bytes())?;
+    output.write_all(payload)?;
+    output.flush()
+}
+
+/// Reads one frame, or `None` at the end of the stream before a frame starts.
+pub fn read_frame(input: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
+    let mut length = [0; 4];
+    let mut filled = 0;
+    while filled < length.len() {
+        match input.read(&mut length[filled..]) {
+            Ok(0) if filled == 0 => return Ok(None),
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let length = u32::from_le_bytes(length) as usize;
+    if length > MAX_FRAME {
+        return Err(Malformed("frame too long").into());
+    }
+    let mut payload = vec![0; length];
+    input.read_exact(&mut payload)?;
+    Ok(Some(payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys() -> Keys {
+        let mut row = KeyRow::default();
+        row.keys[1] = (true, "Active".into());
+        [Some(row), None, None, None]
+    }
+
+    #[test]
+    fn helper_messages_survive_a_round_trip() {
+        let messages = [
+            FromHelper::Hello {
+                protocol: PROTOCOL,
+                pointer_bits: 32,
+            },
+            FromHelper::Loaded(Module {
+                flags: 0x8000_0002,
+                sdk: (0, 35),
+                version: (1, 0),
+                short_name: "Xor block".into(),
+                name: "Xor block".into(),
+                about: ["".into(), "Xor block (c)".into(), "".into()],
+                unload: false,
+                hem2hem: false,
+            }),
+            FromHelper::LoadFailed {
+                status: -19,
+                detail: "version".into(),
+            },
+            FromHelper::Request(Request::Read {
+                offset: 1 << 40,
+                length: 16,
+            }),
+            FromHelper::Request(Request::Write {
+                offset: 3,
+                bytes: vec![1, 2, 3],
+            }),
+            FromHelper::Request(Request::Menu {
+                title: " Menu ".into(),
+                lines: vec!["One".into(), "Two".into()],
+                width: 30,
+                start: 2,
+                keys: Box::new(keys()),
+            }),
+            FromHelper::Request(Request::Window {
+                title: "W".into(),
+                lines: vec!["line".into()],
+                width: 0,
+                keys: Box::default(),
+            }),
+            FromHelper::Request(Request::GetStringDual {
+                title: "Enter Xor mask".into(),
+                initial: vec![0xAA],
+                capacity: 20,
+                hex: true,
+            }),
+            FromHelper::Request(Request::Find {
+                flags: 4,
+                offset: 0,
+                data: b"MZ".to_vec(),
+                mask: Some(vec![0xFF, 0xFF]),
+            }),
+            FromHelper::Request(Request::Names {
+                function: 1,
+                offset: 0x401000,
+                local: true,
+                comment: false,
+                name: "start".into(),
+                capacity: 0,
+            }),
+            FromHelper::Request(Request::ColorMarker {
+                offset: 4,
+                length: 2,
+                color: 0x1E,
+            }),
+            FromHelper::Returned {
+                result: 0,
+                actions: 2,
+                offset: 0,
+                mode: 0,
+            },
+            FromHelper::Note("bad pointer".into()),
+            FromHelper::Unloaded { result: 0 },
+        ];
+        for message in messages {
+            assert_eq!(FromHelper::decode(&message.encode()), Ok(message));
+        }
+    }
+
+    #[test]
+    fn editor_messages_survive_a_round_trip() {
+        let messages = [
+            ToHelper::Invoke(Invocation {
+                flags: 2,
+                columns: 80,
+                rows: 25,
+                file_hash: 7,
+            }),
+            ToHelper::Reply(Reply::Status(-17)),
+            ToHelper::Reply(Reply::Data {
+                path: "C:\\a.exe".into(),
+                length: 10,
+                cursor: 2,
+                block: Some((1, 4)),
+            }),
+            ToHelper::Reply(Reply::Read {
+                status: 2,
+                bytes: vec![9, 8],
+            }),
+            ToHelper::Reply(Reply::Choice {
+                status: 1,
+                key: 0xFF3C,
+            }),
+            ToHelper::Reply(Reply::Text {
+                status: 1,
+                text: "name".into(),
+            }),
+            ToHelper::Reply(Reply::Dual {
+                status: 2,
+                bytes: vec![0xAA, 0x55],
+                hex: true,
+            }),
+            ToHelper::Reply(Reply::Offset {
+                status: 0,
+                offset: u64::MAX,
+            }),
+            ToHelper::Reply(Reply::Name {
+                status: 0,
+                name: "start".into(),
+                offset: 0x401000,
+                local: false,
+            }),
+            ToHelper::Unload,
+        ];
+        for message in messages {
+            assert_eq!(ToHelper::decode(&message.encode()), Ok(message));
+        }
+    }
+
+    #[test]
+    fn malformed_messages_are_rejected_without_panics() {
+        let encoded = FromHelper::Note("text".into()).encode();
+        for length in 0..encoded.len() {
+            assert!(FromHelper::decode(&encoded[..length]).is_err());
+        }
+        let mut trailing = encoded.clone();
+        trailing.push(0);
+        assert_eq!(
+            FromHelper::decode(&trailing),
+            Err(Malformed("trailing bytes"))
+        );
+        // A write longer than a chunk is refused before it is allocated.
+        let mut long = vec![4, 7];
+        long.extend(0u64.to_le_bytes());
+        long.extend((CHUNK as u32 + 1).to_le_bytes());
+        assert_eq!(FromHelper::decode(&long), Err(Malformed("too long")));
+        assert_eq!(ToHelper::decode(&[9]), Err(Malformed("message")));
+    }
+
+    #[test]
+    fn frames_carry_their_length() {
+        let mut stream = Vec::new();
+        write_frame(&mut stream, b"one").unwrap();
+        write_frame(&mut stream, b"").unwrap();
+        let mut input = stream.as_slice();
+        assert_eq!(read_frame(&mut input).unwrap(), Some(b"one".to_vec()));
+        assert_eq!(read_frame(&mut input).unwrap(), Some(Vec::new()));
+        assert_eq!(read_frame(&mut input).unwrap(), None);
+        let mut cut = &stream[..5];
+        assert!(read_frame(&mut cut).is_err());
+        let huge = (MAX_FRAME as u32 + 1).to_le_bytes();
+        assert!(read_frame(&mut huge.as_slice()).is_err());
+    }
+}

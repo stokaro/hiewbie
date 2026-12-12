@@ -442,6 +442,7 @@ dependencies = [
  "hiewbie-core",
  "hiewbie-freebsd-metadata",
  "hiewbie-freebsd-watch",
+ "hiewbie-hem",
  "hiewbie-macos-acl",
  "hiewbie-plugin",
  "hiewbie-unix-device",
@@ -500,6 +501,22 @@ version = "0.0.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-plugin",
+]
+
+[[package]]
+name = "hiewbie-hem"
+version = "0.1.0"
+
+[[package]]
+name = "hiewbie-hem-fixture"
+version = "0.1.0"
+
+[[package]]
+name = "hiewbie-hem-host"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-hem",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

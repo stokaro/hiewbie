@@ -136,6 +136,21 @@ jobs:
       - name: Save a sparse Windows file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
         run: cargo test --locked -p hiewbie --test persistence -- --ignored --exact windows::windows_sparse_save_keeps_holes_beyond_four_gib
+      - name: Run HEM modules through the 32-bit helper
+        if: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup target add i686-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot add the i686 target.' }
+          cargo clippy --locked --target i686-pc-windows-msvc -p hiewbie-hem -p hiewbie-hem-host -p hiewbie-hem-fixture --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Clippy failed for the 32-bit HEM crates.' }
+          cargo build --locked --release --target i686-pc-windows-msvc -p hiewbie-hem-host -p hiewbie-hem-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot build the 32-bit helper and fixture.' }
+          $env:HIEWBIE_HEM_HOST = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie-hem-host.exe).Path
+          $env:HIEWBIE_HEM_FIXTURE = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll).Path
+          cargo test --locked -p hiewbie --test hem_cli
+          if ($LASTEXITCODE -ne 0) { throw 'The HEM fixture tests failed.' }
       - name: Run the text assembler evaluation
         run: |
           cargo fmt --manifest-path experiments/assembler/Cargo.toml -- --check
