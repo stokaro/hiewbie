@@ -232,6 +232,27 @@ executable from that directory and compare its output and exit status to the
 report. Verify the final sentinel as well as status 0, since the interpreter
 may exit successfully after reaching its CPU instruction limit.
 
+### Native Linux x86-64 interpreter replay
+
+All six cases also passed on Linux x86-64. The same six generated guest
+executables and two original DLLs produced identical checked traces in the
+Linux and macOS ARM64 interpreters. The [Linux replay record](linux-original-replay.json)
+identifies the exact source archive, compiler, base image, interpreter binary,
+and generated executables. The trace retains the guest exit, initialization,
+entry result, reload flags, gateway call counts, unload behavior, and final
+byte assertion for each case.
+
+Reproduce the build with the locked retrowin32 command above in the pinned
+Rust image from the record. Run the existing Python replay there with the
+newly built interpreter and the same guest directory. The execution container
+had networking disabled, all Linux capabilities dropped, and a 1 GiB memory
+limit and 128-process limit. Its input archive held only the interpreter, six
+generated executables, two checked public modules, and replay script. When
+feeding a macOS-created tar archive to this restricted Linux container, omit
+extended attributes and use `tar --no-same-owner` to extract it. The limit
+and timeout apply to this fixture run. They do not qualify a production guest
+boundary or the shared editor transaction bridge.
+
 ## Static inventory of public HEM releases for #159
 
 The [input manifest](inventory-inputs.json) identifies 13 publicly distributed
