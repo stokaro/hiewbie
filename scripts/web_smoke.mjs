@@ -2210,7 +2210,11 @@ try {
     assert.equal(await runNamed("block.select-file-range", selectedIsoRange), "completed");
     const runIsoStrings = async () => {
         await runMenuAction("Analyze", "tools.strings");
-        await poll("the Strings dialog", async () => (await text("#dialog-title")) === "Strings");
+        await poll("the initial Strings collection to finish", async () => {
+            const form = await text("#dialog-form");
+            return (await text("#dialog-title")) === "Strings" &&
+                (form.includes("Collection complete") || form.includes("No matching strings"));
+        });
         await evaluate(`(() => {
             document.querySelector('select[aria-label="String encoding"]').value = "whatwg-iso-2022-jp";
             document.querySelector('select[aria-label="String collection scope"]').value = "selection";
