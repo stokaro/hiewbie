@@ -125,6 +125,70 @@ fn utf8_text_export_crosses_input_chunks_and_preserves_the_output_suffix() {
 }
 
 #[test]
+fn cold_utf8_export_indexes_context_and_keeps_output_private_until_publication() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("export.txt");
+    let target = 3 * MAX_READ_BYTES + 1;
+    let mut original = b"\x1b$B".to_vec();
+    original.extend(b"$\x22".repeat(target / 2 + 8));
+    let previous = b"0123456789ABCDEFG";
+    fs::write(&source, &original).unwrap();
+    fs::write(&output, previous).unwrap();
+    let mtime = fs::metadata(&source).unwrap().modified().unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let begin = |doc: &Document<FileSource>| {
+        BlockExport::begin_with_format(
+            doc,
+            range(target as u64, 8),
+            &output,
+            absolute(2),
+            true,
+            ExportFormat::Utf8Text(StringEncoding::Native(
+                encoding::resolve("iso-2022-jp").unwrap(),
+            )),
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let mut canceled = begin(&document);
+    // The existing destination prefix is staged before the decoded range.
+    assert!(matches!(
+        canceled.step(&mut document).unwrap(),
+        ExportProgress::Staging { done: 0, .. }
+    ));
+    assert!(matches!(
+        canceled.step(&mut document).unwrap(),
+        ExportProgress::Indexing(_)
+    ));
+    assert!(matches!(canceled.step(&mut document).unwrap(),
+        ExportProgress::Indexing(position) if position.indexed_until == MAX_READ_BYTES as u64
+    ));
+    drop(canceled);
+    assert_eq!(fs::read(&output).unwrap(), previous);
+
+    let mut retry = begin(&document);
+    retry.step(&mut document).unwrap();
+    retry.step(&mut document).unwrap();
+    assert!(matches!(retry.step(&mut document).unwrap(),
+        ExportProgress::Indexing(position) if position.indexed_until == 2 * MAX_READ_BYTES as u64
+    ));
+    for _ in 0..16 {
+        if retry.is_staged() {
+            break;
+        }
+        retry.step(&mut document).unwrap();
+        assert_eq!(fs::read(&output).unwrap(), previous);
+    }
+    assert!(retry.is_staged());
+    assert_eq!(retry.publish(&document).unwrap(), 12);
+    assert_eq!(fs::read(&output).unwrap(), "01ああああEFG".as_bytes());
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), mtime);
+    assert!(!document.is_dirty());
+}
+
+#[test]
 fn unicode_oem_export_starts_at_the_mark_and_keeps_bytes_outside_the_output() {
     let workspace = tempfile::tempdir().unwrap();
     let source = workspace.path().join("source.bin");

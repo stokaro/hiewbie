@@ -1,0 +1,11 @@
+--- a/web/glue/src/host.rs
++++ b/web/glue/src/host.rs
+@@ -355,3 +355,7 @@
+     fn ticks(&self) -> u32 {
+-        web_sys::window().unwrap().performance().unwrap().now() as u32
++        let performance = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("performance"))
++            .expect("browser performance lookup failed")
++            .dyn_into::<web_sys::Performance>()
++            .expect("browser performance is unavailable");
++        performance.now() as u32
+     }

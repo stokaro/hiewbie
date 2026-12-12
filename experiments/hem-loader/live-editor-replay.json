@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "document": "Generated PE32 with staged byte 31 at 0210 and staged byte 42 at 0220",
+  "document_bytes": 1024,
+  "fixture_defines": [
+    "PROBE_EDIT_REPORT",
+    "PROBE_LIVE_DOCUMENT"
+  ],
+  "guest_compiler": "Clang 23.1.6",
+  "guest_linker": "LLD 21.1.4",
+  "generated_guests": {
+    "pe-0.exe": "2693dcd4c14a9d858da062844ec832fcaf65e8910e221529727d2efa47c42a3d",
+    "pe-1.exe": "82cba9c87f854e6f4e68c2f351e69991805f40cf9fa9a3be79f5ec64bd9e752a",
+    "pe-2.exe": "48838bb65860fecc6ad7a889e6dc0d07e2150c234bd473e86c8b5c40aecabe3b",
+    "xor-0.exe": "e065ae06578c4dd946733545169d2a1e91be80338f0ae4285328591ef6c9e501",
+    "xor-1.exe": "4067a9df1478fdbdede61be6a7c1a86ebd06b1798fa7d13d0fd9e92c7eb5240d",
+    "xor-2.exe": "b265db6ba7272f15300e655446f976f6b8be1e0da05206f434c5c2a711fdc027"
+  },
+  "native_guest_replay": {
+    "macos_arm64": "passed",
+    "linux_x86_64": "passed with identical traces and proposals"
+  },
+  "shared_editor_live_replay": {
+    "macos_arm64_interpreter": "passed",
+    "chrome_159_worker_on_macos_arm64": "passed",
+    "linux_x86_64_editor_process": "not tested"
+  },
+  "cases": {
+    "pe": {
+      "accept": {
+        "guest_exit": 0,
+        "trace": [
+          "fixture ready",
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "flags 00001206 00000000",
+          "gate 00000008 00000014",
+          "guest message requested",
+          "gate 00000001 00000138",
+          "gate 00000015 0000001C",
+          "map 00000000 00000210",
+          "gate 00000005 0000000C",
+          "gate 00000006 0000001C",
+          "transfer 0000003C 00000004",
+          "gate 00000006 0000001C",
+          "transfer 00000080 000000F8",
+          "gate 00000007 0000001C",
+          "transfer 00000080 000000F8",
+          "entry 00000000 00000002",
+          "counts 00000002 00000001",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the expected patch"
+        ],
+        "changes": [
+          {
+            "offset": 168,
+            "before": 0,
+            "after": 16
+          }
+        ]
+      },
+      "cancel": {
+        "guest_exit": 0,
+        "trace": [
+          "fixture ready",
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "flags 00001206 00000000",
+          "gate 00000008 00000014",
+          "guest message requested",
+          "entry 00000000 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "changes": []
+      },
+      "read-only": {
+        "guest_exit": 0,
+        "trace": [
+          "fixture ready",
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "flags 00001206 00000000",
+          "gate 00000008 00000014",
+          "guest message requested",
+          "gate 00000001 00000138",
+          "gate 00000015 0000001C",
+          "map 00000000 00000210",
+          "gate 00000005 0000000C",
+          "gate 00000008 00000014",
+          "guest message requested",
+          "entry 0000012E 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "changes": []
+      }
+    },
+    "xor": {
+      "accept": {
+        "guest_exit": 0,
+        "trace": [
+          "fixture ready",
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "flags 80001FDE 00000000",
+          "gate 00000001 00000138",
+          "gate 00000010 00000020",
+          "gate 00000005 0000000C",
+          "gate 00000003 00000014",
+          "gate 00000006 0000001C",
+          "transfer 00000210 00000004",
+          "gate 00000007 0000001C",
+          "transfer 00000210 00000004",
+          "gate 00000004 00000010",
+          "entry 00000000 00000002",
+          "counts 00000001 00000001",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the expected patch"
+        ],
+        "changes": [
+          {
+            "offset": 528,
+            "before": 49,
+            "after": 112
+          },
+          {
+            "offset": 529,
+            "before": 187,
+            "after": 250
+          },
+          {
+            "offset": 530,
+            "before": 204,
+            "after": 141
+          },
+          {
+            "offset": 531,
+            "before": 221,
+            "after": 156
+          }
+        ]
+      },
+      "cancel": {
+        "guest_exit": 0,
+        "trace": [
+          "fixture ready",
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "flags 80001FDE 00000000",
+          "gate 00000001 00000138",
+          "gate 00000010 00000020",
+          "entry 00000000 00000002",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "changes": []
+      },
+      "read-only": {
+        "guest_exit": 0,
+        "trace": [
+          "fixture ready",
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "flags 80001FDE 00000000",
+          "gate 00000001 00000138",
+          "gate 00000010 00000020",
+          "gate 00000005 0000000C",
+          "entry FFFFFFEF 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "changes": []
+      }
+    }
+  }
+}

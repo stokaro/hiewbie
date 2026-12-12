@@ -3,7 +3,10 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::strings::{
     StringEncoding, StringProgress, StringRequest, StringScope, TextUtf8Decoder,
 };
-use hiewbie_core::{Document, Editor, FileOffset, MemorySource};
+use hiewbie_core::{
+    Command, Document, Editor, Error, FileOffset, MemorySource, SearchCase, SearchProgress,
+    SearchRequest,
+};
 
 fn collect(
     bytes: Vec<u8>,
@@ -143,4 +146,67 @@ fn native_export_rejects_a_selection_inside_a_state_designation() {
         TextUtf8Decoder::from_document(StringEncoding::Native(id), range, &mut document).unwrap();
     assert!(decoder.append(&bytes[1..3], &mut Vec::new()).is_err());
     assert!(!document.is_dirty());
+}
+
+#[test]
+fn distant_search_checkpoints_are_reused_by_text_strings_and_export() {
+    let id = encoding::resolve("whatwg-shift-jis").unwrap();
+    let target = 3 * encoding::MAX_SEEK_BYTES;
+    let mut bytes = b"\x82\xa6".repeat(target / 2);
+    bytes.extend_from_slice(b"\xa6\xa6\xa6\xa6");
+    let range = FileRange {
+        offset: FileOffset::new(target as u64),
+        len: 4,
+    };
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+    assert!(matches!(
+        encoding::decoder_at(editor.document_mut(), id, target as u64),
+        Err(Error::DecoderCheckpointRequired { .. })
+    ));
+    editor
+        .dispatch(Command::Goto(FileOffset::new(target as u64 - 2)))
+        .unwrap();
+    editor.start_search(SearchRequest::encoded("ｦｦｦｦ".into(), id, SearchCase::Exact).unwrap());
+    for _ in 0..64 {
+        if !matches!(
+            editor.step_search(4096).unwrap(),
+            Some(SearchProgress::Pending { .. })
+        ) {
+            break;
+        }
+    }
+    assert_eq!(editor.last_search_match(), Some(range));
+
+    editor
+        .start_strings(&StringRequest {
+            encoding: StringEncoding::Native(id),
+            scope: StringScope::Range(range),
+            ..StringRequest::default()
+        })
+        .unwrap();
+    assert_eq!(editor.step_strings(4).unwrap(), StringProgress::Scanning);
+    assert!(editor.strings().unwrap().decoder_index_position().is_none());
+    assert_eq!(editor.step_strings(4).unwrap(), StringProgress::Complete);
+    let hit = &editor.strings().unwrap().hits()[0];
+    assert_eq!(hit.range, range);
+    assert_eq!(hit.preview, "ｦｦｦｦ");
+
+    let mut export = TextUtf8Decoder::new(StringEncoding::Native(id), range).unwrap();
+    assert!(
+        export
+            .prepare_source_step(editor.document_mut(), 1)
+            .unwrap()
+    );
+    let mut output = Vec::new();
+    export.append(&bytes[target..], &mut output).unwrap();
+    export.finish().unwrap();
+    assert_eq!(output, "ｦｦｦｦ".as_bytes());
+
+    let mut decoder = encoding::decoder_at(editor.document_mut(), id, target as u64 + 2).unwrap();
+    let batch = decoder.feed(&bytes[target + 2..], true, 2).unwrap();
+    assert_eq!(batch.units[0].source, target as u64 + 2..target as u64 + 3);
+    assert_eq!(batch.units[0].text.as_str(), "ｦ");
+    assert_eq!(editor.document().source().as_slice(), bytes);
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
 }

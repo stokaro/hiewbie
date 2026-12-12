@@ -46,12 +46,100 @@ larger catalog, explicit undefined values, and strict inverse semantics. The
 separate source-span decoder performs additional validity, range, and text work;
 its throughput must not be presented as the cost of a raw table lookup alone.
 
-Allocation counts were **not instrumented**. No unsafe global allocator was
-introduced solely for measurement. The callback path has inline decoded text and
-bounded pending state, but this design fact is not a measured allocation count.
-WASM CPU/allocation timing and native macOS/Windows/FreeBSD measurements remain
-separate qualification work. The native/WASM artifact-size comparison below is
-build evidence only.
+The throughput probe leaves allocation counts uninstrumented. The following
+experiments count allocations during scalar lookup, span-aware streaming, and
+checkpoint use.
+
+## CP437 and CP866 allocation baseline
+
+This [standalone experiment](../experiments/decoder-index-bench/README.md#single-byte-decoder-baseline)
+compares the old specialized lookup, the catalog lookup, and the streaming
+decoder on the same generated input. The fixture uses bytes for which both
+lookup implementations agree. The streaming lane checks the source span and
+status of each emitted unit. Every lane reports the same checksum and consumed
+byte count at each code page and size.
+
+The release builds used Rust 1.100.1 on macOS 27.2.1 ARM64 and in headless Chrome
+159 WebAssembly on the same machine. Each of the 12 cases has 21 measured
+batches per runtime. The input buffer is prepared before measurement, and the
+native runner takes its counter snapshot on the stack before formatting the
+report. All lanes logged **zero allocation requests, zero additional peak heap
+bytes, and zero retained heap bytes** in both runtimes. The figures cover Rust
+allocator requests during the operation. [Native samples](evidence/encodings/lookup-native-macos-arm64.jsonl),
+[Chrome samples](evidence/encodings/lookup-chrome-macos-arm64.json).
+
+| Code page | Input KiB | Path | Native CPU p50 / p95 µs | Chrome WASM CPU p50 / p95 µs |
+| --- | ---: | --- | ---: | ---: |
+| CP437 | 64 | Legacy lookup | 56.5 / 58.1 | 147 / 196 |
+| CP437 | 64 | Catalog lookup | 85.0 / 87.9 | 218 / 300 |
+| CP437 | 64 | Span-aware streaming | 1,225.8 / 1,337.7 | 1,028 / 1,126 |
+| CP866 | 64 | Legacy lookup | 57.0 / 64.3 | 131 / 174 |
+| CP866 | 64 | Catalog lookup | 85.6 / 86.4 | 215 / 267 |
+| CP866 | 64 | Span-aware streaming | 1,318.8 / 1,346.4 | 1,021 / 1,080 |
+| CP437 | 512 | Legacy lookup | 442.4 / 451.6 | 305 / 589 |
+| CP437 | 512 | Catalog lookup | 669.1 / 679.2 | 996 / 2,426 |
+| CP437 | 512 | Span-aware streaming | 8,214.3 / 10,631.2 | 7,401 / 17,403 |
+| CP866 | 512 | Legacy lookup | 442.8 / 452.0 | 315 / 392 |
+| CP866 | 512 | Catalog lookup | 672.0 / 699.5 | 997 / 1,878 |
+| CP866 | 512 | Span-aware streaming | 8,232.2 / 10,538.6 | 7,358 / 13,370 |
+
+For 512 KiB, median catalog lookup took about 1.51 times the native legacy lookup
+time and 3.17 to 3.27 times the Chrome WASM legacy lookup time. The streaming
+lane adds validity and per-unit physical spans, including the benchmark's checks
+of those spans. Chrome CPU includes the DevTools task dispatch and result read.
+Raw samples retain the spread of repeated measurements.
+
+## Shared decoder checkpoint navigation
+
+The [decoder index experiment](../experiments/decoder-index-bench/README.md)
+runs the shared core with generated Shift JIS and ISO-2022-JP sources. Each
+source exposes a logical 1 TiB length. The periodic fixture puts independently
+verifiable reset points every 8 KiB and seeks above 4 GiB and near 1 TiB. The
+continuous fixture seeks past 8 MiB without a nearby reset. It measures the
+bounded reconstruction attempt and each incremental indexing step. Both
+fixtures exercise sequential and deterministic random access, then repeat
+addresses that fit in the warm cache.
+
+Seven measured batches per scenario ran on macOS 27.2.1 arm64 with Rust 1.100.1
+and Chrome 159. Source reads, indexing steps, and navigation checksums agreed
+across both builds. Each step read at most 65,536 source bytes. The exact warm
+seeks read zero bytes. Warm batches made zero Rust allocation requests in both
+runtimes. At the end of each batch, document and index allocations
+retained 49,000 to 58,968 bytes on macOS and 33,500 to 40,332 bytes in WASM.
+Cold continuous batches read approximately 8.5 MB over multiple steps to
+establish context. The first seek into a reset-free region needs to reach a
+prior verified state. [Native report](evidence/encodings/decoder-index-native-macos-arm64.jsonl),
+[Chrome report](evidence/encodings/decoder-index-chrome-macos-arm64.json).
+
+The experiment reports thread CPU time, wall time, source reads and bytes,
+allocation calls, retained heap, and additional peak heap during each batch.
+It uses the same decoder and checkpoint implementation as the editor. Its
+timings cover the core operation, fixture byte generation, instrumentation, and
+one document teardown per batch. They exclude terminal rendering, browser DOM
+rendering, and storage latency.
+
+The table gives median batch thread CPU divided by the number of seeks. The
+read count per seek includes any progressive steps. Allocation and live-memory
+counts refer to the full batch.
+
+| Codec | Access | Context | Cache | Native CPU µs/seek | WASM CPU µs/seek | Bytes read per seek | Allocations/batch (native / WASM) | Live bytes (native / WASM) |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Shift JIS | Sequential | Periodic | Cold | 302.21 | 328.92 | 8416 | 86 / 86 | 58968 / 40332 |
+| ISO-2022-JP | Sequential | Periodic | Cold | 593.24 | 643.22 | 8416 | 86 / 86 | 58968 / 40332 |
+| Shift JIS | Permuted | Periodic | Cold | 775.03 | 801.22 | 25584 | 90 / 90 | 49000 / 33500 |
+| ISO-2022-JP | Permuted | Periodic | Cold | 1347.91 | 1549.15 | 25584 | 90 / 90 | 49000 / 33500 |
+| Shift JIS | Sequential | Periodic | Warm | 0.20 | 1.55 | 0 | 0 / 0 | 58968 / 40332 |
+| ISO-2022-JP | Sequential | Periodic | Warm | 0.43 | 1.48 | 0 | 0 / 0 | 58968 / 40332 |
+| Shift JIS | Permuted | Periodic | Warm | 0.25 | 1.54 | 0 | 0 / 0 | 49000 / 33500 |
+| ISO-2022-JP | Permuted | Periodic | Warm | 0.26 | 1.59 | 0 | 0 / 0 | 49000 / 33500 |
+| Shift JIS | Sequential | Continuous | Cold | 3477.01 | 3502.71 | 88175 | 38 / 38 | 53272 / 36428 |
+| ISO-2022-JP | Sequential | Continuous | Cold | 6093.35 | 6884.71 | 88175 | 38 / 38 | 53272 / 36428 |
+| Shift JIS | Permuted | Continuous | Cold | 3360.26 | 3474.31 | 88435 | 36 / 36 | 50424 / 34476 |
+| ISO-2022-JP | Permuted | Continuous | Cold | 6088.12 | 6912.81 | 88435 | 36 / 36 | 50424 / 34476 |
+| Shift JIS | Sequential | Continuous | Warm | 0.27 | 2.15 | 0 | 0 / 0 | 53272 / 36428 |
+| ISO-2022-JP | Sequential | Continuous | Warm | 0.24 | 1.93 | 0 | 0 / 0 | 53272 / 36428 |
+| Shift JIS | Permuted | Continuous | Warm | 0.27 | 2.21 | 0 | 0 / 0 | 50424 / 34476 |
+| ISO-2022-JP | Permuted | Continuous | Warm | 0.26 | 2.23 | 0 | 0 / 0 | 50424 / 34476 |
 
 ## Artifact size
 
@@ -77,6 +165,76 @@ The generated table payload alone is 1,638,940 bytes: 108,978 SBCS bytes plus
 1,529,962 stateless multibyte bytes. Its source manifest records the individual
 artifact hashes. Text metadata, notices, and source tables are outside the
 executable except for the compact catalog and packed mappings.
+
+## Statistical detection admission costs
+
+The [v3 qualification](../experiments/encoding-detection/README.md#independent-central-european-v3-cohort)
+passed with `central-europe-v2`. The release benchmark compares the same
+native detector with and without that policy. It ran on macOS 27.2.1 arm64
+with Rust 1.100.1, and in a cross-origin-isolated worker in Chrome
+159.0.8154.59 on the same host. Each run warmed up with eight batches, then
+measured 31 batches of 64 decisions. Reported latencies are per-decision
+batch averages at p50 and p95. The timings start after input read and end
+before output serialization. They include the deterministic precheck and
+both the model and native codec checks on admitted samples.
+
+| Sample | Bytes | Native baseline p50 / p95 (ms) | Native policy p50 / p95 (ms) | Chrome WASM baseline p50 / p95 (ms) | Chrome WASM policy p50 / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| UTF-8 prefix | 768 | 0.055 / 0.388 | 0.050 / 0.133 | 0.047 / 0.078 | 0.035 / 0.062 |
+| Windows-1250 prefix | 768 | 0.027 / 0.040 | 0.048 / 0.065 | 0.035 / 0.064 | 0.061 / 0.066 |
+| Mac Central European, complete | 1,024 | 0.037 / 0.063 | 0.071 / 0.082 | 0.047 / 0.106 | 0.091 / 0.113 |
+| Windows-1250 at the sample limit | 65,536 | 2.899 / 4.771 | 5.818 / 6.403 | 3.011 / 3.361 | 4.906 / 5.207 |
+| Headerless raster at the sample limit | 65,536 | 2.234 / 3.832 | 4.432 / 5.047 | 2.989 / 3.433 | 4.141 / 4.641 |
+
+The UTF-8 sample follows the deterministic path in both builds. The policy
+added encoding suggestions for the two Windows-1250 samples and abstained
+on the Mac and raster samples. Native and WASM produced the same suggestion
+counts. The Rust allocator recorded zero allocation and reallocation requests
+and zero requested heap bytes in every measured batch. This count covers the
+detector calls. Browser startup, module instantiation, input storage, and
+measurement output were prepared separately.
+
+| Release benchmark artifact | Baseline bytes | Policy bytes | Delta bytes |
+| --- | ---: | ---: | ---: |
+| macOS arm64 executable | 2,413,824 | 2,518,208 | +104,384 |
+| `wasm32-unknown-unknown` module | 1,860,612 | 1,962,760 | +102,148 |
+
+These are standalone benchmark artifacts built with the same toolchain and
+profile. The largest observed p95 was 6.403 ms. A 64 KiB scan has a visible
+cost compared with a short sample. Editor integration must reuse existing
+sample bounds and cache results by document revision and selection.
+
+Use the v3 calibration directories generated by the encoding experiment for
+`documents` and `binary`. Set `chrome` to the Chrome executable and create a
+fresh artifact directory `out`. Build both variants from the same checkout.
+
+```sh
+manifest=experiments/encoding-detection/rust-detectors/Cargo.toml
+target="${CARGO_TARGET_DIR:-experiments/encoding-detection/rust-detectors/target}"
+for variant in baseline policy; do
+  features=measure
+  if [ "$variant" = policy ]; then features=measure,policy; fi
+  cargo build --manifest-path "$manifest" --locked --release \
+    --features "$features" --bin measure-detection
+  cp "$target/release/measure-detection" "$out/native-$variant"
+  cargo build --manifest-path "$manifest" --locked --release \
+    --features "$features" --target wasm32-unknown-unknown --lib
+  cp "$target/wasm32-unknown-unknown/release/hiewbie_detection_probe.wasm" "$out/$variant.wasm"
+done
+
+sample="$documents/gutenberg-68828-windows-1250-long-prefix.bin"
+"$out/native-baseline" prefix < "$sample"
+"$out/native-policy" prefix < "$sample"
+node experiments/encoding-detection/measure_browser.mjs \
+  "$chrome" "$out/baseline.wasm" "$out/policy.wasm" "$sample" prefix
+```
+
+For UTF-8 use `gutenberg-68828-utf-8-long-prefix.bin` in `documents` with
+`prefix`. For Mac Central European use
+`gutenberg-16843-mac-centraleurope-excerpt.bin` with `eof`. The two large
+`prefix` inputs repeat `gutenberg-68828-windows-1250-excerpt.bin` from
+`documents` and `binary-calibration-raster-index-complete.bin` from `binary`,
+respectively, truncating each repeated sequence at 65,536 bytes.
 
 ## Reproduction
 

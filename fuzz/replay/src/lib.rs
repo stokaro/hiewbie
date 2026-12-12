@@ -45,6 +45,8 @@ mod macho_data_conformance;
 mod macho_dyld_conformance;
 #[path = "../../../tests/fixtures/macho_segment_conformance.rs"]
 mod macho_segment_conformance;
+#[path = "../../../tests/fixtures/native_encoding_golden.rs"]
+mod native_encoding_golden;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
@@ -65,6 +67,7 @@ mod thumb_integer_conformance;
 mod x86_decode_conformance;
 
 pub use corpus::{Seed, seeds};
+pub use native_encoding_golden::check as replay_encoding_golden;
 
 /// The limit is also passed to libFuzzer. Larger reproductions are rejected,
 /// never silently truncated into a different test case.

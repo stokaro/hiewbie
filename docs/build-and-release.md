@@ -263,7 +263,10 @@ firmware. A read-only ISO carries each exact tarball and its cross-built test
 programs. The guest checks its kernel and userspace, the
 executable digest, and version/help. It runs the portable core and native
 persistence suites, the publication watch tests, and the editor's `file::`
-save-fault tests, decodes AArch64 code, and opens real FreeBSD PTYs for Code
+save-fault tests. Both guests also run the native encoding and consumer
+integration tests. Their logs report the size of the
+[portable known-answer corpus](../tests/fixtures/native_encoding_golden.rs).
+Each guest decodes AArch64 code and opens real FreeBSD PTYs for Code
 navigation, save, reopen, discard, and sparse-file navigation. It uses
 FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
 mode, and stable inode/mtime after cancel. The single system-attribute
@@ -924,6 +927,9 @@ only completed `push` and `workflow_dispatch` runs of this repository at the exa
 commit. A job that was skipped, canceled or failed makes the run unusable; the one
 exception is the optional signing job of the Rust workflow. The existing archives are
 used as they are, so the candidate holds the bytes that were tested.
+The workflow downloads the exact browser and RISC-V artifacts by name into
+their own directories. The assembler reads the qualified archives and evidence
+from those directories, including when a producer run has only one artifact.
 
 The x64 executable of Windows runs the console scenarios again in a Hyper-V isolated
 Windows Server 2019 container. The hosted ARM64 runner has the selected build already, so

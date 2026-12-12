@@ -14,6 +14,7 @@ use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
 mod encoded;
 mod hex;
+mod stateful;
 
 pub use hex::HexSearchPattern;
 use hex::MaskedMatcher;
@@ -223,7 +224,7 @@ impl SearchFold {
     }
 }
 
-/// A validated byte or instruction query.
+/// A validated byte, text, or instruction query.
 #[derive(Clone, Debug)]
 pub struct SearchRequest {
     pattern: SearchPattern,
@@ -242,6 +243,7 @@ enum SearchPattern {
     Masked(HexSearchPattern),
     DifferentByte(u8),
     Instructions(InstructionPattern),
+    Stateful(stateful::Pattern),
 }
 
 impl SearchPattern {
@@ -251,6 +253,7 @@ impl SearchPattern {
             Self::Masked(pattern) => pattern.width(),
             Self::DifferentByte(_) => 1,
             Self::Instructions(pattern) => pattern.width,
+            Self::Stateful(_) => 0,
         }
     }
 }
@@ -571,16 +574,17 @@ impl SearchRequest {
         self
     }
 
-    fn repeat_after(&self, hit: FileOffset) -> Option<FileOffset> {
+    fn repeat_after(&self, hit: FileRange) -> Option<FileOffset> {
+        let start = hit.offset.get();
         match self.direction {
             SearchDirection::Forward if self.non_overlapping_forward_repeat => {
-                hit.get().checked_add(self.pattern.width() as u64)
+                start.checked_add(hit.len)
             }
-            SearchDirection::Forward => hit.get().checked_add(1),
+            SearchDirection::Forward => start.checked_add(1),
             SearchDirection::Backward if self.repeats_before_instruction() => {
-                (hit.get() != 0).then_some(hit.get())
+                (start != 0).then_some(start)
             }
-            SearchDirection::Backward => hit.get().checked_sub(1),
+            SearchDirection::Backward => start.checked_sub(1),
         }
         .map(FileOffset::new)
     }
@@ -680,6 +684,7 @@ pub struct SearchStream {
     search: Option<Search>,
     generation: u64,
     width: u64,
+    last_match: Option<FileRange>,
 }
 
 impl SearchStream {
@@ -697,16 +702,24 @@ impl SearchStream {
             search,
             generation,
             width,
+            last_match: None,
         }
     }
 
-    /// Width of every match produced by this validated request.
+    /// Fixed byte width, or zero for a variable-width text query.
     #[must_use]
     pub const fn match_len(&self) -> u64 {
         self.width
     }
 
-    /// Read at most `budget` source bytes and retain continuation state.
+    /// Physical span if the last step returned a match.
+    #[must_use]
+    pub const fn last_match_range(&self) -> Option<FileRange> {
+        self.last_match
+    }
+
+    /// Budget the scan and decoder context reads and retain continuation state.
+    /// A native match may also read its bounded pattern and character lookahead.
     ///
     /// A found match is returned before the next scan begins. A following call
     /// resumes after that match according to the request's repeat semantics.
@@ -721,11 +734,13 @@ impl SearchStream {
                 actual: document.generation(),
             });
         }
+        self.last_match = None;
         let Some(search) = &mut self.search else {
             return Ok(SearchProgress::NotFound);
         };
         let progress = search.step(document, budget)?;
-        if let SearchProgress::Found(hit) = progress {
+        self.last_match = search.match_range();
+        if let Some(hit) = self.last_match {
             self.search = self.request.repeat_after(hit).and_then(|next| {
                 (next.get() < document.len()).then(|| {
                     let mut search = Search::from_request(&self.request, next, self.generation);
@@ -760,6 +775,7 @@ pub struct Search {
     start: FileOffset,
     next: Option<u64>,
     pending_native_hit: Option<u64>,
+    native_seek: crate::encoding::DecoderSeek,
     generation: u64,
     result: Option<SearchProgress>,
 }
@@ -774,6 +790,7 @@ enum SearchMatcher {
     Masked(MaskedMatcher),
     DifferentByte(u8),
     Instructions(InstructionMatcher),
+    Stateful(Box<stateful::Matcher>),
 }
 
 impl SearchMatcher {
@@ -782,12 +799,7 @@ impl SearchMatcher {
         if backward {
             pattern.reverse();
         }
-        let mut prefixes = vec![0; pattern.len()];
-        let mut matched = 0;
-        for index in 1..pattern.len() {
-            matched = prefix_match(&pattern, &prefixes, matched, pattern[index]);
-            prefixes[index] = matched;
-        }
+        let prefixes = prefix_table(&pattern);
         Self::Literal {
             pattern,
             prefixes,
@@ -811,7 +823,7 @@ impl SearchMatcher {
             }
             Self::Masked(matcher) => matcher.advance(byte),
             Self::DifferentByte(origin) => byte != *origin,
-            Self::Instructions(_) => false,
+            Self::Instructions(_) | Self::Stateful(_) => false,
         }
     }
 }
@@ -1200,6 +1212,9 @@ impl Search {
                     buffer: InstructionBuffer::default(),
                 })
             }
+            SearchPattern::Stateful(pattern) => SearchMatcher::Stateful(Box::new(
+                stateful::Matcher::new(pattern.clone(), request.direction, start, request.even),
+            )),
         };
         Self {
             matcher,
@@ -1211,6 +1226,7 @@ impl Search {
             start,
             next: None,
             pending_native_hit: None,
+            native_seek: Default::default(),
             generation,
             result: None,
         }
@@ -1251,6 +1267,14 @@ impl Search {
                     document_len: document.len(),
                 });
             }
+        }
+
+        if let SearchMatcher::Stateful(matcher) = &mut self.matcher {
+            let progress = matcher.step(document, budget, first..end)?;
+            return Ok(match progress {
+                SearchProgress::Pending { .. } => progress,
+                _ => self.finish(progress),
+            });
         }
 
         if let SearchMatcher::Instructions(matcher) = &mut self.matcher {
@@ -1302,7 +1326,7 @@ impl Search {
             } else {
                 first
             };
-            return self.validate_native_candidate(document, hit, boundary);
+            return self.validate_native_candidate(document, hit, boundary, budget);
         }
 
         let width = self.width;
@@ -1326,7 +1350,7 @@ impl Search {
                 if self.next.is_none() { width } else { 1 },
                 matcher.byte_budget(),
             ),
-            SearchMatcher::Instructions(_) => unreachable!(),
+            SearchMatcher::Instructions(_) | SearchMatcher::Stateful(_) => unreachable!(),
         };
         if remaining < needed {
             return Ok(self.finish(SearchProgress::NotFound));
@@ -1390,7 +1414,12 @@ impl Search {
                         // not feed already matched bytes through KMP again.
                         self.next = Some(next);
                         self.pending_native_hit = Some(hit);
-                        return self.validate_native_candidate(document, hit, boundary);
+                        return self.validate_native_candidate(
+                            document,
+                            hit,
+                            boundary,
+                            budget.saturating_sub(count),
+                        );
                     }
                     return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
                 }
@@ -1412,11 +1441,17 @@ impl Search {
         document: &mut Document<S>,
         hit: u64,
         boundary: u64,
+        budget: usize,
     ) -> Result<SearchProgress, Error> {
         let SearchFold::NativeBoundary(id) = self.fold else {
             unreachable!("only native boundary searches retain a candidate")
         };
-        let valid = encoded::valid_boundaries(document, id, hit, self.width)?;
+        let Some(decoder) = self.native_seek.step(document, id, hit, budget)? else {
+            return Ok(SearchProgress::Pending {
+                next: FileOffset::new(hit),
+            });
+        };
+        let valid = encoded::valid_boundaries(document, decoder, hit, self.width)?;
         self.pending_native_hit = None;
         if valid {
             return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
@@ -1435,17 +1470,54 @@ impl Search {
         })
     }
 
+    fn decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        if let SearchMatcher::Stateful(matcher) = &self.matcher {
+            return matcher.decoder_index_position();
+        }
+        self.native_seek.position(self.pending_native_hit?)
+    }
+
+    /// Physical span of the completed match, including any interior state transitions.
+    #[must_use]
+    pub fn match_range(&self) -> Option<FileRange> {
+        let SearchProgress::Found(offset) = self.result? else {
+            return None;
+        };
+        if let SearchMatcher::Stateful(matcher) = &self.matcher {
+            return matcher.hit();
+        }
+        Some(FileRange {
+            offset,
+            len: self.width,
+        })
+    }
+
     fn finish(&mut self, result: SearchProgress) -> SearchProgress {
         self.result = Some(result);
         result
     }
 }
 
-fn prefix_match(pattern: &[u8], prefixes: &[usize], mut matched: usize, byte: u8) -> usize {
-    while matched != 0 && byte != pattern[matched] {
+fn prefix_table<T: Copy + Eq>(pattern: &[T]) -> Vec<usize> {
+    let mut prefixes = vec![0; pattern.len()];
+    let mut matched = 0;
+    for index in 1..pattern.len() {
+        matched = prefix_match(pattern, &prefixes, matched, pattern[index]);
+        prefixes[index] = matched;
+    }
+    prefixes
+}
+
+fn prefix_match<T: Copy + Eq>(
+    pattern: &[T],
+    prefixes: &[usize],
+    mut matched: usize,
+    unit: T,
+) -> usize {
+    while matched != 0 && unit != pattern[matched] {
         matched = prefixes[matched - 1];
     }
-    matched + usize::from(byte == pattern[matched])
+    matched + usize::from(unit == pattern[matched])
 }
 
 fn check_search_revision<S: ByteSource>(
@@ -1473,10 +1545,19 @@ fn check_search_revision<S: ByteSource>(
 pub(crate) struct SearchSession {
     completed: Option<CompletedSearch>,
     pending: Option<(SearchRequest, Search, bool)>,
-    ready: Option<(SearchRequest, SearchProgress, DocumentRevision, bool)>,
+    ready: Option<ReadySearch>,
     last_hit: Option<SearchHit>,
     hide_match_highlight: bool,
     direction: SearchDirection,
+}
+
+#[derive(Debug)]
+struct ReadySearch {
+    request: SearchRequest,
+    progress: SearchProgress,
+    range: Option<FileRange>,
+    revision: DocumentRevision,
+    repeat: bool,
 }
 
 #[derive(Debug)]
@@ -1504,11 +1585,15 @@ pub(crate) struct ByteSearchVisit {
 enum SearchResume {
     At(FileOffset),
     Boundary,
-    After(FileOffset),
-    Exhausted(Option<FileOffset>),
+    After(FileRange),
+    Exhausted(Option<FileRange>),
 }
 
 impl SearchSession {
+    pub(crate) fn decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        self.pending.as_ref()?.1.decoder_index_position()
+    }
+
     pub(crate) fn take_byte_visit(
         &mut self,
         cursor: FileOffset,
@@ -1617,7 +1702,7 @@ impl SearchSession {
             || self
                 .ready
                 .as_ref()
-                .is_some_and(|(request, ..)| request.is_different_byte())
+                .is_some_and(|ready| ready.request.is_different_byte())
     }
 
     pub(crate) fn direction(&self) -> SearchDirection {
@@ -1632,7 +1717,7 @@ impl SearchSession {
         self.pending
             .as_ref()
             .map(|(request, ..)| request)
-            .or_else(|| self.ready.as_ref().map(|(request, ..)| request))
+            .or_else(|| self.ready.as_ref().map(|ready| &ready.request))
             .filter(|request| !request.is_different_byte() && request.is_current(document, context))
             .or_else(|| {
                 self.completed
@@ -1776,15 +1861,15 @@ impl SearchSession {
         context: InstructionSearchContext,
         budget: usize,
     ) -> Result<Option<SearchProgress>, Error> {
-        if let Some((request, progress, ..)) = &self.ready {
-            if let Some(revision) = request.instruction_revision()
+        if let Some(ready) = &self.ready {
+            if let Some(revision) = ready.request.instruction_revision()
                 && let Err(error) = check_search_revision(&revision.document, document)
                     .and_then(|()| revision.check_context(context))
             {
                 self.ready = None;
                 return Err(error);
             }
-            return Ok(Some(*progress));
+            return Ok(Some(ready.progress));
         }
         let Some((request, mut search, repeat)) = self.pending.take() else {
             return Ok(None);
@@ -1798,7 +1883,13 @@ impl SearchSession {
             SearchProgress::Found(_)
             | SearchProgress::NotFound
             | SearchProgress::DifferentByteMiss { .. } => {
-                self.ready = Some((request, progress, document.revision()?, repeat));
+                self.ready = Some(ReadySearch {
+                    request,
+                    progress,
+                    range: search.match_range(),
+                    revision: document.revision()?,
+                    repeat,
+                });
             }
         }
         Ok(Some(progress))
@@ -1809,7 +1900,14 @@ impl SearchSession {
         document: &Document<S>,
         context: InstructionSearchContext,
     ) -> Result<Option<SearchProgress>, Error> {
-        let Some((request, progress, revision, repeat)) = self.ready.take() else {
+        let Some(ReadySearch {
+            request,
+            progress,
+            range,
+            revision,
+            repeat,
+        }) = self.ready.take()
+        else {
             return Ok(None);
         };
         let generation = document.generation();
@@ -1831,19 +1929,16 @@ impl SearchSession {
             self.hide_match_highlight = true;
             return Ok(Some(progress));
         }
-        if let SearchProgress::Found(hit) = progress {
+        if let Some(range) = range {
             self.last_hit = Some(SearchHit {
-                range: FileRange {
-                    offset: hit,
-                    len: request.pattern.width() as u64,
-                },
+                range,
                 generation,
                 instruction_revision: request.instruction_revision().cloned(),
             });
             self.show_match_highlight();
         }
-        let resume = if let SearchProgress::Found(hit) = progress {
-            SearchResume::After(hit)
+        let resume = if let Some(range) = range {
+            SearchResume::After(range)
         } else {
             let previous_hit = self.completed.as_ref().and_then(|previous| {
                 if repeat

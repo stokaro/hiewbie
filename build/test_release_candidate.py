@@ -180,6 +180,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(text.count("tags: ['v*']"), 1)
         self.assertNotIn("tags:", (WORKFLOWS / "macos-release.yml").read_text())
 
+    def test_single_artifacts_extract_into_the_assembler_input_directories(self):
+        workflows = (WORKFLOWS / "release-candidate.yml").read_text()
+        steps = re.split(r"^      - name: ", workflows, flags=re.MULTILINE)
+        for output, artifact in [("web", "hiewbie-browser"), ("riscv", "hiewbie-riscv")]:
+            with self.subTest(artifact=artifact):
+                step, = [step for step in steps if f"run-id: ${{{{ needs.runs.outputs.{output} }}}}" in step]
+                name = artifact + "-${{ github.sha }}"
+                self.assertIn(f"          name: {name}\n", step)
+                self.assertIn(f"          path: ${{{{ runner.temp }}}}/downloads/{name}\n", step)
+
 
 if __name__ == "__main__":
     unittest.main()

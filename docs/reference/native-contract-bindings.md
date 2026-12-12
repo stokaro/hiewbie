@@ -93,7 +93,7 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | Blocks | F2 / Ctrl+F2 | HexBlock |  | F2 | opens Write block |
 | Blocks | F2 / Ctrl+F2 | HexBlock |  | Ctrl+F2 | opens Read block |
 | Blocks | Alt+F2 | HexBlock |  | Alt+F2 | opens fill pattern |
-| Code, no block | Alt+F2 | CodeEdit |  | Alt+F2 | offset 200h → 202h, bytes changed |
+| Code, no block | Alt+F2 | CodeEdit |  | Alt+F2 | bytes changed |
 | Blocks | Shift+F2/F5/F6 | HexBlock |  | Shift+F2 | opens resize confirmation |
 | Blocks | Shift+F2/F5/F6 | HexBlock |  | Shift+F5 | opens block transfer confirmation |
 | Blocks | Shift+F2/F5/F6 | HexBlock |  | Shift+F6 | opens block transfer confirmation |

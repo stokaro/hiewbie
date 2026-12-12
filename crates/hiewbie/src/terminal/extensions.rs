@@ -70,6 +70,7 @@ pub(super) enum ExtensionAction {
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
+const CATALOG_FOOTER_HEIGHT: u16 = 4;
 const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
@@ -747,7 +748,8 @@ impl ExtensionPicker {
                 view_dialog_width(area),
                 (view_rows as u16).saturating_add(7).max(10),
             ),
-            None => (66, (rows as u16 + 7).min(17)),
+            None if self.results.is_some() => (66, (rows as u16 + 7).min(17)),
+            None => (66, (rows as u16 + 4 + CATALOG_FOOTER_HEIGHT).min(18)),
         };
         let surface = dialog_surface_layout(
             frame,
@@ -1009,10 +1011,15 @@ impl ExtensionPicker {
             }
             return;
         }
+        let list_height = body
+            .height
+            .saturating_sub(CATALOG_FOOTER_HEIGHT)
+            .max(body.height.min(2));
+        let height = usize::from(list_height);
         let first = self.selected.saturating_sub(height.saturating_sub(1));
         self.pointer.frame(
             Rect {
-                height: height as u16,
+                height: list_height,
                 ..body
             },
             first,
@@ -1040,6 +1047,14 @@ impl ExtensionPicker {
                 row(body, (index - first) as u16),
             );
         }
+        let footer_height = body.height - list_height;
+        if footer_height < 2 {
+            return;
+        }
+        frame.render_widget(
+            Paragraph::new("─".repeat(usize::from(body.width))).style(PANEL),
+            row(body, list_height),
+        );
         let detail = self
             .error
             .clone()
@@ -1092,10 +1107,14 @@ impl ExtensionPicker {
             "Original Windows HEM loader unavailable",
             "Enter runs | F2 load | F5 rescan | F8 unload | Esc closes",
         ];
-        for (index, label) in footer.into_iter().enumerate() {
+        for (index, label) in footer
+            .into_iter()
+            .take(usize::from(footer_height - 1))
+            .enumerate()
+        {
             frame.render_widget(
                 Paragraph::new(label).style(PANEL),
-                row(body, (height + index) as u16),
+                row(body, list_height + 1 + index as u16),
             );
         }
     }
