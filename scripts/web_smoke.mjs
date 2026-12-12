@@ -38,6 +38,13 @@ async function poll(label, predicate, timeout = 15_000) {
     throw new Error(`Timed out waiting for ${label}${failure ? `: ${failure.message}` : ""}`);
 }
 
+// Replacing a retained file session starts a fresh worker and instantiates the
+// packaged WebAssembly module again. Chrome 120 can take longer than the normal
+// UI deadline to do that after the replay has churned through many fixtures.
+// Keep ordinary interaction checks strict while allowing this heavyweight
+// lifecycle boundary enough time on a loaded hosted runner.
+const FILE_SESSION_READY_TIMEOUT = 45_000;
+
 const directory = await mkdtemp(join(tmpdir(), "hiewbie-web-"));
 const downloads = join(directory, "downloads");
 
@@ -748,7 +755,7 @@ try {
                     document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
                     document.querySelector("#position").textContent.length > 0 &&
                     !document.querySelector("#status").textContent.includes("Opening the local file")
-                `));
+                `), FILE_SESSION_READY_TIMEOUT);
             } catch (error) {
                 // Without this state a stalled worker, a lost file choice and
                 // a failed open all look alike in the CI log.
