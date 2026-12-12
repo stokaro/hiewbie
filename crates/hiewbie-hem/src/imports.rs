@@ -74,8 +74,10 @@ pub fn read(bytes: &[u8]) -> Result<Image, ImageError> {
     if bytes.get(..2) != Some(b"MZ") {
         return Err(ImageError::NotPe);
     }
-    let header = to_usize(u32_at(bytes, 0x3C)?)?;
-    let signature = header.checked_add(4).ok_or(ImageError::Truncated)?;
+    // An offset that leaves no room for the signature is not a PE header,
+    // whatever the width of usize.
+    let header = usize::try_from(u32_at(bytes, 0x3C)?).map_err(|_| ImageError::NotPe)?;
+    let signature = header.checked_add(4).ok_or(ImageError::NotPe)?;
     if bytes.get(header..signature) != Some(b"PE\0\0") {
         return Err(ImageError::NotPe);
     }
