@@ -60,6 +60,7 @@ mod symbols;
 mod tests;
 mod text_encoding;
 mod text_native;
+mod text_patch;
 mod text_view;
 mod transform;
 mod wildcard_filter;
@@ -587,10 +588,11 @@ fn run_session(
         }
         let completed = terminal.draw(|frame| ui.render(frame))?;
         let action = loop {
-            let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none() {
-                Duration::ZERO
-            } else if ui.follow_pending() {
-                // Step the extension as soon as no input is waiting.
+            let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none()
+                || ui.follow_pending()
+                || ui.text_patch_pending()
+            {
+                // Advance incremental work as soon as no input is waiting.
                 Duration::ZERO
             } else {
                 Duration::from_millis(100)
@@ -701,6 +703,10 @@ fn run_session(
                 continue 'draw;
             }
             if ui.step_follower() {
+                continue 'draw;
+            }
+            if ui.text_patch_pending() {
+                ui.step_text_patch();
                 continue 'draw;
             }
         };
@@ -1724,6 +1730,7 @@ enum Dialog {
     Annotations(annotations::Panel),
     NameTransfer(Box<name_transfer::Panel>),
     Input(InputDialog),
+    TextPatch(Box<text_patch::Panel>),
     Base(base::BaseDialog),
     Resize(ResizeConfirmation),
     Search(SearchDialog),
@@ -2508,6 +2515,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
+                Some(Dialog::TextPatch(panel)) => panel.paste_limit(),
                 Some(Dialog::Analysis(dialog)) => dialog.paste_limit(),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
@@ -2573,6 +2581,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
+            Some(Dialog::TextPatch(panel)) => panel.paste(data),
             Some(Dialog::Analysis(dialog)) if dialog.has_filter_prompt() => {
                 if let Err(error) = dialog.paste(data) {
                     self.notice(error);
@@ -3059,6 +3068,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
             Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
+            Some(Dialog::TextPatch(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
             Some(Dialog::MultiSearch(panel)) => panel.has_input(),
@@ -3554,7 +3564,7 @@ impl<S: ByteSource> Ui<S> {
                 self.editor.restart_search_at_boundary();
                 action
             }
-            KeyCode::Char('e' | 'E') => self.begin_edit(),
+            KeyCode::Char('e' | 'E') => self.begin_edit_or_text_patch(),
             KeyCode::Char('s' | 'S') => self.save(),
             KeyCode::Char('z' | 'Z') => self.dispatch(Command::Undo),
             KeyCode::Char('y' | 'Y') => self.dispatch(Command::Redo),
@@ -3661,6 +3671,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::Input(input) => self.prompt_key(input, key),
+            Dialog::TextPatch(panel) => self.text_patch_key(panel, key),
             Dialog::Base(base) => self.base_key(base, key),
             Dialog::Analysis(dialog) => {
                 self.analysis_key(dialog, key);

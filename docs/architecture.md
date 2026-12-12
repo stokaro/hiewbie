@@ -843,8 +843,19 @@ from the inclusive origin. Backward search visits bounded candidate windows
 from right to left and decodes each window forward from a shared checkpoint.
 Lookahead can settle unit boundaries outside the selected range. Every returned
 match fits wholly inside that range. Search repeats and highlights use the
-actual source span. ISO-2022-JP editing, full Unicode case folding, and
-statistical legacy identification remain incomplete.
+actual source span. Full Unicode case folding and statistical legacy
+identification remain incomplete.
+
+The checked ISO-2022-JP edit form uses hexadecimal source coordinates.
+The terminal and browser share a revision-bound draft and prepare it in
+16 KiB steps. A review lists the actual physical splice, complete replacement
+bytes, inserted decoder designations, and length change. The reviewed range
+can include a preceding designation when the splice needs to reestablish the
+original decoder context. The core validates exact decoded replacement text,
+untouched neighboring units and the state at the end of the validation window.
+Escape discards the draft and keeps completed decoder checkpoints. Accepting a
+review stages one ordinary undoable transaction edit. Saving remains explicit.
+
 File lifecycle commands require a clean view. The native adapter opens a fresh
 checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the

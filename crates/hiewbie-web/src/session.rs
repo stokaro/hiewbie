@@ -3,6 +3,7 @@ pub(crate) mod blocks;
 mod crypt;
 mod extension_requests;
 mod extensions;
+mod text_patch;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -45,6 +46,7 @@ use extensions::{
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
 use hiewbie_plugin::ViewSize;
+use text_patch::{TextPatch, TextPatchFrame};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -62,6 +64,21 @@ pub(crate) enum Request {
         input: char,
     },
     TextCharacterCancel {
+        ticket: u32,
+    },
+    TextPatchPrepare {
+        ticket: u32,
+        offset: String,
+        length: String,
+        input: String,
+    },
+    TextPatchStep {
+        ticket: u32,
+    },
+    TextPatchApply {
+        ticket: u32,
+    },
+    TextPatchCancel {
         ticket: u32,
     },
     AnnotationHide,
@@ -1015,6 +1032,7 @@ struct TextFrame {
     encoding: TextEncoding,
     resolved_encoding: TextEncoding,
     can_edit: bool,
+    can_patch: bool,
     encoding_label: &'static str,
     line_feed: LineFeed,
     line_feed_label: &'static str,
@@ -1253,6 +1271,8 @@ pub(crate) struct Frame {
     text: TextFrame,
     #[serde(skip_serializing_if = "Option::is_none")]
     text_index: Option<TextIndexFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_patch: Option<TextPatchFrame>,
     analysis: Option<AnalysisFrame>,
     offset_table: Option<OffsetTableFrame>,
     bookmarks: [char; 8],
@@ -1314,6 +1334,7 @@ pub(crate) struct Session<S: ByteSource> {
     text_options: TextOptions,
     text_edit_encoding: Option<TextEncoding>,
     text_character_target: Option<TextCharacterTarget>,
+    text_patch: Option<TextPatch>,
     text_horizontal: usize,
     text_index: Option<TextIndex>,
     text_index_ticket: u32,
@@ -1386,6 +1407,7 @@ impl<S: ByteSource> Session<S> {
             text_options: TextOptions::default(),
             text_edit_encoding: None,
             text_character_target: None,
+            text_patch: None,
             text_horizontal: 0,
             text_index: None,
             text_index_ticket: 0,
@@ -1456,6 +1478,7 @@ impl<S: ByteSource> Session<S> {
         self.editor.complete_save(source);
         self.text_edit_encoding = None;
         self.text_character_target = None;
+        self.text_patch = None;
         self.low_nibble = false;
         self.ascii_input = false;
         self.copy_export = None;
@@ -1674,6 +1697,25 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
+        match &request {
+            Request::TextPatchStep { ticket }
+                if self
+                    .text_patch
+                    .as_ref()
+                    .is_none_or(|patch| patch.ticket != *ticket || !patch.is_preparing()) =>
+            {
+                return;
+            }
+            Request::TextPatchCancel { ticket }
+                if self
+                    .text_patch
+                    .as_ref()
+                    .is_none_or(|patch| patch.ticket != *ticket) =>
+            {
+                return;
+            }
+            _ => {}
+        }
         match (&request, &self.text_index) {
             (Request::TextIndexStep { ticket }, index)
                 if index.as_ref().is_none_or(|index| index.ticket != *ticket) =>
@@ -1714,6 +1756,16 @@ impl<S: ByteSource> Session<S> {
             request,
             Request::Resize { .. }
                 | Request::ExtensionDecisionsRestore { .. }
+                | Request::TextPatchStep { .. }
+                | Request::TextPatchApply { .. }
+                | Request::TextPatchCancel { .. }
+        ) {
+            self.text_patch = None;
+        }
+        if !matches!(
+            request,
+            Request::Resize { .. }
+                | Request::ExtensionDecisionsRestore { .. }
                 | Request::IntegerApply { .. }
         ) {
             self.integer_review = None;
@@ -1749,6 +1801,7 @@ impl<S: ByteSource> Session<S> {
             Request::SearchStep
                 | Request::FileSetSearchStep { .. }
                 | Request::TextIndexStep { .. }
+                | Request::TextPatchStep { .. }
                 | Request::ReferenceStep
                 | Request::BlockTransferStep { .. }
                 | Request::BlockFillStep
@@ -2209,6 +2262,23 @@ impl<S: ByteSource> Session<S> {
                 {
                     self.text_character_target = None;
                 }
+                return Ok(());
+            }
+            Request::TextPatchPrepare {
+                ticket,
+                offset,
+                length,
+                input,
+            } => {
+                return self.prepare_text_patch(ticket, &offset, &length, input);
+            }
+            Request::TextPatchStep { ticket } => {
+                self.step_text_patch(ticket);
+                return Ok(());
+            }
+            Request::TextPatchApply { ticket } => return self.apply_text_patch(ticket),
+            Request::TextPatchCancel { .. } => {
+                self.text_patch = None;
                 return Ok(());
             }
             Request::Key { input }
@@ -4036,6 +4106,8 @@ impl<S: ByteSource> Session<S> {
             encoding: self.text_options.encoding,
             resolved_encoding,
             can_edit: resolved_encoding.edit_encoding().is_some(),
+            can_patch: !self.editor.is_read_only()
+                && matches!(resolved_encoding, TextEncoding::Native(id) if encoding::IsoPatchDraft::supports_encoding(id)),
             encoding_label: self.text_options.encoding.label(),
             line_feed: self.text_options.line_feed,
             line_feed_label: self.text_options.line_feed.label(),
@@ -5246,6 +5318,7 @@ impl<S: ByteSource> Session<S> {
                 ticket: index.ticket,
                 indexed_until: format!("{:016X}", index.indexed_until),
             }),
+            text_patch: self.text_patch.as_ref().map(TextPatch::frame),
             analysis,
             offset_table,
             bookmarks,
@@ -10376,6 +10449,68 @@ mod tests {
         request(&mut session, r#"{"action":"key","input":"🙂"}"#);
         assert!(!session.request_failed);
         assert_eq!(current_bytes(&mut session), b"\xA9\x03A\0\x3D\xD8\x42\xDE");
+        session.request(Request::Discard);
+        assert_eq!(current_bytes(&mut session), original);
+    }
+
+    #[test]
+    fn browser_iso_text_patch_requires_review_and_is_undoable() {
+        let original = b"A\x1b$B$\x22$$\x1b(BZ";
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"iso-2022-jp","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        assert!(session.frame().text.can_patch);
+        assert!(!session.frame().text.can_edit);
+
+        let prepare = |session: &mut Session<_>, ticket| {
+            session.request(Request::TextPatchPrepare {
+                ticket,
+                offset: "4".into(),
+                length: "2".into(),
+                input: "Q".into(),
+            });
+        };
+        let finish = |session: &mut Session<_>, ticket| {
+            for _ in 0..8 {
+                session.request(Request::TextPatchStep { ticket });
+            }
+            serde_json::to_value(session.frame()).unwrap()["text_patch"].clone()
+        };
+        prepare(&mut session, 1);
+        session.request(Request::TextPatchApply { ticket: 1 });
+        assert!(session.request_failed);
+        assert!(!session.editor.is_editing());
+        assert_eq!(current_bytes(&mut session), original);
+
+        prepare(&mut session, 2);
+        session.request(Request::TextPatchCancel { ticket: 1 });
+        let preview = finish(&mut session, 2);
+        assert_eq!(preview["state"], "ready", "{preview}");
+        assert_eq!(preview["offset"], "0000000000000001");
+        assert_eq!(preview["length"], "5");
+        assert_eq!(preview["bytes"], "51 1B 24 42");
+        assert_eq!(preview["transitions"], serde_json::json!(["+1  1B 24 42"]));
+        assert_eq!(preview["delta"], "-1");
+        assert_eq!(current_bytes(&mut session), original);
+        session.request(Request::TextPatchCancel { ticket: 2 });
+        session.request(Request::TextPatchApply { ticket: 2 });
+        assert!(session.request_failed);
+        assert!(!session.dirty());
+
+        prepare(&mut session, 3);
+        assert_eq!(finish(&mut session, 3)["state"], "ready");
+        session.request(Request::TextPatchApply { ticket: 3 });
+        assert!(!session.request_failed, "{}", session.status);
+        assert!(session.editor.is_editing());
+        let revised = b"AQ\x1b$B$$\x1b(BZ";
+        assert_eq!(current_bytes(&mut session), revised);
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), original);
+        session.request(Request::Redo);
+        assert_eq!(current_bytes(&mut session), revised);
         session.request(Request::Discard);
         assert_eq!(current_bytes(&mut session), original);
     }

@@ -5265,6 +5265,38 @@ def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = Fal
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def iso_text_patch(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "iso-2022-jp-patch.bin"
+    original = b"pre\x1b$B$\x22$\x24\x1b(BZ"
+    revised = b"preA\x1b$B$\x24\x1b(BZ"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "review an ISO-2022-JP Text edit") as session:
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
+        session.expect_current_frame("preあいZ".encode(), "source must decode before editing")
+        for apply in (False, True):
+            session.send(CTRL_E, "Open a checked Text edit", expect_output=b"ISO-2022-JP text")
+            session.send(b"6\t2\t" + bracketed_paste(b"A") + b"\r", "Review actual splice")
+            session.expect_current_frame(b"Source 0x3 + 0x5", "expanded physical range is missing")
+            session.expect_current_frame(b"41 1B 24 42", "review must show exact replacement bytes")
+            session.expect_file(original, mtime_ns=mtime_ns)
+            session.send(b"\r" if apply else ESC, "Apply the review" if apply else "Cancel the review")
+            session.expect_file(original, mtime_ns=mtime_ns)
+        session.expect_current_frame("preAいZ".encode(), "staged edit changed the untouched suffix")
+        session.send(b"\x1a", "Undo one checked patch")
+        session.expect_current_frame("preあいZ".encode(), "one undo must restore the whole splice")
+        session.send(b"\x19", "Redo one checked patch")
+        session.expect_current_frame("preAいZ".encode(), "redo must preserve the untouched suffix")
+        session.send(CTRL_S, "Save the checked edit", commit_path=path)
+        session.expect_file(revised)
+        session.send(F10, "Exit after saving", expect_exit=True)
+        session.finish()
+        session.expect_file(revised)
+
+
 def progressive_text_index(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "iso-2022-jp-seek.bin"
@@ -10348,6 +10380,8 @@ def main() -> int:
             if options.only_native_encodings:
                 native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
                 print("PASS: native catalog filtering, preview/cancel, UTF-32 source offsets and unchanged bytes/mtime")
+                iso_text_patch(binary, root / "iso-text-patch")
+                print("PASS: native ISO-2022-JP preview, cancel, undo, redo, and exact saved bytes")
                 progressive_text_index(binary, root / "progressive-text-index")
                 print("PASS: native Text Goto indexed in the background, canceled to Hex, and resumed with unchanged bytes/mtime")
                 stateful_text_search(binary, root / "stateful-text-search")
@@ -10537,6 +10571,8 @@ def main() -> int:
             print("PASS: native Text repairs malformed UTF-8 and UTF-16 through raw digit input")
             native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
             print("PASS: native encoding catalog preview, UTF-32 selection and unchanged source bytes/mtime")
+            iso_text_patch(binary, root / "iso-text-patch")
+            print("PASS: native ISO-2022-JP preview, cancel, undo, redo, and exact saved bytes")
             text_translation_table(binary, root / "text-translation-table")
             print("PASS: XLT display, search, exact translated export, and unchanged source file")
             text_code_page(binary, root / "text-code-page")

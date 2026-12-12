@@ -943,6 +943,11 @@ impl<S: ByteSource> Ui<S> {
             base.render(frame, area, &self.base_presets, wide);
             return;
         }
+        if let Some(Dialog::TextPatch(panel)) = &mut self.dialog {
+            let close = panel.render(frame, area);
+            self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::NameTransfer(panel)) => panel.render(frame, area),
             Some(Dialog::Annotations(panel)) => {
@@ -1070,6 +1075,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::BlockWrite(_)
                 | Dialog::Base(_)
                 | Dialog::TextEncoding(_)
+                | Dialog::TextPatch(_)
                 | Dialog::Extensions(_),
             )
             | None => {}

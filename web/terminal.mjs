@@ -65,6 +65,7 @@ function emptyStatus() {
 function operationBusy() {
     return exporting || frame?.searching || frame?.replaying || Boolean(frame?.block_fill)
         || Boolean(frame?.extension_run) || Boolean(frame?.text_index)
+        || frame?.text_patch?.state === "preparing"
         || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer, frame?.crypt]
             .some((operation) => operation?.state === "scanning");
 }
@@ -333,7 +334,7 @@ function send(action, args = {}) {
     if (action === "begin" && frame.mode === "Hex" && !frame.editing) {
         return startHexEdit(activeSession, { kind: "command", command: { action } });
     }
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
         || action === "named" && args.id === "block.fill") {
         invalidateDownload();
         activeSession.pendingDownload = null;
@@ -561,6 +562,8 @@ let blockImportTicket = 0;
 let patchPanel = null;
 let cryptPanel = null;
 let characterPanel = null;
+let textPatchTicket = 0;
+let textPatchPanel = null;
 let textCharacterTicket = 0;
 let cryptTicket = 0;
 let cryptDraft = null;
@@ -634,6 +637,7 @@ function renderFrame(next, name, id, requestId) {
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
     renderIntegerReview(frame.integer_review);
+    renderTextPatch(frame.text_patch);
     renderChecksumReview(frame.checksum_review);
     renderStrings(frame.strings);
     renderExtensionResults(frame.extension_results);
@@ -1100,6 +1104,13 @@ function closePanel(options = {}) {
     clearDialogDismissConfirmation(false);
     closeIntegerReview();
     pendingAssemblySeed = null;
+    if (textPatchPanel && (!panelStack.length || dialogForm.contains(textPatchPanel.offset))) {
+        const { session, version, ticket } = textPatchPanel;
+        textPatchPanel = null;
+        if (ticket !== null && session === activeSession && version === documentVersion) {
+            send("text_patch_cancel", { ticket });
+        }
+    }
     if (characterPanel && (!panelStack.length || dialogForm.contains(characterPanel.field))) {
         const { session, version, ticket } = characterPanel;
         characterPanel = null;
@@ -1125,6 +1136,7 @@ function closePanel(options = {}) {
         }
         const content = dialogForm.querySelector(".dialog-content");
         if (content) content.scrollTop = previous.scrollTop;
+        renderTextPatch(frame?.text_patch);
         return;
     }
     closeAssemblyReview();
@@ -1461,6 +1473,115 @@ async function showTextCharacter() {
         validatePaste: (_pasted, value) => isUnicodeScalar(value),
     });
     characterPanel = panel;
+}
+
+function showTextPatch() {
+    if (!popup.hidden || frame?.mode !== "Text" || !frame.text.can_patch || operationBusy()) return;
+    const offset = input("Source offset (hex)", frame.block_marked ? frame.block_offset : frame.cursor);
+    const length = input("Source length (hex)", frame.block_marked ? frame.block_length : "0");
+    const replacement = document.createElement("textarea");
+    replacement.rows = 3;
+    replacement.maxLength = 4096;
+    replacement.spellcheck = false;
+    const label = document.createElement("label");
+    label.append("Replacement text", replacement);
+    const progress = document.createElement("div");
+    progress.setAttribute("role", "status");
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    const review = document.createElement("pre");
+    review.tabIndex = 0;
+    review.setAttribute("aria-label", "Reviewed source range and replacement bytes");
+    review.hidden = true;
+    const preview = button("Preview", null, "submit");
+    const apply = button("Apply", async () => {
+        if (panel.ticket === null || apply.disabled) return;
+        apply.disabled = true;
+        preview.disabled = true;
+        const next = await send("text_patch_apply", { ticket: panel.ticket });
+        if (textPatchPanel !== panel) return;
+        if (next && !next.request_failed) {
+            panel.ticket = null;
+            closePanel();
+        } else {
+            failed(next?.status || "The patch could not be applied.");
+        }
+    });
+    apply.disabled = true;
+    const panel = {
+        session: activeSession, version: documentVersion, ticket: null, offset: offset.field,
+        preview, apply, progress, error, review,
+    };
+    const failed = (message) => {
+        progress.textContent = "";
+        preview.disabled = false;
+        error.textContent = message;
+        error.hidden = false;
+    };
+    for (const field of [offset.field, length.field, replacement]) {
+        const numeric = field !== replacement;
+        if (numeric) field.maxLength = 18;
+        bindDataOnlyPaste(field, error, numeric
+            ? { validate: (_pasted, value) => /^(?:0x)?[0-9a-f]*$/i.test(value), byteLimit: 18 }
+            : { multiline: true, byteLimit: 4096 });
+        field.addEventListener("input", () => {
+            if (panel.ticket !== null) send("text_patch_cancel", { ticket: panel.ticket });
+            panel.ticket = null;
+            progress.textContent = "";
+            review.hidden = true;
+            error.hidden = true;
+            preview.disabled = false;
+            apply.disabled = true;
+        });
+    }
+    textPatchPanel = panel;
+    openPanel("Edit ISO-2022-JP text", [offset.wrapper, length.wrapper, label, progress, error,
+        review, preview, apply, button("Cancel", closePanel)]);
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (preview.disabled) return;
+        const ticket = textPatchTicket = (textPatchTicket + 1) >>> 0;
+        panel.ticket = ticket;
+        preview.disabled = true;
+        apply.disabled = true;
+        review.hidden = true;
+        error.hidden = true;
+        progress.textContent = "Checking decoder context";
+        const next = await send("text_patch_prepare", {
+            ticket, offset: offset.field.value, length: length.field.value, input: replacement.value,
+        });
+        if (textPatchPanel === panel && panel.ticket === ticket && (!next || next.request_failed)) {
+            failed(next?.status || "The preview could not be prepared.");
+        }
+    };
+}
+
+function renderTextPatch(patch) {
+    const panel = textPatchPanel;
+    if (!panel || !patch || patch.ticket !== panel.ticket || panel.session !== activeSession
+        || panel.version !== documentVersion || !dialogForm.contains(panel.offset)) return;
+    if (patch.state !== "ready") {
+        const failed = patch.state === "failed";
+        panel.progress.textContent = failed ? "" : patch.status;
+        panel.error.hidden = !failed;
+        if (failed) panel.error.textContent = patch.status;
+        panel.preview.disabled = !failed;
+        return;
+    }
+    if (!panel.review.hidden) return;
+    panel.progress.textContent = "";
+    panel.review.textContent = [
+        `Source range 0x${patch.offset} + 0x${patch.length}`,
+        `Length change ${patch.delta} bytes`,
+        "", "Replacement bytes", patch.bytes || "(empty)",
+        "", "State transitions at replacement offsets",
+        ...(patch.transitions.length ? patch.transitions : ["(none)"]),
+    ].join("\n");
+    panel.review.hidden = false;
+    panel.preview.disabled = false;
+    panel.apply.disabled = false;
+    panel.apply.focus();
 }
 
 function goto() {
@@ -4481,6 +4602,9 @@ function getBrowserActions() {
             viewing && (binary || frame.text.can_edit),
             viewing ? "Choose an editable Text encoding or switch to Hex." : viewReason,
             "Stage changes in an undoable transaction.", frame?.mode === "Text" ? "Ctrl+E" : "F3"),
+        action("edit.text-patch", "Edit ISO-2022-JP text", "Edit", showTextPatch,
+            available && !binary && frame.text.can_patch, !available ? waiting : "Select ISO-2022-JP in Text first.",
+            "Preview a checked replacement, insertion, or deletion.", "Ctrl+E"),
         action("edit.write-character", "Write character", "Edit", showTextCharacter,
             editing && !binary && frame.text.can_edit, !available ? waiting : "Begin editing in Text first.",
             "Write one character using the selected Text encoding.", "F2"),
@@ -4916,6 +5040,7 @@ function showHelp() {
         "F3 Edit · F9 saves changes in the browser session · Esc discards the edit transaction and leaves edit mode · use Download copy before closing",
         "In Hex edit, Tab switches byte entry columns.",
         "In Text, Ctrl+E begins editing with the selected encoding. Type a character or use Edit > Write character. Insert switches between insertion and overwrite.",
+        "With ISO-2022-JP, Ctrl+E opens a checked edit. Preview the source range and replacement bytes before applying.",
         "In Decode, a branch label follows the target and 0 returns.",
         "In Decode, Shift+branch label opens its checked pointer slot. Ctrl+B lists both actions.",
         "Ctrl+O opens one or more files. File > Switch file lists sessions; Ctrl+F11/F12 cycles them.",
@@ -5009,6 +5134,10 @@ function saveBrowserSession() {
 }
 
 function cancelOperation() {
+    if (textPatchPanel && dialogForm.contains(textPatchPanel.offset)) {
+        closePanel();
+        return;
+    }
     if (exporting) {
         exportCanceled = true;
         activeSession.exportCanceled = true;
@@ -5042,7 +5171,8 @@ function functionSlots(layer = "normal") {
     if (layer === "normal") {
         put(1, "Help", ready && showHelp);
         if (editing) {
-            put(2, text ? "Char" : code ? "Asm" : "", text ? showTextCharacter : code && assemble);
+            if (text && frame.text.can_patch) put(2, "Patch", showTextPatch);
+            else put(2, text ? "Char" : code ? "Asm" : "", text ? showTextCharacter : code && assemble);
             put(3, "Undo", () => send(text ? "undo" : "begin"));
             put(4, "Byte", binary && !code && (() => openInteger("byte-bits")));
             put(5, "Word", binary && !code && (() => openInteger("word-bits")));
@@ -5626,7 +5756,7 @@ document.addEventListener("keydown", (event) => {
             } else if (event.ctrlKey && ["Home", "End"].includes(key)) {
                 id = key === "Home" ? "navigate.first-byte" : "navigate.last-byte";
             } else if (event.ctrlKey && lower === "e" && frame?.mode === "Text") {
-                id = "edit.begin";
+                id = frame.text.can_patch ? "edit.text-patch" : "edit.begin";
             }
         }
         if (lower === "k" && !event.shiftKey) {

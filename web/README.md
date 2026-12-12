@@ -209,6 +209,13 @@ at a time. F9 saves to the browser session. **File → Save a modified copy**
 downloads the current bytes. Esc discards a pending transaction after any
 open dialog has closed.
 
+For ISO-2022-JP, choose **Edit → Edit ISO-2022-JP text** or press Ctrl+E.
+Enter a physical offset and length in hexadecimal. Use a zero length to
+insert, or an empty replacement to delete a nonempty range. **Preview**
+shows the exact source range, replacement bytes, decoder state changes,
+and file-length change. **Apply** stages the reviewed bytes as one undoable
+edit. Escape cancels the form or preview.
+
 F5 jumps to a file offset or an address supported by the portable core. F7
 starts a text, hex, or slash-separated instruction search. Instruction search
 uses the active x86 or AArch64 Decode profile and can advance by decoded command

@@ -487,6 +487,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::Annotations(_) => "Names",
         Dialog::NameTransfer(_) => "name transfer",
         Dialog::Input(_) => "prompt",
+        Dialog::TextPatch(_) => "ISO-2022-JP Text patch",
         Dialog::Base(_) => "display base",
         Dialog::Resize(_) => "resize confirmation",
         Dialog::Search(_) => "Search",

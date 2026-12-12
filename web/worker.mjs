@@ -308,6 +308,7 @@ function publish(requestId, startsHexEdit) {
     const logicalScanning = frame.logical?.state === "scanning";
     const blockTransferScanning = frame.block_transfer?.state === "scanning";
     const textIndex = frame.text_index;
+    const textPatch = frame.text_patch?.state === "preparing" ? frame.text_patch : null;
     blockFillActive = Boolean(frame.block_fill);
     blockImportReview = frame.block_import;
     checksumActive = checksumScanning;
@@ -318,10 +319,11 @@ function publish(requestId, startsHexEdit) {
     if (frame.extension_follow_pending) scheduleFollow();
     driveExtension(frame.extension_run);
     if ((frame.searching || referencesScanning || checksumScanning || stringsScanning || logicalScanning ||
-        blockTransferScanning || cryptActive || blockFillActive || macroActive || textIndex) &&
+        blockTransferScanning || cryptActive || blockFillActive || macroActive || textIndex || textPatch) &&
         operationTimer === undefined) {
         const action = macroActive ? "macro_step"
             : textIndex ? "text_index_step"
+            : textPatch ? "text_patch_step"
             : cryptActive ? "crypt_step"
             : checksumScanning ? "checksum_step"
             : stringsScanning ? "strings_step"
@@ -332,6 +334,8 @@ function publish(requestId, startsHexEdit) {
             : "search_step";
         const command = action === "text_index_step"
             ? { action, ticket: textIndex.ticket }
+            : action === "text_patch_step"
+            ? { action, ticket: textPatch.ticket }
             : cryptActive
             ? { action, ticket: frame.crypt.ticket }
             : checksumScanning
@@ -347,7 +351,7 @@ function publish(requestId, startsHexEdit) {
             operationTimer = undefined;
             try {
                 // Yield after a bounded group so Esc can reach the worker.
-                const steps = action === "text_index_step" || frame.decoder_indexing ? 1 : 8;
+                const steps = textIndex || textPatch || frame.decoder_indexing ? 1 : 8;
                 for (let step = 0; step < steps; step++) request(command);
                 publish();
             } catch (error) {
@@ -827,7 +831,9 @@ self.onmessage = async ({ data: message }) => {
             if (operationTimer !== undefined || extensionActive || pointerFrame?.text_index) {
                 clearTimeout(operationTimer);
                 operationTimer = undefined;
-                request({ action: macroActive ? "macro_cancel"
+                const textPatch = pointerFrame?.text_patch;
+                request(textPatch?.state === "preparing" ? { action: "text_patch_cancel", ticket: textPatch.ticket }
+                    : { action: macroActive ? "macro_cancel"
                     : extensionActive ? "extension_cancel"
                     : pointerFrame?.text_index ? "text_index_cancel"
                     : cryptActive ? "crypt_cancel"

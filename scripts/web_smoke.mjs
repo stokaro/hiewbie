@@ -2024,6 +2024,55 @@ try {
     assert.deepEqual(await readFile(nativeTextFixture), nativeTextBytes);
     console.log("PASS: Chromium used the shared 80+ native catalog, canceled alias filtering without mutation, and kept UTF-32 search/Strings byte offsets.");
 
+    const isoPatchFixture = join(directory, "iso-2022-jp-patch.bin");
+    const isoPatchOriginal = Buffer.from("pre\x1b$B$\x22$\x24\x1b(BZ", "ascii");
+    const isoPatchExpected = Buffer.from("preA\x1b$B$\x24\x1b(BZ", "ascii");
+    await writeFile(isoPatchFixture, isoPatchOriginal);
+    await selectFile("#file", isoPatchFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-iso-2022-jp" });
+    for (const apply of [false, true]) {
+        if (apply) await key("e", true);
+        else await runMenuAction("Edit", "edit.text-patch");
+        await poll("the ISO-2022-JP patch form", async () =>
+            (await text("#dialog-title")) === "Edit ISO-2022-JP text");
+        await evaluate(`(() => {
+            const form = document.querySelector("#dialog-form");
+            const [offset, length] = form.querySelectorAll("input");
+            offset.value = "6";
+            length.value = "2";
+            form.querySelector("textarea").value = "A";
+            form.requestSubmit();
+        })()`);
+        await poll("checked ISO-2022-JP bytes before apply", () => evaluate(`
+            (() => {
+                const review = document.querySelector("#dialog-form pre");
+                return !review?.hidden
+                    && review.textContent.includes("0x0000000000000003 + 0x5")
+                    && review.textContent.includes("41 1B 24 42")
+                    && review.textContent.includes("+1  1B 24 42");
+            })()
+        `));
+        assert(!(await text("#position")).includes("EDITMODE"));
+        assert((await text("#viewport")).includes("preあいZ"));
+        if (apply) await clickFormButton("Apply");
+        else await key("Escape");
+        await poll("the closed Text patch review", () => evaluate('document.querySelector("#popup").hidden'));
+    }
+    await poll("the staged checked Text patch", async () => (await text("#viewport")).includes("preAいZ"));
+    await key("z", true);
+    await poll("undo of the complete checked patch", async () => (await text("#viewport")).includes("preあいZ"));
+    await key("y", true);
+    await poll("redo of the complete checked patch", async () => (await text("#viewport")).includes("preAいZ"));
+    await key("F9");
+    await waitStatus("Modified in this browser session");
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("iso-2022-jp-patch.bin.patched", isoPatchExpected.length), isoPatchExpected);
+    assert.deepEqual(await readFile(isoPatchFixture), isoPatchOriginal);
+    console.log("PASS: Chromium reviewed and canceled an ISO-2022-JP patch, then applied, undid, redid, and checked the exact downloaded bytes.");
+
     const isoTextFixture = join(directory, "iso-2022-jp-seek.bin");
     const isoTextBytes = Buffer.alloc(4 * 1024 * 1024 + 3);
     isoTextBytes.set([0x1b, 0x24, 0x42]);

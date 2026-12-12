@@ -20,6 +20,44 @@ fn utf32_le(text: &str) -> Vec<u8> {
 }
 
 #[test]
+fn native_iso_text_patch_previews_before_staging_and_keeps_undo() {
+    let source = b"pre\x1b$B$\x22$\x24\x1b(BZ";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "iso-2022-jp");
+    for apply in [false, true] {
+        control(&mut ui, KeyCode::Char('e'));
+        assert!(screen(&mut ui, 80, 25).contains("Edit ISO-2022-JP text"));
+        type_text(&mut ui, "6");
+        key(&mut ui, KeyCode::Tab);
+        type_text(&mut ui, "2");
+        key(&mut ui, KeyCode::Tab);
+        ui.paste("A");
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.text_patch_pending());
+        for _ in 0..8 {
+            ui.step_text_patch();
+        }
+        let preview = screen(&mut ui, 80, 25);
+        assert!(preview.contains("Source 0x3 + 0x5"), "{preview}");
+        assert!(preview.contains("41 1B 24 42"), "{preview}");
+        assert!(preview.contains("State transitions"), "{preview}");
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.is_editing());
+        key(&mut ui, if apply { KeyCode::Enter } else { KeyCode::Esc });
+        assert!(ui.dialog.is_none());
+    }
+    assert!(ui.editor.is_editing(), "{}", ui.message);
+    assert_eq!(bytes(&mut ui), b"preA\x1b$B$\x24\x1b(BZ");
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), source);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), b"preA\x1b$B$\x24\x1b(BZ");
+    ui.dispatch(Command::DiscardEdit);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn native_picker_filters_aliases_previews_and_cancels_without_mutation() {
     let source = b"\xcf\xf0\xe8\xe2\xe5\xf2\r\n";
     let mut ui = ui(source);

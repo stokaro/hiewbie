@@ -87,13 +87,40 @@ pub struct IsoPatchDraft {
 }
 
 impl IsoPatchDraft {
+    /// Only the ISO-2022-JP profile supports this checked editing route.
+    pub fn supports_encoding(id: EncodingId) -> bool {
+        super::multibyte::is_stateful(id.profile().backend)
+    }
+
+    /// Interpret the hexadecimal physical coordinates entered in the patch form.
+    pub fn parse_range(offset: &str, length: &str) -> Result<FileRange, Error> {
+        fn hex_number(input: &str) -> Result<u64, Error> {
+            const INVALID: Error =
+                Error::InvalidPattern("Enter an unsigned hexadecimal offset and length");
+            let input = input.trim();
+            let digits = input
+                .strip_prefix("0x")
+                .or_else(|| input.strip_prefix("0X"))
+                .unwrap_or(input);
+            if digits.len() > 16 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(INVALID);
+            }
+            u64::from_str_radix(digits, 16).map_err(|_| INVALID)
+        }
+
+        Ok(FileRange {
+            offset: FileOffset::new(hex_number(offset)?),
+            len: hex_number(length)?,
+        })
+    }
+
     pub fn begin<S: ByteSource>(
         document: &Document<S>,
         id: EncodingId,
         range: FileRange,
         text: String,
     ) -> Result<Self, Error> {
-        if !super::multibyte::is_stateful(id.profile().backend) {
+        if !Self::supports_encoding(id) {
             return Err(Error::Unavailable("This patch requires ISO-2022-JP"));
         }
         if range.len > MAX_SOURCE_BYTES || text.len() > MAX_REPLACEMENT_TEXT_BYTES {
@@ -629,7 +656,7 @@ mod tests {
     #[test]
     fn editor_stages_the_reviewed_patch_and_discards_the_whole_transaction() {
         let original = b"\x1b$B$\x22$\x24$\x26\x1b(BZ";
-        let mut editor = Editor::new(document(original), true);
+        let mut editor = Editor::new(document(original), false);
         let patch = preview(editor.document_mut(), range(5, 2), "A").unwrap();
         assert!(editor.stage_iso_text_patch(&patch).is_err());
         assert_eq!(content(editor.document_mut()), original);

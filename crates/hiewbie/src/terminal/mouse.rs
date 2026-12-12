@@ -570,6 +570,7 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::License(_)
                     | Dialog::FileInformation(_)
                     | Dialog::Input(_)
+                    | Dialog::TextPatch(_)
                     | Dialog::Annotations(_)
                     | Dialog::Resize(_)
                     | Dialog::Integer(_)

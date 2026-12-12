@@ -1214,7 +1214,7 @@ const VIEW_FALLBACKS: &[Entry] = &[
     section(20, "hiewbie keys"),
     key(
         "Ctrl-E",
-        "Start character entry using the selected encoding",
+        "Start character entry or review an ISO-2022-JP edit",
     ),
     key("Ctrl-G", "Open the address prompt"),
     key("Ctrl-F", "Open the pattern prompt"),
@@ -1250,6 +1250,7 @@ const PATCHES: Entry = key(
 
 const TEXT_EDIT: &[Entry] = &[
     key("Tab", "Switch between raw Hex and encoded character entry"),
+    key("Ctrl-E", "Review another checked edit in ISO-2022-JP"),
     key(
         "Insert / Ctrl-B",
         "Switch between character insertion and overwrite",
