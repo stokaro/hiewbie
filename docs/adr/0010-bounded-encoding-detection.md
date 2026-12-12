@@ -64,6 +64,11 @@ produces byte-exact inputs for Unicode boundaries, padding, random bytes,
 compression, and text inside a binary. These samples have their own control
 split. Measure classification accuracy on independently sourced documents.
 
+The [first document cohort](../../experiments/encoding-detection/README.md)
+pins twelve public-domain editions by content hash, with distinct editions and
+authors assigned to calibration and holdout. Its generator records independent
+codec identities, complete and sample-limited byte ranges, and reference text.
+
 An initial check of the first 128 KiB of each UD 2.19 test file found document
 markers in English EWT and Czech CAC. Russian GSD, Chinese GSD, and Korean GSD
 had no document markers in the inspected prefixes. Japanese GSD marked each
