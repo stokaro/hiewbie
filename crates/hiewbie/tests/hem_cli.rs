@@ -547,3 +547,44 @@ fn a_crash_names_the_module_and_the_offset() {
         "{report}"
     );
 }
+
+#[test]
+fn a_menu_may_list_tens_of_thousands_of_lines() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let answers = [
+        "--hem-answer",
+        "12",
+        "--hem-answer",
+        "30000",
+        "--hem-answer",
+        "Enter",
+    ];
+    let output = report(&run(&host, &module, &answers, &file));
+    // WhereComesFrom lists every reference in a file as one menu.
+    let lines = output["exchanges"][1]["text"].as_array().unwrap();
+    assert_eq!(lines.len(), 30_000);
+    assert_eq!(lines[29_999], "Line 30000");
+    assert_eq!(output["exchanges"][2]["text"][0], "Chose 30000", "{output}");
+}
+
+#[test]
+fn an_invalid_free_fails_the_call_and_the_module_goes_on() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let answers = ["--hem-answer", "13", "--hem-answer", "Enter"];
+    // LoadMapEx frees an invalid pointer after it fails to load a map file.
+    // In a program whose subsystem version is 6 or higher, Windows would end
+    // the helper with C0000374 instead.
+    let output = report(&run(&host, &module, &answers, &file));
+    assert_eq!(
+        output["exchanges"][1]["text"][0], "HeapFree of an invalid pointer returned 0",
+        "{output}"
+    );
+}

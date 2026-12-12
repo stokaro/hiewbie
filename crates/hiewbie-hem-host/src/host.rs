@@ -21,7 +21,8 @@ use hiewbie_hem::abi::{
 };
 use hiewbie_hem::imports;
 use hiewbie_hem::wire::{
-    self, CHUNK, FromHelper, Keys, MAX_LINES, MAX_TEXT, Module, Reply, Request, ToHelper,
+    self, CHUNK, FromHelper, Keys, MAX_LINES, MAX_LIST_TEXT, MAX_TEXT, Module, Reply, Request,
+    ToHelper,
 };
 use windows_sys::Win32::Foundation::{
     FreeLibrary, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HMODULE,
@@ -240,7 +241,7 @@ fn lines(
         note(format!("{}: {count} lines is too many", service.name()));
         return Err(status::PARAMETER_INVALID);
     }
-    if table == 0 {
+    let read = if table == 0 {
         if count == 0 {
             return Ok(Vec::new());
         }
@@ -250,27 +251,38 @@ fn lines(
         // SAFETY: the module passed this as its line callback. It runs module
         // code, which the user agreed to run; nothing here is borrowed.
         let callback: LineFn = unsafe { std::mem::transmute(callback as usize) };
-        return (0..count)
+        (0..count)
             .map(|index| {
                 // SAFETY: as above; the result is checked before it is read.
                 let line = unsafe { callback(index as i32, data as usize as *mut c_void) };
                 shown(line as usize as u32, "line", service)
             })
-            .collect();
-    }
-    let Some(pointers) = memory::read(table, count * 4) else {
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        let Some(pointers) = memory::read(table, count * 4) else {
+            note(format!(
+                "{}: the line table is not readable",
+                service.name()
+            ));
+            return Err(status::PARAMETER_INVALID);
+        };
+        pointers
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pointer| shown(u32::from_le_bytes(*pointer), "line", service))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let text: usize = read.iter().map(String::len).sum();
+    if text > MAX_LIST_TEXT {
         note(format!(
-            "{}: the line table is not readable",
-            service.name()
+            "{}: the lines hold more than {} MiB of text",
+            service.name(),
+            MAX_LIST_TEXT >> 20
         ));
         return Err(status::PARAMETER_INVALID);
-    };
-    pointers
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|pointer| shown(u32::from_le_bytes(*pointer), "line", service))
-        .collect()
+    }
+    Ok(read)
 }
 
 fn keys(service: Service, pointers: Option<abi::KeyPointers>) -> Result<Keys, i32> {
