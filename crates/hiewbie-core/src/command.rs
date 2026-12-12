@@ -548,6 +548,16 @@ impl<S: ByteSource> Editor<S> {
         Ok(changed)
     }
 
+    /// Stage a reviewed ISO-2022-JP patch in the active edit transaction.
+    /// The caller can still discard the transaction after staging it.
+    pub fn stage_iso_text_patch(
+        &mut self,
+        preview: &crate::encoding::IsoPatchPreview,
+    ) -> Result<bool, Error> {
+        let replacement = preview.checked_replacement(&self.document)?;
+        self.replace_many_literal(&[replacement])
+    }
+
     #[must_use]
     pub const fn cursor(&self) -> FileOffset {
         self.cursor

@@ -1,7 +1,9 @@
 //! Bounded, revision-checked replacement of decoded ISO-2022-JP text.
 
 use crate::formats::FileRange;
-use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES};
+use crate::{
+    ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, MAX_READ_BYTES,
+};
 
 use super::{DecodeStatus, DecodedUnit, Decoder, DecoderIndexPosition, DecoderSeek, EncodingId};
 
@@ -53,6 +55,18 @@ impl IsoPatchPreview {
     pub fn apply<S: ByteSource>(&self, document: &mut Document<S>) -> Result<(), Error> {
         check_revision(&self.revision, document)?;
         document.replace_literal(self.range.offset, self.range.len, &self.bytes)
+    }
+
+    pub(crate) fn checked_replacement<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+    ) -> Result<LiteralReplacement, Error> {
+        check_revision(&self.revision, document)?;
+        Ok(LiteralReplacement {
+            offset: self.range.offset,
+            removed: self.range.len,
+            bytes: self.bytes.clone(),
+        })
     }
 }
 
@@ -424,7 +438,7 @@ fn preserves(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::MemorySource;
+    use crate::{Command, Editor, MemorySource};
     use std::{cell::Cell, io};
 
     fn document(bytes: &[u8]) -> Document<MemorySource> {
@@ -610,5 +624,25 @@ mod tests {
         let plan = result.unwrap();
         assert_eq!(plan.bytes(), b"\x1b(BZ\x1b$B");
         assert!(!doc.is_dirty());
+    }
+
+    #[test]
+    fn editor_stages_the_reviewed_patch_and_discards_the_whole_transaction() {
+        let original = b"\x1b$B$\x22$\x24$\x26\x1b(BZ";
+        let mut editor = Editor::new(document(original), true);
+        let patch = preview(editor.document_mut(), range(5, 2), "A").unwrap();
+        assert!(editor.stage_iso_text_patch(&patch).is_err());
+        assert_eq!(content(editor.document_mut()), original);
+
+        editor.dispatch(Command::BeginEdit).unwrap();
+        assert!(editor.stage_iso_text_patch(&patch).unwrap());
+        assert_eq!(
+            content(editor.document_mut()),
+            b"\x1b$B$\x22\x1b(BA\x1b$B$\x26\x1b(BZ"
+        );
+        assert!(editor.stage_iso_text_patch(&patch).is_err());
+        editor.dispatch(Command::DiscardEdit).unwrap();
+        assert_eq!(content(editor.document_mut()), original);
+        assert!(!editor.is_editing());
     }
 }
