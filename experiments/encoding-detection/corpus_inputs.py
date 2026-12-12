@@ -6,6 +6,28 @@ from pathlib import Path
 
 
 MAX_SAMPLE_BYTES = 65536
+OBSERVATION_IDENTITY = (
+    "id", "source_group", "sample_sha256", "expected_class", "exact_profile", "complete_sample",
+)
+
+
+def match_observations(baseline, candidate):
+    """Join observations only when both reports describe the same input bytes."""
+    detector = candidate["detector"]
+    if any(baseline[key] != candidate[key] for key in ("corpus", "split")):
+        raise ValueError(f"corpus or split differs for {detector}")
+    references = baseline["observations"]
+    observations = candidate["observations"]
+    suggestions = {row["id"]: row for row in observations}
+    if len(suggestions) != len(observations) or len({row["id"] for row in references}) != len(references):
+        raise ValueError(f"duplicate sample in reports for {detector}")
+    if {row["id"] for row in references} != suggestions.keys():
+        raise ValueError(f"sample coverage differs for {detector}")
+    for expected in references:
+        observed = suggestions[expected["id"]]
+        if any(expected[key] != observed[key] for key in OBSERVATION_IDENTITY):
+            raise ValueError(f"sample identity differs for {detector}: {expected['id']}")
+        yield expected, observed
 
 
 def read_split(root, split):

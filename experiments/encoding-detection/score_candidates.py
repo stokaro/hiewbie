@@ -6,8 +6,8 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
+from corpus_inputs import match_observations
 
-IDENTITY = ("id", "source_group", "sample_sha256", "expected_class", "exact_profile", "complete_sample")
 RUST_BACKENDS = {"chardetng-1.0.0", "charset-normalizer-1.1.0"}
 RUST_WHATWG = {"big5", "euc-jp", "euc-kr", "iso-2022-jp", "shift-jis"}
 PYTHON_COMPARISON = {
@@ -42,22 +42,10 @@ def map_label(detector, label, catalog):
     return catalog.get(catalog_key(label)), True
 
 
-def by_id(report):
-    rows = {row["id"]: row for row in report["observations"]}
-    if len(rows) != len(report["observations"]):
-        raise ValueError(f"duplicate sample in {report['detector']}")
-    return rows
-
-
 def score(baseline, candidate):
     detector = candidate["detector"]
     if detector not in RUST_BACKENDS | {"chardet-7.7.0"}:
         raise ValueError(f"unknown label mapping for {detector}")
-    if any(baseline[key] != candidate[key] for key in ("corpus", "split")):
-        raise ValueError(f"corpus or split differs for {detector}")
-    references, suggestions = by_id(baseline), by_id(candidate)
-    if references.keys() != suggestions.keys():
-        raise ValueError(f"sample coverage differs for {detector}")
     catalog = {
         catalog_key(label): entry["id"]
         for entry in baseline["catalog"]
@@ -69,10 +57,8 @@ def score(baseline, candidate):
     sources = defaultdict(set)
     confusion = defaultdict(Counter)
     recalls = {k: Counter(exact=0, compatible=0) for k in (1, 3)} if ranked else None
-    for sample_id, expected in references.items():
-        observed = suggestions[sample_id]
-        if any(expected[key] != observed[key] for key in IDENTITY):
-            raise ValueError(f"sample identity differs for {detector}: {sample_id}")
+    for expected, observed in match_observations(baseline, candidate):
+        sample_id = expected["id"]
         kind = expected["expected_class"]
         compatible = expected.get("compatible_profiles")
         verified = expected["source_mapping_agrees"] is True and compatible is not None

@@ -2,19 +2,18 @@ use std::io::{self, Read};
 
 use serde_json::{Value, json};
 
+#[cfg(feature = "policy")]
+mod policy;
+
 const MAX_SAMPLE_BYTES: usize = 65_536;
 
 #[cfg(feature = "chardetng")]
-fn detect_chardetng(bytes: &[u8], complete_sample: bool) -> Value {
+fn guess_chardetng(bytes: &[u8], complete_sample: bool) -> &'static str {
     use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 
     let mut detector = EncodingDetector::new(Iso2022JpDetection::Allow);
     detector.feed(bytes, complete_sample);
-    let guess = detector.guess(None, Utf8Detection::Allow);
-    json!({
-        "encoding": guess.name(),
-        "format": "single-guess",
-    })
+    detector.guess(None, Utf8Detection::Allow).name()
 }
 
 #[cfg(feature = "charset-normalizer")]
@@ -61,7 +60,12 @@ fn main() -> io::Result<()> {
 
     let result: Value = match detector.as_str() {
         #[cfg(feature = "chardetng")]
-        "chardetng" => Ok(detect_chardetng(&bytes, complete_sample)),
+        "chardetng" => Ok(json!({
+            "encoding": guess_chardetng(&bytes, complete_sample),
+            "format": "single-guess",
+        })),
+        #[cfg(feature = "policy")]
+        "chardetng-policy" => Ok(policy::observe(&bytes, complete_sample)),
         #[cfg(feature = "charset-normalizer")]
         "charset-normalizer" => detect_charset_normalizer(&bytes),
         _ => Err(io::Error::other("detector feature is unavailable")),

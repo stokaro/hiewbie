@@ -230,3 +230,39 @@ CJK labels supplied compatible text but no exact matches to the expected
 profiles in this cohort. These data identify candidates for a policy with
 native validation and abstention. Auto selection and confidence calibration
 remain open.
+
+### Frozen Central European admission policy
+
+The [ADR](../../docs/adr/0010-bounded-encoding-detection.md#first-v2-qualification-policy)
+defines the v2 gate. Build the development probe with its `policy` feature and
+record results on both v2 datasets. Set `split` to `calibration` or `holdout`,
+`binary` to the v2 controls directory, and `documents` to the v2 document
+directory. This runs the actual native validation on every input; the scorer
+then joins its results to the independent source labels and decoder matrix.
+
+```sh
+cargo build --release --locked \
+  --manifest-path experiments/encoding-detection/rust-detectors/Cargo.toml \
+  --features policy
+probe="${CARGO_TARGET_DIR:-experiments/encoding-detection/rust-detectors/target}/release/hiewbie-detection-probe"
+for corpus in documents binary; do
+  if [ "$corpus" = documents ]; then
+    input="$documents"; cohort="$split"
+  else
+    input="$binary"; cohort="binary-$split"
+  fi
+  cargo run --release --locked -p hiewbie-core --example detection_baseline -- \
+    "$input" "$cohort" --profile-matrix > "$corpus-native-$split.json"
+  python3 experiments/encoding-detection/run_rust_detectors.py "$probe" \
+    chardetng-policy "$input" "$cohort" > "$corpus-policy-$split.json"
+done
+python3 experiments/encoding-detection/qualify_policy.py \
+  "documents-native-$split.json" "documents-policy-$split.json" \
+  "binary-native-$split.json" "binary-policy-$split.json"
+```
+
+The calibration gate passed. The deterministic baseline identified 18 exact
+profiles, and the policy added eight correct results. Four were Windows-1250
+and four were ISO-8859-2. Each profile added two complete samples and two
+sample-limited prefixes, spanning two source documents. It added zero binary
+proposals on the 18 calibration controls.

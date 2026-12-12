@@ -9,7 +9,7 @@ import subprocess
 from corpus_inputs import observation_fields, read_split, verified_bytes
 
 
-DETECTORS = {"chardetng": "1.0.0", "charset-normalizer": "1.1.0"}
+DETECTORS = {"chardetng": "1.0.0", "charset-normalizer": "1.1.0", "chardetng-policy": "1.0.0"}
 
 
 def observe(probe, detector, root, sample):

@@ -110,3 +110,36 @@ native and WASM measurements, and reproduction commands. Set the thresholds
 for coverage and false positives from the deterministic baseline and the
 calibration results. A candidate that misses those thresholds remains out of
 Auto. Record that result and retain deterministic detection.
+
+## First v2 qualification policy
+
+`central-europe-v1` evaluates the pinned chardetng candidate against both v2
+splits before any adoption. On calibration the candidate identified Windows-1250
+and ISO-8859-2 on four native abstentions from two editions per profile, using
+inputs of at least 256 bytes. Windows-1251 had mismatches and the WHATWG CJK
+labels identified compatible representations without exact profile coverage.
+The binary calibration controls also produced unsupported raw guesses after
+deterministic abstention. The first experiment therefore admits only the two
+exact profile names supported by this calibration evidence.
+
+1. Run the existing deterministic detector on the same contiguous sample, with
+   its actual end flag. Run chardetng only when the evidence is `Unknown` and
+   the sample contains 256 to 65,536 bytes.
+2. Recognize Windows-1250 and ISO-8859-2 by their canonical names. Validate
+   each byte through that native single-byte profile. Reject undefined bytes
+   and decoded controls other than CR, LF and tab.
+3. Require at least one byte that decodes differently in the other eligible
+   profile. An indistinguishable pair yields abstention. Other families remain
+   manual under this policy. The report records the admission reason and
+   carries no numeric confidence.
+
+Qualification uses all 99 document samples and all 18 binary samples in each
+v2 split. On both calibration and holdout every admitted document sample must
+match its exact source profile and independent decoded text. Each eligible
+profile must contribute exact admissions from at least two distinct source
+documents, including at least one complete sample and one prefix. No binary
+sample may receive an extra proposal from this policy. The deterministic
+result must remain unchanged across the joined reports. Preserve all reasons
+for abstention and keep compatible-only outcomes separately visible. A passing
+policy still requires native and browser cost measurements, product wiring,
+and revision and file-state integration tests before adoption.
