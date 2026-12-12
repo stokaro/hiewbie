@@ -1,6 +1,11 @@
 use std::{fmt, io};
 
-use crate::{assembly::AssemblyError, transform::TransformError};
+use crate::{
+    FileOffset,
+    assembly::AssemblyError,
+    encoding::{DecodeError, EncodingId},
+    transform::TransformError,
+};
 
 /// A checked core operation failed without changing the logical document.
 #[derive(Debug)]
@@ -26,6 +31,11 @@ pub enum Error {
     UnsupportedAddress,
     /// An interpretation or navigation operation is unavailable or invalid.
     Analysis(String),
+    /// A bounded seek could not prove the decoder state at this offset.
+    DecoderCheckpointRequired {
+        encoding: EncodingId,
+        offset: FileOffset,
+    },
     /// An interactive command is unavailable in the current editor state.
     Unavailable(&'static str),
     /// A bounded operation was canceled before it could publish a result.
@@ -85,6 +95,9 @@ impl fmt::Display for Error {
                 "dotted virtual addresses require an address-mapping backend"
             ),
             Self::Analysis(reason) => formatter.write_str(reason),
+            Self::DecoderCheckpointRequired { .. } => {
+                DecodeError::CheckpointRequired.fmt(formatter)
+            }
             Self::Unavailable(reason) => formatter.write_str(reason),
             Self::Canceled(operation) => write!(formatter, "{operation} canceled"),
             Self::Assembly(error) => error.fmt(formatter),

@@ -5265,6 +5265,37 @@ def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = Fal
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def progressive_text_index(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "iso-2022-jp-seek.bin"
+    target = 0x300001
+    data = bytearray(b"\x1b$B" + b"$\x22" * (2 * 1024 * 1024))
+    data[target + 1] = 0x24
+    original = bytes(data)
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    def paste(value: bytes) -> bytes:
+        return b"\x1b[200~" + value + b"\x1b[201~"
+
+    with PtySession(binary, path, "progressive ISO-2022-JP Text index",
+                    read_only=True, session_seconds=65.0) as session:
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(paste(b"iso-2022-jp"), "Filter the ISO-2022-JP profile")
+        session.send(b"\r", "Apply ISO-2022-JP", expect_output="あ".encode(), action_seconds=8.0)
+        session.send(F5 + paste(f"{target:X}".encode()) + b"\r", "Seek to the cold Text position",
+                     expect_output=b"Text indexing", wait_for_quiet=False, action_seconds=8.0)
+        session.send(ESC, "Cancel indexing and keep the requested physical position",
+                     expect_output=b"Showing raw bytes", action_seconds=8.0)
+        session.wait_until(lambda lines, _caret: f"{target - 1:08X}" in "\n".join(lines[1:]),
+                           "Hex should expose the row containing the requested byte")
+        session.send(F4 + F1, "Resume indexing from the retained checkpoints",
+                     expect_output="い".encode(), action_seconds=40.0)
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def text_translation_table(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "legacy.txt"
@@ -10283,6 +10314,8 @@ def main() -> int:
             if options.only_native_encodings:
                 native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
                 print("PASS: native catalog filtering, preview/cancel, UTF-32 source offsets and unchanged bytes/mtime")
+                progressive_text_index(binary, root / "progressive-text-index")
+                print("PASS: native Text Goto indexed in the background, canceled to Hex, and resumed with unchanged bytes/mtime")
                 if options.record_native_encodings is not None:
                     write_recording(options.record_native_encodings, native_events, title="hiewbie native encodings: preview, UTF-32 and discard", filename="native-encodings.bin")
                 return 0

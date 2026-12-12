@@ -631,8 +631,8 @@ mod tests {
 
         assert!(matches!(
             render(&mut document, after, 20, 2, 0, options),
-            Err(Error::Analysis(message))
-                if message == encoding::DecodeError::CheckpointRequired.to_string()
+            Err(Error::DecoderCheckpointRequired { encoding, offset })
+                if encoding == id && offset.get() == after
         ));
         render(&mut document, before, 20, 2, 0, options).unwrap();
         let rows = render(&mut document, after, 20, 2, 0, options).unwrap();

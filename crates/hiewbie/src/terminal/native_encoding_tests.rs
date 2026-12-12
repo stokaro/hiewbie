@@ -174,7 +174,7 @@ fn native_iso2022_view_recovers_state_at_goto_and_over_line_boundaries() {
 }
 
 #[test]
-fn native_stateful_goto_is_bounded_and_reports_missing_checkpoint() {
+fn native_stateful_goto_starts_bounded_indexing_on_a_tebibyte_source() {
     let largest = Rc::new(Cell::new(0));
     let source = LargeSource {
         len: 1 << 40,
@@ -191,9 +191,93 @@ fn native_stateful_goto_is_bounded_and_reports_missing_checkpoint() {
     key(&mut ui, KeyCode::Enter);
     ui.dispatch(Command::Goto(FileOffset::new((1 << 40) - 1024)));
     let shown = screen(&mut ui, 80, 25);
-    assert!(shown.contains("checkpoint"), "{shown}");
+    assert!(shown.contains("Text indexing"), "{shown}");
+    assert!(ui.text_index_seek().is_some());
     assert!(largest.get() <= 65536, "read {}", largest.get());
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn native_stateful_text_goto_can_resume_after_escape_to_raw_bytes() {
+    let target = 4 * encoding::MAX_SEEK_BYTES + 1;
+    let mut source = b"\x1b$B".to_vec();
+    source.extend(b"$\x22".repeat(4 * encoding::MAX_SEEK_BYTES));
+    source[target + 1] = 0x24;
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "iso-2022-jp");
+    key(&mut ui, KeyCode::F(5));
+    ui.paste(&format!("{target:X}"));
+    key(&mut ui, KeyCode::Enter);
+    let (id, offset) = ui
+        .text_index_seek()
+        .expect("cold Text Goto starts indexing");
+    let first = encoding::index_decoder_step(
+        ui.editor.document_mut(),
+        id,
+        offset.get(),
+        16 * 1024,
+        || false,
+    )
+    .unwrap();
+    let encoding::DecoderIndexProgress::Pending { indexed_until } = first else {
+        panic!("one bounded step must leave more work");
+    };
+    ui.report_text_index(indexed_until, false);
+    assert!(screen(&mut ui, 80, 25).contains("0000000000004000"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(target as u64));
+    assert!(ui.text_index_seek().is_none());
+    assert!(!ui.editor.document().is_dirty());
+
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    let (id, offset) = ui
+        .text_index_seek()
+        .expect("reentering Text retries the index");
+    let next = encoding::index_decoder_step(
+        ui.editor.document_mut(),
+        id,
+        offset.get(),
+        16 * 1024,
+        || false,
+    )
+    .unwrap();
+    assert!(matches!(
+        next,
+        encoding::DecoderIndexProgress::Pending {
+            indexed_until: 0x8000
+        }
+    ));
+    for _ in 0..64 {
+        let Some((id, offset)) = ui.text_index_seek() else {
+            break;
+        };
+        let state = encoding::index_decoder_step(
+            ui.editor.document_mut(),
+            id,
+            offset.get(),
+            16 * 1024,
+            || false,
+        )
+        .unwrap();
+        match state {
+            encoding::DecoderIndexProgress::Pending { indexed_until } => {
+                ui.report_text_index(indexed_until, false);
+            }
+            encoding::DecoderIndexProgress::Ready(_) => {
+                ui.report_text_index(offset.get(), true);
+                screen(&mut ui, 80, 25);
+            }
+        }
+    }
+    let shown = screen(&mut ui, 80, 25);
+    assert!(ui.text_index_seek().is_none(), "{shown}");
+    assert!(shown.contains('い'), "{shown}");
+    assert_eq!(ui.editor.document().generation(), 0);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(ui.editor.document().source().as_slice(), source);
 }
 
 #[test]

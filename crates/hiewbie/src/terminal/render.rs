@@ -449,6 +449,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
+        if self.render_text_index(
+            frame,
+            Rect::new(area.x, area.y + 1, area.width, area.height - 2),
+        ) {
+            return;
+        }
         if self.render_block_validation(frame, area) {
             return;
         }

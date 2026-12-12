@@ -2024,6 +2024,33 @@ try {
     assert.deepEqual(await readFile(nativeTextFixture), nativeTextBytes);
     console.log("PASS: Chromium used the shared 80+ native catalog, canceled alias filtering without mutation, and kept UTF-32 search/Strings byte offsets.");
 
+    const isoTextFixture = join(directory, "iso-2022-jp-seek.bin");
+    const isoTextBytes = Buffer.alloc(4 * 1024 * 1024 + 3);
+    isoTextBytes.set([0x1b, 0x24, 0x42]);
+    isoTextBytes.fill(Buffer.of(0x24, 0x22), 3);
+    isoTextBytes[0x300002] = 0x24;
+    await writeFile(isoTextFixture, isoTextBytes);
+    await selectFile("#file", isoTextFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-iso-2022-jp", lineFeed: "lf" });
+    await goto("300001");
+    await waitStatus("Esc shows raw bytes");
+    await poll("incremental ISO-2022-JP progress", async () =>
+        /[0-9A-F]+ \/ [0-9A-F]+/.test(await text("#status")));
+    await key("Escape");
+    await waitStatus("Text indexing canceled");
+    await poll("Hex fallback at the requested offset", async () =>
+        (await text("#position")).includes(" Hex ") &&
+        (await text("#position")).includes("0000000000300001") &&
+        (await text("#viewport")).includes("24"));
+    await mode("Text");
+    await poll("resumed ISO-2022-JP at the original byte offset", async () =>
+        (await text("#position")).includes("0000000000300001") &&
+        (await text("#viewport")).includes("い") &&
+        !(await text("#status")).includes("Indexing"), 30_000);
+    assert.deepEqual(await readFile(isoTextFixture), isoTextBytes);
+    console.log("PASS: Chromium indexed a cold Text Goto in slices, exposed raw bytes on Escape, and resumed with unchanged source bytes.");
+
     const big5Fixture = join(directory, "big5-screen.bin");
     const big5Bytes = Buffer.of(0x41, 0x88, 0xa3, 0x42, 0x0d, 0x0a, 0x43);
     await writeFile(big5Fixture, big5Bytes);

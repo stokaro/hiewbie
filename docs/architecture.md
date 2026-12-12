@@ -822,9 +822,12 @@ A document generation change invalidates every cached state. Native Text also
 keeps its generation-aware viewport checkpoints for row rendering.
 `index_decoder_step` advances toward a distant offset in caller-budgeted
 steps of at most 64 KiB, retaining completed steps in memory. An interrupted
-step discards its partial work. Until the frontends drive these steps for cold
-seeks, a missing state or ambiguous multibyte origin remains an explicit error
-with raw bytes available. Exact CJK search validates candidate boundaries
+step discards its partial work. When a cold native or browser Text viewport
+needs context, it reports indexing progress and Escape shows raw bytes at the
+requested offset. The native scan worker takes 16 KiB steps and yields to
+terminal events. The browser worker takes one 16 KiB step per scheduled turn.
+Each run holds a document revision. Returning to Text can reuse its completed
+checkpoints. Exact CJK search validates candidate boundaries
 through the same decoder and yields after each rejected candidate. Unicode
 searches respect code-unit alignment. ASCII case folding uses scalar meaning
 for EBCDIC and single-byte tables. ISO-2022-JP search and editing, full Unicode

@@ -2527,7 +2527,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn paste_data(&mut self, data: Result<&str, &'static str>) {
-        if self.macro_replay.is_some() {
+        if self.macro_replay.is_some() || self.text_index_seek().is_some() {
             return;
         }
         self.mouse_map.reset_gestures();
@@ -2685,6 +2685,12 @@ impl<S: ByteSource> Ui<S> {
         }
         self.mouse_map.reset_gestures();
         self.shortcut_pointer.reset();
+        if self.text_index_seek().is_some() {
+            if (key.code == KeyCode::Esc && key.modifiers.is_empty()) || is_control_char(key, 'c') {
+                self.leave_text_index("Text indexing canceled · Showing raw bytes");
+            }
+            return UiAction::Continue;
+        }
         if self.reopen_required {
             return if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 UiAction::Exit

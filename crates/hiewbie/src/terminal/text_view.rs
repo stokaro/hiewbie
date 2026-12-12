@@ -5,7 +5,9 @@ use std::ops::{ControlFlow, Range};
 use hiewbie_core::codepage::LegacyCodePage;
 use hiewbie_core::encoding::{self, DecodeStatus};
 use hiewbie_core::formats::{Endian, FileRange};
-use hiewbie_core::{ByteSource, Command, Document, Error, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{
+    ByteSource, Command, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES, ViewMode,
+};
 use ratatui::Frame;
 use ratatui::buffer::CellWidth;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -199,6 +201,15 @@ pub(super) struct TextView {
     pub(super) end_search_anchor: Option<FileOffset>,
     rendered: std::ops::Range<u64>,
     native: RefCell<NativeViewDecoder>,
+    index: Option<TextIndex>,
+}
+
+struct TextIndex {
+    encoding: encoding::EncodingId,
+    target: FileOffset,
+    indexed_until: u64,
+    revision: DocumentRevision,
+    goto: Option<FileOffset>,
 }
 
 impl Default for TextView {
@@ -213,6 +224,7 @@ impl Default for TextView {
             end_search_anchor: None,
             rendered: 0..0,
             native: RefCell::default(),
+            index: None,
         }
     }
 }
@@ -1446,9 +1458,87 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::Goto(FileOffset::new(top)));
             }
             Ok(_) => {}
-            Err(error) => self.notice_view_error(format!("Cannot read Goto context: {error}")),
+            Err(error) => {
+                if !self.start_text_index(&error, Some(target)) {
+                    self.notice_view_error(format!("Cannot read Goto context: {error}"));
+                }
+            }
         }
         self.text.placed = None;
+    }
+
+    fn start_text_index(&mut self, error: &Error, goto: Option<FileOffset>) -> bool {
+        let Error::DecoderCheckpointRequired {
+            encoding,
+            offset: target,
+        } = *error
+        else {
+            return false;
+        };
+        if !self.text_navigation() || self.dialog.is_some() || self.macro_replay.is_some() {
+            return false;
+        }
+        let Ok(revision) = self.editor.document().revision() else {
+            return false;
+        };
+        self.text.index = Some(TextIndex {
+            encoding,
+            target,
+            indexed_until: 0,
+            revision,
+            goto,
+        });
+        true
+    }
+
+    pub(super) fn text_index_seek(&self) -> Option<(encoding::EncodingId, FileOffset)> {
+        let index = self.text.index.as_ref()?;
+        (self.text_navigation() && index.revision.matches(self.editor.document()))
+            .then_some((index.encoding, index.target))
+    }
+
+    pub(super) fn report_text_index(&mut self, indexed_until: u64, ready: bool) {
+        if let Some(index) = self.text.index.as_mut() {
+            index.indexed_until = indexed_until;
+        }
+        if ready
+            && let Some(index) = self.text.index.take()
+            && let Some(target) = index.goto
+        {
+            self.place_text_context(target, self.visible_rows / 2);
+        }
+    }
+
+    pub(super) fn leave_text_index(&mut self, message: impl AsRef<str>) {
+        if self.text.index.take().is_none() {
+            return;
+        }
+        let cursor = self.editor.cursor();
+        self.dispatch(Command::SetMode(ViewMode::Hex));
+        if self.editor.cursor() != cursor {
+            self.dispatch(Command::Goto(cursor));
+        }
+        self.notice(message);
+    }
+
+    pub(super) fn render_text_index(&self, frame: &mut Frame<'_>, area: Rect) -> bool {
+        let Some(index) = self.text.index.as_ref() else {
+            return false;
+        };
+        super::render::render_write_notice(
+            frame,
+            area,
+            " Text indexing ",
+            vec![
+                Line::raw(format!(
+                    "{:016X} / {:016X}",
+                    index.indexed_until,
+                    index.target.get(),
+                )),
+                Line::raw("Esc shows raw bytes"),
+            ],
+        );
+        true
     }
 
     pub(super) fn place_text_search_hit(&mut self, hit: FileOffset, center: bool) {
@@ -1490,6 +1580,10 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
+        if self.text_index_seek().is_some() && self.render_text_index(frame, body) {
+            return;
+        }
+        self.text.index = None;
         let top = self.text.top(cursor);
         // Keep the search placement only while the result owns the cursor.
         if self.text.placed.is_some_and(|(at, _)| at != cursor) {
@@ -1504,7 +1598,11 @@ impl<S: ByteSource> Ui<S> {
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = top;
         if let Err(error) = layout.prepare_native(self.editor.document_mut(), top) {
-            frame.render_widget(Paragraph::new(error.to_string()).style(BYTE_BODY), body);
+            if self.start_text_index(&error, None) {
+                self.render_text_index(frame, body);
+            } else {
+                frame.render_widget(Paragraph::new(error.to_string()).style(BYTE_BODY), body);
+            }
             return;
         }
         for row in 0..self.visible_rows {

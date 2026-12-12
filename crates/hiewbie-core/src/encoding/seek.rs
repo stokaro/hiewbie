@@ -223,6 +223,10 @@ pub fn decoder_at_with_cancel<S: ByteSource>(
     if canceled() {
         return Err(Error::Canceled("encoding seek"));
     }
+    let checkpoint_required = || Error::DecoderCheckpointRequired {
+        encoding: id,
+        offset: FileOffset::new(offset),
+    };
     let (mut decoder, mut position) = if multibyte::is_stateful(backend) {
         if let Some(position) = window.windows(3).rposition(|bytes| {
             matches!(
@@ -240,7 +244,7 @@ pub fn decoder_at_with_cancel<S: ByteSource>(
         } else if start == 0 {
             (Decoder::new(id, 0), 0)
         } else {
-            return Err(analysis(DecodeError::CheckpointRequired));
+            return Err(checkpoint_required());
         }
     } else if matches!(
         backend,
@@ -253,7 +257,7 @@ pub fn decoder_at_with_cancel<S: ByteSource>(
             .iter()
             .rposition(|byte| matches!(byte, 0 | b'\r' | b'\n' | b' '))
             .map(|index| index + 1)
-            .ok_or_else(|| analysis(DecodeError::CheckpointRequired))?;
+            .ok_or_else(checkpoint_required)?;
         (Decoder::new(id, start + after as u64), after)
     } else if matches!(backend, CodecBackend::Utf8) {
         let position = window

@@ -64,7 +64,7 @@ function emptyStatus() {
 
 function operationBusy() {
     return exporting || frame?.searching || frame?.replaying || Boolean(frame?.block_fill)
-        || Boolean(frame?.extension_run)
+        || Boolean(frame?.extension_run) || Boolean(frame?.text_index)
         || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer, frame?.crypt]
             .some((operation) => operation?.state === "scanning");
 }

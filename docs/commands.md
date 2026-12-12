@@ -634,6 +634,10 @@ ending uses the following row. The displayed file position is the first row of
 the resulting page, which also becomes the position when switching to Hex or
 Decode. Backspace restores the previous Text position and horizontal scroll.
 
+When a distant Text position needs an earlier decoder checkpoint, the native
+and browser editors show indexing progress. Escape opens Hex at the requested
+byte. Returning to Text can resume using the completed checkpoints.
+
 Entering Text from Hex or Decode, or opening with a numeric `/Ot=` offset,
 starts at the physical line when its beginning is within the backward scan
 limit. The limit is the visible Text width in bytes with wrapping on and 512
