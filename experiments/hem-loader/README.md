@@ -165,8 +165,8 @@ PeEntryPointHere 1.05 and XorBlock 1.00 from the [official HEM catalog][hem-cata
 `original_host.c` supplies the published packed interface and a deliberately
 small gateway inside the guest. The fixture uses a generated 1 KiB PE32
 document. Reads return the staged document bytes. Writes can target the PE
-header or one four-byte marked block, depending on the scenario. It does not
-open an editor document or apply the result to one.
+header or one four-byte marked block, depending on the scenario. All changes
+remain in the fixture's private buffer.
 
 In the accept scenario, PeEntryPointHere maps raw offset `0x210`, reads the
 PE-header pointer and header, and requests a 248-byte write at `0x80`. The
@@ -192,14 +192,14 @@ test asserted the complete staged document and return flags before exiting 0.
 | XorBlock | Deny write access | -17 | 0 | 0 | No | Unchanged |
 
 Both registrations leave the HEM unload callback empty. `FreeLibrary` returns
-success on both hosts. The generated fixture above shows why this alone does
-not establish interpreter unload. The XorBlock cancel case shows why the host
+success on both hosts. The generated fixture above separately tests whether
+module globals survive unloading. The XorBlock cancel case shows why the host
 must discard a reload request on cancellation even when the module returns
-success. Windows ran the independently authored host rather than the licensed
-HIEW application. The scripted replies, coarse guest bounds and in-memory
-document establish behavior for these pinned DLLs. A supported adapter still
-needs isolated execution, full guest-address validation, user-controlled
-continuations and the editor's revision and transaction checks.
+success. The Windows run used the independently authored host. The scripted
+replies, coarse guest bounds and in-memory document establish behavior for these
+pinned DLLs. A supported adapter still needs isolated execution, full guest-address
+validation, user-controlled continuations and the editor's revision and transaction
+checks.
 
 Download `PeEntryPointHere105.zip` and `XorBlock.zip` from the official catalog,
 extract the two `.hem` members outside the repository, and set `pe_module` and
