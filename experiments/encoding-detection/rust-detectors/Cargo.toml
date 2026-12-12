@@ -8,10 +8,19 @@ rust-version = "1.100"
 license = "MIT"
 publish = false
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "measure-detection"
+path = "src/bin/measure_detection.rs"
+required-features = ["measure"]
+
 [features]
 chardetng = ["dep:chardetng"]
 charset-normalizer = ["dep:charset-normalizer-rs"]
 policy = ["chardetng", "dep:hiewbie-core"]
+measure = ["dep:hiewbie-core"]
 
 [dependencies]
 chardetng = { version = "=1.0.0", optional = true, default-features = false }

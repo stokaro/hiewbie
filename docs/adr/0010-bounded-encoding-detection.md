@@ -175,3 +175,9 @@ and browser cost measurements and editor integration checks before adoption.
 The rule passed both v3 gates. On holdout it added 24 exact, text-compatible
 proposals from all four document sources and zero incorrect document or binary
 proposals. [Detailed measurements](../../experiments/encoding-detection/README.md#independent-central-european-v3-cohort)
+
+The [release cost measurements](../encoding-benchmarks.md#statistical-detection-admission-costs)
+cover macOS arm64 and a Chrome worker, with samples up to 64 KiB. No measured
+decision requested heap allocation. The longest observed p95 was 6.403 ms
+on macOS and 5.207 ms in Chrome. Editor wiring must preserve the frontend
+read budgets and revision checks before this policy can enter Auto.

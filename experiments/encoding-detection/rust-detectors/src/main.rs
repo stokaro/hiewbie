@@ -1,20 +1,11 @@
 use std::io::{self, Read};
 
-use serde_json::{Value, json};
-
-#[cfg(feature = "policy")]
-mod policy;
-
-const MAX_SAMPLE_BYTES: usize = 65_536;
-
+use hiewbie_detection_probe::MAX_SAMPLE_BYTES;
 #[cfg(feature = "chardetng")]
-fn guess_chardetng(bytes: &[u8], complete_sample: bool) -> &'static str {
-    use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
-
-    let mut detector = EncodingDetector::new(Iso2022JpDetection::Allow);
-    detector.feed(bytes, complete_sample);
-    detector.guess(None, Utf8Detection::Allow).name()
-}
+use hiewbie_detection_probe::guess_chardetng;
+#[cfg(feature = "policy")]
+use hiewbie_detection_probe::policy;
+use serde_json::{Value, json};
 
 #[cfg(feature = "charset-normalizer")]
 fn detect_charset_normalizer(bytes: &[u8]) -> io::Result<Value> {

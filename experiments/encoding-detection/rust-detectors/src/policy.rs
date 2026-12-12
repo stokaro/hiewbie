@@ -1,6 +1,6 @@
 //! Development-only admission policies for frozen encoding evaluations.
 
-use hiewbie_core::encoding::{self, DetectionEvidence, EncodingId};
+use hiewbie_core::encoding::{self, Detection, DetectionEvidence, EncodingId};
 use serde_json::{Value, json};
 
 use super::{MAX_SAMPLE_BYTES, guess_chardetng};
@@ -11,7 +11,7 @@ const ISO: &str = "iso-8859-2";
 const RIVALS: [&str; 2] = ["cp852", "mac-centraleurope"];
 
 #[derive(Clone, Copy)]
-pub(super) enum Policy {
+pub enum Policy {
     V1,
     V2,
 }
@@ -117,9 +117,16 @@ fn admit(bytes: &[u8], guess: &str, policy: Policy) -> (Option<&'static str>, &'
     ((reason == "accepted").then_some(selected.as_str()), reason)
 }
 
-pub(super) fn observe(bytes: &[u8], complete: bool, policy: Policy) -> Value {
+struct Decision {
+    baseline: Detection,
+    candidate: Option<&'static str>,
+    encoding: Option<&'static str>,
+    reason: &'static str,
+}
+
+fn decide(bytes: &[u8], complete: bool, policy: Policy) -> Decision {
     let baseline = encoding::detect(bytes, complete);
-    let (guess, accepted, reason) = if baseline.evidence != DetectionEvidence::Unknown {
+    let (candidate, encoding, reason) = if baseline.evidence != DetectionEvidence::Unknown {
         (None, None, "deterministic-evidence")
     } else if !(MIN_SAMPLE_BYTES..=MAX_SAMPLE_BYTES).contains(&bytes.len()) {
         (None, None, "sample-size")
@@ -128,13 +135,29 @@ pub(super) fn observe(bytes: &[u8], complete: bool, policy: Policy) -> Value {
         let (accepted, reason) = admit(bytes, guess, policy);
         (Some(guess), accepted, reason)
     };
+    Decision {
+        baseline,
+        candidate,
+        encoding,
+        reason,
+    }
+}
+
+#[cfg(feature = "measure")]
+pub(crate) fn detected_for_measurement(bytes: &[u8], complete: bool) -> bool {
+    let result = std::hint::black_box(decide(bytes, complete, Policy::V2));
+    result.baseline.encoding.is_some() || result.encoding.is_some()
+}
+
+pub fn observe(bytes: &[u8], complete: bool, policy: Policy) -> Value {
+    let decision = decide(bytes, complete, policy);
     json!({
         "format": "admission",
         "policy": policy.identifier(),
-        "baseline_evidence": format!("{:?}", baseline.evidence),
-        "candidate": guess,
-        "encoding": accepted,
-        "reason": reason,
+        "baseline_evidence": format!("{:?}", decision.baseline.evidence),
+        "candidate": decision.candidate,
+        "encoding": decision.encoding,
+        "reason": decision.reason,
     })
 }
 
