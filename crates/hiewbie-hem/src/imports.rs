@@ -49,6 +49,8 @@ impl std::error::Error for ImageError {}
 pub struct Image {
     pub machine: u16,
     pub characteristics: u16,
+    /// `DllCharacteristics` of the optional header.
+    pub dll_characteristics: u16,
     /// The DLL names of the import directory, in table order.
     pub imports: Vec<String>,
 }
@@ -61,6 +63,13 @@ impl Image {
     pub fn is_executable(&self) -> bool {
         self.characteristics & 0x0002 != 0
     }
+
+    /// Whether the image says it runs with data execution prevention
+    /// (`IMAGE_DLLCHARACTERISTICS_NX_COMPAT`). Linkers set it by default
+    /// since Visual C++ 2008; older modules and packed ones lack it.
+    pub fn is_nx_compatible(&self) -> bool {
+        self.dll_characteristics & 0x0100 != 0
+    }
 }
 
 struct Section {
@@ -71,6 +80,16 @@ struct Section {
 
 /// Read a PE32 image's machine, characteristics and imported DLL names.
 pub fn read(bytes: &[u8]) -> Result<Image, ImageError> {
+    parse(bytes, true)
+}
+
+/// Read only the header fields of a PE32 image, leaving `imports` empty.
+/// A packed image whose import table is unusual still has a header.
+pub fn header(bytes: &[u8]) -> Result<Image, ImageError> {
+    parse(bytes, false)
+}
+
+fn parse(bytes: &[u8], with_imports: bool) -> Result<Image, ImageError> {
     if bytes.get(..2) != Some(b"MZ") {
         return Err(ImageError::NotPe);
     }
@@ -88,6 +107,7 @@ pub fn read(bytes: &[u8]) -> Result<Image, ImageError> {
     if u16_at(bytes, optional)? != PE32 {
         return Err(ImageError::NotPe32);
     }
+    let dll_characteristics = u16_at(bytes, optional + 70)?;
     let directories = u32_at(bytes, optional + 92)?;
     let (address, size) = if directories > 1 {
         (
@@ -112,7 +132,7 @@ pub fn read(bytes: &[u8]) -> Result<Image, ImageError> {
             })
         })
         .collect::<Result<Vec<_>, ImageError>>()?;
-    let imports = if address == 0 || size == 0 {
+    let imports = if !with_imports || address == 0 || size == 0 {
         Vec::new()
     } else {
         names(bytes, &sections, address)?
@@ -120,6 +140,7 @@ pub fn read(bytes: &[u8]) -> Result<Image, ImageError> {
     Ok(Image {
         machine,
         characteristics,
+        dll_characteristics,
         imports,
     })
 }
@@ -260,6 +281,10 @@ mod tests {
         assert_eq!(dll.machine, MACHINE_I386);
         assert!(dll.is_dll() && dll.is_executable());
         assert_eq!(dll.imports, ["HiewLua.dll", "MSVCRT.dll"]);
+        assert!(!dll.is_nx_compatible());
+        let mut marked = image(PE32, 0x2102, &[]);
+        marked[0x84 + 20 + 70..0x84 + 20 + 72].copy_from_slice(&0x0140u16.to_le_bytes());
+        assert!(read(&marked).unwrap().is_nx_compatible());
         assert!(read(&image(PE32, 0x0102, &[])).unwrap().imports.is_empty());
     }
 

@@ -82,6 +82,9 @@ pub(crate) struct Session {
     pub(crate) module: Module,
     /// The modules that serve Hem2Hem calls, in the order they were named.
     pub(crate) peers: Vec<Module>,
+    /// Notes that arrived while the helper loaded the modules, such as
+    /// that it turned data execution prevention off.
+    pub(crate) load_notes: Vec<String>,
     /// Notes that arrived while the helper unloaded the modules.
     pub(crate) unload_notes: Vec<String>,
     /// The Hem2Hem gates the modules asked for, with the status each got.
@@ -179,6 +182,7 @@ impl Session {
             events,
             module: Module::default(),
             peers: Vec::new(),
+            load_notes: Vec::new(),
             unload_notes: Vec::new(),
             gates: Vec::new(),
         };
@@ -214,13 +218,20 @@ impl Session {
                 Event::Message(FromHelper::PeerLoaded(module)) if loaded => {
                     session.peers.push(module);
                 }
-                Event::Message(FromHelper::LoadFailed { detail, .. }) => return Err(detail),
+                Event::Message(FromHelper::LoadFailed { detail, .. }) => {
+                    let mut detail = detail;
+                    for note in &session.load_notes {
+                        detail.push_str(". ");
+                        detail.push_str(note);
+                    }
+                    return Err(detail);
+                }
                 Event::Message(FromHelper::Request(_)) if hello => {
                     session
                         .reply(Reply::Status(status::ERROR))
                         .map_err(|error| error.to_string())?;
                 }
-                Event::Message(FromHelper::Note(_)) => {}
+                Event::Message(FromHelper::Note(note)) => session.load_notes.push(note),
                 Event::Message(FromHelper::GateRequested { short_name, result }) => {
                     session.gates.push((short_name, result));
                 }

@@ -203,7 +203,9 @@ fn list_modules(directory: &Path) -> std::io::Result<Vec<HemFile>> {
 
 /// Reads a module file and checks that Windows can load it into the 32-bit
 /// helper: a PE32 DLL for x86. Missing DLLs show when the helper loads it.
-fn read_module(file: &HemFile) -> Result<Vec<u8>, String> {
+/// Reads a module file and checks that the helper can load it. The flag says
+/// whether the module is marked compatible with data execution prevention.
+fn read_module(file: &HemFile) -> Result<(Vec<u8>, bool), String> {
     let path = &file.path;
     let opened = fs::File::open(path).map_err(|error| format!("{}: {error}", file.file))?;
     let mut bytes = Vec::new();
@@ -225,7 +227,7 @@ fn read_module(file: &HemFile) -> Result<Vec<u8>, String> {
             file.file
         ));
     }
-    Ok(bytes)
+    Ok((bytes, image.is_nx_compatible()))
 }
 
 fn sha256(bytes: &[u8]) -> String {
@@ -241,6 +243,9 @@ pub(super) enum HemDialog {
     Consent {
         file: HemFile,
         sha256: String,
+        /// The module lacks the DEP-compatible mark, so the helper turns
+        /// data execution prevention off for it.
+        without_dep: bool,
     },
     /// Granted; the main loop starts the helper.
     Starting {
@@ -557,7 +562,10 @@ impl HemRun {
             return Err(format!("{name}: {reason}"));
         }
         let revision = editor.document().revision().ok();
-        let gateway = Gateway::new(editor, document);
+        let mut gateway = Gateway::new(editor, document);
+        for note in std::mem::take(&mut session.load_notes) {
+            gateway.notes.push(note);
+        }
         session
             .invoke(Invocation {
                 flags,
@@ -608,11 +616,16 @@ impl<S: ByteSource> Ui<S> {
             .get(index)
             .cloned()
             .ok_or("The module is no longer listed")?;
-        let sha256 = sha256(&read_module(&file)?);
+        let (bytes, nx_compatible) = read_module(&file)?;
+        let sha256 = sha256(&bytes);
         Ok(if self.hem.granted(&sha256) {
             HemDialog::Starting { file }
         } else {
-            HemDialog::Consent { file, sha256 }
+            HemDialog::Consent {
+                file,
+                sha256,
+                without_dep: !nx_compatible,
+            }
         })
     }
 
@@ -777,7 +790,7 @@ impl<S: ByteSource> Ui<S> {
             };
             let dialog = picker.hem.as_deref_mut()?;
             match dialog {
-                HemDialog::Consent { file, sha256 } => match key.code {
+                HemDialog::Consent { file, sha256, .. } => match key.code {
                     KeyCode::F(5) if key.modifiers.contains(KeyModifiers::ALT) => After::Grant {
                         file: file.clone(),
                         sha256: sha256.clone(),
@@ -1028,7 +1041,11 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
     let mut body_lines: Vec<(String, bool)> = Vec::new();
     let mut field: Option<&TextField> = None;
     let (title, footer) = match dialog {
-        HemDialog::Consent { file, sha256 } => {
+        HemDialog::Consent {
+            file,
+            sha256,
+            without_dep,
+        } => {
             body_lines.push((format!("Run the HEM module {}?", file.file), false));
             let path: Vec<char> = escaped_text(&file.path.display().to_string())
                 .chars()
@@ -1052,6 +1069,12 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 false,
             ));
             body_lines.push(("names still wait for your review.".into(), false));
+            if *without_dep {
+                body_lines.push((
+                    "It predates data execution prevention, which is off for it.".into(),
+                    false,
+                ));
+            }
             (
                 "HEM module".to_owned(),
                 "F5 run once | Alt+F5 always run this file | F8 or Esc cancel".to_owned(),

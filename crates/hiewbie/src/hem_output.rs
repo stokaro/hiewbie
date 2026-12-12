@@ -441,6 +441,9 @@ pub(super) fn run(
     // sidecar the run cannot use leaves the lookups with the module's own.
     let sidecar = user_names(editor);
     let mut gateway = Gateway::new(editor, &path);
+    for note in std::mem::take(&mut session.load_notes) {
+        gateway.notes.push(note);
+    }
     if let Err(note) = sidecar {
         gateway.notes.push(note);
     }
