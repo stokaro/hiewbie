@@ -59,6 +59,13 @@ or source label, eligible compatible profiles, sampling condition, and expected
 category. Keep all versions, encodings, and fragments from one document in the
 same split. Keep random or compressed derivatives with their source group.
 
+An initial check of the first 128 KiB of each UD 2.19 test file found document
+markers in English EWT and Czech CAC. Russian GSD, Chinese GSD, and Korean GSD
+had no document markers in the inspected prefixes. Japanese GSD marked each
+inspected sentence as a new document. Use verified original document identity
+for corpus grouping. A sentence ID alone cannot establish that identity.
+[Universal Dependencies releases](https://universaldependencies.org/#download)
+
 Evaluate the current deterministic detector and each pinned candidate using
 identical samples. Report exact-profile accuracy, compatible-profile accuracy,
 abstention, and confusion by family. Report binary false positives separately,
