@@ -151,6 +151,14 @@
         "scope": "application",
         "rust_std": "rustup",
         "prerequisites": "Native Windows x64 with the pinned MSVC Rust toolchain, Visual Studio C++ build tools, and Windows SDK.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-host.exe",
+            "package": "hiewbie-hem-host",
+            "target": "i686-pc-windows-msvc",
+            "purpose": "it runs original 32-bit HEM modules for hiewbie --run-hem."
+          }
+        ],
         "compiler": "1.100.1",
         "msrv": "1.100",
         "environment": {},

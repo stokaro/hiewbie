@@ -58,6 +58,20 @@ pub struct Build {
     pub input_provenance: String,
     pub environment: BTreeMap<String, String>,
     pub prerequisites: String,
+    /// Programs built for another target that ship next to the editor.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub helpers: Vec<Helper>,
+}
+
+/// A program that ships next to the editor, such as the 32-bit Windows
+/// process that hosts original HEM modules.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Helper {
+    pub file: String,
+    pub package: String,
+    pub target: String,
+    pub purpose: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -440,6 +454,27 @@ impl Target {
             .any(|value| value.trim().is_empty())
         {
             return Err("native library requirements cannot contain empty entries".into());
+        }
+        // Packaging can inspect only a 32-bit x86 Windows helper.
+        if build.helpers.len() > 1
+            || build.helpers.iter().any(|helper| {
+                system != System::Windows
+                    || helper.target != "i686-pc-windows-msvc"
+                    || helper.file != format!("{}.exe", helper.package)
+                    || helper.package.is_empty()
+                    || !helper
+                        .package
+                        .bytes()
+                        .all(|byte| byte.is_ascii_lowercase() || byte == b'-')
+                    || helper.package == build.package
+                    || helper.purpose.trim().is_empty()
+            })
+        {
+            return Err(format!(
+                "{} declares a helper other than one 32-bit x86 Windows program",
+                self.triple
+            )
+            .into());
         }
         if system == System::Linux
             && (!runtime.minimum_versions.contains_key("glibc")

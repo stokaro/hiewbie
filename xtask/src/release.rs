@@ -48,6 +48,8 @@ pub struct NativePackage<'a> {
     pub target: &'a Target,
     pub archive: &'a Path,
     pub executable: &'a [u8],
+    /// The helper the target's manifest row names, as the archive holds it.
+    pub helper: Option<&'a [u8]>,
     pub evidence: &'a Path,
 }
 
@@ -70,6 +72,14 @@ pub fn run(root: &Path, manifest: &Manifest, request: &Request<'_>) -> Result<Va
         };
         let artifact = directory.path().join(name);
         fs::write(&artifact, package.executable)?;
+        let helper = match (package.helper, package.target.build.helpers.first()) {
+            (Some(bytes), Some(helper)) => {
+                let path = directory.path().join(&helper.file);
+                fs::write(&path, bytes)?;
+                Some(path)
+            }
+            _ => None,
+        };
         crate::package::run(
             root,
             manifest,
@@ -79,6 +89,7 @@ pub fn run(root: &Path, manifest: &Manifest, request: &Request<'_>) -> Result<Va
                 commit: request.commit,
                 evidence: package.evidence,
                 archive: package.archive,
+                helper: helper.as_deref(),
                 verify: true,
             },
         )?;
@@ -307,6 +318,16 @@ fn verify_native(
         .get(executable_name)
         .ok_or_else(|| format!("package {name} lacks {executable_name}"))?
         .bytes;
+    let helper = match target.build.helpers.first() {
+        Some(helper) => Some(
+            files
+                .get(&helper.file)
+                .ok_or_else(|| format!("package {name} lacks {}", helper.file))?
+                .bytes
+                .as_slice(),
+        ),
+        None => None,
+    };
     let identity = ArtifactIdentity {
         target: target.triple.clone(),
         source_commit: request.commit.to_owned(),
@@ -369,6 +390,7 @@ fn verify_native(
         target,
         archive: candidate.path,
         executable,
+        helper,
         evidence: &evidence_path,
     })?;
     let detail = json!({
@@ -417,11 +439,7 @@ fn check_recorded_files(
         let entry = files
             .get(path)
             .ok_or_else(|| format!("package {name} lacks recorded file {path}"))?;
-        let mode = if matches!(path.as_str(), "hiewbie" | "hiewbie.exe") {
-            0o755
-        } else {
-            0o644
-        };
+        let mode = crate::package::mode(path);
         if entry.bytes.len() as u64 != record.size
             || sha256(&entry.bytes) != record.sha256
             || entry.mode != mode

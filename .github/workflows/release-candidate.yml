@@ -135,6 +135,9 @@ jobs:
             $source = Join-Path $tested "native-conpty-$target"
             $output = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "promoted\$target")
             Copy-Item -LiteralPath (Join-Path $source 'hiewbie.exe') -Destination $output.FullName
+            # The 32-bit HEM helper ships in the x64 archive; assembly requires it there.
+            $helper = Join-Path $source 'hiewbie-hem-host.exe'
+            if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination $output.FullName }
             Copy-Item -LiteralPath (Join-Path $source $reports[$target]) -Destination (Join-Path $output.FullName 'replay.json')
             ./scripts/promote_windows_minimum_evidence.ps1 `
               -Binary (Join-Path $source 'hiewbie.exe') `
