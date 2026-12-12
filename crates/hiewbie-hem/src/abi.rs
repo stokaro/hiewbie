@@ -304,8 +304,18 @@ pub struct Registration {
 }
 
 impl Registration {
-    /// Reads a registration and checks what the host relies on.
+    /// Reads the registration of a module to run, which needs an entry point.
     pub fn parse(bytes: &[u8; REGISTRATION_SIZE]) -> Result<Self, i32> {
+        let registration = Self::parse_peer(bytes)?;
+        if registration.entry == 0 {
+            return Err(status::NO_ENTRY_POINT);
+        }
+        Ok(registration)
+    }
+
+    /// Reads the registration of a module that may only serve Hem2Hem calls:
+    /// it needs an entry point or a Hem2Hem gate.
+    pub fn parse_peer(bytes: &[u8; REGISTRATION_SIZE]) -> Result<Self, i32> {
         if u32_at(bytes, 0) as usize != REGISTRATION_SIZE {
             return Err(status::MODULE_INFO_SIZE);
         }
@@ -317,7 +327,7 @@ impl Registration {
             return Err(status::SDK_INCOMPATIBLE);
         }
         let entry = u32_at(bytes, 20);
-        if entry == 0 {
+        if entry == 0 && u32_at(bytes, 28) == 0 {
             return Err(status::NO_ENTRY_POINT);
         }
         let text = |offset: usize, size: usize| c_string(&bytes[offset..offset + size]).to_vec();
@@ -529,13 +539,18 @@ impl Header {
     /// The service, and how many bytes of the packet to copy, or the result
     /// to return at once.
     pub fn check(&self, handle: i32) -> Result<(Service, usize), i32> {
+        self.check_with(|value| value == handle)
+    }
+
+    /// As [`Header::check`], for a host whose modules have several handles.
+    pub fn check_with(&self, known: impl Fn(i32) -> bool) -> Result<(Service, usize), i32> {
         let service = Service::from_id(self.service).ok_or(status::SERVICE_INVALID)?;
         let (smallest, current) = service.sizes();
         let size = self.size as usize;
         if size < smallest {
             return Err(status::PACKET_SIZE);
         }
-        if self.handle != handle {
+        if !known(self.handle) {
             return Err(status::HANDLE_INVALID);
         }
         Ok((service, size.min(current)))
@@ -861,6 +876,13 @@ pub fn write_hem2hem_gate(packet: &mut [u8], gate: u32) {
     put_u32(packet, 28, gate);
 }
 
+/// Whether a requested short name names a module. HIEW users type short
+/// names in any case, so the comparison ignores ASCII case.
+#[must_use]
+pub fn same_short_name(requested: &[u8], registered: &[u8]) -> bool {
+    !requested.is_empty() && requested.eq_ignore_ascii_case(registered)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -970,9 +992,37 @@ mod tests {
         let mut wrong = bytes;
         put_u32(&mut wrong, 20, 0);
         assert_eq!(Registration::parse(&wrong), Err(status::NO_ENTRY_POINT));
+        assert_eq!(
+            Registration::parse_peer(&wrong),
+            Err(status::NO_ENTRY_POINT)
+        );
+        // A module with only a Hem2Hem gate can serve others but not run.
+        put_u32(&mut wrong, 28, 0x1000_2000);
+        assert_eq!(Registration::parse(&wrong), Err(status::NO_ENTRY_POINT));
+        assert_eq!(
+            Registration::parse_peer(&wrong).unwrap().hem2hem,
+            0x1000_2000
+        );
         let mut wrong = bytes;
         put_u32(&mut wrong, 0, 264);
         assert_eq!(Registration::parse(&wrong), Err(status::MODULE_INFO_SIZE));
+    }
+
+    #[test]
+    fn packets_from_any_known_handle_pass_and_short_names_ignore_case() {
+        let mut bytes = [0; HEADER];
+        put_u32(&mut bytes, 0, 32);
+        put_u32(&mut bytes, 4, 2);
+        put_u32(&mut bytes, 8, 3);
+        let header = Header::parse(&bytes);
+        assert_eq!(header.check(1), Err(status::HANDLE_INVALID));
+        assert_eq!(
+            header.check_with(|handle| (1..=3).contains(&handle)),
+            Ok((Service::Hem2HemGate, 32))
+        );
+        assert!(same_short_name(b"SciView", b"SCIVIEW"));
+        assert!(!same_short_name(b"SciView", b"SciView2"));
+        assert!(!same_short_name(b"", b""));
     }
 
     #[test]

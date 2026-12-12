@@ -14,6 +14,9 @@
 //! 3. Show the document state in a window.
 //! 4. Write a byte, then fail; the host must discard the write.
 //! 5. Wait in a loop until the user presses Esc.
+//! 6. Ask for another module's short name and call its Hem2Hem gate. The
+//!    fixture's own gate answers with its handle and the document length.
+//! 7. Sleep for a minute without calling the host.
 
 #[cfg(all(windows, target_arch = "x86"))]
 mod module;

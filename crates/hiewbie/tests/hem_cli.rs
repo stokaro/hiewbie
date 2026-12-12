@@ -57,6 +57,23 @@ fn hem_answers_need_the_runner_and_the_runner_names_a_missing_helper() {
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("--hem-answer requires --run-hem"));
+    let output = hiewbie()
+        .args(["--hem-peer", "peer.hem", "x.bin"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--hem-peer requires --run-hem"));
+    for seconds in ["0", "3601", "x"] {
+        let output = hiewbie()
+            .args(["--run-hem", "m.hem", "--hem-timeout", seconds, "x.bin"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("--hem-timeout requires seconds from 1 to 3600")
+        );
+    }
 
     let directory = tempfile::tempdir().unwrap();
     let (file, _) = input(directory.path());
@@ -226,7 +243,7 @@ fn the_fixture_finds_marks_reports_and_waits() {
 }
 
 /// Replace the only occurrence of `old` in `bytes` with `new` of the same length.
-fn rename_import(bytes: &mut [u8], old: &[u8], new: &[u8]) {
+fn replace_once(bytes: &mut [u8], old: &[u8], new: &[u8]) {
     assert_eq!(old.len(), new.len());
     let found: Vec<usize> = bytes
         .windows(old.len())
@@ -234,7 +251,7 @@ fn rename_import(bytes: &mut [u8], old: &[u8], new: &[u8]) {
         .filter(|(_, window)| window.eq_ignore_ascii_case(old))
         .map(|(index, _)| index)
         .collect();
-    assert_eq!(found.len(), 1, "the fixture must name {old:?} once");
+    assert_eq!(found.len(), 1, "the fixture must hold {old:?} once");
     bytes[found[0]..found[0] + old.len()].copy_from_slice(new);
 }
 
@@ -252,7 +269,7 @@ fn a_dependency_beside_the_helper_loads_and_a_missing_one_is_named() {
     let helper = program.join("hiewbie-hem-host.exe");
     std::fs::copy(&host, &helper).unwrap();
     let mut bytes = std::fs::read(&module).unwrap();
-    rename_import(&mut bytes, b"version.dll", b"hbcompa.dll");
+    replace_once(&mut bytes, b"version.dll", b"hbcompa.dll");
     let renamed = modules.join("fixture.hem");
     std::fs::write(&renamed, &bytes).unwrap();
     let (file, _) = input(directory.path());
@@ -282,4 +299,80 @@ fn a_dependency_beside_the_helper_loads_and_a_missing_one_is_named() {
     ));
     let lines = shown["exchanges"][1]["text"].to_string();
     assert!(lines.contains("Version resource "), "{lines}");
+}
+
+#[test]
+fn a_named_peer_serves_hem2hem_calls_and_an_absent_one_is_noted() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    // A copy with another short name plays a second module. It is a separate
+    // DLL, so it has its own handle and state.
+    let directory = tempfile::tempdir().unwrap();
+    let mut bytes = std::fs::read(&module).unwrap();
+    replace_once(&mut bytes, b"hiewbie fixture\0", b"hiewbie peer\0\0\0\0");
+    let peer = directory.path().join("peer.hem");
+    std::fs::write(&peer, &bytes).unwrap();
+    let (file, _) = input(directory.path());
+    let call = [
+        "--hem-answer",
+        "6",
+        "--hem-answer",
+        "hiewbie peer",
+        "--hem-answer",
+        "Enter",
+    ];
+
+    let absent = report(&run(&host, &module, &call, &file));
+    assert_eq!(
+        absent["exchanges"][2]["text"][0],
+        "No gate for hiewbie peer (-11)"
+    );
+    assert_eq!(
+        absent["hem2hem"],
+        serde_json::json!([{"requested": "hiewbie peer", "result": -11}])
+    );
+    assert!(absent.get("peers").is_none());
+
+    let mut arguments = vec!["--hem-peer", peer.to_str().unwrap()];
+    arguments.extend(call);
+    let served = report(&run(&host, &module, &arguments, &file));
+    // The peer read the document through its own handle, 2.
+    assert_eq!(
+        served["exchanges"][2]["text"][0],
+        "hiewbie peer answered 256 from handle 2"
+    );
+    assert_eq!(served["peers"][0]["short_name"], "hiewbie peer");
+    assert_eq!(
+        served["hem2hem"],
+        serde_json::json!([{"requested": "hiewbie peer", "result": 0}])
+    );
+    assert_eq!(served["peers"][0]["sha256"].as_str().unwrap().len(), 64);
+    assert_eq!(served["notes"], serde_json::json!([]));
+}
+
+#[test]
+fn a_silent_module_is_stopped_and_still_reported() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, bytes) = input(directory.path());
+    let started = std::time::Instant::now();
+    let output = run(
+        &host,
+        &module,
+        &["--hem-timeout", "2", "--hem-answer", "7"],
+        &file,
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(30));
+    assert!(!output.status.success());
+    let stopped = "the module did not answer for 2 seconds and was stopped";
+    assert!(String::from_utf8_lossy(&output.stderr).contains(stopped));
+    let shown: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(shown["result"], Value::Null);
+    assert_eq!(shown["error"], stopped);
+    assert_eq!(shown["exchanges"][0]["answer"], "7");
+    assert_eq!(shown["proposed_edit"], Value::Null);
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
 }

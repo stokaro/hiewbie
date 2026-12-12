@@ -53,8 +53,11 @@ type EntryFn = unsafe extern "C" fn(*mut u8) -> i32;
 type UnloadFn = unsafe extern "C" fn() -> i32;
 type LineFn = unsafe extern "C" fn(i32, *mut c_void) -> *const u8;
 
-/// The handle the module receives. One helper hosts one module.
+/// The handle the module to run receives. Peers get the handles after it.
 const MODULE_HANDLE: i32 = 1;
+
+/// The most peer modules one run loads.
+const MAX_PEERS: usize = 16;
 
 /// The largest block the memory services hand out.
 const MAX_ALLOCATION: u32 = 1 << 30;
@@ -71,6 +74,15 @@ struct Gate {
     channel: Channel,
     heap: HANDLE,
     blocks: HashSet<u32>,
+    /// The loaded modules, which another module can reach through Hem2Hem.
+    modules: Vec<Hosted>,
+}
+
+/// What the gateway knows about a loaded module.
+struct Hosted {
+    handle: i32,
+    short_name: Vec<u8>,
+    hem2hem: u32,
 }
 
 thread_local! {
@@ -436,9 +448,30 @@ fn serve_packet(service: Service, packet: Packet, bytes: &mut [u8]) -> (i32, boo
             }
             other => unchanged(status_of(&other).min(status::ERROR)),
         },
-        Packet::Hem2HemGate { .. } => {
-            abi::write_hem2hem_gate(bytes, 0);
-            (status::MODULE_NOT_FOUND, true)
+        Packet::Hem2HemGate { short_name } => {
+            let found = with_gate(|gate| {
+                Ok(gate
+                    .modules
+                    .iter()
+                    .find(|module| abi::same_short_name(&short_name, &module.short_name))
+                    .map(|module| module.hem2hem))
+            })
+            .ok()
+            .flatten();
+            let (gate, result) = match found {
+                Some(0) => (0, status::HEM2HEM_NULL),
+                Some(gate) => (gate, status::OK),
+                None => (0, status::MODULE_NOT_FOUND),
+            };
+            let requested = FromHelper::GateRequested {
+                short_name: decode(&short_name, CP_OEMCP),
+                result,
+            };
+            if send(&requested).is_err() {
+                std::process::exit(i32::from(PROTOCOL_FAILURE));
+            }
+            abi::write_hem2hem_gate(bytes, gate);
+            (result, true)
         }
         Packet::GetMemory { bytes: size } => {
             let address = allocate(size);
@@ -860,7 +893,11 @@ fn serve(address: u32) -> i32 {
     };
     let mut start = [0; HEADER];
     start.copy_from_slice(&header);
-    let (service, length) = match Header::parse(&start).check(MODULE_HANDLE) {
+    let known = |handle: i32| {
+        with_gate(|gate| Ok(gate.modules.iter().any(|module| module.handle == handle)))
+            .unwrap_or(false)
+    };
+    let (service, length) = match Header::parse(&start).check_with(known) {
         Ok(checked) => checked,
         Err(code) => return code,
     };
@@ -1010,7 +1047,38 @@ fn describe_missing(missing: &[String]) -> String {
     )
 }
 
-fn load(path: &OsStr) -> Result<Loaded, (i32, String)> {
+/// Load a module with its own handle. A peer may register only a Hem2Hem
+/// gate; the module to run needs an entry point.
+fn load(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, String)> {
+    // The module may call the gateway from Hem_Load, so its handle is known
+    // before; its short name and gate are known after.
+    let _ = with_gate(|gate| {
+        gate.modules.push(Hosted {
+            handle,
+            short_name: Vec::new(),
+            hem2hem: 0,
+        });
+        Ok(())
+    });
+    let loaded = load_image(path, handle, peer);
+    let _ = with_gate(|gate| {
+        match &loaded {
+            Ok(loaded) => {
+                if let Some(module) = gate.modules.iter_mut().find(|m| m.handle == handle) {
+                    module
+                        .short_name
+                        .clone_from(&loaded.registration.short_name);
+                    module.hem2hem = loaded.registration.hem2hem;
+                }
+            }
+            Err(_) => gate.modules.retain(|module| module.handle != handle),
+        }
+        Ok(())
+    });
+    loaded
+}
+
+fn load_image(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, String)> {
     let helper = helper_folder();
     if let Some(folder) = &helper {
         search_helper_folder(folder);
@@ -1051,7 +1119,7 @@ fn load(path: &OsStr) -> Result<Loaded, (i32, String)> {
     // that returns int.
     let hem_load: LoadFn = unsafe { std::mem::transmute(export) };
     let file = encode(&path.to_string_lossy(), CP_ACP);
-    let mut host_info = Box::new(abi::host_info(gate_address(), MODULE_HANDLE, &file));
+    let mut host_info = Box::new(abi::host_info(gate_address(), handle, &file));
     // SAFETY: the structure has the documented size and lives as long as
     // the module.
     let result = unsafe { hem_load(host_info.as_mut_ptr()) };
@@ -1074,13 +1142,18 @@ fn load(path: &OsStr) -> Result<Loaded, (i32, String)> {
     };
     let mut copied = [0; REGISTRATION_SIZE];
     copied.copy_from_slice(&bytes);
-    let registration = Registration::parse(&copied).map_err(|code| {
+    let parse = if peer {
+        Registration::parse_peer
+    } else {
+        Registration::parse
+    };
+    let registration = parse(&copied).map_err(|code| {
         // A module with only a Hem2Hem gate serves other modules and has
         // nothing to run from the F11 menu.
         if code == status::NO_ENTRY_POINT && copied[28..32] != [0; 4] {
             return (
                 code,
-                "The module only serves other modules through Hem2Hem, which hiewbie does not provide"
+                "The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it"
                     .into(),
             );
         }
@@ -1130,6 +1203,22 @@ fn unload(loaded: &Loaded) -> i32 {
     }
     // SAFETY: the library was loaded by this helper and is not used after.
     unsafe { FreeLibrary(loaded.library) };
+    result
+}
+
+/// Unload the module that ran, then its peers in reverse order. The result is
+/// the module's; a peer's failure becomes a note.
+fn unload_all(loaded: &Loaded, peers: &[Loaded]) -> i32 {
+    let result = unload(loaded);
+    for peer in peers.iter().rev() {
+        let returned = unload(peer);
+        if returned < 0 {
+            note(format!(
+                "peer \"{}\" returned {returned} when unloaded",
+                decode(&peer.registration.short_name, CP_OEMCP)
+            ));
+        }
+    }
     result
 }
 
@@ -1198,10 +1287,16 @@ fn take_standard_streams() -> io::Result<Channel> {
 }
 
 pub fn main() -> ExitCode {
-    let Some(path) = std::env::args_os().nth(1) else {
-        eprintln!("usage: hiewbie-hem-host MODULE");
+    let mut arguments = std::env::args_os().skip(1);
+    let Some(path) = arguments.next() else {
+        eprintln!("usage: hiewbie-hem-host MODULE [PEER...]");
         return ExitCode::from(2);
     };
+    let peers: Vec<_> = arguments.collect();
+    if peers.len() > MAX_PEERS {
+        eprintln!("hiewbie-hem-host loads at most {MAX_PEERS} peers");
+        return ExitCode::from(2);
+    }
     // SAFETY: changes how this process reports errors: no dialogs.
     unsafe {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
@@ -1217,6 +1312,7 @@ pub fn main() -> ExitCode {
             channel,
             heap,
             blocks: HashSet::new(),
+            modules: Vec::new(),
         });
     });
     let hello = FromHelper::Hello {
@@ -1226,7 +1322,7 @@ pub fn main() -> ExitCode {
     if send(&hello).is_err() {
         return ExitCode::from(PROTOCOL_FAILURE);
     }
-    let loaded = match load(&path) {
+    let loaded = match load(&path, MODULE_HANDLE, false) {
         Ok(loaded) => loaded,
         Err((status, detail)) => {
             let _ = send(&FromHelper::LoadFailed { status, detail });
@@ -1235,6 +1331,28 @@ pub fn main() -> ExitCode {
     };
     if send(&FromHelper::Loaded(module(&loaded.registration))).is_err() {
         return ExitCode::from(PROTOCOL_FAILURE);
+    }
+    let mut hosted_peers = Vec::new();
+    for (index, peer) in peers.iter().enumerate() {
+        // MAX_PEERS keeps the handle small.
+        let handle = MODULE_HANDLE + 1 + index as i32;
+        match load(peer, handle, true) {
+            Ok(peer) => {
+                if send(&FromHelper::PeerLoaded(module(&peer.registration))).is_err() {
+                    return ExitCode::from(PROTOCOL_FAILURE);
+                }
+                hosted_peers.push(peer);
+            }
+            Err((status, detail)) => {
+                let name = Path::new(peer)
+                    .file_name()
+                    .map_or_else(|| peer.to_string_lossy(), |name| name.to_string_lossy());
+                let detail = format!("Peer {name}: {detail}");
+                let _ = send(&FromHelper::LoadFailed { status, detail });
+                unload_all(&loaded, &hosted_peers);
+                return ExitCode::from(1);
+            }
+        }
     }
     loop {
         let message = match receive() {
@@ -1249,12 +1367,12 @@ pub fn main() -> ExitCode {
                 }
             }
             Some(ToHelper::Unload) => {
-                let result = unload(&loaded);
+                let result = unload_all(&loaded, &hosted_peers);
                 let _ = send(&FromHelper::Unloaded { result });
                 return ExitCode::SUCCESS;
             }
             None => {
-                unload(&loaded);
+                unload_all(&loaded, &hosted_peers);
                 return ExitCode::SUCCESS;
             }
             Some(ToHelper::Reply(_)) => return ExitCode::from(PROTOCOL_FAILURE),

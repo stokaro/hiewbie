@@ -19,10 +19,21 @@ use sha2::{Digest, Sha256};
 
 use crate::hem_run::{self, Event, Gateway, Returned, Served, Session};
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 
 /// The longest a module may run without a message before it is stopped.
-const QUIET_TIME: Duration = Duration::from_secs(120);
+pub(super) const QUIET_TIME: Duration = Duration::from_secs(120);
+
+/// The longest quiet time `--hem-timeout` accepts.
+pub(super) const MAX_QUIET_SECONDS: u64 = 3600;
+
+/// Why the run ended when the module stopped answering.
+fn stopped(quiet: Duration) -> String {
+    format!(
+        "the module did not answer for {} seconds and was stopped",
+        quiet.as_secs()
+    )
+}
 
 /// What `--run-hem` and the options that belong to it ask for.
 #[derive(Debug, Eq, PartialEq)]
@@ -32,8 +43,16 @@ pub(super) struct Request {
     pub(super) copy: Option<PathBuf>,
     /// Answers to the module's questions, in order.
     pub(super) answers: Vec<String>,
+    /// Modules the module may call through Hem2Hem. Each one runs as native
+    /// code too, so the user names each one.
+    pub(super) peers: Vec<PathBuf>,
+    /// How long the module may go without a request or a return.
+    pub(super) quiet: Duration,
     pub(super) json: bool,
 }
+
+/// The most peers one run loads; the helper enforces the same limit.
+pub(super) const MAX_PEERS: usize = 16;
 
 /// One question the module asked and what it received.
 #[derive(Serialize)]
@@ -49,7 +68,14 @@ struct Exchange {
 struct Report {
     schema_version: u32,
     module: ModuleRow,
-    result: i32,
+    /// The modules loaded to serve Hem2Hem calls.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    peers: Vec<ModuleRow>,
+    /// The Hem2Hem gates the modules asked for.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hem2hem: Vec<GateRow>,
+    /// What the entry point returned; none when the module was stopped.
+    result: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
     set_offset: Option<String>,
@@ -72,6 +98,22 @@ struct ModuleRow {
 }
 
 #[derive(Serialize)]
+struct GateRow {
+    requested: String,
+    result: i32,
+}
+
+impl GateRow {
+    fn outcome(&self) -> &'static str {
+        match self.result {
+            status::OK => "served",
+            status::MODULE_NOT_FOUND => "not loaded; name its module with --hem-peer",
+            _ => status::describe(self.result).unwrap_or("refused"),
+        }
+    }
+}
+
+#[derive(Serialize)]
 struct EditRow {
     summary: String,
     ranges: usize,
@@ -79,8 +121,28 @@ struct EditRow {
     copied: bool,
 }
 
+impl ModuleRow {
+    fn new(path: &Path, sha256: String, module: hiewbie_hem::wire::Module) -> Self {
+        Self {
+            path: path.to_string_lossy().into_owned(),
+            sha256,
+            name: module.name,
+            short_name: module.short_name,
+            version: format!("{}.{:02}", module.version.0, module.version.1),
+            sdk: format!("{}.{:02}", module.sdk.0, module.sdk.1),
+            flags: format!("{:08X}", module.flags),
+            about: module
+                .about
+                .into_iter()
+                .filter(|line| !line.is_empty())
+                .collect(),
+        }
+    }
+}
+
 fn sha256(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|error| format!("cannot read the module: {error}"))?;
+    let bytes =
+        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     Ok(Sha256::digest(&bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -304,6 +366,11 @@ pub(super) fn run(
 ) -> Result<(), String> {
     let helper = hem_run::helper_path()?;
     let digest = sha256(&request.module)?;
+    let peer_digests = request
+        .peers
+        .iter()
+        .map(|peer| sha256(peer))
+        .collect::<Result<Vec<_>, _>>()?;
     // The state flags and the address services need the file format.
     editor.refresh_analysis();
     if let Some(block) = &request.block {
@@ -319,7 +386,7 @@ pub(super) fn run(
         .unwrap_or_else(|_| file.to_owned())
         .to_string_lossy()
         .into_owned();
-    let mut session = Session::start(&helper, &request.module)?;
+    let mut session = Session::start(&helper, &request.module, &request.peers)?;
     let module = session.module.clone();
     let flags = hem_run::state_flags(editor);
     if let Some(reason) = hem_run::inactive_reason(module.flags, flags) {
@@ -338,9 +405,11 @@ pub(super) fn run(
     let mut answers = request.answers.clone().into_iter();
     let mut exchanges = Vec::new();
     let returned = loop {
-        let Some(event) = session.next(QUIET_TIME) else {
+        let Some(event) = session.next(request.quiet) else {
+            // A module that waits for something the run cannot give, such as
+            // a window of its own, still gets a report of what it did.
             session.stop();
-            return Err("the module did not answer for two minutes and was stopped".into());
+            break None;
         };
         match event {
             Event::Message(FromHelper::Request(request)) => {
@@ -357,18 +426,21 @@ pub(super) fn run(
                     .map_err(|error| format!("cannot reach the helper: {error}"))?;
             }
             Event::Message(FromHelper::Note(note)) => gateway.notes.push(note),
+            Event::Message(FromHelper::GateRequested { short_name, result }) => {
+                session.gates.push((short_name, result));
+            }
             Event::Message(FromHelper::Returned {
                 result,
                 actions,
                 offset,
                 mode,
             }) => {
-                break Returned {
+                break Some(Returned {
                     result,
                     actions,
                     offset,
                     mode,
-                };
+                });
             }
             Event::Message(other) => {
                 return Err(format!("the helper sent {other:?} during the run"));
@@ -376,22 +448,30 @@ pub(super) fn run(
             Event::Ended(reason) => return Err(reason),
         }
     };
-    let unloaded = session.unload();
-    if let Err(reason) = unloaded {
-        gateway.notes.push(format!("unload: {reason}"));
+    if returned.is_some() {
+        let unloaded = session.unload();
+        for note in std::mem::take(&mut session.unload_notes) {
+            gateway.notes.push(note);
+        }
+        if let Err(reason) = unloaded {
+            gateway.notes.push(format!("unload: {reason}"));
+        }
     }
+    let peers = std::mem::take(&mut session.peers);
     if answers.len() > 0 {
         gateway
             .notes
             .push(format!("{} answers were not used", answers.len()));
     }
-    let proposal = if returned.result >= 0 {
+    let proposal = if returned.is_some_and(|returned| returned.result >= 0) {
         gateway.proposal(editor)?
     } else {
         if gateway.wrote() {
-            gateway
-                .notes
-                .push("the module failed, so its writes were discarded");
+            gateway.notes.push(if returned.is_some() {
+                "the module failed, so its writes were discarded"
+            } else {
+                "the module was stopped, so its writes were discarded"
+            });
         }
         None
     };
@@ -415,32 +495,36 @@ pub(super) fn run(
     };
     let report = Report {
         schema_version: SCHEMA_VERSION,
-        module: ModuleRow {
-            path: request.module.to_string_lossy().into_owned(),
-            sha256: digest,
-            name: module.name,
-            short_name: module.short_name,
-            version: format!("{}.{:02}", module.version.0, module.version.1),
-            sdk: format!("{}.{:02}", module.sdk.0, module.sdk.1),
-            flags: format!("{:08X}", module.flags),
-            about: module
-                .about
-                .into_iter()
-                .filter(|line| !line.is_empty())
-                .collect(),
+        module: ModuleRow::new(&request.module, digest, module),
+        peers: request
+            .peers
+            .iter()
+            .zip(peer_digests)
+            .zip(peers)
+            .map(|((path, digest), peer)| ModuleRow::new(path, digest, peer))
+            .collect(),
+        hem2hem: std::mem::take(&mut session.gates)
+            .into_iter()
+            .map(|(requested, result)| GateRow { requested, result })
+            .collect(),
+        result: returned.map(|returned| returned.result),
+        error: match returned {
+            None => Some(stopped(request.quiet)),
+            Some(returned) if returned.result < 0 => {
+                Some(hem_run::failure(returned.result, gateway.error.as_deref()))
+            }
+            Some(_) => gateway.error.clone(),
         },
-        result: returned.result,
-        error: (returned.result < 0)
-            .then(|| hem_run::failure(returned.result, gateway.error.as_deref()))
-            .or(gateway.error.clone()),
         set_offset: returned
-            .offset()
+            .and_then(|returned| returned.offset())
             .map(|offset| format!("{:X}", offset.get())),
-        set_mode: returned.mode().map(|mode| match mode {
-            hiewbie_core::ViewMode::Text => "text",
-            hiewbie_core::ViewMode::Hex => "hex",
-            hiewbie_core::ViewMode::Code => "code",
-        }),
+        set_mode: returned
+            .and_then(|returned| returned.mode())
+            .map(|mode| match mode {
+                hiewbie_core::ViewMode::Text => "text",
+                hiewbie_core::ViewMode::Hex => "hex",
+                hiewbie_core::ViewMode::Code => "code",
+            }),
         exchanges,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
@@ -456,6 +540,7 @@ pub(super) fn run(
         Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
             Err(format!("cannot print the module report: {error}"))
         }
+        _ if returned.is_none() => Err(stopped(request.quiet)),
         _ if unchanged => Err("the module proposed no change; no copy written".into()),
         _ => Ok(()),
     }
@@ -469,6 +554,13 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
         module.name, module.version, module.sdk, module.flags
     )?;
     writeln!(output, "SHA-256: {}", module.sha256)?;
+    for peer in &report.peers {
+        writeln!(
+            output,
+            "Peer: {} {} (\"{}\", SHA-256 {})",
+            peer.name, peer.version, peer.short_name, peer.sha256
+        )?;
+    }
     for exchange in &report.exchanges {
         writeln!(
             output,
@@ -476,7 +568,13 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
             exchange.service, exchange.title, exchange.text, exchange.answer, exchange.result
         )?;
     }
-    writeln!(output, "Result: {}", report.result)?;
+    for gate in &report.hem2hem {
+        writeln!(output, "Hem2Hem {:?}: {}", gate.requested, gate.outcome())?;
+    }
+    match report.result {
+        Some(result) => writeln!(output, "Result: {result}")?,
+        None => writeln!(output, "Result: none")?,
+    }
     if let Some(error) = &report.error {
         writeln!(output, "Error: {error}")?;
     }
