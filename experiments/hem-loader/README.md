@@ -156,4 +156,80 @@ The same PE32 host and DLL ran under WOW64 in Windows Server Core
 fresh guest state` and exited 0. The pinned interpreter's `FreeLibrary` shim
 returns success without unmapping the module. A working adapter would need its
 own guest isolation and teardown strategy. Browser execution of this interpreter
-and original HEM module coverage remain open.
+remains open.
+
+## Original PE32 modules through a fixture gateway
+
+The same retrowin32 revision and Windows WOW64 ran the original binaries for
+PeEntryPointHere 1.05 and XorBlock 1.00 from the [official HEM catalog][hem-catalog].
+`original_host.c` supplies the published packed interface and a deliberately
+small gateway inside the guest. The fixture uses a generated 1 KiB PE32
+document. Reads return the staged document bytes. Writes can target the PE
+header or one four-byte marked block, depending on the scenario. It does not
+open an editor document or apply the result to one.
+
+In the accept scenario, PeEntryPointHere maps raw offset `0x210`, reads the
+PE-header pointer and header, and requests a 248-byte write at `0x80`. The
+fixture accepts the full write only when it changes the expected entry point
+from RVA `0x1000` to `0x1010` and preserves all other bytes. XorBlock requests
+four bytes of storage, reads the marked block at `0x210`, and proposes its
+four-byte XOR using ASCII `A`. Both request a reload. The gate returns the
+read count and returns zero after a successful write. Returning the write
+count instead produced an error in the original PeEntryPointHere invocation.
+
+The same six guest program builds had matching output on macOS arm64 with the
+interpreter and on Windows Server Core 10.0.20348.5499 under WOW64. Before each
+run, a fresh process loaded the module and initialized its entry point. The
+test asserted the complete staged document and return flags before exiting 0.
+
+| Module | Guest response and permission | Entry result | Reads | Writes | Reload requested | Staged document |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| PeEntryPointHere | Accept | 0 | 2 | 1 | Yes | Expected PE header change |
+| PeEntryPointHere | Decline confirmation | 0 | 0 | 0 | No | Unchanged |
+| PeEntryPointHere | Deny write access | 302 | 0 | 0 | No | Unchanged |
+| XorBlock | Accept | 0 | 1 | 1 | Yes | Expected four-byte transform |
+| XorBlock | Cancel the input prompt | 0 | 0 | 0 | Yes | Unchanged |
+| XorBlock | Deny write access | -17 | 0 | 0 | No | Unchanged |
+
+Both registrations leave the HEM unload callback empty. `FreeLibrary` returns
+success on both hosts. The generated fixture above shows why this alone does
+not establish interpreter unload. The XorBlock cancel case shows why the host
+must discard a reload request on cancellation even when the module returns
+success. Windows ran the independently authored host rather than the licensed
+HIEW application. The scripted replies, coarse guest bounds and in-memory
+document establish behavior for these pinned DLLs. A supported adapter still
+needs isolated execution, full guest-address validation, user-controlled
+continuations and the editor's revision and transaction checks.
+
+Download `PeEntryPointHere105.zip` and `XorBlock.zip` from the official catalog,
+extract the two `.hem` members outside the repository, and set `pe_module` and
+`xor_module` to those files. The replay verifies both original member hashes.
+Use the LLVM tools and isolated build directory described above and generate
+`kernel32.lib` with the same command.
+
+```sh
+for kind in pe xor; do
+  for policy in 0 1 2; do
+    set --
+    if [ "$kind" = xor ]; then set -- -DPROBE_XOR; fi
+    name="$kind-$policy"
+    "$llvm_tools/clang" --target=i686-pc-windows-msvc -O2 -march=i586 \
+      -mno-sse -mno-sse2 -mno-mmx -Wall -Wextra -Werror -ffreestanding \
+      -fno-stack-protector "$@" "-DPROBE_POLICY=$policy" \
+      -c "$fixture/original_host.c" -o "$name.obj"
+    "$lld" -flavor link /nodefaultlib /machine:x86 /subsystem:console /entry:start \
+      /timestamp:0 "/out:$name.exe" "$name.obj" kernel32.lib
+  done
+done
+python3 "$replay_script" "$retrowin32" "$PWD" "$pe_module" "$xor_module"
+```
+
+Set `replay_script` to `experiments/hem-loader/probe_original_hem.py` using an
+absolute path. The interpreter appends `.dll` when loading a `.hem` name. The
+runner stages the verified bytes under that name for each run. On Windows,
+place the original `.hem` filenames next to the six executables. Run each
+executable from that directory and compare its output and exit status to the
+report. Verify the final sentinel as well as status 0, since the interpreter
+may exit successfully after reaching its CPU instruction limit.
+
+[hem-catalog]: https://www.hiew.ru/hem.html
