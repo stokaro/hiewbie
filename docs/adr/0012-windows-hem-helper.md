@@ -51,7 +51,7 @@ never reads the helper's memory.
 | Message, Window, Menu, GetString, GetStringDual, GetFilename, MessageWaitOpen/Close, IsKeyBreak | Frontend: the user, or `--hem-answer` without a terminal |
 | SetErrorMsg | Editor: shown when the module returns an error |
 | GetMemory, FreeMemory, ReallocMemory | Helper: its process heap, at most 1 GiB, tracked per module |
-| Names, ColorMarker | Editor: an error result and a note, for now |
+| Names, ColorMarker | Editor: names, comments and colors that the run proposes; see [Names and colors](#names-and-colors) |
 | GetHem2HemGate | Helper: the gate of a peer named with `--hem-peer`, or "not found"; see [Hem2Hem](#hem2hem) |
 
 A read returns at most 1 MiB per message and a write at most 1 MiB, so a large
@@ -83,7 +83,10 @@ and the fixture for i686 and runs `crates/hiewbie/tests/hem_cli.rs` against
 the release builds and again against debug builds, which check the
 preconditions of the helper's unsafe copies; it also runs the 32-bit unit
 tests. A renamed copy of the fixture plays a peer: it answers through its own
-handle, and without `--hem-peer` the request is "not found".
+handle, and without `--hem-peer` the request is "not found". The fixture also
+adds, reads, finds and deletes names and comments at file offsets and local
+addresses and colors ranges; the test checks the report and that neither the
+file nor the annotation sidecar changes, also for a read-only file.
 
 Public third-party modules may not be redistributed, so they are not in the
 repository or CI. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
@@ -101,7 +104,7 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | SDK Sample1 with Sample2 as a peer | Item 4 receives Sample2's gate, and Sample2 shows its own message through its own handle. Without the peer, the request is "not found" |
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
 | CopyAs 2.00 | Its menu of the block in six notations appears |
-| kiewtai 0.5 | Its MicrosoftPe parser runs; it names and colors fields through Names and ColorMarker (162 calls each), which return an error for now |
+| kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses: 162 calls to each service leave 137 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 136 colored ranges, because later fields at the same offset replace earlier ones. Its alternating white and light-blue backgrounds become yellow and cyan marks |
 | SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
 | CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks |
@@ -144,6 +147,35 @@ A module that neither calls the gateway nor returns for 120 seconds, or the
 time given with `--hem-timeout`, is stopped. CalcLuator does this when SciView
 opens its graphical window and no one closes it. The report keeps the questions,
 the Hem2Hem requests and the notes, has no result, and the writes are dropped.
+
+## Names and colors
+
+Modules that parse a file label what they find: kiewtai comments each field and
+colors its bytes. HIEW adds such labels to its names list at once. hiewbie keeps
+them as proposals of the run and stores nothing in the annotation sidecar without
+the user, the same rule as for [extension findings](0008-wasm-plugin-runtime.md).
+
+A global offset is a file offset. A local one goes through the same map as
+Local2Global, so in an executable it is a virtual address and in a raw file it is
+the offset. Each byte has at most one name and one comment; a new one replaces
+the module's earlier one. Lookups (get, count and find) see the module's own
+entries first, then the user's names and comments that are not stale. A module
+can delete or clear only its own entries; a request to delete one of the user's
+gets an error status and a note. Text follows the annotation limits: at most 160
+bytes, no control characters, trailing spaces removed. A run keeps at most
+16,384 names and comments and 1,024 colors, the limits of the sidecar.
+
+ColorMarker gives an offset, a length up to 0xFFFFFF and a console attribute
+byte; a length of 0 removes the color that starts at the offset. Ranges past the
+end of the file are refused. hiewbie marks bytes in four colors, so the
+background nibble picks one: blue and cyan backgrounds become cyan, green stays
+green, red and magenta become magenta, and black, brown, gray and white become
+yellow, the default highlight. The report keeps the byte the module gave.
+
+`--run-hem` loads the sidecar so that lookups see the user's names; a sidecar
+for another revision is skipped with a note. The report lists what the module
+proposes only when it returns without an error. Offering the proposals with
+keep and drop in the editor belongs to the F11 integration.
 
 ## Consequences
 

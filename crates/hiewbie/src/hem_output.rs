@@ -83,6 +83,30 @@ struct Report {
     exchanges: Vec<Exchange>,
     notes: Vec<String>,
     proposed_edit: Option<EditRow>,
+    /// Names and comments the module proposes, in the order it left them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<LabelRow>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    colors: Vec<ColorRow>,
+}
+
+#[derive(Serialize)]
+struct LabelRow {
+    kind: &'static str,
+    offset: String,
+    /// The local address the module gave, when it named one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local: Option<String>,
+    text: String,
+}
+
+#[derive(Serialize)]
+struct ColorRow {
+    offset: String,
+    length: String,
+    /// The console attribute the module gave.
+    attribute: String,
+    color: &'static str,
 }
 
 #[derive(Serialize)]
@@ -358,6 +382,26 @@ fn write_copy(document: &mut Document<FileSource>, path: &Path) -> Result<(), St
         .map_err(|error| format!("cannot write the copy: {error}"))
 }
 
+/// Loads the names and comments of the annotation sidecar into the editor.
+fn user_names(editor: &mut Editor<FileSource>) -> Result<(), String> {
+    let loaded = hiewbie::file::annotations::load(editor.document().source(), &|| false).map_err(
+        |error| format!("Names lookups did not see your names: cannot read the sidecar: {error}"),
+    )?;
+    let Some(loaded) = loaded else {
+        return Ok(());
+    };
+    if loaded.stale {
+        return Err(
+            "Names lookups did not see your names: the annotation sidecar \
+                    belongs to another revision of the file"
+                .into(),
+        );
+    }
+    editor
+        .replace_annotations(loaded.metadata.annotations)
+        .map_err(|error| format!("Names lookups did not see your names: {error}"))
+}
+
 pub(super) fn run(
     editor: &mut Editor<FileSource>,
     file: &Path,
@@ -393,7 +437,13 @@ pub(super) fn run(
         let _ = session.unload();
         return Err(format!("{}: {reason}", module.name));
     }
+    // Names lookups see the user's names and comments, as in the editor. A
+    // sidecar the run cannot use leaves the lookups with the module's own.
+    let sidecar = user_names(editor);
     let mut gateway = Gateway::new(editor, &path);
+    if let Err(note) = sidecar {
+        gateway.notes.push(note);
+    }
     session
         .invoke(Invocation {
             flags,
@@ -463,7 +513,20 @@ pub(super) fn run(
             .notes
             .push(format!("{} answers were not used", answers.len()));
     }
-    let proposal = if returned.is_some_and(|returned| returned.result >= 0) {
+    let completed = returned.is_some_and(|returned| returned.result >= 0);
+    let labels = std::mem::take(&mut gateway.labels);
+    let labeled = !labels.labels.is_empty() || !labels.colors.is_empty();
+    if labeled && !completed {
+        gateway
+            .notes
+            .push("the module did not complete, so its names and colors were discarded");
+    }
+    let (labels, colors) = if completed {
+        (labels.labels, labels.colors)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let proposal = if completed {
         gateway.proposal(editor)?
     } else {
         if gateway.wrote() {
@@ -528,6 +591,24 @@ pub(super) fn run(
         exchanges,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
+        labels: labels
+            .into_iter()
+            .map(|label| LabelRow {
+                kind: if label.comment { "comment" } else { "name" },
+                offset: format!("{:X}", label.offset),
+                local: label.local.map(|local| format!("{local:X}")),
+                text: label.text,
+            })
+            .collect(),
+        colors: colors
+            .into_iter()
+            .map(|colored| ColorRow {
+                offset: format!("{:X}", colored.offset),
+                length: format!("{:X}", colored.length),
+                attribute: format!("{:02X}", colored.attribute),
+                color: colored.color.name(),
+            })
+            .collect(),
     };
     let written = if request.json {
         serde_json::to_writer_pretty(&mut *output, &report)
@@ -583,6 +664,26 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
     }
     if let Some(mode) = report.set_mode {
         writeln!(output, "Mode: {mode}")?;
+    }
+    for label in &report.labels {
+        writeln!(
+            output,
+            "{} {}: {:?}",
+            if label.kind == "name" {
+                "Name"
+            } else {
+                "Comment"
+            },
+            label.offset,
+            label.text
+        )?;
+    }
+    for colored in &report.colors {
+        writeln!(
+            output,
+            "Color {}+{}: {} (attribute {})",
+            colored.offset, colored.length, colored.color, colored.attribute
+        )?;
     }
     for note in &report.notes {
         writeln!(output, "Note: {note}")?;

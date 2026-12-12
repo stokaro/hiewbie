@@ -376,3 +376,75 @@ fn a_silent_module_is_stopped_and_still_reported() {
     assert_eq!(shown["proposed_edit"], Value::Null);
     assert_eq!(std::fs::read(&file).unwrap(), bytes);
 }
+
+#[test]
+fn names_and_colors_a_module_proposes_are_reported_and_not_stored() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, bytes) = input(directory.path());
+    let labeled = report(&run(
+        &host,
+        &module,
+        &[
+            "--offset",
+            "40",
+            "--hem-answer",
+            "8",
+            "--hem-answer",
+            "Enter",
+        ],
+        &file,
+    ));
+    // The fixture reads back its own name, finds it, counts one name (the
+    // temporary one is deleted) and names a local address, which is the file
+    // offset in a raw file.
+    assert_eq!(
+        labeled["exchanges"][1]["text"][0],
+        "Got fixture name, found 40, 1 names, local fixture local at 42"
+    );
+    assert_eq!(
+        labeled["labels"],
+        serde_json::json!([
+            {"kind": "name", "offset": "40", "text": "fixture name"},
+            {"kind": "comment", "offset": "41", "text": "fixture comment"},
+            {"kind": "name", "offset": "42", "local": "42", "text": "fixture local"}
+        ])
+    );
+    assert_eq!(
+        labeled["colors"],
+        serde_json::json!([{"offset": "40", "length": "4", "attribute": "9F", "color": "cyan"}])
+    );
+    assert_eq!(labeled["notes"], serde_json::json!([]));
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    let sidecars = std::fs::read_dir(directory.path())
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".hiewbie-meta.json")
+        })
+        .count();
+    assert_eq!(sidecars, 0);
+
+    // A read-only file takes names too.
+    let read_only = report(&run(
+        &host,
+        &module,
+        &[
+            "--read-only",
+            "--offset",
+            "40",
+            "--hem-answer",
+            "8",
+            "--hem-answer",
+            "Enter",
+        ],
+        &file,
+    ));
+    assert_eq!(read_only["labels"], labeled["labels"]);
+}

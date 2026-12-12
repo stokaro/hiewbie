@@ -48,8 +48,19 @@ const IS_KEY_BREAK: u32 = 14;
 const SET_ERROR: u32 = 15;
 const GET_STRING_DUAL: u32 = 16;
 const MARK_BLOCK: u32 = 19;
+const NAMES: u32 = 20;
 const GLOBAL_TO_LOCAL: u32 = 21;
 const FIND: u32 = 23;
+const COLOR_MARKER: u32 = 24;
+
+const NAMES_ADD_GLOBAL: u32 = 1;
+const NAMES_ADD_LOCAL: u32 = 2;
+const NAMES_DELETE_NAME: u32 = 5;
+const NAMES_COUNT_GLOBAL: u32 = 34;
+const NAMES_GET_LOCAL: u32 = 36;
+const NAMES_GET_GLOBAL: u32 = 37;
+const NAMES_FIND_NAME: u32 = 38;
+const NAMES_COMMENT: u32 = 2;
 
 const FLAG_TEXT: u32 = 1;
 const FLAG_HEX: u32 = 2;
@@ -478,6 +489,88 @@ unsafe extern "C" fn serve_peer(data: *mut c_void) -> i32 {
     }
 }
 
+/// One Names call; the text goes in, or comes back for the get functions.
+fn names(function: u32, offset: u64, comment: bool, text: &mut [u8]) -> (i32, Packet) {
+    let mut packet = Packet::new(NAMES, 52);
+    packet
+        .u32(12, function)
+        .u64(16, offset)
+        .u32(24, if comment { NAMES_COMMENT } else { 0 })
+        .u32(28, address(text.as_mut_ptr()))
+        .u32(32, text.len() as u32);
+    let result = packet.call();
+    (result, packet)
+}
+
+fn c_buffer(text: &str) -> Vec<u8> {
+    let mut bytes = text.as_bytes().to_vec();
+    bytes.push(0);
+    bytes
+}
+
+fn text_of(buffer: &[u8]) -> String {
+    let end = buffer
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(buffer.len());
+    String::from_utf8_lossy(&buffer[..end]).into_owned()
+}
+
+fn color(offset: u64, length: u32, attribute: u8) -> i32 {
+    let mut packet = Packet::new(COLOR_MARKER, 25);
+    packet.u64(12, offset).u32(20, length);
+    packet.0[24] = attribute;
+    packet.call()
+}
+
+/// Names the cursor, comments the next byte, names a local address, colors
+/// the cursor and reports what the host answers.
+fn label(data: &Data) -> i32 {
+    let at = data.cursor;
+    names(NAMES_ADD_GLOBAL, at, false, &mut c_buffer("fixture name"));
+    names(
+        NAMES_ADD_GLOBAL,
+        at + 1,
+        true,
+        &mut c_buffer("fixture comment"),
+    );
+    names(NAMES_ADD_GLOBAL, at + 3, false, &mut c_buffer("temporary"));
+    names(NAMES_DELETE_NAME, 0, false, &mut c_buffer("temporary"));
+    let mut got = [0u8; 64];
+    names(NAMES_GET_GLOBAL, at, false, &mut got);
+    let (_, found) = names(NAMES_FIND_NAME, 0, false, &mut c_buffer("fixture name"));
+    let (count, _) = names(NAMES_COUNT_GLOBAL, 0, false, &mut [0]);
+    let mut local = Packet::new(GLOBAL_TO_LOCAL, 28);
+    local.u64(12, at + 2);
+    let local_text = if local.call() < 0 {
+        "none".to_owned()
+    } else {
+        let address = local.get_u64(20);
+        names(
+            NAMES_ADD_LOCAL,
+            address,
+            false,
+            &mut c_buffer("fixture local"),
+        );
+        let mut back = [0u8; 64];
+        names(NAMES_GET_LOCAL, address, false, &mut back);
+        format!("{} at {address:X}", text_of(&back))
+    };
+    color(at, 4, 0x9F);
+    color(at + 8, 4, 0x2E);
+    color(at + 8, 0, 0);
+    message(
+        "",
+        &format!(
+            "Got {}, found {:X}, {} names, local {local_text}",
+            text_of(&got),
+            found.get_u64(16),
+            count
+        ),
+    );
+    OK
+}
+
 /// Asks the host for another module's Hem2Hem gate by short name and calls it.
 fn call_peer() -> i32 {
     let title = c_text(" Module to call ");
@@ -534,6 +627,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Wait for Esc",
         "Call another module",
         "Stay silent",
+        "Label the cursor",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -567,6 +661,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
             std::thread::sleep(Duration::from_secs(60));
             OK
         }
+        8 => label(&data),
         _ => OK,
     }
 }

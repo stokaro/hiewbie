@@ -21,8 +21,10 @@ use hiewbie_core::{
     ByteSource, Command, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
     MAX_READ_BYTES, ViewMode,
 };
-use hiewbie_hem::abi::{self, Invocation, action, find, status};
+use hiewbie_hem::abi::{self, Invocation, action, find, names, status};
 use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+
+use crate::hem_labels::{Call, Existing, Labels};
 
 /// The helper next to the editor executable.
 pub(crate) const HELPER_NAME: &str = "hiewbie-hem-host.exe";
@@ -408,6 +410,8 @@ pub(crate) struct Gateway {
     /// Problems the helper or this gateway found in the module's calls.
     pub(crate) notes: Notes,
     last_find: Option<LastFind>,
+    /// The names, comments and colors the module proposes.
+    pub(crate) labels: Labels,
 }
 
 /// Returns how a gateway call that needs the user is answered.
@@ -428,6 +432,7 @@ impl Gateway {
             error: None,
             notes: Notes::default(),
             last_find: None,
+            labels: Labels::default(),
         }
     }
 
@@ -529,25 +534,77 @@ impl Gateway {
                 data,
                 mask,
             } => self.find(editor, flags, offset, data, mask),
-            Request::Names { .. } => {
-                self.notes
-                    .push("the module used the Names service, which hiewbie does not provide yet");
-                Reply::Name {
-                    status: status::ERROR,
-                    name: String::new(),
-                    offset: abi::OFFSET_NOT_FOUND,
-                    local: false,
+            Request::Names {
+                function,
+                offset,
+                comment,
+                name,
+                ..
+            } => self.names(editor, function, offset, comment, &name),
+            Request::ColorMarker {
+                offset,
+                length,
+                color,
+            } => {
+                let length_of_file = editor.document().len();
+                let result = self.labels.color(offset, length, color, length_of_file);
+                for refused in std::mem::take(&mut self.labels.refused) {
+                    self.notes.push(format!("ColorMarker: {refused}"));
                 }
-            }
-            Request::ColorMarker { .. } => {
-                self.notes.push(
-                    "the module used the ColorMarker service, which hiewbie does not provide yet",
-                );
-                Reply::Status(status::ERROR)
+                Reply::Status(result)
             }
             request => return Served::User(request),
         };
         Served::Reply(reply)
+    }
+
+    fn names<S: ByteSource>(
+        &mut self,
+        editor: &Editor<S>,
+        function: i32,
+        offset: u64,
+        comment: bool,
+        name: &str,
+    ) -> Reply {
+        let local = matches!(
+            function,
+            names::ADD_LOCAL | names::DELETE_LOCAL | names::GET_LOCAL
+        );
+        let file_offset = if local {
+            local_to_file(editor, offset)
+        } else {
+            Some(offset)
+        };
+        let existing = Existing::from_values(
+            editor
+                .annotations()
+                .entries()
+                .iter()
+                .filter(|entry| !entry.anchor.stale)
+                .map(|entry| (entry.anchor.offset, &entry.value)),
+        );
+        let call = Call {
+            function,
+            offset: file_offset,
+            local: local.then_some(offset),
+            comment,
+            text: name,
+        };
+        let answer = self
+            .labels
+            .names(&call, editor.document().len(), &existing, |offset| {
+                file_to_local(editor, offset)
+            });
+        for refused in std::mem::take(&mut self.labels.refused) {
+            self.notes.push(format!("Names: {refused}"));
+        }
+        let (offset, local) = answer.found.unwrap_or((abi::OFFSET_NOT_FOUND, false));
+        Reply::Name {
+            status: answer.status,
+            name: answer.text,
+            offset,
+            local,
+        }
     }
 
     fn write<S: ByteSource>(
@@ -810,6 +867,28 @@ fn differences(old: &[u8], new: &[u8]) -> Vec<std::ops::Range<usize>> {
     runs
 }
 
+/// The file offset of a local address, as LocalToGlobal answers it.
+fn local_to_file<S: ByteSource>(editor: &Editor<S>, local: u64) -> Option<u64> {
+    match editor.executable() {
+        Some(image) => image
+            .va_to_file(VirtualAddress::new(local))
+            .ok()
+            .map(FileOffset::get),
+        None => (local <= editor.document().len()).then_some(local),
+    }
+}
+
+/// The local address of a file offset, as GlobalToLocal answers it.
+fn file_to_local<S: ByteSource>(editor: &Editor<S>, offset: u64) -> Option<u64> {
+    match editor.executable() {
+        Some(image) => image
+            .file_view_va(FileOffset::new(offset))
+            .ok()
+            .map(VirtualAddress::get),
+        None => (offset <= editor.document().len()).then_some(offset),
+    }
+}
+
 fn not_found() -> Reply {
     Reply::Offset {
         status: status::ERROR,
@@ -896,6 +975,83 @@ mod tests {
             Served::Reply(reply) => reply,
             Served::User(request) => panic!("{request:?} needs the user"),
         }
+    }
+
+    fn names(function: i32, offset: u64, comment: bool, name: &str) -> Request {
+        Request::Names {
+            function,
+            offset,
+            local: false,
+            comment,
+            name: name.to_owned(),
+            capacity: 64,
+        }
+    }
+
+    #[test]
+    fn names_see_the_users_entries_and_keep_them() {
+        use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+        let mut editor = editor(&[0; 0x40]);
+        editor
+            .dispatch(hiewbie_core::Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("start").unwrap(),
+                id: None,
+            })
+            .unwrap();
+        let mut gateway = Gateway::new(&mut editor, "x");
+        let get = reply(gateway.serve(&mut editor, names(names::GET_GLOBAL, 0, false, "")));
+        assert!(matches!(get, Reply::Name { status: status::OK, ref name, .. } if name == "start"));
+        let find = reply(gateway.serve(&mut editor, names(names::FIND_NAME, 0, false, "start")));
+        assert!(matches!(
+            find,
+            Reply::Name {
+                status: status::OK,
+                offset: 0,
+                local: false,
+                ..
+            }
+        ));
+        let delete = reply(gateway.serve(&mut editor, names(names::DELETE_GLOBAL, 0, false, "")));
+        assert!(matches!(
+            delete,
+            Reply::Name {
+                status: status::ERROR,
+                ..
+            }
+        ));
+        // A local address in a raw file is its offset; past the end is none.
+        let add = Request::Names {
+            function: names::ADD_LOCAL,
+            offset: 0x40,
+            local: true,
+            comment: false,
+            name: "end".into(),
+            capacity: 0,
+        };
+        let add = reply(gateway.serve(&mut editor, add));
+        assert!(matches!(
+            add,
+            Reply::Name {
+                status: status::ERROR,
+                ..
+            }
+        ));
+        let colored = reply(gateway.serve(
+            &mut editor,
+            Request::ColorMarker {
+                offset: 4,
+                length: 4,
+                color: 0x2F,
+            },
+        ));
+        assert!(matches!(colored, Reply::Status(status::OK)));
+        assert_eq!(gateway.notes.lines(), ["Names: kept your name at 0"]);
+        assert_eq!(gateway.labels.colors.len(), 1);
+        assert!(gateway.labels.labels.is_empty());
+        assert_eq!(editor.annotations().entries().len(), 1);
     }
 
     #[test]
