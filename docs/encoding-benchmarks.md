@@ -46,12 +46,61 @@ larger catalog, explicit undefined values, and strict inverse semantics. The
 separate source-span decoder performs additional validity, range, and text work;
 its throughput must not be presented as the cost of a raw table lookup alone.
 
-Allocation counts were **not instrumented**. No unsafe global allocator was
-introduced solely for measurement. The callback path has inline decoded text and
-bounded pending state, but this design fact is not a measured allocation count.
-WASM CPU/allocation timing and native macOS/Windows/FreeBSD measurements remain
-separate qualification work. The native/WASM artifact-size comparison below is
-build evidence only.
+The throughput probe leaves allocation counts uninstrumented. The callback path
+uses inline decoded text and bounded pending state. The navigation experiment
+below measures allocations and timing during decoder checkpoint use.
+
+## Shared decoder checkpoint navigation
+
+The [decoder index experiment](../experiments/decoder-index-bench/README.md)
+runs the shared core with generated Shift JIS and ISO-2022-JP sources. Each
+source exposes a logical 1 TiB length. The periodic fixture puts independently
+verifiable reset points every 8 KiB and seeks above 4 GiB and near 1 TiB. The
+continuous fixture seeks past 8 MiB without a nearby reset. It measures the
+bounded reconstruction attempt and each incremental indexing step. Both
+fixtures exercise sequential and deterministic random access, then repeat
+addresses that fit in the warm cache.
+
+Seven measured batches per scenario ran on macOS 27.2.1 arm64 with Rust 1.100.1
+and Chrome 158. Source reads, indexing steps, and navigation checksums agreed
+across both builds. Each step read at most 65,536 source bytes. The exact warm
+seeks read zero bytes. Warm batches made one Rust allocation on native macOS
+and zero in WASM. At the end of each batch, document and index allocations
+retained 49,000 to 58,968 bytes on macOS and 33,500 to 40,332 bytes in WASM.
+Cold continuous batches read approximately 8.5 MB over multiple steps to
+establish context. The first seek into a reset-free region needs to reach a
+prior verified state. [Native report](evidence/encodings/decoder-index-native-macos-arm64.jsonl),
+[Chrome report](evidence/encodings/decoder-index-chrome-macos-arm64.json).
+
+The experiment reports thread CPU time, wall time, source reads and bytes,
+allocation calls, retained heap, and additional peak heap during each batch.
+It uses the same decoder and checkpoint implementation as the editor. Its
+timings cover the core operation, fixture byte generation, instrumentation, and
+one document teardown per batch. They exclude terminal rendering, browser DOM
+rendering, and storage latency.
+
+The table gives median batch thread CPU divided by the number of seeks. The
+read count per seek includes any progressive steps. Allocation and live-memory
+counts refer to the full batch.
+
+| Codec | Access | Context | Cache | Native CPU µs/seek | WASM CPU µs/seek | Bytes read per seek | Allocations/batch (native / WASM) | Live bytes (native / WASM) |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Shift JIS | Sequential | Periodic | Cold | 362.93 | 432.46 | 8416 | 87 / 86 | 58968 / 40332 |
+| ISO-2022-JP | Sequential | Periodic | Cold | 651.28 | 933.45 | 8416 | 87 / 86 | 58968 / 40332 |
+| Shift JIS | Permuted | Periodic | Cold | 842.20 | 1204.27 | 25584 | 91 / 90 | 49000 / 33500 |
+| ISO-2022-JP | Permuted | Periodic | Cold | 1621.50 | 2064.13 | 25584 | 91 / 90 | 49000 / 33500 |
+| Shift JIS | Sequential | Periodic | Warm | 0.21 | 1.90 | 0 | 1 / 0 | 58968 / 40332 |
+| ISO-2022-JP | Sequential | Periodic | Warm | 0.43 | 1.95 | 0 | 1 / 0 | 58968 / 40332 |
+| Shift JIS | Permuted | Periodic | Warm | 0.48 | 1.90 | 0 | 1 / 0 | 49000 / 33500 |
+| ISO-2022-JP | Permuted | Periodic | Warm | 0.34 | 2.30 | 0 | 1 / 0 | 49000 / 33500 |
+| Shift JIS | Sequential | Continuous | Cold | 3876.74 | 4533.44 | 88175 | 39 / 38 | 53272 / 36428 |
+| ISO-2022-JP | Sequential | Continuous | Cold | 7234.33 | 8360.05 | 88175 | 39 / 38 | 53272 / 36428 |
+| Shift JIS | Permuted | Continuous | Cold | 3842.03 | 4823.34 | 88435 | 37 / 36 | 50424 / 34476 |
+| ISO-2022-JP | Permuted | Continuous | Cold | 7182.27 | 10551.65 | 88435 | 37 / 36 | 50424 / 34476 |
+| Shift JIS | Sequential | Continuous | Warm | 0.37 | 2.73 | 0 | 1 / 0 | 53272 / 36428 |
+| ISO-2022-JP | Sequential | Continuous | Warm | 0.59 | 2.85 | 0 | 1 / 0 | 53272 / 36428 |
+| Shift JIS | Permuted | Continuous | Warm | 0.50 | 2.68 | 0 | 1 / 0 | 50424 / 34476 |
+| ISO-2022-JP | Permuted | Continuous | Warm | 0.63 | 2.91 | 0 | 1 / 0 | 50424 / 34476 |
 
 ## Artifact size
 

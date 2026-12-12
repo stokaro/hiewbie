@@ -436,14 +436,19 @@ distinct mappings, and independent CPython differences.
 
 This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010;
 it does not promote the broader partial requirements or close #169. Remaining
-items are state-aware ISO-2022 text search/patching
-([#288](https://github.com/stokaro/hiewbie/issues/288)), full cross-consumer
-qualification and measurements over long ambiguous runs
-([#289](https://github.com/stokaro/hiewbie/issues/289)), statistical detector
-evaluation/calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
-and full target-specific qualification. Case-insensitive
-native search is explicitly ASCII-only; CJK queries use exact case. Decoder
-availability and standalone strict encode do not imply every editor operation.
+items are state-aware ISO-2022 text search and patching
+([#288](https://github.com/stokaro/hiewbie/issues/288)), statistical detector
+evaluation and calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
+and full target-specific qualification. For [#289](https://github.com/stokaro/hiewbie/issues/289),
+the shared consumer regression moves between Search, Strings, UTF-8 export,
+and Text on one document. Packaged Chromium exercises cancel and retry for
+cold Shift JIS search and selected ISO-2022-JP Strings. The [checkpoint
+measurements](encoding-benchmarks.md#shared-decoder-checkpoint-navigation)
+record cold and warm sequential and permuted navigation on native macOS and
+in Chrome WebAssembly.
+
+Case-insensitive native search is explicitly ASCII-only. CJK queries use exact
+case. Decoder availability and standalone strict encode do not imply every editor operation.
 Browser Text character editing uses the shared edit transaction and validates the
 source character boundary before writing. The [Chromium replay][Web test] checks
 exact UTF-8 bytes after a length-changing overwrite and an insertion at EOF.
