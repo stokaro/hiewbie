@@ -2,6 +2,7 @@
 """Build the pinned Project Gutenberg seed for encoding detection evaluation."""
 
 import argparse
+import codecs
 import hashlib
 import json
 from pathlib import Path
@@ -30,7 +31,8 @@ PROFILES = {
         "windows-1251": "cp1251", "cp866": "cp866", "koi8-r": "koi8_r", "mac-cyrillic": "mac_cyrillic",
     },
     "ja": {
-        "shift-jis": "shift_jis", "windows-932": "cp932", "euc-jp": "euc_jp", "iso-2022-jp": "iso2022_jp",
+        "shift-jis": "shift_jis", "windows-932": "cp932", "euc-jp": "euc_jp",
+        "whatwg-iso-2022-jp": "iso2022_jp",
     },
     "zh": {"big5": "big5", "windows-950": "cp950", "gbk": "gbk"},
 }
@@ -68,13 +70,15 @@ def encode(text, codec):
 
 
 def samples(book, text):
-    codecs = {"utf-8": "utf-8", **PROFILES[book["language"]]}
-    for profile, codec in codecs.items():
+    encoders = {"utf-8": "utf-8", **PROFILES[book["language"]]}
+    for profile, codec in encoders.items():
         data = encode(text, codec)
         short = encode(text[:SHORT], codec)
+        limited = data[:SAMPLE_LIMIT]
+        partial_text = codecs.getincrementaldecoder(codec)().decode(limited, final=False)
         yield profile, codec, "short", short, text[:SHORT], True
         yield profile, codec, "excerpt", data, text, True
-        yield profile, codec, "limited", data[:SAMPLE_LIMIT], text, False
+        yield profile, codec, "limited", limited, partial_text, False
 
 
 def main():
@@ -100,10 +104,13 @@ def main():
             sample_id = f"{group}-{profile}-{condition}"
             file_name = f"{sample_id}.bin"
             (args.output / file_name).write_bytes(data)
-            reference_kind = "short" if condition == "short" else "excerpt"
             utf8 = reference.encode("utf-8")
+            reference_file = f"{group}-{condition}.utf8"
+            if not complete:
+                reference_file = f"{sample_id}.utf8"
+                (args.output / reference_file).write_bytes(utf8)
             # ISO-2022-JP has seven-bit bytes even when its decoded text is Japanese.
-            is_ascii_text = data.isascii() and data == utf8[:len(data)]
+            is_ascii_text = data.isascii() and data == utf8
             records.append({
                 "id": sample_id,
                 "source_group": group,
@@ -120,7 +127,7 @@ def main():
                 "expected_class": "ambiguous" if is_ascii_text else "text",
                 "exact_profile": profile,
                 "reference_encoder": codec,
-                "reference_utf8_file": f"{group}-{reference_kind}.utf8",
+                "reference_utf8_file": reference_file,
                 "reference_utf8_sha256": sha256(utf8),
             })
 

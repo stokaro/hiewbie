@@ -32,11 +32,50 @@ to LF. It leaves spelling and characters intact. Python's standard codecs must
 round-trip each complete excerpt, including the OEM, Mac, EBCDIC, CJK, and
 stateful encodings. Each profile has a 96-character complete fragment, the
 1,024-character complete excerpt, and a 256-byte non-EOF sample cut from the
-encoded excerpt. A sample's `exact_profile` records the independent encoder's
-identity. A compatible result needs to produce the same text through the
-native decoder using the referenced UTF-8 text and the sample's actual EOF
-status. Keep ASCII ambiguity and indistinguishable byte representations visible
-when reporting results. Count source documents alongside sample counts.
+encoded excerpt. A sample records the independent encoder and the canonical
+native profile expected to agree on those bytes. The UTF-8 reference for the
+cutoff uses the independent streaming decoder without an EOF flush. A compatible
+result must produce the same text through the native decoder with the sample's
+actual EOF status. Keep ASCII ambiguity and indistinguishable representations
+visible when reporting results. Count source documents alongside sample counts.
+
+Run the production deterministic detector on a selected split. The output
+includes evidence and decoded-text agreement for each sample. It records
+label-to-native-decoder mismatches separately from candidate decisions.
+
+```sh
+cargo run --release --locked -p hiewbie-core --example detection_baseline -- \
+  corpus-documents calibration > baseline-calibration.json
+cargo run --release --locked -p hiewbie-core --example detection_baseline -- \
+  corpus-controls control > baseline-controls.json
+```
+
+The first native debug run used the six calibration documents. It agreed with every
+independent source mapping. Of 78 text samples with evidence beyond ordinary
+ASCII, the detector returned 15 exact and text-compatible results, 60 unknowns,
+and three ASCII-compatible results for ISO-2022-JP. All nine ambiguous ASCII
+samples reported ASCII compatibility. The detector suggested no text profile for
+the six binary controls. These counts establish a baseline for this seed. The
+holdout remains reserved for evaluation after candidate policy is fixed.
+
+### Python comparison
+
+Verify the [chardet 7.7.0 source archive](https://pypi.org/project/chardet/7.7.0/#files)
+against the [ADR pin](../../docs/adr/0010-bounded-encoding-detection.md#candidate-inputs)
+before extracting it. Set `PYTHONPATH` to the extracted `src` directory and
+run `run_chardet.py corpus-documents calibration` and
+`run_chardet.py corpus-controls control` with Python 3.10 or later. This
+captures rankings from the source distribution separately from the native
+baseline and retains each sample's EOF status. The candidate API receives the
+same byte window and has no separate EOF input.
+
+The first run ranked `cp500` first on both IBM037 and IBM500 inputs and ranked
+`cp932` first on both Shift_JIS and Windows-932 inputs. It returned the same
+`big5hkscs` label for Big5 and Windows-950. Record these labels before deciding
+which native profiles are compatible. With upstream threshold filtering
+disabled, the `0xff` padding control returned `cp1251` as its top result with
+a raw score of approximately 0.00171. Five other binary controls returned no
+encoding. The run did not calibrate upstream scores or apply a selection policy.
 
 This seed covers one archive and a limited range of genres. It is suitable for
 exercising the evaluation pipeline. Release gates also need broader independent
