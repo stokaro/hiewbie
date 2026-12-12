@@ -33,7 +33,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::Console::{
-    GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle,
+    CTRL_BREAK_EVENT, CTRL_C_EVENT, GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
+    STD_OUTPUT_HANDLE, SetConsoleCtrlHandler, SetStdHandle,
 };
 use windows_sys::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX, SetErrorMode,
@@ -1286,6 +1287,12 @@ fn take_standard_streams() -> io::Result<Channel> {
     })
 }
 
+/// The helper shares the editor's console, as a module shares HIEW's. Ctrl+C
+/// and Ctrl+Break belong to the editor, so they do not end the helper.
+unsafe extern "system" fn ignore_break(event: u32) -> windows_sys::core::BOOL {
+    windows_sys::core::BOOL::from(event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT)
+}
+
 pub fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
     let Some(path) = arguments.next() else {
@@ -1300,6 +1307,11 @@ pub fn main() -> ExitCode {
     // SAFETY: changes how this process reports errors: no dialogs.
     unsafe {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    }
+    // SAFETY: the handler only reads its argument. Without a console the call
+    // fails and changes nothing.
+    unsafe {
+        SetConsoleCtrlHandler(Some(ignore_break), 1);
     }
     let channel = match take_standard_streams() {
         Ok(channel) => channel,

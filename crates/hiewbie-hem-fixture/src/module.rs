@@ -17,6 +17,25 @@ fn kernel_version_size() -> u32 {
     unsafe { GetFileVersionInfoSizeW(name.as_ptr(), &mut handle) }
 }
 
+#[link(
+    name = "kernel32",
+    kind = "raw-dylib",
+    import_name_type = "undecorated"
+)]
+unsafe extern "system" {
+    fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+}
+
+/// Reports how many processes share this module's console. Modules that find
+/// HIEW's window through the console title need the editor's console.
+fn console() -> i32 {
+    let mut list = [0u32; 16];
+    // SAFETY: the list holds 16 entries.
+    let count = unsafe { GetConsoleProcessList(list.as_mut_ptr(), list.len() as u32) };
+    message("", &format!("Console shared by {count} processes"));
+    OK
+}
+
 type Gate = unsafe extern "C" fn(*mut c_void) -> i32;
 type Entry = unsafe extern "C" fn(*mut u8) -> i32;
 type Unload = unsafe extern "C" fn() -> i32;
@@ -628,6 +647,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Call another module",
         "Stay silent",
         "Label the cursor",
+        "Console",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -662,6 +682,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
             OK
         }
         8 => label(&data),
+        9 => console(),
         _ => OK,
     }
 }

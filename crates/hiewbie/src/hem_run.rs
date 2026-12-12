@@ -139,10 +139,15 @@ impl Session {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            // Without a console a module that writes to one cannot disturb the
-            // editor's screen.
+            // A module shares the editor's console, as it shares HIEW's in
+            // HIEW's process: some find HIEW's window through the console
+            // title. Only an editor without a console keeps the helper from
+            // opening a console window of its own.
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            process.creation_flags(CREATE_NO_WINDOW);
+            let console = std::fs::OpenOptions::new().write(true).open("CONOUT$");
+            if console.is_err() {
+                process.creation_flags(CREATE_NO_WINDOW);
+            }
         }
         let mut child = process
             .spawn()
