@@ -6,7 +6,7 @@ use hiewbie_core::codepage::{
     ConsoleCodePage, LegacyCodePage, cp437, cp866, encode_cp437, pc_glyph,
 };
 use hiewbie_core::encoding::{self, CodecBackend, DecodeStatus, EncodingId};
-use hiewbie_core::formats::Endian;
+use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::translation::{TranslationTable, XltConsolePage};
 use hiewbie_core::{ByteSource, Command, EncodedCharacter, FileOffset};
@@ -18,7 +18,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Margin, Position, Rect};
 use ratatui::style::Color;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Paragraph, Wrap};
 
 use super::help::{Help, HelpTopic};
 use super::mouse::{ListGesture, ListPointer};
@@ -141,6 +141,7 @@ pub(super) enum DetectedEncoding {
     Utf32(Endian),
     Utf16Heuristic(Endian),
     Utf32Heuristic(Endian),
+    Native(EncodingId),
 }
 
 pub(super) struct TextEncoding {
@@ -396,6 +397,7 @@ impl TextEncoding {
                 | DetectedEncoding::Utf32Heuristic(Endian::Big) => {
                     TextDecoder::Native(EncodingId::UTF32BE)
                 }
+                DetectedEncoding::Native(id) => TextDecoder::Native(id),
             },
             AS_IS => TextDecoder::Cp437,
             2 => TextDecoder::Cp866,
@@ -736,6 +738,14 @@ pub(super) struct EncodingPicker {
     help: Option<Help>,
     chart: Option<ByteChart>,
     code_page: Option<CodePageInput>,
+    detection: Option<DetectionReview>,
+}
+
+struct DetectionReview {
+    report: encoding::ScopedDetection,
+    selection: EncodingSelection,
+    marked: bool,
+    close: Rect,
 }
 
 struct CodePageInput {
@@ -803,6 +813,7 @@ impl EncodingPicker {
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none()
             && self.chart.is_none()
+            && self.detection.is_none()
             && self
                 .code_page
                 .as_ref()
@@ -894,6 +905,9 @@ impl EncodingPicker {
         if let Some(chart) = &mut self.chart {
             chart.close = Rect::default();
         }
+        if let Some(review) = &mut self.detection {
+            review.close = Rect::default();
+        }
     }
 }
 
@@ -906,6 +920,7 @@ pub(super) enum PickerFunction {
     Recent,
     CodePage,
     Alignment,
+    Detect,
     Next,
     Table,
 }
@@ -997,6 +1012,7 @@ impl<S: ByteSource> Ui<S> {
             help: None,
             chart: None,
             code_page: None,
+            detection: None,
         }));
     }
 
@@ -1007,6 +1023,13 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        if picker.detection.is_some() {
+            if cancel || key.code == KeyCode::Enter && key.modifiers.is_empty() {
+                picker.detection = None;
+            }
+            self.dialog = Some(Dialog::TextEncoding(picker));
+            return;
+        }
         if let Some(input) = &mut picker.code_page {
             if let Some(error) = input.error {
                 if error == NO_CODE_PAGE_HISTORY || cancel || key.code == KeyCode::Enter {
@@ -1150,6 +1173,10 @@ impl<S: ByteSource> Ui<S> {
                     ));
                 }
                 Some(Ok(PickerFunction::Alignment)) => picker.selected.odd = !picker.selected.odd,
+                Some(Ok(PickerFunction::Detect)) => match self.detect_text_encoding() {
+                    Ok(review) => picker.detection = Some(review),
+                    Err(error) => self.notice(format!("Cannot detect Text encoding: {error}")),
+                },
                 Some(Ok(PickerFunction::Next)) => {
                     let Some(&next) = picker.choices.get((picker.initial + 1) % (last + 1)) else {
                         self.dialog = Some(Dialog::TextEncoding(picker));
@@ -1185,6 +1212,30 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::TextEncoding(picker));
     }
 
+    fn detect_text_encoding(&mut self) -> Result<DetectionReview, hiewbie_core::Error> {
+        let block = self
+            .editor
+            .block_selection()
+            .filter(|block| !block.is_marking);
+        let scope = block.map_or(
+            FileRange {
+                offset: FileOffset::new(0),
+                len: self.editor.document().len(),
+            },
+            |block| block.range,
+        );
+        Ok(DetectionReview {
+            report: encoding::detect_range(
+                self.editor.document_mut(),
+                scope,
+                encoding::MAX_DETECTION_BYTES,
+            )?,
+            selection: self.text.encoding.selection(),
+            marked: block.is_some(),
+            close: Rect::default(),
+        })
+    }
+
     fn apply_text_encoding(&mut self, picker: &EncodingPicker) {
         let selected = picker.selected;
         if self.text.encoding.selection() != selected {
@@ -1211,10 +1262,15 @@ impl<S: ByteSource> Ui<S> {
         if picker.code_page.is_some() {
             return None;
         }
-        let code = if let Some(chart) = &picker.chart {
+        let code = if let Some(close) = picker
+            .detection
+            .as_ref()
+            .map(|review| review.close)
+            .or_else(|| picker.chart.as_ref().map(|chart| chart.close))
+        {
             (event.modifiers.is_empty()
                 && event.kind == MouseEventKind::Down(MouseButton::Left)
-                && chart.close.contains(Position::new(event.column, event.row)))
+                && close.contains(Position::new(event.column, event.row)))
             .then_some(KeyCode::Esc)?
         } else {
             match picker.pointer.gesture(event, now)? {
@@ -1298,6 +1354,12 @@ impl<S: ByteSource> Ui<S> {
                 Binding::new(2, "Native", Native).documented("Browse the native encoding catalog"),
             );
         }
+        if !picker.kind.binary() {
+            bindings.push(
+                Binding::new(7, "Detect", Detect)
+                    .documented("Detect the encoding of the marked block or file prefix"),
+            );
+        }
         if picker.kind == PickerKind::Catalog {
             bindings.push(
                 Binding::new(2, "Star", Favorite)
@@ -1318,7 +1380,7 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         picker: &EncodingPicker,
     ) {
-        if picker.help.is_some() {
+        if picker.help.is_some() || picker.detection.is_some() {
             modal_keys::render::<()>(frame, area, &[], Bar::WideWithGrayInactive);
         } else if let Some(input) = &picker.code_page {
             let bindings = if input.error.is_none() {
@@ -1346,6 +1408,15 @@ impl<S: ByteSource> Ui<S> {
         let encoding = &self.text.encoding;
         if picker.refilter_pending {
             picker.refilter(encoding);
+        }
+        if let Some(review) = &mut picker.detection {
+            if review.report.revision.matches(self.editor.document())
+                && review.selection == encoding.selection()
+            {
+                render_detection_review(frame, area, review);
+                return;
+            }
+            picker.detection = None;
         }
         if let Some(chart) = &mut picker.chart {
             let selection = EncodingSelection {
@@ -1482,6 +1553,37 @@ fn family_name(family: encoding::EncodingFamily) -> &'static str {
 
 fn family_order(family: encoding::EncodingFamily) -> encoding::EncodingFamily {
     family
+}
+
+fn render_detection_review(frame: &mut Frame<'_>, area: Rect, review: &mut DetectionReview) {
+    let surface = dialog_surface_layout(frame, area, 72, 10, " Detect encoding ", PANEL);
+    review.close = surface.close;
+    let report = &review.report;
+    let detected = report
+        .result
+        .encoding
+        .map_or("No encoding proposed", |id| id.profile().name);
+    let scope = if review.marked { "Selection" } else { "File" };
+    let extent = if report.complete {
+        "complete"
+    } else {
+        "prefix"
+    };
+    let lines = vec![
+        Line::from(detected),
+        Line::from(report.result.explanation()),
+        Line::from(format!(
+            "{scope} 0x{:X} + 0x{:X} · {} bytes sampled ({extent})",
+            report.scope.offset.get(),
+            report.scope.len,
+            report.sample.len
+        )),
+        Line::from("Enter or Esc returns to the encoding picker"),
+    ];
+    frame.render_widget(
+        Paragraph::new(lines).style(PANEL).wrap(Wrap { trim: true }),
+        surface.content,
+    );
 }
 
 fn render_native_picker(
@@ -1660,6 +1762,9 @@ fn render_native_picker(
             }
             DetectedEncoding::Utf32Heuristic(_) => {
                 "Auto: likely UTF-32 from byte-position structure; heuristic, no BOM"
+            }
+            DetectedEncoding::Native(_) => {
+                "Auto: statistical legacy suggestion passed native code-page checks"
             }
             DetectedEncoding::Cp437 => {
                 "Auto: unknown legacy encoding; CP437 fallback, manual override available"

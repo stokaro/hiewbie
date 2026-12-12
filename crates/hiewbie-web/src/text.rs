@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 const TAB_STOP: usize = 8;
 const UNWRAPPED_COLUMNS: usize = 512;
-const SAMPLE_BYTES: usize = 4096;
 const ROW_LOOKAHEAD: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -145,23 +144,18 @@ struct Unit {
 pub(crate) fn detected_encoding<S: ByteSource>(
     document: &mut Document<S>,
 ) -> Result<TextEncoding, Error> {
-    let mut sample = vec![0; usize::try_from(document.len().min(SAMPLE_BYTES as u64)).unwrap_or(0)];
-    let count = document.read_at(FileOffset::new(0), &mut sample)?;
-    sample.truncate(count);
     if document.is_empty() {
         // Empty input has no detection evidence; retain the existing UTF-8
         // presentation default for a newly created document.
         return Ok(TextEncoding::Utf8);
     }
-    Ok(
-        match encoding::detect(&sample, count as u64 == document.len()).encoding {
-            Some(EncodingId::UTF8) => TextEncoding::Utf8,
-            Some(EncodingId::UTF16LE) => TextEncoding::Utf16Le,
-            Some(EncodingId::UTF16BE) => TextEncoding::Utf16Be,
-            Some(id) => TextEncoding::Native(id),
-            None => TextEncoding::Cp437,
-        },
-    )
+    Ok(match document.auto_text_detection()?.encoding {
+        Some(EncodingId::UTF8) => TextEncoding::Utf8,
+        Some(EncodingId::UTF16LE) => TextEncoding::Utf16Le,
+        Some(EncodingId::UTF16BE) => TextEncoding::Utf16Be,
+        Some(id) => TextEncoding::Native(id),
+        None => TextEncoding::Cp437,
+    })
 }
 
 pub(crate) fn resolved_encoding<S: ByteSource>(

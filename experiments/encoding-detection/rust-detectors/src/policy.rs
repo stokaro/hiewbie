@@ -151,6 +151,20 @@ pub(crate) fn detected_for_measurement(bytes: &[u8], complete: bool) -> bool {
 
 pub fn observe(bytes: &[u8], complete: bool, policy: Policy) -> Value {
     let decision = decide(bytes, complete, policy);
+    if matches!(policy, Policy::V2) && bytes.len() <= MAX_SAMPLE_BYTES {
+        // Keep the frozen evaluator as an independent admission oracle for the
+        // shipped detector without altering the historical report format.
+        let actual = encoding::detect_auto(bytes, complete);
+        let expected = decision
+            .encoding
+            .or(decision.baseline.encoding.map(EncodingId::as_str));
+        assert_eq!(actual.encoding.map(EncodingId::as_str), expected);
+        if decision.encoding.is_some() {
+            assert_eq!(actual.evidence, DetectionEvidence::StatisticalLegacy);
+        } else {
+            assert_eq!(actual, decision.baseline);
+        }
+    }
     json!({
         "format": "admission",
         "policy": policy.identifier(),

@@ -14,6 +14,7 @@ mod multibyte;
 mod report;
 mod seek;
 mod single_byte;
+mod statistical;
 mod unicode;
 
 pub use catalog::{
@@ -21,7 +22,10 @@ pub use catalog::{
     EncodingProfile, UNIQUE_MAPPING_COUNT, profiles, resolve,
 };
 pub use decoder::{DecodeBatch, DecodeProgress, Decoder, decode, decode_first};
-pub use detection::{Detection, DetectionEvidence, detect};
+pub use detection::{
+    AUTO_SAMPLE_BYTES, Detection, DetectionEvidence, MAX_DETECTION_BYTES, ScopedDetection, detect,
+    detect_auto, detect_range,
+};
 pub use iso_patch::{IsoPatchDraft, IsoPatchPreview, IsoPatchProgress, IsoPatchTransition};
 pub use report::{EncodingSupport, EncodingSupportMatrix, support_matrix};
 pub(crate) use seek::{DecoderCheckpoints, DecoderSeek};

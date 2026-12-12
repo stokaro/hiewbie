@@ -32,7 +32,7 @@ const TAB_STOP: usize = 8;
 const BACKWARD_TAB_COLUMNS: usize = 5;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
-const TEXT_SAMPLE_BYTES: usize = 4096;
+const TEXT_SAMPLE_BYTES: usize = encoding::AUTO_SAMPLE_BYTES;
 const LAYOUT_SAMPLE_BYTES: usize = 1024;
 const ROW_LOOKAHEAD: usize = 8;
 
@@ -95,10 +95,16 @@ struct TextOptions {
 }
 
 impl TextOptions {
-    fn detect(bytes: &[u8], sample_cut: bool) -> Self {
+    fn detect(bytes: &[u8], sample_cut: bool, automatic: bool) -> Self {
         let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
         let sample_cut = sample_cut || sample.len() < bytes.len();
-        let detection = encoding::detect(sample, !sample_cut);
+        let detection = if automatic {
+            encoding::detect_auto(sample, !sample_cut)
+        } else {
+            // Explicit BOM-aware profiles still need the Unicode marker. Only
+            // Auto is allowed to propose a statistical legacy encoding.
+            encoding::detect(sample, !sample_cut)
+        };
         let bom = detection.evidence == encoding::DetectionEvidence::Bom;
         let unicode = match detection.encoding {
             Some(encoding::EncodingId::UTF16LE) => Some(if bom {
@@ -163,11 +169,11 @@ impl TextOptions {
             line_feed_override: None,
             wrap: bytes.is_empty() || !printable_text,
             tabs: printable_text,
-            detected: if bytes.is_empty() || detection.encoding == Some(encoding::EncodingId::UTF8)
-            {
-                DetectedEncoding::Utf8
-            } else {
-                DetectedEncoding::Cp437
+            detected: match detection.encoding {
+                Some(encoding::EncodingId::UTF8) => DetectedEncoding::Utf8,
+                Some(id) => DetectedEncoding::Native(id),
+                None if bytes.is_empty() => DetectedEncoding::Utf8,
+                None => DetectedEncoding::Cp437,
             },
         }
     }
@@ -194,6 +200,7 @@ pub(super) struct TextViewport {
 pub(super) struct TextView {
     pub(super) encoding: TextEncoding,
     options: Option<TextOptions>,
+    detection_revision: Option<(DocumentRevision, bool)>,
     profile: crate::settings::Text,
     columns: usize,
     horizontal: usize,
@@ -217,6 +224,7 @@ impl Default for TextView {
         Self {
             encoding: TextEncoding::default(),
             options: None,
+            detection_revision: None,
             profile: Default::default(),
             columns: 79,
             horizontal: 0,
@@ -235,6 +243,7 @@ impl TextView {
         self.encoding.set_profile(profile.encoding);
         self.encoding.set_xlt_code_page(profile.xlt_code_page);
         self.options = None;
+        self.detection_revision = None;
     }
 
     fn layout(&self, options: TextOptions) -> TextLayout<'_> {
@@ -1235,17 +1244,30 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn text_options(&mut self) -> TextOptions {
+        let automatic = self.text.encoding.uses_automatic_detection();
+        if let Some(mut options) = self.text.options {
+            if self
+                .text
+                .detection_revision
+                .as_ref()
+                .is_some_and(|(revision, was_automatic)| {
+                    *was_automatic == automatic
+                        && (revision.matches(self.editor.document()) || self.editor.is_editing())
+                })
+            {
+                return options;
+            }
+            options.detected = self
+                .sample_text_options(automatic)
+                .map_or(DetectedEncoding::default(), |detected| detected.detected);
+            self.text.options = Some(options);
+            return options;
+        }
+        let detected = self
+            .sample_text_options(automatic)
+            .unwrap_or_else(|| TextOptions::detect(&[], false, automatic));
         *self.text.options.get_or_insert_with(|| {
-            let mut sample = [0; TEXT_SAMPLE_BYTES + ROW_LOOKAHEAD];
-            let length = self.editor.document().len();
-            let count = self
-                .editor
-                .document_mut()
-                .read_at(FileOffset::new(0), &mut sample);
-            let mut options = count.map_or_else(
-                |_| TextOptions::detect(&[], false),
-                |count| TextOptions::detect(&sample[..count], (count as u64) < length),
-            );
+            let mut options = detected;
             let profile = self.text.profile;
             options.wrap = profile.wrap.unwrap_or(options.wrap);
             options.tabs = profile.tabs.unwrap_or(options.tabs);
@@ -1258,6 +1280,19 @@ impl<S: ByteSource> Ui<S> {
             };
             options
         })
+    }
+
+    fn sample_text_options(&mut self, automatic: bool) -> Option<TextOptions> {
+        let mut sample = [0; TEXT_SAMPLE_BYTES + ROW_LOOKAHEAD];
+        let document = self.editor.document_mut();
+        let revision = document.revision().ok()?;
+        let count = document.read_at(FileOffset::new(0), &mut sample).ok()?;
+        self.text.detection_revision = Some((revision, automatic));
+        Some(TextOptions::detect(
+            &sample[..count],
+            (count as u64) < document.len(),
+            automatic,
+        ))
     }
 
     pub(super) fn text_wrap_label(&self) -> &'static str {

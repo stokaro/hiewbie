@@ -435,10 +435,6 @@ license files are retained. Native collection follows every non-development
 edge, including build dependencies, and includes the target-specific packages
 and their shipped license files. These helpers do not add another codec engine.
 
-There is no statistical detector dependency: the current Auto path reports
-bounded structural evidence or ambiguity, and never invents probabilities for
-unsupported legacy guesses.
-
 The [`generate_native_encodings.py`](../scripts/generate_native_encodings.py)
 source inventory pins each individual UCM checksum before generated output can
 be accepted. Independent CPython strict-codec comparisons cover every mapped
@@ -449,3 +445,17 @@ IBM-authored conversion observations; no LGPL glibc implementation is copied.
 Native and browser package notice collectors explicitly retain the UCM data
 license, source headers, and provenance manifest in addition to Cargo's normal
 registry notices.
+
+## Statistical Text detection
+
+The core pins [chardetng 1.0.0](https://docs.rs/crate/chardetng/1.0.0), crate
+revision [`4a53a99e07e418ceb91e0049580e6bbcb2df0591`](https://github.com/hsivonen/chardetng/tree/4a53a99e07e418ceb91e0049580e6bbcb2df0591),
+with optional features disabled. The crate declares Rust 1.40. The native and
+WASM runtime edges are the existing `cfg-if`, `encoding_rs`, and `memchr`.
+The comparison detectors remain in the standalone experiment.
+
+The code is Mozilla Foundation copyright under MIT OR Apache-2.0. Its
+generated character-pair data in `src/data.rs` carries a CC0 dedication.
+The native and browser notice inventory collects the original `COPYRIGHT`,
+`LICENSE-MIT`, and `LICENSE-APACHE`. See [ADR 0010](adr/0010-bounded-encoding-detection.md)
+for the model's training provenance and exact-profile admission criteria.

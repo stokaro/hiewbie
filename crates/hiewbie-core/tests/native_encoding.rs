@@ -432,6 +432,63 @@ fn detection_prefers_utf32_bom_and_abstains_for_ambiguous_binary_and_legacy_data
 }
 
 #[test]
+fn scoped_detection_can_inspect_embedded_text_and_preserves_history() {
+    let profile = resolve("windows-1250").unwrap();
+    let source = encode(
+        profile,
+        &"Příliš žluťoučký kůň úpěl ďábelské ódy.\n".repeat(10),
+    )
+    .unwrap();
+    let mut image = b"MZ\0\0".to_vec();
+    image.extend_from_slice(&source);
+    image.extend_from_slice(&[0; 128]);
+    let mut document = Document::new(MemorySource::new(image.clone()));
+    assert_eq!(
+        document.auto_text_detection().unwrap().evidence,
+        DetectionEvidence::Binary
+    );
+
+    let scope = FileRange {
+        offset: FileOffset::new(4),
+        len: source.len() as u64,
+    };
+    document
+        .replace_literal(FileOffset::new(4), 1, b"J")
+        .unwrap();
+    assert!(document.undo().unwrap());
+    let report = encoding::detect_range(&mut document, scope, 65_536).unwrap();
+    assert_eq!(report.scope, scope);
+    assert_eq!(report.sample, scope);
+    assert!(report.complete);
+    assert!(report.revision.matches(&document));
+    assert_eq!(report.result.evidence, DetectionEvidence::StatisticalLegacy);
+    assert_eq!(report.result.encoding, Some(profile));
+    assert!(!document.is_dirty());
+    let mut bytes = vec![0; image.len()];
+    document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+    assert_eq!(bytes, image);
+    assert!(document.redo().unwrap());
+    assert!(!report.revision.matches(&document));
+    assert!(document.is_dirty());
+
+    let short = encoding::detect_range(&mut document, scope, 255).unwrap();
+    assert_eq!(short.sample.len, 255);
+    assert!(!short.complete);
+    assert_eq!(short.result.evidence, DetectionEvidence::Unknown);
+    assert!(matches!(
+        encoding::detect_range(
+            &mut document,
+            FileRange {
+                offset: scope.offset,
+                len: u64::MAX
+            },
+            0
+        ),
+        Err(Error::OutOfBounds { .. })
+    ));
+}
+
+#[test]
 fn source_seek_retains_character_boundaries_and_resolves_generic_bom() {
     let bytes = b"A\x82\xa0B".to_vec();
     let id = resolve("windows-932").unwrap();

@@ -201,19 +201,17 @@ proprietary mapping table, or derivative HIEW test data is redistributed.
 
 ## Detection scope and remaining qualification
 
-The production detector is bounded and deterministic: Unicode BOM, strict UTF-8,
+The detector starts with bounded deterministic evidence: Unicode BOM, strict UTF-8,
 conservative no-BOM UTF-16/32 structure, a binary gate, ASCII-compatible ambiguity,
 and Unknown. Manual selection wins. A selected text region may be interpreted
 separately from a binary container; a file's magic bytes are not proof that all
 embedded regions are nontext.
 
-Statistical detection is not shipped merely because a library can guess one
-label. The proposed chardetng/charset-normalizer/chardet comparison still requires
-a pinned document-split corpus, binary false-positive measurements, calibrated
-abstention, and scope-aware integration. No numerical confidence or statistical
-coverage is advertised. This does not block the manual native catalog.
-[ADR 0010](0010-bounded-encoding-detection.md) proposes the evidence order,
-resource bounds, and acceptance method for that evaluation.
+After deterministic abstention, Auto can propose Windows-1250 or ISO-8859-2
+using the qualified native validation rule. Explicit detection can inspect a
+marked range with its own end boundary. [ADR 0010](0010-bounded-encoding-detection.md)
+records the resource bounds, independent holdout, supported automatic profiles,
+and abstention policy. The report presents evidence without a confidence score.
 
 The original issue remains an umbrella for full platform qualification,
 context-preserving stateful editing ([#288](https://github.com/stokaro/hiewbie/issues/288)),

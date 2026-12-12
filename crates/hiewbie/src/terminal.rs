@@ -3189,6 +3189,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn begin_edit(&mut self) -> UiAction {
+        if self.editor.mode() == ViewMode::Text && !self.editor.is_editing() {
+            self.prepare_text_options();
+        }
         let hex_origin = (self.editor.mode() == ViewMode::Hex && !self.editor.is_editing())
             .then(|| (self.editor.cursor(), self.top));
         self.entry_column = match self.editor.mode() {

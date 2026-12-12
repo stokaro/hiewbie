@@ -358,6 +358,9 @@ pub(crate) enum Request {
         wrap: bool,
         tabs: bool,
     },
+    TextDetect {
+        selection: bool,
+    },
     TextHorizontal {
         direction: i8,
     },
@@ -1031,6 +1034,8 @@ struct CalculatorFrame {
 struct TextFrame {
     encoding: TextEncoding,
     resolved_encoding: TextEncoding,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detection_evidence: Option<&'static str>,
     can_edit: bool,
     can_patch: bool,
     encoding_label: &'static str,
@@ -1039,6 +1044,19 @@ struct TextFrame {
     wrap: bool,
     tabs: bool,
     horizontal: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct TextDetectionFrame {
+    generation: String,
+    profile: TextEncoding,
+    selection: bool,
+    offset: String,
+    length: String,
+    sampled_bytes: usize,
+    complete: bool,
+    encoding: Option<&'static str>,
+    evidence: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -1270,6 +1288,8 @@ pub(crate) struct Frame {
     crypt: Option<CryptFrame>,
     text: TextFrame,
     #[serde(skip_serializing_if = "Option::is_none")]
+    text_detection: Option<TextDetectionFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     text_index: Option<TextIndexFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     text_patch: Option<TextPatchFrame>,
@@ -1332,6 +1352,7 @@ pub(crate) struct Session<S: ByteSource> {
     low_nibble: bool,
     ascii_input: bool,
     text_options: TextOptions,
+    text_detection: Option<TextDetectionFrame>,
     text_edit_encoding: Option<TextEncoding>,
     text_character_target: Option<TextCharacterTarget>,
     text_patch: Option<TextPatch>,
@@ -1405,6 +1426,7 @@ impl<S: ByteSource> Session<S> {
             low_nibble: false,
             ascii_input: false,
             text_options: TextOptions::default(),
+            text_detection: None,
             text_edit_encoding: None,
             text_character_target: None,
             text_patch: None,
@@ -3451,6 +3473,9 @@ impl<S: ByteSource> Session<S> {
                 )?;
                 return Ok(());
             }
+            Request::TextDetect { selection } => {
+                return self.detect_text_encoding(selection);
+            }
             Request::TextIndexStep { ticket } => return self.step_text_index(ticket),
             Request::TextIndexCancel => {
                 if self.text_index.take().is_some() {
@@ -4098,13 +4123,25 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn text_frame(&mut self) -> TextFrame {
-        let resolved_encoding = self.text_edit_encoding.unwrap_or_else(|| {
+        let selection = self.text_options.encoding;
+        let text_view = self.editor.mode() == ViewMode::Text;
+        let resolved_encoding = if let Some(encoding) = self.text_edit_encoding {
+            encoding
+        } else if text_view {
             crate::text::resolved_encoding(self.text_options, self.editor.document_mut())
-                .unwrap_or(self.text_options.encoding)
-        });
+                .unwrap_or(selection)
+        } else {
+            selection
+        };
+        let detection_evidence =
+            (text_view && self.text_edit_encoding.is_none() && selection == TextEncoding::Auto)
+                .then(|| self.editor.document_mut().auto_text_detection().ok())
+                .flatten()
+                .map(encoding::Detection::explanation);
         TextFrame {
-            encoding: self.text_options.encoding,
+            encoding: selection,
             resolved_encoding,
+            detection_evidence,
             can_edit: resolved_encoding.edit_encoding().is_some(),
             can_patch: !self.editor.is_read_only()
                 && matches!(resolved_encoding, TextEncoding::Native(id) if encoding::IsoPatchDraft::supports_encoding(id)),
@@ -4115,6 +4152,43 @@ impl<S: ByteSource> Session<S> {
             tabs: self.text_options.tabs,
             horizontal: self.text_horizontal,
         }
+    }
+
+    fn detect_text_encoding(&mut self, selection: bool) -> Result<(), hiewbie_core::Error> {
+        if self.editor.mode() != ViewMode::Text
+            || self.editor.is_editing()
+            || self.editor.is_searching()
+        {
+            return Err(hiewbie_core::Error::Unavailable("Available in Text view"));
+        }
+        let scope = if selection {
+            self.editor
+                .block_selection()
+                .filter(|block| !block.is_marking)
+                .ok_or(hiewbie_core::Error::Block(
+                    "Mark a block before detecting its encoding",
+                ))?
+                .range
+        } else {
+            FileRange {
+                offset: FileOffset::new(0),
+                len: self.editor.document().len(),
+            }
+        };
+        let document = self.editor.document_mut();
+        let report = encoding::detect_range(document, scope, encoding::MAX_DETECTION_BYTES)?;
+        self.text_detection = Some(TextDetectionFrame {
+            generation: document.generation().to_string(),
+            profile: self.text_options.encoding,
+            selection,
+            offset: format!("{:016X}", report.sample.offset.get()),
+            length: format!("{:X}", report.scope.len),
+            sampled_bytes: report.result.sampled_bytes,
+            complete: report.complete,
+            encoding: report.result.encoding.map(encoding::EncodingId::as_str),
+            evidence: report.result.explanation(),
+        });
+        Ok(())
     }
 
     fn strings_frame(&self) -> Option<StringsFrame> {
@@ -5314,6 +5388,7 @@ impl<S: ByteSource> Session<S> {
             calculator: self.calculator.clone(),
             crypt: self.crypt_frame(),
             text,
+            text_detection: self.text_detection.take(),
             text_index: self.text_index.as_ref().map(|index| TextIndexFrame {
                 ticket: index.ticket,
                 indexed_until: format!("{:016X}", index.indexed_until),
@@ -10453,6 +10528,76 @@ mod tests {
         assert_eq!(current_bytes(&mut session), b"\xA9\x03A\0\x3D\xD8\x42\xDE");
         session.request(Request::Discard);
         assert_eq!(current_bytes(&mut session), original);
+    }
+
+    #[test]
+    fn browser_auto_detects_legacy_text_and_review_preserves_manual_profile_and_selection() {
+        let id = encoding::resolve("windows-1250").unwrap();
+        let original =
+            encoding::encode(id, &"Příliš žluťoučký kůň úpěl ďábelské ódy.\n".repeat(10)).unwrap();
+        let mut session = Session::new(MemorySource::new(original.clone()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.text.resolved_encoding, TextEncoding::Native(id));
+        assert!(
+            frame
+                .text
+                .detection_evidence
+                .unwrap()
+                .contains("Statistical")
+        );
+        session.request(Request::Begin);
+        request(&mut session, r#"{"action":"key","input":"Č"}"#);
+        assert_eq!(
+            session.frame().text.resolved_encoding,
+            TextEncoding::Native(id)
+        );
+        assert_eq!(
+            current_bytes(&mut session)[0],
+            encoding::encode_char(id, 'Č').unwrap()
+        );
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), original);
+        session.request(Request::Discard);
+
+        let mut binary = b"MZ\0\0".to_vec();
+        binary.extend(original);
+        let mut session = Session::new(MemorySource::new(binary.clone()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        assert_eq!(session.frame().text.resolved_encoding, TextEncoding::Cp437);
+        let manual = TextEncoding::Native(encoding::resolve("windows-1251").unwrap());
+        session.request(Request::TextOptions {
+            encoding: manual,
+            line_feed: LineFeed::Auto,
+            wrap: true,
+            tabs: true,
+        });
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        request(
+            &mut session,
+            &format!(
+                r#"{{"action":"named","id":"block.select-file-range","arguments":{{"offset":4,"length":{}}}}}"#,
+                binary.len() - 4
+            ),
+        );
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        let cursor = session.editor.cursor();
+        let block = session.editor.block_selection().unwrap();
+        session.request(Request::TextDetect { selection: true });
+        let frame = session.frame();
+        let review = frame.text_detection.unwrap();
+        assert_eq!(review.encoding, Some("windows-1250"));
+        assert!(review.selection && review.complete);
+        assert_eq!(review.offset, "0000000000000004");
+        assert_eq!(review.generation, frame.generation);
+        assert_eq!(review.profile, manual);
+        assert_eq!(frame.text.resolved_encoding, manual);
+        assert_eq!(session.editor.cursor(), cursor);
+        assert_eq!(session.editor.block_selection(), Some(block));
+        assert_eq!(current_bytes(&mut session), binary);
+        assert_eq!(frame.generation, "0");
+        assert!(!session.dirty());
+        assert!(session.frame().text_detection.is_none());
     }
 
     #[test]

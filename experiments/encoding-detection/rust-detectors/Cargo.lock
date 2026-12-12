@@ -429,6 +429,7 @@ dependencies = [
 name = "hiewbie-core"
 version = "0.1.0"
 dependencies = [
+ "chardetng",
  "encoding_rs",
  "flate2",
  "iced-x86",

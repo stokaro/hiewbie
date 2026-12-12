@@ -708,6 +708,11 @@ and CP437 glyphs. A missing bundled conversion or single-byte glyph map uses
 the corresponding fallback. The selected display policy also travels with
 this Text profile into Strings and converted export. Raw offsets, searches,
 and character edits continue to use the source UTF-16 bytes.
+Text Auto uses the shared bounded statistical admission rule after deterministic
+evidence abstains. The native and browser adapters cache the resolved prefix by
+document revision and keep the decoder stable through a Text transaction.
+Explicit detection reads the file prefix or a marked physical range and
+returns advisory evidence. See [ADR 0010](adr/0010-bounded-encoding-detection.md).
 Text Ctrl+End places the last page and records its position as a search anchor.
 A new backward query can start at physical EOF while the visible page stays
 in place until a hit. A backward hit from that anchor or from repeat is

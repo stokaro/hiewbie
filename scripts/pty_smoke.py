@@ -5265,6 +5265,37 @@ def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = Fal
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def statistical_text_detection(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    phrase = "Příliš žluťoučký kůň úpěl ďábelské ódy.\n"
+    legacy = phrase.encode("cp1250") * 10
+    source = directory / "windows-1250.txt"
+    source.write_bytes(legacy)
+    mtime = source.stat().st_mtime_ns
+    with PtySession(binary, source, "Auto recognizes a qualified Windows-1250 file",
+                    read_only=True, editor_options=("--mode", "text")) as session:
+        session.wait_until(lambda lines, _caret: phrase.strip() in "\n".join(lines), "Auto Text did not decode Windows-1250")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(legacy, mtime_ns=mtime)
+
+    source = directory / "embedded-text.bin"
+    embedded = b"MZ\0\0" + legacy
+    source.write_bytes(embedded)
+    mtime = source.stat().st_mtime_ns
+    with PtySession(binary, source, "Detect a marked text range inside a binary", read_only=True) as session:
+        session.send(F4 + F2, "Enter Hex")
+        session.send(F5 + b"4\r*", "Start a block at the embedded text")
+        session.send(F5 + f"{len(embedded) - 1:X}".encode() + b"\r*", "Finish the block at EOF")
+        session.send(F4 + F1, "Return to Text with the block retained")
+        session.send(F8 + F7, "Inspect the marked encoding", expect_output=b"Windows-1250")
+        session.expect_current_frame(b"Selection 0x4", "detection review must report the block offset")
+        session.send(ESC + ESC, "Close the review and the encoding picker")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(embedded, mtime_ns=mtime)
+
+
 def iso_text_patch(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "iso-2022-jp-patch.bin"
@@ -10383,6 +10414,8 @@ def main() -> int:
             if options.only_native_encodings:
                 native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
                 print("PASS: native catalog filtering, preview/cancel, UTF-32 source offsets and unchanged bytes/mtime")
+                statistical_text_detection(binary, root / "statistical-text-detection")
+                print("PASS: native Auto and marked binary range detection preserve the source bytes and mtime")
                 iso_text_patch(binary, root / "iso-text-patch")
                 print("PASS: native ISO-2022-JP preview, cancel, undo, redo, and exact saved bytes")
                 progressive_text_index(binary, root / "progressive-text-index")

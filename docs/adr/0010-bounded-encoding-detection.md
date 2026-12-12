@@ -1,6 +1,6 @@
 # ADR 0010: Bounded encoding detection with abstention
 
-- Status: Proposed
+- Status: Accepted for Windows-1250 and ISO-8859-2
 - Tracking: [#290](https://github.com/stokaro/hiewbie/issues/290)
 - Base contract: [ADR 0009](0009-native-encodings.md)
 
@@ -146,8 +146,8 @@ and revision and file-state integration tests before adoption.
 
 The frozen policy failed v2 holdout coverage for both profiles and incorrectly
 admitted a CP852 prefix as Windows-1250. The holdout recorded zero additional
-binary proposals. Auto continues to use the deterministic detector. Further
-admission experiments require a new independent holdout. [Detailed measurements](../../experiments/encoding-detection/README.md#frozen-central-european-admission-policy)
+binary proposals. The first policy stayed out of Auto. Further admission
+experiments require a new independent holdout. [Detailed measurements](../../experiments/encoding-detection/README.md#frozen-central-european-admission-policy)
 
 ## Second qualification policy
 
@@ -179,5 +179,27 @@ proposals. [Detailed measurements](../../experiments/encoding-detection/README.m
 The [release cost measurements](../encoding-benchmarks.md#statistical-detection-admission-costs)
 cover macOS arm64 and a Chrome worker, with samples up to 64 KiB. No measured
 decision requested heap allocation. The longest observed p95 was 6.403 ms
-on macOS and 5.207 ms in Chrome. Editor wiring must preserve the frontend
-read budgets and revision checks before this policy can enter Auto.
+on macOS and 5.207 ms in Chrome.
+
+## Runtime integration
+
+Native and browser Auto admit the qualified rule on the first 4 KiB of the
+current logical document. Native retains its existing eight-byte layout
+lookahead outside that sample. Browsing reuses the result for that revision.
+An active Text edit keeps its initial decoder. A manual selection stays active
+until explicitly changed.
+
+Native F7 in the Text encoding picker inspects the marked block, or the file
+prefix if no fixed block is marked. The browser's Text presentation panel offers
+Detect file and Detect selection. Explicit inspection reads up to 64 KiB from
+one scope and reports the range, sampled byte count, whether it reached the end,
+and the reason for an encoding proposal or abstention. The result is bound to the
+revision, scope, and active profile. It is advisory, so changing the profile
+still requires the ordinary picker action. These controls are hiewbie additions.
+
+The statistical policy covers Windows-1250 and ISO-8859-2. Other Western and
+Central European pages, Cyrillic, DOS/OEM, Mac, EBCDIC and East Asian or stateful
+legacy encodings remain manual. Unicode structural evidence retains precedence.
+See the [manual catalog](../encoding-support.md) for codec availability and the
+[dependency inventory](../dependencies.md#statistical-text-detection) for the
+runtime graph and license notices.

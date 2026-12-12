@@ -86,6 +86,63 @@ fn native_picker_filters_aliases_previews_and_cancels_without_mutation() {
 }
 
 #[test]
+fn native_auto_uses_the_legacy_profile_and_explicit_detection_leaves_manual_selection_untouched() {
+    let profile = encoding::resolve("windows-1250").unwrap();
+    let source = encoding::encode(
+        profile,
+        &"Příliš žluťoučký kůň úpěl ďábelské ódy.\n".repeat(10),
+    )
+    .unwrap();
+    let mut automatic = ui(&source);
+    automatic.dispatch(Command::SetMode(ViewMode::Text));
+    assert!(screen(&mut automatic, 80, 25).contains("Příliš žluťoučký kůň"));
+    assert_eq!(
+        automatic.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(profile)
+    );
+    automatic.begin_edit();
+    assert!(automatic.editor.is_editing());
+    automatic.enter_text_character('Č');
+    assert_eq!(
+        bytes(&mut automatic)[0],
+        encoding::encode_char(profile, 'Č').unwrap()
+    );
+    control(&mut automatic, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut automatic), source);
+    automatic.dispatch(Command::DiscardEdit);
+
+    let mut binary = b"MZ\0\0".to_vec();
+    binary.extend_from_slice(&source);
+    let mut selected = ui(&binary);
+    selected.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut selected, "windows-1251");
+    selected.dispatch(Command::SetMode(ViewMode::Hex));
+    selected.dispatch(Command::Goto(FileOffset::new(4)));
+    selected.dispatch(Command::ToggleBlock);
+    selected.dispatch(Command::Goto(FileOffset::new(binary.len() as u64 - 1)));
+    selected.dispatch(Command::ToggleBlock);
+    selected.dispatch(Command::SetMode(ViewMode::Text));
+    let cursor = selected.editor.cursor();
+    let block = selected.editor.block_selection();
+    key(&mut selected, KeyCode::F(8));
+    key(&mut selected, KeyCode::F(7));
+    let preview = screen(&mut selected, 80, 25);
+    assert!(preview.contains("Windows-1250"), "{preview}");
+    assert!(preview.contains("Selection 0x4"), "{preview}");
+    key(&mut selected, KeyCode::Esc);
+    key(&mut selected, KeyCode::Esc);
+    assert_eq!(selected.editor.cursor(), cursor);
+    assert_eq!(selected.editor.block_selection(), block);
+    assert_eq!(
+        selected.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(encoding::resolve("windows-1251").unwrap())
+    );
+    assert_eq!(selected.editor.document().generation(), 0);
+    assert!(!selected.editor.document().is_dirty());
+    assert_eq!(bytes(&mut selected), binary);
+}
+
+#[test]
 fn native_picker_empty_filter_and_resize_never_apply_a_stale_row() {
     let source = b"abc";
     let mut ui = ui(source);

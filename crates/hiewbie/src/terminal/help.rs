@@ -875,6 +875,11 @@ const TEXT_TABLE: &[Entry] = &[
     ),
     function("F4", "CodePg", "Edit the Unicode output code page"),
     function("F6", "Even/Odd", "Set Unicode byte alignment"),
+    function(
+        "F7",
+        "Detect",
+        "Detect the encoding of the marked block or file prefix",
+    ),
     function("F8", "Next", "Apply the table after the current one"),
     function("F9", "Table", "Inspect a single-byte table"),
 ];
@@ -891,6 +896,11 @@ const TEXT_ENCODING: &[Entry] = &[
     Entry::Text("Capabilities are shown separately. Native text encoding is strict."),
     key("Enter", "Apply the highlighted encoding"),
     function("F6", "Even/Odd", "Set UTF-16 byte alignment"),
+    function(
+        "F7",
+        "Detect",
+        "Detect the encoding of the marked block or file prefix",
+    ),
     function("F8", "Next", "Apply the encoding after the current one"),
     function("F9", "Table", "Inspect a single-byte profile"),
 ];

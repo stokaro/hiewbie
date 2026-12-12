@@ -223,3 +223,12 @@ Their exact source revisions, target predicates, and inspected notice filenames
 are recorded in the [dependency inventory](docs/dependencies.md#native-character-encodings-2026-12-07).
 Native and browser packages collect their original license and copyright files
 from the target-filtered locked graph, including build dependencies.
+
+## Statistical Text detection
+
+`chardetng 1.0.0` is copyright Mozilla Foundation, under MIT OR Apache-2.0.
+Native and browser packages include its original `COPYRIGHT`, `LICENSE-MIT`,
+and `LICENSE-APACHE`. The upstream generated `src/data.rs` tables are
+dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The [dependency inventory](docs/dependencies.md#statistical-text-detection)
+records the exact source revision and runtime graph.

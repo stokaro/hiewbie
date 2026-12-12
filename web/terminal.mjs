@@ -2262,9 +2262,42 @@ function showTextOptions() {
     const wrap = option("Wrap long lines", frame.text.wrap);
     const tabs = option("Expand tabs", frame.text.tabs);
     const detected = document.createElement("div");
-    detected.textContent = `Resolved: ${frame.text.resolved_encoding}`;
+    detected.textContent = [
+        `Resolved: ${frame.text.resolved_encoding}`,
+        frame.text.detection_evidence,
+    ].filter(Boolean).join(" · ");
+    const report = document.createElement("div");
+    report.setAttribute("role", "status");
+    const detect = async (selection) => {
+        const session = activeSession;
+        const version = documentVersion;
+        const requestedProfile = encoding.value;
+        detectFile.disabled = detectSelection.disabled = true;
+        report.textContent = "Detecting encoding…";
+        const next = await send("text_detect", { selection });
+        if (session !== activeSession || version !== documentVersion || !dialogForm.contains(report)) return;
+        detectFile.disabled = false;
+        detectSelection.disabled = !frame.block_marked;
+        const result = next?.text_detection;
+        if (!result) {
+            report.textContent = next?.status || "No detection result";
+            return;
+        }
+        if (result.generation !== frame.generation || result.profile !== frame.text.encoding
+            || requestedProfile !== encoding.value
+            || selection && (result.offset !== frame.block_offset || result.length !== frame.block_length)) {
+            report.textContent = "";
+            return;
+        }
+        const scope = result.selection ? "Selection" : "File";
+        const extent = result.complete ? "complete" : "prefix";
+        report.textContent = `${result.encoding ?? "No encoding proposed"} · ${result.evidence} · ${scope} 0x${result.offset} + 0x${result.length} · ${result.sampled_bytes} bytes sampled (${extent})`;
+    };
+    const detectFile = button("Detect file", () => detect(false));
+    const detectSelection = button("Detect selection", () => detect(true));
+    detectSelection.disabled = !frame.block_marked;
     openPanel("Text presentation", [query, encodingLabel, lineFeedLabel, wrap.wrapper, tabs.wrapper,
-        detected, button("Apply", null, "submit"), button("Esc", closePanel)]);
+        detected, detectFile, detectSelection, report, button("Apply", null, "submit"), button("Esc", closePanel)]);
     dialogForm.onsubmit = (event) => {
         event.preventDefault();
         if (!encoding.value) return;

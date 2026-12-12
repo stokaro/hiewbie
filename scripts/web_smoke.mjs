@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -2024,6 +2024,42 @@ try {
     assert.deepEqual(await readFile(nativeTextFixture), nativeTextBytes);
     console.log("PASS: Chromium used the shared 80+ native catalog, canceled alias filtering without mutation, and kept UTF-32 search/Strings byte offsets.");
 
+    const legacyLine = Buffer.from("50f8ed6c699a209e6c759d6f75e86bfd206bf9f220fa70ec6c20efe162656c736be920f364792e0a", "hex");
+    const legacyText = Buffer.concat(Array(10).fill(legacyLine));
+    const legacyFile = join(directory, "windows-1250.txt");
+    await writeFile(legacyFile, legacyText);
+    await selectFile("#file", legacyFile);
+    await mode("Text");
+    await configureText({ encoding: "auto" });
+    await poll("Windows-1250 Auto glyphs", async () => (await text("#viewport")).includes("Příliš žluťoučký kůň"));
+
+    const embeddedFile = join(directory, "embedded-text.bin");
+    const embedded = Buffer.concat([Buffer.from("MZ\0\0"), legacyText]);
+    await writeFile(embeddedFile, embedded);
+    const originalTime = (await stat(embeddedFile)).mtimeMs;
+    await selectFile("#file", embeddedFile);
+    await mode("Text");
+    await configureText({ encoding: "windows-1251" });
+    await mode("Hex");
+    assert.equal(await runNamed("block.select-file-range", JSON.stringify({ offset: 4, length: legacyText.length })), "completed");
+    await mode("Text");
+    const originalPosition = await text("#position");
+    await clickLabel("F8 Table");
+    await poll("Text detection controls", async () => (await text("#dialog-title")) === "Text presentation");
+    await clickFormButton("Detect file");
+    await poll("binary file detection abstains", async () => (await text("#dialog-form")).includes("Binary signature"));
+    await clickFormButton("Detect selection");
+    await poll("embedded Windows-1250 detection", async () => {
+        const report = await text('#dialog-form [role="status"]');
+        return report.includes("windows-1250") && report.includes("Selection 0x0000000000000004") && report.includes("complete");
+    });
+    assert.equal(await evaluate('document.querySelector("#dialog-form select").value'), "windows-1251");
+    await key("Escape");
+    assert.equal(await text("#position"), originalPosition);
+    assert.deepEqual(await readFile(embeddedFile), embedded);
+    assert.equal((await stat(embeddedFile)).mtimeMs, originalTime);
+    console.log("PASS: Chromium detected Windows-1250 in Auto and in a marked text range inside a binary while preserving the explicit profile and file.");
+
     const isoPatchFixture = join(directory, "iso-2022-jp-patch.bin");
     const isoPatchOriginal = Buffer.from("pre\x1b$B$\x22$\x24\x1b(BZ", "ascii");
     const isoPatchExpected = Buffer.from("preA\x1b$B$\x24\x1b(BZ", "ascii");
@@ -2071,6 +2107,16 @@ try {
     await click("#download");
     assert.deepEqual(await downloadBytes("iso-2022-jp-patch.bin.patched", isoPatchExpected.length), isoPatchExpected);
     assert.deepEqual(await readFile(isoPatchFixture), isoPatchOriginal);
+    await runMenuAction("File", "file.reload");
+    await poll("confirmation for reloading the ISO-2022-JP file", async () =>
+        (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("the reloaded ISO-2022-JP session", async () => {
+        const position = await text("#position");
+        return position.includes(" Text ") && !position.includes("EDITMODE") && !position.includes("*");
+    });
+    await configureText({ encoding: "whatwg-iso-2022-jp" });
+    await poll("the original ISO-2022-JP text after reload", async () => (await text("#viewport")).includes("preあいZ"));
     console.log("PASS: Chromium reviewed and canceled an ISO-2022-JP patch, then applied, undid, redid, and checked the exact downloaded bytes.");
 
     const isoTextFixture = join(directory, "iso-2022-jp-seek.bin");
