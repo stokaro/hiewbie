@@ -292,6 +292,66 @@ exercise both limits and a fresh successor process. These are fixture
 limits. A runtime that waits for interactive input needs a separate waiting
 budget and validated instruction and host-call accounting.
 
+### Original HEM modules in Chrome workers
+
+All six `PROBE_EDIT_REPORT` guests ran in Chrome 159 on Apple Silicon. Each
+case started a fresh dedicated worker. The original module bytes, guest
+exit, final sentinel, return flags, gateway call counts, baseline, and changed
+bytes matched the native fixture evidence. The browser host grants read-only
+access to the one generated executable and one verified DLL in each worker.
+It does not grant filesystem access to the browser or expose guest GUI, audio,
+or timers. The [browser replay record](browser-original-replay.json) identifies
+the tested module and records import names, guest fingerprints and results.
+
+The upstream glue uses `Window.performance` for time. The
+[experiment patch](retrowin32-worker.patch) instead reads `performance` from
+the browser global, which is available in workers. The patch targets the
+[Apache-2.0 retrowin32 source at `7c92430`](https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded)
+and applies only in an external source checkout.
+[Upstream license](https://github.com/evmar/retrowin32/blob/7c9243072755da54054bcaa9e1351371af638ded/LICENSE)
+· [Worker performance API](https://developer.mozilla.org/en-US/docs/Web/API/WorkerGlobalScope/performance).
+
+The module is 2,075,504 bytes. Its linear memory reached 257.94 to 258.06 MiB
+across the six cases and has a 320 MiB maximum. These are WebAssembly page
+counts rather than browser process memory measurements. A two-instruction
+budget stopped after the first 59-instruction batch, then a fresh worker
+completed the case. The upstream counter checks at batch boundaries. The host
+also enforces a 15-second worker deadline and a 64 KiB output budget. Each
+recorded timing is one browser execution and excludes fetching and compiling
+the WASM module. It provides no cold-start percentile or browser-wide memory
+guarantee.
+
+Wasmi 2.0.6 validated the exact browser artifact, including its 5,120-page
+memory maximum. Instantiation with an empty linker failed on the first of
+65 JavaScript imports. This establishes browser-worker execution of the
+original DLLs through the fixture gateway. A host-independent Wasmi route
+would require an adapter that supplies or removes those dependencies.
+
+Build in an external checkout of the pinned revision with Rust 1.100.1 and
+[wasm-bindgen CLI 0.2.100](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.100).
+Set `hiewbie` to the repository root, `retrowin` to the external checkout,
+`retrowin_target` to an external Cargo target directory, and `glue` to an
+output directory. Then run the browser probe on the six already generated
+`PROBE_EDIT_REPORT` executables.
+
+```sh
+patch -p1 -d "$retrowin" < "$hiewbie/experiments/hem-loader/retrowin32-worker.patch"
+(
+  cd "$retrowin"
+  sysroot=$(rustc +1.100.1 --print sysroot)
+  export RUSTFLAGS="--remap-path-prefix=$retrowin=/retrowin32 --remap-path-prefix=$sysroot=/rust-toolchain --remap-path-prefix=$HOME/.cargo/registry=/cargo-registry"
+  CARGO_TARGET_DIR="$retrowin_target" cargo +1.100.1 rustc --locked -p glue \
+    --features x86-emu --target wasm32-unknown-unknown --release -- \
+    -C link-arg=--max-memory=335544320
+)
+wasm-bindgen --out-dir "$glue" --target web --reference-types \
+  "$retrowin_target/wasm32-unknown-unknown/release/glue.wasm"
+node "$hiewbie/experiments/hem-loader/probe_retrowin32_chrome.mjs" \
+  "$glue" "$build_dir" "$pe_module" "$xor_module" "$chrome"
+cargo +1.100.1 run --locked --manifest-path "$hiewbie/experiments/wasm-plugins/Cargo.toml" \
+  --bin check_import_free_linkage -- "$glue/glue_bg.wasm"
+```
+
 ## Static inventory of public HEM releases for #159
 
 The [input manifest](inventory-inputs.json) identifies 13 publicly distributed

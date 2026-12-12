@@ -1,0 +1,405 @@
+{
+  "schemaVersion": 1,
+  "upstream": "https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded",
+  "rust": "1.100.1",
+  "wasmBindgen": "0.2.100",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "driverPlatform": "darwin",
+  "driverArchitecture": "arm64",
+  "wasmBytes": 2075504,
+  "wasmSha256": "131ccec73da9fe653a2d6392ac50d5dce1621b1922f32049599756a363b40001",
+  "imports": [
+    {
+      "module": "wbg",
+      "name": "__wbg_log_940ce50a15c940eb",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_win32trace_89addc75a0d7fc56",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_fullscreen_734e672975253adb",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_setsize_69c5da9f4bea38e4",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_settitle_4ba80651bda87b98",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_info_ca82e3edf9318954",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_read_b4e07abd16138ad5",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_write_2e76d74dfab19e1e",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_seek_d1203db79d6a79bc",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_string_get",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_open_4dc4b1c09dba3cf1",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_getevent_9dd132ea460aa2b8",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_is_undefined",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_string_new",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_number_get",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_createwindow_3c59f235d130d69a",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_screen_8fef59ecec61fb1a",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_ensuretimer_d192fc71e0069e4a",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_stdout_2209f8bdad555948",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_cpu_new",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_error_new",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_number_new",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_document_da63b92bac45c6f9",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_instanceof_Window_311934805c10047c",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_createElement_32c287e69e603e7e",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_fill_749b17bf30be9bd4",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_fillRect_7d2354e03f9acc1b",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_putImageData_2975334e27e89cd1",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_drawImage_56d0362a2474b155",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_drawImage_e16238d34587498a",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_setfillStyle_6f04c056479ad5af",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_instanceof_CanvasRenderingContext2d_d22916fed004e2fd",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_type_b9c6dd303f337332",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_newwithu8clampedarray_910aa121ffd52a07",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_timeStamp_22d8d02d9f717b67",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_setwidth_d0f5a718234657d4",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_setheight_7c3abb4af2d2235c",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_getContext_38bc848653a9260d",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_offsetX_735d4365b41503ea",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_offsetY_b425bca937dc0468",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_button_cf393fc0a7773ee4",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_now_c893509b6d04fa0d",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_instanceof_Performance_acc7d3277896e7d9",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_get_b996a12be035ef4f",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_call_0ad083564791763a",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_byteLength_249a2b65c8315d45",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_new_442a01c340625e5e",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_toString_5eb859e9871e175f",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_newnoargs_a136448eeb7d48ac",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_getTime_6953b8a865af729b",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_getTimezoneOffset_6c191e41297e5a8e",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_new_a96f21efc59c18b1",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_new0_fe1554a5ea9b2468",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_buffer_ef9774282e5dab94",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_self_cca3ca60d61220f4",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_window_2aba046d3fc4ad7c",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_globalThis_6b4d52a0b6aaeaea",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_global_49324ce12193de77",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_instanceof_Error_0c9a394fe7dece82",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_parse_bd09af51fd7dd576",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbg_set_1b50d2de855a9d50",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_memory",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_throw",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_debug_string",
+      "kind": "function"
+    },
+    {
+      "module": "wbg",
+      "name": "__wbindgen_init_externref_table",
+      "kind": "function"
+    }
+  ],
+  "guestSha256": {
+    "pe-0.exe": "4b598e297b926ec945152c8f3a7792a7467adfe3e8a4b2644ddd3e35440e4b44",
+    "pe-1.exe": "ebde48c81ea0fffd68bfb3e07121705050325b3b3a727bf50961d1486d387985",
+    "pe-2.exe": "b61f5bd6df427348071e8a1a32d268386b66c6a383313aa1a0183aa2bf9900db",
+    "xor-0.exe": "a78d83fa3dce8831ce55789e559f9b93dc500901441a4de6050efa98290eac28",
+    "xor-1.exe": "938ab67b7c749bfb65be8648218bd9e34bc48d16cadb25c90992fb52bbcef5f9",
+    "xor-2.exe": "7bc126607216dc9fc53d01c9be4c4a4cdb2c5ae18046c1bc4c0e14e8f41efae2"
+  },
+  "instructionLimit": {
+    "requestedInstructions": 2,
+    "observedInstructions": 59
+  },
+  "results": {
+    "pe": {
+      "accept": {
+        "exitCode": 0,
+        "instructions": 37808,
+        "memoryBytes": 270532608,
+        "wallMs": 3.299999952316284,
+        "matchesNativeTraceAndBytes": true
+      },
+      "cancel": {
+        "exitCode": 0,
+        "instructions": 21706,
+        "memoryBytes": 270467072,
+        "wallMs": 1.2000000476837158,
+        "matchesNativeTraceAndBytes": true
+      },
+      "read-only": {
+        "exitCode": 0,
+        "instructions": 22891,
+        "memoryBytes": 270467072,
+        "wallMs": 1.2000000476837158,
+        "matchesNativeTraceAndBytes": true
+      }
+    },
+    "xor": {
+      "accept": {
+        "exitCode": 0,
+        "instructions": 38795,
+        "memoryBytes": 270598144,
+        "wallMs": 2.4000000953674316,
+        "matchesNativeTraceAndBytes": true
+      },
+      "cancel": {
+        "exitCode": 0,
+        "instructions": 27183,
+        "memoryBytes": 270598144,
+        "wallMs": 1.3000001907348633,
+        "matchesNativeTraceAndBytes": true
+      },
+      "read-only": {
+        "exitCode": 0,
+        "instructions": 27424,
+        "memoryBytes": 270598144,
+        "wallMs": 1.2999999523162842,
+        "matchesNativeTraceAndBytes": true
+      }
+    }
+  },
+  "nativeLinkage": {
+    "engine": "Wasmi 2.0.6",
+    "parsed": true,
+    "memoryMaximumPages": 5120,
+    "status": "missing-host-import",
+    "firstMissingImport": "wbg.__wbg_log_940ce50a15c940eb"
+  }
+}
