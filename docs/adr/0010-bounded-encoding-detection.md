@@ -38,6 +38,19 @@ request, or later manual profile selection retires the outstanding result.
 Neither sampling nor presenting a guess may change file bytes, cursor position,
 dirty state, history, or timestamps.
 
+## Candidate inputs
+
+The evaluation starts with these published artifacts. Their identities come
+from the registry files and, for the Rust crates, the packaged VCS records.
+The package licenses describe the code. Review model and reference-data
+provenance and the locked dependency tree before choosing a runtime dependency.
+
+| Candidate | Source revision | Registry artifact SHA-256 | Initial role |
+| --- | --- | --- | --- |
+| [chardetng 1.0.0](https://docs.rs/crate/chardetng/1.0.0) | `4a53a99e07e418ceb91e0049580e6bbcb2df0591` | `13de944a44b5064ee5d3a5ceccc49a41bfec50f2580e66f82e87703acdb88b53` | Evaluate the Rust library without optional multithreading. Its manifest declares Rust 1.40 and an Apache-2.0 or MIT license. |
+| [charset-normalizer-rs 1.1.0](https://docs.rs/crate/charset-normalizer-rs/1.1.0) | `1bcded52e1791e12f57d3cae6758bbc4718ae038` | `2f222a8380768a3f6cd3fb0a77f710e6e08113c815399b8609d1f1d18db40640` | Compare the MIT-licensed byte-input library with CLI and performance features disabled. The published manifest has no minimum Rust declaration. |
+| [chardet 7.7.0](https://github.com/chardet/chardet/releases/tag/7.7.0) | `7a87294fc93a72ef82d4ab1ef18d35e3abf061e7` | `0ba38a05201b0abf7570c12d8af45c30b2af835bd5cc52bfc7105082eda82c1e` | Compare the source distribution as a Python 3.10+ development baseline. The project identifies the rewrite as 0BSD. |
+
 ## Evaluation and acceptance
 
 Freeze the corpus and its split before tuning. Record the original document
