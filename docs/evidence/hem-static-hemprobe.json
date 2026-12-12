@@ -10,11 +10,16 @@
   "fixture": {
     "source": "experiments/hem-loader/x86-interpreter/module.c",
     "compiler": "Zig 0.17.1 cc, target x86-windows-gnu",
+    "linker": "rust-lld from Rust 1.100.1, COFF link flavor",
+    "build_commands": [
+      "zig cc -target x86-windows-gnu -O2 -ffreestanding -fno-stack-protector -c experiments/hem-loader/x86-interpreter/module.c -o module.obj",
+      "rust-lld -flavor link /dll /nodefaultlib /machine:x86 /entry:DllMain@12 /base:0x10000000 /dynamicbase /timestamp:0 /alternatename:Hem_Load=_Hem_Load /out:hemprobe.dll module.obj"
+    ],
     "format": "PE32 i386 DLL",
     "entry_export": "Hem_Load",
     "entry_virtual_address": "0x10001020",
     "imports": 0,
-    "sha256": "aa43f688c70fb46ac49d7cce8e6d7f6c1128f826a9fd638311ed799cf9b7c11a",
+    "sha256": "a3c952f5f4affb5045c96cf277cdfc8e1373149dac0851a35721c036b5a74eea",
     "redistributed": false
   },
   "attempts": [
@@ -36,7 +41,7 @@
         "recognized_format": "PE32 i386 DLL",
         "reported_imports": 0,
         "walls_exit_code": 0,
-        "reported_recovered_functions": 2,
+        "reported_recovered_functions": 1,
         "reported_lift_gaps": 0
       },
       "command": "aret hemprobe.dll --mode transpile --target wasm --entry 10001020 --out-dir output",

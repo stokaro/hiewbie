@@ -117,12 +117,24 @@ The generated `x86-interpreter/module.c` was therefore rebuilt as a PE32 i386
 DLL with no imports and an exported `Hem_Load` at virtual address
 `0x10001020`. The binary is generated evidence and is not committed.
 
+The recorded fixture is deterministic for the named output path. `rust-lld`
+is the linker shipped with Rust 1.100.1; the alternate name makes the GNU COFF
+symbol satisfy the undecorated export directive emitted for `Hem_Load`.
+
+```sh
+zig cc -target x86-windows-gnu -O2 -ffreestanding -fno-stack-protector \
+  -c experiments/hem-loader/x86-interpreter/module.c -o module.obj
+rust-lld -flavor link /dll /nodefaultlib /machine:x86 \
+  /entry:DllMain@12 /base:0x10000000 /dynamicbase /timestamp:0 \
+  /alternatename:Hem_Load=_Hem_Load /out:hemprobe.dll module.obj
+```
+
 At the pinned Theseus revision, `tc --exe hemprobe.dll --out output` exited 1
 with `unexpected file extension`. The translator's command boundary accepts
 `.exe` and `.com`, but not the generated HEM DLL.
 
 At the pinned ARET revision, `--mode info`, `--mode imports`, and `--mode walls`
-accepted the DLL. ARET reported zero imports, two recovered functions, and no
+accepted the DLL. ARET reported zero imports, one recovered function, and no
 lift gaps. The exported `Hem_Load` was not one of those recovered functions;
 the Wasm attempt with `--entry 10001020` exited 1 with `entry function
 0x10001020 was not recovered`. It produced neither C nor Wasm.
