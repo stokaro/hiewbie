@@ -34,6 +34,8 @@ def verified_bytes(root, sample):
 
 
 def observation_fields(sample):
-    return {name: sample[name] for name in (
+    fields = {name: sample[name] for name in (
         "id", "source_group", "expected_class", "exact_profile", "complete_sample",
     )}
+    fields["sample_sha256"] = sample["sha256"]
+    return fields

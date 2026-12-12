@@ -157,3 +157,38 @@ EUC-KR, while Python chardet labeled all six CP949. On the three Johab
 samples, chardetng suggested Windows-1252, Charset Normalizer returned GBK
 once and abstained twice, and Python chardet returned Johab three times.
 The v2 holdout detector outputs remain unevaluated.
+
+### Native decoder agreement on calibration and controls
+
+Generate the native decoder matrix with the same corpus and split used by
+the candidates, then score the candidate reports from the commands above.
+The scorer checks sample IDs, digests, EOF status, and source labels before
+joining the reports.
+
+```sh
+cargo run --release --locked -p hiewbie-core --example detection_baseline -- \
+  corpus-documents calibration --profile-matrix > calibration-matrix.json
+python3 experiments/encoding-detection/score_candidates.py calibration-matrix.json \
+  chardetng-calibration.json charset-normalizer-calibration.json chardet-calibration.json
+```
+
+A top result is text-compatible when the mapped native decoder produces the
+complete reference output for the original sample, including the actual EOF
+status. An exact match also requires an eligible primary label for the source
+profile. The scorer maps WHATWG labels to their native counterpart. For variant
+names without an established exact match it uses the named native profile only
+for text agreement. The confusion table counts unmapped labels and abstentions
+separately. For ranked detectors, alternative labels within the same result
+share its rank. The six binary controls have no independent text reference.
+Their counts cover raw proposals. The nine ambiguous ASCII samples are tracked
+separately from these 90 text samples from seven source documents.
+
+| Candidate | Exact top result | Text-compatible top result | Exact within first three ranks | Raw binary proposals |
+| --- | ---: | ---: | ---: | ---: |
+| chardetng 1.0.0 | 39/90 | 66/90 | Single guess | 6/6 |
+| Charset Normalizer 1.1.0 | 38/90 | 59/90 | 39/90 | 4/6 |
+| chardet 7.7.0 | 66/90 | 90/90 | 69/90 | 1/6 |
+
+The binary UTF proposals were 3/6, 1/6, and 0/6 respectively. These are raw
+calibration observations with no confidence or admission gate. Holdout and
+cross-platform runtime qualification remain open.

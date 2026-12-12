@@ -39,6 +39,7 @@ struct Sample {
 struct Observation<'a> {
     id: &'a str,
     source_group: &'a str,
+    sample_sha256: &'a str,
     expected_class: &'a str,
     exact_profile: Option<&'a str>,
     source_mapping_agrees: Option<bool>,
@@ -48,6 +49,8 @@ struct Observation<'a> {
     complete_sample: bool,
     malformed: bool,
     compatible_text: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compatible_profiles: Option<Vec<&'static str>>,
 }
 
 fn bounded_file(root: &Path, name: &str, limit: usize) -> io::Result<Vec<u8>> {
@@ -98,7 +101,7 @@ fn matches_text(id: EncodingId, bytes: &[u8], complete: bool, reference: &str) -
         && decoded == reference
 }
 
-fn evaluate<'a>(root: &Path, sample: &'a Sample) -> io::Result<Observation<'a>> {
+fn evaluate<'a>(root: &Path, sample: &'a Sample, full_matrix: bool) -> io::Result<Observation<'a>> {
     let bytes = verified_file(root, &sample.file, &sample.sha256, MAX_DECODE_BYTES)?;
     if bytes.len() != sample.bytes {
         return Err(io::Error::other(format!(
@@ -124,10 +127,18 @@ fn evaluate<'a>(root: &Path, sample: &'a Sample) -> io::Result<Observation<'a>> 
         .transpose()?;
     let detection = encoding::detect(&bytes, sample.complete_sample);
     let matches_reference = |id, text| matches_text(id, &bytes, sample.complete_sample, text);
+    let compatible_profiles = reference.as_deref().filter(|_| full_matrix).map(|text| {
+        encoding::profiles()
+            .iter()
+            .filter(|profile| matches_reference(profile.id, text))
+            .map(|profile| profile.id.as_str())
+            .collect()
+    });
 
     Ok(Observation {
         id: &sample.id,
         source_group: &sample.source_group,
+        sample_sha256: &sample.sha256,
         expected_class: &sample.expected_class,
         exact_profile: sample.exact_profile.as_deref(),
         source_mapping_agrees: expected
@@ -142,14 +153,20 @@ fn evaluate<'a>(root: &Path, sample: &'a Sample) -> io::Result<Observation<'a>> 
             .encoding
             .zip(reference.as_deref())
             .map(|(id, text)| matches_reference(id, text)),
+        compatible_profiles,
     })
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args_os().skip(1);
-    let usage = || io::Error::other("detection_baseline CORPUS_DIR SPLIT");
+    let usage = || io::Error::other("detection_baseline CORPUS_DIR SPLIT [--profile-matrix]");
     let root = args.next().ok_or_else(usage)?;
     let split = args.next().ok_or_else(usage)?;
+    let full_matrix = match args.next() {
+        None => false,
+        Some(flag) if flag == "--profile-matrix" => true,
+        Some(_) => return Err(usage().into()),
+    };
     if args.next().is_some() {
         return Err(usage().into());
     }
@@ -163,19 +180,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .samples
         .iter()
         .filter(|sample| split == sample.split.as_str())
-        .map(|sample| evaluate(root, sample))
+        .map(|sample| evaluate(root, sample, full_matrix))
         .collect::<io::Result<Vec<_>>>()?;
     if observations.is_empty() {
         return Err(io::Error::other("requested split has no samples").into());
     }
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&serde_json::json!({
-            "corpus": manifest.corpus,
-            "split": split.to_str(),
-            "detector": "hiewbie-deterministic",
-            "observations": observations,
-        }))?
-    );
+    let mut report = serde_json::json!({
+        "corpus": manifest.corpus,
+        "split": split.to_str(),
+        "detector": "hiewbie-deterministic",
+        "observations": observations,
+    });
+    if full_matrix {
+        report["catalog"] = encoding::profiles()
+            .iter()
+            .map(|profile| serde_json::json!({"id": profile.id.as_str(), "aliases": profile.aliases}))
+            .collect();
+    }
+    println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }
