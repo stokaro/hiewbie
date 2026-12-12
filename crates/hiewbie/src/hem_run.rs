@@ -91,6 +91,22 @@ pub(crate) struct Session {
     pub(crate) gates: Vec<(String, i32)>,
 }
 
+/// Describes an exception that ended the helper, with the place the helper
+/// reported when it could.
+fn crash_text(code: u32, place: Option<&str>) -> String {
+    let exception = match place {
+        Some(place) => format!("exception {code:08X} at {place}"),
+        None => format!("exception {code:08X}"),
+    };
+    // A breakpoint is how some modules stop when the host lacks what they
+    // expect, such as a console window.
+    if code == 0x8000_0003 {
+        format!("the module stopped itself at a breakpoint ({exception})")
+    } else {
+        format!("the module crashed ({exception})")
+    }
+}
+
 fn describe_exit(child: &mut Child) -> String {
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
@@ -98,14 +114,7 @@ fn describe_exit(child: &mut Child) -> String {
             Ok(Some(exit)) => {
                 return match exit.code() {
                     // NTSTATUS exception codes have the high bit set.
-                    // A breakpoint is how some modules stop when the host
-                    // lacks what they expect, such as a console window.
-                    Some(code) if code as u32 == 0x8000_0003 => {
-                        "the module stopped itself at a breakpoint (exception 80000003)".into()
-                    }
-                    Some(code) if code < 0 => {
-                        format!("the module crashed (exception {:08X})", code as u32)
-                    }
+                    Some(code) if code < 0 => crash_text(code as u32, None),
                     Some(code) => format!("the helper exited with status {code}"),
                     None => "the helper was stopped".into(),
                 };
@@ -164,6 +173,11 @@ impl Session {
             loop {
                 let event = match wire::read_frame(&mut output) {
                     Ok(Some(frame)) => match FromHelper::decode(&frame) {
+                        // The helper ends right after it; every reader of
+                        // events reports an end with its reason.
+                        Ok(FromHelper::Crashed { code, place }) => {
+                            Event::Ended(crash_text(code, Some(&place)))
+                        }
                         Ok(message) => Event::Message(message),
                         Err(error) => Event::Ended(error.to_string()),
                     },

@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// The most bytes one read or write request carries. The helper splits
 /// larger transfers.
@@ -77,6 +77,13 @@ pub enum FromHelper {
     },
     Unloaded {
         result: i32,
+    },
+    /// An exception that nothing handled is about to end the helper. The
+    /// place names the module and the offset in it, and for an access
+    /// violation what was accessed.
+    Crashed {
+        code: u32,
+        place: String,
     },
 }
 
@@ -758,6 +765,9 @@ impl FromHelper {
             Self::GateRequested { short_name, result } => {
                 writer.u8(9).text(short_name).i32(*result);
             }
+            Self::Crashed { code, place } => {
+                writer.u8(10).u32(*code).text(place);
+            }
         }
         writer.0
     }
@@ -789,6 +799,10 @@ impl FromHelper {
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
                 result: reader.i32()?,
+            },
+            10 => Self::Crashed {
+                code: reader.u32()?,
+                place: reader.text()?,
             },
             _ => return Err(Malformed("message")),
         };
@@ -970,6 +984,10 @@ mod tests {
             },
             FromHelper::Note("bad pointer".into()),
             FromHelper::Unloaded { result: 0 },
+            FromHelper::Crashed {
+                code: 0xC000_0005,
+                place: "module.hem+1234, writing 00000010".into(),
+            },
         ];
         for message in messages {
             assert_eq!(FromHelper::decode(&message.encode()), Ok(message));

@@ -37,11 +37,13 @@ use windows_sys::Win32::System::Console::{
     STD_OUTPUT_HANDLE, SetConsoleCtrlHandler, SetStdHandle,
 };
 use windows_sys::Win32::System::Diagnostics::Debug::{
-    SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX, SetErrorMode,
+    EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
+    SEM_NOOPENFILEERRORBOX, SetErrorMode, SetUnhandledExceptionFilter,
 };
 use windows_sys::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_AS_DATAFILE, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
-    SetDllDirectoryW,
+    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    GetModuleFileNameW, GetModuleHandleExW, GetProcAddress, LOAD_LIBRARY_AS_DATAFILE,
+    LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW, SetDllDirectoryW,
 };
 use windows_sys::Win32::System::Memory::{
     GetProcessHeap, HEAP_ZERO_MEMORY, HeapAlloc, HeapFree, HeapReAlloc,
@@ -1338,6 +1340,57 @@ unsafe extern "system" fn ignore_break(event: u32) -> windows_sys::core::BOOL {
     windows_sys::core::BOOL::from(event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT)
 }
 
+/// Tells the editor where an exception that nothing handled happened, so
+/// that the crash it reports names the module and the offset in it. Windows
+/// then ends the helper with the exception code, as before.
+unsafe extern "system" fn report_crash(pointers: *const EXCEPTION_POINTERS) -> i32 {
+    // SAFETY: Windows passes valid exception pointers to the filter.
+    let record = unsafe { (*pointers).ExceptionRecord.as_ref() };
+    if let Some(record) = record {
+        let code = record.ExceptionCode as u32;
+        let mut place = describe_address(record.ExceptionAddress as usize);
+        if code == 0xC000_0005 && record.NumberParameters >= 2 {
+            let access = match record.ExceptionInformation[0] {
+                0 => "reading",
+                1 => "writing",
+                8 => "executing",
+                _ => "accessing",
+            };
+            place.push_str(&format!(
+                ", {access} {:08X}",
+                record.ExceptionInformation[1]
+            ));
+        }
+        // A crash while the gateway is in use cannot send; the editor then
+        // reports the exit code alone.
+        let _ = send(&FromHelper::Crashed { code, place });
+    }
+    EXCEPTION_CONTINUE_SEARCH
+}
+
+/// The file name of the module that holds an address, and the offset in it.
+fn describe_address(address: usize) -> String {
+    let mut module = null_mut();
+    // SAFETY: with FROM_ADDRESS the second argument is an address, and
+    // UNCHANGED_REFCOUNT takes no reference that would need releasing.
+    let found = unsafe {
+        GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            address as *const u16,
+            &mut module,
+        )
+    };
+    if found == 0 {
+        return format!("{address:08X}");
+    }
+    let mut name = [0u16; 260];
+    // SAFETY: the buffer holds as many characters as the call is told.
+    let length = unsafe { GetModuleFileNameW(module, name.as_mut_ptr(), name.len() as u32) };
+    let path = String::from_utf16_lossy(&name[..length as usize]);
+    let file = path.rsplit(['\\', '/']).next().unwrap_or(&path);
+    format!("{file}+{:X}", address.wrapping_sub(module as usize))
+}
+
 pub fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
     let Some(path) = arguments.next() else {
@@ -1357,6 +1410,10 @@ pub fn main() -> ExitCode {
     // fails and changes nothing.
     unsafe {
         SetConsoleCtrlHandler(Some(ignore_break), 1);
+    }
+    // SAFETY: installs the process's last-chance exception filter.
+    unsafe {
+        SetUnhandledExceptionFilter(Some(report_crash));
     }
     let channel = match take_standard_streams() {
         Ok(channel) => channel,

@@ -10,7 +10,7 @@ repository.workspace = true
 # Only the 32-bit Windows build hosts modules; other builds print why not.
 [target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
 hiewbie-hem.workspace = true
-windows-sys = { version = "=0.101.0", features = ["Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Threading"] }
+windows-sys = { version = "=0.101.0", features = ["Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Threading"] }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

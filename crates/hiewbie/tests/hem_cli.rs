@@ -518,3 +518,23 @@ fn data_execution_prevention_follows_the_modules_own_mark() {
         "{unmarked}"
     );
 }
+
+#[test]
+fn a_crash_names_the_module_and_the_offset() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let output = run(&host, &module, &["--hem-answer", "11"], &file);
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    let name = Path::new(&module).file_name().unwrap().to_str().unwrap();
+    assert!(
+        error.contains(&format!(
+            "the module crashed (exception C0000005 at {name}+"
+        )),
+        "{error}"
+    );
+    assert!(error.contains(", writing 00000010)"), "{error}");
+}
