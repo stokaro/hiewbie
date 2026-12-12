@@ -117,7 +117,7 @@ and uses the stable replay, core and plugin crates without the fuzz engine.
 | Component | Exact version/source | License and target constraints |
 | --- | --- | --- |
 | Stable replay and WASM adapter | Rust 1.100.1, workspace MSRV 1.100 | Original hiewbie harnesses are MIT; core dependency notices continue to apply. Native replay uses the ordinary host toolchain; WASM replay targets `wasm32-unknown-unknown`. The extension target uses the production runtime, [Wasmi](dependencies.md), and adds it to both fuzz lockfiles. |
-| Instrumented compiler | `nightly-2026-12-11` | Development-only compiler pin for sanitizer and coverage flags. The runner records the actual Cargo version; it does not change the production toolchain. |
+| Instrumented compiler | `nightly-2026-12-12` | Development-only compiler pin for sanitizer and coverage flags. The runner records the actual Cargo version; it does not change the production toolchain. |
 | `cargo-fuzz` | 0.12.0, [`351f11df33b9416c778265843d98c8ebe61060f9`](https://github.com/rust-fuzz/cargo-fuzz/tree/351f11df33b9416c778265843d98c8ebe61060f9) | Declares `MIT OR Apache-2.0`; exact source and notices are in the published package. The campaign uses a native C/C++ build toolchain and POSIX process groups; CI qualifies Ubuntu Linux, not all release hosts. |
 | `libfuzzer-sys` | 0.4.13, [`719e4efb9b8857ebaa782ae59376c8cbb78fed0f`](https://github.com/rust-fuzz/libfuzzer/tree/719e4efb9b8857ebaa782ae59376c8cbb78fed0f) | Package metadata declares `(MIT OR Apache-2.0) AND NCSA`; the Rust wrapper's license must not be substituted for the bundled native engine's notices. |
 | Bundled LLVM libFuzzer | LLVM [`a47b42eb9f9b302167b4fc413e6c92798d65dd0b`](https://github.com/llvm/llvm-project/tree/a47b42eb9f9b302167b4fc413e6c92798d65dd0b/compiler-rt/lib/fuzzer), pinned by the wrapper's [`update-libfuzzer.sh`](https://github.com/rust-fuzz/libfuzzer/blob/719e4efb9b8857ebaa782ae59376c8cbb78fed0f/update-libfuzzer.sh) | The inspected source headers use Apache-2.0 with LLVM exception; wrapper documentation/metadata also retains historical NCSA wording. Preserve the applicable package and file-specific notices when redistributing this tooling. This engine is built for development campaigns, not linked into hiewbie releases. |
@@ -137,10 +137,10 @@ locked dependency graphs while network access is available:
 
 ```sh
 rustup toolchain install 1.100.1 --profile minimal
-rustup toolchain install nightly-2026-12-11 --profile minimal
+rustup toolchain install nightly-2026-12-12 --profile minimal
 cargo +1.100.1 install cargo-fuzz --version 0.12.0 --locked
 cargo +1.100.1 fetch --locked
-cargo +nightly-2026-12-11 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
+cargo +nightly-2026-12-12 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
 ```
 
 Then run the bounded campaign:
@@ -192,7 +192,7 @@ failures with the same pinned nightly, environment and instrumentation; a
 successful unsanitized replay does not dismiss a sanitizer failure:
 
 ```sh
-CARGO_NET_OFFLINE=true cargo +nightly-2026-12-11 fuzz run \
+CARGO_NET_OFFLINE=true cargo +nightly-2026-12-12 fuzz run \
   --fuzz-dir fuzz/libfuzzer --sanitizer address --debug-assertions \
   formats_symbols path/to/crash-artifact -- \
   -runs=1 -timeout=5 -rss_limit_mb=512 -malloc_limit_mb=64 -max_len=4096
@@ -204,7 +204,7 @@ own input/time limits:
 
 ```sh
 CARGO_NET_OFFLINE=true timeout --signal=TERM --kill-after=5s 180s \
-  cargo +nightly-2026-12-11 fuzz tmin \
+  cargo +nightly-2026-12-12 fuzz tmin \
   --fuzz-dir fuzz/libfuzzer --sanitizer address --debug-assertions --runs 255 \
   formats_symbols path/to/crash-artifact -- \
   -max_total_time=60 -timeout=5 -rss_limit_mb=512 -malloc_limit_mb=64 -max_len=4096
