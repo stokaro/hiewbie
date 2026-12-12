@@ -2761,9 +2761,11 @@ further writes through stale source state.
 ## Portable extensions
 
 In view mode, **F11 Hem** or **Ctrl+N** opens the native catalog. Use Up/Down
-and Enter, or select and double-click an entry. **F2** loads a local manifest
-selected by path. Escape closes the load form or catalog. The browser opens
-the same catalog with the Hem button or F11 when the browser forwards it.
+and Enter, or select and double-click an entry. The footer below the divider
+shows the selected entry's description, HEM loader status, and key hints.
+**F2** loads a local manifest selected by path. Escape closes the load form or
+catalog. The browser opens the same catalog with the Hem button or F11 when
+the browser forwards it.
 The browser load control reads the selected manifest locally.
 On macOS, the native bar shows `C-n Hem` and Help lists `C-n`. Press Ctrl+N
 even if the terminal is too narrow to display the slot. On any platform,

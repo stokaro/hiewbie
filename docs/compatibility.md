@@ -462,7 +462,8 @@ each capability requires independent fixtures and acceptance evidence.
 - **EXT-001**: Provide hiewbie's own cross-platform plugin API for commands, analysis, annotations, views, formats, and transformations.
 - **EXT-002**: Extensions share document bounds, transactions, and read-only enforcement.
 - **EXT-003**: Version the extension API and describe lifecycle, errors, and compatibility.
-- **EXT-004**: Preserve an F11-style extension discovery workflow.
+- **EXT-004**: Preserve an F11-style extension discovery workflow. The native
+  catalog visually separates selectable extensions from informational details.
 - **EXT-005**: Original HEM files are Windows DLLs with a HIEW gateway [S3].
 - **EXT-006**: Specify and track HEM source/API compatibility and Windows DLL binary compatibility independently.
 - **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
