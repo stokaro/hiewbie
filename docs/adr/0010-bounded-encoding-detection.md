@@ -171,3 +171,7 @@ profile, each profile represented among the complete samples and prefixes,
 and zero added incorrect document or binary proposals. The earlier v2 reports
 remain separate regression evidence. A passing result still requires native
 and browser cost measurements and editor integration checks before adoption.
+
+The rule passed both v3 gates. On holdout it added 24 exact, text-compatible
+proposals from all four document sources and zero incorrect document or binary
+proposals. [Detailed measurements](../../experiments/encoding-detection/README.md#independent-central-european-v3-cohort)

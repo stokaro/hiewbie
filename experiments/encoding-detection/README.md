@@ -356,3 +356,28 @@ sample with fewer atypical symbols. V3 calibration admitted 24 exact results
 from all four works and added no binary proposals. The prior CP852 mismatch
 and the Mac Central European mismatch in the new calibration both became
 abstentions.
+
+The v3 holdout passed with the policy and thresholds frozen in `0fd24471`.
+It added 12 exact and text-compatible results per profile. Each profile added
+four complete samples and eight prefixes, spanning all four held-out works.
+The guard also rejected a Windows-1250 proposal for the held-out Mac Central
+European excerpt from *Divá Bára*. The deterministic baseline identified 16
+exact profiles. The policy changed no deterministic result and added zero
+incorrect proposals on 80 document samples and 28 binary controls.
+
+| Source profile | Windows-1250 admitted | ISO-8859-2 admitted | Policy abstained |
+| --- | ---: | ---: | ---: |
+| Windows-1250 | 12 | 0 | 4 |
+| ISO-8859-2 | 0 | 12 | 4 |
+| CP852 | 0 | 0 | 16 |
+| Mac Central European | 0 | 0 | 16 |
+| UTF-8 | 0 | 0 | 16 |
+
+| Unfiltered candidate | Exact top result | Text-compatible top result | Exact within first three ranks | Raw binary proposals | Raw UTF proposals on binary |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| chardetng 1.0.0 | 47/80 | 48/80 | Single guess | 28/28 | 4/28 |
+| Charset Normalizer 1.1.0 | 46/80 | 47/80 | 48/80 | 5/28 | 0/28 |
+| chardet 7.7.0 | 79/80 | 80/80 | 80/80 | 8/28 | 2/28 |
+
+The result qualifies this candidate for cost measurement and editor integration
+tests. Auto still uses deterministic detection.
