@@ -815,14 +815,20 @@ single digit preserves its counterpart; Save applies the staged bytes and
 Escape discards them.
 
 `decoder_at` reconstructs source context within 64 KiB, retaining a pending
-character that starts before an arbitrary cursor. Native viewport checkpoints
-are generation-aware. A missing state or ambiguous multibyte origin is an
-explicit error, with raw bytes still available. Exact CJK search validates
-candidate boundaries through the same decoder and yields after each rejected
-candidate. Unicode searches respect code-unit alignment; ASCII case folding
-uses scalar meaning for EBCDIC and single-byte tables. ISO-2022-JP search/edit,
-full Unicode case folding, a persistent sparse checkpoint index, and statistical
-legacy identification remain separate incomplete capabilities.
+character that starts before an arbitrary cursor. For contextual encodings it
+shares up to 256 recently used checkpoints per document across callers. The
+cache keys include the canonical encoding profile and absolute decoder offset.
+A document generation change invalidates every cached state. Native Text also
+keeps its generation-aware viewport checkpoints for row rendering.
+`index_decoder_step` advances toward a distant offset in caller-budgeted
+steps of at most 64 KiB, retaining completed steps in memory. An interrupted
+step discards its partial work. Until the frontends drive these steps for cold
+seeks, a missing state or ambiguous multibyte origin remains an explicit error
+with raw bytes available. Exact CJK search validates candidate boundaries
+through the same decoder and yields after each rejected candidate. Unicode
+searches respect code-unit alignment. ASCII case folding uses scalar meaning
+for EBCDIC and single-byte tables. ISO-2022-JP search and editing, full Unicode
+case folding, and statistical legacy identification remain incomplete.
 File lifecycle commands require a clean view. The native adapter opens a fresh
 checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the

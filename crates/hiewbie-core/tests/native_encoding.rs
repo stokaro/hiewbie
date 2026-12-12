@@ -2,10 +2,13 @@ use std::{cell::Cell, io};
 
 use hiewbie_core::encoding::{
     self, BomPolicy, CodecBackend, DecodeError, DecodeStatus, DecodedUnit, Decoder,
-    DetectionEvidence, EncodingId, MAX_DECODE_BYTES, MAX_DECODE_UNITS, MAX_SEEK_BYTES, decode,
-    decoder_at, decoder_at_with_cancel, detect, encode, encode_with_bom, profiles, resolve,
+    DecoderIndexProgress, DetectionEvidence, EncodingId, MAX_DECODE_BYTES, MAX_DECODE_UNITS,
+    MAX_SEEK_BYTES, decode, decoder_at, decoder_at_with_cancel, detect, encode, encode_with_bom,
+    index_decoder_step, profiles, resolve,
 };
-use hiewbie_core::{ByteSource, Document, FileOffset, MemorySource};
+use hiewbie_core::formats::FileRange;
+use hiewbie_core::strings::{StringEncoding, TextUtf8Decoder};
+use hiewbie_core::{ByteSource, Document, Error, FileOffset, MemorySource};
 
 fn text(units: &[DecodedUnit]) -> String {
     units.iter().map(|unit| unit.text.as_str()).collect()
@@ -504,4 +507,185 @@ fn one_tebibyte_seek_is_bounded_cancellable_and_requires_honest_state() {
     let unit = decoder.feed(b"\xa0", true, 1).unwrap().units.remove(0);
     assert_eq!(unit.source, at + 1..at + 3);
     assert!(document.source().read.get() <= MAX_SEEK_BYTES);
+}
+
+struct JisRun {
+    designation: u64,
+    length: u64,
+    read: Cell<usize>,
+}
+
+impl ByteSource for JisRun {
+    fn len(&self) -> u64 {
+        self.length
+    }
+
+    fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+        let start = offset.get();
+        let count = (output.len() as u64).min(self.length - start) as usize;
+        self.read.set(self.read.get() + count);
+        for (index, byte) in output[..count].iter_mut().enumerate() {
+            let at = start + index as u64;
+            *byte = match at.checked_sub(self.designation) {
+                None => b'A',
+                Some(position @ 0..=2) => b"\x1b$B"[position as usize],
+                Some(position) if position % 2 == 1 => b'$',
+                Some(_) => b'"',
+            };
+        }
+        Ok(count)
+    }
+}
+
+#[test]
+fn shared_decoder_checkpoint_keeps_exact_spans_beyond_the_cold_seek_window() {
+    let designation = 1u64 << 40;
+    let id = resolve("whatwg-iso-2022-jp").unwrap();
+    let mut document = Document::new(JisRun {
+        designation,
+        length: designation + 3 * MAX_SEEK_BYTES as u64,
+        read: Cell::new(0),
+    });
+    let nearby = designation + (MAX_SEEK_BYTES - 1) as u64;
+    assert!(decoder_at(&mut document, id, nearby).is_ok());
+    let following = nearby + 5;
+    document.source().read.set(0);
+    let mut cursor = decoder_at(&mut document, id, following).unwrap();
+    assert_eq!(document.source().read.get(), 5);
+    assert_eq!(cursor.offset(), following);
+    let unit = cursor.feed(b"\"", false, 1).unwrap().units.remove(0);
+    assert_eq!(unit.source, following - 1..following + 1);
+    assert_eq!(unit.text.as_str(), "あ");
+    document.source().read.set(0);
+    assert_eq!(
+        decoder_at(&mut document, id, following).unwrap().offset(),
+        following
+    );
+    assert_eq!(document.source().read.get(), 0);
+
+    let range = FileRange {
+        offset: FileOffset::new(following + 1),
+        len: 4,
+    };
+    let mut exported = Vec::new();
+    let mut export =
+        TextUtf8Decoder::from_document(StringEncoding::Native(id), range, &mut document).unwrap();
+    assert_eq!(document.source().read.get(), 1);
+    let mut bytes = [0; 4];
+    document.read_at(range.offset, &mut bytes).unwrap();
+    export.append(&bytes, &mut exported).unwrap();
+    export.finish().unwrap();
+    assert_eq!(exported, "ああ".as_bytes());
+    assert_eq!(document.generation(), 0);
+    assert!(!document.is_dirty());
+
+    document
+        .overwrite(FileOffset::new(designation), b"ABC")
+        .unwrap();
+    assert!(decoder_at(&mut document, id, following).is_err());
+    assert!(document.undo().unwrap());
+    assert!(decoder_at(&mut document, id, following).is_err());
+    assert!(decoder_at(&mut document, id, nearby).is_ok());
+    assert!(decoder_at(&mut document, id, following).is_ok());
+    assert!(document.redo().unwrap());
+    assert!(decoder_at(&mut document, id, following).is_err());
+    assert!(document.undo().unwrap());
+    assert!(decoder_at(&mut document, id, nearby).is_ok());
+    assert!(decoder_at(&mut document, id, following).is_ok());
+
+    document.rebase(JisRun {
+        designation: 0,
+        length: document.len(),
+        read: Cell::new(0),
+    });
+    assert!(decoder_at(&mut document, id, following).is_err());
+}
+
+#[test]
+fn far_iso_index_reuses_budgeted_work_and_cancellation_does_not_publish() {
+    let id = resolve("whatwg-iso-2022-jp").unwrap();
+    let mut document = Document::new(JisRun {
+        designation: 0,
+        length: 1 << 40,
+        read: Cell::new(0),
+    });
+    let target = 160_000;
+    assert!(matches!(
+        index_decoder_step(&mut document, id, target, 10_000, || false),
+        Ok(DecoderIndexProgress::Pending {
+            indexed_until: 10_000
+        })
+    ));
+    assert_eq!(document.source().read.get(), 10_000);
+
+    document.source().read.set(0);
+    let mut polls = 0;
+    assert!(matches!(
+        index_decoder_step(&mut document, id, target, 20_000, || {
+            polls += 1;
+            polls == 3
+        }),
+        Err(Error::Canceled(_))
+    ));
+    assert_eq!(document.source().read.get(), 4096);
+
+    let mut previous = 10_000;
+    let mut cursor = loop {
+        document.source().read.set(0);
+        match index_decoder_step(&mut document, id, target, 32_000, || false).unwrap() {
+            DecoderIndexProgress::Pending { indexed_until } => {
+                assert_eq!(indexed_until, previous + 32_000);
+                assert_eq!(document.source().read.get(), 32_000);
+                previous = indexed_until;
+            }
+            DecoderIndexProgress::Ready(cursor) => {
+                assert_eq!(document.source().read.get() as u64, target - previous);
+                break cursor;
+            }
+        }
+    };
+    let unit = cursor.feed(b"\"", false, 1).unwrap().units.remove(0);
+    assert_eq!(unit.source, target - 1..target + 1);
+    assert_eq!(unit.text.as_str(), "あ");
+    document.source().read.set(0);
+    assert!(decoder_at(&mut document, id, target).is_ok());
+    assert_eq!(document.source().read.get(), 0);
+
+    document.overwrite(FileOffset::new(0), b"ABC").unwrap();
+    assert!(matches!(
+        index_decoder_step(&mut document, id, target, 1, || false),
+        Ok(DecoderIndexProgress::Pending { indexed_until: 1 })
+    ));
+}
+
+#[test]
+fn indexing_inside_consecutive_iso_escapes_keeps_each_source_range() {
+    let id = resolve("whatwg-iso-2022-jp").unwrap();
+    let source = b"\x1b$B\x1b(J\\\x1b(";
+    let mut document = Document::new(MemorySource::new(source.to_vec()));
+    assert!(matches!(
+        index_decoder_step(&mut document, id, 4, 3, || false),
+        Ok(DecoderIndexProgress::Pending { indexed_until: 3 })
+    ));
+    let DecoderIndexProgress::Ready(mut cursor) =
+        index_decoder_step(&mut document, id, 4, 1, || false).unwrap()
+    else {
+        panic!("one byte remained to reach the second escape");
+    };
+    let units = cursor.feed(&source[4..], true, 8).unwrap().units;
+    assert_eq!(
+        units
+            .iter()
+            .map(|unit| (unit.source.clone(), unit.status))
+            .collect::<Vec<_>>(),
+        [
+            (0..3, DecodeStatus::Malformed),
+            (3..6, DecodeStatus::Control),
+            (6..7, DecodeStatus::Valid),
+            (7..8, DecodeStatus::Incomplete),
+            (8..9, DecodeStatus::Valid),
+        ],
+    );
+    assert_eq!(units[2].text.as_str(), "¥");
+    assert_eq!(units[4].text.as_str(), "(");
 }

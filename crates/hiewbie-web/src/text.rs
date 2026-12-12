@@ -617,6 +617,33 @@ mod tests {
     }
 
     #[test]
+    fn browser_text_reuses_decoder_context_beyond_the_cold_seek_window() {
+        let id = encoding::resolve("iso-2022-jp").unwrap();
+        let options = TextOptions {
+            encoding: TextEncoding::Native(id),
+            ..TextOptions::default()
+        };
+        let mut bytes = b"\x1b$B".to_vec();
+        bytes.extend(b"$\x22".repeat(encoding::MAX_SEEK_BYTES));
+        let mut document = Document::new(MemorySource::new(bytes));
+        let before = encoding::MAX_SEEK_BYTES as u64 - 1;
+        let after = before + 6;
+
+        assert!(matches!(
+            render(&mut document, after, 20, 2, 0, options),
+            Err(Error::Analysis(message))
+                if message == encoding::DecodeError::CheckpointRequired.to_string()
+        ));
+        render(&mut document, before, 20, 2, 0, options).unwrap();
+        let rows = render(&mut document, after, 20, 2, 0, options).unwrap();
+        assert_eq!(rows.starts[0], after);
+        assert_eq!(rows.rows[0][0].text, "あ");
+        assert_eq!((rows.rows[0][0].offset, rows.rows[0][0].len), (after, 2));
+        assert_eq!(document.generation(), 0);
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
     fn auto_checks_utf32_bom_before_utf16_and_never_mutates_source() {
         let mut document = Document::new(MemorySource::new(vec![0xff, 0xfe, 0, 0, 0x41, 0, 0, 0]));
         assert_eq!(

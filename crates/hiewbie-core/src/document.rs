@@ -204,6 +204,7 @@ pub struct Document<S: ByteSource> {
     redo: Vec<Edit>,
     history_bytes: usize,
     generation: u64,
+    pub(crate) decoder_checkpoints: crate::encoding::DecoderCheckpoints,
 }
 
 /// An opaque identity and revision for a staged document operation.
@@ -243,6 +244,7 @@ impl<S: ByteSource> Document<S> {
             redo: Vec::new(),
             history_bytes: 0,
             generation: 0,
+            decoder_checkpoints: crate::encoding::DecoderCheckpoints::default(),
         }
     }
 

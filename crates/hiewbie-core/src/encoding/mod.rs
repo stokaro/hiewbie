@@ -22,7 +22,11 @@ pub use catalog::{
 pub use decoder::{DecodeBatch, DecodeProgress, Decoder, decode, decode_first};
 pub use detection::{Detection, DetectionEvidence, detect};
 pub use report::{EncodingSupport, EncodingSupportMatrix, support_matrix};
-pub use seek::{MAX_SEEK_BYTES, character_edit_span, decoder_at, decoder_at_with_cancel};
+pub(crate) use seek::DecoderCheckpoints;
+pub use seek::{
+    DecoderIndexProgress, MAX_SEEK_BYTES, character_edit_span, decoder_at, decoder_at_with_cancel,
+    index_decoder_step,
+};
 pub use single_byte::{decode_byte, encode_char, is_roundtrip};
 
 use std::{fmt, ops::Deref, ops::Range};
