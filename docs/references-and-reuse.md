@@ -18,6 +18,13 @@ implementation choices; they are not evidence that hiewbie already implements it
   command and key behavior. Verify ambiguities against a named reference version.
 - [Official HEM documentation](https://www.hiew.ru/hem.html): extension interface
   and Windows DLL model; not a promise of portable binary ABI compatibility.
+- [HEM SDK 0.54](https://www.hiew.ru/files/HemSdk054.zip) (SHA-256
+  `749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc`): the header, the
+  gateway source and the interface text describe the structure layouts, service
+  numbers, status codes and function-key rows. The `hiewbie-hem` crate defines
+  them independently from those facts; no SDK text or code is copied. Public
+  modules tested with the Windows helper stay outside the repository; their
+  SHA-256 hashes appear in the `--run-hem` report.
 - [7ingsong/hiew](https://github.com/7ingsong/hiew): a separate MIT-licensed Python
   implementation to examine as a secondary behavior and implementation reference.
   It is not the authoritative definition of original HIEW behavior.

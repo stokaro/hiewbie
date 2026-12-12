@@ -66,6 +66,16 @@ and [user extended attributes](https://github.com/freebsd/freebsd-src/blob/1e85e
 It uses the existing locked `libc` bindings for extended attributes and ships
 no FreeBSD source.
 
+The first-party HEM crates add no registry dependency. `hiewbie-hem` holds
+the module layouts and the helper protocol without unsafe code. The 32-bit
+`hiewbie-hem-host` helper uses the existing locked `windows-sys` 0.101.0
+bindings for
+[LoadLibraryExW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw),
+[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery),
+the process heap and the code page conversions. `hiewbie-hem-fixture` is an MIT
+module built only for the tests. The editor and the core keep the workspace-level
+unsafe-code prohibition. See [ADR 0012](adr/0012-windows-hem-helper.md).
+
 The first-party `hiewbie-windows-metadata` crate uses the existing locked
 `windows-sys` 0.101.0 bindings. It reads
 [FILE_STREAM_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_stream_info)
