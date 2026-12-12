@@ -118,7 +118,7 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks. With the runtime, see below |
 | pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python. With Python, see below |
-| Elevate 1.03 | Stops at its own breakpoint: it needs a console window and restarts the host program, which is the helper |
+| Elevate 1.03 | Stops at its own breakpoint: it needs a console window. A manual run with a console window, in a container where the account is already elevated, returned 1 without a message. It restarts the host program, which is the helper, so it cannot elevate the editor |
 
 [The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
 same script with `--runtimes`, in a fresh container of the same image. The kit
