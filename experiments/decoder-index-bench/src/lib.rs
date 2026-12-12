@@ -78,7 +78,7 @@ impl Fixture {
             }
         } else if reset < 2 {
             b' '
-        } else if position % 2 == 0 {
+        } else if position.is_multiple_of(2) {
             0x82
         } else {
             0xa6
