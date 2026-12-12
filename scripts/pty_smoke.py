@@ -5276,7 +5276,7 @@ def iso_text_patch(binary: Path, directory: Path) -> None:
         session.send(F4 + F1, "Enter Text")
         session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
         session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
-        session.expect_current_frame("preあいZ".encode(), "source must decode before editing")
+        session.wait_until(lambda lines, _caret: "preあ い Z" in lines[1], "source must decode before editing")
         for apply in (False, True):
             session.send(CTRL_E, "Open a checked Text edit", expect_output=b"ISO-2022-JP text")
             session.send(b"6\t2\t" + bracketed_paste(b"A") + b"\r", "Review actual splice")
@@ -5285,13 +5285,16 @@ def iso_text_patch(binary: Path, directory: Path) -> None:
             session.expect_file(original, mtime_ns=mtime_ns)
             session.send(b"\r" if apply else ESC, "Apply the review" if apply else "Cancel the review")
             session.expect_file(original, mtime_ns=mtime_ns)
-        session.expect_current_frame("preAいZ".encode(), "staged edit changed the untouched suffix")
+        # Native Text Edit uses the raw entry grid. The decoded line returns
+        # after saving, and the edited source bytes are checked independently.
+        session.wait_until(lambda lines, _caret: "EDIT RW DIRTY" in lines[1], "the review did not stage an edit")
         session.send(b"\x1a", "Undo one checked patch")
-        session.expect_current_frame("preあいZ".encode(), "one undo must restore the whole splice")
+        session.wait_until(lambda lines, _caret: "EDIT RW CLEAN" in lines[1], "one undo did not clear the edit")
         session.send(b"\x19", "Redo one checked patch")
-        session.expect_current_frame("preAいZ".encode(), "redo must preserve the untouched suffix")
+        session.wait_until(lambda lines, _caret: "EDIT RW DIRTY" in lines[1], "one redo did not restore the edit")
         session.send(CTRL_S, "Save the checked edit", commit_path=path)
         session.expect_file(revised)
+        session.wait_until(lambda lines, _caret: "preAい Z" in lines[1], "the saved edit changed the decoded suffix")
         session.send(F10, "Exit after saving", expect_exit=True)
         session.finish()
         session.expect_file(revised)
