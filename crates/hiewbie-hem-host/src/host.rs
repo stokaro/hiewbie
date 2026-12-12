@@ -1340,6 +1340,7 @@ unsafe extern "system" fn ignore_break(event: u32) -> windows_sys::core::BOOL {
     windows_sys::core::BOOL::from(event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT)
 }
 
+<<<<<<< HEAD
 /// Tells the editor where an exception that nothing handled happened, so
 /// that the crash it reports names the module and the offset in it. Windows
 /// then ends the helper with the exception code, as before.
@@ -1391,6 +1392,8 @@ fn describe_address(address: usize) -> String {
     format!("{file}+{:X}", address.wrapping_sub(module as usize))
 }
 
+=======
+>>>>>>> origin/main
 pub fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
     let Some(path) = arguments.next() else {
@@ -1411,10 +1414,13 @@ pub fn main() -> ExitCode {
     unsafe {
         SetConsoleCtrlHandler(Some(ignore_break), 1);
     }
+<<<<<<< HEAD
     // SAFETY: installs the process's last-chance exception filter.
     unsafe {
         SetUnhandledExceptionFilter(Some(report_crash));
     }
+=======
+>>>>>>> origin/main
     let channel = match take_standard_streams() {
         Ok(channel) => channel,
         Err(_) => return ExitCode::from(PROTOCOL_FAILURE),

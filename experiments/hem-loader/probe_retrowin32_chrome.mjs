@@ -24,6 +24,7 @@ const here = (name) => new URL(name, import.meta.url);
 const pins = JSON.parse(await readFile(here("inventory-inputs.json"), "utf8"));
 const proposals = JSON.parse(await readFile(here("transaction-proposals.json"), "utf8"));
 const native = JSON.parse(await readFile(here("linux-original-replay.json"), "utf8")).linux_cases;
+const retrowin32Revision = "7c9243072755da54054bcaa9e1351371af638ded";
 const policies = ["accept", "cancel", "read-only"];
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 const assets = new Map();
@@ -245,7 +246,7 @@ try {
     ]);
     assert(!output.error, output.error);
     assert.equal(output.instructionLimit.status, "instruction-limit", JSON.stringify(output.instructionLimit));
-    function verify(kind, policy, result, prompted = false) {
+    function verify(kind, policy, result, prompted = 0) {
         const { stdout, status, exitCode, opened, denied, instructions, memoryBytes, wallMs, error, prompts, promptWaitMs } = result;
         assert(status === "exit" && exitCode === 0, `${kind}/${policy}: ${error ?? JSON.stringify(result)}`);
         const expectedFiles = ["probe.exe", modules[kind].filename];
@@ -253,7 +254,8 @@ try {
         if (snapshot) expectedFiles.push("hem-document");
         assert.deepEqual([...opened].sort(), expectedFiles.sort());
         assert.deepEqual(denied, []);
-        assert.equal(prompts, Number(prompted));
+        const expectedPrompts = Number(prompted);
+        assert.equal(prompts, expectedPrompts);
         const lines = stdout.trimEnd().split(/\r?\n/);
         const expected = native[kind][policy].expected;
         assert.deepEqual(lines.filter((line) => expected.includes(line)), expected);
@@ -276,6 +278,7 @@ try {
         if (snapshot) return { passed: true, edit: { baseline, changes } };
         if (prompted) {
             assert(promptWaitMs > 0, "Expected the guest to wait for an asynchronous reply");
+            checked.prompts = expectedPrompts;
             checked.promptWaitMs = promptWaitMs;
         }
         return checked;
@@ -346,6 +349,7 @@ try {
     }
     console.log(JSON.stringify(snapshot ? (faultRecovery ? { cases: verified, failures } : verified) : {
         browser: output.browser, driverPlatform: process.platform, driverArchitecture: process.arch,
+        retrowin32Revision,
         wasmBytes: wasmBytes.length, wasmSha256: sha(wasmBytes), imports: output.imports, guestSha256: inputHashes,
         instructionLimit: { requestedInstructions: 2, observedInstructions: output.instructionLimit.instructions },
         results: verified, ...(interactiveGuests ? { interactive } : {}), ...(faultRecovery ? { failures } : {}) }, null, 2));

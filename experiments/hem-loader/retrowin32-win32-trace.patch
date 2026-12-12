@@ -1,0 +1,16 @@
+diff --git a/win32/src/machine_emu.rs b/win32/src/machine_emu.rs
+--- a/win32/src/machine_emu.rs
++++ b/win32/src/machine_emu.rs
+@@ -183,6 +183,12 @@ impl Machine {
+             Err(name) => unimplemented!("{}", name),
+         };
+
++        let guest_return = self.memory.mem().get_pod::<u32>(esp + 4);
++        eprintln!(
++            "HIEWBIE_WIN32_TRACE\\t{guest_return:08X}\\t{}",
++            shim.name
++        );
++
+         let stack_args = esp + 8;
+         match shim.func {
+             Handler::Sync(func) => {

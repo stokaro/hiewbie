@@ -11,8 +11,27 @@ static Registration registration;
 static Host host;
 static Invocation call;
 static int gateway_calls;
+static int gateway_active;
+static int nested_callbacks;
 
 static int __cdecl gate(void *input) {
+#ifdef PROBE_NESTED_CALLBACK
+    NestedCall *packet = input;
+    if (packet->size != sizeof(NestedCall) || packet->operation != 2 || !packet->callback || gateway_active) {
+        return -1;
+    }
+    gateway_active = 1;
+    packet->depth = 1;
+    int result = packet->callback(packet);
+    if (!gateway_active || result != 37 || packet->callback_value != 0x159) {
+        gateway_active = 0;
+        return -1;
+    }
+    gateway_active = 0;
+    ++gateway_calls;
+    ++nested_callbacks;
+    return 0;
+#else
     GetData *packet = input;
     if (packet->size != sizeof(GetData) || packet->operation != 1 || packet->handle != 17) {
         return -1;
@@ -20,6 +39,7 @@ static int __cdecl gate(void *input) {
     packet->length = 0x100000080ULL;
     packet->cursor = 0x100000040ULL + ++gateway_calls;
     return 0;
+#endif
 }
 
 static void emit(const char *text, u32 length) {
@@ -48,9 +68,17 @@ void __cdecl start(void) {
     if (registration.entry(&call) || call.destination != 0x100000042ULL) ExitProcess(14);
     if (registration.entry(&call) || call.destination != 0x100000044ULL) ExitProcess(15);
     if (gateway_calls != 2 || registration.unload()) ExitProcess(16);
+#ifdef PROBE_NESTED_CALLBACK
+    if (nested_callbacks != 2 || gateway_active) ExitProcess(22);
+    LINE("two callbacks returned while their HEM gateway calls were active");
+#else
     LINE("two 64-bit gateway round trips and HEM unload passed");
+#endif
     if (!FreeLibrary(module)) ExitProcess(17);
     LINE("FreeLibrary returned success");
+#ifdef PROBE_NESTED_CALLBACK
+    ExitProcess(0);
+#else
     void *reopened = LoadLibraryA("hemprobe.dll");
     if (!reopened) ExitProcess(18);
     Load reload = (Load)GetProcAddress(reopened, "Hem_Load");
@@ -62,4 +90,5 @@ void __cdecl start(void) {
     LINE("reload started with fresh guest state");
     if (!FreeLibrary(reopened)) ExitProcess(21);
     ExitProcess(0);
+#endif
 }
