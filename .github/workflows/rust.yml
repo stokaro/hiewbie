@@ -370,8 +370,17 @@ jobs:
           $output = New-Item -ItemType Directory -Force -Path target/package
           $archive = Join-Path $output.FullName "$name.zip"
           $evidence = (Resolve-Path -LiteralPath target/evidence/conpty/artifact-evidence.json).Path
+          # The manifest row names the helpers that ship next to the editor.
+          $row = (Get-Content -Raw -LiteralPath build/targets.json | ConvertFrom-Json).targets |
+            Where-Object { $_.triple -eq $env:EXPECTED_HOST }
+          $helpers = @($row.build.helpers | Where-Object { $_ })
+          $helperOptions = @()
+          foreach ($helper in $helpers) {
+            $built = (Resolve-Path -LiteralPath "target/$($helper.target)/release/$($helper.file)").Path
+            $helperOptions += '--helper', $built
+          }
           $result = cargo xtask package --target $env:EXPECTED_HOST --artifact target/release/hiewbie.exe `
-            --commit $commit --evidence $evidence --archive $archive
+            --commit $commit --evidence $evidence --archive $archive @helperOptions
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed.' }
           $record = $result | ConvertFrom-Json
           $extracted = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
@@ -388,6 +397,33 @@ jobs:
           }
           & $editor --help | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'The extracted editor failed --help.' }
+          foreach ($helper in $helpers) {
+            $built = (Resolve-Path -LiteralPath "target/$($helper.target)/release/$($helper.file)").Path
+            $packaged = Join-Path $root $helper.file
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $packaged).Hash -ne
+              (Get-FileHash -Algorithm SHA256 -LiteralPath $built).Hash) {
+              throw "The packaged $($helper.file) differs from the tested build."
+            }
+            # The release candidate repackages from the retained ConPTY evidence.
+            Copy-Item -LiteralPath $built -Destination target/evidence/conpty
+          }
+          if ($helpers) {
+            # The packaged editor finds the packaged helper without HIEWBIE_HEM_HOST.
+            Remove-Item Env:HIEWBIE_HEM_HOST -ErrorAction SilentlyContinue
+            $data = Join-Path $extracted.FullName 'hem-input.bin'
+            $copy = Join-Path $extracted.FullName 'hem-copy.bin'
+            [IO.File]::WriteAllBytes($data, [byte[]](0..255))
+            $fixture = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll).Path
+            $hem = & $editor --run-hem $fixture --json --mode hex --extension-block 10:20 `
+              --hem-answer 1 --hem-answer hex:FF --extension-copy $copy $data
+            if ($LASTEXITCODE -ne 0) { throw "The packaged editor could not run the fixture module: $hem" }
+            $hem = $hem | ConvertFrom-Json
+            $copied = [IO.File]::ReadAllBytes($copy)
+            if ($hem.result -ne 0 -or $hem.proposed_edit.changed_bytes -ne '16' -or
+              $copied[0x0F] -ne 0x0F -or $copied[0x10] -ne 0xEF -or $copied[0x1F] -ne 0xE0 -or $copied[0x20] -ne 0x20) {
+              throw 'The packaged helper did not produce the reviewed XOR copy.'
+            }
+          }
           $inventory = Get-Content -LiteralPath (Join-Path $root 'notices/inventory.json') -Raw | ConvertFrom-Json
           if ($inventory.target -ne $env:EXPECTED_HOST -or $inventory.application -ne 'hiewbie' -or
             !($inventory.registry_packages | Where-Object { $_.package -eq 'crossterm' -and $_.source_revision })) {

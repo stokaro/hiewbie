@@ -95,7 +95,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | ELF symbols | hiewbie-core | Section-backed and sectionless dynamic symbols with versions, qualified slots, and source records for conflicting slot claims | Runtime bindings and unsupported relocation families |
 | Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, legacy ARM64e threaded binding, indirect symbols, and supported chained fixups including 32-bit firmware and four-byte-stride ARM64e layouts, with bounded zlib name inspection and checked shared-cache and kernel-cache slots. Firmware sections support file and virtual offsets | Cache destinations require external bases. Unknown pointer or name encodings remain raw. The pinned Apple loader rejects the zlib marker |
 | Portable extensions | hiewbie-core, hiewbie-plugin and the native/browser catalogs | Version 1 manifests select two built-in block operations; version 2 manifests run [WebAssembly analysis modules](adr/0008-wasm-plugin-runtime.md) with consent for edits | Section addresses, names from a module, richer views, network and other host services in #82; see [extension coverage](extension-coverage.md) |
-| Original Windows HEM binaries | hiewbie-hem, hiewbie-hem-host | Unavailable in F11 and the release archives | On Windows, `--run-hem` runs a module through a separately built 32-bit helper. The F11 menu, consent and packaging remain in [#253](https://github.com/stokaro/hiewbie/issues/253) |
+| Original Windows HEM binaries | hiewbie-hem, hiewbie-hem-host | Unavailable in F11 | On Windows, `--run-hem` runs a module through the 32-bit helper that the x64 archive carries next to `hiewbie.exe`. The F11 menu, consent and the ARM64 archive remain in [#253](https://github.com/stokaro/hiewbie/issues/253) |
 | Raw devices | Native Linux, macOS, Windows, and FreeBSD adapters | Explicit read-only inspection and reviewed, same-length in-place writes on supported devices | Access depends on the platform and device class. FreeBSD write access is advisory and limited to DISK, MD, and PART providers. [Device workflow](commands.md#native-devices) · [Storage contract](architecture.md#4-persistence-and-editing) |
 
 [PE/COFF and ELF loader inspection evidence](evidence/pe-elf-loader-acceptance.md)
@@ -271,10 +271,11 @@ that need consent. F11 or Ctrl+N in the native editor and Hem in the browser ope
 the catalog, and `--run-extension` runs one module without a terminal.
 [Manifest format and limits](commands.md#portable-extensions)
 
-`extensions.hem` reports original DLL loading as unavailable: the F11 menu and
-the release archives cannot run a HEM yet. On Windows,
-[`--run-hem`](commands.md#original-hem-modules-on-windows) runs one through a
-separately built 32-bit helper ([ADR 0012](adr/0012-windows-hem-helper.md)).
+`extensions.hem` reports original DLL loading as unavailable: the F11 menu
+cannot run a HEM yet. On Windows,
+[`--run-hem`](commands.md#original-hem-modules-on-windows) runs one through the
+32-bit helper that the x64 archive carries
+([ADR 0012](adr/0012-windows-hem-helper.md)).
 
 | Direction | Intended outcome and current boundary |
 | --- | --- |

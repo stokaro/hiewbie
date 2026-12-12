@@ -3244,8 +3244,8 @@ between two numbers.
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. It needs Windows and the 32-bit
 helper `hiewbie-hem-host.exe`. The editor looks for the helper next to
-`hiewbie.exe`, or uses the path in `HIEWBIE_HEM_HOST`. The release archives do not
-include the helper yet. Build it with
+`hiewbie.exe`, or uses the path in `HIEWBIE_HEM_HOST`. The Windows x64 archive
+includes the helper; the ARM64 archive does not yet. To build it yourself, run
 `cargo build --release --target i686-pc-windows-msvc -p hiewbie-hem-host`.
 
 ```sh

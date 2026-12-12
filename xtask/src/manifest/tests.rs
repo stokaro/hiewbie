@@ -161,3 +161,40 @@ fn version_comparison_uses_numbers_not_lexical_order() {
     assert!(!version_exceeds("11.0.0", "11.0"));
     assert!(version_exceeds("private", "2.35"));
 }
+
+#[test]
+fn only_a_windows_row_may_name_one_32_bit_helper() {
+    let manifest = fixture();
+    let x64 = manifest.target("x86_64-pc-windows-msvc").unwrap();
+    assert_eq!(x64.build.helpers.len(), 1);
+    assert_eq!(x64.build.helpers[0].file, "hiewbie-hem-host.exe");
+    let helper = x64.build.helpers[0].clone();
+
+    let mut linux = fixture();
+    let index = linux
+        .targets
+        .iter()
+        .position(|target| target.triple == "x86_64-unknown-linux-gnu")
+        .unwrap();
+    linux.targets[index].build.helpers.push(helper.clone());
+    assert!(linux.validate().unwrap_err().to_string().contains("helper"));
+
+    let index = manifest
+        .targets
+        .iter()
+        .position(|target| target.triple == "x86_64-pc-windows-msvc")
+        .unwrap();
+    for change in [
+        |helper: &mut Helper| helper.target = "x86_64-pc-windows-msvc".into(),
+        |helper: &mut Helper| helper.file = "other.exe".into(),
+        |helper: &mut Helper| helper.package = "hiewbie".into(),
+        |helper: &mut Helper| helper.purpose = " ".into(),
+    ] {
+        let mut changed = fixture();
+        change(&mut changed.targets[index].build.helpers[0]);
+        assert!(changed.validate().is_err());
+    }
+    let mut twice = fixture();
+    twice.targets[index].build.helpers.push(helper);
+    assert!(twice.validate().is_err());
+}

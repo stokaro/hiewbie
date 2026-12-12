@@ -26,7 +26,7 @@ fn write_json(path: &Path, value: &Value) {
 }
 
 fn mode(name: &str) -> u32 {
-    if matches!(name, "hiewbie" | "hiewbie.exe") {
+    if name == "hiewbie" || name.ends_with(".exe") {
         0o755
     } else {
         0o644
@@ -167,6 +167,12 @@ impl Fixture {
             ("README.txt".into(), b"hiewbie".to_vec()),
             ("notices/crossterm/LICENSE".into(), b"MIT".to_vec()),
         ]);
+        for helper in &target.build.helpers {
+            files.insert(
+                helper.file.clone(),
+                format!("{} helper", target.triple).into_bytes(),
+            );
+        }
         let identity = json!({
             "target": target.triple,
             "source_commit": COMMIT,
@@ -440,6 +446,11 @@ impl Fixture {
                     package.executable,
                     format!("{} executable", package.target.triple).as_bytes()
                 );
+                let helper = format!("{} helper", package.target.triple);
+                assert_eq!(
+                    package.helper,
+                    (!package.target.build.helpers.is_empty()).then_some(helper.as_bytes())
+                );
                 checked.push(package.target.triple.clone());
                 Ok(())
             },
@@ -592,6 +603,19 @@ fn a_missing_notice_or_unrecorded_file_fails_the_package() {
     fixture.write_native_files(target, &files);
     fixture.refresh_checksums();
     assert!(fixture.error().contains("unrecorded file hiew32.ini"));
+
+    // The x64 archive must carry the HEM helper its manifest row names.
+    let fixture = Fixture::new();
+    let target = fixture.manifest.target("x86_64-pc-windows-msvc").unwrap();
+    let mut files = Fixture::native_files(target);
+    files.remove("hiewbie-hem-host.exe");
+    fixture.write_native_files(target, &files);
+    fixture.refresh_checksums();
+    assert!(
+        fixture
+            .error()
+            .contains("lacks recorded file hiewbie-hem-host.exe")
+    );
 
     let fixture = Fixture::new();
     let target = fixture.manifest.target("wasm32-unknown-unknown").unwrap();
