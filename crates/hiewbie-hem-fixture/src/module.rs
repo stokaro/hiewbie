@@ -26,6 +26,49 @@ unsafe extern "system" {
     fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
     fn GetCurrentProcess() -> *mut c_void;
     fn GetProcessDEPPolicy(process: *mut c_void, flags: *mut u32, permanent: *mut i32) -> i32;
+    fn GetProcessHeap() -> *mut c_void;
+    fn HeapAlloc(heap: *mut c_void, flags: u32, bytes: usize) -> *mut c_void;
+    fn HeapFree(heap: *mut c_void, flags: u32, block: *mut c_void) -> i32;
+}
+
+/// The lines of the long menu, as many as WhereComesFrom lists for a large
+/// file.
+const LONG_MENU: usize = 30_000;
+
+/// Shows a menu with one line per entry of a long list and reports the line
+/// chosen.
+fn long_menu() -> i32 {
+    let lines: Vec<CString> = (1..=LONG_MENU)
+        .map(|line| c_text(&format!("Line {line}")))
+        .collect();
+    let pointers: Vec<u32> = lines.iter().map(|line| address(line.as_ptr())).collect();
+    let title = c_text(" Long menu ");
+    let mut menu = Packet::new(MENU, 60);
+    menu.u32(12, address(title.as_ptr()))
+        .u32(16, address(pointers.as_ptr()))
+        .u32(20, pointers.len() as u32)
+        .u32(24, 24)
+        .u32(28, 1);
+    let item = menu.call();
+    message("", &format!("Chose {item}"))
+}
+
+/// Frees a pointer into the middle of a block, as a faulty module does, and
+/// reports what HeapFree returned.
+fn invalid_free() -> i32 {
+    // SAFETY: the process heap is valid; the block is never used.
+    let freed = unsafe {
+        let heap = GetProcessHeap();
+        let block = HeapAlloc(heap, 0, 64).cast::<u8>();
+        if block.is_null() {
+            return message("", "HeapAlloc failed");
+        }
+        HeapFree(heap, 0, block.wrapping_add(16).cast())
+    };
+    message(
+        "",
+        &format!("HeapFree of an invalid pointer returned {freed}"),
+    )
 }
 
 /// Writes to an address that no module maps, as a faulty module would.
@@ -672,6 +715,8 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Console",
         "Data execution prevention",
         "Crash",
+        "Long menu",
+        "Free an invalid pointer",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -709,6 +754,8 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         9 => console(),
         10 => data_execution(),
         11 => crash(),
+        12 => long_menu(),
+        13 => invalid_free(),
         _ => OK,
     }
 }

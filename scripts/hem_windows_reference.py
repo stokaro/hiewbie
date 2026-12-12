@@ -61,6 +61,8 @@ ARCHIVES = {
                               "919f47b89a6df40c3aee71ba3cb25a7b99a3f9288449944747afb5b1862f7983"),
     "PESniffer102.zip": ("https://www.hiew.ru/files/PESniffer102.zip",
                          "149551cdcd9c75e789c68cc16baaeb50603faa2bd8c687bce4d25bc33b8e189c"),
+    "LoadMapEx100.zip": ("https://www.hiew.ru/files/LoadMapEx100.zip",
+                         "5e1a564282bedbfe42b47df838098a34ef249a4cca454dc1531e0203e5e53575"),
 }
 
 # Installers of runtimes that modules need: file, (URL, SHA-256, what it is).
@@ -100,6 +102,7 @@ MODULES = {
     "NamesPeMap": ("NamesPeMap130.zip", "NamesPeMap.hem", "mods/NamesPeMap.hem"),
     "WhereComesFrom": ("WhereComesFrom202.zip", "WhereComesFrom.hem", "mods/WhereComesFrom.hem"),
     "PESniffer": ("PESniffer102.zip", "Hem/PESniffer.hem", "mods/PESniffer.hem"),
+    "LoadMapEx": ("LoadMapEx100.zip", "LoadMapEx.hem", "mods/LoadMapEx.hem"),
 }
 # The kit folder holds hiewbie.exe and the helper, so it plays the HIEW
 # folder: companion DLLs, settings and Lua scripts go there, as their
@@ -173,7 +176,12 @@ SCENARIOS = [
     ("names-pe-map", "NamesPeMap", ["--mode", "code", *answers("Esc")], "pe.exe", None),
     ("where-comes-from", "WhereComesFrom", ["--mode", "code"], "pe.exe", None),
     ("pe-sniffer", "PESniffer", ["--mode", "code", *answers("Enter")], "pe.exe", None),
+    # There is no map file: LoadMapEx says so, then frees an invalid pointer.
+    ("loadmapex", "LoadMapEx", ["--mode", "code", *answers("Esc", "Enter")], "pe.exe", None),
 ]
+
+# A record keeps this many lines of a longer window or menu, and their count.
+SHOWN_LINES = 200
 
 # The runtime scenarios. "window" runs the editor in a console window of its
 # own, as on a desktop, and lists the windows the module opens; the other
@@ -465,6 +473,12 @@ def reduce(arguments: argparse.Namespace) -> None:
         scenarios = [(name, module, options, file, copy, None) for name, module, options, file, copy in SCENARIOS]
     for name, module, options, file, copy, how in scenarios:
         stdout = text(f"{name}.json").strip()
+        report = json.loads(stdout) if stdout else None
+        for exchange in (report or {}).get("exchanges", []):
+            lines = exchange.get("text")
+            if isinstance(lines, list) and len(lines) > SHOWN_LINES:
+                exchange["text"] = lines[:SHOWN_LINES]
+                exchange["text_lines"] = len(lines)
         scenario = {
             "name": name,
             "module": module,
@@ -472,7 +486,7 @@ def reduce(arguments: argparse.Namespace) -> None:
             "input": file,
             "exit_code": int(text(f"{name}.exit").strip()),
             "stderr": text(f"{name}.err").strip(),
-            "report": json.loads(stdout) if stdout else None,
+            "report": report,
         }
         if how:
             scenario["console"] = {

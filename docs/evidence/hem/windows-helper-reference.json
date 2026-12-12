@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "65051fd58f667b9f9505207866f84ba97fdb8e58",
+  "source_commit": "3f292555cef46cab7b313c55f51668dd1c4f3bd5",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -13,10 +13,10 @@
     "container": "hiewbie-hem-ref (buster-home-win, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "d56ddf60e3351248151ef8773f2660f544152ae1238b02b5bde2d8d2ff0f571e"
+        "sha256": "aa0738d10827a1a528229c37328ee09ec3a2225c73fad78ee8e0aa4701161f26"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "9e1311265c02ed765cc0396cf05b6fe81c3cd661c9983fb50eac84ac252237fa"
+        "sha256": "b166361df09f873bd5955562953f6c46edb50b364450ab40b62d37acb27ff80a"
       }
     }
   },
@@ -29,8 +29,8 @@
     },
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
-      "size": 310784,
-      "sha256": "9e1311265c02ed765cc0396cf05b6fe81c3cd661c9983fb50eac84ac252237fa",
+      "size": 313344,
+      "sha256": "b166361df09f873bd5955562953f6c46edb50b364450ab40b62d37acb27ff80a",
       "unchanged": true
     }
   },
@@ -148,6 +148,12 @@
       "archive_sha256": "149551cdcd9c75e789c68cc16baaeb50603faa2bd8c687bce4d25bc33b8e189c",
       "member": "Hem/PESniffer.hem",
       "sha256": "c1658fdbbd320e2591b8518064d080cc321d63512a125b0c1ac809b9a3fbe49f"
+    },
+    "LoadMapEx": {
+      "archive": "https://www.hiew.ru/files/LoadMapEx100.zip",
+      "archive_sha256": "5e1a564282bedbfe42b47df838098a34ef249a4cca454dc1531e0203e5e53575",
+      "member": "LoadMapEx.hem",
+      "sha256": "944007c19d896f93427d93b48ce06426096510e05d258bcd0feb02f75bddf036"
     }
   },
   "scenarios": [
@@ -405,17 +411,17 @@
         }
       },
       "copy": {
-        "size": 310784,
-        "sha256": "4f1a498b00dc527c206b321e539233a23650520ab5e9d6f29123b918e69913d1",
+        "size": 313344,
+        "sha256": "2573c24956a3116c706cb3a167d6f88f979751e6102ad7812e7bb9c0a275996f",
         "changed": [
           {
             "offset": "A0",
-            "before": "D2",
+            "before": "E2",
             "after": "00"
           },
           {
             "offset": "A1",
-            "before": "A4",
+            "before": "AE",
             "after": "11"
           },
           {
@@ -1752,7 +1758,7 @@
           },
           {
             "kind": "comment",
-            "offset": "3B800",
+            "offset": "3C200",
             "text": "MicrosoftPe._m_pe.sections[1]._m_body"
           },
           {
@@ -1807,7 +1813,7 @@
           },
           {
             "kind": "comment",
-            "offset": "48400",
+            "offset": "48E00",
             "text": "MicrosoftPe._m_pe.sections[2]._m_body"
           },
           {
@@ -1862,7 +1868,7 @@
           },
           {
             "kind": "comment",
-            "offset": "48E00",
+            "offset": "49800",
             "text": "MicrosoftPe._m_pe.sections[3]._m_body"
           },
           {
@@ -1917,7 +1923,7 @@
           },
           {
             "kind": "comment",
-            "offset": "49000",
+            "offset": "49A00",
             "text": "MicrosoftPe._m_pe.sections[4]._m_body"
           },
           {
@@ -1972,7 +1978,7 @@
           },
           {
             "kind": "comment",
-            "offset": "49200",
+            "offset": "49C00",
             "text": "MicrosoftPe._m_pe.sections[5]._m_body"
           }
         ],
@@ -2459,7 +2465,7 @@
           },
           {
             "offset": "400",
-            "length": "3B400",
+            "length": "3BE00",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2524,7 +2530,7 @@
             "color": "yellow"
           },
           {
-            "offset": "3B800",
+            "offset": "3C200",
             "length": "CC00",
             "attribute": "9F",
             "color": "cyan"
@@ -2590,7 +2596,7 @@
             "color": "cyan"
           },
           {
-            "offset": "48400",
+            "offset": "48E00",
             "length": "A00",
             "attribute": "F9",
             "color": "yellow"
@@ -2656,7 +2662,7 @@
             "color": "yellow"
           },
           {
-            "offset": "48E00",
+            "offset": "49800",
             "length": "200",
             "attribute": "9F",
             "color": "cyan"
@@ -2722,7 +2728,7 @@
             "color": "cyan"
           },
           {
-            "offset": "49000",
+            "offset": "49A00",
             "length": "200",
             "attribute": "F9",
             "color": "yellow"
@@ -2788,7 +2794,7 @@
             "color": "yellow"
           },
           {
-            "offset": "49200",
+            "offset": "49C00",
             "length": "2C00",
             "attribute": "9F",
             "color": "cyan"
@@ -2805,8 +2811,31 @@
       ],
       "input": "data.bin",
       "exit_code": 1,
-      "stderr": "hiewbie: the module stopped itself at a breakpoint (exception 80000003)",
-      "report": null
+      "stderr": "hiewbie: the module stopped itself at a breakpoint (exception 80000003 at Elevate.hem+156B)",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\Elevate.hem",
+          "sha256": "eae30a071192de53e2499ac6a1b9b94127a9d53dbce9e9560383a726243bbfda",
+          "name": "Elevate",
+          "short_name": "Elevate",
+          "version": "1.03",
+          "sdk": "0.50",
+          "flags": "0000FFDF",
+          "about": [
+            "Elevates current Hiew process",
+            "Requires Administrator (UAC)",
+            "(c) 2006-2016 by Jupiter"
+          ]
+        },
+        "result": null,
+        "error": "the module stopped itself at a breakpoint (exception 80000003 at Elevate.hem+156B)",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [],
+        "proposed_edit": null
+      }
     },
     {
       "name": "hiewlua",
@@ -3038,7 +3067,7 @@
             "service": "Window",
             "title": "",
             "text": [
-              "HDR: Checksum is zero (0004DE53)"
+              "HDR: Checksum is zero (000564FC)"
             ],
             "answer": "",
             "result": 0
@@ -3104,9 +3133,241 @@
         "code"
       ],
       "input": "pe.exe",
-      "exit_code": 1,
-      "stderr": "hiewbie: the module crashed (exception C0000005)",
-      "report": null
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\WhereComesFrom.hem",
+          "sha256": "07abae769ab2f4915a9b57bf8e63f5e2459c54dfa491a2e8e6ee775c73b01af6",
+          "name": "WhereComesFrom 2.02",
+          "short_name": "WhereComesFrom",
+          "version": "2.02",
+          "sdk": "0.42",
+          "flags": "00000207",
+          "about": [
+            "Where comes from (c)SEN, 2007"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Total references: 27871 ",
+            "text": [
+              "00400000 <- 00418A8A: dw      -101002",
+              "00400000 <- 0042DFE7: cmp     -188391",
+              "00400000 <- 0042DFE8: add     -188392",
+              "00400000 <- 0042DFF4: cmp     -188404",
+              "00400000 <- 0042DFF5: mov     -188405",
+              "00400000 <- 0042E010: or      -188432",
+              "00400000 <- 0042E011: mov     -188433",
+              "00400000 <- 00437EAA: push    -229034",
+              "00400000 <- 00437EBD: or      -229053",
+              "00400000 <- 00437EBE: sub     -229054",
+              "00400000 <- 00437EC4: push    -229060",
+              "00400000 <- 0044068E: dw      -263822",
+              "00400000 <- 00441B4E: dw      -269134",
+              "00400000 <- 00444D7C: dw      -281980",
+              "00400000 <- 00444DBE: dw      -282046",
+              "00400000 <- 00444E06: dw      -282118",
+              "00400000 <- 00444E52: dw      -282194",
+              "0040000D <- 004393D6: dw      -234441",
+              "00400018 <- 0042E006: cmp     -188398",
+              "0040003C <- 0042DFEF: mov     -188339",
+              "0040003E <- 0044E0EF: dw      -319665",
+              "00400041 <- 004486E2: dw      -296609",
+              "00400041 <- 00448702: dw      -296641",
+              "00400042 <- 00448F76: dw      -298804",
+              "00400042 <- 00448F86: dw      -298820",
+              "00400042 <- 00448FA6: dw      -298852",
+              "00400042 <- 00448FB6: dw      -298868",
+              "00400042 <- 00448FD6: dw      -298900",
+              "00400042 <- 0044942A: dw      -300008",
+              "00400042 <- 0044943A: dw      -300024",
+              "00400043 <- 00449AC6: dw      -301699",
+              "00400044 <- 0044017E: dw      -262458",
+              "00400044 <- 004401A6: dw      -262498",
+              "00400044 <- 00440226: dw      -262626",
+              "00400044 <- 004402AE: dw      -262762",
+              "00400044 <- 004402E6: dw      -262818",
+              "00400044 <- 004402F6: dw      -262834",
+              "00400044 <- 0044040A: dw      -263110",
+              "00400044 <- 0044041A: dw      -263126",
+              "00400044 <- 0044042A: dw      -263142",
+              "00400044 <- 0044043A: dw      -263158",
+              "00400044 <- 0044044A: dw      -263174",
+              "00400044 <- 004404AE: dw      -263274",
+              "00400044 <- 0044050A: dw      -263366",
+              "00400044 <- 0044051A: dw      -263382",
+              "00400044 <- 0044052A: dw      -263398",
+              "00400044 <- 0044053A: dw      -263414",
+              "00400044 <- 0044054A: dw      -263430",
+              "00400044 <- 00442A76: dw      -272946",
+              "00400044 <- 00443632: dw      -275950",
+              "00400044 <- 00448082: dw      -294974",
+              "00400044 <- 0044847E: dw      -295994",
+              "00400044 <- 004486D2: dw      -296590",
+              "00400044 <- 00448BFA: dw      -297910",
+              "00400044 <- 00448F56: dw      -298770",
+              "00400044 <- 00449142: dw      -299262",
+              "00400044 <- 0044940A: dw      -299974",
+              "00400044 <- 004494BE: dw      -300154",
+              "004000FA <- 00439199: dw      -233631",
+              "004000FA <- 00439264: dw      -233834",
+              "004000FB <- 00407220: sbb     -28965",
+              "00400100 <- 00442FC7: dw      -274119",
+              "00400A00 <- 00442FCF: dw      -271823",
+              "00400B5E <- 004029D8: call    -7802",
+              "00400DB1 <- 0044428B: dw      -275674",
+              "00400FB0 <- 004371C3: call    -221715",
+              "00401000 <- 004010FC: call    -252",
+              "00401000 <- 004148A5: call    -80037",
+              "00401000 <- 00414A63: call    -80483",
+              "00401000 <- 0041BE7C: call    -110204",
+              "00401000 <- 00425C9B: call    -150683",
+              "00401000 <- 00425DDB: call    -151003",
+              "0040100B <- 0040100D: jbe     -2",
+              "0040100F <- 0040100A: jc      +5",
+              "00401028 <- 00401002: jz      +38",
+              "0040102C <- 00401006: jl      +38",
+              "00401030 <- 0043D1A8: dw      -246136",
+              "00401030 <- 00440E94: dw      -261732",
+              "00401030 <- 00441A18: dw      -264680",
+              "00401030 <- 004422C4: dw      -266900",
+              "00401030 <- 004422D4: dw      -266916",
+              "00401030 <- 004422E4: dw      -266932",
+              "00401043 <- 0040103D: jo      +6",
+              "0040104F <- 0040103A: jz      +21",
+              "00401058 <- 00401012: jnz     +70",
+              "00401060 <- 0040580F: dw      -18351",
+              "00401060 <- 00405885: call    -18469",
+              "00401060 <- 004215B4: dw      -132436",
+              "00401060 <- 0042165F: call    -132607",
+              "00401062 <- 0040101C: jbe     +70",
+              "00401088 <- 00401042: jnz     +70",
+              "00401092 <- 0040104C: jbe     +70",
+              "004010A5 <- 00401094: jz      +17",
+              "004010A8 <- 0040109E: jnz     +10",
+              "004010B2 <- 004010AC: js      +6",
+              "004010B3 <- 004010A9: jnz     +10",
+              "004010B6 <- 004010B8: jbe     -2",
+              "004010BA <- 004010B5: jc      +5",
+              "004010BC <- 004010B2: js      +10",
+              "004010CA <- 004010AF: jz      +27",
+              "004010E0 <- 00447F30: dw      -290384",
+              "00401102 <- 004010F8: jc      +10",
+              "00401103 <- 004010BD: jnz     +70",
+              "00401104 <- 004010F2: jz      +18",
+              "0040110D <- 004010C7: jbe     +70",
+              "00401110 <- 00405816: dw      -18182",
+              "00401110 <- 004215BB: dw      -132267",
+              "00401167 <- 0040115D: jnz     +10",
+              "00401180 <- 00447F5C: dw      -290268",
+              "00401198 <- 0040118E: jnz     +10",
+              "0040119B <- 00401210: jnp     -117",
+              "0040119F <- 00401159: jnz     +70",
+              "004011A0 <- 0042A136: call    -167830",
+              "004011AB <- 00401165: jbe     +70",
+              "004011BC <- 004011AA: jge     +18",
+              "004011D0 <- 0040118A: jnz     +70",
+              "004011D1 <- 004011FF: jge     -46",
+              "004011DC <- 00401196: jbe     +70",
+              "004011ED <- 004011E9: jb      +4",
+              "00401202 <- 004011DC: jl      +38",
+              "00401220 <- 004012FE: jnz     -222",
+              "00401220 <- 004013C5: jnz     -421",
+              "00401234 <- 00401214: jmps    +32",
+              "00401234 <- 00401388: jnz     -340",
+              "00401269 <- 004011E8: jz      +129",
+              "00401279 <- 00401278: loope   +1",
+              "00401292 <- 00401286: loopne  +12",
+              "00401293 <- 00401308: loopne  -117",
+              "004012A0 <- 00401247: jnz     +89",
+              "004012C0 <- 004012A8: jnc     +24",
+              "004012C5 <- 004012FB: jge     -54",
+              "004012D5 <- 0040134B: loopne  -118",
+              "004012D7 <- 004012C5: jnc     +18",
+              "004012D9 <- 0040128F: jmps    +74",
+              "004012ED <- 004012B6: jmps    +55",
+              "004012ED <- 004012D5: jmps    +24",
+              "00401304 <- 004013CB: jmp     -199",
+              "00401317 <- 0040130F: jmps    +8",
+              "00401326 <- 00401348: jnz     -34",
+              "00401328 <- 0040135A: jge     -50",
+              "00401330 <- 00401319: jnc     +23",
+              "0040133B <- 0040135D: jge     -34",
+              "00401344 <- 004013B7: loopne  -115",
+              "00401347 <- 00401379: jge     -50",
+              "0040134D <- 0040130C: loope   +65",
+              "00401359 <- 00401343: ja      +22",
+              "0040135E <- 00401395: loopne  -55",
+              "00401372 <- 00401331: jecxz   +65",
+              "00401372 <- 004013A4: jge     -50",
+              "0040137D <- 00401328: jmps    +85",
+              "0040137D <- 00401357: jmps    +38",
+              "00401382 <- 0040137F: loopne  +3",
+              "00401387 <- 004013B9: jge     -50",
+              "0040138C <- 004013C2: jge     -54",
+              "00401390 <- 004012F4: ja      +156",
+              "004013CF <- 004013FD: jge     -46",
+              "004013D0 <- 004011D2: jz      +510",
+              "004013E3 <- 0040140D: jnz     -42",
+              "004013E5 <- 0040122E: jz      +439",
+              "004013E5 <- 0040138E: jmps    +87",
+              "004013F9 <- 0040124F: ja      +426",
+              "004013F9 <- 00401258: jz      +417",
+              "004013F9 <- 0040126F: jc      +394",
+              "0040141A <- 00401448: jge     -46",
+              "0040141F <- 004013F7: jmps    +40",
+              "0040141F <- 0040140A: jz      +21",
+              "00401424 <- 0040144E: jnz     -42",
+              "00401433 <- 004011F1: jz      +578",
+              "00401440 <- 00447F88: dw      -289608",
+              "00401458 <- 00401412: jnz     +70",
+              "00401460 <- 0040144B: jz      +21",
+              "00401462 <- 0040141C: jbe     +70",
+              "00401470 <- 0040A541: call    -37073",
+              "00401470 <- 00419204: call    -97684",
+              "00401479 <- 004014AB: jge     -50",
+              "0040147F <- 004014F4: loopne  -117",
+              "00401487 <- 004014C5: jge     -62",
+              "00401499 <- 00401453: jnz     +70",
+              "004014A0 <- 0040148E: jge     +18",
+              "004014A3 <- 0040145D: jbe     +70",
+              "004014C8 <- 00401543: loopne  -123",
+              "004014E8 <- 004014E4: jl      +4",
+              "004014F4 <- 0040151E: jge     -42",
+              "004014FB <- 004014BF: jz      +60",
+              "004014FB <- 00401521: jnz     -38",
+              "004014FD <- 004014D7: jl      +38",
+              "004014FF <- 00401574: loopne  -117",
+              "00401502 <- 004014C8: jz      +58",
+              "00401516 <- 004014CF: jz      +71",
+              "0040151B <- 004014F9: jmps    +34",
+              "00401525 <- 00401596: loopne  -113",
+              "00401533 <- 004015AC: loopne  -121",
+              "00401536 <- 0040166D: jmp     -311",
+              "00401544 <- 004014CE: loopne  +118",
+              "00401547 <- 00401534: jz      +19",
+              "00401557 <- 0040168E: jmp     -311",
+              "00401561 <- 004014E3: jns     +126",
+              "00401570 <- 00401592: jnz     -34",
+              "00401577 <- 00401595: jnz     -30",
+              "0040157A <- 004015B8: jge     -62"
+            ],
+            "answer": "",
+            "result": 0,
+            "text_lines": 27871
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: WhereComesFrom.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
     },
     {
       "name": "pe-sniffer",
@@ -3157,6 +3418,65 @@
         ],
         "notes": [
           "Data execution prevention is off for this run: PESniffer.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "loadmapex",
+      "module": "LoadMapEx",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "Esc",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\LoadMapEx.hem",
+          "sha256": "944007c19d896f93427d93b48ce06426096510e05d258bcd0feb02f75bddf036",
+          "name": "LoadMapEx 1.00",
+          "short_name": "LoadMapEx",
+          "version": "1.00",
+          "sdk": "0.42",
+          "flags": "00000207",
+          "about": [
+            "\u2552\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2564\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2555",
+            "\u2502 (c) 2008, Tim Sobolev \u2502  LoadMapEx v1.00  \u2502",
+            "\u2558\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2567\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255b"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "GetString",
+            "title": " Select .MAP file to load ",
+            "text": [
+              "C:\\probe\\pe.map"
+            ],
+            "answer": "Esc",
+            "result": 0
+          },
+          {
+            "service": "Message",
+            "title": " Can't load .MAP file ",
+            "text": [
+              "C:\\probe\\pe.map"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: LoadMapEx.hem is not marked compatible with it"
         ],
         "proposed_edit": null
       }

@@ -19,14 +19,21 @@ pub const PROTOCOL: u32 = 3;
 /// larger transfers.
 pub const CHUNK: usize = 1 << 20;
 
-/// The longest frame either side accepts.
-pub const MAX_FRAME: usize = CHUNK + 64 * 1024;
+/// The most text, in bytes, that the lines of one window or menu hold.
+pub const MAX_LIST_TEXT: usize = 4 << 20;
+
+/// The longest frame either side accepts: a list of lines or a chunk of
+/// data, with room for the rest of the message.
+pub const MAX_FRAME: usize = MAX_LIST_TEXT + 64 * 1024;
+
+const _: () = assert!(MAX_LIST_TEXT >= CHUNK);
 
 /// The longest text a request carries.
 pub const MAX_TEXT: usize = 4096;
 
-/// The most lines a window or a menu shows.
-pub const MAX_LINES: usize = 4096;
+/// The most lines a window or a menu shows. WhereComesFrom lists every
+/// reference in a file as one menu, tens of thousands of lines.
+pub const MAX_LINES: usize = 65_536;
 
 /// Function key rows: plain, Alt, Ctrl and Shift.
 pub type Keys = [Option<KeyRow>; 4];

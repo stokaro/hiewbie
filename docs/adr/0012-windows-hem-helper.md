@@ -100,7 +100,10 @@ marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed the same three
 header bytes as with `--run-hem`, both from F11.
 
 Public third-party modules may not be redistributed, so they are not in the
-repository or CI. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
+repository or CI. The records are reference runs of hiewbie alone: licensed
+HIEW 8.63 has not been run with the same modules and inputs, so they show what
+hiewbie does and make no parity claim. Statements about what HIEW does with a
+module are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
 [The reference record](../evidence/hem/windows-helper-reference.json) holds the
 module and program hashes, the full reports and the changed bytes of each copy.
@@ -123,7 +126,8 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | PeVerify 0.43 | Its window lists what it checks in the PE header, such as a zero checksum. DEP is off: the module is packed with ASPack |
 | Names PE (map) 1.30 | Asks for a map file next to the input; Esc ends it. DEP is off, as for PeVerify |
 | PE Sniffer 1.02 | Loads `PESniffer.dll` from the program folder, reads its 638 signatures from `Signs.txt` there and shows its verdict for the file. DEP is off: the DLL has its entry point in its data section |
-| WhereComesFrom 2.02 | Loads with DEP off, as for PeVerify, then crashes with an access violation in code mode |
+| WhereComesFrom 2.02 | Lists the 27,871 references it finds in the generated PE input as one menu; the record keeps the first 200 lines. DEP is off, as for PeVerify |
+| LoadMapEx 1.00 | Asks for a map file, reports that it cannot load `pe.map`, and returns 0. It then makes a heap call that Windows reports as heap corruption, which the helper survives (see "Long lists and heap corruption") |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window. A manual run with a console window, in a container where the account is already elevated, returned 1 without a message. It restarts the host program, which is the helper, so it cannot elevate the editor |
 
 [The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
@@ -135,7 +139,7 @@ and puts pyhiew's `PyHiew` folder next to `hiewbie.exe`:
 | Module | Result with the runtime |
 | --- | --- |
 | pyhiew 0.30 | Its script browser lists the eight scripts of the `PyHiew` folder. `hello` shows its message. `PEiD` reads its signature file and checks the cursor offset of a PE file. `Decompress` takes the marked zlib stream, asks for a file name and writes the decompressed bytes, which match the compressed text |
-| EntropyAnalyzer 1.02 | With a console window, it finds the editor's window and starts its .NET viewer. Windows Forms then refuses a modal form outside an interactive desktop, and Server Core has no TrueType fonts, so the viewer reports "an [un]expected exception in managed code" in a message box. The record lists those exceptions from an ETW trace of the helper. Without a console window, it reports "Could not find Hiew console window handle", as HIEW would |
+| EntropyAnalyzer 1.02 | With a console window, it finds the editor's window and starts its .NET viewer. Windows Forms then refuses a modal form outside an interactive desktop, and Server Core has no TrueType fonts, so the viewer reports "an [un]expected exception in managed code" in a message box. The record lists those exceptions from an ETW trace of the helper. Without a console window, it reports "Could not find Hiew console window handle", its own message for that case |
 | PInvoker 1.00 | With a console window, it finds the editor's window and shows its warning about loading assemblies, owned by that window. A manual run with the warning turned off read a .NET assembly and failed to create its viewer: Server Core has no WebBrowser control |
 
 No interactive Windows desktop was available, so the viewers themselves have not
@@ -229,7 +233,8 @@ Modules written for HIEW's 32-bit process often predate DEP. Before this rule,
 PeVerify, Names PE (map) and WhereComesFrom failed in DllMain (error 1114): ASPack
 leaves none of their sections executable and starts them from its own. PE
 Sniffer reported that it could not find `PESniffer.dll`, whose entry point is in
-its data section. They were published for HIEW and run there only without DEP.
+its data section. They are published as HIEW modules; that HIEW runs them only
+without DEP follows from their headers and was not observed.
 
 The helper is linked without the DEP-compatible mark, so DEP is not yet fixed
 when it starts. Before it loads anything, it reads the headers of the module and
@@ -241,11 +246,29 @@ reported the same way. The F11 grant dialog says it before the first run.
 This follows the rule Windows applies to programs: the mark is the author's
 statement that the code runs with DEP. Most published modules lack it, the HEM
 SDK samples, XorBlock and PeEntryPointHere among them, so most runs are without
-DEP, which matches what HIEW gives them. Two alternatives were rejected. A
+DEP, which is what their headers ask of HIEW's 32-bit process. Two alternatives were rejected. A
 heuristic on section flags would miss companion DLLs, which a module loads after
 the decision, as PE Sniffer does. Turning DEP off for every module would drop a
 mitigation that marked modules ask for. DEP is not containment either way: the
 module runs as native code with the user's rights.
+
+## Long lists and heap corruption
+
+WhereComesFrom lists every reference in a file as one menu. For the generated
+PE input that is 26,717 lines or more; the helper refused menus over 4,096 lines,
+and the module, which does not check the error, then crashed with an access
+violation in its own code (WhereComesFrom.hem+1F18). Menus and windows now take up to 65,536 lines and 4 MiB of text, and the
+frame limit grows to match. Both limits keep the editor's memory bounded.
+
+After it fails to load a map file, LoadMapEx makes a heap call that Windows
+reports as heap corruption (C0000374). Windows ends a 32-bit process on heap
+corruption when the executable's major subsystem version is 6 or higher, and
+the linker sets 6 by default; DLL versions do not count. The helper is therefore linked with subsystem version 5.01: the heap
+call fails, and the module goes on. As with DEP, this drops a mitigation that
+the module could defeat anyway, since it runs with the user's rights. The
+fixture frees a pointer into the middle of a block: the old helper ended with
+C0000374, the new one returns 0 from HeapFree. Windows CI runs both fixture
+cases.
 
 ## F11 and the grant
 
