@@ -8,8 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [, , glue, guests, peModule, xorModule, chrome, interactiveGuests] = process.argv;
-assert(chrome, "Usage: node probe_retrowin32_chrome.mjs GLUE_DIR GUEST_DIR PE_HEM XOR_HEM CHROME [INTERACTIVE_GUEST_DIR]");
+const [, , glue, guests, peModule, xorModule, chrome, mode] = process.argv;
+assert(chrome, "Usage: node probe_retrowin32_chrome.mjs GLUE_DIR GUEST_DIR PE_HEM XOR_HEM CHROME [INTERACTIVE_GUEST_DIR | --editor-document]");
+const liveDocument = mode === "--editor-document";
+const interactiveGuests = liveDocument ? undefined : mode;
 const modules = {
     pe: { filename: "peentrypointhere.hem.dll", path: peModule },
     xor: { filename: "xorblock.hem.dll", path: xorModule },
@@ -22,6 +24,19 @@ const policies = ["accept", "cancel", "read-only"];
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 const assets = new Map();
 const inputHashes = {};
+let snapshot;
+if (liveDocument) {
+    const bytes = Buffer.alloc(1024);
+    let size = 0;
+    for await (const chunk of process.stdin) {
+        assert(chunk.length <= bytes.length - size, "Oversized HEM editor snapshot");
+        chunk.copy(bytes, size);
+        size += chunk.length;
+    }
+    assert.equal(size, bytes.length, "Short HEM editor snapshot");
+    snapshot = bytes;
+    assets.set("/hem-document", ["application/octet-stream", bytes]);
+}
 
 async function bounded(path, limit) {
     const file = await open(path, "r");
@@ -60,13 +75,14 @@ assets.set("/glue_bg.wasm", ["application/wasm", wasmBytes]);
 assets.set("/glue.js", ["text/javascript", await bounded(join(glue, "glue.js"), 512 * 1024)]);
 assets.set("/worker.mjs", ["text/javascript", await bounded(here("retrowin32-worker.mjs"), 32 * 1024)]);
 
-async function page(config, interactiveEnabled) {
+async function page(config, interactiveEnabled, liveDocument) {
     const buffer = async (path) => {
         const response = await fetch(path);
         if (!response.ok) throw new Error(`Missing ${path}`);
         return new Uint8Array(await response.arrayBuffer());
     };
     const wasm = await WebAssembly.compileStreaming(fetch("/glue_bg.wasm"));
+    const documentBytes = liveDocument ? await buffer("hem-document") : undefined;
     async function replay(executable, library, libraryName, { budget, action } = {}) {
         const worker = new Worker("/worker.mjs", { type: "module" });
         const promptBuffer = action ? new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT) : undefined;
@@ -111,7 +127,7 @@ async function page(config, interactiveEnabled) {
                         Atomics.notify(prompt, 0);
                     }, 40);
                 };
-                worker.postMessage({ wasm, executable, library, libraryName, budget, promptBuffer });
+                worker.postMessage({ wasm, executable, library, libraryName, budget, promptBuffer, documentBytes });
             });
         } finally {
             clearTimeout(runTimer);
@@ -148,7 +164,7 @@ async function page(config, interactiveEnabled) {
 
 const config = Object.fromEntries(Object.entries(modules).map(([name, { filename }]) => [name, filename]));
 assets.set("/", ["text/html", "<!doctype html><meta charset=utf-8><title>HEM worker replay</title><script type=module src=/page.mjs></script>"]);
-assets.set("/page.mjs", ["text/javascript", `(${page.toString()})(${JSON.stringify(config)}, ${Boolean(interactiveGuests)})
+assets.set("/page.mjs", ["text/javascript", `(${page.toString()})(${JSON.stringify(config)}, ${Boolean(interactiveGuests)}, ${liveDocument})
     .catch(error => ({ error: String(error) }))
     .then(report => fetch('/report', { method: 'POST', body: JSON.stringify(report) }));`]);
 
@@ -199,6 +215,7 @@ try {
         assert(status === "exit" && exitCode === 0, `${kind}/${policy}: ${error ?? JSON.stringify(result)}`);
         const expectedFiles = ["probe.exe", modules[kind].filename];
         if (prompted) expectedFiles.push("hem-prompt");
+        if (snapshot) expectedFiles.push("hem-document");
         assert.deepEqual([...opened].sort(), expectedFiles.sort());
         assert.deepEqual(denied, []);
         assert.equal(prompts, Number(prompted));
@@ -206,11 +223,22 @@ try {
         const expected = native[kind][policy].expected;
         assert.deepEqual(lines.filter((line) => expected.includes(line)), expected);
         assert.equal(lines.at(-1), expected.at(-1));
-        assert.deepEqual(lines.filter((line) => line.startsWith("baseline ")), [`baseline ${proposals.baseline.toUpperCase()}`]);
-        const hex = (value, digits) => value.toString(16).padStart(digits, "0").toUpperCase();
-        const patchLines = proposals.cases[kind][policy].map(({ offset, before, after }) => `patch ${hex(offset, 8)} 0000${hex(before, 2)}${hex(after, 2)}`);
-        assert.deepEqual(lines.filter((line) => line.startsWith("patch ")), patchLines);
+        const baseline = snapshot ? snapshot.toString("hex") : proposals.baseline;
+        assert.deepEqual(lines.filter((line) => line.startsWith("baseline ")), [`baseline ${baseline.toUpperCase()}`]);
+        const changes = lines.filter((line) => line.startsWith("patch ")).map((line) => {
+            const fields = /^patch ([0-9A-F]{8}) 0000([0-9A-F]{2})([0-9A-F]{2})$/.exec(line);
+            assert(fields, "Invalid HEM patch record");
+            const [offset, before, after] = fields.slice(1).map((field) => Number.parseInt(field, 16));
+            return { offset, before, after };
+        });
+        const expectedChanges = proposals.cases[kind][policy].map(({ offset, before, after }) => {
+            if (!snapshot) return { offset, before, after };
+            before = snapshot[offset];
+            return { offset, before, after: kind === "xor" ? before ^ 0x41 : after };
+        });
+        assert.deepEqual(changes, expectedChanges);
         const checked = { exitCode, instructions, memoryBytes, wallMs, matchesNativeTraceAndBytes: true };
+        if (snapshot) return { passed: true, edit: { baseline, changes } };
         if (prompted) {
             assert(promptWaitMs > 0, "Expected the guest to wait for an asynchronous reply");
             checked.promptWaitMs = promptWaitMs;
@@ -240,7 +268,8 @@ try {
             };
         }
     }
-    console.log(JSON.stringify({ browser: output.browser, driverPlatform: process.platform, driverArchitecture: process.arch,
+    console.log(JSON.stringify(snapshot ? verified : {
+        browser: output.browser, driverPlatform: process.platform, driverArchitecture: process.arch,
         wasmBytes: wasmBytes.length, wasmSha256: sha(wasmBytes), imports: output.imports, guestSha256: inputHashes,
         instructionLimit: { requestedInstructions: 2, observedInstructions: output.instructionLimit.instructions },
         results: verified, ...(interactiveGuests ? { interactive } : {}) }, null, 2));
@@ -252,5 +281,5 @@ try {
         browser.kill();
         await once(browser, "exit", { signal: AbortSignal.timeout(3000) }).catch(() => undefined);
     }
-    await rm(profile, { force: true, recursive: true });
+    await rm(profile, { force: true, recursive: true, maxRetries: 6, retryDelay: 100 });
 }

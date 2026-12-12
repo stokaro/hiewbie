@@ -1,10 +1,13 @@
 //! Research-only replay of a HEM guest's reviewed bytes through the real editor.
 
 use std::collections::BTreeMap;
+use std::io::{self, Write};
+use std::path::Path;
+use std::process::{Command as Process, Stdio};
 
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{
-    Command, Document, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
+    ByteSource, Command, Document, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
     MemorySource,
 };
 use serde::Deserialize;
@@ -42,7 +45,7 @@ struct ResearchBridge {
 }
 
 impl ResearchBridge {
-    fn begin(&mut self, editor: &Editor<MemorySource>, grant: FileRange) -> Result<u64, Error> {
+    fn begin(&mut self, editor: &Editor<impl ByteSource>, grant: FileRange) -> Result<u64, Error> {
         if grant.len == 0
             || grant
                 .offset
@@ -68,7 +71,7 @@ impl ResearchBridge {
 
     fn receive(
         &mut self,
-        editor: &Editor<MemorySource>,
+        editor: &Editor<impl ByteSource>,
         ticket: u64,
         changes: Vec<Change>,
     ) -> Result<(), Error> {
@@ -98,7 +101,7 @@ impl ResearchBridge {
 
     fn finish(
         &mut self,
-        editor: &mut Editor<MemorySource>,
+        editor: &mut Editor<impl ByteSource>,
         ticket: u64,
         approved: bool,
     ) -> Result<bool, Error> {
@@ -157,8 +160,12 @@ fn evidence() -> Evidence {
 }
 
 fn original(evidence: &Evidence) -> Vec<u8> {
-    assert_eq!(evidence.baseline.len(), 2048);
-    let (pairs, _) = evidence.baseline.as_bytes().as_chunks::<2>();
+    snapshot_bytes(&evidence.baseline)
+}
+
+fn snapshot_bytes(hex: &str) -> Vec<u8> {
+    assert_eq!(hex.len(), 2048);
+    let (pairs, _) = hex.as_bytes().as_chunks::<2>();
     pairs
         .iter()
         .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
@@ -334,4 +341,214 @@ fn malformed_grants_duplicate_offsets_and_wrong_original_bytes_do_not_mutate() {
     assert!(!bridge.finish(&mut editor, next, true).unwrap());
     assert_eq!(editor.document().generation(), 0);
     assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn sparse_document_review_keeps_offsets_above_four_gibibytes_and_bounded_reads() {
+    struct Sparse {
+        bytes_read: usize,
+    }
+
+    impl ByteSource for Sparse {
+        fn len(&self) -> u64 {
+            1 << 40
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            let count = self
+                .len()
+                .saturating_sub(offset.get())
+                .min(out.len() as u64) as usize;
+            out[..count].fill(0);
+            self.bytes_read += count;
+            Ok(count)
+        }
+    }
+
+    let high = (1 << 40) - 0x210;
+    let mut editor = Editor::new(Document::new(Sparse { bytes_read: 0 }), false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let mut bridge = ResearchBridge::default();
+    let ticket = bridge.begin(&editor, grant(high, 4)).unwrap();
+    let attempted_low_alias = Change {
+        offset: high & u64::from(u32::MAX),
+        before: 0,
+        after: 0x41,
+    };
+    assert!(
+        bridge
+            .receive(&editor, ticket, vec![attempted_low_alias])
+            .is_err()
+    );
+    let before_reads = editor.document().source().bytes_read;
+    bridge
+        .receive(
+            &editor,
+            ticket,
+            vec![Change {
+                offset: high + 1,
+                before: 0,
+                after: 0x41,
+            }],
+        )
+        .unwrap();
+    assert!(bridge.finish(&mut editor, ticket, true).unwrap());
+    assert!(editor.document().source().bytes_read - before_reads <= 64);
+    assert_eq!(editor.document().len(), 1 << 40);
+    let snapshot = |editor: &mut Editor<Sparse>| {
+        let mut visible = [0; 6];
+        assert_eq!(
+            editor
+                .document_mut()
+                .read_at(FileOffset::new(high - 1), &mut visible)
+                .unwrap(),
+            6
+        );
+        visible
+    };
+    assert_eq!(snapshot(&mut editor), [0, 0, 0x41, 0, 0, 0]);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(snapshot(&mut editor), [0; 6]);
+}
+
+#[derive(Deserialize)]
+struct LiveResult {
+    passed: bool,
+    edit: Option<LiveEdit>,
+}
+
+#[derive(Deserialize)]
+struct LiveEdit {
+    baseline: String,
+    changes: Vec<Change>,
+}
+
+fn live_guest(snapshot: &[u8]) -> BTreeMap<String, BTreeMap<String, LiveResult>> {
+    let input = |name| std::env::var_os(name).unwrap_or_else(|| panic!("Set {name}"));
+    let experiment = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../experiments/hem-loader");
+    let mut command = if let Some(chrome) = std::env::var_os("HIEWBIE_HEM_CHROME") {
+        let mut command = Process::new("node");
+        command
+            .arg(experiment.join("probe_retrowin32_chrome.mjs"))
+            .arg(input("HIEWBIE_HEM_BROWSER_GLUE"))
+            .arg(input("HIEWBIE_HEM_GUESTS"))
+            .arg(input("HIEWBIE_HEM_PE_MODULE"))
+            .arg(input("HIEWBIE_HEM_XOR_MODULE"))
+            .arg(chrome);
+        command
+    } else {
+        let mut command = Process::new("python3");
+        command
+            .arg(experiment.join("probe_original_hem.py"))
+            .arg(input("HIEWBIE_HEM_INTERPRETER"))
+            .arg(input("HIEWBIE_HEM_GUESTS"))
+            .arg(input("HIEWBIE_HEM_PE_MODULE"))
+            .arg(input("HIEWBIE_HEM_XOR_MODULE"))
+            .arg("--transaction-report");
+        command
+    };
+    let mut child = command
+        .arg("--editor-document")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(snapshot).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "live guest replay failed: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+#[ignore = "requires original HEM modules, live-document PE32 fixtures, and a pinned interpreter"]
+fn live_original_modules_round_trip_through_the_shared_editor() {
+    let base = original(&evidence());
+    let scenarios = [("pe", grant(0x80, 248)), ("xor", grant(0x210, 4))];
+    let mut pending = scenarios.map(|(_, grant)| {
+        let mut app = editor(&base, false);
+        write(&mut app, 0x210, 0x31);
+        write(&mut app, 0x220, 0x42);
+        let mut bridge = ResearchBridge::default();
+        let ticket = bridge.begin(&app, grant).unwrap();
+        (app, bridge, ticket)
+    });
+    let snapshot = read_all(&mut pending[0].0);
+    assert_eq!(read_all(&mut pending[1].0), snapshot);
+    let mut results = live_guest(&snapshot);
+    for ((name, grant), (mut app, mut bridge, ticket)) in scenarios.into_iter().zip(pending) {
+        let mut cases = results.remove(name).unwrap();
+        let case = |cases: &mut BTreeMap<String, LiveResult>, policy| {
+            let result = cases.remove(policy).unwrap();
+            assert!(result.passed, "{name}/{policy}");
+            let edit = result.edit.unwrap();
+            assert_eq!(snapshot_bytes(&edit.baseline), snapshot, "{name}/{policy}");
+            edit.changes
+        };
+        let changes = case(&mut cases, "accept");
+        for policy in ["cancel", "read-only"] {
+            assert!(case(&mut cases, policy).is_empty());
+        }
+        assert!(cases.is_empty());
+
+        let mut read_only = editor(&snapshot, true);
+        let mut denied = ResearchBridge::default();
+        let denied_ticket = denied.begin(&read_only, grant).unwrap();
+        denied
+            .receive(&read_only, denied_ticket, changes.clone())
+            .unwrap();
+        assert!(matches!(
+            denied.finish(&mut read_only, denied_ticket, true),
+            Err(Error::ReadOnly)
+        ));
+        assert_eq!(read_all(&mut read_only), snapshot);
+
+        let mut edited = editor(&snapshot, false);
+        let mut stale = ResearchBridge::default();
+        let stale_ticket = stale.begin(&edited, grant).unwrap();
+        stale
+            .receive(&edited, stale_ticket, changes.clone())
+            .unwrap();
+        write(&mut edited, 0x221, 0x43);
+        let newer = read_all(&mut edited);
+        assert!(stale.finish(&mut edited, stale_ticket, true).is_err());
+        assert_eq!(read_all(&mut edited), newer);
+
+        let mut declined = ResearchBridge::default();
+        let declined_ticket = declined.begin(&app, grant).unwrap();
+        let generation = app.document().generation();
+        let cursor = app.cursor();
+        declined
+            .receive(&app, declined_ticket, changes.clone())
+            .unwrap();
+        assert!(!declined.finish(&mut app, declined_ticket, false).unwrap());
+        assert_eq!(read_all(&mut app), snapshot);
+        assert_eq!(app.document().generation(), generation);
+
+        bridge.receive(&app, ticket, changes).unwrap();
+        assert_eq!(read_all(&mut app), snapshot);
+        assert!(bridge.finish(&mut app, ticket, true).unwrap());
+        assert_eq!(app.document().generation(), generation + 1);
+        assert_eq!(app.cursor(), cursor);
+        let mut expected = snapshot.clone();
+        if name == "pe" {
+            expected[0xa8..0xac].copy_from_slice(&0x1010u32.to_le_bytes());
+        } else {
+            expected[0x210..0x214].copy_from_slice(&[0x70, 0xfa, 0x8d, 0x9c]);
+        }
+        assert_eq!(read_all(&mut app), expected);
+        app.dispatch(Command::Undo).unwrap();
+        assert_eq!(read_all(&mut app), snapshot);
+        app.dispatch(Command::Redo).unwrap();
+        assert_eq!(read_all(&mut app), expected);
+        assert!(bridge.finish(&mut app, ticket, true).is_err());
+        println!(
+            "{name}: exact live snapshot, stale and read-only rejection, approval, decline, Undo and Redo"
+        );
+    }
+    assert!(results.is_empty());
 }

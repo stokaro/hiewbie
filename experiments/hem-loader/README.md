@@ -276,9 +276,9 @@ passing all writes to the editor as one undoable command. The test exercises
 overlap rejection, size and range limits, an intervening edit, a different
 document with identical bytes, a superseded review, no-op output, rejection,
 and read-only enforcement. A rejection retains existing pending bytes and the
-redo chain. The test uses an active edit transaction and replayed guest output.
-This verifies the shared core commit boundary. The live gateway and browser
-executor still need their own integration.
+redo chain. The regular regression suite uses an active edit transaction and
+recorded guest output. A separate opt-in test runs the same commit boundary
+against live interpreter and browser-worker replies.
 
 ```sh
 cargo test --locked -p hiewbie-core --test hem_transaction_bridge
@@ -291,6 +291,54 @@ the direct process when the host restricts group signals. The Python tests
 exercise both limits and a fresh successor process. These are fixture
 limits. A runtime that waits for interactive input needs a separate waiting
 budget and validated instruction and host-call accounting.
+
+#### Live document and transaction replay
+
+Build the six original-module probe executables with `-DPROBE_LIVE_DOCUMENT`
+and `-DPROBE_EDIT_REPORT`, in addition to the module and policy defines above.
+The guest reads exactly 1,024 bytes from `hem-document` before initializing the
+original DLL. The macOS interpreter uses a separate copy in the run's temporary
+directory. The browser worker serves one read-only virtual file and supplies no
+handle to real storage. Both paths use the same generated host executable.
+
+The [opt-in integration test](../../crates/hiewbie-core/tests/hem_transaction_bridge.rs)
+opens the generated PE in the real shared editor, stages two edits, captures its
+logical bytes, and starts both host review tickets before launching the guests.
+XorBlock transforms the already edited input byte `31` into `70`. PeEntryPointHere
+updates the remote header field, outside the cursor's section. The unrelated
+pending edit remains intact. Both replies leave document bytes unchanged until
+the user decision. Approval applies exact bytes in one Undo/Redo step and retires
+the ticket. Guest cancellation and guest read-only cases report empty write sets.
+The host also rejects an otherwise valid reply after an intervening edit or when
+the editor is read-only. The Rust test verifies the complete source snapshot and
+result bytes.
+
+The live test passed on macOS ARM64 with the pinned retrowin32 interpreter and
+again with Chrome 159 running the original modules in dedicated WebAssembly
+workers. The Rust editor and review assertions run in the test process for both
+backends. A Linux x86-64 container with networking disabled replayed the same
+snapshot through the native interpreter. Its six guest traces and proposals
+matched macOS exactly. [Replay record](live-editor-replay.json).
+
+A separate regression exercises a four-byte grant near 1 TiB and rejects the
+truncated 32-bit alias. The shared editor uses bounded reads to apply that
+change. The original guest runs use the 1 KiB profile.
+
+```sh
+export HIEWBIE_HEM_GUESTS="$build_dir"
+export HIEWBIE_HEM_PE_MODULE="$pe_module"
+export HIEWBIE_HEM_XOR_MODULE="$xor_module"
+HIEWBIE_HEM_INTERPRETER="$retrowin32" \
+  cargo test --locked -p hiewbie-core --test hem_transaction_bridge \
+  live_original_modules_round_trip_through_the_shared_editor -- --ignored --nocapture
+HIEWBIE_HEM_CHROME="$chrome" HIEWBIE_HEM_BROWSER_GLUE="$glue" \
+  cargo test --locked -p hiewbie-core --test hem_transaction_bridge \
+  live_original_modules_round_trip_through_the_shared_editor -- --ignored --nocapture
+```
+
+This research route uses the selected, hash-checked modules and a generated
+document. The stock native interpreter's filesystem mapping remains a limitation.
+The regular extension menu and editor dialogs still need adapter wiring.
 
 ### Original HEM modules in Chrome workers
 

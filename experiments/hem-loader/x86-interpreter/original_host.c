@@ -9,7 +9,7 @@ __declspec(dllimport) int __stdcall FreeLibrary(void *);
 __declspec(dllimport) void *__stdcall GetStdHandle(int);
 __declspec(dllimport) int __stdcall WriteFile(void *, const char *, u32, u32 *, void *);
 __declspec(dllimport) void __stdcall ExitProcess(u32);
-#ifdef PROBE_INTERACTIVE
+#if defined(PROBE_INTERACTIVE) || defined(PROBE_LIVE_DOCUMENT)
 __declspec(dllimport) void *__stdcall CreateFileA(const char *, u32, u32, void *, u32, u32, void *);
 __declspec(dllimport) int __stdcall ReadFile(void *, char *, u32, u32 *, void *);
 __declspec(dllimport) int __stdcall CloseHandle(void *);
@@ -344,13 +344,28 @@ static int gateway(void *input) {
     }
 }
 
+#ifdef PROBE_LIVE_DOCUMENT
+static void read_snapshot(void) {
+    void *file = CreateFileA("hem-document", 0x80000000u, 1, 0, 3, 0x80, 0);
+    u32 count = 0;
+    if (file == (void *)0xffffffffu ||
+        !ReadFile(file, (char *)baseline, sizeof(baseline), &count, 0) ||
+        count != sizeof(baseline)) {
+        ExitProcess(92);
+    }
+    char extra = 0;
+    if (!ReadFile(file, &extra, 1, &count, 0) || !CloseHandle(file) || count != 0) {
+        ExitProcess(92);
+    }
+}
+#else
 static void field(u32 offset, u32 value, u32 width) {
     for (u32 i = 0; i < width; ++i) {
         baseline[offset + i] = (unsigned char)(value >> (8 * i));
     }
 }
 
-static void fixture(void) {
+static void generate_snapshot(void) {
     field(0, 0x5a4d, 2);
     field(0x3c, 0x80, 4);
     field(0x80, 0x4550, 4);
@@ -384,6 +399,15 @@ static void fixture(void) {
     field(0x19c, 0x60000020, 4);
     field(0x200, 0xc3, 1);
     field(0x210, 0xddccbbaa, 4);
+}
+#endif
+
+static void fixture(void) {
+#ifdef PROBE_LIVE_DOCUMENT
+    read_snapshot();
+#else
+    generate_snapshot();
+#endif
 #ifdef PROBE_EDIT_REPORT
     record_baseline();
 #endif

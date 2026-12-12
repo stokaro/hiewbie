@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import sys
 import tempfile
 
 
@@ -130,7 +131,7 @@ async def run_guest(args, cwd, deadline=GUEST_DEADLINE_SECONDS, output_limit=MAX
     return process.returncode, bytes(stdout), failure
 
 
-def replay(interpreter, exe, module_name, module, expected, report_count=None):
+def replay(interpreter, exe, module_name, module, expected, report_count=None, snapshot=None):
     entry, actions, reads, writes = expected
     outcome = "expected patch" if writes else "original document"
     required = [
@@ -148,6 +149,8 @@ def replay(interpreter, exe, module_name, module, expected, report_count=None):
         (root / "probe.exe").write_bytes(bounded_file(exe, 64 << 10))
         # This interpreter appends .dll to the original .hem filename.
         (root / f"{module_name}.dll").write_bytes(module)
+        if snapshot is not None:
+            (root / "hem-document").write_bytes(snapshot)
         exit_code, output, failure = asyncio.run(run_guest(
             [interpreter, "--exit-after", "500000", "probe.exe"], root,
         ))
@@ -164,6 +167,8 @@ def replay(interpreter, exe, module_name, module, expected, report_count=None):
         result["failure"] = failure
     if passed and report_count is not None:
         result["edit"] = patch_report(stdout, report_count)
+        if snapshot is not None and bytes.fromhex(result["edit"]["baseline"]) != snapshot:
+            raise ValueError("guest did not read the active document snapshot")
     return result
 
 
@@ -174,7 +179,11 @@ def main():
     parser.add_argument("pe_module", type=Path)
     parser.add_argument("xor_module", type=Path)
     parser.add_argument("--transaction-report", action="store_true", help="require guest patch-byte evidence")
+    parser.add_argument("--editor-document", action="store_true", help="read a 1024-byte snapshot from stdin")
     args = parser.parse_args()
+    snapshot = sys.stdin.buffer.read(1025) if args.editor_document else None
+    if snapshot is not None and (len(snapshot) != 1024 or not args.transaction_report):
+        parser.error("--editor-document requires --transaction-report and exactly 1024 input bytes")
     interpreter = args.interpreter.resolve(strict=True)
     results = {}
     for kind, module_path in (("pe", args.pe_module), ("xor", args.xor_module)):
@@ -190,7 +199,7 @@ def main():
                 report_count = {"pe": 1, "xor": 4}[kind] if name_of_policy == "accept" else 0
             try:
                 results[kind][name_of_policy] = replay(
-                    interpreter, executable, name, raw_module, EXPECTED[kind][policy], report_count,
+                    interpreter, executable, name, raw_module, EXPECTED[kind][policy], report_count, snapshot,
                 )
             except ValueError as error:
                 parser.error(f"{kind} / {name_of_policy}: {error}")

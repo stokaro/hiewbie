@@ -34,7 +34,7 @@ class ReadOnlyFile {
     write() { throw new Error("Fixture writes are unavailable"); }
 }
 
-async function replay({ wasm, executable, library, libraryName, budget = INSTRUCTION_BUDGET, promptBuffer }) {
+async function replay({ wasm, executable, library, libraryName, budget = INSTRUCTION_BUDGET, promptBuffer, documentBytes }) {
     if (!GUEST_PATHS.has(libraryName) || !Number.isInteger(budget) || budget <= 0 || budget > INSTRUCTION_BUDGET
         || [executable, library].some((file) => !(file instanceof Uint8Array) || file.length === 0 || file.length > MAX_FILE_BYTES)) {
         throw new Error("Invalid HEM fixture input");
@@ -48,6 +48,12 @@ async function replay({ wasm, executable, library, libraryName, budget = INSTRUC
     }
     const { memory } = await init({ module_or_path: wasm });
     const files = new Map([["probe.exe", executable], [libraryName, library]]);
+    if (documentBytes !== undefined) {
+        if (!(documentBytes instanceof Uint8Array) || documentBytes.length !== 1024) {
+            throw new Error("Invalid HEM editor snapshot");
+        }
+        files.set("hem-document", documentBytes);
+    }
     const output = new Uint8Array(MAX_OUTPUT);
     let stdoutBytes = 0;
     let loggedBytes = 0;
