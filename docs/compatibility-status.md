@@ -443,14 +443,16 @@ FreeBSD qualifiers also run the encoding consumer suite inside each guest.
 
 | Completed integration issue | Encoding evidence and remaining scope |
 | --- | --- |
-| [#31 Text and XLT](https://github.com/stokaro/hiewbie/issues/31) | [Text encoding commands](commands.md#native-encoding-catalog) document the native picker, byte-preserving view changes, and XLT target selection. [Native UI tests](../crates/hiewbie/src/terminal/native_encoding_tests.rs) cover the picker and its preservation of document state. Full platform qualification belongs to #169. |
+| [#31 Text and XLT](https://github.com/stokaro/hiewbie/issues/31) | [Text encoding commands](commands.md#native-encoding-catalog) document the native picker, byte-preserving view changes, and XLT target selection. [Native UI tests](../crates/hiewbie/src/terminal/native_encoding_tests.rs) select each profile and verify the effective decoder and unchanged document state. |
 | [#50 Encoded search](https://github.com/stokaro/hiewbie/issues/50) | [Native query tests](../crates/hiewbie-core/src/search/encoded.rs) cover strict encoding and source boundaries. The [stateful matcher](../crates/hiewbie-core/src/search/stateful.rs) adds ISO-2022-JP matching. Native insensitive matching is ASCII-only, and multibyte legacy queries use exact case. |
 | [#51 Strings](https://github.com/stokaro/hiewbie/issues/51) | [Consumer tests](../crates/hiewbie-core/tests/native_encoding_consumers.rs) verify exact hit spans and checkpoint reuse. Catalog-wide evidence covers the shared collection engine. Frontend navigation has its own replay. |
 | [#43 Translated block export](https://github.com/stokaro/hiewbie/issues/43) | [Consumer tests](../crates/hiewbie-core/tests/native_encoding_consumers.rs) cover strict UTF-8 export from checked source ranges, including split-scalar rejection, BOM preservation, and ISO-2022-JP shifts. The core corpus exercises all native profiles. |
 | [#97 Notices and provenance](https://github.com/stokaro/hiewbie/issues/97) | The [generated matrix](encoding-support.md) names the mapping sources, and the [distribution notices](../THIRD_PARTY_NOTICES.md) record their revisions and licenses. The [packaging gate](build-and-release.md) checks the notices for each target artifact. |
 
 This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010.
-Full target-specific qualification remains open under #169.
+The [#169 acceptance record](adr/0009-native-encodings.md#detection-scope-and-qualification)
+identifies the native and WebAssembly corpus results and the CPU, allocation,
+and size baselines. Terminal and release qualification have their own gates.
 The qualified Auto detector and advisory range
 inspection are described in [ADR 0010](adr/0010-bounded-encoding-detection.md).
 For [#289](https://github.com/stokaro/hiewbie/issues/289),

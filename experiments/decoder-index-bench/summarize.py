@@ -25,7 +25,8 @@ def summarize_lookup(native, browser):
             metrics = runs[0]["metrics"]
             assert all(row["metrics"] == metrics for row in runs), case
             size, _, _, _, count, retained, peak, checksum, consumed = metrics
-            assert size == consumed == kib * 1024 and retained == 0, (case, metrics)
+            assert size == consumed == kib * 1024, (case, metrics)
+            assert count == retained == peak == 0, (case, metrics)
             assert checksums.setdefault((codec, kib), checksum) == checksum, (case, metrics)
             cpu = sorted(row["cpu_ns"] for row in runs)
             assert cpu[0] >= 0, case
@@ -61,7 +62,7 @@ for case in range(16):
     assert a[2] <= 65_536 and b[2] <= 65_536
     assert a[5] < 256 * 1024 and b[5] < 256 * 1024
     if case & 4:
-        assert a[0] == 0 and a[4] <= 1 and b[4] <= 1, (case, a, b)
+        assert a[0] == a[4] == b[4] == 0, (case, a, b)
     codec = "ISO-2022-JP" if case & 1 else "Shift JIS"
     access = "Permuted" if case & 2 else "Sequential"
     cache = "Warm" if case & 4 else "Cold"

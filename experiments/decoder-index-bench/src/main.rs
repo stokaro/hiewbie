@@ -36,6 +36,7 @@ fn main() {
     run(case);
     let cpu = thread_cpu_ns() - cpu_start;
     let elapsed = start.elapsed().as_nanos();
-    let metrics: Vec<_> = (0..9).map(|selector| metric(selector)).collect();
+    // Snapshot the counters before allocating any space to publish the result.
+    let metrics: [_; 9] = std::array::from_fn(|selector| metric(selector as u32));
     println!("{{\"case\":{case},\"wall_ns\":{elapsed},\"cpu_ns\":{cpu},\"metrics\":{metrics:?}}}");
 }

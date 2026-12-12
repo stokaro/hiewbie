@@ -99,5 +99,5 @@ try {
     browser.kill();
     server.close();
     if (browser.exitCode === null && browser.signalCode === null) await once(browser, "exit");
-    await rm(profile, { force: true, recursive: true });
+    await rm(profile, { force: true, recursive: true, maxRetries: 6, retryDelay: 100 });
 }

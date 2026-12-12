@@ -46,9 +46,48 @@ larger catalog, explicit undefined values, and strict inverse semantics. The
 separate source-span decoder performs additional validity, range, and text work;
 its throughput must not be presented as the cost of a raw table lookup alone.
 
-The throughput probe leaves allocation counts uninstrumented. The callback path
-uses inline decoded text and bounded pending state. The navigation experiment
-below measures allocations and timing during decoder checkpoint use.
+The throughput probe leaves allocation counts uninstrumented. The following
+experiments count allocations during scalar lookup, span-aware streaming, and
+checkpoint use.
+
+## CP437 and CP866 allocation baseline
+
+This [standalone experiment](../experiments/decoder-index-bench/README.md#single-byte-decoder-baseline)
+compares the old specialized lookup, the catalog lookup, and the streaming
+decoder on the same generated input. The fixture uses bytes for which both
+lookup implementations agree. The streaming lane checks the source span and
+status of each emitted unit. Every lane reports the same checksum and consumed
+byte count at each code page and size.
+
+The release builds used Rust 1.100.1 on macOS 27.2.1 ARM64 and in headless Chrome
+159 WebAssembly on the same machine. Each of the 12 cases has 21 measured
+batches per runtime. The input buffer is prepared before measurement, and the
+native runner takes its counter snapshot on the stack before formatting the
+report. All lanes logged **zero allocation requests, zero additional peak heap
+bytes, and zero retained heap bytes** in both runtimes. The figures cover Rust
+allocator requests during the operation. [Native samples](evidence/encodings/lookup-native-macos-arm64.jsonl),
+[Chrome samples](evidence/encodings/lookup-chrome-macos-arm64.json).
+
+| Code page | Input KiB | Path | Native CPU p50 / p95 µs | Chrome WASM CPU p50 / p95 µs |
+| --- | ---: | --- | ---: | ---: |
+| CP437 | 64 | Legacy lookup | 56.5 / 58.1 | 147 / 196 |
+| CP437 | 64 | Catalog lookup | 85.0 / 87.9 | 218 / 300 |
+| CP437 | 64 | Span-aware streaming | 1,225.8 / 1,337.7 | 1,028 / 1,126 |
+| CP866 | 64 | Legacy lookup | 57.0 / 64.3 | 131 / 174 |
+| CP866 | 64 | Catalog lookup | 85.6 / 86.4 | 215 / 267 |
+| CP866 | 64 | Span-aware streaming | 1,318.8 / 1,346.4 | 1,021 / 1,080 |
+| CP437 | 512 | Legacy lookup | 442.4 / 451.6 | 305 / 589 |
+| CP437 | 512 | Catalog lookup | 669.1 / 679.2 | 996 / 2,426 |
+| CP437 | 512 | Span-aware streaming | 8,214.3 / 10,631.2 | 7,401 / 17,403 |
+| CP866 | 512 | Legacy lookup | 442.8 / 452.0 | 315 / 392 |
+| CP866 | 512 | Catalog lookup | 672.0 / 699.5 | 997 / 1,878 |
+| CP866 | 512 | Span-aware streaming | 8,232.2 / 10,538.6 | 7,358 / 13,370 |
+
+For 512 KiB, median catalog lookup took about 1.51 times the native legacy lookup
+time and 3.17 to 3.27 times the Chrome WASM legacy lookup time. The streaming
+lane adds validity and per-unit physical spans, including the benchmark's checks
+of those spans. Chrome CPU includes the DevTools task dispatch and result read.
+Raw samples retain the spread of repeated measurements.
 
 ## Shared decoder checkpoint navigation
 
@@ -62,10 +101,10 @@ fixtures exercise sequential and deterministic random access, then repeat
 addresses that fit in the warm cache.
 
 Seven measured batches per scenario ran on macOS 27.2.1 arm64 with Rust 1.100.1
-and Chrome 158. Source reads, indexing steps, and navigation checksums agreed
+and Chrome 159. Source reads, indexing steps, and navigation checksums agreed
 across both builds. Each step read at most 65,536 source bytes. The exact warm
-seeks read zero bytes. Warm batches made one Rust allocation on native macOS
-and zero in WASM. At the end of each batch, document and index allocations
+seeks read zero bytes. Warm batches made zero Rust allocation requests in both
+runtimes. At the end of each batch, document and index allocations
 retained 49,000 to 58,968 bytes on macOS and 33,500 to 40,332 bytes in WASM.
 Cold continuous batches read approximately 8.5 MB over multiple steps to
 establish context. The first seek into a reset-free region needs to reach a
@@ -85,22 +124,22 @@ counts refer to the full batch.
 
 | Codec | Access | Context | Cache | Native CPU µs/seek | WASM CPU µs/seek | Bytes read per seek | Allocations/batch (native / WASM) | Live bytes (native / WASM) |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Shift JIS | Sequential | Periodic | Cold | 362.93 | 432.46 | 8416 | 87 / 86 | 58968 / 40332 |
-| ISO-2022-JP | Sequential | Periodic | Cold | 651.28 | 933.45 | 8416 | 87 / 86 | 58968 / 40332 |
-| Shift JIS | Permuted | Periodic | Cold | 842.20 | 1204.27 | 25584 | 91 / 90 | 49000 / 33500 |
-| ISO-2022-JP | Permuted | Periodic | Cold | 1621.50 | 2064.13 | 25584 | 91 / 90 | 49000 / 33500 |
-| Shift JIS | Sequential | Periodic | Warm | 0.21 | 1.90 | 0 | 1 / 0 | 58968 / 40332 |
-| ISO-2022-JP | Sequential | Periodic | Warm | 0.43 | 1.95 | 0 | 1 / 0 | 58968 / 40332 |
-| Shift JIS | Permuted | Periodic | Warm | 0.48 | 1.90 | 0 | 1 / 0 | 49000 / 33500 |
-| ISO-2022-JP | Permuted | Periodic | Warm | 0.34 | 2.30 | 0 | 1 / 0 | 49000 / 33500 |
-| Shift JIS | Sequential | Continuous | Cold | 3876.74 | 4533.44 | 88175 | 39 / 38 | 53272 / 36428 |
-| ISO-2022-JP | Sequential | Continuous | Cold | 7234.33 | 8360.05 | 88175 | 39 / 38 | 53272 / 36428 |
-| Shift JIS | Permuted | Continuous | Cold | 3842.03 | 4823.34 | 88435 | 37 / 36 | 50424 / 34476 |
-| ISO-2022-JP | Permuted | Continuous | Cold | 7182.27 | 10551.65 | 88435 | 37 / 36 | 50424 / 34476 |
-| Shift JIS | Sequential | Continuous | Warm | 0.37 | 2.73 | 0 | 1 / 0 | 53272 / 36428 |
-| ISO-2022-JP | Sequential | Continuous | Warm | 0.59 | 2.85 | 0 | 1 / 0 | 53272 / 36428 |
-| Shift JIS | Permuted | Continuous | Warm | 0.50 | 2.68 | 0 | 1 / 0 | 50424 / 34476 |
-| ISO-2022-JP | Permuted | Continuous | Warm | 0.63 | 2.91 | 0 | 1 / 0 | 50424 / 34476 |
+| Shift JIS | Sequential | Periodic | Cold | 302.21 | 328.92 | 8416 | 86 / 86 | 58968 / 40332 |
+| ISO-2022-JP | Sequential | Periodic | Cold | 593.24 | 643.22 | 8416 | 86 / 86 | 58968 / 40332 |
+| Shift JIS | Permuted | Periodic | Cold | 775.03 | 801.22 | 25584 | 90 / 90 | 49000 / 33500 |
+| ISO-2022-JP | Permuted | Periodic | Cold | 1347.91 | 1549.15 | 25584 | 90 / 90 | 49000 / 33500 |
+| Shift JIS | Sequential | Periodic | Warm | 0.20 | 1.55 | 0 | 0 / 0 | 58968 / 40332 |
+| ISO-2022-JP | Sequential | Periodic | Warm | 0.43 | 1.48 | 0 | 0 / 0 | 58968 / 40332 |
+| Shift JIS | Permuted | Periodic | Warm | 0.25 | 1.54 | 0 | 0 / 0 | 49000 / 33500 |
+| ISO-2022-JP | Permuted | Periodic | Warm | 0.26 | 1.59 | 0 | 0 / 0 | 49000 / 33500 |
+| Shift JIS | Sequential | Continuous | Cold | 3477.01 | 3502.71 | 88175 | 38 / 38 | 53272 / 36428 |
+| ISO-2022-JP | Sequential | Continuous | Cold | 6093.35 | 6884.71 | 88175 | 38 / 38 | 53272 / 36428 |
+| Shift JIS | Permuted | Continuous | Cold | 3360.26 | 3474.31 | 88435 | 36 / 36 | 50424 / 34476 |
+| ISO-2022-JP | Permuted | Continuous | Cold | 6088.12 | 6912.81 | 88435 | 36 / 36 | 50424 / 34476 |
+| Shift JIS | Sequential | Continuous | Warm | 0.27 | 2.15 | 0 | 0 / 0 | 53272 / 36428 |
+| ISO-2022-JP | Sequential | Continuous | Warm | 0.24 | 1.93 | 0 | 0 / 0 | 53272 / 36428 |
+| Shift JIS | Permuted | Continuous | Warm | 0.27 | 2.21 | 0 | 0 / 0 | 50424 / 34476 |
+| ISO-2022-JP | Permuted | Continuous | Warm | 0.26 | 2.23 | 0 | 0 / 0 | 50424 / 34476 |
 
 ## Artifact size
 

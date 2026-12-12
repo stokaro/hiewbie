@@ -54,9 +54,10 @@ three on the same deterministic 64 KiB and 512 KiB inputs. The input cycles
 through `20..7E` and `80..9F` in hexadecimal. Setup checks that the legacy and
 catalog mappings agree for each byte. The streaming run also checks the
 physical span of every decoded unit in 4 KiB input chunks. Input allocation is
-outside the measured phase. The report checks output checksums and consumed
-bytes across all variants and reports median and p95 thread CPU time, allocation
-requests, and additional peak requested heap bytes.
+outside the measured phase. The native runner snapshots counters before
+allocating its report. The summary checks output checksums, consumed bytes, and
+the allocation-free path across all variants. It reports median and p95 thread
+CPU time, allocation requests, and additional peak requested heap bytes.
 
 After both release builds above, run the lookup cases from this directory.
 
