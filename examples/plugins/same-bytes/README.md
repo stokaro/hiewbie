@@ -5,6 +5,15 @@
 or raw pointer bytes. In Follow mode it reruns as you move the cursor and
 underlines matches. It does not edit the file.
 
+## Native demonstration
+
+![Same bytes nearby in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [same-bytes.hxe](same-bytes.hxe) and [same-bytes.wasm](same-bytes.wasm)

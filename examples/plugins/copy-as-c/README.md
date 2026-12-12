@@ -4,6 +4,15 @@ Converts a marked block into C source containing a `static const unsigned char`
 array named `data`. The output is separate text; the open document is unchanged.
 Use it to turn a small binary sample or test fixture into source data.
 
+## Native demonstration
+
+![Block as a C array in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [copy-as-c.hxe](copy-as-c.hxe) and [copy-as-c.wasm](copy-as-c.wasm).

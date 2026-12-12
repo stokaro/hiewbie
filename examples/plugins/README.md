@@ -10,6 +10,9 @@ says what a module can do and what it still cannot.
 step-by-step native and browser instructions, and command-line examples.** The
 modules are already built; you do not need Rust to try them. The browser's
 initial Extensions list does not include these examples: load the ones you want.
+Each of the 25 guides also includes a native terminal GIF and its original
+asciicast recording. [Recording instructions](../../docs/plugin-demos.md)
+describe the generated inputs, checks, and how to regenerate the complete set.
 
 | Plugin | Input | Reports |
 | --- | --- | --- |
@@ -123,22 +126,23 @@ these and other plugin-specific limits.
 
 ### Native terminal
 
-![MZ and PE headers in native Hiewbie](hiewbie-native-plugin.gif)
+![MZ and PE headers in native Hiewbie](mz-header/native-demo.gif)
 
-This 57-second animation comes from one complete native Linux x86_64 PTY
-session at commit
-[`d484b54`](https://github.com/stokaro/hiewbie/commit/d484b545937759d6e22fe644834ce8198eee889c).
-It opens a generated PE32+ sample, loads and runs the `mz-header` Wasm
-module, browses DOS and PE/COFF fields and signature findings, and jumps
-to the PE signature at `0x80` and the `e_lfanew` field at `0x3C`.
+This example is one of the 25 native Linux x86_64 PTY recordings. The
+application was built from
+[`40bee4b`](https://github.com/stokaro/hiewbie/commit/40bee4b5d1bda38da1cb360def75eb1220803f1d).
+It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
+fields, folds and unfolds sections, marks both signatures, and jumps to the
+PE signature at `0x80`.
 
-The GIF renders the captured terminal output with action captions. The sample
-file is unchanged, and the recording predates folding sections.
-The [original terminal recording](hiewbie-native-plugin.cast) is available
-in asciicast v2 format. Replay it from the repository root with:
+The GIF renders actual terminal output with action captions and reading-time
+holds. The sample file remains unchanged. The
+[original terminal recording](mz-header/native-demo.cast) and
+[capture metadata](mz-header/native-demo.json) are beside the plugin.
+Replay it from the repository root with:
 
 ```sh
-asciinema play examples/plugins/hiewbie-native-plugin.cast
+asciinema play examples/plugins/mz-header/native-demo.cast
 ```
 
 ### Browser engine

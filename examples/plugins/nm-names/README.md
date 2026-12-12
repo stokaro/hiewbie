@@ -9,6 +9,15 @@ Use the executable for which the list was produced. Addresses from a different
 build or from a relocated runtime image may not identify the intended bytes.
 A raw binary without address mappings is not a suitable input.
 
+## Native demonstration
+
+![Names from nm in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin and a symbol list
 
 Download [nm-names.hxe](nm-names.hxe) and [nm-names.wasm](nm-names.wasm) using

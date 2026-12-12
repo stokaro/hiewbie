@@ -4,6 +4,15 @@
 one bar for each part. It helps locate regions with very repetitive bytes or
 many different byte values. It works on any file and does not change it.
 
+## Native demonstration
+
+![Entropy map in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [entropy-map.hxe](entropy-map.hxe) and

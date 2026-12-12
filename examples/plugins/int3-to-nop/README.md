@@ -5,6 +5,15 @@ those bytes with `90`. In x86 code these byte values encode INT3 and NOP. The
 replacement has the same length and changes no bytes outside the selected block.
 The host presents the proposal before applying it.
 
+## Native demonstration
+
+![Int3 padding to NOP in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [int3-to-nop.hxe](int3-to-nop.hxe) and

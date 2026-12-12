@@ -7,6 +7,15 @@ provide navigation and tools without interpreting the open file's bytes.
 Any file is suitable. The plugin itself does not propose byte changes; the
 command you select has its usual editor behavior and prerequisites.
 
+## Native demonstration
+
+![Command menu in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [command-menu.hxe](command-menu.hxe) and

@@ -10,6 +10,15 @@ mapped regions but no section table, the plugin analyzes those regions instead.
 For arbitrary data without executable metadata, use
 [entropy-map](../entropy-map/README.md).
 
+## Native demonstration
+
+![Entropy of sections in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [section-entropy.hxe](section-entropy.hxe) and

@@ -4,6 +4,15 @@ Computes one checksum of a marked byte block. Choose CRC-32, CRC-16, Adler-32,
 the sum of the bytes, or their XOR. It reports the value in hexadecimal and does
 not change the document.
 
+## Native demonstration
+
+![Checksum of the block in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [block-sum.hxe](block-sum.hxe) and [block-sum.wasm](block-sum.wasm).
