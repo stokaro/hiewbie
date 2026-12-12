@@ -329,6 +329,32 @@ struct Staged {
     bytes: Vec<u8>,
 }
 
+/// Problems found during a run. A module may call an unsupported service
+/// thousands of times, so a repeated note is counted, not repeated.
+#[derive(Default)]
+pub(crate) struct Notes(Vec<(String, u32)>);
+
+impl Notes {
+    pub(crate) fn push(&mut self, note: impl Into<String>) {
+        let note = note.into();
+        match self.0.iter_mut().find(|(text, _)| *text == note) {
+            Some((_, count)) => *count = count.saturating_add(1),
+            None => self.0.push((note, 1)),
+        }
+    }
+
+    /// One line per note, with the number of times it happened.
+    pub(crate) fn lines(&self) -> Vec<String> {
+        self.0
+            .iter()
+            .map(|(text, count)| match count {
+                1 => text.clone(),
+                count => format!("{text} ({count} times)"),
+            })
+            .collect()
+    }
+}
+
 /// The last pattern of the find service, for a search that continues.
 struct LastFind {
     flags: i32,
@@ -347,7 +373,7 @@ pub(crate) struct Gateway {
     /// What the module set with SetErrorMsg.
     pub(crate) error: Option<String>,
     /// Problems the helper or this gateway found in the module's calls.
-    pub(crate) notes: Vec<String>,
+    pub(crate) notes: Notes,
     last_find: Option<LastFind>,
 }
 
@@ -367,7 +393,7 @@ impl Gateway {
             staged: Vec::new(),
             staged_bytes: 0,
             error: None,
-            notes: Vec::new(),
+            notes: Notes::default(),
             last_find: None,
         }
     }
@@ -471,9 +497,8 @@ impl Gateway {
                 mask,
             } => self.find(editor, flags, offset, data, mask),
             Request::Names { .. } => {
-                self.notes.push(
-                    "the module used the Names service, which hiewbie does not provide yet".into(),
-                );
+                self.notes
+                    .push("the module used the Names service, which hiewbie does not provide yet");
                 Reply::Name {
                     status: status::ERROR,
                     name: String::new(),
@@ -483,8 +508,7 @@ impl Gateway {
             }
             Request::ColorMarker { .. } => {
                 self.notes.push(
-                    "the module used the ColorMarker service, which hiewbie does not provide yet"
-                        .into(),
+                    "the module used the ColorMarker service, which hiewbie does not provide yet",
                 );
                 Reply::Status(status::ERROR)
             }
@@ -507,9 +531,8 @@ impl Gateway {
             .checked_add(length)
             .is_some_and(|end| end <= editor.document().len());
         if !fits {
-            self.notes.push(
-                "the module wrote past the end of the file; hiewbie keeps the file length".into(),
-            );
+            self.notes
+                .push("the module wrote past the end of the file; hiewbie keeps the file length");
             return Reply::Status(status::ERROR);
         }
         if self.staged_bytes + length > MAX_STAGED_BYTES {
@@ -698,7 +721,7 @@ impl Gateway {
         }
         if ranges.is_empty() {
             self.notes
-                .push("the module wrote the bytes that were already there".into());
+                .push("the module wrote the bytes that were already there");
             return Ok(None);
         }
         ProposedEdit::new(
@@ -922,7 +945,7 @@ mod tests {
             Reply::Status(status::ERROR)
         );
         assert!(!gateway.wrote());
-        assert_eq!(gateway.notes.len(), 1);
+        assert_eq!(gateway.notes.lines().len(), 1);
         let mut read_only = Editor::new(
             hiewbie_core::Document::new(MemorySource::new(b"0123".to_vec())),
             true,
@@ -1131,6 +1154,22 @@ mod tests {
             },
         ));
         assert!(unchanged.proposal(&mut editor).unwrap().is_none());
-        assert_eq!(unchanged.notes.len(), 1);
+        assert_eq!(unchanged.notes.lines().len(), 1);
+    }
+
+    #[test]
+    fn repeated_notes_are_counted() {
+        let mut notes = Notes::default();
+        for _ in 0..3 {
+            notes.push("the module used the Names service");
+        }
+        notes.push("unload: gone");
+        assert_eq!(
+            notes.lines(),
+            [
+                "the module used the Names service (3 times)",
+                "unload: gone"
+            ]
+        );
     }
 }

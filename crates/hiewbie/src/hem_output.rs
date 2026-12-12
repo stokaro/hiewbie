@@ -391,7 +391,7 @@ pub(super) fn run(
         if gateway.wrote() {
             gateway
                 .notes
-                .push("the module failed, so its writes were discarded".into());
+                .push("the module failed, so its writes were discarded");
         }
         None
     };
@@ -442,7 +442,7 @@ pub(super) fn run(
             hiewbie_core::ViewMode::Code => "code",
         }),
         exchanges,
-        notes: gateway.notes,
+        notes: gateway.notes.lines(),
         proposed_edit: edit,
     };
     let written = if request.json {
