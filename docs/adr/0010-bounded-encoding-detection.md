@@ -59,6 +59,11 @@ or source label, eligible compatible profiles, sampling condition, and expected
 category. Keep all versions, encodings, and fragments from one document in the
 same split. Keep random or compressed derivatives with their source group.
 
+The [synthetic control generator](../../experiments/encoding-detection/generate_controls.py)
+produces byte-exact inputs for Unicode boundaries, padding, random bytes,
+compression, and text inside a binary. These samples have their own control
+split. Measure classification accuracy on independently sourced documents.
+
 An initial check of the first 128 KiB of each UD 2.19 test file found document
 markers in English EWT and Czech CAC. Russian GSD, Chinese GSD, and Korean GSD
 had no document markers in the inspected prefixes. Japanese GSD marked each
