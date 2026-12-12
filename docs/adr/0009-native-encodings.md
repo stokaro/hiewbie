@@ -168,12 +168,21 @@ uses a known safe reset byte or an earlier checkpoint. The generated-map tests
 prove NUL, CR, LF, and space never occur as trail bytes. ISO-2022 recovery uses a
 verified designation or a saved state.
 
-Fallback reconstruction reads no more than 65,536 bytes and accepts cancellation.
-When an arbitrary midstream position lacks a valid reset/checkpoint within that
-budget, it reports `CheckpointRequired`; it does not guess a state or scan a
-multi-gigabyte file from byte zero. Sequential consumers retain their decoder
-state. Frontend checkpoint caches and further long-run seeking qualification
-remain distinct from the ability to clone a core checkpoint.
+A context probe reads at most 65,536 bytes. When it cannot prove the state at
+the requested offset, `index_decoder_step` resumes from the nearest retained
+state or starts at the beginning of the document. Each step reads at most
+65,536 bytes and publishes a checkpoint only after it finishes successfully.
+Text navigation, Search, Strings, and UTF-8 export share those checkpoints.
+Cancellation keeps completed steps available, and Text can show raw bytes at
+the requested offset while the context is still unproven.
+
+Each document retains up to 256 recently used checkpoints in memory. A cache
+entry holds the canonical profile, decoder offset, alignment, resolved byte
+order, pending bytes, and codec state. A document generation change retires
+the entries. Replacement documents begin with an empty cache. The cache uses
+the active decoder and catalog implementation and has no serialized backing
+store. [Native and WASM measurements](../encoding-benchmarks.md#shared-decoder-checkpoint-navigation)
+cover continuous runs without reset points and seeks above 4 GiB and near 1 TiB.
 
 ## Strict writes and shared consumers
 
