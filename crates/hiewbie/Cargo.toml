@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 hiewbie-core.workspace = true
+hiewbie-hem.workspace = true
 hiewbie-plugin = { path = "../hiewbie-plugin" }
 serde.workspace = true
 serde_json.workspace = true

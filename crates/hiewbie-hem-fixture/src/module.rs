@@ -1,0 +1,529 @@
+use std::ffi::{CString, c_void};
+use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+type Gate = unsafe extern "C" fn(*mut c_void) -> i32;
+type Entry = unsafe extern "C" fn(*mut u8) -> i32;
+type Unload = unsafe extern "C" fn() -> i32;
+
+static GATE: AtomicU32 = AtomicU32::new(0);
+static HANDLE: AtomicI32 = AtomicI32::new(0);
+/// The SDK and HIEW versions the host reported, as four bytes.
+static HOST_VERSION: AtomicU32 = AtomicU32::new(0);
+
+const OK: i32 = 0;
+const ERROR: i32 = -1;
+const INPUT_ENTER: i32 = 1;
+const KEY_BREAK: i32 = 2;
+
+const GET_DATA: u32 = 1;
+const GET_MEMORY: u32 = 3;
+const FREE_MEMORY: u32 = 4;
+const OPEN_FOR_WRITE: u32 = 5;
+const READ: u32 = 6;
+const WRITE: u32 = 7;
+const MESSAGE: u32 = 8;
+const WINDOW: u32 = 9;
+const MENU: u32 = 10;
+const GET_STRING: u32 = 11;
+const WAIT_OPEN: u32 = 12;
+const WAIT_CLOSE: u32 = 13;
+const IS_KEY_BREAK: u32 = 14;
+const SET_ERROR: u32 = 15;
+const GET_STRING_DUAL: u32 = 16;
+const MARK_BLOCK: u32 = 19;
+const GLOBAL_TO_LOCAL: u32 = 21;
+const FIND: u32 = 23;
+
+const FLAG_TEXT: u32 = 1;
+const FLAG_HEX: u32 = 2;
+const FLAG_CODE: u32 = 4;
+const FLAG_FILES: u32 = 0x0003_FFD8;
+const FIND_NEXT: i32 = 1;
+const FNKEY_F2: u32 = 0xFF3C;
+const RETURN_SET_OFFSET: u32 = 1;
+const RETURN_SET_MODE: u32 = 4;
+const RETURN_MODE_HEX: u8 = 2;
+const NOT_FOUND: u64 = u64::MAX;
+
+const fn text<const N: usize>(source: &str) -> [u8; N] {
+    let mut out = [0; N];
+    let bytes = source.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() && index + 1 < N {
+        out[index] = bytes[index];
+        index += 1;
+    }
+    out
+}
+
+/// `HEMINFO_TAG`, 268 bytes.
+#[repr(C, packed)]
+struct Registration {
+    size: u32,
+    int_size: u16,
+    reserved: u16,
+    sdk: [u8; 2],
+    version: [u8; 2],
+    flags: u32,
+    reserved2: u32,
+    entry: Option<Entry>,
+    unload: Option<Unload>,
+    hem2hem: u32,
+    reserved3: [u32; 4],
+    short_name: [u8; 16],
+    name: [u8; 60],
+    about: [[u8; 48]; 3],
+}
+
+const _: () = assert!(size_of::<Registration>() == 268);
+
+static REGISTRATION: Registration = Registration {
+    size: 268,
+    int_size: 4,
+    reserved: 0,
+    sdk: [0, 54],
+    version: [1, 0],
+    flags: FLAG_TEXT | FLAG_HEX | FLAG_CODE | FLAG_FILES,
+    reserved2: 0,
+    entry: Some(entry),
+    unload: Some(unload),
+    hem2hem: 0,
+    reserved3: [0; 4],
+    short_name: text("hiewbie fixture"),
+    name: text("hiewbie test module"),
+    about: [
+        text("Tests the hiewbie HEM helper"),
+        text("MIT licensed, part of hiewbie"),
+        text(""),
+    ],
+};
+
+fn address<T: ?Sized>(pointer: *const T) -> u32 {
+    pointer.cast::<()>() as usize as u32
+}
+
+/// A packet: the size, the service and the handle, then its fields.
+struct Packet(Vec<u8>);
+
+impl Packet {
+    fn new(service: u32, size: usize) -> Self {
+        let mut packet = Self(vec![0; size]);
+        packet.u32(0, size as u32);
+        packet.u32(4, service);
+        packet.u32(8, HANDLE.load(Ordering::Relaxed) as u32);
+        packet
+    }
+
+    fn u32(&mut self, at: usize, value: u32) -> &mut Self {
+        self.0[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        self
+    }
+
+    fn u64(&mut self, at: usize, value: u64) -> &mut Self {
+        self.0[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        self
+    }
+
+    fn get_u32(&self, at: usize) -> u32 {
+        u32::from_le_bytes([self.0[at], self.0[at + 1], self.0[at + 2], self.0[at + 3]])
+    }
+
+    fn get_u64(&self, at: usize) -> u64 {
+        let mut bytes = [0; 8];
+        bytes.copy_from_slice(&self.0[at..at + 8]);
+        u64::from_le_bytes(bytes)
+    }
+
+    fn call(&mut self) -> i32 {
+        let gate = GATE.load(Ordering::Relaxed);
+        if gate == 0 {
+            return ERROR;
+        }
+        // SAFETY: the host stored the address of its cdecl gateway in the
+        // host information before it called the entry point.
+        let gate: Gate = unsafe { std::mem::transmute(gate as usize) };
+        // SAFETY: the packet is as large as its size field says.
+        unsafe { gate(self.0.as_mut_ptr().cast()) }
+    }
+}
+
+fn c_text(text: &str) -> CString {
+    CString::new(text.replace('\0', " ")).unwrap_or_default()
+}
+
+fn message(title: &str, text: &str) -> i32 {
+    let (title, text) = (c_text(title), c_text(text));
+    Packet::new(MESSAGE, 20)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(text.as_ptr()))
+        .call()
+}
+
+fn set_error(text: &str) -> i32 {
+    let text = c_text(text);
+    Packet::new(SET_ERROR, 16)
+        .u32(12, address(text.as_ptr()))
+        .call();
+    ERROR
+}
+
+struct Data {
+    length: u64,
+    cursor: u64,
+    block: Option<(u64, u64)>,
+}
+
+fn get_data() -> Result<Data, i32> {
+    let mut packet = Packet::new(GET_DATA, 832);
+    let result = packet.call();
+    if result < 0 {
+        return Err(result);
+    }
+    let base = 12 + 260;
+    let first = packet.get_u64(base + 16);
+    let last = packet.get_u64(base + 24);
+    Ok(Data {
+        length: packet.get_u64(base),
+        cursor: packet.get_u64(base + 8),
+        block: (packet.get_u64(base + 32) != 0).then_some((first, last)),
+    })
+}
+
+/// Copies through host memory, as modules written for HIEW do.
+struct HostBuffer {
+    address: u32,
+    size: usize,
+}
+
+impl HostBuffer {
+    fn new(size: usize) -> Option<Self> {
+        let mut packet = Packet::new(GET_MEMORY, 20);
+        packet.u32(12, size as u32);
+        if packet.call() < 0 || packet.get_u32(16) == 0 {
+            return None;
+        }
+        Some(Self {
+            address: packet.get_u32(16),
+            size,
+        })
+    }
+
+    fn bytes(&mut self) -> &mut [u8] {
+        // SAFETY: the host allocated `size` bytes for this module and keeps
+        // them until FreeMemory.
+        unsafe { std::slice::from_raw_parts_mut(self.address as usize as *mut u8, self.size) }
+    }
+
+    fn transfer(&mut self, service: u32, offset: u64, length: usize) -> i32 {
+        Packet::new(service, 28)
+            .u64(12, offset)
+            .u32(20, self.address)
+            .u32(24, length.min(self.size) as u32)
+            .call()
+    }
+}
+
+impl Drop for HostBuffer {
+    fn drop(&mut self) {
+        Packet::new(FREE_MEMORY, 16).u32(12, self.address).call();
+    }
+}
+
+fn xor_block(data: &Data, call: *mut u8) -> i32 {
+    let Some((first, last)) = data.block else {
+        return set_error("Mark a block first");
+    };
+    let title = c_text(" XOR mask ");
+    let mut mask = [0u8; 4];
+    let entered = Packet::new(GET_STRING_DUAL, 32)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(mask.as_mut_ptr()))
+        .u32(20, mask.len() as u32)
+        .u32(24, 0)
+        .u32(28, 1)
+        .call();
+    if entered <= 0 {
+        return OK;
+    }
+    let mask = &mask[..entered as usize];
+    let opened = Packet::new(OPEN_FOR_WRITE, 12).call();
+    if opened < 0 {
+        return opened;
+    }
+    let Some(mut buffer) = HostBuffer::new(4096) else {
+        return set_error("No host memory");
+    };
+    let mut expected = None;
+    let mut offset = first;
+    while offset <= last {
+        let length = (last - offset + 1).min(buffer.size as u64) as usize;
+        let read = buffer.transfer(READ, offset, length);
+        if read != length as i32 {
+            return set_error("FileRead returned a short count");
+        }
+        for (index, byte) in buffer.bytes()[..length].iter_mut().enumerate() {
+            *byte ^= mask[((offset - first) as usize + index) % mask.len()];
+        }
+        expected.get_or_insert(buffer.bytes()[0]);
+        let written = buffer.transfer(WRITE, offset, length);
+        if written < 0 {
+            return written;
+        }
+        offset += length as u64;
+    }
+    // A module sees its own writes before the host saves them.
+    let mut check = [0u8; 1];
+    let read = Packet::new(READ, 28)
+        .u64(12, first)
+        .u32(20, address(check.as_mut_ptr()))
+        .u32(24, 1)
+        .call();
+    if read != 1 || Some(check[0]) != expected {
+        return set_error("The module does not read its own writes");
+    }
+    // SAFETY: the host passed a call structure of at least 140 bytes.
+    unsafe {
+        set_return(
+            call,
+            RETURN_SET_OFFSET | RETURN_SET_MODE,
+            first,
+            RETURN_MODE_HEX,
+        )
+    };
+    OK
+}
+
+/// Asks the host to go to `offset` or to change the mode after the call.
+///
+/// # Safety
+///
+/// `call` points to the call structure of at least 140 bytes.
+unsafe fn set_return(call: *mut u8, actions: u32, offset: u64, mode: u8) {
+    // SAFETY: the caller guarantees the size; the fields are unaligned.
+    unsafe {
+        call.add(8).cast::<u32>().write_unaligned(actions);
+        call.add(12).cast::<u64>().write_unaligned(offset);
+        call.add(20).write(mode);
+    }
+}
+
+fn find_text(data: &Data, call: *mut u8) -> i32 {
+    let title = c_text(" Find ");
+    let mut wanted = [0u8; 33];
+    let answer = Packet::new(GET_STRING, 24)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(wanted.as_mut_ptr()))
+        .u32(20, wanted.len() as u32)
+        .call();
+    let length = wanted.iter().position(|&byte| byte == 0).unwrap_or(0);
+    if answer != INPUT_ENTER || length == 0 {
+        return OK;
+    }
+    let mut first = Packet::new(FIND, 44);
+    first
+        .u32(12, 0)
+        .u64(16, data.cursor)
+        .u32(24, address(wanted.as_ptr()))
+        .u32(28, length as u32)
+        .u32(32, 0);
+    if first.call() < 0 || first.get_u64(36) == NOT_FOUND {
+        message("", "Not found");
+        return OK;
+    }
+    let found = first.get_u64(36);
+    Packet::new(MARK_BLOCK, 28)
+        .u64(12, found)
+        .u64(20, found + length as u64 - 1)
+        .call();
+    let mut count = 1;
+    while count < 1000 {
+        let mut next = Packet::new(FIND, 44);
+        next.u32(12, FIND_NEXT as u32);
+        if next.call() < 0 || next.get_u64(36) == NOT_FOUND {
+            break;
+        }
+        count += 1;
+    }
+    message("", &format!("Found {count} times, first at {found:08X}"));
+    // SAFETY: the host passed a call structure of at least 140 bytes.
+    unsafe { set_return(call, RETURN_SET_OFFSET, found, 0) };
+    OK
+}
+
+fn report(data: &Data, flags: u32) -> i32 {
+    let mut local = Packet::new(GLOBAL_TO_LOCAL, 28);
+    local.u64(12, data.cursor);
+    let local = if local.call() < 0 {
+        "none".to_owned()
+    } else {
+        format!("{:08X}", local.get_u64(20))
+    };
+    let version = HOST_VERSION.load(Ordering::Relaxed).to_le_bytes();
+    let mode = if flags & FLAG_CODE != 0 {
+        "code"
+    } else if flags & FLAG_HEX != 0 {
+        "hex"
+    } else {
+        "text"
+    };
+    let lines = [
+        format!(
+            "Hiew {}.{:02}, SDK {}.{:02}",
+            version[2], version[3], version[0], version[1]
+        ),
+        format!("Mode {mode}"),
+        format!("Length {:08X}", data.length),
+        format!("Cursor {:08X}", data.cursor),
+        match data.block {
+            Some((first, last)) => format!("Block {first:08X}-{last:08X}"),
+            None => "Block none".to_owned(),
+        },
+        format!("Local {local}"),
+    ];
+    let lines: Vec<CString> = lines.iter().map(|line| c_text(line)).collect();
+    let pointers: Vec<u32> = lines.iter().map(|line| address(line.as_ptr())).collect();
+    let title = c_text(" Report ");
+    Packet::new(WINDOW, 52)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(pointers.as_ptr()))
+        .u32(20, pointers.len() as u32)
+        .u32(24, 40)
+        .call();
+    OK
+}
+
+fn fail_after_write(data: &Data) -> i32 {
+    let opened = Packet::new(OPEN_FOR_WRITE, 12).call();
+    if opened < 0 {
+        return opened;
+    }
+    let mut byte = [0u8; 1];
+    Packet::new(READ, 28)
+        .u64(12, data.cursor)
+        .u32(20, address(byte.as_mut_ptr()))
+        .u32(24, 1)
+        .call();
+    byte[0] = !byte[0];
+    Packet::new(WRITE, 28)
+        .u64(12, data.cursor)
+        .u32(20, address(byte.as_ptr()))
+        .u32(24, 1)
+        .call();
+    set_error("The fixture failed on purpose")
+}
+
+fn wait_for_escape() -> i32 {
+    let text = c_text("Waiting, press Esc...");
+    if Packet::new(WAIT_OPEN, 16)
+        .u32(12, address(text.as_ptr()))
+        .call()
+        != OK
+    {
+        return set_error("The wait message is not available");
+    }
+    let started = Instant::now();
+    let mut stopped = false;
+    while started.elapsed() < Duration::from_secs(30) {
+        if Packet::new(IS_KEY_BREAK, 12).call() == KEY_BREAK {
+            stopped = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Packet::new(WAIT_CLOSE, 12).call();
+    message(
+        "",
+        if stopped {
+            "Stopped"
+        } else {
+            "Gave up waiting"
+        },
+    );
+    OK
+}
+
+unsafe extern "C" fn entry(call: *mut u8) -> i32 {
+    if call.is_null() {
+        return ERROR;
+    }
+    // SAFETY: the host passes a call structure of at least 140 bytes.
+    let flags = unsafe { call.add(4).cast::<u32>().read_unaligned() };
+    let data = match get_data() {
+        Ok(data) => data,
+        Err(result) => return result,
+    };
+    let items = [
+        "XOR the block",
+        "Find text",
+        "Report",
+        "Fail after a write",
+        "Wait for Esc",
+    ];
+    let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
+    let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
+    let title = c_text(" hiewbie fixture ");
+    let keys = c_text(&format!("{}|{:<72}", "010000000000", "      Report"));
+    let empty = c_text("");
+    let mut menu = Packet::new(MENU, 60);
+    menu.u32(12, address(title.as_ptr()))
+        .u32(16, address(pointers.as_ptr()))
+        .u32(20, pointers.len() as u32)
+        .u32(24, 24)
+        .u32(28, 1)
+        .u32(32, address(keys.as_ptr()))
+        .u32(36, address(empty.as_ptr()))
+        .u32(40, address(empty.as_ptr()))
+        .u32(44, address(empty.as_ptr()));
+    let item = menu.call();
+    if menu.get_u32(48) == FNKEY_F2 {
+        return report(&data, flags);
+    }
+    match item {
+        1 => xor_block(&data, call),
+        2 => find_text(&data, call),
+        3 => report(&data, flags),
+        4 => fail_after_write(&data),
+        5 => wait_for_escape(),
+        _ => OK,
+    }
+}
+
+unsafe extern "C" fn unload() -> i32 {
+    OK
+}
+
+/// Called by the host once, with the host information it keeps.
+///
+/// # Safety
+///
+/// `info` points to the 296-byte host information.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub unsafe extern "C" fn Hem_Load(info: *mut u8) -> i32 {
+    if info.is_null() {
+        return ERROR;
+    }
+    // SAFETY: the caller passes the host information.
+    unsafe {
+        if info.cast::<u32>().read_unaligned() < 296 {
+            return ERROR;
+        }
+        HOST_VERSION.store(
+            info.add(4).cast::<u32>().read_unaligned(),
+            Ordering::Relaxed,
+        );
+        GATE.store(
+            info.add(8).cast::<u32>().read_unaligned(),
+            Ordering::Relaxed,
+        );
+        HANDLE.store(
+            info.add(12).cast::<i32>().read_unaligned(),
+            Ordering::Relaxed,
+        );
+        info.add(276)
+            .cast::<u32>()
+            .write_unaligned(address(&raw const REGISTRATION));
+    }
+    OK
+}

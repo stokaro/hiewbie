@@ -1,0 +1,107 @@
+# 0012. Original HEM modules through a 32-bit Windows helper
+
+**Decision.** On Windows, hiewbie runs original HEM modules in a separate
+32-bit helper process, `hiewbie-hem-host.exe`. The helper loads one module with
+the Windows loader and implements the HIEW gateway. It forwards every call that
+needs the editor or the user to hiewbie over a bounded message protocol. The
+editor answers from the current logical document and collects the module's
+writes as one proposed edit. This ADR records the implementation decision that
+EXT-007 asks for. The work is tracked in
+[#253](https://github.com/stokaro/hiewbie/issues/253).
+
+## Why a helper process
+
+The published HEM modules are 32-bit DLLs. They use the cdecl convention and
+4-byte pointers in one-byte-packed structures. A 64-bit hiewbie cannot load
+them. No native 32-bit Windows build of hiewbie exists, and
+[build/targets.json](../../build/targets.json) has no such target. Windows x64
+runs 32-bit programs through WOW64, so a small 32-bit program can host the DLL
+next to the 64-bit editor. Windows on ARM64 also runs x86 programs through
+emulation; the helper has not been tested there yet.
+
+The helper process has further benefits:
+
+- A module that crashes, stops or corrupts memory ends the helper, not the
+  editor. The editor reports the exception code and keeps the document.
+- A module that writes to a console cannot disturb the editor's screen. The
+  helper has no console window, and its standard handles go to `NUL` after it
+  takes the protocol pipes.
+- A module that keeps state between calls, such as XorBlock's last mask,
+  keeps it, because one helper serves one module for the whole session.
+
+The helper is not a sandbox. The module runs with the user's rights and can use
+any Windows API. The documentation says so, and the editor must ask for consent
+before it runs a module for the first time.
+
+## What crosses the boundary
+
+The `hiewbie-hem` crate holds independent definitions of the SDK 0.54 layouts:
+the host information, the module registration, the call structure, every
+gateway packet, the function-key rows and the status codes. The same crate
+defines the protocol between the helper and the editor. The helper copies
+packet fields after it checks that the memory is readable or writable. It
+copies strings with a length limit, converts the OEM and ANSI code pages, and
+sends typed requests. A request carries values, not addresses. The editor
+never reads the helper's memory.
+
+| Gateway service | Where it is answered |
+| --- | --- |
+| GetData, FileRead, FileWrite, FileOpenForWrite | Editor: the logical document, with the module's own writes |
+| MarkBlock, Global2Local, Local2Global, Find | Editor: the shared commands and address maps |
+| Message, Window, Menu, GetString, GetStringDual, GetFilename, MessageWaitOpen/Close, IsKeyBreak | Frontend: the user, or `--hem-answer` without a terminal |
+| SetErrorMsg | Editor: shown when the module returns an error |
+| GetMemory, FreeMemory, ReallocMemory | Helper: its process heap, at most 1 GiB, tracked per module |
+| Names, ColorMarker | Editor: an error result and a note, for now |
+| GetHem2HemGate | Helper: "not found"; one helper hosts one module |
+
+A read returns at most 1 MiB per message and a write at most 1 MiB, so a large
+transfer becomes several messages. A frame is limited to 1 MiB plus 64 KiB.
+
+## Writes
+
+FileWrite does not change the document. The editor keeps the writes of one
+invocation in order, and FileRead returns them over the document bytes, so a
+module that writes and reads again sees its own data. Writes may overlap and
+repeat. A write past the end of the file fails and leaves the length unchanged.
+One invocation may write at most 256 MiB.
+
+When the module returns a result of zero or more, the editor compares the final
+bytes with the document as the invocation found it. Only the bytes that differ
+become ranges of one `ProposedEdit`. Unchanged bytes shorter than 16 between two
+changes stay in one range. A module that rewrites the whole PE header to change
+its entry point therefore proposes the three bytes that change. A result below
+zero discards the writes. The review and the undo step are those of the other
+extensions. A document that changed while the module ran rejects the proposal.
+
+## Evidence
+
+The `hiewbie-hem-fixture` crate is an MIT module written for these tests. It
+uses document data, reads and writes, host memory, menus with function keys,
+windows, text and byte input, find with continuation, block marking, address
+conversion, errors and the wait loop. The Windows x64 CI job builds the helper
+and the fixture for i686 and runs `crates/hiewbie/tests/hem_cli.rs` against
+them.
+
+Public third-party modules may not be redistributed, so they are not in the
+repository or CI. On Windows Server 2022 (build 20348) with the x64 editor and
+the x86 helper:
+
+| Module | Result |
+| --- | --- |
+| XorBlock 1.00 | XORs the marked block with the entered mask; the copy holds the expected bytes |
+| PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); three header bytes change. Read-only files show its own message |
+| SDK Sample1 and Sample3 | Menu with function keys, window, text input, wait loop, return offset; Sample3's sum matches an independent calculation |
+| Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
+| CopyAs 2.00, kiewtai 0.5 | Their menus and their own messages appear |
+| SDK Sample2 | Refused: it only serves other modules through Hem2Hem |
+| Elevate 1.03 | Stops at its own breakpoint: it needs a console window and restarts the host program, which is the helper |
+
+## Consequences
+
+- The Windows packages need the helper next to `hiewbie.exe`. Until the
+  packaging change, the helper is built separately.
+- The F11 menu, the dialogs, the consent before native code runs and the
+  edit review in the terminal are the next part of #253.
+- Other platforms cannot load these DLLs. The portable research in
+  [#159](https://github.com/stokaro/hiewbie/issues/159) can reuse the gateway
+  semantics through the same request and reply types.

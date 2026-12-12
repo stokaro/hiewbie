@@ -3239,6 +3239,51 @@ The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
 between two numbers.
 
+### Original HEM modules on Windows
+
+`--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
+file without a terminal and prints its report. It needs Windows and the 32-bit
+helper `hiewbie-hem-host.exe`. The editor looks for the helper next to
+`hiewbie.exe`, or uses the path in `HIEWBIE_HEM_HOST`. The release archives do not
+include the helper yet. Build it with
+`cargo build --release --target i686-pc-windows-msvc -p hiewbie-hem-host`.
+
+```sh
+hiewbie --run-hem XorBlock.hem --mode hex --extension-block 10:20 --hem-answer hex:FF --extension-copy out.bin data.bin
+hiewbie --run-hem PeEntryPointHere.hem --mode code --offset 500 --hem-answer y --json program.exe
+```
+
+A HEM is native code. It runs with your rights and can read and change anything
+your account can, outside the editor. Run only modules you trust. The helper keeps
+the module out of the editor's process and screen, but it is not a sandbox.
+
+The module runs only when its registration accepts the view mode, the kind of
+file and the block, as in the F11 menu of HIEW; otherwise the command names what is
+missing. `--mode` selects the view mode for this run. The module's questions
+take the `--hem-answer` values in order:
+
+| Question | Answer |
+| --- | --- |
+| Message | A key: a letter such as `y`, `Enter` or `Esc` |
+| Menu | The 1-based item number, a function key such as `F2` or `Shift+F10`, or `Esc` |
+| Window | A function key the window offers, or anything else to close it |
+| Text or file name | The text, `text:TEXT` for text that would read as another answer, or `Esc` |
+| Text or hex bytes | `text:TEXT`, `hex:BYTES` or `Esc` |
+| Esc in a wait loop | `Break` when it is the next answer; other answers wait for the next question |
+
+A question without an answer gets Esc. What the module writes does not reach the
+file. The module reads its own writes during the run, and the report shows the
+bytes that differ as one proposed edit. Only `--extension-copy PATH` stores the
+edited bytes, in a new file. A module that
+returns an error loses its writes. The report lists the questions and answers, the
+result, the error text the module set, where it asked the editor to go, and notes
+about services it used that hiewbie does not provide yet. `--json` prints the same
+as a schema version 1 object.
+
+A module that only serves other modules through `Hem2HemGate` has nothing to run.
+Modules that restart HIEW itself, such as Elevate, do not work, because the helper
+is not HIEW. The Names and ColorMarker services return an error for now.
+
 A `file` gives a module more than fits in a field, such as a list of patterns. The
 module gets the content and never the path, and it cannot open another file. A
 manifest cannot have a default for it, so a module never suggests a file of yours.
