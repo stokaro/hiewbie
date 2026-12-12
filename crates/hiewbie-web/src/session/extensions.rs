@@ -229,6 +229,12 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) proposal: Option<ExtensionProposalFrame>,
     /// The findings are marked in the views.
     pub(super) marked: bool,
+    /// Findings from an earlier run of this extension are kept in Names.
+    pub(super) kept: bool,
+    /// F3 can mark findings or clear this extension's earlier marks.
+    pub(super) mark_available: bool,
+    /// F4 can keep findings or remove this extension's earlier annotations.
+    pub(super) keep_available: bool,
     /// Data the page can fetch with `hx_extension_output`.
     pub(super) output: Option<ExtensionOutputFrame>,
     /// The analysis still runs, and these are its results so far.
@@ -966,7 +972,13 @@ impl<S: ByteSource> Session<S> {
             .filter(|results| results.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
         let owner = results.manifest.id.clone();
-        if self.editor.extension_marks_owner() == Some(owner.as_str()) {
+        let actions = self
+            .editor
+            .extension_finding_actions(&owner, !results.findings.is_empty());
+        if !actions.can_mark {
+            return Err(Error::Unavailable("This report has no findings to mark"));
+        }
+        if actions.marked {
             self.editor.clear_extension_marks(Some(&owner));
             self.status = "Marks cleared".into();
             return Ok(());
@@ -986,6 +998,12 @@ impl<S: ByteSource> Session<S> {
             .as_ref()
             .filter(|results| results.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
+        let actions = self
+            .editor
+            .extension_finding_actions(&results.manifest.id, !results.findings.is_empty());
+        if !actions.can_keep {
+            return Err(Error::Unavailable("This report has no findings to keep"));
+        }
         let kept = self.editor.toggle_extension_findings(
             &results.manifest.id,
             results.revision.clone(),
@@ -1302,9 +1320,11 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(super) fn extension_results_frame(&self) -> Option<ExtensionResultsFrame> {
-        self.extension_results
-            .as_ref()
-            .map(|results| ExtensionResultsFrame {
+        self.extension_results.as_ref().map(|results| {
+            let finding_actions = self
+                .editor
+                .extension_finding_actions(&results.manifest.id, !results.findings.is_empty());
+            ExtensionResultsFrame {
                 ticket: results.ticket,
                 name: results.manifest.name.clone(),
                 summary: results.message.clone().unwrap_or_else(|| {
@@ -1363,7 +1383,10 @@ impl<S: ByteSource> Session<S> {
                 live: results.live,
                 earlier: results.earlier,
                 problem: results.problem.clone(),
-                marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),
+                marked: finding_actions.marked,
+                kept: finding_actions.kept,
+                mark_available: finding_actions.can_mark,
+                keep_available: finding_actions.can_keep,
                 output: results.derived.as_ref().zip(results.manifest.output).map(
                     |(derived, kind)| ExtensionOutputFrame {
                         kind: kind.name(),
@@ -1378,6 +1401,7 @@ impl<S: ByteSource> Session<S> {
                         movement: proposal.movement(),
                         preview: proposal.preview(PREVIEW_BYTES),
                     }),
-            })
+            }
+        })
     }
 }

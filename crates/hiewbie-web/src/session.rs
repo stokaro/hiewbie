@@ -6308,12 +6308,16 @@ mod tests {
                 elapsed_ms: 0,
             });
         }
+        let results = session.frame().extension_results.unwrap();
+        assert!(!results.kept && results.keep_available);
         session.request(Request::ExtensionKeep { ticket: ticket + 1 });
         assert!(session.frame().request_failed);
         session.request(Request::ExtensionKeep { ticket });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         assert_eq!(frame.status, "Added 2 comments");
+        let results = frame.extension_results.unwrap();
+        assert!(results.kept && results.keep_available);
         let owners: Vec<_> = session
             .editor
             .annotations()
@@ -6327,7 +6331,10 @@ mod tests {
         );
         assert!(!session.dirty());
         session.request(Request::ExtensionKeep { ticket });
-        assert_eq!(session.frame().status, "Removed 2 comments");
+        let frame = session.frame();
+        assert_eq!(frame.status, "Removed 2 comments");
+        let results = frame.extension_results.unwrap();
+        assert!(!results.kept && results.keep_available);
         assert!(session.editor.annotations().entries().is_empty());
     }
 
@@ -6350,12 +6357,14 @@ mod tests {
                 elapsed_ms: 0,
             });
         }
-        assert!(!session.frame().extension_results.unwrap().marked);
+        let results = session.frame().extension_results.unwrap();
+        assert!(!results.marked && results.mark_available);
         session.request(Request::ExtensionMark { ticket });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         assert_eq!(frame.status, "Marked 2 findings until the document changes");
-        assert!(frame.extension_results.unwrap().marked);
+        let results = frame.extension_results.unwrap();
+        assert!(results.marked && results.mark_available);
         let style = |session: &Session<MemorySource>, offset: u64| {
             session.annotation_style(FileOffset::new(offset))
         };
@@ -6364,7 +6373,10 @@ mod tests {
         assert!(!session.dirty());
 
         session.request(Request::ExtensionMark { ticket });
-        assert_eq!(session.frame().status, "Marks cleared");
+        let frame = session.frame();
+        assert_eq!(frame.status, "Marks cleared");
+        let results = frame.extension_results.unwrap();
+        assert!(!results.marked && results.mark_available);
         assert!(style(&session, 0x10).is_none());
 
         // A change to the document hides the marks.
@@ -6388,6 +6400,43 @@ mod tests {
         // A stale ticket cannot mark anything.
         session.request(Request::ExtensionMark { ticket });
         assert!(session.frame().request_failed);
+    }
+
+    #[test]
+    fn browser_empty_results_only_offer_cleanup_for_the_same_extension() {
+        let mut session = session_with_plugin();
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
+            .unwrap();
+        let index = analysis_index(&mut session);
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = finish_extension(&mut session);
+        session.request(Request::ExtensionMark { ticket });
+        session.request(Request::ExtensionKeep { ticket });
+        session.request(Request::ExtensionResultsClose);
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(0x3f)))
+            .unwrap();
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert!(results.rows.is_empty());
+        assert!(results.marked && results.kept && results.mark_available && results.keep_available);
+
+        session.request(Request::ExtensionMark { ticket });
+        session.request(Request::ExtensionKeep { ticket });
+        let results = session.frame().extension_results.unwrap();
+        assert!(
+            !results.marked && !results.kept && !results.mark_available && !results.keep_available
+        );
     }
 
     #[test]
@@ -7091,6 +7140,7 @@ mod tests {
         let ticket = finish_extension(&mut session);
         let results = session.frame().extension_results.unwrap();
         assert_eq!(results.summary, "2 bytes as a C array");
+        assert!(!results.mark_available && !results.keep_available);
         let output = results.output.unwrap();
         assert_eq!((output.kind, output.length), ("text", 96));
         let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
@@ -7171,6 +7221,21 @@ mod tests {
         };
         let command = Command::SelectFileBlock(range);
         session.editor.dispatch(command).unwrap();
+        let revision = session.editor.document().revision().unwrap();
+        let other = hiewbie_core::ExtensionMark {
+            range,
+            label: "other result".into(),
+            is_name: false,
+            color: None,
+        };
+        session
+            .editor
+            .set_extension_marks("other", revision.clone(), vec![other.clone()])
+            .unwrap();
+        session
+            .editor
+            .toggle_extension_findings("other", revision, vec![other])
+            .unwrap();
         let index = session.frame().extensions.len() - 1;
         let field = |session: &mut Session<MemorySource>| {
             let argument = &session.frame().extensions[index].arguments[0];
@@ -7196,6 +7261,25 @@ mod tests {
         finish_extension(&mut session);
         let results = session.frame().extension_results.unwrap();
         assert_eq!(results.summary, "CRC-16: BB3D");
+        assert!(results.rows.is_empty());
+        assert!(!results.mark_available && !results.keep_available);
+        session.request(Request::ExtensionMark {
+            ticket: results.ticket,
+        });
+        assert!(session.frame().request_failed);
+        assert_eq!(session.editor.extension_marks_owner(), Some("other"));
+        session.request(Request::ExtensionKeep {
+            ticket: results.ticket,
+        });
+        assert!(session.frame().request_failed);
+        assert!(
+            session
+                .editor
+                .annotations()
+                .entries()
+                .iter()
+                .any(|entry| entry.owner.as_deref() == Some("other"))
+        );
         assert_eq!(field(&mut session), ("CRC-16".into(), choices));
     }
 

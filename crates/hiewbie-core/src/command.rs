@@ -132,6 +132,34 @@ use block_transfer::PendingTransfer;
 pub use extension_marks::ExtensionMark;
 use extension_marks::{ExtensionMarks, MAX_EXTENSION_MARKS};
 
+/// Availability and current state of the generic finding actions for one
+/// extension result. Frontends use this shared state for buttons, keys, help,
+/// and dispatch so an empty report cannot expose a no-op action.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExtensionFindingActions {
+    /// The current visible mark layer belongs to this extension.
+    pub marked: bool,
+    /// Names or comments from an earlier run still belong to this extension.
+    pub kept: bool,
+    /// A mark action can add findings or clear this extension's prior marks.
+    pub can_mark: bool,
+    /// A keep action can add findings or remove this extension's prior entries.
+    pub can_keep: bool,
+}
+
+impl ExtensionFindingActions {
+    /// Recompute availability after an interactive result replaces its
+    /// findings. Existing owned marks and annotations remain removable.
+    #[must_use]
+    pub const fn with_findings(self, has_findings: bool) -> Self {
+        Self {
+            can_mark: has_findings || self.marked,
+            can_keep: has_findings || self.kept,
+            ..self
+        }
+    }
+}
+
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan};
 pub use block_import::BlockImportPlan;
 pub use catalog::{
@@ -3479,6 +3507,9 @@ impl<S: ByteSource> Editor<S> {
         revision: DocumentRevision,
         marks: Vec<ExtensionMark>,
     ) -> Result<(), Error> {
+        if marks.is_empty() {
+            return Err(Error::Unavailable("This report has no findings to mark"));
+        }
         self.extension_marks = Some(self.bind_marks(owner, revision, marks)?);
         Ok(())
     }
@@ -3552,6 +3583,24 @@ impl<S: ByteSource> Editor<S> {
             .as_ref()
             .filter(|marks| marks.revision.matches(&self.document))
             .map(|marks| marks.owner.as_str())
+    }
+
+    /// Generic result actions for `owner`. A result without findings can only
+    /// remove state that the same extension created in an earlier run.
+    #[must_use]
+    pub fn extension_finding_actions(
+        &self,
+        owner: &str,
+        has_findings: bool,
+    ) -> ExtensionFindingActions {
+        let marked = self.extension_marks_owner() == Some(owner);
+        let kept = self.annotations.has_owned(owner);
+        ExtensionFindingActions {
+            marked,
+            kept,
+            can_mark: has_findings || marked,
+            can_keep: has_findings || kept,
+        }
     }
 
     /// Whether a visible extension mark covers this byte. Marks are hidden

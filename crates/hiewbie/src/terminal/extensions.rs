@@ -16,7 +16,7 @@ use hiewbie_core::extensions::{
     Descriptor, Entry, Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionFindingActions, FileOffset};
 use hiewbie_plugin::{
     Analysis, Finding, FollowStep, Follower, LinkedPart, MAX_VIEW_ROW_CHARS, News, Plugin,
     Rejection, Report, Request, RowEffect, RowStyle, ViewEvent, ViewKey, ViewRow, ViewSize,
@@ -115,45 +115,25 @@ const REQUEST_KEYS: &[Binding<ExtensionAction>] = &[
 
 const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionAction::Mark)
     .documented("Underline and label the findings until the document changes");
+const CLEAR_MARKS_KEY: Binding<ExtensionAction> = Binding::new(3, "Clear", ExtensionAction::Mark)
+    .documented("Remove this extension's marks from the views");
 const KEEP_KEY: Binding<ExtensionAction> = Binding::new(4, "Keep", ExtensionAction::Keep)
-    .documented("Add the findings to Names as names and comments; F4 again removes them");
+    .documented("Add the findings to Names as names and comments");
+const REMOVE_KEPT_KEY: Binding<ExtensionAction> = Binding::new(4, "Remove", ExtensionAction::Keep)
+    .documented("Remove this extension's earlier findings from Names");
 
 const SAVE_KEY: Binding<ExtensionAction> = Binding::new(2, "Save", ExtensionAction::Save)
     .documented("Save what the extension derived to a new file");
 
-const RESULT_KEYS: &[Binding<ExtensionAction>] =
-    &[Binding::help_key(ExtensionAction::Help), MARK_KEY, KEEP_KEY];
-
 /// The view the header command opened instead of the editor's own.
 const HEADER_KEY: Binding<ExtensionAction> = Binding::new(8, "Header", ExtensionAction::Header)
     .documented("Show the editor's own header page for this file");
-const FORMAT_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    MARK_KEY,
-    KEEP_KEY,
-    HEADER_KEY,
-];
-const FORMAT_OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    SAVE_KEY,
-    MARK_KEY,
-    KEEP_KEY,
-    HEADER_KEY,
-];
 
 /// The keys of the prompt for the path of derived output.
 const PATH_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Append", ExtensionAction::Append)
         .documented("Add the output to the end of the file, or create it"),
-];
-
-/// The keys of a report that came with derived output.
-const OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    SAVE_KEY,
-    MARK_KEY,
-    KEEP_KEY,
 ];
 
 /// Directory entries examined in one scan. A larger directory is reported
@@ -387,6 +367,8 @@ struct Results {
     guest: Option<Box<Analysis>>,
     /// The keys of the manifest that do nothing in this view, and why.
     unavailable: Vec<(ActionKey, String)>,
+    /// Generic finding actions shared with the browser presentation.
+    finding_actions: ExtensionFindingActions,
 }
 
 /// A module that failed or was canceled keeps its last view.
@@ -443,6 +425,9 @@ impl Results {
 
     /// Show the report of a view event and keep the guest for the next one.
     fn redraw(&mut self, report: Report, guest: Box<Analysis>) {
+        self.finding_actions = self
+            .finding_actions
+            .with_findings(!report.findings.is_empty());
         self.guest = report.interactive.then_some(guest);
         self.unavailable = report.unavailable;
         self.message = report.message;
@@ -582,6 +567,53 @@ impl Results {
             .max()
             .unwrap_or(0)
     }
+
+    fn finding_action_hint(&self) -> String {
+        let mut hint = String::new();
+        if self.finding_actions.can_mark {
+            hint.push_str(if self.finding_actions.marked {
+                " | F3 Clear"
+            } else {
+                " | F3 Mark"
+            });
+        }
+        if self.finding_actions.can_keep {
+            hint.push_str(if self.finding_actions.kept {
+                " | F4 Remove"
+            } else {
+                " | F4 Keep"
+            });
+        }
+        hint
+    }
+
+    fn footer_hint(&self) -> String {
+        let derived = self.derived_summary();
+        let mut hint = if self.findings.is_empty() {
+            derived.map_or_else(String::new, |derived| format!("F2 saves {derived}"))
+        } else {
+            format!(
+                "Enter goes to {}{}{}",
+                if derived.is_some() {
+                    "it"
+                } else {
+                    "the finding"
+                },
+                if derived.is_some() { " | F2 Save" } else { "" },
+                if self.view.is_empty() {
+                    ""
+                } else {
+                    " | Tab View"
+                },
+            )
+        };
+        hint.push_str(&self.finding_action_hint());
+        if !hint.is_empty() {
+            hint.push_str(" | ");
+        }
+        hint.push_str("Esc returns");
+        hint
+    }
 }
 
 impl ExtensionPicker {
@@ -635,47 +667,64 @@ impl ExtensionPicker {
         } else {
             self.named_keys()
         };
+        let functions = self.functions();
         modal_keys::render_named(
             frame,
             area,
-            self.functions(),
+            &functions,
             &named,
             modal_keys::Bar::Compact,
             held,
         );
     }
 
-    pub(super) fn functions(&self) -> &'static [Binding<ExtensionAction>] {
+    pub(super) fn functions(&self) -> Vec<Binding<ExtensionAction>> {
         // A HEM dialog lists its own keys; the catalog's do not apply.
         if self.help.is_some() || self.hem.is_some() {
-            &[]
+            Vec::new()
         } else if let Some(path) = &self.path {
             if path.browsing_history() {
-                &[]
+                Vec::new()
             } else if self.results.is_some() {
-                PATH_KEYS
+                PATH_KEYS.to_vec()
             } else {
-                HELP_KEYS
+                HELP_KEYS.to_vec()
             }
         } else if self.form.is_some() {
-            HELP_KEYS
+            HELP_KEYS.to_vec()
         } else if self.question.is_some() {
-            REQUEST_KEYS
+            REQUEST_KEYS.to_vec()
         } else if self.effect().is_some() {
-            HELP_KEYS
+            HELP_KEYS.to_vec()
         } else if let Some(results) = &self.results {
             if results.proposal.is_some() {
-                REVIEW_KEYS
+                REVIEW_KEYS.to_vec()
             } else {
-                match (results.derived.is_some(), self.format) {
-                    (true, true) => FORMAT_OUTPUT_KEYS,
-                    (true, false) => OUTPUT_KEYS,
-                    (false, true) => FORMAT_KEYS,
-                    (false, false) => RESULT_KEYS,
+                let mut keys = vec![Binding::help_key(ExtensionAction::Help)];
+                if results.derived.is_some() {
+                    keys.push(SAVE_KEY);
                 }
+                if results.finding_actions.can_mark {
+                    keys.push(if results.finding_actions.marked {
+                        CLEAR_MARKS_KEY
+                    } else {
+                        MARK_KEY
+                    });
+                }
+                if results.finding_actions.can_keep {
+                    keys.push(if results.finding_actions.kept {
+                        REMOVE_KEPT_KEY
+                    } else {
+                        KEEP_KEY
+                    });
+                }
+                if self.format {
+                    keys.push(HEADER_KEY);
+                }
+                keys
             }
         } else {
-            LIST_KEYS
+            LIST_KEYS.to_vec()
         }
     }
 
@@ -931,8 +980,9 @@ impl ExtensionPicker {
             let tab = if results.findings.is_empty() {
                 ""
             } else {
-                " | Tab Findings | F3 Mark"
+                " | Tab Findings"
             };
+            let finding_actions = results.finding_action_hint();
             let action = match results.view.get(results.view_selected) {
                 Some(ViewRow {
                     command: Some(command),
@@ -951,7 +1001,7 @@ impl ExtensionPicker {
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                format!("Enter {action}{save}{tab} | Esc returns"),
+                format!("Enter {action}{save}{tab}{finding_actions} | Esc returns"),
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
@@ -997,28 +1047,7 @@ impl ExtensionPicker {
                     format!("{}: {count} findings", escaped_text(&results.manifest.name))
                 }
             };
-            let footer = [
-                self.error.clone().unwrap_or(summary),
-                match results.derived_summary() {
-                    Some(derived) if results.findings.is_empty() => {
-                        format!("F2 saves {derived} | Esc returns")
-                    }
-                    derived => format!(
-                        "Enter goes to {}{}{} | F3 Mark | Esc returns",
-                        if derived.is_some() {
-                            "it"
-                        } else {
-                            "the finding"
-                        },
-                        if derived.is_some() { " | F2 Save" } else { "" },
-                        if results.view.is_empty() {
-                            ""
-                        } else {
-                            " | Tab View"
-                        },
-                    ),
-                },
-            ];
+            let footer = [self.error.clone().unwrap_or(summary), results.footer_hint()];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
                     Paragraph::new(label).style(PANEL),
@@ -1189,7 +1218,8 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
         }
-        if let Some(Ok(action)) = modal_keys::action(picker.functions(), key) {
+        let functions = picker.functions();
+        if let Some(Ok(action)) = modal_keys::action(&functions, key) {
             match action {
                 ExtensionAction::Help => {
                     let topic = if picker.path.is_some() || picker.form.is_some() {
@@ -1198,7 +1228,7 @@ impl<S: ByteSource> Ui<S> {
                         HelpTopic::Extensions
                     };
                     let mut help = Help::new(topic)
-                        .with_bindings(picker.functions())
+                        .with_bindings(&functions)
                         .with_named_keys(picker.named_keys());
                     if let Some(manifest) = picker.described(&self.extensions) {
                         let heading = format!("{} {}", manifest.name, manifest.version);
@@ -1294,7 +1324,9 @@ impl<S: ByteSource> Ui<S> {
                 ExtensionAction::Mark => {
                     if let Some(results) = &picker.results {
                         let owner = results.manifest.id.as_str();
-                        picker.error = if self.editor.extension_marks_owner() == Some(owner) {
+                        picker.error = if !results.finding_actions.can_mark {
+                            Some("This report has no findings to mark".into())
+                        } else if results.finding_actions.marked {
                             self.editor.clear_extension_marks(Some(owner));
                             Some("Marks cleared".into())
                         } else {
@@ -1310,15 +1342,27 @@ impl<S: ByteSource> Ui<S> {
                                 Err(error) => Some(error.to_string()),
                             }
                         };
+                        if let Some(results) = &mut picker.results {
+                            results.finding_actions = self.editor.extension_finding_actions(
+                                &results.manifest.id,
+                                !results.findings.is_empty(),
+                            );
+                        }
                     }
                 }
                 ExtensionAction::Keep => {
                     if let Some(results) = &picker.results {
-                        let kept = self.editor.toggle_extension_findings(
-                            &results.manifest.id,
-                            results.revision.clone(),
-                            hiewbie_plugin::marks(results.base, &results.findings),
-                        );
+                        let kept = if results.finding_actions.can_keep {
+                            self.editor.toggle_extension_findings(
+                                &results.manifest.id,
+                                results.revision.clone(),
+                                hiewbie_plugin::marks(results.base, &results.findings),
+                            )
+                        } else {
+                            Err(hiewbie_core::Error::Unavailable(
+                                "This report has no findings to keep",
+                            ))
+                        };
                         picker.error = Some(match kept {
                             Ok(kept) => {
                                 self.annotation_visit.dirty |= kept.changed();
@@ -1326,6 +1370,12 @@ impl<S: ByteSource> Ui<S> {
                             }
                             Err(error) => error.to_string(),
                         });
+                        if let Some(results) = &mut picker.results {
+                            results.finding_actions = self.editor.extension_finding_actions(
+                                &results.manifest.id,
+                                !results.findings.is_empty(),
+                            );
+                        }
                     }
                 }
                 ExtensionAction::Unload => {
@@ -2290,6 +2340,9 @@ impl<S: ByteSource> Ui<S> {
                     }
                     _ => {}
                 }
+                let finding_actions = self
+                    .editor
+                    .extension_finding_actions(&run.manifest.id, !report.findings.is_empty());
                 Some(Box::new(Results {
                     guest: report.interactive.then_some(analysis),
                     manifest: run.manifest,
@@ -2308,6 +2361,7 @@ impl<S: ByteSource> Ui<S> {
                     proposal,
                     effect: None,
                     unavailable: report.unavailable,
+                    finding_actions,
                 }))
             }
             None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {

@@ -1027,6 +1027,100 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
 }
 
 #[test]
+fn empty_results_only_offer_cleanup_for_state_owned_by_the_same_extension() {
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(4)))
+        .unwrap();
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.extension_marks_owner(), Some("int3-runs"));
+    assert!(
+        ui.editor
+            .annotations()
+            .entries()
+            .iter()
+            .any(|entry| entry.owner.as_deref() == Some("int3-runs"))
+    );
+
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x3f)))
+        .unwrap();
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let empty = screen(&mut ui, 80, 25);
+    assert!(empty.contains("F3 Clear | F4 Remove"), "{empty}");
+    assert!(
+        empty.contains("3Clear") && empty.contains("4Remove"),
+        "{empty}"
+    );
+
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.extension_marks_owner(), None);
+    key(&mut ui, KeyCode::F(4));
+    assert!(
+        !ui.editor
+            .annotations()
+            .entries()
+            .iter()
+            .any(|entry| entry.owner.as_deref() == Some("int3-runs"))
+    );
+}
+
+#[test]
+fn fresh_summary_only_results_hide_mark_and_keep_and_preserve_other_owners() {
+    let mut ui = ui(b"123456789");
+    let revision = ui.editor.document().revision().unwrap();
+    let other = hiewbie_core::ExtensionMark {
+        range: FileRange {
+            offset: FileOffset::new(0),
+            len: 1,
+        },
+        label: "other".into(),
+        is_name: false,
+        color: None,
+    };
+    ui.editor
+        .set_extension_marks("other", revision.clone(), vec![other.clone()])
+        .unwrap();
+    ui.editor
+        .toggle_extension_findings("other", revision, vec![other])
+        .unwrap();
+    for offset in [0, 8] {
+        ui.editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/block-sum/block-sum.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("CRC-32: CBF43926"), "{results}");
+    for absent in ["F3 Mark", "F4 Keep", "3Mark", "4Keep"] {
+        assert!(!results.contains(absent), "{absent} appears in {results}");
+    }
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.extension_marks_owner(), Some("other"));
+    assert!(
+        ui.editor
+            .annotations()
+            .entries()
+            .iter()
+            .any(|entry| entry.owner.as_deref() == Some("other"))
+    );
+}
+
+#[test]
 fn findings_kept_with_f4_become_comments_that_f4_removes_again() {
     use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
 
@@ -1299,7 +1393,7 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
         "00000010 e_magic               5A4D  'MZ'",
         "00000012 e_cblp                0000",
         "DOS and PE file headers; Space folds a section",
-        "Enter acts on the row | Tab Findings | F3 Mark | Esc returns",
+        "Enter acts on the row | Tab Findings | F3 Mark | F4 Keep | Esc returns",
     ] {
         assert!(view.contains(expected), "{expected} missing in {view}");
     }
@@ -2510,6 +2604,7 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     let results = screen(&mut ui, 80, 25);
     assert!(results.contains("2 bytes as a C array"), "{results}");
     assert!(results.contains("F2 saves 96 bytes of text"), "{results}");
+    assert!(!results.contains("F3 Mark") && !results.contains("F4 Keep"));
 
     let save = |ui: &mut Ui<FileSource>, path: &std::path::Path| {
         ui.paste(path.to_str().unwrap());
@@ -2674,7 +2769,7 @@ fn f1_starts_with_what_the_extension_says_about_itself() {
     }
     let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/plugins/block-sum/block-sum.hxe");
-    let about = |ui: &mut Ui<MemorySource>, next: &str| {
+    let about = |ui: &mut Ui<MemorySource>, next: &str, absent: &[&str]| {
         key(ui, KeyCode::F(1));
         let help = screen(ui, 80, 50);
         for text in [
@@ -2685,6 +2780,12 @@ fn f1_starts_with_what_the_extension_says_about_itself() {
         ] {
             assert!(help.contains(text), "{help}");
         }
+        for text in absent {
+            assert!(
+                !help.contains(text),
+                "{text} unexpectedly appears in {help}"
+            );
+        }
         // The text scrolls like the other rows and runs nothing.
         key(ui, KeyCode::Down);
         key(ui, KeyCode::Char(' '));
@@ -2693,12 +2794,12 @@ fn f1_starts_with_what_the_extension_says_about_itself() {
         assert!(!screen(ui, 80, 50).contains("as in zlib"));
     };
     load(&mut ui, &example);
-    about(&mut ui, "Rescan");
+    about(&mut ui, "Rescan", &[]);
     key(&mut ui, KeyCode::Enter);
-    about(&mut ui, "[StringEdit]");
+    about(&mut ui, "[StringEdit]", &[]);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
-    about(&mut ui, "Keep");
+    about(&mut ui, "Escape", &["Mark", "Keep"]);
     key(&mut ui, KeyCode::Esc);
 
     // Neither the path field nor an operation has such a text.

@@ -3880,6 +3880,7 @@ function renderExtensionResults(data) {
     const reviewing = Boolean(data.proposal);
     const shown = {
         ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive,
+        kept: data.kept, markAvailable: data.mark_available, keepAvailable: data.keep_available,
         live: data.live, earlier: data.earlier,
     };
     const problem = [];
@@ -4097,11 +4098,23 @@ function renderExtensionResults(data) {
         entry.dataset.extensionKey = key;
         return entry;
     });
-    const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
-        () => send("extension_mark", { ticket: data.ticket }));
-    mark.title = "Underline the findings in the views until the document changes";
-    const keep = button("F4 Keep in Names", () => send("extension_keep", { ticket: data.ticket }));
-    keep.title = "Add the findings to Names; choose again to remove them";
+    const findingActions = [];
+    if (data.mark_available) {
+        const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
+            () => send("extension_mark", { ticket: data.ticket }));
+        mark.title = data.marked
+            ? "Remove this extension's marks from the views"
+            : "Underline the findings in the views until the document changes";
+        findingActions.push(mark);
+    }
+    if (data.keep_available) {
+        const keep = button(data.kept ? "F4 Remove from Names" : "F4 Keep in Names",
+            () => send("extension_keep", { ticket: data.ticket }));
+        keep.title = data.kept
+            ? "Remove this extension's earlier findings from Names"
+            : "Add the findings to Names";
+        findingActions.push(keep);
+    }
     releaseExtensionOutput();
     extensionResultsPanel = { ...shown, output: data.output };
     const save = [];
@@ -4126,7 +4139,7 @@ function renderExtensionResults(data) {
     }
     const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...problem, ...view, ...actions, ...rows, ...save, mark, keep, ...header, ...help,
+        [summary, ...problem, ...view, ...actions, ...rows, ...save, ...findingActions, ...header, ...help,
             button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
@@ -5912,10 +5925,12 @@ document.addEventListener("keydown", (event) => {
             action = () => extensionRequestPanel.refuse.click();
         }
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
-        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
+        else if (extensionResultsPanel && extensionResultsPanel.markAvailable
+            && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
             action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
         }
-        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
+        else if (extensionResultsPanel && extensionResultsPanel.keepAvailable
+            && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
             action = () => send("extension_keep", { ticket: extensionResultsPanel.ticket });
         }
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F8" && !panelStack.length

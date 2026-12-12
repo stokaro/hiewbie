@@ -92,6 +92,9 @@ impl<S: ByteSource> Editor<S> {
         findings: Vec<ExtensionMark>,
     ) -> Result<KeptFindings, Error> {
         self.check_annotation_context()?;
+        if findings.is_empty() && !self.annotations.has_owned(owner) {
+            return Err(Error::Unavailable("This report has no findings to keep"));
+        }
         let findings = self.bind_marks(owner, revision, findings)?.marks;
         self.annotations.toggle_owned(
             owner,

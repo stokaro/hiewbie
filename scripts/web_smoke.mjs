@@ -3973,16 +3973,17 @@ try {
     assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
         .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    // Both buttons and their keyboard equivalents share the same actions.
     // F3 underlines the findings in the view; the file stays clean.
-    await key("F3");
+    await clickFormButton("F3 Mark in views");
     await waitStatus("Marked 2 findings until the document changes");
     await poll("the clear-marks button", async () => (await text("#dialog-form")).includes("F3 Clear marks"));
     // F4 keeps them as comments, and F4 again takes them back.
-    await key("F4");
+    await clickFormButton("F4 Keep in Names");
     await waitStatus("Added 2 comments");
     await key("F4");
     await waitStatus("Removed 2 comments");
-    await key("F4");
+    await clickFormButton("F4 Keep in Names");
     await waitStatus("Added 2 comments");
     await evaluate('document.querySelectorAll("#dialog-form .extension-finding")[1].click()');
     await waitPosition("0000000000000038");
@@ -4000,6 +4001,21 @@ try {
     ["FO 10 · comment · [int3-runs] int3 padding", "FO 38 · comment · [int3-runs] int3 padding"]);
     await key("Escape");
     await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
+    await goto("3F");
+    await key("F11");
+    await runEntry("Int3 padding runs");
+    await poll("the empty rerun cleanup actions", async () => {
+        const dialog = await text("#dialog-form");
+        return dialog.includes("F3 Clear marks") && dialog.includes("F4 Remove from Names");
+    });
+    await key("F3");
+    await waitStatus("Marks cleared");
+    await clickFormButton("F4 Remove from Names");
+    await waitStatus("Removed 2 comments");
+    assert(!((await text("#dialog-form")).includes("F3 Mark in views")));
+    assert(!((await text("#dialog-form")).includes("F4 Keep in Names")));
+    await key("Escape");
+    await poll("the closed empty rerun", () => evaluate('document.querySelector("#popup").hidden'));
     await loadPlugin("spin.hxe", "spin.wasm");
     await waitStatus("Extension registered");
     await key("F11");
@@ -4312,6 +4328,8 @@ try {
     await runEntry("Block as a C array");
     await poll("the output results", async () =>
         (await text("#dialog-title")) === "Extensions · Block as a C array");
+    assert(!((await text("#dialog-form")).includes("F3 Mark in views")));
+    assert(!((await text("#dialog-form")).includes("F4 Keep in Names")));
     const outputControl = () => evaluate(`(() => {
         const control = document.querySelector("#dialog-form .extension-output");
         return { tag: control.tagName, text: control.textContent, name: control.download };
@@ -4415,6 +4433,14 @@ try {
     })()`);
     await poll("the result for the choice", async () =>
         (await text("#dialog-form")).includes("Sum of bytes: 00000010"));
+    const checksumResults = await text("#dialog-form");
+    assert(!checksumResults.includes("F3 Mark in views"));
+    assert(!checksumResults.includes("F4 Keep in Names"));
+    await key("F3");
+    await key("F4");
+    const unchangedChecksumResults = await text("#dialog-form");
+    assert(!unchangedChecksumResults.includes("F3 Clear marks"));
+    assert(!unchangedChecksumResults.includes("F4 Remove from Names"));
     await key("Escape");
     await poll("the closed checksum", () => evaluate('document.querySelector("#popup").hidden'));
     await openChoice("Sum of bytes");
