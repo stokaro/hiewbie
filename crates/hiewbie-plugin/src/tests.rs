@@ -1971,6 +1971,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         modified_time: false,
         actions: Vec::new(),
         arguments: Vec::new(),
+        integration: None,
         help: Vec::new(),
     }
 }

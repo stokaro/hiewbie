@@ -1,8 +1,10 @@
 //! Bounded extension manifests. Version 1 selects a built-in operation that
-//! executes through Editor. Version 2 names a WebAssembly analysis module
-//! that a frontend loads, verifies against the manifest hash, and runs on a
-//! copy of a byte range. A module with an edit capability may propose changes;
-//! they reach the document only through
+//! executes through Editor. Version 2 names a WebAssembly analysis module.
+//! Version 3 additionally declares commands and resident views that frontends
+//! integrate into ordinary editor workflows. A frontend loads and verifies
+//! the module against the manifest hash and runs it on a copy of a byte range.
+//! A module with an edit capability may propose changes; they reach the
+//! document only through
 //! [`crate::Editor::apply_extension_edit`] after the user confirms them.
 
 mod grants;
@@ -559,6 +561,390 @@ pub struct AnalysisManifest {
     pub help: Vec<String>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
+    /// Version 3 declarations for ordinary commands and resident views.
+    /// `None` preserves the exact version 2 invocation contract.
+    pub integration: Option<IntegrationManifest>,
+}
+
+/// Version 3 contributions to ordinary editor workflows.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct IntegrationManifest {
+    pub commands: Vec<ExtensionCommand>,
+    pub views: Vec<ResidentView>,
+}
+
+impl AnalysisManifest {
+    /// Why a version 3 command cannot yet use the version 1 analysis entry
+    /// point. ABI 2 removes these restrictions; keeping this decision in the
+    /// shared manifest model prevents native and browser frontends from
+    /// advertising different behavior while that work is in progress.
+    #[must_use]
+    pub fn legacy_command_blocker(&self, command: &ExtensionCommand) -> Option<&'static str> {
+        let integration = self.integration.as_ref()?;
+        if integration.commands.len() != 1 {
+            return Some("Multiple contributed commands require plugin ABI 2");
+        }
+        if command.arguments.len() != self.arguments.len()
+            || !command
+                .arguments
+                .iter()
+                .copied()
+                .eq(0..self.arguments.len())
+        {
+            return Some("Command-specific argument subsets require plugin ABI 2");
+        }
+        if integration
+            .views
+            .iter()
+            .any(|view| integration.commands.get(view.command) == Some(command))
+        {
+            return Some("Resident views require plugin ABI 2");
+        }
+        None
+    }
+}
+
+/// Where a contributed command is presented. Every command is also present in
+/// the shared command index; the explicit value records the manifest's desired
+/// ordinary surfaces.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommandPlacement {
+    Index,
+    Main,
+    Context,
+}
+
+/// State that must still hold when a contributed command is dispatched.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CommandApplicability {
+    pub document: bool,
+    /// `Some(true)` requires a completed block; `Some(false)` requires none.
+    pub block: Option<bool>,
+    /// Empty means any view mode; otherwise any listed mode is accepted.
+    pub modes: Vec<ViewMode>,
+    pub format: bool,
+    /// `Some(true)` requires writable; `Some(false)` requires read-only.
+    pub writable: Option<bool>,
+    pub idle: bool,
+    pub ready: bool,
+}
+
+/// One plugin command. `id` is local to the plugin; [`Self::full_id`] forms
+/// the public namespaced command identity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExtensionCommand {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// Indices into [`AnalysisManifest::arguments`], in declaration order.
+    pub arguments: Vec<usize>,
+    pub placements: Vec<CommandPlacement>,
+    pub applicability: CommandApplicability,
+    /// A normalized suggestion. Built-in bindings still win, and a frontend
+    /// must diagnose a conflict before binding this chord.
+    pub shortcut: Option<String>,
+}
+
+impl ExtensionCommand {
+    #[must_use]
+    pub fn full_id(&self, plugin: &str) -> String {
+        format!("extension.{plugin}.{}", self.id)
+    }
+
+    /// Why the command is unavailable in this current snapshot. The caller
+    /// must build the snapshot again immediately before dispatch.
+    #[must_use]
+    pub fn unavailable_reason(&self, context: ExtensionCommandContext) -> Option<&'static str> {
+        let applies = &self.applicability;
+        if applies.document && !context.document {
+            return Some("No document is open");
+        }
+        if applies
+            .block
+            .is_some_and(|required| required != context.block)
+        {
+            return Some(if applies.block == Some(true) {
+                "Mark a block first"
+            } else {
+                "Clear the marked block first"
+            });
+        }
+        if !applies.modes.is_empty() && !applies.modes.contains(&context.mode) {
+            return Some("This command is not available in the current view");
+        }
+        if applies.format && !context.format {
+            return Some("The open document does not have the required format");
+        }
+        if applies
+            .writable
+            .is_some_and(|required| required != context.writable)
+        {
+            return Some(if applies.writable == Some(true) {
+                "The document is read-only"
+            } else {
+                "This command is only for a read-only document"
+            });
+        }
+        if applies.idle && !context.idle {
+            return Some("Finish or cancel the current operation first");
+        }
+        if applies.ready && !context.ready {
+            return Some("A required extension service is unavailable");
+        }
+        None
+    }
+}
+
+/// Frontend-independent state used to evaluate a contributed command.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExtensionCommandContext {
+    pub document: bool,
+    pub block: bool,
+    pub mode: ViewMode,
+    pub format: bool,
+    pub writable: bool,
+    pub idle: bool,
+    pub ready: bool,
+}
+
+/// Host-rendered content of a resident nonmodal view.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ResidentViewKind {
+    List,
+    Structure,
+    Map,
+}
+
+/// Context changes a resident view asks to receive. Document closure and the
+/// initial snapshot are implicit lifecycle events.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ContextEvent {
+    Cursor,
+    Selection,
+    Revision,
+    Mode,
+    Focus,
+    Size,
+}
+
+/// A stateful view owned by a plugin and opened by one of its commands.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResidentView {
+    pub id: String,
+    /// Index into [`IntegrationManifest::commands`].
+    pub command: usize,
+    pub name: String,
+    pub kind: ResidentViewKind,
+    pub subscriptions: Vec<ContextEvent>,
+}
+
+impl ResidentView {
+    #[must_use]
+    pub fn full_id(&self, plugin: &str) -> String {
+        format!("extension-view.{plugin}.{}", self.id)
+    }
+}
+
+pub const MAX_EXTENSION_COMMANDS: usize = 8;
+pub const MAX_RESIDENT_VIEWS: usize = 4;
+
+fn valid_contribution_text(text: &str, limit: usize) -> bool {
+    (1..=limit).contains(&text.len())
+        && text.trim() == text
+        && text.bytes().all(|byte| (b' '..=b'~').contains(&byte))
+}
+
+fn parse_command_declaration(line: &str, arguments: &[Argument]) -> Option<ExtensionCommand> {
+    let mut fields = line.splitn(4, ':');
+    let id = fields.next().filter(|id| valid_id(id))?;
+    let argument_ids = fields.next()?;
+    let name = fields
+        .next()
+        .filter(|text| valid_contribution_text(text, 40))?;
+    let description = fields
+        .next()
+        .filter(|text| valid_contribution_text(text, 80))?;
+    let mut selected = Vec::new();
+    if argument_ids != "-" {
+        for id in argument_ids.split(',') {
+            let index = arguments.iter().position(|argument| argument.id == id)?;
+            if selected.contains(&index) {
+                return None;
+            }
+            selected.push(index);
+        }
+        if selected.is_empty() {
+            return None;
+        }
+    }
+    Some(ExtensionCommand {
+        id: id.into(),
+        name: name.into(),
+        description: description.into(),
+        arguments: selected,
+        placements: Vec::new(),
+        applicability: CommandApplicability {
+            document: false,
+            block: None,
+            modes: Vec::new(),
+            format: false,
+            writable: None,
+            idle: false,
+            ready: false,
+        },
+        shortcut: None,
+    })
+}
+
+fn command_for_line<'a, 'b>(
+    line: &'a str,
+    commands: &'b mut [ExtensionCommand],
+) -> Option<(&'a str, &'b mut ExtensionCommand)> {
+    let (id, value) = line.split_once(':')?;
+    let command = commands.iter_mut().find(|command| command.id == id)?;
+    Some((value, command))
+}
+
+fn parse_placements(line: &str, commands: &mut [ExtensionCommand]) -> bool {
+    let Some((values, command)) = command_for_line(line, commands) else {
+        return false;
+    };
+    if !command.placements.is_empty() {
+        return false;
+    }
+    command.placements.push(CommandPlacement::Index);
+    for value in values.split(',') {
+        let placement = match value {
+            "index" => CommandPlacement::Index,
+            "main" => CommandPlacement::Main,
+            "context" => CommandPlacement::Context,
+            _ => return false,
+        };
+        if command.placements.contains(&placement) {
+            if placement == CommandPlacement::Index {
+                continue;
+            }
+            return false;
+        }
+        command.placements.push(placement);
+    }
+    true
+}
+
+fn parse_applicability(line: &str, commands: &mut [ExtensionCommand]) -> bool {
+    let Some((values, command)) = command_for_line(line, commands) else {
+        return false;
+    };
+    let state = &mut command.applicability;
+    if state.document
+        || state.block.is_some()
+        || !state.modes.is_empty()
+        || state.format
+        || state.writable.is_some()
+        || state.idle
+        || state.ready
+    {
+        return false;
+    }
+    for value in values.split(',') {
+        match value {
+            "document" if !state.document => state.document = true,
+            "block" if state.block.is_none() => state.block = Some(true),
+            "no-block" if state.block.is_none() => state.block = Some(false),
+            "text" if !state.modes.contains(&ViewMode::Text) => state.modes.push(ViewMode::Text),
+            "hex" if !state.modes.contains(&ViewMode::Hex) => state.modes.push(ViewMode::Hex),
+            "code" if !state.modes.contains(&ViewMode::Code) => state.modes.push(ViewMode::Code),
+            "format" if !state.format => state.format = true,
+            "writable" if state.writable.is_none() => state.writable = Some(true),
+            "read-only" if state.writable.is_none() => state.writable = Some(false),
+            "idle" if !state.idle => state.idle = true,
+            "ready" if !state.ready => state.ready = true,
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn valid_shortcut(text: &str) -> bool {
+    let mut parts = text.split('+').peekable();
+    let mut modifiers = Vec::new();
+    while let Some(part) = parts.next() {
+        if parts.peek().is_none() {
+            return (!part.is_empty()
+                && part.len() <= 2
+                && part.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+                || part
+                    .strip_prefix('F')
+                    .and_then(|slot| slot.parse::<u8>().ok())
+                    .is_some_and(|slot| (1..=12).contains(&slot));
+        }
+        if !matches!(part, "Shift" | "Ctrl" | "Alt") || modifiers.contains(&part) {
+            return false;
+        }
+        modifiers.push(part);
+    }
+    false
+}
+
+fn parse_shortcut(line: &str, commands: &mut [ExtensionCommand]) -> bool {
+    let Some((value, command)) = command_for_line(line, commands) else {
+        return false;
+    };
+    if command.shortcut.is_some() || !valid_shortcut(value) {
+        return false;
+    }
+    command.shortcut = Some(value.into());
+    true
+}
+
+fn parse_view_declaration(line: &str, commands: &[ExtensionCommand]) -> Option<ResidentView> {
+    let mut fields = line.splitn(4, ':');
+    let id = fields.next().filter(|id| valid_id(id))?;
+    let command = fields.next()?;
+    let name = fields
+        .next()
+        .filter(|text| valid_contribution_text(text, 40))?;
+    let kind = match fields.next()? {
+        "list" => ResidentViewKind::List,
+        "structure" => ResidentViewKind::Structure,
+        "map" => ResidentViewKind::Map,
+        _ => return None,
+    };
+    Some(ResidentView {
+        id: id.into(),
+        command: commands.iter().position(|entry| entry.id == command)?,
+        name: name.into(),
+        kind,
+        subscriptions: Vec::new(),
+    })
+}
+
+fn parse_subscriptions(line: &str, views: &mut [ResidentView]) -> bool {
+    let Some((id, values)) = line.split_once(':') else {
+        return false;
+    };
+    let Some(view) = views.iter_mut().find(|view| view.id == id) else {
+        return false;
+    };
+    if !view.subscriptions.is_empty() {
+        return false;
+    }
+    for value in values.split(',') {
+        let event = match value {
+            "cursor" => ContextEvent::Cursor,
+            "selection" => ContextEvent::Selection,
+            "revision" => ContextEvent::Revision,
+            "mode" => ContextEvent::Mode,
+            "focus" => ContextEvent::Focus,
+            "size" => ContextEvent::Size,
+            _ => return false,
+        };
+        if view.subscriptions.contains(&event) {
+            return false;
+        }
+        view.subscriptions.push(event);
+    }
+    true
 }
 
 /// Something one extension does for another one, such as decoding a text.
@@ -665,6 +1051,12 @@ impl EditCapability {
 }
 
 impl AnalysisManifest {
+    pub(crate) fn recognizes<S: ByteSource>(&self, document: &mut Document<S>) -> bool {
+        self.formats
+            .iter()
+            .any(|signature| signature.matches(document))
+    }
+
     /// Convert what the user entered, one text for each argument. An error
     /// carries the index of the argument to correct.
     ///
@@ -819,7 +1211,7 @@ impl Descriptor {
         }
     }
 
-    /// Parse a version 1 or version 2 manifest.
+    /// Parse a version 1, version 2 or version 3 manifest.
     pub fn parse(input: &str) -> Result<Self, Error> {
         if input.len() > MAX_MANIFEST_BYTES {
             return Err(Error::LimitExceeded {
@@ -828,7 +1220,10 @@ impl Descriptor {
             });
         }
         if input.lines().next() == Some("hiewbie-extension 2") {
-            return parse_analysis(input).map(Box::new).map(Self::Analysis);
+            return parse_analysis(input, 2).map(Box::new).map(Self::Analysis);
+        }
+        if input.lines().next() == Some("hiewbie-extension 3") {
+            return parse_analysis(input, 3).map(Box::new).map(Self::Analysis);
         }
         parse_data(input)
     }
@@ -839,7 +1234,7 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 15] = [
+const OPTIONAL_LINES: [&str; 21] = [
     "provides",
     "format",
     "reads",
@@ -853,6 +1248,12 @@ const OPTIONAL_LINES: [&str; 15] = [
     "program",
     "key",
     "asks",
+    "command",
+    "placement",
+    "applies",
+    "shortcut",
+    "view",
+    "subscribe",
     "writes",
     "capability",
 ];
@@ -1111,7 +1512,7 @@ fn split_help(input: &str) -> Result<(&str, Vec<String>), Error> {
     Ok((rest, help))
 }
 
-fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
+fn parse_analysis(input: &str, schema: u8) -> Result<AnalysisManifest, Error> {
     let (input, help) = split_help(input)?;
     let mut lines = input.lines();
     lines.next();
@@ -1334,6 +1735,132 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             }
         }
     }
+    let integration = if schema == 3 {
+        let mut commands = Vec::<ExtensionCommand>::new();
+        while let Some(command) = line.and_then(|line| line.strip_prefix("command=")) {
+            line = lines.next();
+            let command = parse_command_declaration(command, &arguments)
+                .filter(|command| commands.iter().all(|other| other.id != command.id))
+                .ok_or_else(|| {
+                    manifest_error(
+                        "expected command=id:arguments:name:description with a new local id",
+                    )
+                })?;
+            if commands.len() == MAX_EXTENSION_COMMANDS {
+                return Err(manifest_error("a module can contribute 8 commands"));
+            }
+            commands.push(command);
+        }
+        if commands.is_empty() {
+            return Err(manifest_error(
+                "hiewbie-extension 3 needs at least one command= line",
+            ));
+        }
+        while let Some(placement) = line.and_then(|line| line.strip_prefix("placement=")) {
+            line = lines.next();
+            if !parse_placements(placement, &mut commands) {
+                return Err(manifest_error(
+                    "expected one placement=id:index,main,context line for each command",
+                ));
+            }
+        }
+        if commands.iter().any(|command| command.placements.is_empty()) {
+            return Err(manifest_error("each command needs one placement= line"));
+        }
+        while let Some(applies) = line.and_then(|line| line.strip_prefix("applies=")) {
+            line = lines.next();
+            if !parse_applicability(applies, &mut commands) {
+                return Err(manifest_error(
+                    "expected one applies=id:document,block,text,hex,code,format,writable,read-only,idle,ready line for each command",
+                ));
+            }
+        }
+        if commands.iter().any(|command| {
+            let state = &command.applicability;
+            !state.document
+                && state.block.is_none()
+                && state.modes.is_empty()
+                && !state.format
+                && state.writable.is_none()
+                && !state.idle
+                && !state.ready
+        }) {
+            return Err(manifest_error("each command needs one applies= line"));
+        }
+        if commands
+            .iter()
+            .any(|command| command.applicability.format && formats.is_empty())
+        {
+            return Err(manifest_error("applies=format needs a format= line"));
+        }
+        while let Some(shortcut) = line.and_then(|line| line.strip_prefix("shortcut=")) {
+            line = lines.next();
+            if !parse_shortcut(shortcut, &mut commands) {
+                return Err(manifest_error(
+                    "expected shortcut=id:Chord with a command and a normalized new chord",
+                ));
+            }
+        }
+        for (index, command) in commands.iter().enumerate() {
+            if command.shortcut.as_ref().is_some_and(|shortcut| {
+                commands[..index]
+                    .iter()
+                    .any(|other| other.shortcut.as_ref() == Some(shortcut))
+            }) {
+                return Err(manifest_error(
+                    "two commands in one manifest cannot suggest the same shortcut",
+                ));
+            }
+        }
+        let mut views = Vec::<ResidentView>::new();
+        while let Some(view) = line.and_then(|line| line.strip_prefix("view=")) {
+            line = lines.next();
+            let view = parse_view_declaration(view, &commands)
+                .filter(|view| {
+                    views.iter().all(|other| other.id != view.id)
+                        && commands.iter().all(|command| command.id != view.id)
+                })
+                .ok_or_else(|| {
+                    manifest_error("expected view=id:command:name:list|structure|map")
+                })?;
+            if views.len() == MAX_RESIDENT_VIEWS {
+                return Err(manifest_error("a module can contribute 4 resident views"));
+            }
+            views.push(view);
+        }
+        while let Some(subscribe) = line.and_then(|line| line.strip_prefix("subscribe=")) {
+            line = lines.next();
+            if !parse_subscriptions(subscribe, &mut views) {
+                return Err(manifest_error(
+                    "expected one subscribe=id:cursor,selection,revision,mode,focus,size line for each view",
+                ));
+            }
+        }
+        if views.iter().any(|view| view.subscriptions.is_empty()) && !views.is_empty() {
+            return Err(manifest_error(
+                "each resident view needs one nonempty subscribe= line",
+            ));
+        }
+        Some(IntegrationManifest { commands, views })
+    } else {
+        if line.is_some_and(|line| {
+            [
+                "command=",
+                "placement=",
+                "applies=",
+                "shortcut=",
+                "view=",
+                "subscribe=",
+            ]
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
+        }) {
+            return Err(manifest_error(
+                "integrated commands and resident views need hiewbie-extension 3",
+            ));
+        }
+        None
+    };
     let modified_time = match line {
         Some("writes=modified-time") => {
             line = lines.next();
@@ -1407,6 +1934,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         provides,
         uses,
         arguments,
+        integration,
         help,
     })
 }
@@ -1846,6 +2374,20 @@ pub const BUNDLED: &[(&str, &str, Operation)] = &[
     ("invert-block", "Invert block bits", Operation::InvertBlock),
 ];
 
+/// A command together with the plugin generation that owns it.
+#[derive(Clone, Copy, Debug)]
+pub struct RegisteredExtensionCommand<'a> {
+    pub manifest: &'a AnalysisManifest,
+    pub command: &'a ExtensionCommand,
+}
+
+impl RegisteredExtensionCommand<'_> {
+    #[must_use]
+    pub fn id(&self) -> String {
+        self.command.full_id(&self.manifest.id)
+    }
+}
+
 impl Catalog {
     pub fn len(&self) -> usize {
         BUNDLED.len() + self.local.len()
@@ -1853,6 +2395,62 @@ impl Catalog {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// Commands contributed by loaded version 3 manifests, in catalog and
+    /// manifest order. Version 1 and 2 entries contribute none.
+    pub fn commands(&self) -> impl Iterator<Item = RegisteredExtensionCommand<'_>> {
+        self.local
+            .iter()
+            .filter_map(|descriptor| match descriptor {
+                Descriptor::Analysis(manifest) => Some(manifest.as_ref()),
+                Descriptor::Operation(_) | Descriptor::Keys(_) => None,
+            })
+            .flat_map(|manifest| {
+                manifest
+                    .integration
+                    .as_ref()
+                    .map_or([].as_slice(), |integration| integration.commands.as_slice())
+                    .iter()
+                    .map(move |command| RegisteredExtensionCommand { manifest, command })
+            })
+    }
+
+    /// Resolve a full contributed command ID through the same registry used
+    /// for presentation. The frontend still rechecks its applicability.
+    pub fn command(&self, id: &str) -> Option<RegisteredExtensionCommand<'_>> {
+        self.commands().find(|registered| registered.id() == id)
+    }
+
+    /// Whether every service this manifest uses has an exact loaded provider.
+    #[must_use]
+    pub fn dependencies_ready(&self, manifest: &AnalysisManifest) -> bool {
+        manifest.uses.iter().all(|required| {
+            self.local.iter().any(|descriptor| {
+                matches!(descriptor, Descriptor::Analysis(provider)
+                    if provider.provides.as_ref() == Some(required))
+            })
+        })
+    }
+
+    /// Suggested chords claimed by more than one loaded plugin command. They
+    /// remain unbound until the user resolves the conflict.
+    pub fn shortcut_conflicts(&self) -> Vec<String> {
+        let mut seen = Vec::<&str>::new();
+        let mut conflicts = Vec::<String>::new();
+        for shortcut in self
+            .commands()
+            .filter_map(|registered| registered.command.shortcut.as_deref())
+        {
+            if seen.contains(&shortcut) {
+                if !conflicts.iter().any(|known| known == shortcut) {
+                    conflicts.push(shortcut.into());
+                }
+            } else {
+                seen.push(shortcut);
+            }
+        }
+        conflicts
     }
 
     pub fn entry(&self, index: usize) -> Option<Entry<'_>> {
@@ -2084,6 +2682,7 @@ mod tests {
         assert_eq!(manifest.input, Input::Window);
         assert_eq!(manifest.sha256[0], 0x97);
         assert_eq!(manifest.edits, None);
+        assert_eq!(manifest.integration, None);
         let Descriptor::Analysis(editing) =
             Descriptor::parse(&(analysis(&[]) + "capability=edit\r\n")).unwrap()
         else {
@@ -2222,6 +2821,135 @@ mod tests {
         ] {
             assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");
         }
+    }
+
+    fn integrated(lines: &str) -> String {
+        analysis(&[]).replacen("hiewbie-extension 2", "hiewbie-extension 3", 1) + lines
+    }
+
+    #[test]
+    fn version_three_declares_namespaced_commands_and_resident_views() {
+        let text = integrated(
+            "argument=sum:choice:Checksum:CRC-32|CRC-16\n\
+             command=checksum:sum:Checksum block:Compute a checksum of the marked block\n\
+             command=open-map:-:File map:Open the resident byte map\n\
+             placement=checksum:index,main,context\n\
+             placement=open-map:main\n\
+             applies=checksum:document,block,hex,code,ready\n\
+             applies=open-map:document,idle\n\
+             shortcut=checksum:Ctrl+Shift+S\n\
+             view=map:open-map:File map:map\n\
+             subscribe=map:cursor,selection,revision,mode,focus,size\n",
+        );
+        let Descriptor::Analysis(manifest) = Descriptor::parse(&text).unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        let integration = manifest.integration.as_ref().unwrap();
+        assert_eq!(integration.commands.len(), 2);
+        let checksum = &integration.commands[0];
+        assert_eq!(
+            checksum.full_id(&manifest.id),
+            "extension.int3-runs.checksum"
+        );
+        assert_eq!(checksum.arguments, [0]);
+        assert_eq!(
+            checksum.placements,
+            [
+                CommandPlacement::Index,
+                CommandPlacement::Main,
+                CommandPlacement::Context
+            ]
+        );
+        assert_eq!(checksum.applicability.block, Some(true));
+        assert_eq!(
+            checksum.applicability.modes,
+            [ViewMode::Hex, ViewMode::Code]
+        );
+        assert!(checksum.applicability.document && checksum.applicability.ready);
+        assert_eq!(checksum.shortcut.as_deref(), Some("Ctrl+Shift+S"));
+        let context = ExtensionCommandContext {
+            document: true,
+            block: true,
+            mode: ViewMode::Hex,
+            format: false,
+            writable: true,
+            idle: true,
+            ready: true,
+        };
+        assert_eq!(checksum.unavailable_reason(context), None);
+        assert_eq!(
+            checksum.unavailable_reason(ExtensionCommandContext {
+                block: false,
+                ..context
+            }),
+            Some("Mark a block first")
+        );
+        let view = &integration.views[0];
+        assert_eq!(view.full_id(&manifest.id), "extension-view.int3-runs.map");
+        assert_eq!(view.command, 1);
+        assert_eq!(view.kind, ResidentViewKind::Map);
+        assert_eq!(
+            view.subscriptions,
+            [
+                ContextEvent::Cursor,
+                ContextEvent::Selection,
+                ContextEvent::Revision,
+                ContextEvent::Mode,
+                ContextEvent::Focus,
+                ContextEvent::Size,
+            ]
+        );
+
+        let mut catalog = Catalog::default();
+        catalog.register_analysis(manifest).unwrap();
+        assert_eq!(catalog.commands().count(), 2);
+        let registered = catalog.command("extension.int3-runs.checksum").unwrap();
+        assert_eq!(registered.command.name, "Checksum block");
+        assert!(catalog.command("int3-runs.checksum").is_none());
+
+        let other = text
+            .replace("id=int3-runs", "id=other")
+            .replace("module=int3-runs.wasm", "module=other.wasm");
+        let Descriptor::Analysis(other) = Descriptor::parse(&other).unwrap() else {
+            panic!("expected another analysis manifest");
+        };
+        catalog.register_analysis(other).unwrap();
+        assert_eq!(catalog.shortcut_conflicts(), ["Ctrl+Shift+S"]);
+    }
+
+    #[test]
+    fn integrated_declarations_are_versioned_and_complete() {
+        let v2 =
+            analysis(&[]) + "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\n";
+        let error = Descriptor::parse(&v2).unwrap_err();
+        assert!(error.to_string().contains("hiewbie-extension 3"), "{error}");
+
+        let good = "command=run:-:Run:Run it\n\
+                    placement=run:index\n\
+                    applies=run:document\n";
+        for invalid in [
+            "",
+            "command=run:-:Run:Run it\napplies=run:document\n",
+            "command=run:-:Run:Run it\nplacement=run:index\n",
+            "command=run:missing:Run:Run it\nplacement=run:index\napplies=run:document\n",
+            "command=run:-:Run:Run it\ncommand=run:-:Other:Other\nplacement=run:index\napplies=run:document\n",
+            "command=run:-:Run:Run it\nplacement=run:index,context,context\napplies=run:document\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:block,no-block\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:format\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\nshortcut=run:Ctrl+Ctrl+X\n",
+            "command=one:-:One:One command\ncommand=two:-:Two:Two command\nplacement=one:index\nplacement=two:index\napplies=one:document\napplies=two:document\nshortcut=one:Alt+X\nshortcut=two:Alt+X\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\nview=map:missing:Map:map\nsubscribe=map:cursor\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\nview=run:run:Map:map\nsubscribe=run:cursor\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\nview=map:run:Map:map\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\nview=map:run:Map:map\nsubscribe=map:cursor,cursor\n",
+            "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\nview=map:run:Map:canvas\nsubscribe=map:cursor\n",
+        ] {
+            assert!(
+                Descriptor::parse(&integrated(invalid)).is_err(),
+                "{invalid}"
+            );
+        }
+        assert!(Descriptor::parse(&integrated(good)).is_ok());
     }
 
     #[test]

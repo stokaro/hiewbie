@@ -2132,6 +2132,44 @@ impl<S: ByteSource> Ui<S> {
         Ok(index)
     }
 
+    /// Invoke a version 3 command through the same analysis runner as F11.
+    /// ABI 1 is intentionally limited to one command whose argument list is
+    /// the complete legacy list; ABI 2 will remove those two restrictions.
+    pub(super) fn invoke_extension_command(&mut self, id: &str) -> Result<UiAction, String> {
+        let registered = self
+            .extensions
+            .command(id)
+            .ok_or_else(|| "Extension command is no longer registered".to_owned())?;
+        let manifest = registered.manifest.clone();
+        let command = registered.command.clone();
+        if let Some(reason) = manifest.legacy_command_blocker(&command) {
+            return Err(reason.into());
+        }
+        let ready = self.extensions.dependencies_ready(&manifest);
+        let idle = self.editor.can_run_extension() && self.pending_nibble.is_none();
+        let context = self
+            .editor
+            .extension_command_context(&manifest, &command, idle, ready);
+        if let Some(reason) = command.unavailable_reason(context) {
+            return Err(reason.into());
+        }
+        let selected = (0..self.extensions.len())
+            .find(|&index| self.extensions.id(index) == Some(manifest.id.as_str()))
+            .ok_or_else(|| "Extension command owner is no longer registered".to_owned())?;
+        let mut picker = ExtensionPicker {
+            selected,
+            ..ExtensionPicker::default()
+        };
+        if manifest.arguments.is_empty() {
+            picker.pending = Some(Box::new(self.prepare_analysis_run(&manifest, Vec::new())?));
+        } else {
+            let texts = self.argument_texts(&manifest);
+            picker.form = Some(Box::new(ArgumentForm::new(&manifest, &texts)));
+        }
+        self.dialog = Some(Dialog::Extensions(picker));
+        Ok(UiAction::Continue)
+    }
+
     /// What the user entered last for the module, or what its manifest says.
     fn argument_texts(&self, manifest: &AnalysisManifest) -> Vec<String> {
         self.extension_plugins

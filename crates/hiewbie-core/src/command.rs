@@ -19,8 +19,8 @@ use crate::bookmark::{
 };
 use crate::calculator::{self, CalculationError};
 use crate::extensions::{
-    AnalysisManifest, EditCapability, Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit,
-    RowCommand,
+    AnalysisManifest, EditCapability, ExtensionCommand, ExtensionCommandContext, Input,
+    MAX_EXTENSION_BYTES, Operation, ProposedEdit, RowCommand,
 };
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
@@ -3643,6 +3643,29 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn can_run_extension(&self) -> bool {
         self.require_extension_context().is_ok()
+    }
+
+    /// Capture the shared applicability state for a contributed command.
+    /// The caller supplies frontend operation and dependency state, which the
+    /// editor cannot own. Format recognition reads only bounded signatures.
+    pub fn extension_command_context(
+        &mut self,
+        manifest: &AnalysisManifest,
+        command: &ExtensionCommand,
+        idle: bool,
+        ready: bool,
+    ) -> ExtensionCommandContext {
+        ExtensionCommandContext {
+            document: true,
+            block: self
+                .block_selection()
+                .is_some_and(|block| !block.is_marking),
+            mode: self.mode,
+            format: !command.applicability.format || manifest.recognizes(&mut self.document),
+            writable: !self.read_only,
+            idle,
+            ready,
+        }
     }
 
     /// Why an edit that this module proposes cannot be applied in the current

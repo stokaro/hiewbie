@@ -143,6 +143,29 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) arguments: Vec<ExtensionArgumentFrame>,
 }
 
+/// A version 3 command contributed to the ordinary browser command index.
+/// Its owner remains the extension catalog row so the existing argument and
+/// result workflows can be reused without a second plugin UI.
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionCommandFrame {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) description: String,
+    pub(super) extension: usize,
+    pub(super) arguments: Vec<ExtensionCommandArgumentFrame>,
+    /// Present when the current snapshot or the implemented ABI cannot run
+    /// the command. Dispatch recomputes this value before starting the guest.
+    pub(super) unavailable: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionCommandArgumentFrame {
+    pub(super) name: String,
+    pub(super) kind: &'static str,
+    pub(super) required: bool,
+    pub(super) choices: Vec<String>,
+}
+
 #[derive(Clone, Serialize, Debug)]
 pub(super) struct ExtensionArgumentFrame {
     pub(super) label: String,
@@ -374,6 +397,92 @@ impl<S: ByteSource> Session<S> {
             .collect()
     }
 
+    pub(super) fn extension_command_frames(&mut self) -> Vec<ExtensionCommandFrame> {
+        // Clone the small declarations before format recognition mutably reads
+        // the document. This also makes one coherent catalog snapshot for the
+        // whole frame even if a future runtime changes registrations later.
+        let commands: Vec<_> = self
+            .extensions
+            .commands()
+            .filter_map(|registered| {
+                let extension = (0..self.extensions.len()).find(|&index| {
+                    self.extensions.id(index) == Some(registered.manifest.id.as_str())
+                })?;
+                Some((
+                    extension,
+                    registered.manifest.clone(),
+                    registered.command.clone(),
+                ))
+            })
+            .collect();
+        let idle = self.editor.can_run_extension()
+            && self.extension_run.is_none()
+            && self.replay.is_none()
+            && self.text_index.is_none();
+        commands
+            .into_iter()
+            .map(|(extension, manifest, command)| {
+                let ready = self.extensions.dependencies_ready(&manifest);
+                let context = self
+                    .editor
+                    .extension_command_context(&manifest, &command, idle, ready);
+                let unavailable = manifest
+                    .legacy_command_blocker(&command)
+                    .or_else(|| command.unavailable_reason(context))
+                    .map(str::to_owned);
+                let arguments = command
+                    .arguments
+                    .iter()
+                    .filter_map(|&index| manifest.arguments.get(index))
+                    .map(|argument| ExtensionCommandArgumentFrame {
+                        name: argument.id.clone(),
+                        kind: argument.kind.name(),
+                        required: false,
+                        choices: argument.choices.clone(),
+                    })
+                    .collect();
+                ExtensionCommandFrame {
+                    id: command.full_id(&manifest.id),
+                    name: command.name,
+                    description: command.description,
+                    extension,
+                    arguments,
+                    unavailable,
+                }
+            })
+            .collect()
+    }
+
+    /// Re-resolve and run a contributed command. The full command ID, not a
+    /// client-supplied catalog index, owns the dispatch decision.
+    pub(super) fn start_extension_command(
+        &mut self,
+        id: &str,
+        arguments: Vec<String>,
+    ) -> Result<(), Error> {
+        let registered = self
+            .extensions
+            .command(id)
+            .ok_or_else(|| Error::Analysis("Extension command is no longer registered".into()))?;
+        let manifest = registered.manifest.clone();
+        let command = registered.command.clone();
+        if let Some(reason) = manifest.legacy_command_blocker(&command) {
+            return Err(Error::Analysis(reason.into()));
+        }
+        let ready = self.extensions.dependencies_ready(&manifest);
+        let idle = self.editor.can_run_extension()
+            && self.extension_run.is_none()
+            && self.replay.is_none()
+            && self.text_index.is_none();
+        let context = self
+            .editor
+            .extension_command_context(&manifest, &command, idle, ready);
+        if let Some(reason) = command.unavailable_reason(context) {
+            return Err(Error::Analysis(reason.into()));
+        }
+        self.start_extension(&manifest, arguments)
+    }
+
     fn edit_decision(&self, manifest: &AnalysisManifest) -> Option<&'static str> {
         let decision = self
             .extension_grants
@@ -408,7 +517,7 @@ impl<S: ByteSource> Session<S> {
             .collect()
     }
 
-    /// Register a version 2 manifest with the module the user selected
+    /// Register a version 2 or 3 manifest with the module the user selected
     /// beside it. The manifest's SHA-256 binds the two.
     pub(crate) fn register_analysis_extension(&mut self, manifest: &[u8], module: &[u8]) {
         self.status.clear();

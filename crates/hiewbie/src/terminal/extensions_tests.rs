@@ -6,6 +6,10 @@ use hiewbie_plugin::{Finding, MAX_LONG_RUN_TIME, News, Rejection, Report, ViewRo
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
 const MODULE: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.wasm");
+const BLOCK_SUM_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/block-sum/block-sum.hxe");
+const BLOCK_SUM_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/block-sum/block-sum.wasm");
 
 /// Copy the example plugin into a temporary directory, optionally changing
 /// the module bytes after the manifest hash was computed.
@@ -26,6 +30,52 @@ fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
     key(ui, KeyCode::F(2));
     ui.paste(manifest.to_str().unwrap());
     key(ui, KeyCode::Enter);
+}
+
+#[test]
+fn installed_version_three_command_runs_without_opening_f11_and_unload_removes_it() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("block-sum.hxe"), BLOCK_SUM_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("block-sum.wasm"), BLOCK_SUM_MODULE).unwrap();
+    let mut ui = ui(b"123456789");
+    ui.extension_directory = Some(directory.path().to_owned());
+    for offset in [0, 8] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+
+    index_command(&mut ui, "extension.block-sum.checksum");
+    assert!(
+        ui.extension_discovery.failures.is_empty(),
+        "{:?}",
+        ui.extension_discovery.failures
+    );
+    assert_eq!(ui.extensions.commands().count(), 1);
+    let form = screen(&mut ui, 80, 25);
+    assert!(
+        form.contains("Checksum of the block needs values"),
+        "{form}"
+    );
+    assert!(!form.contains("Enter runs | F2 load"), "{form}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let result = screen(&mut ui, 80, 25);
+    assert!(result.contains("CRC-32: CBF43926"), "{result}");
+    assert!(
+        !result.contains("Mark") && !result.contains("Keep"),
+        "{result}"
+    );
+
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(8));
+    let unloaded = screen(&mut ui, 80, 25);
+    assert!(
+        unloaded.contains("Unloaded Checksum of the block"),
+        "{unloaded}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    index_command(&mut ui, "extension.block-sum.checksum");
+    assert!(screen(&mut ui, 80, 25).contains("No matching commands"));
 }
 
 fn alt(ui: &mut Ui<MemorySource>, code: KeyCode) -> UiAction {

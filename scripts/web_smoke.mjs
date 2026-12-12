@@ -4322,10 +4322,11 @@ try {
         await goto(offset);
         await key("*");
     }
-    // The catalog offers the entry only once the page knows about the block.
+    // The version 3 command appears in the ordinary command catalog only once
+    // the page knows about the loaded module. Its availability follows the
+    // completed block, and it reuses the established extension result flow.
     await waitStatus("Block marked");
-    await key("F11");
-    await runEntry("Block as a C array");
+    await runNamed("extension.copy-as-c.copy-as-c");
     await poll("the output results", async () =>
         (await text("#dialog-title")) === "Extensions · Block as a C array");
     assert(!((await text("#dialog-form")).includes("F3 Mark in views")));

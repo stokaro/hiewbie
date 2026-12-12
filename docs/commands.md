@@ -2998,6 +2998,18 @@ catalog, and **Stop following with** ends it. The
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has
 buildable examples.
 
+A version 3 manifest can contribute a namespaced command such as
+`extension.block-sum.checksum`. It appears in the native and browser Advanced
+commands index as soon as the extension is loaded; installed native extensions
+are discovered when the index first opens, without opening F11. The index shows
+the current reason when the command needs a block, mode, writable document, file
+format, idle editor, or loaded service. Dispatch checks those conditions again
+and then uses the same argument form, result view, output, edit review, and
+cancellation path as an explicit F11 run. The initial profile supports one
+command that takes all manifest arguments and has no resident view. ABI 2 and
+nonmodal resident views are specified in
+[ADR 0013](adr/0013-integrated-plugin-workflows.md) and remain under #503.
+
 ### Extensions on the command line
 
 `--run-extension` runs one analysis module on one file without a terminal and

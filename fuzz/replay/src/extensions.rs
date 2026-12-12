@@ -810,6 +810,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         links: vec![SERVER.into()],
         modified_time: true,
         actions: Vec::new(),
+        integration: None,
         help: Vec::new(),
     }
 }

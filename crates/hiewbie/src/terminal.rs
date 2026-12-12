@@ -3813,6 +3813,7 @@ impl<S: ByteSource> Ui<S> {
                         self.dialog = Some(Dialog::Macro(macros::MacroPanel::manage()));
                     }
                     (KeyCode::Char('/'), KeyModifiers::NONE) => {
+                        self.discover_extensions_once();
                         self.dialog = Some(Dialog::CommandIndex(Box::new(
                             command_index::CommandIndex::new(command_index::IndexReturn::Help(
                                 help,

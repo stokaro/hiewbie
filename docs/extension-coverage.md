@@ -52,6 +52,8 @@ there, not that a particular module has a replacement.
 | Need | State | What there is, and what is not |
 | --- | --- | --- |
 | List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a manifest that does not load stays in the list with its error |
+| Contribute ordinary commands | Part | Version 3 `block-sum` and `copy-as-c` contribute namespaced commands to the shared native/browser command index, with checked applicability and the existing argument/result workflow. The initial ABI 1 profile permits one command with all manifest arguments; additional commands and argument subsets require ABI 2 |
+| Nonmodal resident views | Missing | ADR 0013 specifies host-rendered list, structure and map views, context snapshots and cleanup. ABI 2 and the first `byte-map` resident migration remain under #503 |
 | Open for a file type | Works | F8 for files that the manifest describes by their bytes (`zip-entries`) |
 | Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
 | Ask during a run | Part | A module can end its run with a view and ask there: its rows take keys (`mz-header`), and a function key can ask for a typed value (`library-symbols`). Each answer starts the module again with what it remembers. It cannot stop in the middle of an analysis to ask |

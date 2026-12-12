@@ -3501,7 +3501,7 @@ function showExtensions() {
     if (!frame || frame.editing || frame.searching || exporting) return;
     const load = document.createElement("input");
     load.type = "file";
-    // A version 2 manifest names a .wasm module, selected with it.
+    // A version 2 or 3 manifest names a .wasm module, selected with it.
     load.multiple = true;
     load.accept = ".hxe,.wasm,text/plain,application/wasm";
     load.hidden = true;
@@ -3526,7 +3526,7 @@ function showExtensions() {
                 .decode(await file.arrayBuffer());
             if (opened !== documentVersion) return;
             const lines = input.split(/\r?\n/);
-            if (lines[0] !== "hiewbie-extension 2") {
+            if (!["hiewbie-extension 2", "hiewbie-extension 3"].includes(lines[0])) {
                 send("register_extension", { input });
                 return;
             }
@@ -3583,11 +3583,13 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
-function runExtension(extension, index, values = []) {
+function runExtension(extension, index, values = [], commandId = null) {
     if (extension.storage) {
         send("extension_data", { id: extension.storage, data: storedExtensionData(extension.storage) });
     }
-    return send("run_extension", { index, arguments: values });
+    return commandId
+        ? send("run_extension_command", { id: commandId, arguments: values })
+        : send("run_extension", { index, arguments: values });
 }
 
 // The extension that F1 is about, if its manifest has help: the one whose form
@@ -3690,7 +3692,7 @@ function askExtensionValue(data, { key, label, description, asks }, index) {
 }
 
 // Opens over the catalog, so Cancel returns there. The worker checks the text.
-function showExtensionArguments(extension, index) {
+function showExtensionArguments(extension, index, commandId = null) {
     const note = extensionNote();
     const fields = extension.arguments.map((argument) => extensionField(argument, note));
     const run = button("Run", null, "submit");
@@ -3715,7 +3717,7 @@ function showExtensionArguments(extension, index) {
             activeSession.worker.postMessage({ kind: "extension_file", file: chosen, index, argument });
             return chosen.name;
         });
-        const next = await runExtension(extension, index, values);
+        const next = await runExtension(extension, index, values, commandId);
         if (!dialogForm.contains(run)) return;
         if (next && !next.request_failed) {
             closePanelStack();
@@ -4856,6 +4858,7 @@ function showActionPalette(group = "All") {
 
 function commandRestriction(command) {
     if (command.browser === "unsupported") return command.reason;
+    if (command.browser === "extension") return command.unavailable ?? "";
     if (command.browser === "download-copy" && !frame.editing) return "Enter edit mode first.";
     if (command.browser === "assembler" && (!frame.editing || frame.mode !== "Decode")) {
         return "The assembler requires Decode edit mode.";
@@ -4892,8 +4895,18 @@ function commandRestriction(command) {
     return "";
 }
 
+function currentCommandCatalog() {
+    const contributed = (frame?.extension_commands ?? []).map((command) => ({
+        ...command,
+        browser: "extension",
+    }));
+    return [...commandCatalog, ...contributed]
+        .sort((left, right) => left.id.localeCompare(right.id));
+}
+
 function showCommands() {
     if (!frame || frame.searching || exporting) return;
+    const commands = currentCommandCatalog();
     const selector = document.createElement("select");
     const commandLabel = document.createElement("label");
     commandLabel.append("Command", selector);
@@ -4903,7 +4916,7 @@ function showCommands() {
     placeholder.disabled = true;
     placeholder.selected = true;
     selector.append(placeholder);
-    for (const command of commandCatalog) {
+    for (const command of commands) {
         const item = document.createElement("option");
         item.value = command.id;
         item.textContent = command.id;
@@ -4933,7 +4946,7 @@ function showCommands() {
     const version = documentVersion;
 
     selector.addEventListener("change", () => {
-        selected = commandCatalog.find((command) => command.id === selector.value);
+        selected = commands.find((command) => command.id === selector.value);
         const restriction = commandRestriction(selected);
         description.textContent = selected.description;
         const describedArguments = selected.browser === "character" ? [] : selected.arguments;
@@ -4967,7 +4980,20 @@ function showCommands() {
             note.hidden = false;
             return;
         }
-        if (["editor", "annotations"].includes(selected.browser)) {
+        if (selected.browser === "extension") {
+            const extension = frame.extensions[selected.extension];
+            if (!extension) {
+                note.textContent = "Extension command is no longer registered.";
+                note.hidden = false;
+                return;
+            }
+            closePanelStack();
+            if (extension.arguments.length) {
+                showExtensionArguments(extension, selected.extension, selected.id);
+            } else {
+                await runExtension(extension, selected.extension, [], selected.id);
+            }
+        } else if (["editor", "annotations"].includes(selected.browser)) {
             const command = selected;
             let args = {};
             if (!argumentsInput.wrapper.hidden) {

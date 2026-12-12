@@ -40,8 +40,8 @@ use annotations::{AnnotationFrame, AnnotationTransfer};
 use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
 use crypt::{CryptDraft, CryptFrame, CryptPanel};
 use extensions::{
-    ExtensionDataFrame, ExtensionEntryFrame, ExtensionResults, ExtensionResultsFrame, ExtensionRun,
-    ExtensionRunFrame, LoadedPlugin,
+    ExtensionCommandFrame, ExtensionDataFrame, ExtensionEntryFrame, ExtensionResults,
+    ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame, LoadedPlugin,
 };
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
@@ -406,6 +406,13 @@ pub(crate) enum Request {
     RunExtension {
         index: usize,
         /// What the user entered, one text for each argument.
+        #[serde(default)]
+        arguments: Vec<String>,
+    },
+    RunExtensionCommand {
+        id: String,
+        /// What the user entered, one text for every argument of the initial
+        /// ABI 1 contribution profile.
         #[serde(default)]
         arguments: Vec<String>,
     },
@@ -1301,6 +1308,7 @@ pub(crate) struct Frame {
     status: String,
     request_failed: bool,
     extensions: Vec<ExtensionEntryFrame>,
+    extension_commands: Vec<ExtensionCommandFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_run: Option<ExtensionRunFrame>,
     /// The worker steps the extension that follows the cursor.
@@ -2062,6 +2070,9 @@ impl<S: ByteSource> Session<S> {
                     ));
                 }
             },
+            Request::RunExtensionCommand { id, arguments } => {
+                return self.start_extension_command(&id, arguments);
+            }
             Request::ExtensionStep { ticket, elapsed_ms } => {
                 return self.step_extension(ticket, elapsed_ms);
             }
@@ -5315,6 +5326,7 @@ impl<S: ByteSource> Session<S> {
             BookmarkMark::Stored => '+',
             BookmarkMark::Current => '*',
         });
+        let extension_commands = self.extension_command_frames();
         let mut frame = Frame {
             mode: match mode {
                 ViewMode::Text => "Text",
@@ -5401,6 +5413,7 @@ impl<S: ByteSource> Session<S> {
             status: self.cursor_status(),
             request_failed: self.request_failed,
             extensions: self.extension_entries(),
+            extension_commands,
             extension_run: self.extension_run_frame(),
             extension_follow_pending: self.extension_follow_pending(),
             format_reader: self.format_reader(),
@@ -5865,6 +5878,47 @@ mod tests {
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         session
+    }
+
+    #[test]
+    fn version_three_command_uses_the_browser_command_index_contract() {
+        let manifest = include_str!("../../../examples/plugins/block-sum/block-sum.hxe").as_bytes();
+        let module = include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm");
+        let mut session = Session::new(MemorySource::new(b"123456789".to_vec()));
+        session.register_analysis_extension(manifest, module);
+
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.extension_commands.len(), 1);
+        let command = &frame.extension_commands[0];
+        assert_eq!(command.id, "extension.block-sum.checksum");
+        assert_eq!(command.name, "Checksum block");
+        assert_eq!(command.arguments.len(), 1);
+        assert_eq!(command.arguments[0].name, "sum");
+        assert_eq!(command.unavailable.as_deref(), Some("Mark a block first"));
+
+        session.request(Request::Goto { input: "0".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Goto { input: "8".into() });
+        session.request(Request::MarkBlock);
+        assert_eq!(session.frame().extension_commands[0].unavailable, None);
+
+        session.request(Request::RunExtensionCommand {
+            id: "extension.block-sum.checksum".into(),
+            arguments: vec!["CRC-32".into()],
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let ticket = frame.extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.extension_results.unwrap().summary, "CRC-32: CBF43926");
     }
 
     fn analysis_index(session: &mut Session<MemorySource>) -> usize {
