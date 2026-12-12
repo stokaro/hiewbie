@@ -8,11 +8,12 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use hiewbie_core::extensions::{
-    Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, Descriptor, EditCapability,
-    Edited, Input, KeyMap, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES,
-    MAX_SIGNATURES, OutputKind, Service, Signature, is_printable,
+    Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, CommandPlacement, ContextEvent,
+    Descriptor, EditCapability, Edited, Input, KeyMap, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS,
+    MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, ResidentViewKind, Service, Signature,
+    is_printable,
 };
-use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
+use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES, ViewMode};
 use hiewbie_plugin::{
     ABI, Access, Analysis, Answer, DocumentInfo, MAX_DERIVED_BYTES, MAX_FINDINGS,
     MAX_GUEST_READ_BYTES, MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS,
@@ -237,7 +238,10 @@ fn request_text(request: &Request) -> Vec<u8> {
 
 fn manifest_text(manifest: &AnalysisManifest) -> String {
     let mut lines = vec![
-        "hiewbie-extension 2".to_owned(),
+        format!(
+            "hiewbie-extension {}",
+            if manifest.integration.is_some() { 3 } else { 2 }
+        ),
         format!("id={}", manifest.id),
         format!("name={}", manifest.name),
         format!("version={}", manifest.version),
@@ -321,6 +325,98 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
         let argument = &manifest.arguments[action.asks?];
         Some(format!("asks={}:{}", action.key, argument.id))
     }));
+    if let Some(integration) = &manifest.integration {
+        lines.extend(integration.commands.iter().map(|command| {
+            let arguments = if command.arguments.is_empty() {
+                "-".to_owned()
+            } else {
+                command
+                    .arguments
+                    .iter()
+                    .map(|&index| manifest.arguments[index].id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            format!(
+                "command={}:{arguments}:{}:{}",
+                command.id, command.name, command.description
+            )
+        }));
+        lines.extend(integration.commands.iter().map(|command| {
+            let placements = command
+                .placements
+                .iter()
+                .map(|placement| match placement {
+                    CommandPlacement::Index => "index",
+                    CommandPlacement::Main => "main",
+                    CommandPlacement::Context => "context",
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("placement={}:{}", command.id, placements)
+        }));
+        lines.extend(integration.commands.iter().map(|command| {
+            let applies = &command.applicability;
+            let mut values = Vec::new();
+            if applies.document {
+                values.push("document");
+            }
+            if let Some(block) = applies.block {
+                values.push(if block { "block" } else { "no-block" });
+            }
+            values.extend(applies.modes.iter().map(|mode| match mode {
+                ViewMode::Text => "text",
+                ViewMode::Hex => "hex",
+                ViewMode::Code => "code",
+            }));
+            if applies.format {
+                values.push("format");
+            }
+            if let Some(writable) = applies.writable {
+                values.push(if writable { "writable" } else { "read-only" });
+            }
+            if applies.idle {
+                values.push("idle");
+            }
+            if applies.ready {
+                values.push("ready");
+            }
+            format!("applies={}:{}", command.id, values.join(","))
+        }));
+        lines.extend(integration.commands.iter().filter_map(|command| {
+            command
+                .shortcut
+                .as_ref()
+                .map(|shortcut| format!("shortcut={}:{}", command.id, shortcut))
+        }));
+        lines.extend(integration.views.iter().map(|view| {
+            let kind = match view.kind {
+                ResidentViewKind::List => "list",
+                ResidentViewKind::Structure => "structure",
+                ResidentViewKind::Map => "map",
+            };
+            format!(
+                "view={}:{}:{}:{kind}",
+                view.id, integration.commands[view.command].id, view.name
+            )
+        }));
+        lines.extend(integration.views.iter().map(|view| {
+            let subscriptions = view
+                .subscriptions
+                .iter()
+                .map(|event| match event {
+                    ContextEvent::Cursor => "cursor",
+                    ContextEvent::Selection => "selection",
+                    ContextEvent::Revision => "revision",
+                    ContextEvent::Mode => "mode",
+                    ContextEvent::Focus => "focus",
+                    ContextEvent::Size => "size",
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("subscribe={}:{}", view.id, subscriptions)
+        }));
+    }
     lines.extend(
         manifest
             .modified_time
