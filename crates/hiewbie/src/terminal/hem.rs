@@ -1,0 +1,1198 @@
+//! Original HEM modules in the F11 catalog.
+//!
+//! The rows come from the `Hem` folder next to the program. A module is
+//! native code that the helper process loads with the user's rights, so the
+//! first run of each file asks for a grant that names its SHA-256. The module's
+//! questions become dialogs here, and what it proposes is reviewed when it
+//! returns: the edit as one undo step, its names and comments with Keep.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use hiewbie_core::extensions::ProposedEdit;
+use hiewbie_core::formats::FileRange;
+use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark};
+use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
+use hiewbie_hem::imports;
+use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request};
+use ratatui::{
+    Frame,
+    crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+    layout::{Margin, Rect},
+    widgets::Paragraph,
+};
+use sha2::{Digest, Sha256};
+
+use super::field::TextField;
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
+use super::{Ui, UiAction, escaped_text};
+use crate::hem_labels::{Colored, Label};
+use crate::hem_output::pressable;
+use crate::hem_run::{self, Event, Gateway, Returned, Served, Session};
+use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
+
+/// Files examined in one scan of the module folder.
+const MAX_FOLDER_ENTRIES: usize = 1024;
+/// The largest module file that is hashed for a grant.
+const MAX_MODULE_BYTES: u64 = 64 * 1024 * 1024;
+/// How long one step waits for the helper before the editor draws again.
+const STEP: Duration = Duration::from_millis(20);
+/// Lines of a message, window or menu that fit into the dialog.
+const DIALOG_LINES: usize = 14;
+/// IMAGE_FILE_MACHINE_I386.
+const MACHINE_I386: u16 = 0x014C;
+/// What a row of the consent dialog shows of the module path.
+const PATH_COLUMNS: usize = 64;
+/// Notes the review shows; the rest are counted.
+const REVIEW_NOTES: usize = 4;
+
+/// A module file in the folder.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct HemFile {
+    pub(super) path: PathBuf,
+    pub(super) file: String,
+}
+
+/// The module folder, what it holds, and the saved grants.
+#[derive(Default)]
+pub(super) struct HemModules {
+    /// The folder to scan; `None` when the program location is unknown.
+    pub(super) directory: Option<PathBuf>,
+    scanned: bool,
+    pub(super) files: Vec<HemFile>,
+    /// Why the folder could not be read.
+    pub(super) folder_problem: Option<String>,
+    /// Why modules cannot run here, such as a missing helper.
+    pub(super) unavailable: Option<String>,
+    grants: Vec<HemGrant>,
+    /// Where grants are saved; `None` keeps them for the session.
+    pub(super) grants_path: Option<PathBuf>,
+}
+
+/// The `Hem` folder next to the program, as in HIEW.
+pub(super) fn default_directory() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    Some(program.parent()?.join("Hem"))
+}
+
+/// Why this build cannot run original modules, or `None`.
+fn unavailable_reason() -> Option<String> {
+    if !cfg!(all(windows, target_arch = "x86_64")) {
+        return Some(
+            "Original HEM modules run in the Windows x64 build, through its 32-bit helper".into(),
+        );
+    }
+    hem_run::helper_path().err()
+}
+
+impl HemModules {
+    /// Reads the folder and the grants once, or again after a rescan.
+    pub(super) fn scan(&mut self, again: bool) {
+        if self.scanned && !again {
+            return;
+        }
+        self.scanned = true;
+        self.files.clear();
+        self.folder_problem = None;
+        self.unavailable = unavailable_reason();
+        if let Some(path) = &self.grants_path {
+            match hem_grants::read(path) {
+                Ok(grants) => self.grants = grants,
+                Err(error) => self.folder_problem = Some(error),
+            }
+        }
+        let Some(directory) = &self.directory else {
+            return;
+        };
+        match list_modules(directory) {
+            Ok(files) => self.files = files,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                self.folder_problem = Some(format!("{}: {error}", directory.display()));
+            }
+        }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.files.len()
+    }
+
+    fn granted(&self, sha256: &str) -> bool {
+        self.grants.iter().any(|grant| grant.sha256 == sha256)
+    }
+
+    /// Saves a grant for the hash; without a place to save it, it lasts for
+    /// the session.
+    fn grant(&mut self, sha256: &str, file: &str) -> Result<(), String> {
+        if self.granted(sha256) {
+            return Ok(());
+        }
+        let mut grants = self.grants.clone();
+        if grants.len() >= MAX_GRANTS {
+            return Err(format!(
+                "At most {MAX_GRANTS} HEM modules can be always allowed"
+            ));
+        }
+        grants.push(HemGrant {
+            sha256: sha256.to_owned(),
+            file: file.to_owned(),
+        });
+        if let Some(path) = &self.grants_path {
+            hem_grants::write(path, grants.clone())?;
+        }
+        self.grants = grants;
+        Ok(())
+    }
+
+    /// The catalog footer line about original modules.
+    pub(super) fn status(&self) -> String {
+        if let Some(problem) = &self.folder_problem {
+            return escaped_text(problem);
+        }
+        match (&self.unavailable, self.files.len(), &self.directory) {
+            // The line the catalog showed before modules could run.
+            (Some(_), 0, _) => "Original Windows HEM loader unavailable".into(),
+            (Some(reason), _, _) => reason.clone(),
+            (None, 0, Some(directory)) => format!(
+                "No HEM modules in {}",
+                escaped_text(&directory.display().to_string())
+            ),
+            (None, 0, None) => "No folder for HEM modules".into(),
+            (None, count, _) => format!("{count} HEM modules run through the 32-bit helper"),
+        }
+    }
+
+    /// The detail line of a module row.
+    pub(super) fn detail(&self, index: usize) -> Option<String> {
+        let file = self.files.get(index)?;
+        Some(match &self.unavailable {
+            Some(reason) => format!("{}: {reason}", file.file),
+            None => "Native HEM module: it runs with your rights, outside any sandbox".into(),
+        })
+    }
+}
+
+fn list_modules(directory: &Path) -> std::io::Result<Vec<HemFile>> {
+    let mut files = Vec::new();
+    for (index, entry) in fs::read_dir(directory)?.enumerate() {
+        if index >= MAX_FOLDER_ENTRIES {
+            return Err(std::io::Error::other(format!(
+                "more than {MAX_FOLDER_ENTRIES} entries"
+            )));
+        }
+        let entry = entry?;
+        let path = entry.path();
+        let is_module = path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("hem"));
+        if is_module && entry.file_type()?.is_file() {
+            files.push(HemFile {
+                file: entry.file_name().to_string_lossy().into_owned(),
+                path,
+            });
+        }
+    }
+    files.sort_by_key(|module| module.file.to_lowercase());
+    Ok(files)
+}
+
+/// Reads a module file and checks that Windows can load it into the 32-bit
+/// helper: a PE32 DLL for x86. Missing DLLs show when the helper loads it.
+fn read_module(file: &HemFile) -> Result<Vec<u8>, String> {
+    let path = &file.path;
+    let opened = fs::File::open(path).map_err(|error| format!("{}: {error}", file.file))?;
+    let mut bytes = Vec::new();
+    opened
+        .take(MAX_MODULE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("{}: {error}", file.file))?;
+    if bytes.len() as u64 > MAX_MODULE_BYTES {
+        return Err(format!(
+            "{}: larger than {} MiB",
+            file.file,
+            MAX_MODULE_BYTES >> 20
+        ));
+    }
+    let image = imports::read(&bytes).map_err(|error| format!("{}: {error}", file.file))?;
+    if image.machine != MACHINE_I386 || !image.is_dll() {
+        return Err(format!(
+            "{}: not a 32-bit x86 DLL, which the helper needs",
+            file.file
+        ));
+    }
+    Ok(bytes)
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// What the F11 dialog shows for an original module.
+pub(super) enum HemDialog {
+    /// The first run of a file: the user grants native execution or not.
+    Consent {
+        file: HemFile,
+        sha256: String,
+    },
+    /// Granted; the main loop starts the helper.
+    Starting {
+        file: HemFile,
+    },
+    Running(Box<HemRun>),
+    Review(Box<HemReview>),
+}
+
+/// One running module.
+pub(super) struct HemRun {
+    name: String,
+    session: Session,
+    gateway: Gateway,
+    revision: Option<DocumentRevision>,
+    asking: Option<Asking>,
+    /// What the module shows while it works, from MessageWaitOpen.
+    waiting: Option<String>,
+    /// Esc was pressed; the next IsKeyBreak reports it.
+    break_requested: bool,
+    started: Instant,
+    /// The whole seconds of the run that the dialog shows.
+    shown: u64,
+}
+
+/// A question of the module that waits for the user.
+enum Asking {
+    Message {
+        title: String,
+        text: String,
+    },
+    Window {
+        title: String,
+        lines: Vec<String>,
+        keys: Box<Keys>,
+    },
+    Menu {
+        title: String,
+        lines: Vec<String>,
+        keys: Box<Keys>,
+        selected: usize,
+    },
+    Text {
+        title: String,
+        initial: String,
+        capacity: u32,
+        field: TextField,
+    },
+    Dual {
+        title: String,
+        initial: Vec<u8>,
+        capacity: u32,
+        hex: bool,
+        field: TextField,
+    },
+}
+
+/// What a finished module proposes, and what happened.
+pub(super) struct HemReview {
+    name: String,
+    owner: String,
+    revision: Option<DocumentRevision>,
+    outcome: String,
+    proposal: Option<ProposedEdit>,
+    labels: Vec<Label>,
+    colors: Vec<Colored>,
+    notes: Vec<String>,
+    kept: bool,
+    error: Option<String>,
+}
+
+/// The code a module receives for a function key with modifiers.
+fn key_code(key: KeyEvent) -> Option<u32> {
+    let KeyCode::F(number) = key.code else {
+        return None;
+    };
+    let modifiers = if key.modifiers.contains(KeyModifiers::ALT) {
+        Modifiers::Alt
+    } else if key.modifiers.contains(KeyModifiers::CONTROL) {
+        Modifiers::Control
+    } else if key.modifiers.contains(KeyModifiers::SHIFT) {
+        Modifiers::Shift
+    } else {
+        Modifiers::None
+    };
+    abi::function_key(modifiers, number)
+}
+
+fn parse_hex(text: &str) -> Option<Vec<u8>> {
+    let digits: Vec<u8> = text
+        .bytes()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    if !digits.len().is_multiple_of(2) {
+        return None;
+    }
+    digits
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+        .collect()
+}
+
+impl Asking {
+    fn new(request: Request) -> Result<Self, Request> {
+        Ok(match request {
+            Request::Message { title, text } => Self::Message { title, text },
+            Request::Window {
+                title, lines, keys, ..
+            } => Self::Window { title, lines, keys },
+            Request::Menu {
+                title,
+                lines,
+                start,
+                keys,
+                ..
+            } => {
+                let last = lines.len().saturating_sub(1);
+                let selected = usize::try_from(start.saturating_sub(1))
+                    .unwrap_or(0)
+                    .min(last);
+                Self::Menu {
+                    title,
+                    lines,
+                    keys,
+                    selected,
+                }
+            }
+            Request::GetString {
+                title,
+                initial,
+                capacity,
+            } => Self::Text {
+                field: TextField::extension_argument(&initial),
+                title,
+                initial,
+                capacity,
+            },
+            Request::GetFilename { title, initial } => Self::Text {
+                field: TextField::extension_argument(&initial),
+                title,
+                initial,
+                capacity: 260,
+            },
+            Request::GetStringDual {
+                title,
+                initial,
+                capacity,
+                hex,
+            } => {
+                let shown = if hex {
+                    initial.iter().map(|byte| format!("{byte:02X}")).collect()
+                } else {
+                    String::from_utf8_lossy(&initial).into_owned()
+                };
+                Self::Dual {
+                    field: TextField::extension_argument(&shown),
+                    title,
+                    initial,
+                    capacity,
+                    hex,
+                }
+            }
+            other => return Err(other),
+        })
+    }
+
+    /// The reply for a key, `Ok(None)` when the dialog stays, or a problem
+    /// to show.
+    fn key(&mut self, key: KeyEvent) -> Result<Option<Reply>, &'static str> {
+        let escape = key.code == KeyCode::Esc;
+        match self {
+            Self::Message { .. } => Ok(match key.code {
+                KeyCode::Enter => Some(Reply::Status(0x0D)),
+                KeyCode::Esc => Some(Reply::Status(0x1B)),
+                KeyCode::Char(character) if character.is_ascii_alphanumeric() => Some(
+                    Reply::Status(i32::from(character.to_ascii_uppercase() as u8)),
+                ),
+                _ => None,
+            }),
+            Self::Window { keys, .. } => Ok(match key_code(key) {
+                Some(code) if pressable(keys, code) => Some(Reply::Choice {
+                    status: status::OK,
+                    key: code,
+                }),
+                _ if escape || key.code == KeyCode::Enter => Some(Reply::Choice {
+                    status: status::OK,
+                    key: 0,
+                }),
+                _ => None,
+            }),
+            Self::Menu {
+                lines,
+                keys,
+                selected,
+                ..
+            } => {
+                let last = lines.len().saturating_sub(1);
+                let item = i32::try_from(*selected + 1).unwrap_or(i32::MAX);
+                Ok(match (key.code, key_code(key)) {
+                    (_, Some(code)) if pressable(keys, code) => Some(Reply::Choice {
+                        status: item,
+                        key: code,
+                    }),
+                    (KeyCode::Enter, _) if !lines.is_empty() => Some(Reply::Choice {
+                        status: item,
+                        key: 0,
+                    }),
+                    (KeyCode::Esc, _) => Some(Reply::Choice {
+                        status: status::INPUT_ESC,
+                        key: 0,
+                    }),
+                    (KeyCode::Up, _) => {
+                        *selected = selected.saturating_sub(1);
+                        None
+                    }
+                    (KeyCode::Down, _) => {
+                        *selected = (*selected + 1).min(last);
+                        None
+                    }
+                    (KeyCode::PageUp, _) => {
+                        *selected = selected.saturating_sub(DIALOG_LINES);
+                        None
+                    }
+                    (KeyCode::PageDown, _) => {
+                        *selected = (*selected + DIALOG_LINES).min(last);
+                        None
+                    }
+                    (KeyCode::Home, _) => {
+                        *selected = 0;
+                        None
+                    }
+                    (KeyCode::End, _) => {
+                        *selected = last;
+                        None
+                    }
+                    _ => None,
+                })
+            }
+            Self::Text {
+                initial,
+                capacity,
+                field,
+                ..
+            } => match key.code {
+                KeyCode::Enter => {
+                    let limit = usize::try_from(capacity.saturating_sub(1)).unwrap_or(0);
+                    let text = field.text();
+                    if text.len() > limit {
+                        return Err("The module takes fewer characters");
+                    }
+                    Ok(Some(Reply::Text {
+                        status: status::INPUT_ENTER,
+                        text,
+                    }))
+                }
+                KeyCode::Esc => Ok(Some(Reply::Text {
+                    status: status::INPUT_ESC,
+                    text: initial.clone(),
+                })),
+                _ => field.edit(key).map(|_| None),
+            },
+            Self::Dual {
+                initial,
+                capacity,
+                hex,
+                field,
+                ..
+            } => match key.code {
+                KeyCode::Tab => {
+                    *hex = !*hex;
+                    Ok(None)
+                }
+                KeyCode::Enter => {
+                    let text = field.text();
+                    let mut bytes = if *hex {
+                        parse_hex(&text).ok_or("Enter pairs of hexadecimal digits")?
+                    } else {
+                        text.into_bytes()
+                    };
+                    if bytes.is_empty() {
+                        return Err("Enter at least one byte");
+                    }
+                    bytes.truncate(usize::try_from(*capacity).unwrap_or(0));
+                    Ok(Some(Reply::Dual {
+                        status: i32::try_from(bytes.len()).unwrap_or(i32::MAX),
+                        bytes,
+                        hex: *hex,
+                    }))
+                }
+                KeyCode::Esc => Ok(Some(Reply::Dual {
+                    status: status::INPUT_ESC,
+                    bytes: initial.clone(),
+                    hex: *hex,
+                })),
+                _ => field.edit(key).map(|_| None),
+            },
+        }
+    }
+}
+
+impl HemRun {
+    fn start<S: ByteSource>(
+        file: &HemFile,
+        editor: &mut hiewbie_core::Editor<S>,
+        document: &str,
+    ) -> Result<Self, String> {
+        let helper = hem_run::helper_path()?;
+        let mut session = Session::start(&helper, &file.path, &[])?;
+        editor.refresh_analysis();
+        let flags = hem_run::state_flags(editor);
+        let name = session.module.name.clone();
+        if let Some(reason) = hem_run::inactive_reason(session.module.flags, flags) {
+            let _ = session.unload();
+            return Err(format!("{name}: {reason}"));
+        }
+        let revision = editor.document().revision().ok();
+        let gateway = Gateway::new(editor, document);
+        session
+            .invoke(Invocation {
+                flags,
+                columns: 80,
+                rows: 25,
+                file_hash: hem_run::path_hash(document),
+            })
+            .map_err(|error| format!("cannot reach the helper: {error}"))?;
+        Ok(Self {
+            name,
+            session,
+            gateway,
+            revision,
+            asking: None,
+            waiting: None,
+            break_requested: false,
+            started: Instant::now(),
+            shown: 0,
+        })
+    }
+}
+
+/// How a step of a run ended.
+enum Stepped {
+    Working,
+    Asking,
+    Returned(Returned),
+    Failed(String),
+}
+
+impl<S: ByteSource> Ui<S> {
+    /// The dialog of a module that runs or waits, if any.
+    fn hem_dialog(&mut self) -> Option<&mut HemDialog> {
+        match &mut self.dialog {
+            Some(super::Dialog::Extensions(picker)) => picker.hem.as_deref_mut(),
+            _ => None,
+        }
+    }
+
+    /// Enter on a module row: ask for the grant or start it.
+    pub(super) fn select_hem(&mut self, index: usize) -> Result<HemDialog, String> {
+        if let Some(reason) = &self.hem.unavailable {
+            return Err(reason.clone());
+        }
+        let file = self
+            .hem
+            .files
+            .get(index)
+            .cloned()
+            .ok_or("The module is no longer listed")?;
+        let sha256 = sha256(&read_module(&file)?);
+        Ok(if self.hem.granted(&sha256) {
+            HemDialog::Starting { file }
+        } else {
+            HemDialog::Consent { file, sha256 }
+        })
+    }
+
+    /// Whether the main loop should call [`Self::step_hem`] without waiting
+    /// for input.
+    pub(super) fn hem_pending(&mut self) -> bool {
+        match self.hem_dialog() {
+            Some(HemDialog::Starting { .. }) => true,
+            Some(HemDialog::Running(run)) => run.asking.is_none(),
+            _ => false,
+        }
+    }
+
+    /// Starts a granted module or serves its gateway calls for a moment.
+    /// Returns whether the screen changed.
+    pub(super) fn step_hem(&mut self) -> bool {
+        let document = self.label.clone();
+        let Some(super::Dialog::Extensions(picker)) = &mut self.dialog else {
+            return false;
+        };
+        let Some(dialog) = picker.hem.as_deref_mut() else {
+            return false;
+        };
+        match dialog {
+            HemDialog::Starting { file } => {
+                let file = file.clone();
+                match HemRun::start(&file, &mut self.editor, &document) {
+                    Ok(run) => picker.hem = Some(Box::new(HemDialog::Running(Box::new(run)))),
+                    Err(error) => {
+                        picker.hem = None;
+                        picker.error = Some(format!(
+                            "{}: {}; the document is unchanged",
+                            file.file,
+                            escaped_text(&error)
+                        ));
+                    }
+                }
+                true
+            }
+            HemDialog::Running(run) if run.asking.is_none() => match step(run, &mut self.editor) {
+                Stepped::Working => {
+                    let seconds = run.started.elapsed().as_secs();
+                    std::mem::replace(&mut run.shown, seconds) != seconds
+                }
+                Stepped::Asking => true,
+                Stepped::Returned(returned) => {
+                    self.finish_hem(Some(returned), None);
+                    true
+                }
+                Stepped::Failed(reason) => {
+                    self.finish_hem(None, Some(reason));
+                    true
+                }
+            },
+            _ => false,
+        }
+    }
+
+    /// Ends a run and shows its review, or the reason it failed.
+    fn finish_hem(&mut self, returned: Option<Returned>, failure: Option<String>) {
+        let Some(super::Dialog::Extensions(picker)) = &mut self.dialog else {
+            return;
+        };
+        let Some(HemDialog::Running(mut run)) = picker.hem.take().map(|dialog| *dialog) else {
+            return;
+        };
+        if returned.is_some() {
+            let unloaded = run.session.unload();
+            for note in std::mem::take(&mut run.session.unload_notes) {
+                run.gateway.notes.push(note);
+            }
+            if let Err(reason) = unloaded {
+                run.gateway.notes.push(format!("unload: {reason}"));
+            }
+        } else {
+            run.session.stop();
+        }
+        for (name, result) in std::mem::take(&mut run.session.gates) {
+            if result != status::OK {
+                run.gateway.notes.push(format!(
+                    "it asked for the module {name:?}, which is not loaded here"
+                ));
+            }
+        }
+        let completed = returned.is_some_and(|returned| returned.result >= 0);
+        let mut error = None;
+        let proposal = if completed {
+            match run.gateway.proposal(&mut self.editor) {
+                Ok(proposal) => proposal,
+                Err(reason) => {
+                    error = Some(reason);
+                    None
+                }
+            }
+        } else {
+            if run.gateway.wrote() {
+                run.gateway
+                    .notes
+                    .push("its writes were discarded".to_owned());
+            }
+            None
+        };
+        let labels = std::mem::take(&mut run.gateway.labels);
+        let (labels, colors) = if completed {
+            (labels.labels, labels.colors)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let outcome = match (returned, &failure) {
+            (_, Some(reason)) => format!("Stopped: {reason}"),
+            (Some(returned), None) if returned.result < 0 => format!(
+                "Failed: {}",
+                hem_run::failure(returned.result, run.gateway.error.as_deref())
+            ),
+            (Some(_), None) => "Completed".to_owned(),
+            (None, None) => "Stopped".to_owned(),
+        };
+        if let Some(returned) = returned {
+            if let Some(mode) = returned.mode() {
+                let _ = self.editor.dispatch(Command::SetMode(mode));
+            }
+            if let Some(offset) = returned.offset()
+                && let Err(error) = self.editor.dispatch(Command::Goto(offset))
+            {
+                run.gateway
+                    .notes
+                    .push(format!("cannot go to the offset: {error}"));
+            }
+        }
+        let quiet = proposal.is_none() && labels.is_empty() && colors.is_empty();
+        let notes = run.gateway.notes.lines();
+        if quiet && completed && notes.is_empty() && error.is_none() {
+            self.dialog = None;
+            self.notice(format!(
+                "{}: completed; the document is unchanged",
+                run.name
+            ));
+            return;
+        }
+        let owner = format!("hem:{}", run.session.module.short_name);
+        picker.hem = Some(Box::new(HemDialog::Review(Box::new(HemReview {
+            name: run.name,
+            owner,
+            revision: run.revision,
+            outcome,
+            proposal,
+            labels,
+            colors,
+            notes,
+            kept: false,
+            error,
+        }))));
+    }
+
+    /// Keys while a module dialog is open. Returns `None` when the dialog
+    /// is not one of a module.
+    pub(super) fn hem_key(&mut self, key: KeyEvent) -> Option<UiAction> {
+        let after = {
+            let Some(super::Dialog::Extensions(picker)) = &mut self.dialog else {
+                return None;
+            };
+            let dialog = picker.hem.as_deref_mut()?;
+            match dialog {
+                HemDialog::Consent { file, sha256 } => match key.code {
+                    KeyCode::F(5) if key.modifiers.contains(KeyModifiers::ALT) => After::Grant {
+                        file: file.clone(),
+                        sha256: sha256.clone(),
+                    },
+                    KeyCode::F(5) => After::Start(file.clone()),
+                    KeyCode::F(8) | KeyCode::Esc => {
+                        After::Close(format!("{}: not loaded", file.file))
+                    }
+                    _ => After::Nothing,
+                },
+                HemDialog::Starting { .. } => After::Nothing,
+                HemDialog::Running(run) => match &mut run.asking {
+                    Some(asking) => match asking.key(key) {
+                        Ok(Some(reply)) => {
+                            run.asking = None;
+                            picker.error = None;
+                            match run.session.reply(reply) {
+                                Ok(()) => After::Nothing,
+                                Err(error) => {
+                                    After::Finish(format!("cannot reach the helper: {error}"))
+                                }
+                            }
+                        }
+                        Ok(None) => After::Nothing,
+                        Err(problem) => {
+                            picker.error = Some(problem.to_owned());
+                            After::Nothing
+                        }
+                    },
+                    None if key.code == KeyCode::Esc && run.break_requested => {
+                        After::Finish("you stopped the module".into())
+                    }
+                    None if key.code == KeyCode::Esc => {
+                        run.break_requested = true;
+                        After::Nothing
+                    }
+                    None => After::Nothing,
+                },
+                HemDialog::Review(review) => match (key.code, key.modifiers) {
+                    (KeyCode::F(4), KeyModifiers::NONE) if !review.labels.is_empty() => {
+                        keep_names(review, &mut self.editor);
+                        After::Nothing
+                    }
+                    (KeyCode::F(5), KeyModifiers::NONE) if review.proposal.is_some() => {
+                        match review.proposal.take() {
+                            Some(edit) => After::Apply(edit, review.name.clone()),
+                            None => After::Nothing,
+                        }
+                    }
+                    (KeyCode::F(8) | KeyCode::Esc | KeyCode::Enter, KeyModifiers::NONE) => {
+                        let message = match (&review.proposal, review.kept) {
+                            (Some(_), true) => "edit discarded; names kept",
+                            (Some(_), false) => "edit discarded; the document is unchanged",
+                            (None, true) => "names kept",
+                            (None, false) => "the document is unchanged",
+                        };
+                        After::Close(format!("{}: {message}", review.name))
+                    }
+                    _ => After::Nothing,
+                },
+            }
+        };
+        match after {
+            After::Nothing => {}
+            After::Grant { file, sha256 } => match self.hem.grant(&sha256, &file.file) {
+                Ok(()) => self.set_hem(HemDialog::Starting { file }),
+                Err(error) => self.set_picker_error(error),
+            },
+            After::Start(file) => self.set_hem(HemDialog::Starting { file }),
+            After::Close(message) => self.close_hem(message),
+            After::Finish(reason) => self.finish_hem(None, Some(reason)),
+            After::Apply(edit, name) => {
+                match self.stage_edit(|editor| editor.apply_extension_edit(&edit)) {
+                    Ok(()) => {
+                        self.dialog = None;
+                        self.notice(format!("{}; from {name}", edit.staged()));
+                    }
+                    Err(error) => {
+                        if let Some(HemDialog::Review(review)) = self.hem_dialog() {
+                            review.proposal = Some(edit);
+                            review.error = Some(error);
+                        }
+                    }
+                }
+            }
+        }
+        Some(UiAction::Continue)
+    }
+
+    fn set_hem(&mut self, dialog: HemDialog) {
+        if let Some(super::Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.hem = Some(Box::new(dialog));
+        }
+    }
+
+    fn set_picker_error(&mut self, error: String) {
+        if let Some(super::Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.error = Some(error);
+        }
+    }
+
+    /// Closes the module dialog and returns to the catalog with a message.
+    fn close_hem(&mut self, message: String) {
+        if let Some(super::Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.hem = None;
+            picker.error = Some(message);
+        }
+    }
+}
+
+/// What a key in a module dialog leads to, once the dialog is no longer
+/// borrowed.
+enum After {
+    Nothing,
+    Grant { file: HemFile, sha256: String },
+    Start(HemFile),
+    Close(String),
+    Finish(String),
+    Apply(ProposedEdit, String),
+}
+
+/// Keeps or drops the module's names and comments as its own annotations.
+fn keep_names<S: ByteSource>(review: &mut HemReview, editor: &mut hiewbie_core::Editor<S>) {
+    let Some(revision) = review.revision.clone() else {
+        review.error = Some("The document has no revision to bind names to".into());
+        return;
+    };
+    let marks = review
+        .labels
+        .iter()
+        .map(|label| ExtensionMark {
+            range: FileRange {
+                offset: hiewbie_core::FileOffset::new(label.offset),
+                len: 1,
+            },
+            label: label.text.clone(),
+            is_name: !label.comment,
+            color: None,
+        })
+        .collect();
+    match editor.toggle_extension_findings(&review.owner, revision, marks) {
+        Ok(_) => {
+            review.kept = !review.kept;
+            review.error = None;
+        }
+        Err(error) => review.error = Some(error.to_string()),
+    }
+}
+
+/// Serves the gateway until the module asks the user, returns, fails, or
+/// a moment passes.
+fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -> Stepped {
+    let until = Instant::now() + STEP;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        let Some(event) = run.session.next(left) else {
+            return Stepped::Working;
+        };
+        match event {
+            Event::Message(FromHelper::Request(request)) => {
+                let reply = match run.gateway.serve(editor, request) {
+                    Served::Reply(reply) => reply,
+                    Served::User(Request::WaitOpen { text }) => {
+                        run.waiting = Some(text);
+                        Reply::Status(status::OK)
+                    }
+                    Served::User(Request::WaitClose) => {
+                        run.waiting = None;
+                        Reply::Status(status::OK)
+                    }
+                    Served::User(Request::KeyBreak) => {
+                        let stop = std::mem::take(&mut run.break_requested);
+                        Reply::Status(if stop { status::KEY_BREAK } else { status::OK })
+                    }
+                    Served::User(request) => match Asking::new(request) {
+                        Ok(asking) => {
+                            run.asking = Some(asking);
+                            return Stepped::Asking;
+                        }
+                        Err(other) => {
+                            run.gateway
+                                .notes
+                                .push(format!("the editor cannot answer {other:?}"));
+                            Reply::Status(status::ERROR)
+                        }
+                    },
+                };
+                if let Err(error) = run.session.reply(reply) {
+                    return Stepped::Failed(format!("cannot reach the helper: {error}"));
+                }
+            }
+            Event::Message(FromHelper::Note(note)) => run.gateway.notes.push(note),
+            Event::Message(FromHelper::GateRequested { short_name, result }) => {
+                run.session.gates.push((short_name, result));
+            }
+            Event::Message(FromHelper::Returned {
+                result,
+                actions,
+                offset,
+                mode,
+            }) => {
+                return Stepped::Returned(Returned {
+                    result,
+                    actions,
+                    offset,
+                    mode,
+                });
+            }
+            Event::Message(other) => {
+                return Stepped::Failed(format!("the helper sent {other:?} during the run"));
+            }
+            Event::Ended(reason) => return Stepped::Failed(reason),
+        }
+        if Instant::now() >= until {
+            return Stepped::Working;
+        }
+    }
+}
+
+/// The function keys a module offers, as a footer line.
+fn key_labels(keys: &Keys) -> String {
+    let rows = [
+        (Modifiers::None, ""),
+        (Modifiers::Alt, "Alt+"),
+        (Modifiers::Control, "Ctrl+"),
+        (Modifiers::Shift, "Shift+"),
+    ];
+    let mut labels = Vec::new();
+    for ((_, prefix), row) in rows.iter().zip(keys.iter()) {
+        let Some(row) = row else { continue };
+        for (index, (pressable, label)) in row.keys.iter().enumerate() {
+            if *pressable && !label.trim().is_empty() {
+                labels.push(format!("{prefix}F{} {}", index + 1, label.trim()));
+            }
+        }
+    }
+    labels.join("  ")
+}
+
+fn lines_window(lines: &[String], selected: usize) -> (usize, &[String]) {
+    let first = selected.saturating_sub(DIALOG_LINES - 1);
+    let last = (first + DIALOG_LINES).min(lines.len());
+    (first, &lines[first..last])
+}
+
+/// Draws the dialog of a module over the catalog.
+pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, error: Option<&str>) {
+    let mut body_lines: Vec<(String, bool)> = Vec::new();
+    let mut field: Option<&TextField> = None;
+    let (title, footer) = match dialog {
+        HemDialog::Consent { file, sha256 } => {
+            body_lines.push((format!("Run the HEM module {}?", file.file), false));
+            let path: Vec<char> = escaped_text(&file.path.display().to_string())
+                .chars()
+                .collect();
+            for part in path.chunks(PATH_COLUMNS).take(3) {
+                body_lines.push((format!("  {}", part.iter().collect::<String>()), false));
+            }
+            body_lines.push(("  SHA-256".into(), false));
+            body_lines.push((format!("  {sha256}"), false));
+            body_lines.push((String::new(), false));
+            body_lines.push((
+                "It is native code. The helper process loads it with your".into(),
+                false,
+            ));
+            body_lines.push((
+                "rights and does not contain it: it can read and change your".into(),
+                false,
+            ));
+            body_lines.push((
+                "files and start programs. Its edits to this document and its".into(),
+                false,
+            ));
+            body_lines.push(("names still wait for your review.".into(), false));
+            (
+                "HEM module".to_owned(),
+                "F5 run once | Alt+F5 always run this file | F8 or Esc cancel".to_owned(),
+            )
+        }
+        HemDialog::Starting { file } => {
+            body_lines.push((format!("Loading {}", file.file), false));
+            ("HEM module".to_owned(), String::new())
+        }
+        HemDialog::Running(run) => match &run.asking {
+            None => {
+                body_lines.push((format!("{} is running", run.name), false));
+                body_lines.push((
+                    format!("for {} seconds", run.started.elapsed().as_secs()),
+                    false,
+                ));
+                if let Some(waiting) = &run.waiting {
+                    body_lines.push((escaped_text(waiting), false));
+                }
+                let footer = if run.break_requested {
+                    "Esc again stops the module; its writes are discarded"
+                } else {
+                    "Esc asks the module to stop"
+                };
+                (run.name.clone(), footer.to_owned())
+            }
+            Some(Asking::Message { title, text }) => {
+                for line in text.lines() {
+                    body_lines.push((escaped_text(line), false));
+                }
+                (title.clone(), "Enter | Esc".to_owned())
+            }
+            Some(Asking::Window { title, lines, keys }) => {
+                let (_, shown) = lines_window(lines, 0);
+                body_lines.extend(shown.iter().map(|line| (escaped_text(line), false)));
+                let keys = key_labels(keys);
+                (
+                    title.clone(),
+                    format!("{keys}  Esc closes").trim().to_owned(),
+                )
+            }
+            Some(Asking::Menu {
+                title,
+                lines,
+                keys,
+                selected,
+            }) => {
+                let (first, shown) = lines_window(lines, *selected);
+                body_lines.extend(
+                    shown
+                        .iter()
+                        .enumerate()
+                        .map(|(index, line)| (escaped_text(line), first + index == *selected)),
+                );
+                let keys = key_labels(keys);
+                (
+                    title.clone(),
+                    format!("Enter selects  {keys}  Esc").trim().to_owned(),
+                )
+            }
+            Some(Asking::Text {
+                title, field: text, ..
+            }) => {
+                body_lines.push((String::new(), false));
+                field = Some(text);
+                (title.clone(), "Enter | Esc".to_owned())
+            }
+            Some(Asking::Dual {
+                title,
+                hex,
+                field: text,
+                ..
+            }) => {
+                body_lines.push((String::new(), false));
+                field = Some(text);
+                let mode = if *hex { "hex" } else { "text" };
+                (title.clone(), format!("Enter | Tab: {mode} | Esc"))
+            }
+        },
+        HemDialog::Review(review) => {
+            body_lines.push((format!("{}: {}", review.name, review.outcome), false));
+            if let Some(edit) = &review.proposal {
+                body_lines.push((format!("Proposed edit: {}", edit.summary()), false));
+            }
+            let names = review.labels.iter().filter(|label| !label.comment).count();
+            let comments = review.labels.len() - names;
+            if !review.labels.is_empty() {
+                let kept = if review.kept { " (kept)" } else { "" };
+                body_lines.push((format!("{names} names, {comments} comments{kept}"), false));
+            }
+            if !review.colors.is_empty() {
+                body_lines.push((
+                    format!("{} colored ranges, not kept", review.colors.len()),
+                    false,
+                ));
+            }
+            for note in review.notes.iter().take(REVIEW_NOTES) {
+                body_lines.push((format!("Note: {}", escaped_text(note)), false));
+            }
+            if review.notes.len() > REVIEW_NOTES {
+                body_lines.push((
+                    format!("and {} more notes", review.notes.len() - REVIEW_NOTES),
+                    false,
+                ));
+            }
+            if let Some(error) = &review.error {
+                body_lines.push((escaped_text(error), false));
+            }
+            let mut keys = Vec::new();
+            if !review.labels.is_empty() {
+                keys.push("F4 keep names");
+            }
+            if review.proposal.is_some() {
+                keys.push("F5 apply the edit");
+            }
+            keys.push("F8 or Esc closes");
+            ("HEM module".to_owned(), keys.join(" | "))
+        }
+    };
+    let height = (body_lines.len() as u16).saturating_add(5).min(area.height);
+    let surface = dialog_surface_layout(
+        frame,
+        area,
+        76,
+        height,
+        ratatui::text::Line::from(format!(" {} ", escaped_text(&title))).centered(),
+        PANEL,
+    );
+    let body = surface.content.inner(Margin::new(1, 0));
+    for (index, (text, selected)) in body_lines.iter().enumerate() {
+        let style = if *selected { FOCUSED_ROW } else { PANEL };
+        frame.render_widget(
+            Paragraph::new(text.as_str()).style(style),
+            row(body, index as u16),
+        );
+    }
+    if let Some(field) = field {
+        field.render(frame, row(body, 0), true, false);
+    }
+    let footer_row = body.height.saturating_sub(1);
+    if let Some(error) = error {
+        frame.render_widget(
+            Paragraph::new(escaped_text(error)).style(PANEL),
+            row(body, footer_row.saturating_sub(1)),
+        );
+    }
+    frame.render_widget(Paragraph::new(footer).style(PANEL), row(body, footer_row));
+}

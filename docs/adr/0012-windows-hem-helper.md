@@ -88,6 +88,15 @@ adds, reads, finds and deletes names and comments at file offsets and local
 addresses and colors ranges; the test checks the report and that neither the
 file nor the annotation sidecar changes, also for a read-only file.
 
+The F11 tests in `crates/hiewbie/src/terminal/hem_tests.rs` drive the terminal
+editor with keys. Windows CI runs them with the helper and the fixture: the
+grant, the menu, byte input, the review, the edit as one undo step, and a stop
+followed by a new run. Two more tests run a module the user supplies, named in
+`HIEWBIE_HEM_XORBLOCK` or `HIEWBIE_HEM_PEENTRY` and checked against the hash in
+the reference record. In the reference container, XorBlock 1.00 changed the
+marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed the same three
+header bytes as with `--run-hem`, both from F11.
+
 Public third-party modules may not be redistributed, so they are not in the
 repository or CI. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
@@ -177,14 +186,34 @@ for another revision is skipped with a note. The report lists what the module
 proposes only when it returns without an error. Offering the proposals with
 keep and drop in the editor belongs to the F11 integration.
 
+## F11 and the grant
+
+The editor lists the `.hem` files of the `Hem` folder next to `hiewbie.exe`, as
+HIEW scans its own folder, but loads none of them until the user picks one.
+Loading runs the module's code, and HIEW's load-everything startup would run code
+the user never chose. The first run of a file asks for a grant that names its
+SHA-256 and says plainly what the helper does not do: it does not contain the
+module, which runs with the user's rights. "Run once" lasts for that run;
+"always" saves the hash, so a changed file asks again. No grant covers the
+document: the edit and the names a module proposes wait for the same review as
+in `--run-hem`, and the edit applies as one undo step.
+
+The editor serves the gateway between frames, so the screen stays responsive
+while a module works. Escape sets the key that IsKeyBreak reports; a second
+Escape ends the helper. The editor sets no time limit, because a module may wait
+in a window of its own that the user is looking at. A crash, a protocol error or
+a stop drops the module's writes, and the next run starts a new helper.
+
 ## Consequences
 
 - The Windows x64 archive carries the helper next to `hiewbie.exe`; the
   manifest row names it, and packaging checks its header and imports and
   records its notices. The ARM64 archive does not carry it yet: the ARM64
   runner has not shown that it can build and run the x86 helper.
-- The F11 menu, the dialogs, the consent before native code runs and the
-  edit review in the terminal are the next part of #253.
+- F11 does not load Hem2Hem peers yet. Loading every granted module as a
+  peer, as HIEW loads its folder, would run each one's load code on every run.
+- The terminal dialogs, the review and the F11 rows serve the shared request
+  types, so the portable backend in #517 can reuse them.
 - Other platforms cannot load these DLLs. The portable research in
   [#159](https://github.com/stokaro/hiewbie/issues/159) can reuse the gateway
   semantics through the same request and reply types.

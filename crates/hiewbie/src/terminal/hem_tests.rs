@@ -1,0 +1,355 @@
+//! F11 rows for original HEM modules. The run tests need the 32-bit helper
+//! and the fixture module that Windows CI builds and names in
+//! `HIEWBIE_HEM_HOST` and `HIEWBIE_HEM_FIXTURE`; without them they return
+//! early.
+
+use super::*;
+use crate::terminal::extensions::ExtensionPicker;
+use crate::terminal::hem::HemDialog;
+use hiewbie_core::formats::FileRange;
+use sha2::Digest;
+
+/// The smallest PE32 x86 DLL header that the module check accepts, with
+/// `tail` after it so that files differ.
+fn dll(tail: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![0; 0x200];
+    bytes[..2].copy_from_slice(b"MZ");
+    bytes[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
+    bytes[0x40..0x44].copy_from_slice(b"PE\0\0");
+    bytes[0x44..0x46].copy_from_slice(&0x014Cu16.to_le_bytes());
+    bytes[0x54..0x56].copy_from_slice(&0xE0u16.to_le_bytes());
+    bytes[0x56..0x58].copy_from_slice(&0x2102u16.to_le_bytes());
+    bytes[0x58..0x5A].copy_from_slice(&0x010Bu16.to_le_bytes());
+    bytes.extend_from_slice(tail);
+    bytes
+}
+
+/// A Ui whose module folder holds `modules` and whose grants live in the
+/// same temporary directory.
+fn with_modules(bytes: &[u8], modules: &[(&str, &[u8])]) -> (tempfile::TempDir, Ui<MemorySource>) {
+    let directory = tempfile::tempdir().unwrap();
+    let folder = directory.path().join("Hem");
+    std::fs::create_dir(&folder).unwrap();
+    for (name, content) in modules {
+        std::fs::write(folder.join(name), content).unwrap();
+    }
+    std::fs::write(folder.join("notes.txt"), b"not a module").unwrap();
+    let mut ui = ui(bytes);
+    ui.hem.directory = Some(folder);
+    ui.hem.grants_path = Some(directory.path().join("hem-grants.json"));
+    (directory, ui)
+}
+
+fn picker<S: ByteSource>(ui: &mut Ui<S>) -> &mut ExtensionPicker {
+    match &mut ui.dialog {
+        Some(Dialog::Extensions(picker)) => picker,
+        _ => panic!("the extension catalog is not open"),
+    }
+}
+
+fn hem_dialog<S: ByteSource>(ui: &mut Ui<S>) -> Option<&mut HemDialog> {
+    picker(ui).hem.as_deref_mut()
+}
+
+/// Opens F11 and selects the first module row.
+fn select_first_module<S: ByteSource>(ui: &mut Ui<S>) {
+    key(ui, KeyCode::F(11));
+    let first = ui.extensions.len() + ui.extension_discovery.failures.len();
+    while picker(ui).selected_row() < first {
+        key(ui, KeyCode::Down);
+    }
+}
+
+#[test]
+fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
+    let (_directory, mut ui) = with_modules(b"data", &[("b.hem", b"two"), ("A.HEM", b"one")]);
+    select_first_module(&mut ui);
+    let catalog = ui.extensions.len();
+    assert_eq!(ui.extension_rows(), catalog + 2);
+    let names: Vec<_> = ui.hem.files.iter().map(|file| file.file.as_str()).collect();
+    assert_eq!(names, ["A.HEM", "b.hem"]);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("A.HEM (HEM)"), "{text}");
+    assert!(text.contains("b.hem (HEM)"), "{text}");
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        return;
+    }
+    assert!(text.contains("run in the Windows x64 build"), "{text}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(hem_dialog(&mut ui).is_none());
+    assert!(
+        picker(&mut ui)
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("Windows x64")),
+    );
+}
+
+#[test]
+fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
+    let first = dll(b"first");
+    let (directory, mut ui) = with_modules(b"data", &[("one.hem", &first), ("zz.hem", b"MZ")]);
+    ui.hem.scan(false);
+    // The rest of the flow does not depend on the host.
+    ui.hem.unavailable = None;
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Run the HEM module one.hem?"), "{text}");
+    assert!(text.contains("does not contain it"), "{text}");
+    assert!(!text.contains("Rescan"), "{text}");
+    let digest: String = sha2::Sha256::digest(&first)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert!(text.contains(&format!("  {digest}")), "{text}");
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Consent { .. })
+    ));
+    key(&mut ui, KeyCode::F(8));
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(
+        picker(&mut ui).error.as_deref(),
+        Some("one.hem: not loaded")
+    );
+    assert!(!directory.path().join("hem-grants.json").exists());
+
+    key(&mut ui, KeyCode::Enter);
+    alt(&mut ui, KeyCode::F(5));
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Starting { .. })
+    ));
+    let saved = std::fs::read_to_string(directory.path().join("hem-grants.json")).unwrap();
+    assert!(saved.contains("one.hem"), "{saved}");
+    if std::env::var_os("HIEWBIE_HEM_HOST").is_none() {
+        // No helper: the start fails and the document stays as it was.
+        assert!(ui.hem_pending());
+        assert!(ui.step_hem());
+        assert!(hem_dialog(&mut ui).is_none());
+        let error = picker(&mut ui).error.clone().unwrap();
+        assert!(error.contains("the document is unchanged"), "{error}");
+        assert_eq!(bytes(&mut ui), b"data");
+    }
+    picker(&mut ui).hem = None;
+
+    // The granted file starts without asking; a changed one asks again.
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Starting { .. })
+    ));
+    picker(&mut ui).hem = None;
+    std::fs::write(
+        directory.path().join("Hem").join("one.hem"),
+        dll(b"changed"),
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Consent { .. })
+    ));
+    picker(&mut ui).hem = None;
+
+    // A file that is not a 32-bit DLL is refused before any grant.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(hem_dialog(&mut ui).is_none());
+    let error = picker(&mut ui).error.clone().unwrap();
+    assert!(error.starts_with("zz.hem: "), "{error}");
+}
+
+/// The helper and the fixture, when Windows CI built them.
+fn fixture() -> Option<Vec<u8>> {
+    std::env::var_os("HIEWBIE_HEM_HOST")?;
+    let module = std::env::var_os("HIEWBIE_HEM_FIXTURE")?;
+    Some(std::fs::read(module).unwrap())
+}
+
+/// Steps the run until the module asks something, returns, or fails.
+fn run_until_settled<S: ByteSource>(ui: &mut Ui<S>) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while ui.hem_pending() {
+        ui.step_hem();
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the module did not settle"
+        );
+    }
+}
+
+#[test]
+fn the_fixture_runs_from_f11_and_its_edit_is_one_undo_step() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original: Vec<u8> = (0..=255).collect();
+    let (_directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    ui.editor
+        .dispatch(Command::SelectFileBlock(FileRange {
+            offset: FileOffset::new(0x10),
+            len: 0x10,
+        }))
+        .unwrap();
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    alt(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("XOR the block"), "{text}");
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("XOR mask"), "{text}");
+    type_text(&mut ui, "A55A");
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Proposed edit"), "{text}");
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.dialog.is_none());
+    let mut expected = original.clone();
+    for (index, byte) in expected[0x10..0x20].iter_mut().enumerate() {
+        *byte ^= [0xA5, 0x5A][index % 2];
+    }
+    assert_eq!(bytes(&mut ui), expected);
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn a_stopped_module_leaves_the_document_and_the_next_run_works() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original = b"0123456789abcdef".to_vec();
+    let (_directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    alt(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    // Item 7 sleeps without calling the host.
+    for _ in 0..6 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    for _ in 0..5 {
+        ui.step_hem();
+    }
+    assert!(ui.hem_pending());
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("you stopped the module"), "{text}");
+    key(&mut ui, KeyCode::Esc);
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(bytes(&mut ui), original);
+
+    // The next run loads a fresh helper; the menu answers Esc.
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("XOR the block"), "{text}");
+    key(&mut ui, KeyCode::Esc);
+    run_until_settled(&mut ui);
+    assert!(!ui.hem_pending());
+    assert_eq!(bytes(&mut ui), original);
+}
+
+/// A module the user supplied for a reference run, checked against the hash
+/// in `docs/evidence/hem/windows-helper-reference.json`. The repository does
+/// not carry third-party modules, so these tests run only when a variable
+/// names one.
+fn user_module(variable: &str, sha256: &str) -> Option<Vec<u8>> {
+    std::env::var_os("HIEWBIE_HEM_HOST")?;
+    let module = std::fs::read(std::env::var_os(variable)?).unwrap();
+    let digest: String = sha2::Sha256::digest(&module)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(digest, sha256, "{variable} names another file");
+    Some(module)
+}
+
+#[test]
+fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
+    let Some(module) = user_module(
+        "HIEWBIE_HEM_XORBLOCK",
+        "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
+    ) else {
+        return;
+    };
+    let original: Vec<u8> = (0..=255).collect();
+    let (_directory, mut ui) = with_modules(&original, &[("XorBlock.hem", &module)]);
+    ui.editor
+        .dispatch(Command::SelectFileBlock(FileRange {
+            offset: FileOffset::new(0x10),
+            len: 0x10,
+        }))
+        .unwrap();
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Xor mask"), "{text}");
+    if !text.contains("Tab: hex") {
+        key(&mut ui, KeyCode::Tab);
+    }
+    type_text(&mut ui, "FF");
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("-16 +16 bytes in 1 range, 00000010-0000001F"),
+        "{text}"
+    );
+    key(&mut ui, KeyCode::F(5));
+    let mut expected = original.clone();
+    for byte in &mut expected[0x10..0x20] {
+        *byte ^= 0xFF;
+    }
+    assert_eq!(bytes(&mut ui), expected);
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe_entry_point_here_from_f11_moves_the_entry_point_after_its_question() {
+    let Some(module) = user_module(
+        "HIEWBIE_HEM_PEENTRY",
+        "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
+    ) else {
+        return;
+    };
+    // The helper is a PE32 file the run already has.
+    let program = std::fs::read(std::env::var_os("HIEWBIE_HEM_HOST").unwrap()).unwrap();
+    let (_directory, mut ui) = with_modules(&program, &[("PeEntryPointHere.hem", &module)]);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x500)));
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Enter | Esc"), "{text}");
+    key(&mut ui, KeyCode::Char('y'));
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("-3 +3 bytes in 1 range, 000000A0-000000A2"),
+        "{text}"
+    );
+    key(&mut ui, KeyCode::F(5));
+    let changed: Vec<usize> = bytes(&mut ui)
+        .iter()
+        .zip(&program)
+        .enumerate()
+        .filter(|(_, (now, before))| now != before)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(changed, [0xA0, 0xA1, 0xA2]);
+}

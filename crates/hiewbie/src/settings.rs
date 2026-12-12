@@ -2,6 +2,7 @@
 
 pub(crate) mod extension_data;
 pub(crate) mod extension_grants;
+pub(crate) mod hem_grants;
 pub(crate) mod state;
 mod storage;
 
@@ -659,6 +660,11 @@ pub(crate) fn extension_directory() -> Option<PathBuf> {
 /// Saved Allow and Deny decisions for edit extensions.
 pub(crate) fn extension_grants_path() -> Option<PathBuf> {
     config_directory().map(|parent| parent.join("extension-grants.json"))
+}
+
+/// Saved grants to run original HEM modules as native code.
+pub(crate) fn hem_grants_path() -> Option<PathBuf> {
+    config_directory().map(|parent| parent.join("hem-grants.json"))
 }
 
 fn config_directory() -> Option<PathBuf> {

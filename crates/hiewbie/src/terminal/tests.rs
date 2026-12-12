@@ -11254,6 +11254,8 @@ mod strings_tests;
 
 #[path = "extensions_tests.rs"]
 mod extensions_tests;
+#[path = "hem_tests.rs"]
+mod hem_tests;
 
 #[path = "native_encoding_tests.rs"]
 mod native_encoding_tests;

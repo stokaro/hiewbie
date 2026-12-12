@@ -3260,6 +3260,27 @@ between two numbers.
 
 ### Original HEM modules on Windows
 
+In the Windows x64 editor, F11 lists the `.hem` files of the `Hem` folder next to
+`hiewbie.exe` after the portable extensions, marked `(HEM)`. Enter on one runs it.
+A file that is not a 32-bit x86 DLL is refused at once. The first run of a file shows its path and SHA-256 and says that the module is
+native code: the helper loads it with your rights and does not contain it. **F5**
+runs it once, **Alt+F5** always runs this file, and **F8** or Escape cancels. A
+saved grant names the hash in `hem-grants.json` in the configuration folder, so
+a changed file asks again.
+
+The module's messages, windows, menus with their function keys, and text and byte
+input appear as dialogs. In byte input, Tab switches between text and
+hexadecimal. While the module works, Escape asks it to stop through its key
+check, and a second Escape ends the helper. When the module returns, a review
+shows its result, notes, the edit it proposes and the names and comments it adds.
+**F4** keeps the names and comments as the module's own entries in Names, and
+**F4** again removes them. **F5** applies the edit as one undo step; keep the
+names first. **F8** or Escape discards what is left. Colors are listed but not
+kept. A module that fails, crashes or is stopped leaves the document as it was,
+and the next run starts a new helper. F11 does not load Hem2Hem peers yet; such a
+request gets "not found" and a note. On other hosts the rows say why they cannot
+run.
+
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. It needs Windows and the 32-bit
 helper `hiewbie-hem-host.exe`. The editor looks for the helper next to

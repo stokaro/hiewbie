@@ -202,7 +202,7 @@ fn function_key(answer: &str) -> Option<u32> {
 }
 
 /// Whether a module marked the function key as one that can be pressed.
-fn pressable(keys: &Keys, code: u32) -> bool {
+pub(crate) fn pressable(keys: &Keys, code: u32) -> bool {
     let rows = [
         Modifiers::None,
         Modifiers::Alt,

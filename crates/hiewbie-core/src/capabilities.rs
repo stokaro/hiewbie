@@ -630,7 +630,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "The F11 menu cannot run original Windows HEM DLLs yet. On Windows x64, --run-hem runs one through the 32-bit helper that ships next to hiewbie.exe. Portable extensions remain available.",
+            "Original Windows HEM DLLs run only in the Windows x64 build: F11 lists the Hem folder next to hiewbie.exe and runs a module, after a grant for its SHA-256, through the 32-bit helper; --run-hem runs one without a terminal. The helper does not contain the native code. Other hosts and the browser cannot load them. Portable extensions remain available.",
         ],
         evidence: &[
             "docs/adr/0012-windows-hem-helper.md",
