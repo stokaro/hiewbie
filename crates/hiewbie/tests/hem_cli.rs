@@ -537,4 +537,13 @@ fn a_crash_names_the_module_and_the_offset() {
         "{error}"
     );
     assert!(error.contains(", writing 00000010)"), "{error}");
+    // The report still shows what the module did before the crash.
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["exchanges"][0]["service"], "Menu", "{report}");
+    assert!(
+        report["error"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("the module crashed (exception C0000005 at ")),
+        "{report}"
+    );
 }
