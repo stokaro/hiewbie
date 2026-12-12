@@ -59,6 +59,19 @@ shared label for the two Big5 profiles. Evaluate this candidate behind the
 shared evidence and native decoding checks. Report exact and compatible
 mapping outcomes separately. A raw guess alone supplies no abstention policy.
 
+The checked chardetng archive marks its generated `src/data.rs` tables CC0.
+The author's [technical report](https://hsivonen.fi/chardetng/) describes how
+Wikipedia dumps supplied character-pair frequencies and how the training tool
+maps modern orthography to legacy encodings. The report also documents reuse
+of its Wikipedia data for the upstream accuracy estimate. The hiewbie corpus
+uses separately sourced documents to evaluate the detector. The pinned
+charset-normalizer-rs source contains letter-frequency orderings in
+`src/assets.rs`. The archive identifies the software license and leaves the
+source documents for those orderings unspecified. The chardet 7.7.0 source
+distribution identifies CulturaX, MADLAD-400, and Wikipedia as text sources
+for its model and includes the training pipeline. The comparison records use
+the published candidates as development tools.
+
 ## Evaluation and acceptance
 
 Freeze the corpus and its split before tuning. Record the original document

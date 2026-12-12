@@ -108,6 +108,24 @@ with the trailing one or two bytes removed returned a ranking in all nine.
 The baseline keeps the original bytes. Charset Normalizer's API has no EOF
 parameter, so the recorded EOF flag belongs to the corpus, not the library.
 
+Both candidates passed the combined native build and separately passed
+`cargo check` for `wasm32-unknown-unknown`. The lockfile and target-specific
+trees expose the Rust ICU normalization and property data used by Charset
+Normalizer even without its CLI and performance features. The two WASM checks
+cover compilation. Runtime measurements require a browser runner.
+
+```sh
+manifest=experiments/encoding-detection/rust-detectors/Cargo.toml
+for detector in chardetng charset-normalizer; do
+  cargo tree --locked --manifest-path "$manifest" --features "$detector" \
+    --edges normal --target aarch64-apple-darwin
+  cargo tree --locked --manifest-path "$manifest" --features "$detector" \
+    --edges normal --target wasm32-unknown-unknown
+  cargo check --locked --manifest-path "$manifest" --features "$detector" \
+    --target wasm32-unknown-unknown
+done
+```
+
 This seed covers one archive and a limited range of genres. It is suitable for
 exercising the evaluation pipeline. Release gates also need broader independent
 text and binary sources, longer samples, and evidence for families absent from
