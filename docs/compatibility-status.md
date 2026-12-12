@@ -435,9 +435,19 @@ generator validates pinned source checksums, UCM precision, strict inverses,
 distinct mappings, and independent CPython differences.
 
 The [portable known-answer corpus](../tests/fixtures/native_encoding_golden.rs)
-uses fixed expected bytes and source spans for all selectable profiles. Native
-integration tests and the WebAssembly replay share that corpus. The FreeBSD
-qualifiers also run the encoding consumer suite inside each guest.
+uses fixed expected bytes and source spans for all selectable profiles. It runs
+each profile through shared Search, Strings, UTF-8 range export, editing, and
+Undo, and checks that inspection leaves the document generation unchanged.
+Native integration tests and the WebAssembly replay share that corpus. The
+FreeBSD qualifiers also run the encoding consumer suite inside each guest.
+
+| Completed integration issue | Encoding evidence and remaining scope |
+| --- | --- |
+| [#31 Text and XLT](https://github.com/stokaro/hiewbie/issues/31) | [Text encoding commands](commands.md#native-encoding-catalog) document the native picker, byte-preserving view changes, and XLT target selection. [Native UI tests](../crates/hiewbie/src/terminal/native_encoding_tests.rs) cover the picker and its preservation of document state. Full platform qualification belongs to #169. |
+| [#50 Encoded search](https://github.com/stokaro/hiewbie/issues/50) | [Native query tests](../crates/hiewbie-core/src/search/encoded.rs) cover strict encoding and source boundaries. The [stateful matcher](../crates/hiewbie-core/src/search/stateful.rs) adds ISO-2022-JP matching. Native insensitive matching is ASCII-only, and multibyte legacy queries use exact case. |
+| [#51 Strings](https://github.com/stokaro/hiewbie/issues/51) | [Consumer tests](../crates/hiewbie-core/tests/native_encoding_consumers.rs) verify exact hit spans and checkpoint reuse. Catalog-wide evidence covers the shared collection engine. Frontend navigation has its own replay. |
+| [#43 Translated block export](https://github.com/stokaro/hiewbie/issues/43) | [Consumer tests](../crates/hiewbie-core/tests/native_encoding_consumers.rs) cover strict UTF-8 export from checked source ranges, including split-scalar rejection, BOM preservation, and ISO-2022-JP shifts. The core corpus exercises all native profiles. |
+| [#97 Notices and provenance](https://github.com/stokaro/hiewbie/issues/97) | The [generated matrix](encoding-support.md) names the mapping sources, and the [distribution notices](../THIRD_PARTY_NOTICES.md) record their revisions and licenses. The [packaging gate](build-and-release.md) checks the notices for each target artifact. |
 
 This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010.
 Full target-specific qualification remains open under #169.
