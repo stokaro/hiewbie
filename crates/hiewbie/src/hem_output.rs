@@ -457,6 +457,9 @@ pub(super) fn run(
         .map_err(|error| format!("cannot reach the helper: {error}"))?;
     let mut answers = request.answers.clone().into_iter();
     let mut exchanges = Vec::new();
+    // Why the helper ended before the module returned, such as a crash. The
+    // report still shows what the module did until then.
+    let mut ended: Option<String> = None;
     let returned = loop {
         let Some(event) = session.next(request.quiet) else {
             // A module that waits for something the run cannot give, such as
@@ -498,7 +501,10 @@ pub(super) fn run(
             Event::Message(other) => {
                 return Err(format!("the helper sent {other:?} during the run"));
             }
-            Event::Ended(reason) => return Err(reason),
+            Event::Ended(reason) => {
+                ended = Some(reason);
+                break None;
+            }
         }
     };
     if returned.is_some() {
@@ -535,6 +541,8 @@ pub(super) fn run(
         if gateway.wrote() {
             gateway.notes.push(if returned.is_some() {
                 "the module failed, so its writes were discarded"
+            } else if ended.is_some() {
+                "the helper ended, so the module's writes were discarded"
             } else {
                 "the module was stopped, so its writes were discarded"
             });
@@ -575,7 +583,7 @@ pub(super) fn run(
             .collect(),
         result: returned.map(|returned| returned.result),
         error: match returned {
-            None => Some(stopped(request.quiet)),
+            None => Some(ended.clone().unwrap_or_else(|| stopped(request.quiet))),
             Some(returned) if returned.result < 0 => {
                 Some(hem_run::failure(returned.result, gateway.error.as_deref()))
             }
@@ -624,7 +632,7 @@ pub(super) fn run(
         Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
             Err(format!("cannot print the module report: {error}"))
         }
-        _ if returned.is_none() => Err(stopped(request.quiet)),
+        _ if returned.is_none() => Err(ended.unwrap_or_else(|| stopped(request.quiet))),
         _ if unchanged => Err("the module proposed no change; no copy written".into()),
         _ => Ok(()),
     }

@@ -28,6 +28,14 @@ unsafe extern "system" {
     fn GetProcessDEPPolicy(process: *mut c_void, flags: *mut u32, permanent: *mut i32) -> i32;
 }
 
+/// Writes to an address that no module maps, as a faulty module would.
+fn crash() -> i32 {
+    // SAFETY: none; the access violation it raises is the point. The store
+    // is in assembly so that the compiler keeps it as written.
+    unsafe { core::arch::asm!("mov dword ptr [{0}], 0", in(reg) 0x10usize) };
+    0
+}
+
 /// Reports the helper's data execution prevention, which depends on whether
 /// this module carries the mark that it runs with DEP.
 fn data_execution() -> i32 {
@@ -663,6 +671,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Label the cursor",
         "Console",
         "Data execution prevention",
+        "Crash",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -699,6 +708,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         8 => label(&data),
         9 => console(),
         10 => data_execution(),
+        11 => crash(),
         _ => OK,
     }
 }

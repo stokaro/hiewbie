@@ -22,7 +22,9 @@ emulation; the helper has not been tested there yet.
 The helper process has further benefits:
 
 - A module that crashes, stops or corrupts memory ends the helper, not the
-  editor. The editor reports the exception code and keeps the document.
+  editor. The editor reports the exception code and keeps the document. The
+  helper's last-chance exception filter also reports the module and offset of
+  the fault and, for an access violation, the address it read, wrote or ran.
 - The helper's standard handles go to `NUL` after it takes the protocol pipes.
   A module that writes to the console it shares with the editor (see "Shared
   console") changes the screen only until the editor repaints after the run.
