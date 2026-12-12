@@ -69,11 +69,11 @@ It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.
 The [extension boundary](adr/0007-extension-boundary.md) records the shipped
 state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md)
-records ongoing research into a restricted pure-Rust interpreter direction.
+accepts a restricted pure-Rust interpreter direction for future implementation.
 Its PE32 guest addresses, callbacks, Win32 handles, private document view, and
 review tickets stay outside the portable plugin ABI. No legacy engine enters
-the normal editor dependency graph until the research decision and a production
-follow-up qualify its isolation, memory model, notices, and complete target
+the normal editor dependency graph until the production follow-ups qualify its
+isolation, memory model, notices, and complete target
 matrix.
 
 Native and browser Hex searches parse the same byte and nibble masks in the

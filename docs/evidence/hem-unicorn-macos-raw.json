@@ -1,0 +1,926 @@
+{
+  "schema_version": 1,
+  "status": "pass",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "system": "Darwin",
+  "machine": "arm64",
+  "python": "3.12.16",
+  "unicorn": "2.1.4",
+  "pefile": "2024.8.26",
+  "dll_sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
+  "dll_bytes": 12288,
+  "source_archive": "https://www.hiew.ru/files/PeEntryPointHere105.zip",
+  "input_unchanged": true,
+  "native_windows_baseline": false,
+  "host_execution": {
+    "macos": true,
+    "linux": false,
+    "arm64": true,
+    "x86_64": false
+  },
+  "timing_scope": "EntryPoint including Python HiewGate adapter, emulated immediate UI answer, and enabled instruction and wall-clock limits",
+  "resource_limits": {
+    "module_bytes": 65536,
+    "call_wall_seconds": 2,
+    "emulation_segment_timeout_us": 250000,
+    "emulation_segment_instructions": 100000,
+    "gateway_transitions_per_call": 64
+  },
+  "guest_mapping_is_not_total_process_rss": true,
+  "process_peak_rss_bytes": 34996224,
+  "total_wall_us": 3404469.75,
+  "runs": [
+    {
+      "load_base": "0x2a000000",
+      "preferred_base": "0x2a000000",
+      "scheduling": "all-gates",
+      "module_name": "PE Entrypoint Here",
+      "initialization_us": 10335.375,
+      "mapped_guest_bytes": 147456,
+      "image_bytes": 12288,
+      "cases": [
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 248
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 248
+            }
+          ],
+          "elapsed_us": 6125.333
+        },
+        {
+          "fixture": "PE32+",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 5368713280
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 264
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 264
+            }
+          ],
+          "elapsed_us": 5178.458
+        },
+        {
+          "fixture": "PE32",
+          "answer": "N",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 1,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "N"
+            }
+          ],
+          "elapsed_us": 794.291
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": true,
+          "cursor": 576,
+          "return_code": 302,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 5,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "File is read-only",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 1617.542
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 256,
+          "return_code": 301,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 4,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 256,
+              "virtual_address": 18446744073709552000
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "To local offset conversion error",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 974.417
+        }
+      ],
+      "warm_operation_us": {
+        "count": 200,
+        "p50": 1184.917,
+        "p95": 4189.083,
+        "min": 527.709,
+        "max": 196340.25
+      }
+    },
+    {
+      "load_base": "0x10000000",
+      "preferred_base": "0x2a000000",
+      "scheduling": "all-gates",
+      "module_name": "PE Entrypoint Here",
+      "initialization_us": 151676.541,
+      "mapped_guest_bytes": 147456,
+      "image_bytes": 12288,
+      "cases": [
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 248
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 248
+            }
+          ],
+          "elapsed_us": 39325.125
+        },
+        {
+          "fixture": "PE32+",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 5368713280
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 264
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 264
+            }
+          ],
+          "elapsed_us": 8485.5
+        },
+        {
+          "fixture": "PE32",
+          "answer": "N",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 1,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "N"
+            }
+          ],
+          "elapsed_us": 511.542
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": true,
+          "cursor": 576,
+          "return_code": 302,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 5,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "File is read-only",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 1540.75
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 256,
+          "return_code": 301,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 4,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 256,
+              "virtual_address": 18446744073709552000
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "To local offset conversion error",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 1747.041
+        }
+      ],
+      "warm_operation_us": {
+        "count": 200,
+        "p50": 982.7294999999999,
+        "p95": 15167.541,
+        "min": 544.167,
+        "max": 130282.875
+      }
+    },
+    {
+      "load_base": "0x2a000000",
+      "preferred_base": "0x2a000000",
+      "scheduling": "ui-only",
+      "module_name": "PE Entrypoint Here",
+      "initialization_us": 2149.833,
+      "mapped_guest_bytes": 147456,
+      "image_bytes": 12288,
+      "cases": [
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 248
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 248
+            }
+          ],
+          "elapsed_us": 1200.917
+        },
+        {
+          "fixture": "PE32+",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 5368713280
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 264
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 264
+            }
+          ],
+          "elapsed_us": 606.666
+        },
+        {
+          "fixture": "PE32",
+          "answer": "N",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 1,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "N"
+            }
+          ],
+          "elapsed_us": 363.083
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": true,
+          "cursor": 576,
+          "return_code": 302,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 5,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "File is read-only",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 629.291
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 256,
+          "return_code": 301,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 4,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 256,
+              "virtual_address": 18446744073709552000
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "To local offset conversion error",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 751.541
+        }
+      ],
+      "warm_operation_us": {
+        "count": 200,
+        "p50": 451.958,
+        "p95": 1713.792,
+        "min": 159.125,
+        "max": 118182.75
+      }
+    },
+    {
+      "load_base": "0x10000000",
+      "preferred_base": "0x2a000000",
+      "scheduling": "ui-only",
+      "module_name": "PE Entrypoint Here",
+      "initialization_us": 10122.791,
+      "mapped_guest_bytes": 147456,
+      "image_bytes": 12288,
+      "cases": [
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 248
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 248
+            }
+          ],
+          "elapsed_us": 3822.917
+        },
+        {
+          "fixture": "PE32+",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 2,
+          "entry_before": 4096,
+          "entry_after": 4160,
+          "exact_document_match": true,
+          "gate_calls": 7,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 5368713280
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 60,
+              "bytes": 4
+            },
+            {
+              "id": 6,
+              "name": "FileRead",
+              "offset": 128,
+              "bytes": 264
+            },
+            {
+              "id": 7,
+              "name": "FileWrite",
+              "offset": 128,
+              "bytes": 264
+            }
+          ],
+          "elapsed_us": 5460.458
+        },
+        {
+          "fixture": "PE32",
+          "answer": "N",
+          "readonly": false,
+          "cursor": 576,
+          "return_code": 0,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 1,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "N"
+            }
+          ],
+          "elapsed_us": 286.875
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": true,
+          "cursor": 576,
+          "return_code": 302,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 5,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 576,
+              "virtual_address": 4198464
+            },
+            {
+              "id": 5,
+              "name": "FileOpenForWrite"
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "File is read-only",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 2227.792
+        },
+        {
+          "fixture": "PE32",
+          "answer": "Y",
+          "readonly": false,
+          "cursor": 256,
+          "return_code": 301,
+          "return_action": 0,
+          "entry_before": 4096,
+          "entry_after": 4096,
+          "exact_document_match": true,
+          "gate_calls": 4,
+          "trace": [
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "Do set entrypoint here ? [y/n]",
+              "answer": "Y"
+            },
+            {
+              "id": 1,
+              "name": "GetData"
+            },
+            {
+              "id": 21,
+              "name": "Global2Local",
+              "file_offset": 256,
+              "virtual_address": 18446744073709552000
+            },
+            {
+              "id": 8,
+              "name": "Message",
+              "text": "To local offset conversion error",
+              "answer": "Y"
+            }
+          ],
+          "elapsed_us": 706.917
+        }
+      ],
+      "warm_operation_us": {
+        "count": 200,
+        "p50": 449.47950000000003,
+        "p95": 19110,
+        "min": 131.291,
+        "max": 59572.75
+      }
+    }
+  ]
+}
