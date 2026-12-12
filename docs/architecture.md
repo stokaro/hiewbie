@@ -848,8 +848,7 @@ from the inclusive origin. Backward search visits bounded candidate windows
 from right to left and decodes each window forward from a shared checkpoint.
 Lookahead can settle unit boundaries outside the selected range. Every returned
 match fits wholly inside that range. Search repeats and highlights use the
-actual source span. Full Unicode case folding and statistical legacy
-identification remain incomplete.
+actual source span. Full Unicode case folding remains incomplete.
 
 The checked ISO-2022-JP edit form uses hexadecimal source coordinates.
 The terminal and browser share a revision-bound draft and prepare it in

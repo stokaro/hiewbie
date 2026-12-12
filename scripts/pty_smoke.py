@@ -656,13 +656,15 @@ class PtySession:
                 self.fail(description)
 
     def wait_until(
-        self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str
+        self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str,
+        *, wait_for_quiet: bool = True,
     ) -> tuple[tuple[str, ...], tuple[int, int]]:
         """Wait within one action deadline for the rows and the caret that `shown` accepts.
 
         A form, its caret and each typed character can have a frame of their own,
         so a quiet terminal does not mean that the last one has arrived. The
-        returned frame is complete: no output followed it for a moment.
+        returned frame is quiet by default. Progress scenarios may act on the
+        first matching frame while the editor is still redrawing.
         """
         from terminal_screen import TerminalScreen
 
@@ -673,7 +675,8 @@ class PtySession:
             screen.feed(bytes(self.output[fed:]))
             fed = len(self.output)
             state = (screen.lines(), screen.cursor())
-            if shown(*state) and not self.read_available(self.last_output + 0.08 - time.monotonic()):
+            if shown(*state) and (not wait_for_quiet
+                                 or not self.read_available(self.last_output + 0.08 - time.monotonic())):
                 return state
             remaining = deadline - time.monotonic()
             if remaining <= 0 or self.poll_editor() is not None:
@@ -5329,6 +5332,71 @@ def iso_text_patch(binary: Path, directory: Path) -> None:
         session.send(F10, "Exit after saving", expect_exit=True)
         session.finish()
         session.expect_file(revised)
+
+    roman = b"\x1b(JY\\~\x1b(BZ"
+    with_katakana = roman[:4] + b"\x1b(I1\x1b(J" + roman[4:]
+    cases = (
+        ("insert", roman, b"4\t0\t" + bracketed_paste("ｱ".encode()),
+         b"1B 28 49 31 1B 28 4A", with_katakana),
+        ("delete", with_katakana, b"4\t4\t", b"(empty)", with_katakana[:4] + with_katakana[8:]),
+    )
+    for action, original, form, replacement, expected in cases:
+        path = directory / f"iso-2022-jp-{action}.bin"
+        path.write_bytes(original)
+        mtime_ns = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"ISO-2022-JP {action}") as session:
+            session.send(F4 + F1, "Enter Text")
+            session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+            session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
+            session.send(CTRL_E, f"Open the checked {action} form", expect_output=b"ISO-2022-JP text")
+            session.send(form + b"\r", f"Review the {action}")
+            session.wait_until(lambda lines, _caret: any(replacement.decode() in line for line in lines),
+                               f"the {action} review did not show the exact replacement")
+            session.expect_file(original, mtime_ns=mtime_ns)
+            session.send(b"\r", f"Stage the {action}")
+            session.send(CTRL_S, f"Save the {action}", commit_path=path)
+            session.expect_file(expected)
+            session.send(F10, "Exit after saving", expect_exit=True)
+            session.finish()
+
+
+def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "sparse-iso-2022-jp.bin"
+    base = (1 << 32) + 32
+    tail = b"\x1b(BX\x1b$B$\x22$\x24$\x26\x1b(BZ"
+    with path.open("wb") as source:
+        source.write(b"HEAD\n")
+        source.seek(base)
+        source.write(tail)
+    before = path.stat()
+    with PtySession(binary, path, "cancel ISO-2022-JP patch preparation above 4 GiB") as session:
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
+        session.send(CTRL_E, "Open the checked patch form", expect_output=b"ISO-2022-JP text")
+        cold = (1 << 32) + 1
+        session.send(f"{cold:X}\t1\tZ\r".encode(), "Prepare a cold high-offset patch", wait_for_quiet=False)
+        session.wait_until(lambda lines, _caret: any("Indexing decoder context" in line for line in lines),
+                           "the cold patch must show indexing progress", wait_for_quiet=False)
+        session.send(ESC, "Cancel before indexing completes")
+        session.wait_until(lambda lines, _caret: "HEAD" in lines[1] and "EDIT " not in lines[0],
+                           "cancel must return to the original unedited viewport")
+
+        session.send(CTRL_E, "Open another checked patch", expect_output=b"ISO-2022-JP text")
+        session.send(f"{base + 9:X}\t2\tZ\r".encode(), "Review a patch with a nearby designation")
+        session.wait_until(lambda lines, _caret: any("1B 28 42 5A 1B 24 42" in line for line in lines)
+                           and any(f"Source 0x{base + 9:X} + 0x2" in line for line in lines),
+                           "review must retain the full 64-bit offset and show the replacement")
+        session.send(ESC, "Cancel the high-offset review")
+        session.send(F10, "Exit without saving", expect_exit=True)
+        session.finish()
+    after = path.stat()
+    assert (after.st_mtime_ns, after.st_size) == (before.st_mtime_ns, before.st_size)
+    with path.open("rb") as source:
+        assert source.read(5) == b"HEAD\n"
+        source.seek(base)
+        assert source.read(len(tail)) == tail
 
 
 def progressive_text_index(binary: Path, directory: Path) -> None:
@@ -10417,7 +10485,8 @@ def main() -> int:
                 statistical_text_detection(binary, root / "statistical-text-detection")
                 print("PASS: native Auto and marked binary range detection preserve the source bytes and mtime")
                 iso_text_patch(binary, root / "iso-text-patch")
-                print("PASS: native ISO-2022-JP preview, cancel, undo, redo, and exact saved bytes")
+                distant_iso_patch_cancel(binary, root / "distant-iso-patch")
+                print("PASS: native ISO-2022-JP replacement, insertion, deletion and high-offset cancellation")
                 progressive_text_index(binary, root / "progressive-text-index")
                 print("PASS: native Text Goto indexed in the background, canceled to Hex, and resumed with unchanged bytes/mtime")
                 stateful_text_search(binary, root / "stateful-text-search")

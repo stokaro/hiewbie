@@ -2067,19 +2067,20 @@ try {
     await selectFile("#file", isoPatchFixture);
     await mode("Text");
     await configureText({ encoding: "whatwg-iso-2022-jp" });
+    const submitIsoPatch = (offset, length, input) => evaluate(`(() => {
+        const form = document.querySelector("#dialog-form");
+        const [offset, length] = form.querySelectorAll("input");
+        offset.value = ${JSON.stringify(offset)};
+        length.value = ${JSON.stringify(length)};
+        form.querySelector("textarea").value = ${JSON.stringify(input)};
+        form.requestSubmit();
+    })()`);
     for (const apply of [false, true]) {
         if (apply) await key("e", true);
         else await runMenuAction("Edit", "edit.text-patch");
         await poll("the ISO-2022-JP patch form", async () =>
             (await text("#dialog-title")) === "Edit ISO-2022-JP text");
-        await evaluate(`(() => {
-            const form = document.querySelector("#dialog-form");
-            const [offset, length] = form.querySelectorAll("input");
-            offset.value = "6";
-            length.value = "2";
-            form.querySelector("textarea").value = "A";
-            form.requestSubmit();
-        })()`);
+        await submitIsoPatch("6", "2", "A");
         await poll("checked ISO-2022-JP bytes before apply", () => evaluate(`
             (() => {
                 const review = document.querySelector("#dialog-form pre");
@@ -2118,6 +2119,51 @@ try {
     await configureText({ encoding: "whatwg-iso-2022-jp" });
     await poll("the original ISO-2022-JP text after reload", async () => (await text("#viewport")).includes("preあいZ"));
     console.log("PASS: Chromium reviewed and canceled an ISO-2022-JP patch, then applied, undid, redid, and checked the exact downloaded bytes.");
+
+    const roman = Buffer.from("\x1b(JY\\~\x1b(BZ", "ascii");
+    const withKatakana = Buffer.concat([roman.subarray(0, 4), Buffer.from("\x1b(I1\x1b(J", "ascii"), roman.subarray(4)]);
+    const deletedKatakana = Buffer.concat([withKatakana.subarray(0, 4), withKatakana.subarray(8)]);
+    for (const { name, original, length, input, review, expected, glyphs } of [
+        { name: "insert", original: roman, length: "0", input: "ｱ", review: "1B 28 49 31 1B 28 4A", expected: withKatakana, glyphs: "Yｱ¥‾Z" },
+        { name: "delete", original: withKatakana, length: "4", input: "", review: "Length change -4 bytes", expected: deletedKatakana, glyphs: "Y¥‾Z" },
+    ]) {
+        const filename = `iso-2022-jp-${name}.bin`;
+        const fixture = join(directory, filename);
+        await writeFile(fixture, original);
+        const originalTime = (await stat(fixture)).mtimeMs;
+        await selectFile("#file", fixture);
+        await mode("Text");
+        await configureText({ encoding: "whatwg-iso-2022-jp" });
+        await key("e", true);
+        await poll(`the checked ISO-2022-JP ${name} form`, async () => (await text("#dialog-title")) === "Edit ISO-2022-JP text");
+        if (name === "insert") {
+            await submitIsoPatch("1", "1", "A");
+            await poll("the rejection of a split designation", async () =>
+                (await text('#dialog-form [role="alert"]')).includes("splits an ISO-2022-JP source unit"));
+            assert(!(await text("#position")).includes("EDITMODE"));
+        }
+        await submitIsoPatch("4", length, input);
+        await poll(`ISO-2022-JP ${name} review`, async () => (await text("#dialog-form pre")).includes(review));
+        await clickFormButton("Apply");
+        await poll(`staged ISO-2022-JP ${name}`, async () => (await text("#viewport")).includes(glyphs));
+        await key("F9");
+        await waitStatus("Modified in this browser session");
+        await runMenuAction("File", "file.save-copy");
+        await waitStatus("Patched copy ready");
+        await click("#download");
+        assert.deepEqual(await downloadBytes(`${filename}.patched`, expected.length), expected);
+        assert.deepEqual(await readFile(fixture), original);
+        assert.equal((await stat(fixture)).mtimeMs, originalTime);
+        await runMenuAction("File", "file.reload");
+        await poll(`confirmation for reloading the ISO-2022-JP ${name} fixture`, async () =>
+            (await text("#dialog-title")).includes("reload file"));
+        await clickFormButton("Discard edits");
+        await poll(`the reloaded ISO-2022-JP ${name} fixture`, async () => {
+            const position = await text("#position");
+            return position.includes(" Text ") && !position.includes("EDITMODE") && !position.includes("*");
+        });
+    }
+    console.log("PASS: Chromium rejected a split ISO-2022-JP designation and saved exact insertion and deletion copies with the Roman suffix intact.");
 
     const isoTextFixture = join(directory, "iso-2022-jp-seek.bin");
     const isoTextBytes = Buffer.alloc(4 * 1024 * 1024 + 3);

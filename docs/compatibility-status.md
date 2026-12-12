@@ -434,11 +434,11 @@ native/WASM [fuzz handler](../fuzz/replay/src/native_encoding.rs). The mapping
 generator validates pinned source checksums, UCM precision, strict inverses,
 distinct mappings, and independent CPython differences.
 
-This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010;
-it does not promote the broader partial requirements or close #169. Remaining
-items include statistical detector evaluation and calibration
-([#290](https://github.com/stokaro/hiewbie/issues/290)) and full target-specific
-qualification. For [#289](https://github.com/stokaro/hiewbie/issues/289),
+This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010.
+Full target-specific qualification remains open under #169.
+The qualified Auto detector and advisory range
+inspection are described in [ADR 0010](adr/0010-bounded-encoding-detection.md).
+For [#289](https://github.com/stokaro/hiewbie/issues/289),
 the shared consumer regression moves between Search, Strings, UTF-8 export,
 and Text on one document. Packaged Chromium exercises cancel and retry for
 cold Shift JIS search and selected ISO-2022-JP Strings. The [checkpoint
@@ -458,10 +458,12 @@ backward repeats.
 
 The checked ISO-2022-JP form previews the full physical splice and stages one
 ordinary undoable edit. Core tests cover incomplete boundaries, state preservation,
-and bounded context reads above 4 GiB. A macOS PTY replay compared saved bytes
-for replacement, insertion, and deletion. The replacement replay verified
-Escape, Undo, and Redo. Chromium ran the release WASM, canceled and applied a
-review, verified Undo and Redo, and checked the bytes downloaded after saving.
+and bounded context reads above 4 GiB. The macOS PTY checks exact saved bytes
+for replacement, insertion, and deletion. It also cancels cold preparation
+above 4 GiB and then reviews a patch with a nearby designation at its full
+physical offset. Chromium exercises the same three edits in the packaged
+WASM build, rejects a split designation, and verifies the exported bytes.
+Both replays check cancellation and Undo/Redo for replacement.
 The catalog edit flag covers this checked patch workflow. Direct Text character
 entry remains available for stateless profiles.
 

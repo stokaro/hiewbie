@@ -1321,9 +1321,12 @@ The browser Text dialog and Strings picker use that same catalog.
 Native UTF-16LE/BE and UTF-32LE/BE always honor the selected order. Generic
 UTF-16 and UTF-32 negotiate a leading BOM and default to **big endian** when
 no BOM is present. Auto checks four-byte UTF-32 markers before UTF-16 prefixes.
-It also recognizes validated Unicode structure, reports ambiguous evidence,
-and retains a raw/OEM fallback for unknown or binary data. Statistical legacy
-identification is not implemented. Manual selections always win.
+It also recognizes validated Unicode structure and can suggest Windows-1250
+or ISO-8859-2 when deterministic evidence abstains. Unknown or binary data
+uses the raw/OEM fallback. Manual selections take precedence. In the native
+Text encoding picker, F7 inspects the marked block or the file prefix. The
+browser Text presentation panel offers Detect file and Detect selection.
+Both report evidence and the sampled range while preserving the active profile.
 An empty document retains the existing UTF-8-compatible presentation default;
 this is a viewing policy, not positive detection evidence.
 
@@ -1333,18 +1336,25 @@ or dirty state. Native character entry strictly rejects unrepresentable text;
 it does not use the historical Unicode OEM best-fit conversion. Native UTF-32
 searches require four-byte alignment. Single-byte and Unicode case-insensitive
 search folds ASCII letters only; exact CJK search validates source character
-boundaries, including when a trail byte resembles ASCII. ISO-2022-JP remains
-view/export-only in the editor even though its standalone strict encoder is
-available. Use raw-byte search or editing for operations requiring unavailable
-stateful patch semantics.
+boundaries, including when a trail byte resembles ASCII. ISO-2022-JP Text
+search compares exact decoded characters and reports the full source span,
+including any legal designation inside the match.
 
-The decoder bounds individual steps and source reconstruction to 64 KiB.
-Native view checkpoints are tied to the current document generation. If a
-stateful or ambiguous multibyte origin has no known checkpoint or legal reset
-within that budget, it reports missing context instead of assuming a state.
-Raw bytes remain accessible. A complete persistent checkpoint index is a
-remaining #169 item; a very large uninterrupted encoded run can require an
-earlier known boundary.
+With ISO-2022-JP selected, Ctrl+E opens the checked Text patch form. In the
+browser the same form is available from the Edit menu. It starts with the
+marked block or the cursor and a zero length. Enter a hexadecimal physical
+offset and length. Set the length to zero for insertion or leave the
+replacement empty for deletion. The preview shows the actual splice range,
+every replacement byte, inserted decoder designations, and the length change.
+Escape cancels the draft or review. Accepting the review stages one undoable
+change. F9 saves through the usual transaction workflow.
+
+The decoder bounds individual steps and nearby context probes to 64 KiB.
+Native and web consumers share the current document's sparse in-memory
+checkpoints. A cold seek without a verified reset can index progressively
+from an earlier checkpoint or the file start. Escape cancels the operation
+and preserves completed checkpoint work. Raw bytes remain accessible while
+the decoder context is unproven.
 
 #### Existing Text workflow
 

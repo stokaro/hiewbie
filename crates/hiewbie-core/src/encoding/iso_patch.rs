@@ -608,6 +608,31 @@ mod tests {
     }
 
     #[test]
+    fn a_checked_patch_preserves_the_bytes_and_ownership_of_malformed_neighbors() {
+        let original = b"\x1b$B$\x22\xff$\x24\x1b(BZ\x1b(";
+        let mut document = document(original);
+        let patch = preview(&mut document, range(6, 2), "A").unwrap();
+        assert_eq!(patch.range(), range(6, 2));
+        assert_eq!(patch.bytes(), b"\x1b(BA");
+        patch.apply(&mut document).unwrap();
+
+        let patched = content(&mut document);
+        assert_eq!(patched, b"\x1b$B$\x22\xff\x1b(BA\x1b(BZ\x1b(");
+        let decoded = super::super::decode(id(), &patched, 0).unwrap();
+        let invalid: Vec<_> = decoded.iter().filter(|unit| !unit.is_valid()).collect();
+        assert_eq!(invalid.len(), 2);
+        assert_eq!(invalid[0].source, 5..6);
+        assert_eq!(invalid[0].status, DecodeStatus::Malformed);
+        assert_eq!(invalid[1].source, 14..15);
+        assert_eq!(invalid[1].status, DecodeStatus::Incomplete);
+        let last = decoded.last().unwrap();
+        assert_eq!(last.source, 15..16);
+        assert_eq!(last.text.as_str(), "(");
+        assert!(document.undo().unwrap());
+        assert_eq!(content(&mut document), original);
+    }
+
+    #[test]
     fn a_distant_patch_reads_only_its_bounded_context_and_selection() {
         const BASE: u64 = (1 << 32) + 32;
         const SAMPLE: &[u8] = b"\x1b(BX\x1b$B$\x22$\x24$\x26\x1b(BZ";
@@ -649,8 +674,69 @@ mod tests {
             }
         }
         let plan = result.unwrap();
+        assert_eq!(plan.range(), range(BASE + 9, 2));
         assert_eq!(plan.bytes(), b"\x1b(BZ\x1b$B");
         assert!(!doc.is_dirty());
+
+        let read = |doc: &mut Document<SparseProbe>, count: usize| {
+            let mut bytes = vec![0; count];
+            doc.read_at(FileOffset::new(BASE), &mut bytes).unwrap();
+            bytes
+        };
+        plan.apply(&mut doc).unwrap();
+        let patched = read(&mut doc, SAMPLE.len() + 5);
+        assert_eq!(&patched[..9], &SAMPLE[..9]);
+        assert_eq!(&patched[9..16], plan.bytes());
+        assert_eq!(&patched[16..], &SAMPLE[11..]);
+        assert!(doc.undo().unwrap());
+        assert_eq!(read(&mut doc, SAMPLE.len()), SAMPLE);
+        assert!(doc.redo().unwrap());
+        assert_eq!(read(&mut doc, patched.len()), patched);
+    }
+
+    #[test]
+    fn a_canceled_cold_patch_keeps_bounded_checkpoint_work_and_never_opens_an_edit() {
+        const OFFSET: u64 = (1 << 32) + 32;
+        const BUDGET: usize = 16;
+        struct NoReset(Cell<usize>);
+        impl ByteSource for NoReset {
+            fn len(&self) -> u64 {
+                1 << 40
+            }
+
+            fn read_at(&mut self, _: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+                self.0.set(self.0.get() + output.len());
+                output.fill(b'A');
+                Ok(output.len())
+            }
+        }
+        let mut document = Document::new(NoReset(Cell::new(0)));
+        let prepare = |document: &Document<NoReset>| {
+            IsoPatchDraft::begin(document, id(), range(OFFSET, 1), "Z".to_owned()).unwrap()
+        };
+        let step = |document: &mut Document<NoReset>, draft: &mut IsoPatchDraft| {
+            document.source().0.set(0);
+            let IsoPatchProgress::Indexing(position) = draft.step(document, BUDGET).unwrap() else {
+                panic!("a cold distant offset still requires context");
+            };
+            assert_eq!(position.target, OFFSET - 3);
+            assert!(document.source().0.get() <= BUDGET);
+            position.indexed_until
+        };
+
+        let mut canceled = prepare(&document);
+        step(&mut document, &mut canceled);
+        let reached = step(&mut document, &mut canceled);
+        assert_eq!(reached, BUDGET as u64);
+        drop(canceled);
+        assert_eq!(document.generation(), 0);
+        assert!(!document.is_dirty());
+        assert!(!document.undo().unwrap());
+        assert!(!document.redo().unwrap());
+
+        let mut retry = prepare(&document);
+        step(&mut document, &mut retry);
+        assert_eq!(step(&mut document, &mut retry), reached + BUDGET as u64);
     }
 
     #[test]
