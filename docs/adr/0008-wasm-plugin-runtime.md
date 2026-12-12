@@ -940,7 +940,7 @@ Requests and programs use the same decisions for other permissions, see
 there for each use and is never saved. Adding the output of a run to a file needs no
 decision, because the user names the file.
 
-Wasmi 2.0.5 with its sibling crates, wasmparser 0.228.0 and spin 0.9.9 enter
+Wasmi 2.0.6 with its sibling crates, wasmparser 0.228.0 and spin 0.9.9 enter
 the native application graph. The Wasmi and wasmparser crate archives
 omit their license files. Release packaging ships copies taken from the
 source revisions the archives report, listed in
@@ -968,5 +968,5 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [WIT contracts](https://component-model.bytecodealliance.org/design/wit.html)
 and the [jco transpilation model](https://bytecodealliance.github.io/jco/transpiling.html)
 describe the component route. The
-[Wasmi build and features](https://github.com/wasmi-labs/wasmi/tree/b3e24c1ceb635df8248406784ff6970a550b8013/crates/wasmi)
+[Wasmi build and features](https://github.com/wasmi-labs/wasmi/tree/73043945031ca07ab283bcad9d0d45c0c01cb4c7/crates/wasmi)
 document its dispatch and validation choices.
