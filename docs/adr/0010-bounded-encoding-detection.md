@@ -148,3 +148,26 @@ The frozen policy failed v2 holdout coverage for both profiles and incorrectly
 admitted a CP852 prefix as Windows-1250. The holdout recorded zero additional
 binary proposals. Auto continues to use the deterministic detector. Further
 admission experiments require a new independent holdout. [Detailed measurements](../../experiments/encoding-detection/README.md#frozen-central-european-admission-policy)
+
+## Second qualification policy
+
+`central-europe-v2` retains the v1 bounds, deterministic precedence, profile
+choices, byte validation, and Windows-1250 versus ISO-8859-2 distinction. It
+adds a comparison with the native CP852 and Mac Central European decoders.
+V3 calibration reproduced a Mac Central European sample identified as
+Windows-1250, alongside the CP852 failure already observed in v2.
+
+Count decoded non-ASCII symbols other than letters, a fixed list of prose
+punctuation, the nonbreaking space and the soft hyphen. If the admitted
+candidate has any such symbols, check both alternative profiles over the same
+sample. Abstain if either alternative decodes every byte without a disallowed
+control and produces fewer such symbols. The resulting evidence can veto a
+proposal. Only the original two exact labels can be proposed.
+
+Freeze this rule against the new v3 splits. Each has 80 document samples from
+four works with disjoint authors and 28 binary inputs from distinct source
+groups. The same coverage gate requires at least two document sources per
+profile, each profile represented among the complete samples and prefixes,
+and zero added incorrect document or binary proposals. The earlier v2 reports
+remain separate regression evidence. A passing result still requires native
+and browser cost measurements and editor integration checks before adoption.

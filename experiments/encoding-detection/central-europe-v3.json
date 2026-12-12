@@ -1,0 +1,81 @@
+{
+  "corpus": "hiewbie-central-europe-v3",
+  "rights": "Public domain in the United States",
+  "rights_policy": "https://www.gutenberg.org/policy/license.html",
+  "documents": [
+    {
+      "book_id": 68828,
+      "title": "Sto jisker ethických",
+      "authors": "Alexandr Batěk",
+      "language": "cs",
+      "split": "calibration",
+      "start_character": 2048,
+      "source_sha256": "9008a1cae510b8bf4e2630ddb609be6fdc200113665735602d1681aaed85317d"
+    },
+    {
+      "book_id": 16843,
+      "title": "Cvičení maličkých ve svatém náboženství křesťansko-katolickém",
+      "authors": "Peregrin Obdržálek",
+      "language": "cs",
+      "split": "calibration",
+      "start_character": 1024,
+      "source_sha256": "7ced179bb02e8fe233db439a2799ebe5f1d53acf7e7920b8a39d710daef85bf7"
+    },
+    {
+      "book_id": 27871,
+      "title": "Moja Beatrice",
+      "authors": "Zygmunt Krasiński",
+      "language": "pl",
+      "split": "calibration",
+      "start_character": 3072,
+      "source_sha256": "a322049c8a0c1597a5cace0221f8132cb4be014f238ed4afd2f697a86acd8da1"
+    },
+    {
+      "book_id": 30407,
+      "title": "O odkryciach i wynalazkach",
+      "authors": "Bolesław Prus",
+      "language": "pl",
+      "split": "calibration",
+      "start_character": 2048,
+      "source_sha256": "f5ef867fca8d68a8af04ade3144943af1318ff657561d97d4b10e99f8bfb495b"
+    },
+    {
+      "book_id": 34225,
+      "title": "Zápisky z mrtvého domu",
+      "authors": "Fyodor Dostoyevsky; Czech translation by H. Jaroš",
+      "language": "cs",
+      "split": "holdout",
+      "start_character": 1024,
+      "source_sha256": "a0d0273a9888477b0a8ac57e648507374e24190dcfdcb418a50981d5d8a1e96f"
+    },
+    {
+      "revision": 276581,
+      "title": "Divá Bára, chapter I",
+      "authors": "Božena Němcová",
+      "language": "cs",
+      "split": "holdout",
+      "rights": "Public-domain work; Wikisource transcription CC BY-SA 4.0",
+      "rights_policy": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "start_character": 7168,
+      "source_sha256": "25a7888bb3eb698fb13025bf96aecd0ab9e27aaee50e36001a47a84ad0f533b8"
+    },
+    {
+      "book_id": 38459,
+      "title": "Bez przewodnika",
+      "authors": "Cecylia Niewiadomska",
+      "language": "pl",
+      "split": "holdout",
+      "start_character": 1024,
+      "source_sha256": "ee84edf4028ac2cd561d7ade283865ec60ed50d2462137c0906a5dc644bba490"
+    },
+    {
+      "book_id": 34635,
+      "title": "Menazerya ludzka",
+      "authors": "Gabriela Zapolska",
+      "language": "pl",
+      "split": "holdout",
+      "start_character": 7168,
+      "source_sha256": "d5521a54c38616e4b2255af8fe8deb6e95f4428e721d140973c672a482b28b5c"
+    }
+  ]
+}

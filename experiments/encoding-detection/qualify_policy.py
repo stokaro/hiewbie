@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate the frozen v2 Central European encoding admission policy."""
+"""Evaluate a frozen Central European encoding admission policy."""
 
 import argparse
 from collections import Counter
@@ -9,18 +9,25 @@ from pathlib import Path
 from corpus_inputs import match_observations
 
 
-POLICY = "central-europe-v1"
 PROFILES = ("windows-1250", "iso-8859-2")
 MIN_CORRECT_SOURCE_GROUPS = 2
-DOCUMENT_SAMPLES = 99
-BINARY_SAMPLES = 18
+EVALUATIONS = {
+    "central-europe-v1": (
+        "chardetng-policy-1.0.0", "hiewbie-document-seed-v2", 99,
+        "hiewbie-encoding-controls-v2", 18,
+    ),
+    "central-europe-v2": (
+        "chardetng-policy-v2-1.0.0", "hiewbie-central-europe-v3", 80,
+        "hiewbie-encoding-controls-v3", 28,
+    ),
+}
 
 
-def paired_reports(baseline, policy):
-    if baseline["detector"] != "hiewbie-deterministic" or policy["detector"] != "chardetng-policy-1.0.0":
+def paired_reports(baseline, policy, policy_name, detector):
+    if baseline["detector"] != "hiewbie-deterministic" or policy["detector"] != detector:
         raise ValueError("unexpected detector in the policy comparison")
     for expected, observed in match_observations(baseline, policy):
-        if observed["policy"] != POLICY or observed["format"] != "admission":
+        if observed["policy"] != policy_name or observed["format"] != "admission":
             raise ValueError(f"unexpected policy identifier for {expected['id']}")
         if expected["evidence"] != observed["baseline_evidence"]:
             raise ValueError(f"baseline result differs for {expected['id']}")
@@ -33,21 +40,22 @@ def paired_reports(baseline, policy):
         yield expected, observed
 
 
-def summarize(documents, document_policy, binaries, binary_policy):
+def summarize(documents, document_policy, binaries, binary_policy, policy_name):
+    detector, document_corpus, expected_documents, binary_corpus, expected_binaries = EVALUATIONS[policy_name]
     split = documents["split"]
-    if documents["corpus"] != "hiewbie-document-seed-v2" or split not in ("calibration", "holdout"):
-        raise ValueError("expected a v2 document split")
-    if binaries["corpus"] != "hiewbie-encoding-controls-v2" or binaries["split"] != f"binary-{split}":
-        raise ValueError("binary controls must correspond to the same v2 split")
-    if len(documents["observations"]) != DOCUMENT_SAMPLES or len(binaries["observations"]) != BINARY_SAMPLES:
-        raise ValueError("incomplete v2 document or binary split")
+    if documents["corpus"] != document_corpus or split not in ("calibration", "holdout"):
+        raise ValueError(f"expected a document split from {document_corpus}")
+    if binaries["corpus"] != binary_corpus or binaries["split"] != f"binary-{split}":
+        raise ValueError(f"expected the corresponding {binary_corpus} split")
+    if len(documents["observations"]) != expected_documents or len(binaries["observations"]) != expected_binaries:
+        raise ValueError(f"incomplete document or binary split for {policy_name}")
     exact_sources = {profile: set() for profile in PROFILES}
     admitted = {profile: Counter(exact=0, compatible=0, complete=0, prefix=0) for profile in PROFILES}
     false_admissions = []
     reasons = Counter()
     document_samples = 0
     baseline_exact = 0
-    for expected, observed in paired_reports(documents, document_policy):
+    for expected, observed in paired_reports(documents, document_policy, policy_name, detector):
         document_samples += 1
         if expected["source_mapping_agrees"] is not True or "compatible_profiles" not in expected:
             raise ValueError(f"missing valid text reference for {expected['id']}")
@@ -72,7 +80,7 @@ def summarize(documents, document_policy, binaries, binary_policy):
     binary_false_positives = []
     binary_samples = 0
     native_binary_false_positives = 0
-    for expected, observed in paired_reports(binaries, binary_policy):
+    for expected, observed in paired_reports(binaries, binary_policy, policy_name, detector):
         binary_samples += 1
         if expected["expected_class"] != "binary":
             raise ValueError(f"binary comparison contains a different class for {expected['id']}")
@@ -91,7 +99,7 @@ def summarize(documents, document_policy, binaries, binary_policy):
         and all(entry["coverage_gate"] for entry in admitted.values())
     )
     return {
-        "policy": POLICY,
+        "policy": policy_name,
         "split": split,
         "passes": passes,
         "document_samples": document_samples,
@@ -111,9 +119,10 @@ def main():
     parser.add_argument("policy_documents", type=Path)
     parser.add_argument("native_binary", type=Path)
     parser.add_argument("policy_binary", type=Path)
+    parser.add_argument("--policy", choices=EVALUATIONS, default="central-europe-v1")
     args = parser.parse_args()
     paths = (args.native_documents, args.policy_documents, args.native_binary, args.policy_binary)
-    result = summarize(*(json.loads(path.read_bytes()) for path in paths))
+    result = summarize(*(json.loads(path.read_bytes()) for path in paths), policy_name=args.policy)
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["passes"] else 1
 

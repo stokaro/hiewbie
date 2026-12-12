@@ -298,3 +298,61 @@ false positives count raw labels that start with UTF.
 Future admission rules need a fresh document holdout. The v2 holdout results
 can inform development and serve as regressions for the ambiguity and CP852
 cases.
+
+### Independent Central European v3 cohort
+
+[`central-europe-v3.json`](central-europe-v3.json) freezes eight works by
+distinct authors. Each split contains two Czech and two Polish works. The
+calibration set includes ethics, religious verse, a lecture and poetry. The
+holdout contains prose, including the Czech translation by H. Jaroš and the
+pinned Wikisource transcription of Božena Němcová. The repository records the
+source revision, attribution, rights and SHA-256 for each edition. Obtain the
+original sources separately under the cited terms.
+
+Select the first 1,024-character window, starting on a 1,024-character
+boundary after the first block of the Gutenberg body, with at least 16
+non-ASCII letters and a strict round trip in every tested profile. The
+Wikisource excerpt uses the first matching plain prose window on a
+256-character boundary in the pinned raw revision. Selection used the
+independent encoders only. Code page detection results played no part in
+selecting excerpts or assigning splits.
+
+Each edition contributes four conditions in UTF-8, Windows-1250, ISO-8859-2,
+CP852 and Mac Central European. They are a complete 96-character fragment,
+the complete 1,024-character excerpt, and non-EOF prefixes of 256 and 768
+bytes. This yields 80 samples from four works in each split. Multiple variants
+or prefixes of one edition remain in its own split. The v3 cohort is independent
+of v2. V2 can now serve as development evidence.
+
+```sh
+mkdir -p corpus-central-europe-inputs
+for id in 68828 16843 27871 30407 34225 38459 34635; do
+  curl --fail --silent --show-error --max-time 60 \
+    --output "corpus-central-europe-inputs/pg${id}.txt" \
+    "https://www.gutenberg.org/cache/epub/${id}/pg${id}.txt" || exit 1
+done
+curl --fail --silent --show-error --max-time 60 \
+  --output corpus-central-europe-inputs/276581.wikitext \
+  'https://cs.wikisource.org/w/index.php?oldid=276581&action=raw'
+python3 experiments/encoding-detection/generate_documents.py \
+  corpus-central-europe-inputs corpus-central-europe-v3 --central-europe
+```
+
+The corresponding `--binary-v3` controls create 28 samples per split from
+four source groups. The calibration and holdout use independent text and
+noise sources, NUL-delimited records, padding, and different executable or
+container signatures. A new headerless indexed raster stresses the detector
+with printable and high bytes. Each stream has 64-, 256-, and 768-byte
+prefixes and a complete sample.
+
+```sh
+python3 experiments/encoding-detection/generate_controls.py corpus-controls-v3 --binary-v3
+```
+
+Use the frozen-evaluation commands above with the v3 paths and
+`chardetng-policy-v2`. Pass `--policy central-europe-v2` to `qualify_policy.py`.
+The second rule abstains when CP852 or Mac Central European decodes the
+sample with fewer atypical symbols. V3 calibration admitted 24 exact results
+from all four works and added no binary proposals. The prior CP852 mismatch
+and the Mac Central European mismatch in the new calibration both became
+abstentions.

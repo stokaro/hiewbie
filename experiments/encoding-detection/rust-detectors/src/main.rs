@@ -65,7 +65,9 @@ fn main() -> io::Result<()> {
             "format": "single-guess",
         })),
         #[cfg(feature = "policy")]
-        "chardetng-policy" => Ok(policy::observe(&bytes, complete_sample)),
+        "chardetng-policy" => Ok(policy::observe(&bytes, complete_sample, policy::Policy::V1)),
+        #[cfg(feature = "policy")]
+        "chardetng-policy-v2" => Ok(policy::observe(&bytes, complete_sample, policy::Policy::V2)),
         #[cfg(feature = "charset-normalizer")]
         "charset-normalizer" => detect_charset_normalizer(&bytes),
         _ => Err(io::Error::other("detector feature is unavailable")),

@@ -41,16 +41,26 @@ def samples():
     yield "elf-embedded-text", "embedded", utf8_bytes, "text", "utf-8", True
 
 
-def binary_corpus_v2():
-    # Each source contributes a short prefix, medium prefix, and complete byte
-    # stream to the same split. The holdout changes the inputs and formats.
-    for split, salt, sentence, container, compression in (
-        ("binary-calibration", b"grid", "Wind moved across the open field. ", b"MZ", "zlib"),
-        ("binary-holdout", b"tide", "By dawn the shoreline was empty. ", b"\x7fELF\x02\x01\x01", "gzip"),
+def binary_corpus(version):
+    # Prefixes and derived streams inherit the source's split. Each release
+    # of the cohort uses its own original text, seeds, and opaque byte labels.
+    if version == "v2":
+        fixtures = (
+            (b"grid", "Wind moved across the open field. ", b"MZ", "zlib"),
+            (b"tide", "By dawn the shoreline was empty. ", b"\x7fELF\x02\x01\x01", "gzip"),
+        )
+    else:
+        fixtures = (
+            (b"mill", "Clay settled at the bottom of the jar. ", b"\x89PNG\r\n\x1a\n", "gzip"),
+            (b"ford", "The mill stood still under afternoon clouds. ", b"%PDF-1.6\n", "zlib"),
+        )
+    identity = f"hiewbie-binary-{version}".encode("ascii")
+    for split, (salt, sentence, container, compression) in zip(
+        ("binary-calibration", "binary-holdout"), fixtures, strict=True,
     ):
         text = (sentence * 120).encode("ascii")
-        noise = hashlib.shake_256(b"hiewbie-binary-v2-random-" + salt).digest(4096)
-        mask = hashlib.shake_256(b"hiewbie-binary-v2-mask-" + salt).digest(len(text))
+        noise = hashlib.shake_256(identity + b"-random-" + salt).digest(4096)
+        mask = hashlib.shake_256(identity + b"-mask-" + salt).digest(len(text))
         cipherlike = bytes(value ^ key for value, key in zip(text, mask, strict=True))
         if compression == "zlib":
             compressed = zlib.compress(text, level=0)
@@ -69,21 +79,23 @@ def binary_corpus_v2():
         # and a short payload. The byte pattern differs across the two splits.
         padding = (b"\xff" if split == "binary-calibration" else b"\x00") * 4096
         padded = salt + padding[4:1024] + noise[:128] + padding[1152:]
-        executable = container + bytes(64 - len(container)) + noise[:4032]
-        for family, content in (
-            ("random", noise), ("encrypted-like", cipherlike), ("compressed", compressed),
-            ("structured-records", records), ("padding", padded), ("executable-signature", executable),
-        ):
-            # The compressed and encrypted-like data derive from the same
-            # original text, and the padding and signature reuse the same noise.
-            if family in ("compressed", "encrypted-like"):
-                original = "text-source"
-            elif family in ("random", "padding", "executable-signature"):
-                original = "noise-source"
-            else:
-                original = "record-source"
-            source_group = f"{split}-{original}"
-            for label, length in (("short", 64), ("prefix", 256), ("complete", len(content))):
+        signed = container + bytes(64 - len(container)) + noise[:4032]
+        signature_family = "executable-signature" if version == "v2" else "container-signature"
+        streams = [
+            ("random", "noise-source", noise), ("encrypted-like", "text-source", cipherlike),
+            ("compressed", "text-source", compressed), ("structured-records", "record-source", records),
+            ("padding", "noise-source", padded), (signature_family, "noise-source", signed),
+        ]
+        prefixes = [("short", 64), ("prefix", 256)]
+        if version == "v3":
+            prefixes.append(("long-prefix", 768))
+            # A headerless 64 by 64 indexed raster with no NUL bytes or known
+            # file signature. Palette indices occupy printable and high bytes.
+            raster = bytes(32 + ((x * salt[0] + y * salt[1]) % 192) for y in range(64) for x in range(64))
+            streams.append(("raster-index", "raster-source", raster))
+        for family, original, content in streams:
+            source_group = f"{split}-{original}" if version == "v2" else f"v3-{split}-{original}"
+            for label, length in (*prefixes, ("complete", len(content))):
                 yield split, (
                     f"{split}-{family}-{label}", source_group, content[:length],
                     "binary", None, length == len(content),
@@ -93,14 +105,16 @@ def binary_corpus_v2():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="directory to create for these controls")
-    parser.add_argument("--binary-v2", action="store_true", help="add separate binary calibration and holdout sets")
+    version_choice = parser.add_mutually_exclusive_group()
+    version_choice.add_argument("--binary-v2", dest="version", action="store_const", const="v2", help="add the original binary calibration and holdout sets")
+    version_choice.add_argument("--binary-v3", dest="version", action="store_const", const="v3", help="add the independent v3 binary control sets")
     args = parser.parse_args()
     output = args.output
     output.mkdir()
 
     inputs = [("control", sample) for sample in samples()]
-    if args.binary_v2:
-        inputs.extend(binary_corpus_v2())
+    if args.version:
+        inputs.extend(binary_corpus(args.version))
     records = []
     for split, (name, group, content, classification, profile, complete) in inputs:
         file_name = f"{name}.bin"
@@ -118,7 +132,7 @@ def main():
             "expected_class": classification,
             "exact_profile": profile,
         })
-    version = "v2" if args.binary_v2 else "v1"
+    version = args.version or "v1"
     manifest = {"schema": 1, "corpus": f"hiewbie-encoding-controls-{version}", "samples": records}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 

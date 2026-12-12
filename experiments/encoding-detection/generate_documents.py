@@ -11,6 +11,7 @@ from pathlib import Path
 
 SPEC = Path(__file__).with_name("gutenberg-v1.json")
 KOREAN_SPEC = Path(__file__).with_name("korean-wikisource-v1.json")
+CENTRAL_EUROPE_SPEC = Path(__file__).with_name("central-europe-v3.json")
 START = "*** START OF THE PROJECT GUTENBERG EBOOK "
 END = "*** END OF THE PROJECT GUTENBERG EBOOK "
 WINDOW = 1024
@@ -79,11 +80,28 @@ def korean_excerpt(book, inputs):
     return poems[0]
 
 
+def wikisource_prose_excerpt(book, inputs):
+    revision = book["revision"]
+    data = (inputs / f"{revision}.wikitext").read_bytes()
+    if sha256(data) != book["source_sha256"]:
+        raise ValueError(f"Wikisource {revision}: source bytes differ from the pinned revision")
+    start = book["start_character"]
+    excerpt = data.decode("utf-8")[start:start + WINDOW]
+    if len(excerpt) != WINDOW or any(character in excerpt for character in "{}<>[]&"):
+        raise ValueError(f"Wikisource {revision}: expected a plain prose excerpt of the pinned length")
+    return excerpt
+
+
 def documents(spec, inputs, korean_inputs):
     for book in spec["documents"]:
-        book_id = book["book_id"]
-        yield (f"gutenberg-{book_id}", f"https://www.gutenberg.org/ebooks/{book_id}",
-               spec["rights"], book, source_excerpt(book, inputs))
+        if "book_id" in book:
+            book_id = book["book_id"]
+            yield (f"gutenberg-{book_id}", f"https://www.gutenberg.org/ebooks/{book_id}",
+                   spec["rights"], book, source_excerpt(book, inputs))
+        else:
+            revision = book["revision"]
+            yield (f"cs-wikisource-{revision}", f"https://cs.wikisource.org/w/index.php?oldid={revision}",
+                   book["rights"], book, wikisource_prose_excerpt(book, inputs))
     if korean_inputs is not None:
         korean = json.loads(KOREAN_SPEC.read_text(encoding="utf-8"))
         for book in korean["documents"]:
@@ -99,36 +117,45 @@ def encode(text, codec):
     return data
 
 
-def samples(book, text):
+def samples(book, text, prefixes):
     encoders = {"utf-8": "utf-8", **PROFILES[book["language"]]}
     for profile, codec in encoders.items():
         data = encode(text, codec)
         short = encode(text[:SHORT], codec)
-        limited = data[:SAMPLE_LIMIT]
-        partial_text = codecs.getincrementaldecoder(codec)().decode(limited, final=False)
         yield profile, codec, "short", short, text[:SHORT], True
         yield profile, codec, "excerpt", data, text, True
-        yield profile, codec, "limited", limited, partial_text, False
+        for condition, limit in prefixes:
+            limited = data[:limit]
+            if len(limited) == len(data):
+                raise ValueError(f"{codec}: the {condition} window must end before the source")
+            partial_text = codecs.getincrementaldecoder(codec)().decode(limited, final=False)
+            yield profile, codec, condition, limited, partial_text, False
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("inputs", type=Path, help="directory containing pinned pg<ID>.txt files")
+    parser.add_argument("inputs", type=Path, help="directory containing the pinned source files")
     parser.add_argument("output", type=Path, help="directory to create for the corpus")
-    parser.add_argument("--korean", type=Path, help="add the pinned Korean Wikisource revisions")
+    cohort_choice = parser.add_mutually_exclusive_group()
+    cohort_choice.add_argument("--korean", type=Path, help="add the pinned Korean Wikisource revisions")
+    cohort_choice.add_argument("--central-europe", action="store_true", help="use the independent Central European v3 cohort")
     args = parser.parse_args()
-    spec = json.loads(SPEC.read_text(encoding="utf-8"))
+    spec_path = CENTRAL_EUROPE_SPEC if args.central_europe else SPEC
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
     cohort = list(documents(spec, args.inputs, args.korean))
     if len({group for group, *_ in cohort}) != len(cohort):
         raise ValueError("a document may occur only once in the frozen split")
 
     args.output.mkdir()
     records = []
+    prefixes = [("limited", SAMPLE_LIMIT)]
+    if args.central_europe:
+        prefixes.append(("long-prefix", 768))
     for group, source, rights, book, excerpt in cohort:
         for condition, reference in (("excerpt", excerpt), ("short", excerpt[:SHORT])):
             (args.output / f"{group}-{condition}.utf8").write_bytes(reference.encode("utf-8"))
 
-        for profile, codec, condition, data, reference, complete in samples(book, excerpt):
+        for profile, codec, condition, data, reference, complete in samples(book, excerpt, prefixes):
             sample_id = f"{group}-{profile}-{condition}"
             file_name = f"{sample_id}.bin"
             (args.output / file_name).write_bytes(data)
