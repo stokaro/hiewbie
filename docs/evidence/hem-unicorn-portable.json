@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-12",
+  "scope": "Development-only CPU and HiewGate scheduling oracle; not a production HEM runtime",
+  "source": {
+    "probe": "experiments/hem-loader/probe_unicorn_hem.py",
+    "module": "PeEntryPointHere 1.05",
+    "module_sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
+    "module_bytes": 12288,
+    "module_redistributed": false,
+    "unicorn": "2.1.4",
+    "pefile": "2024.8.26",
+    "python": "3.12.16"
+  },
+  "method": {
+    "functional_cases_per_platform": 20,
+    "warm_runs_per_platform": 800,
+    "load_bases": ["0x2a000000", "0x10000000"],
+    "guest_mapped_bytes": 147456,
+    "native_windows_baseline": false,
+    "timing_scope": "HEM entry, x86 emulation, Python gateway adapter, immediate synthetic UI answer, and enabled instruction and wall-clock limits",
+    "cases": [
+      "PE32 accepted",
+      "PE32+ accepted",
+      "confirmation declined",
+      "write access denied",
+      "cursor outside mapped image"
+    ]
+  },
+  "results": [
+    {
+      "host": "macOS 27.2.1 arm64",
+      "execution": "native arm64 process emulating x86-32",
+      "status": "pass",
+      "exact_document_matches": 20,
+      "input_unchanged": true,
+      "process_peak_rss_bytes": 34291712,
+      "all_gates_us": [
+        {"load_base": "0x2a000000", "p50": 2678.6455, "p95": 11812.917},
+        {"load_base": "0x10000000", "p50": 1973.25, "p95": 5100.75}
+      ],
+      "ui_only_us": [
+        {"load_base": "0x2a000000", "p50": 437.042, "p95": 1239.792},
+        {"load_base": "0x10000000", "p50": 434.042, "p95": 1134.5}
+      ],
+      "environment_note": "The same wheel traps when a filesystem sandbox denies hw.cachelinesize and the engine falls back to CTR_EL0; the unsandboxed run passed. A signed application sandbox remains unqualified."
+    },
+    {
+      "host": "Linux 7.0.0 x86_64 glibc 2.41",
+      "execution": "native x86_64 process emulating x86-32",
+      "status": "pass",
+      "exact_document_matches": 20,
+      "input_unchanged": true,
+      "process_peak_rss_bytes": 35659776,
+      "all_gates_us": [
+        {"load_base": "0x2a000000", "p50": 1365.093, "p95": 1762.236},
+        {"load_base": "0x10000000", "p50": 1300.885, "p95": 1670.447}
+      ],
+      "ui_only_us": [
+        {"load_base": "0x2a000000", "p50": 449.243, "p95": 787.965},
+        {"load_base": "0x10000000", "p50": 416.407, "p95": 731.426}
+      ],
+      "environment_note": "The run used a disposable remote container and local hash-pinned wheels; the container made no required network request during execution and the container and task image were removed afterward."
+    }
+  ],
+  "limits": {
+    "accepted_module_bytes": 65536,
+    "call_wall_seconds": 2.0,
+    "emulation_segment_timeout_us": 250000,
+    "emulation_segment_instructions": 100000,
+    "gateway_transitions_per_call": 64,
+    "implemented_hiewgate_operations": 6
+  },
+  "conclusion": "Unicorn independently confirms that host-call batching can keep a small original HEM operation below one millisecond at the median on both tested hosts. GPLv2 terms, native-library packaging, the macOS sandbox behavior, and the absence of a browser result exclude it from the selected production direction."
+}

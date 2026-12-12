@@ -493,6 +493,61 @@ Malformed relocations, failing imported dependencies, recursive HEM calls,
 regular editor menu and dialog wiring, and browser-wide memory and latency
 qualification remain open adapter work.
 
+## Independent Unicorn execution oracle
+
+The opt-in [Unicorn probe](probe_unicorn_hem.py) supplies an independent CPU
+and host-call scheduling comparison. It is not part of hiewbie, the retrowin32
+experiment, or any release graph. It accepts only the hash-pinned
+PeEntryPointHere 1.05 DLL, maps at most 144 KiB of guest memory, implements six
+HEM gateway operations over a generated in-memory PE document, and enforces
+per-segment instruction and time limits. The original module stays outside the
+repository.
+
+Five cases run at the preferred and a relocated image base under two scheduling
+policies: accepted PE32, accepted PE32+, declined confirmation, denied write
+access, and a cursor outside the mapped image. Every case compares the complete
+result with independently calculated bytes. Two hundred additional warm
+accepted operations run per base and policy, for 20 functional cases and 800
+timed operations on each host.
+
+The same probe passed natively on macOS 27.2.1 arm64 and in a Linux x86-64
+container. Handling noninteractive gateway calls inside the callback instead
+of returning to the Python loop reduced the median warm operation to
+0.434–0.437 ms on macOS and 0.416–0.449 ms on Linux. The measured process peak
+RSS was 34,291,712 bytes and 35,659,776 bytes respectively. These timings include
+the Python adapter and an immediate synthetic UI answer, but exclude real UI,
+disk I/O, startup, and a native Windows baseline. They are latency observations
+for this small module, not emulator slowdown or bulk-transform throughput.
+[Compact results](../../docs/evidence/hem-unicorn-portable.json)
+
+On the tested Mac, a restricted filesystem sandbox denied the cache-line
+`sysctl` used by Unicorn. Its fallback read of `CTR_EL0` then trapped. The same
+wheel and probe passed outside that sandbox. This does not invalidate the
+native Apple Silicon result, but it leaves a signed application sandbox as a
+separate qualification boundary.
+
+Create an isolated Python 3.12 environment. The requirements file pins the
+two accepted macOS arm64 and Linux x86-64 Unicorn wheels and the pure-Python PE
+reader by SHA-256. Download the original archive from the official catalog,
+verify archive SHA-256
+`d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9`,
+and supply the extracted DLL path:
+
+```sh
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install --only-binary=:all: --require-hashes \
+  -r experiments/hem-loader/unicorn-requirements.txt
+"$venv/bin/python" experiments/hem-loader/test_unicorn_hem.py
+"$venv/bin/python" experiments/hem-loader/probe_unicorn_hem.py \
+  "$pe_module" --repeats 200
+```
+
+Unicorn 2.1.4 is GPLv2 and uses a native library. It is useful as a development
+oracle, but it is not selected for an MIT hiewbie release or for the browser.
+The [portable HEM decision](../../docs/adr/0011-portable-hem-runtime.md) instead
+keeps the already qualified pure-Rust interpreter route for restricted
+implementation work and defers static translation.
+
 ## Static inventory of public HEM releases for #159
 
 The [input manifest](inventory-inputs.json) identifies 13 publicly distributed

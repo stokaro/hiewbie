@@ -67,8 +67,13 @@ boundary in one portable catalog. The terminal index reads that metadata.
 The headless runner validates named requests and dispatches the same commands.
 It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.
-The [extension boundary](adr/0007-extension-boundary.md) records the separate
-decision for original Windows HEM DLLs.
+The [extension boundary](adr/0007-extension-boundary.md) records the shipped
+state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md)
+accepts a restricted pure-Rust interpreter direction for future implementation.
+Its PE32 guest addresses, callbacks, Win32 handles, private document view, and
+review tickets stay outside the portable plugin ABI. No legacy engine enters
+the normal editor dependency graph until the production follow-up qualifies its
+isolation, memory model, notices, and complete target matrix.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a
