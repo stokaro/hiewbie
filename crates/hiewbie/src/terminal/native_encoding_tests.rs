@@ -326,8 +326,9 @@ fn native_iso2022_text_search_keeps_raw_search_and_disables_unchecked_editing() 
     choose_native(&mut ui, "iso-2022-jp");
     ui.dispatch(Command::BeginEdit);
     ui.enter_text_character('あ');
-    assert!(ui.message.contains("Text editing is unavailable"));
+    assert!(ui.message.contains("Ctrl+E opens the checked Text patch"));
     assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
     ui.dispatch(Command::DiscardEdit);
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "あ");
