@@ -436,7 +436,7 @@ distinct mappings, and independent CPython differences.
 
 This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010;
 it does not promote the broader partial requirements or close #169. Remaining
-items are state-aware ISO-2022 text patching
+items include ISO-2022-JP edit capability qualification
 ([#288](https://github.com/stokaro/hiewbie/issues/288)), statistical detector
 evaluation and calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
 and full target-specific qualification. For [#289](https://github.com/stokaro/hiewbie/issues/289),
@@ -456,6 +456,15 @@ bounded reads beyond 4 GiB. The [Chromium replay][Web test] checks highlighting,
 repeat, and backward search in a marked range. The [native PTY replay][P]
 checks the displayed byte offsets and unchanged source bytes for forward and
 backward repeats.
+
+The checked ISO-2022-JP form previews the full physical splice and stages one
+ordinary undoable edit. Core tests cover incomplete boundaries, state preservation,
+and bounded context reads above 4 GiB. A macOS PTY replay compared saved bytes
+for replacement, insertion, and deletion. The replacement replay verified
+Escape, Undo, and Redo. Chromium ran the release WASM, canceled and applied a
+review, verified Undo and Redo, and checked the bytes downloaded after saving.
+The catalog edit flag remains pending final qualification.
+
 Browser Text character editing uses the shared edit transaction and validates the
 source character boundary before writing. The [Chromium replay][Web test] checks
 exact UTF-8 bytes after a length-changing overwrite and an insertion at EOF.
