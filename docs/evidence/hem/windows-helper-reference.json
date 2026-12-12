@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "487afefd",
+  "source_commit": "65051fd58f667b9f9505207866f84ba97fdb8e58",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -13,10 +13,10 @@
     "container": "hiewbie-hem-ref (buster-home-win, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "73a0f8bfced65f605ec2eb0ece109313ab79926a9bd64b3283b1c6709de0d0d1"
+        "sha256": "d56ddf60e3351248151ef8773f2660f544152ae1238b02b5bde2d8d2ff0f571e"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "90113b4d4f6b1cddd59affdb292c654ed21d16c23962b149913ab8dd7fe00e18"
+        "sha256": "9e1311265c02ed765cc0396cf05b6fe81c3cd661c9983fb50eac84ac252237fa"
       }
     }
   },
@@ -29,8 +29,8 @@
     },
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
-      "size": 307712,
-      "sha256": "90113b4d4f6b1cddd59affdb292c654ed21d16c23962b149913ab8dd7fe00e18",
+      "size": 310784,
+      "sha256": "9e1311265c02ed765cc0396cf05b6fe81c3cd661c9983fb50eac84ac252237fa",
       "unchanged": true
     }
   },
@@ -124,6 +124,30 @@
       "archive_sha256": "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686",
       "member": "pyhiew.hem",
       "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d"
+    },
+    "PeVerify": {
+      "archive": "https://www.hiew.ru/files/PeVerify043.zip",
+      "archive_sha256": "c5264cbf372fcc4048d87bd19b6178038130caa4a79f9b44107b29febb60fbb3",
+      "member": "PeVerify.hem",
+      "sha256": "921681e852ce8b04f6e1fb7de5b9bcd9b21ea7ee4f5159874fd7a090788e2be6"
+    },
+    "NamesPeMap": {
+      "archive": "https://www.hiew.ru/files/NamesPeMap130.zip",
+      "archive_sha256": "a8d38166b0839884066e6816128628d2326dbd527dffec60d923e3addb0da0a9",
+      "member": "NamesPeMap.hem",
+      "sha256": "bffa3c45e75bad390ef86aadab0779d60a3825abfed07d5d61496757118fb069"
+    },
+    "WhereComesFrom": {
+      "archive": "https://www.hiew.ru/files/WhereComesFrom202.zip",
+      "archive_sha256": "919f47b89a6df40c3aee71ba3cb25a7b99a3f9288449944747afb5b1862f7983",
+      "member": "WhereComesFrom.hem",
+      "sha256": "07abae769ab2f4915a9b57bf8e63f5e2459c54dfa491a2e8e6ee775c73b01af6"
+    },
+    "PESniffer": {
+      "archive": "https://www.hiew.ru/files/PESniffer102.zip",
+      "archive_sha256": "149551cdcd9c75e789c68cc16baaeb50603faa2bd8c687bce4d25bc33b8e189c",
+      "member": "Hem/PESniffer.hem",
+      "sha256": "c1658fdbbd320e2591b8518064d080cc321d63512a125b0c1ac809b9a3fbe49f"
     }
   },
   "scenarios": [
@@ -169,7 +193,9 @@
             "result": 1
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: XorBlock.hem is not marked compatible with it"
+        ],
         "proposed_edit": {
           "summary": "-16 +16 bytes in 1 range, 00000010-0000001F",
           "ranges": 1,
@@ -306,7 +332,9 @@
             "result": 0
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: XorBlock.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -366,7 +394,9 @@
             "result": 89
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: PeEntryPointHere.hem is not marked compatible with it"
+        ],
         "proposed_edit": {
           "summary": "-3 +3 bytes in 1 range, 000000A0-000000A2",
           "ranges": 1,
@@ -375,17 +405,17 @@
         }
       },
       "copy": {
-        "size": 307712,
-        "sha256": "5f2034e8bf6e4d7e1108d0d502d2c1d201a963d7d42f77a1211e319e4ef0a35d",
+        "size": 310784,
+        "sha256": "4f1a498b00dc527c206b321e539233a23650520ab5e9d6f29123b918e69913d1",
         "changed": [
           {
             "offset": "A0",
-            "before": "22",
+            "before": "D2",
             "after": "00"
           },
           {
             "offset": "A1",
-            "before": "9B",
+            "before": "A4",
             "after": "11"
           },
           {
@@ -438,7 +468,9 @@
             "result": 78
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: PeEntryPointHere.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -496,7 +528,9 @@
             "result": 13
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: PeEntryPointHere.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -725,7 +759,9 @@
             "result": 13
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: Sample1.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -834,7 +870,9 @@
             "result": 27
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: Sample1.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -847,7 +885,7 @@
       ],
       "input": "data.bin",
       "exit_code": 1,
-      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it",
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it. Data execution prevention is off for this run: Sample2.hem is not marked compatible with it",
       "report": null
     },
     {
@@ -906,7 +944,9 @@
             "result": 13
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: Sample3.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -955,7 +995,9 @@
             "result": 2
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: Sample3.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -1710,7 +1752,7 @@
           },
           {
             "kind": "comment",
-            "offset": "3AE00",
+            "offset": "3B800",
             "text": "MicrosoftPe._m_pe.sections[1]._m_body"
           },
           {
@@ -1765,7 +1807,7 @@
           },
           {
             "kind": "comment",
-            "offset": "47800",
+            "offset": "48400",
             "text": "MicrosoftPe._m_pe.sections[2]._m_body"
           },
           {
@@ -1820,7 +1862,7 @@
           },
           {
             "kind": "comment",
-            "offset": "48200",
+            "offset": "48E00",
             "text": "MicrosoftPe._m_pe.sections[3]._m_body"
           },
           {
@@ -1875,7 +1917,7 @@
           },
           {
             "kind": "comment",
-            "offset": "48400",
+            "offset": "49000",
             "text": "MicrosoftPe._m_pe.sections[4]._m_body"
           },
           {
@@ -1930,7 +1972,7 @@
           },
           {
             "kind": "comment",
-            "offset": "48600",
+            "offset": "49200",
             "text": "MicrosoftPe._m_pe.sections[5]._m_body"
           }
         ],
@@ -2417,7 +2459,7 @@
           },
           {
             "offset": "400",
-            "length": "3AA00",
+            "length": "3B400",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2482,8 +2524,8 @@
             "color": "yellow"
           },
           {
-            "offset": "3AE00",
-            "length": "CA00",
+            "offset": "3B800",
+            "length": "CC00",
             "attribute": "9F",
             "color": "cyan"
           },
@@ -2548,7 +2590,7 @@
             "color": "cyan"
           },
           {
-            "offset": "47800",
+            "offset": "48400",
             "length": "A00",
             "attribute": "F9",
             "color": "yellow"
@@ -2614,7 +2656,7 @@
             "color": "yellow"
           },
           {
-            "offset": "48200",
+            "offset": "48E00",
             "length": "200",
             "attribute": "9F",
             "color": "cyan"
@@ -2680,7 +2722,7 @@
             "color": "cyan"
           },
           {
-            "offset": "48400",
+            "offset": "49000",
             "length": "200",
             "attribute": "F9",
             "color": "yellow"
@@ -2746,7 +2788,7 @@
             "color": "yellow"
           },
           {
-            "offset": "48600",
+            "offset": "49200",
             "length": "2C00",
             "attribute": "9F",
             "color": "cyan"
@@ -2775,7 +2817,7 @@
       ],
       "input": "data.bin",
       "exit_code": 1,
-      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it",
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it. Data execution prevention is off for this run: HiewLua.hem is not marked compatible with it",
       "report": null
     },
     {
@@ -2826,7 +2868,9 @@
             "result": 27
           }
         ],
-        "notes": [],
+        "notes": [
+          "Data execution prevention is off for this run: CalcLuator.hem is not marked compatible with it"
+        ],
         "proposed_edit": null
       }
     },
@@ -2908,6 +2952,7 @@
         "set_mode": null,
         "exchanges": [],
         "notes": [
+          "Data execution prevention is off for this run: CalcLuator.hem is not marked compatible with it",
           "1 answers were not used"
         ],
         "proposed_edit": null
@@ -2922,7 +2967,7 @@
       ],
       "input": "data.bin",
       "exit_code": 1,
-      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it",
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it. Data execution prevention is off for this run: SciView.hem is not marked compatible with it",
       "report": null
     },
     {
@@ -2960,6 +3005,161 @@
       "exit_code": 1,
       "stderr": "hiewbie: The module needs python27.dll (from a 32-bit Python of the same version), which Windows cannot find. Put the DLL next to the module or next to hiewbie.exe, or install what provides it (error 126)",
       "report": null
+    },
+    {
+      "name": "peverify",
+      "module": "PeVerify",
+      "arguments": [
+        "--mode",
+        "code"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\PeVerify.hem",
+          "sha256": "921681e852ce8b04f6e1fb7de5b9bcd9b21ea7ee4f5159874fd7a090788e2be6",
+          "name": "PE Verify 0.43",
+          "short_name": "PE Verify",
+          "version": "0.43",
+          "sdk": "0.30",
+          "flags": "00000207",
+          "about": [
+            "PE Veryficator 0.43.265 (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Window",
+            "title": "",
+            "text": [
+              "HDR: Checksum is zero (0004DE53)"
+            ],
+            "answer": "",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: PeVerify.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "names-pe-map",
+      "module": "NamesPeMap",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\NamesPeMap.hem",
+          "sha256": "bffa3c45e75bad390ef86aadab0779d60a3825abfed07d5d61496757118fb069",
+          "name": "Names PE (map) 1.30",
+          "short_name": "Names PE (map)",
+          "version": "1.30",
+          "sdk": "0.42",
+          "flags": "00001206",
+          "about": [
+            "Names PE (map) (c)SEN, 2007"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "GetString",
+            "title": " Select map-file ",
+            "text": [
+              "C:\\probe\\pe.map"
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: NamesPeMap.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "where-comes-from",
+      "module": "WhereComesFrom",
+      "arguments": [
+        "--mode",
+        "code"
+      ],
+      "input": "pe.exe",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module crashed (exception C0000005)",
+      "report": null
+    },
+    {
+      "name": "pe-sniffer",
+      "module": "PESniffer",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\PESniffer.hem",
+          "sha256": "c1658fdbbd320e2591b8518064d080cc321d63512a125b0c1ac809b9a3fbe49f",
+          "name": "PE Sniffer",
+          "short_name": "PESniffer",
+          "version": "1.04",
+          "sdk": "0.30",
+          "flags": "00000207",
+          "about": [
+            "Analyze file and guess packer/compiler.",
+            "PESniffer.dll Component by NEOx",
+            "Created by Jupiter"
+          ]
+        },
+        "result": 112,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Window",
+            "title": "PE Sniffer",
+            "text": [
+              "C:\\probe\\pe.exe",
+              "",
+              "Unknown",
+              "",
+              "Matches found: 0",
+              "Total signatures in database: 638"
+            ],
+            "answer": "Enter",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: PESniffer.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
     }
   ],
   "dynamic_win32_trace": null
