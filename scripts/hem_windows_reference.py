@@ -181,7 +181,7 @@ SCENARIOS = [
 ]
 
 # A record keeps this many lines of a longer window or menu, and their count.
-SHOWN_LINES = 20
+SHOWN_LINES = 200
 
 # The runtime scenarios. "window" runs the editor in a console window of its
 # own, as on a desktop, and lists the windows the module opens; the other
