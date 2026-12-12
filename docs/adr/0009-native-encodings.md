@@ -252,6 +252,12 @@ also passed the hosted Node WebAssembly replay at that revision.
 · [FreeBSD ARM64](https://github.com/stokaro/hiewbie/actions/runs/48987270035/job/150673530282)
 · [Node WebAssembly](https://github.com/stokaro/hiewbie/actions/runs/48987270010).
 
+The PR workflow for `acc5163d` passed the workspace gate that runs the same
+integration corpus on native x86-64 and ARM64 macOS, GNU Linux, and Windows.
+That result covers the workspace test step. The workflow's separate terminal
+and packaging steps qualify different behavior.
+[Native CI matrix](https://github.com/stokaro/hiewbie/actions/runs/48989578132).
+
 - [ICU UCM format and precision](https://unicode-org.github.io/icu/userguide/conversion/data.html)
 - [Pinned ICU data](https://github.com/unicode-org/icu-data/tree/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/charset/data/ucm)
 - [Pinned encoding_rs source](https://github.com/hsivonen/encoding_rs/tree/8e8556af3cf976392b993a9dbe07456a5ef58469)
