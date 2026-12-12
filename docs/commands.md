@@ -3303,8 +3303,8 @@ bytes that differ as one proposed edit. Only `--extension-copy PATH` stores the
 edited bytes, in a new file. A module that
 returns an error loses its writes. The report lists the questions and answers, the
 result, the error text the module set, where it asked the editor to go, the
-Hem2Hem gates it asked for, and notes about services it used that hiewbie does not
-provide yet. `--json` prints the same as a schema version 2 object.
+Hem2Hem gates it asked for, the names, comments and colors it proposes, and notes
+about services it used that hiewbie does not provide yet. `--json` prints the same as a schema version 2 object.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.
@@ -3326,7 +3326,17 @@ hiewbie --run-hem Hem/CalcLuator.hem --hem-peer Hem/SciView.hem --hem-peer Hem/H
 
 A module that only serves other modules, such as SciView, cannot run on its own.
 Modules that restart HIEW itself, such as Elevate, do not work, because the helper
-is not HIEW. The Names and ColorMarker services return an error for now.
+is not HIEW.
+
+A module can name and comment bytes and color ranges through the Names and
+ColorMarker services, as kiewtai does for each field it parses. In HIEW they go
+straight into the names list. Here the report lists them, and nothing reaches the
+[annotation sidecar](annotations.md): the module sees its own entries and your
+names and comments, but it cannot delete yours. A local address is a virtual
+address in an executable. A color is the console attribute the module gave, shown
+as the nearest of the four mark colors by its background. A module that returns an
+error loses its names and colors, like its writes. See
+[ADR 0012](adr/0012-windows-hem-helper.md#names-and-colors) for the limits.
 
 A `file` gives a module more than fits in a field, such as a list of patterns. The
 module gets the content and never the path, and it cannot open another file. A
