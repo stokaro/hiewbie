@@ -53,8 +53,8 @@ fuel. The normal guest worker always uses Wasmi.
 
 ## Provenance
 
-- Wasmi 2.0.5, including its sibling crates, is dual MIT/Apache-2.0 at
-  [source revision b3e24c1][wasmi]. Its MSRV is 1.86. The experiment selects
+- Wasmi 2.0.6, including its sibling crates, is dual MIT/Apache-2.0 at
+  [source revision 7304394][wasmi]. Its MSRV is 1.86. The experiment selects
   `std`, `validate`, and `portable-dispatch`.
 - wasmparser 0.228.0 is
   [Apache-2.0 with LLVM exception, Apache-2.0, or MIT][wasmparser].
@@ -72,6 +72,6 @@ fuel. The normal guest worker always uses Wasmi.
 [Decision and implementation follow-up](../../docs/adr/0008-wasm-plugin-runtime.md)
 
 [research]: https://github.com/stokaro/hiewbie/issues/154
-[wasmi]: https://github.com/wasmi-labs/wasmi/tree/b3e24c1ceb635df8248406784ff6970a550b8013
+[wasmi]: https://github.com/wasmi-labs/wasmi/tree/73043945031ca07ab283bcad9d0d45c0c01cb4c7
 [wasmparser]: https://github.com/bytecodealliance/wasm-tools/tree/e66235859a6ec0502bf6f9dcc358953eda4cafcc/crates/wasmparser
 [wasmtime]: https://github.com/bytecodealliance/wasmtime/releases/tag/v36.0.12
