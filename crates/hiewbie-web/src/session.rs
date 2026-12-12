@@ -8223,7 +8223,9 @@ mod tests {
     fn browser_file_set_iso_text_reports_variable_spans_and_requires_checked_patches() {
         let source = b"Z\x1b(JQZQ".to_vec();
         let mut session = Session::new(MemorySource::new(source.clone()));
-        session.request(Request::Mode { mode: "text".into() });
+        session.request(Request::Mode {
+            mode: "text".into(),
+        });
         request(
             &mut session,
             r#"{"action":"text_options","encoding":"whatwg-iso-2022-jp","line_feed":"auto","wrap":true,"tabs":true}"#,
