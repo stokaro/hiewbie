@@ -924,6 +924,9 @@ only completed `push` and `workflow_dispatch` runs of this repository at the exa
 commit. A job that was skipped, canceled or failed makes the run unusable; the one
 exception is the optional signing job of the Rust workflow. The existing archives are
 used as they are, so the candidate holds the bytes that were tested.
+The workflow downloads the exact browser and RISC-V artifacts by name into
+their own directories. The assembler reads the qualified archives and evidence
+from those directories, including when a producer run has only one artifact.
 
 The x64 executable of Windows runs the console scenarios again in a Hyper-V isolated
 Windows Server 2019 container. The hosted ARM64 runner has the selected build already, so
