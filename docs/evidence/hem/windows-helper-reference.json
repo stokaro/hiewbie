@@ -1,0 +1,1117 @@
+{
+  "schema_version": 1,
+  "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
+  "source_commit": "f176a14c4cd2dccc700ea8f1fc4a3bdd7f111403",
+  "reproduction": "scripts/hem_windows_reference.py",
+  "host": {
+    "os": [
+      "Microsoft Windows [Version 10.0.20348.5499]",
+      "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
+      "    UBR    REG_DWORD    0x157b",
+      "AMD64 "
+    ],
+    "container": "mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation",
+    "programs": {
+      "hiewbie.exe": {
+        "sha256": "c3155cd25990421fd6c38bd6f55d8c4e682a359fda082a6eeb405f53164c5caf"
+      },
+      "hiewbie-hem-host.exe": {
+        "sha256": "e70eae3877901475ffa967a011c0dc21470bae578b0f6b99e543b44345525867"
+      }
+    }
+  },
+  "inputs": {
+    "data.bin": {
+      "description": "bytes 00..FF",
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+      "unchanged": true
+    },
+    "pe.exe": {
+      "description": "PE32 copy of the helper built for this run",
+      "size": 270336,
+      "sha256": "e70eae3877901475ffa967a011c0dc21470bae578b0f6b99e543b44345525867",
+      "unchanged": true
+    }
+  },
+  "modules": {
+    "XorBlock": {
+      "archive": "https://www.hiew.ru/files/XorBlock.zip",
+      "archive_sha256": "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced",
+      "member": "XorBlock.hem",
+      "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c"
+    },
+    "PeEntryPointHere": {
+      "archive": "https://www.hiew.ru/files/PeEntryPointHere105.zip",
+      "archive_sha256": "d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9",
+      "member": "PeEntryPointHere.hem",
+      "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47"
+    },
+    "Sample1": {
+      "archive": "https://www.hiew.ru/files/HemSdk054.zip",
+      "archive_sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "member": "Compliled/Sample1.hem",
+      "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11"
+    },
+    "Sample2": {
+      "archive": "https://www.hiew.ru/files/HemSdk054.zip",
+      "archive_sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "member": "Compliled/Sample2.hem",
+      "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d"
+    },
+    "Sample3": {
+      "archive": "https://www.hiew.ru/files/HemSdk054.zip",
+      "archive_sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "member": "Compliled/Sample3.hem",
+      "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed"
+    },
+    "Hashes": {
+      "archive": "https://github.com/merces/hem-hashes/releases/download/v2.00/hem-hashes_v2.00.zip",
+      "archive_sha256": "4180bcb2231b04340b3a7ce643425444b31082916008f5d1da170e7cbf62d9ae",
+      "member": "hem-hashes/Hashes_200.hem",
+      "sha256": "6b9bff31b5f59bd2566e904f63e555d494b323ed67ba72f39418c85110572474"
+    },
+    "CopyAs": {
+      "archive": "https://github.com/merces/hem-copyas/releases/download/v2.00/hem-copyas-v2.00.zip",
+      "archive_sha256": "5e0f78246deb62a016c821845edd877d91d7a925fa6e28d1627a34778aec89ed",
+      "member": "hem-copyas/CopyAs.hem",
+      "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579"
+    },
+    "kiewtai": {
+      "archive": "https://github.com/taviso/kiewtai/releases/download/v0.5/kiewtai-0.5.zip",
+      "archive_sha256": "2a872490bbfbe3baa7c2614e1bf85d6a767b9e8fa90cd1d64411ee1e6bc122dd",
+      "member": "kiewtai.hem",
+      "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3"
+    },
+    "Elevate": {
+      "archive": "https://www.hiew.ru/files/Elevate103.zip",
+      "archive_sha256": "a5938a827bef5993a99de0cfae51854449872a689730eee6d4980c15aa6b5554",
+      "member": "Elevate.hem",
+      "sha256": "eae30a071192de53e2499ac6a1b9b94127a9d53dbce9e9560383a726243bbfda"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "xor",
+      "module": "XorBlock",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "hex:FF"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\XorBlock.hem",
+          "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
+          "name": "Xor block",
+          "short_name": "Xor block",
+          "version": "1.00",
+          "sdk": "0.35",
+          "flags": "80001FDE",
+          "about": [
+            "Xor block (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "GetStringDual",
+            "title": "Enter Xor mask",
+            "text": [
+              ""
+            ],
+            "answer": "hex:FF",
+            "result": 1
+          }
+        ],
+        "notes": [],
+        "proposed_edit": {
+          "summary": "-16 +16 bytes in 1 range, 00000010-0000001F",
+          "ranges": 1,
+          "changed_bytes": "16",
+          "copied": true
+        }
+      },
+      "copy": {
+        "size": 256,
+        "sha256": "54692e6048b75b345a1ee51b9d8b5cafb2788d3f48a33a55bdfe94fd25cbfdb7",
+        "changed": [
+          {
+            "offset": "10",
+            "before": "10",
+            "after": "EF"
+          },
+          {
+            "offset": "11",
+            "before": "11",
+            "after": "EE"
+          },
+          {
+            "offset": "12",
+            "before": "12",
+            "after": "ED"
+          },
+          {
+            "offset": "13",
+            "before": "13",
+            "after": "EC"
+          },
+          {
+            "offset": "14",
+            "before": "14",
+            "after": "EB"
+          },
+          {
+            "offset": "15",
+            "before": "15",
+            "after": "EA"
+          },
+          {
+            "offset": "16",
+            "before": "16",
+            "after": "E9"
+          },
+          {
+            "offset": "17",
+            "before": "17",
+            "after": "E8"
+          },
+          {
+            "offset": "18",
+            "before": "18",
+            "after": "E7"
+          },
+          {
+            "offset": "19",
+            "before": "19",
+            "after": "E6"
+          },
+          {
+            "offset": "1A",
+            "before": "1A",
+            "after": "E5"
+          },
+          {
+            "offset": "1B",
+            "before": "1B",
+            "after": "E4"
+          },
+          {
+            "offset": "1C",
+            "before": "1C",
+            "after": "E3"
+          },
+          {
+            "offset": "1D",
+            "before": "1D",
+            "after": "E2"
+          },
+          {
+            "offset": "1E",
+            "before": "1E",
+            "after": "E1"
+          },
+          {
+            "offset": "1F",
+            "before": "1F",
+            "after": "E0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "xor-cancel",
+      "module": "XorBlock",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\XorBlock.hem",
+          "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
+          "name": "Xor block",
+          "short_name": "Xor block",
+          "version": "1.00",
+          "sdk": "0.35",
+          "flags": "80001FDE",
+          "about": [
+            "Xor block (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "GetStringDual",
+            "title": "Enter Xor mask",
+            "text": [
+              ""
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "xor-no-block",
+      "module": "XorBlock",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "hex:FF"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: Xor block: the module needs a marked block",
+      "report": null
+    },
+    {
+      "name": "pe-entry",
+      "module": "PeEntryPointHere",
+      "arguments": [
+        "--mode",
+        "code",
+        "--offset",
+        "500",
+        "--hem-answer",
+        "y"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\PeEntryPointHere.hem",
+          "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
+          "name": "PE Entrypoint Here",
+          "short_name": "PE EP Here",
+          "version": "1.05",
+          "sdk": "0.46",
+          "flags": "00001206",
+          "about": [
+            "PeEntryPointHere (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Message",
+            "title": "",
+            "text": [
+              "Do set entrypoint here ? [y/n]"
+            ],
+            "answer": "y",
+            "result": 89
+          }
+        ],
+        "notes": [],
+        "proposed_edit": {
+          "summary": "-3 +3 bytes in 1 range, 000000A0-000000A2",
+          "ranges": 1,
+          "changed_bytes": "3",
+          "copied": true
+        }
+      },
+      "copy": {
+        "size": 270336,
+        "sha256": "b142ab1bb46a1787e6f5b87133a6d0d3ce0929a3f2b5482e37afce15f72f822f",
+        "changed": [
+          {
+            "offset": "A0",
+            "before": "E2",
+            "after": "00"
+          },
+          {
+            "offset": "A1",
+            "before": "1A",
+            "after": "11"
+          },
+          {
+            "offset": "A2",
+            "before": "03",
+            "after": "00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pe-entry-declined",
+      "module": "PeEntryPointHere",
+      "arguments": [
+        "--mode",
+        "code",
+        "--offset",
+        "500",
+        "--hem-answer",
+        "n"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\PeEntryPointHere.hem",
+          "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
+          "name": "PE Entrypoint Here",
+          "short_name": "PE EP Here",
+          "version": "1.05",
+          "sdk": "0.46",
+          "flags": "00001206",
+          "about": [
+            "PeEntryPointHere (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Message",
+            "title": "",
+            "text": [
+              "Do set entrypoint here ? [y/n]"
+            ],
+            "answer": "n",
+            "result": 78
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "pe-entry-read-only",
+      "module": "PeEntryPointHere",
+      "arguments": [
+        "--read-only",
+        "--mode",
+        "code",
+        "--offset",
+        "500",
+        "--hem-answer",
+        "y",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\PeEntryPointHere.hem",
+          "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
+          "name": "PE Entrypoint Here",
+          "short_name": "PE EP Here",
+          "version": "1.05",
+          "sdk": "0.46",
+          "flags": "00001206",
+          "about": [
+            "PeEntryPointHere (c)SEN"
+          ]
+        },
+        "result": 302,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Message",
+            "title": "",
+            "text": [
+              "Do set entrypoint here ? [y/n]"
+            ],
+            "answer": "y",
+            "result": 89
+          },
+          {
+            "service": "Message",
+            "title": "",
+            "text": [
+              "File is read-only"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "sample1",
+      "module": "Sample1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "1",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "2",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "3",
+        "--hem-answer",
+        "text:Probe",
+        "--hem-answer",
+        "4",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "6",
+        "--hem-answer",
+        "Break",
+        "--hem-answer",
+        "F2",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "5",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\Sample1.hem",
+          "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11",
+          "name": "Hiew External Module: sample 1",
+          "short_name": "Sample ONE",
+          "version": "1.20",
+          "sdk": "0.46",
+          "flags": "00003FDF",
+          "about": [
+            "******************************************",
+            "This HEM is active for any files and disks",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": "0",
+        "set_mode": "hex",
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "1",
+            "result": 1
+          },
+          {
+            "service": "Message",
+            "title": " HEM NUMBER ONE ",
+            "text": [
+              "Hiew 8.63, SDK 0.54"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "2",
+            "result": 2
+          },
+          {
+            "service": "Window",
+            "title": " Sample 1 ",
+            "text": [
+              "HemFlag:    80000012",
+              "Mode:       Hex",
+              "Filename:   C:\\probe\\data.bin                       ",
+              "Filelength: 256 bytes",
+              "Offset:     0000000000000010",
+              "Block:      0000000000000010-000000000000001F",
+              "Sample2Gate:00000000"
+            ],
+            "answer": "Enter",
+            "result": 0
+          },
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "3",
+            "result": 3
+          },
+          {
+            "service": "GetString",
+            "title": " Name Input ",
+            "text": [
+              "...Type name here..."
+            ],
+            "answer": "text:Probe",
+            "result": 1
+          },
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "4",
+            "result": 4
+          },
+          {
+            "service": "Message",
+            "title": "",
+            "text": [
+              "Hem2HemGate() not found"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "6",
+            "result": 6
+          },
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "F2",
+            "result": 6
+          },
+          {
+            "service": "Message",
+            "title": "",
+            "text": [
+              "F2 is active and pressed"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "5",
+            "result": 5
+          },
+          {
+            "service": "Message",
+            "title": " Sample 1 ",
+            "text": [
+              "Bye, Probe!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "sample2",
+      "module": "Sample2",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem, which hiewbie does not provide",
+      "report": null
+    },
+    {
+      "name": "sample3-sum",
+      "module": "Sample3",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "400:410",
+        "--hem-answer",
+        "3",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\Sample3.hem",
+          "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed",
+          "name": "Hiew External Module: sample 3",
+          "short_name": "Sample THREE",
+          "version": "1.20",
+          "sdk": "0.46",
+          "flags": "80000202",
+          "about": [
+            "Sets new offset / Calculates sum",
+            "Only PE files with MARKed block in HEX mode"
+          ]
+        },
+        "result": 303,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "",
+            "text": [
+              "Set cursor to START of the block",
+              "Set cursor to  END  of the block",
+              "Calculate sum of all bytes"
+            ],
+            "answer": "3",
+            "result": 3
+          },
+          {
+            "service": "Message",
+            "title": "",
+            "text": [
+              "Sum is 0000062E/1582"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "sample3-end",
+      "module": "Sample3",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "400:410",
+        "--hem-answer",
+        "2"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\Sample3.hem",
+          "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed",
+          "name": "Hiew External Module: sample 3",
+          "short_name": "Sample THREE",
+          "version": "1.20",
+          "sdk": "0.46",
+          "flags": "80000202",
+          "about": [
+            "Sets new offset / Calculates sum",
+            "Only PE files with MARKed block in HEX mode"
+          ]
+        },
+        "result": 202,
+        "set_offset": "40F",
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "",
+            "text": [
+              "Set cursor to START of the block",
+              "Set cursor to  END  of the block",
+              "Calculate sum of all bytes"
+            ],
+            "answer": "2",
+            "result": 2
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "hashes",
+      "module": "Hashes",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\Hashes_200.hem",
+          "sha256": "6b9bff31b5f59bd2566e904f63e555d494b323ed67ba72f39418c85110572474",
+          "name": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256",
+          "short_name": "Hashes",
+          "version": "2.00",
+          "sdk": "0.53",
+          "flags": "0003FFDF",
+          "about": [
+            "========================================",
+            "Calculate common hashes of files and blocks",
+            "Fernando Merces - github.com/merces"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256",
+            "text": [
+              "F4A7FD67",
+              "1bf42e241816ba29ff5f307bb1bc1d16",
+              "ca148d05e875bcb8cce4fd2c2c720bfd2e64753b",
+              "fc2e2c73072bfa2bda03ff9307472debd3cc8105028a8a9e235e35ba8d2e37f4"
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "copyas",
+      "module": "CopyAs",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "2"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\CopyAs.hem",
+          "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579",
+          "name": "CopyAs",
+          "short_name": "CopyAs",
+          "version": "2.00",
+          "sdk": "0.53",
+          "flags": "8003FFDE",
+          "about": [
+            "========================================",
+            "Copy data in multiple formats",
+            "Fernando Merces - github.com/merces/hem-copyas"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "CopyAs",
+            "text": [
+              "101112131415161718191a1b1c1d1e1f",
+              "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f",
+              "\\x10\\x11\\x12\\x13\\x14\\x15\\x16\\x17\\x18\\x19\\x1a\\x1b\\x1c\\x1d\\x1e\\x1f",
+              "0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f",
+              "\\x10\\x11\\x12\\x13\\x14\\x15\\x16\\x17\\x18\\x19\\x1a\\x1b\\x1c\\x1d\\x1e\\x1f",
+              "&H10, &H11, &H12, &H13, &H14, &H15, &H16, &H17, &H18, &H19, &H1A, &H1B, &H1C, &H1D, &H1E, &H1F"
+            ],
+            "answer": "2",
+            "result": 2
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "kiewtai-pe",
+      "module": "kiewtai",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "69",
+        "--hem-answer",
+        "Esc",
+        "--hem-answer",
+        "Esc",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 1,
+        "module": {
+          "path": "mods\\kiewtai.hem",
+          "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
+          "name": "Kiewtai: Kaitai Struct format parsers",
+          "short_name": "Kiewtai",
+          "version": "0.00",
+          "sdk": "0.53",
+          "flags": "0003FFDF",
+          "about": [
+            "Kaitai Struct is a declarative language used",
+            "to describe various binary data structures.",
+            "Author: Tavis Ormandy <taviso@gmail.com>"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "Select Parser",
+            "text": [
+              "AixUtmp",
+              "AllegroDat",
+              "AndesFirmware",
+              "AndroidImg",
+              "AndroidOpenglShadersCache",
+              "ApmPartitionTable",
+              "AppleSingleDouble",
+              "Avi",
+              "Bcd",
+              "BitcoinTransaction",
+              "BlenderBlend",
+              "Bmp",
+              "Bson",
+              "BtrfsStream",
+              "Code6502",
+              "CpioOldLe",
+              "Cramfs",
+              "CreativeVoiceFile",
+              "Dbf",
+              "Dex",
+              "Dicom",
+              "DnsPacket",
+              "DoomWad",
+              "DosMz",
+              "DsStore",
+              "Dune2Pak",
+              "Edid",
+              "EfivarSignatureList",
+              "Elf",
+              "EthernetFrame",
+              "Exif",
+              "Ext2",
+              "Fallout2Dat",
+              "FalloutDat",
+              "FtlDat",
+              "GenmidiOp2",
+              "GettextMo",
+              "Gif",
+              "GlibcUtmp",
+              "GoogleProtobuf",
+              "GptPartitionTable",
+              "GranTurismoVol",
+              "Gzip",
+              "HashcatRestore",
+              "Hccap",
+              "Hccapx",
+              "HeapsPak",
+              "HeroesOfMightAndMagicAgg",
+              "HeroesOfMightAndMagicBmp",
+              "IcmpPacket",
+              "Ico",
+              "Id3v11",
+              "Id3v23",
+              "Id3v24",
+              "Ines",
+              "Ipv4Packet",
+              "Ipv6Packet",
+              "Iso9660",
+              "JavaClass",
+              "Jpeg",
+              "Luks",
+              "Lvm2",
+              "Lzh",
+              "MachO",
+              "MagicavoxelVox",
+              "MbrPartitionTable",
+              "MicrosoftCfb",
+              "MicrosoftNetworkMonitorV2",
+              "MicrosoftPe",
+              "MonomakhSaprChg",
+              "Msgpack",
+              "Ogg",
+              "OpenpgpMessage",
+              "PacketPpi",
+              "Pcap",
+              "Pcx",
+              "PcxDcx",
+              "PharWithoutStub",
+              "PhpSerializedValue",
+              "Png",
+              "ProtocolBody",
+              "PsxTim",
+              "PythonPickle",
+              "PythonPyc27",
+              "QuakeMdl",
+              "QuakePak",
+              "QuicktimeMov",
+              "Rar",
+              "Regf",
+              "RenderwareBinaryStream",
+              "RtcpPayload",
+              "RtpPacket",
+              "Rtpdump",
+              "RubyMarshal",
+              "SaintsRow2VppPc",
+              "ShapefileIndex",
+              "ShapefileMain",
+              "Sqlite3",
+              "SshPublicKey",
+              "StandardMidiFile",
+              "Stl",
+              "SudoersTs",
+              "Swf",
+              "SystemdJournal",
+              "TcpSegment",
+              "Tga",
+              "TlsClientHello",
+              "TrDosImage",
+              "Tsm",
+              "Ttf",
+              "UdpDatagram",
+              "UefiTe",
+              "Uimage",
+              "Utf8String",
+              "Vdi",
+              "Vfat",
+              "VlqBase128Be",
+              "VlqBase128Le",
+              "VmwareVmdk",
+              "Vp8Ivf",
+              "Warcraft2Pud",
+              "Wav",
+              "Websocket",
+              "WindowsEvtLog",
+              "WindowsLnkFile",
+              "WindowsMinidump",
+              "WindowsResourceFile",
+              "WindowsShellItems",
+              "WindowsSystemtime",
+              "Wmf",
+              "Xwd",
+              "Zip",
+              "ZxSpectrumTap"
+            ],
+            "answer": "69",
+            "result": 69
+          }
+        ],
+        "notes": [
+          "the module used the Names service, which hiewbie does not provide yet (162 times)",
+          "the module used the ColorMarker service, which hiewbie does not provide yet (162 times)",
+          "3 answers were not used"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "elevate",
+      "module": "Elevate",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module stopped itself at a breakpoint (exception 80000003)",
+      "report": null
+    }
+  ],
+  "dynamic_win32_trace": null
+}

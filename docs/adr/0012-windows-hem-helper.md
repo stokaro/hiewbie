@@ -83,8 +83,12 @@ and the fixture for i686 and runs `crates/hiewbie/tests/hem_cli.rs` against
 them.
 
 Public third-party modules may not be redistributed, so they are not in the
-repository or CI. On Windows Server 2022 (build 20348) with the x64 editor and
-the x86 helper:
+repository or CI. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
+checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
+[The reference record](../evidence/hem/windows-helper-reference.json) holds the
+module and program hashes, the full reports and the changed bytes of each copy.
+On Windows Server 2022 (build 20348.5499, Hyper-V isolated container) with the
+x64 editor and the x86 helper, the input files kept their hashes and:
 
 | Module | Result |
 | --- | --- |
@@ -92,7 +96,8 @@ the x86 helper:
 | PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); three header bytes change. Read-only files show its own message |
 | SDK Sample1 and Sample3 | Menu with function keys, window, text input, wait loop, return offset; Sample3's sum matches an independent calculation |
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
-| CopyAs 2.00, kiewtai 0.5 | Their menus and their own messages appear |
+| CopyAs 2.00 | Its menu of the block in six notations appears |
+| kiewtai 0.5 | Its MicrosoftPe parser runs; it names and colors fields through Names and ColorMarker (162 calls each), which return an error for now |
 | SDK Sample2 | Refused: it only serves other modules through Hem2Hem |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window and restarts the host program, which is the helper |
 
