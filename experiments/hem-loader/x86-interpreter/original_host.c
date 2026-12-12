@@ -133,6 +133,20 @@ static void record_values(const char *name, u32 name_size, u32 size, u32 value) 
 
 #define record(s, a, b) record_values(s, sizeof(s) - 1, a, b)
 
+#ifdef PROBE_EDIT_REPORT
+static void record_baseline(void) {
+    const char digits[] = "0123456789ABCDEF";
+    char line[2 * sizeof(baseline) + 1];
+    for (u32 i = 0; i < sizeof(baseline); ++i) {
+        line[2 * i] = digits[baseline[i] >> 4];
+        line[2 * i + 1] = digits[baseline[i] & 15];
+    }
+    line[sizeof(line) - 1] = '\n';
+    emit("baseline ", sizeof("baseline ") - 1);
+    emit(line, sizeof(line));
+}
+#endif
+
 static int contains(u32 base, u32 size, const void *pointer, u32 count) {
     u32 at = (u32)pointer;
     return at >= base && at - base <= size && count <= size - (at - base);
@@ -348,6 +362,9 @@ static void fixture(void) {
     field(0x19c, 0x60000020, 4);
     field(0x200, 0xc3, 1);
     field(0x210, 0xddccbbaa, 4);
+#ifdef PROBE_EDIT_REPORT
+    record_baseline();
+#endif
     for (u32 i = 0; i < sizeof(staged); ++i) {
         staged[i] = baseline[i];
     }
@@ -445,6 +462,11 @@ void __cdecl start(void) {
             record("bad byte ", i, staged[i]);
             ExitProcess(15);
         }
+#ifdef PROBE_EDIT_REPORT
+        if (staged[i] != baseline[i]) {
+            record("patch ", i, ((u32)baseline[i] << 8) | staged[i]);
+        }
+#endif
     }
     if (PROBE_POLICY == ACCEPT) {
         LINE("staged bytes match the expected patch");

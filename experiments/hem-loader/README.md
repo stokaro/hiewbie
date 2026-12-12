@@ -253,6 +253,45 @@ extended attributes and use `tar --no-same-owner` to extract it. The limit
 and timeout apply to this fixture run. They do not qualify a production guest
 boundary or the shared editor transaction bridge.
 
+### Reviewed bytes through the shared editor
+
+Rebuild the six generated guest executables with `-DPROBE_EDIT_REPORT` added
+to the C compiler arguments above. Run the same replay with
+`--transaction-report` to require the generated document baseline and each
+changed byte from the guest. The runner checks the guest exit and final
+sentinel before it accepts a report. It also checks the fixed baseline size,
+the expected count, sorted unique offsets, and original byte values.
+
+The host sets the authorization. The PE-header test grants the reviewed
+248-byte header range even though the cursor is in a different section. The
+XorBlock test grants just the four bytes of the marked block. [Observed
+proposals](transaction-proposals.json) contain the one effective header edit,
+the four effective XOR edits, and empty proposals for cancel and read-only.
+Linux x86-64 and macOS ARM64 produced identical baselines and changes.
+
+The [development integration test](../../crates/hiewbie-core/tests/hem_transaction_bridge.rs)
+binds each proposal to a host ticket, an opaque document revision, and the
+granted range. At approval it checks the current original bytes before
+passing all writes to the editor as one undoable command. The test exercises
+overlap rejection, size and range limits, an intervening edit, a different
+document with identical bytes, a superseded review, no-op output, rejection,
+and read-only enforcement. A rejection retains existing pending bytes and the
+redo chain. The test uses an active edit transaction and replayed guest output.
+This verifies the shared core commit boundary. The live gateway and browser
+executor still need their own integration.
+
+```sh
+cargo test --locked -p hiewbie-core --test hem_transaction_bridge
+```
+
+The runner limits each fixture interpreter process to 500,000 guest steps,
+15 seconds of elapsed time, and 64 KiB of combined standard output and error.
+It terminates its POSIX process group on timeout or excess output and signals
+the direct process when the host restricts group signals. The Python tests
+exercise both limits and a fresh successor process. These are fixture
+limits. A runtime that waits for interactive input needs a separate waiting
+budget and validated instruction and host-call accounting.
+
 ## Static inventory of public HEM releases for #159
 
 The [input manifest](inventory-inputs.json) identifies 13 publicly distributed
