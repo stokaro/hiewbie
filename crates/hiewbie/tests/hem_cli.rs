@@ -207,6 +207,7 @@ fn the_fixture_finds_marks_reports_and_waits() {
     ] {
         assert!(lines.contains(line), "{lines}");
     }
+    assert!(lines.contains("Version resource "), "{lines}");
 
     let waited = report(&run(
         &host,
@@ -222,4 +223,63 @@ fn the_fixture_finds_marks_reports_and_waits() {
         &file,
     ));
     assert_eq!(waited["exchanges"][1]["text"][0], "Stopped");
+}
+
+/// Replace the only occurrence of `old` in `bytes` with `new` of the same length.
+fn rename_import(bytes: &mut [u8], old: &[u8], new: &[u8]) {
+    assert_eq!(old.len(), new.len());
+    let found: Vec<usize> = bytes
+        .windows(old.len())
+        .enumerate()
+        .filter(|(_, window)| window.eq_ignore_ascii_case(old))
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(found.len(), 1, "the fixture must name {old:?} once");
+    bytes[found[0]..found[0] + old.len()].copy_from_slice(new);
+}
+
+#[test]
+fn a_dependency_beside_the_helper_loads_and_a_missing_one_is_named() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    // The HIEW layout: the program folder holds the helper and companion
+    // DLLs; the module sits in a Hem folder below it.
+    let directory = tempfile::tempdir().unwrap();
+    let program = directory.path().join("hiewbie");
+    let modules = program.join("Hem");
+    std::fs::create_dir_all(&modules).unwrap();
+    let helper = program.join("hiewbie-hem-host.exe");
+    std::fs::copy(&host, &helper).unwrap();
+    let mut bytes = std::fs::read(&module).unwrap();
+    rename_import(&mut bytes, b"version.dll", b"hbcompa.dll");
+    let renamed = modules.join("fixture.hem");
+    std::fs::write(&renamed, &bytes).unwrap();
+    let (file, _) = input(directory.path());
+    let helper = helper.to_str().unwrap();
+    let renamed = renamed.to_str().unwrap();
+
+    let missing = run(helper, renamed, &["--hem-answer", "Esc"], &file);
+    assert!(!missing.status.success());
+    let error = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        error.contains("The module needs hbcompa.dll, which Windows cannot find"),
+        "{error}"
+    );
+
+    // A renamed copy of the system DLL plays the companion DLL.
+    let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    std::fs::copy(
+        Path::new(&system).join(r"SysWOW64\version.dll"),
+        program.join("hbcompa.dll"),
+    )
+    .unwrap();
+    let shown = report(&run(
+        helper,
+        renamed,
+        &["--hem-answer", "3", "--hem-answer", "Enter"],
+        &file,
+    ));
+    let lines = shown["exchanges"][1]["text"].to_string();
+    assert!(lines.contains("Version resource "), "{lines}");
 }

@@ -2,6 +2,21 @@ use std::ffi::{CString, c_void};
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+// One import from an ordinary system DLL. The tests rename it in a copy of
+// this module to check how the helper finds a module's dependencies.
+#[link(name = "version", kind = "raw-dylib", import_name_type = "undecorated")]
+unsafe extern "system" {
+    fn GetFileVersionInfoSizeW(file: *const u16, handle: *mut u32) -> u32;
+}
+
+/// The size of the version resource of kernel32.dll, through the import.
+fn kernel_version_size() -> u32 {
+    let name: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
+    let mut handle = 0;
+    // SAFETY: the name is zero-terminated and the handle is a valid output.
+    unsafe { GetFileVersionInfoSizeW(name.as_ptr(), &mut handle) }
+}
+
 type Gate = unsafe extern "C" fn(*mut c_void) -> i32;
 type Entry = unsafe extern "C" fn(*mut u8) -> i32;
 type Unload = unsafe extern "C" fn() -> i32;
@@ -380,6 +395,7 @@ fn report(data: &Data, flags: u32) -> i32 {
             None => "Block none".to_owned(),
         },
         format!("Local {local}"),
+        format!("Version resource {} bytes", kernel_version_size()),
     ];
     let lines: Vec<CString> = lines.iter().map(|line| c_text(line)).collect();
     let pointers: Vec<u32> = lines.iter().map(|line| address(line.as_ptr())).collect();
