@@ -130,7 +130,14 @@ missing, empty, or absent from the inventory. The Rust standard-library and
 native code-page notices are required in every package.
 
 Packages carry one executable or WebAssembly module, the bundled fonts in the
-browser archive, and text. Any other binary member, and any file named like a
+browser archive, and text. A manifest row may also name helpers in
+`build.helpers`. The Windows x64 archive carries `hiewbie-hem-host.exe`, the
+32-bit process that runs original HEM modules
+([ADR 0012](adr/0012-windows-hem-helper.md)). Packaging requires it as
+`--helper`, checks that it is a 32-bit x86 executable that imports no Visual C++
+redistributable DLL, adds its locked `i686-pc-windows-msvc` dependency graph to
+the notice inventory, and records its size and digest in `package.json`. Any
+other binary member, and any file named like a
 HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
 `.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
 check to every tracked file.
@@ -263,7 +270,10 @@ firmware. A read-only ISO carries each exact tarball and its cross-built test
 programs. The guest checks its kernel and userspace, the
 executable digest, and version/help. It runs the portable core and native
 persistence suites, the publication watch tests, and the editor's `file::`
-save-fault tests, decodes AArch64 code, and opens real FreeBSD PTYs for Code
+save-fault tests. Both guests also run the native encoding and consumer
+integration tests. Their logs report the size of the
+[portable known-answer corpus](../tests/fixtures/native_encoding_golden.rs).
+Each guest decodes AArch64 code and opens real FreeBSD PTYs for Code
 navigation, save, reopen, discard, and sparse-file navigation. It uses
 FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
 mode, and stable inode/mtime after cancel. The single system-attribute
@@ -886,8 +896,9 @@ notices, license and lockfile.
   target and runtime baseline. The evidence directory must hold
   `<triple>.json`, runtime-verified with a passing minimum-runtime result for
   the same executable. The packager then regenerates the archive from the
-  extracted executable and that evidence and requires identical bytes, so every
-  `verify-package` check applies, including notices and the binary header.
+  extracted executable, any helper its manifest row names, and that evidence
+  and requires identical bytes, so every `verify-package` check applies,
+  including notices and the binary header.
 - The universal macOS archive must combine exactly the manifest's inputs. Each
   input must be the executable of the matching native package, and each fat
   slice must match the slice digest recorded at signing.
@@ -924,11 +935,16 @@ only completed `push` and `workflow_dispatch` runs of this repository at the exa
 commit. A job that was skipped, canceled or failed makes the run unusable; the one
 exception is the optional signing job of the Rust workflow. The existing archives are
 used as they are, so the candidate holds the bytes that were tested.
+The workflow downloads the exact browser and RISC-V artifacts by name into
+their own directories. The assembler reads the qualified archives and evidence
+from those directories, including when a producer run has only one artifact.
 
 The x64 executable of Windows runs the console scenarios again in a Hyper-V isolated
 Windows Server 2019 container. The hosted ARM64 runner has the selected build already, so
 its first replay counts. Both Windows archives are then packaged again from the same
 executables, because their `package.json` records the inputs of the promoted evidence.
+The x64 archive takes the HEM helper that the Rust run packaged and exercised. The
+minimum replay on build 17763 does not run the helper yet.
 
 The verified candidate is the `hiewbie-release-candidate` artifact with the assets, the
 evidence and the report of the gate. The workflow does not create a GitHub release.

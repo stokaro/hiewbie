@@ -113,11 +113,13 @@ flowchart TD
 ```
 
 Capabilities are individual decode, strict encode, search, edit, and export
-flags. ISO-2022-JP currently offers view/export and standalone strict encoding;
-its editor search and patch capabilities remain false until complete contextual
-semantics exist. This is visible in the picker and support report. Search support
-does not claim Unicode full case folding: exact native search and explicitly
-named ASCII semantic folding are separate policies.
+flags. ISO-2022-JP offers view, export, standalone strict encoding, and exact
+decoded Text search. Search retains the original byte span across legal state
+transitions. Its edit flag covers the checked patch workflow for replacement,
+insertion, and deletion. The preview proves both decoder boundaries, shows
+every replacement byte, and retains the interpretation of the untouched suffix.
+Direct character entry remains available for stateless profiles. Exact native
+search and ASCII semantic folding are distinct policies in the support report.
 
 ## Decoder and source ownership
 
@@ -166,12 +168,21 @@ uses a known safe reset byte or an earlier checkpoint. The generated-map tests
 prove NUL, CR, LF, and space never occur as trail bytes. ISO-2022 recovery uses a
 verified designation or a saved state.
 
-Fallback reconstruction reads no more than 65,536 bytes and accepts cancellation.
-When an arbitrary midstream position lacks a valid reset/checkpoint within that
-budget, it reports `CheckpointRequired`; it does not guess a state or scan a
-multi-gigabyte file from byte zero. Sequential consumers retain their decoder
-state. Frontend checkpoint caches and further long-run seeking qualification
-remain distinct from the ability to clone a core checkpoint.
+A context probe reads at most 65,536 bytes. When it cannot prove the state at
+the requested offset, `index_decoder_step` resumes from the nearest retained
+state or starts at the beginning of the document. Each step reads at most
+65,536 bytes and publishes a checkpoint only after it finishes successfully.
+Text navigation, Search, Strings, and UTF-8 export share those checkpoints.
+Cancellation keeps completed steps available, and Text can show raw bytes at
+the requested offset while the context is still unproven.
+
+Each document retains up to 256 recently used checkpoints in memory. A cache
+entry holds the canonical profile, decoder offset, alignment, resolved byte
+order, pending bytes, and codec state. A document generation change retires
+the entries. Replacement documents begin with an empty cache. The cache uses
+the active decoder and catalog implementation and has no serialized backing
+store. [Native and WASM measurements](../encoding-benchmarks.md#shared-decoder-checkpoint-navigation)
+cover continuous runs without reset points and seeks above 4 GiB and near 1 TiB.
 
 ## Strict writes and shared consumers
 
@@ -188,32 +199,35 @@ its independent input and case maps. Its output bytes use an explicit configured
 SBCS console target instead of always assuming CP437. No original `hiew.xlt`,
 proprietary mapping table, or derivative HIEW test data is redistributed.
 
-## Detection scope and remaining qualification
+## Detection scope and qualification
 
-The production detector is bounded and deterministic: Unicode BOM, strict UTF-8,
+The detector starts with bounded deterministic evidence: Unicode BOM, strict UTF-8,
 conservative no-BOM UTF-16/32 structure, a binary gate, ASCII-compatible ambiguity,
 and Unknown. Manual selection wins. A selected text region may be interpreted
 separately from a binary container; a file's magic bytes are not proof that all
 embedded regions are nontext.
 
-Statistical detection is not shipped merely because a library can guess one
-label. The proposed chardetng/charset-normalizer/chardet comparison still requires
-a pinned document-split corpus, binary false-positive measurements, calibrated
-abstention, and scope-aware integration. No numerical confidence or statistical
-coverage is advertised. This does not block the manual native catalog.
+After deterministic abstention, Auto can propose Windows-1250 or ISO-8859-2
+using the qualified native validation rule. Explicit detection can inspect a
+marked range with its own end boundary. [ADR 0010](0010-bounded-encoding-detection.md)
+records the resource bounds, independent holdout, supported automatic profiles,
+and abstention policy. The report presents evidence without a confidence score.
 
-The original issue remains an umbrella for full platform qualification,
-context-preserving stateful editing/search ([#288](https://github.com/stokaro/hiewbie/issues/288)),
-shared sparse checkpoints ([#289](https://github.com/stokaro/hiewbie/issues/289)),
-statistical-detector evidence ([#290](https://github.com/stokaro/hiewbie/issues/290)),
-and measured allocation profiling. The browser's Text character entry uses
-the shared edit transaction for editable source profiles
-([#316](https://github.com/stokaro/hiewbie/issues/316)). Catalog capabilities
-describe the engine. Frontend controls and evidence are recorded in the
-[compatibility ledger](../compatibility-status.md). Local portable
-core tests and a WASM build do not establish native macOS/Windows/FreeBSD runtime
-evidence. The support matrix and PR verification record must name checks actually
-run rather than promoting these remaining requirements to complete.
+The engine qualifies the advertised catalog on native Linux, macOS, Windows,
+FreeBSD, and WebAssembly. The table maps the acceptance criteria in #169 to
+their checks. Individual terminal, packaging, and release targets retain
+their own [qualification requirements](../build-and-release.md).
+
+| Acceptance | Verification |
+| --- | --- |
+| Offline coverage and independent mapping count | The [generated catalog](../encoding-support.md) lists 109 profiles and 107 distinct mappings. The [registry tests](../../crates/hiewbie-core/src/encoding/catalog.rs) verify identity and alias resolution. The [portable corpus](../../tests/fixtures/native_encoding_golden.rs) verifies each advertised capability with known answers. |
+| Unicode, strict encoding, and error ownership | The [core tests](../../crates/hiewbie-core/tests/native_encoding.rs) exercise non-BMP scalars, all Unicode byte orders, longest BOM detection, conflicting BOMs, malformed and trailing data, NUL and controls, strict inverses, and high-offset decoding. The [terminal regressions](../../crates/hiewbie/src/terminal/tests.rs) check directional-control presentation and byte navigation. |
+| P0 through F8 and view-only selection | The [native UI suite](../../crates/hiewbie/src/terminal/native_encoding_tests.rs) checks the required P0 inventory and selects all 109 profiles via F8, asserting the stored profile, effective decoder, exact source bytes, generation, and clean state. The [PTY replay](../../scripts/pty_smoke.py) separately checks source bytes and modification time. |
+| Source spans and edits through all consumers | The [shared consumer suite](../../crates/hiewbie-core/tests/native_encoding_consumers.rs) checks aligned query and Strings results and translated export. The portable corpus checks chunk boundaries and one exact edit and Undo per profile. [Context-preserving ISO-2022-JP](../commands.md#native-encoding-catalog) and shared checkpoints cover stateful search, insertion, deletion, and changes of decoded state. |
+| OEM and XLT | The [core encoding tests](../../crates/hiewbie-core/tests/native_encoding.rs) distinguish Latin-1 from Windows-1252 and verify OEM support. The [XLT test](../../crates/hiewbie-core/src/translation.rs) checks a configured CP866 output target and independent input, output, and case maps. The terminal suite exercises those maps through view, edit, and search. |
+| Bounds, cancellation, and measured cost | The [measurements](../encoding-benchmarks.md) cover bounded reconstruction above 4 GiB and near 1 TiB, CPU, allocations, and native/WASM sizes against the older baseline. The core suite checks interruption between bounded steps, and the terminal tests verify cancel and resume. |
+| Portable corpus and malformed-input fuzzing | The same 121 golden vectors run on the native and WebAssembly targets listed below. The [shared fuzz handler](../../fuzz/replay/src/native_encoding.rs) checks arbitrary inputs, chunk budgets, checkpoint replay, exact source ownership, and strict round trips. The local workspace gate completed 684,214 deterministic decoder fuzz cases. |
+| Reproduction, notices, commands, and help | The [support matrix](../encoding-support.md) gives generator and independent reference checks. The [distribution notices](../../THIRD_PARTY_NOTICES.md) and [mapping manifest](../../data/encodings/manifest.json) record redistribution terms and pinned sources. [Commands](../commands.md#native-encoding-catalog), [terminal help](../../crates/hiewbie/src/terminal/help.rs), and the [compatibility ledger](../compatibility-status.md#native-encoding-engine-169) link to the consumer issues and their scope. |
 
 ## Reproduction and primary references
 
@@ -224,6 +238,32 @@ and exact three-byte EUC mappings. Core tests exhaustively check table inverses,
 undefined bytes, unique IDs/aliases, mapping-count witnesses, and known-answer
 Unicode/OEM/CJK/EBCDIC examples. The shared consumer corpus covers chunk splits,
 large offsets, original-byte spans, and side-effect-free inspection.
+
+A clean regeneration check against all 95 pinned UCM inputs matched the checked-in
+tables, catalog, manifest, support matrix, and source notices byte for byte.
+`--verify-python` also reproduced the independent strict codec difference report.
+
+The [portable known-answer fixture](../../tests/fixtures/native_encoding_golden.rs)
+specifies expected bytes for every selectable profile and checks text, status,
+and source spans at every possible chunk split. For each profile it also checks
+incremental Search and Strings spans, selected-range UTF-8 export, and the
+advertised edit route through one exact replacement and Undo. The native
+integration test and the WebAssembly replay execute the same fixture. Both
+FreeBSD guest qualifiers run that integration test and the encoding consumer
+suite.
+
+At `65fb37d5`, both FreeBSD 14.5 guests printed the 121-vector success marker
+and passed all 20 encoding tests and six consumer tests. The identical corpus
+also passed the hosted Node WebAssembly replay at that revision.
+[FreeBSD x86-64](https://github.com/stokaro/hiewbie/actions/runs/48987270035/job/150673530007)
+· [FreeBSD ARM64](https://github.com/stokaro/hiewbie/actions/runs/48987270035/job/150673530282)
+· [Node WebAssembly](https://github.com/stokaro/hiewbie/actions/runs/48987270010).
+
+The PR workflow for `acc5163d` passed the workspace gate that runs the same
+integration corpus on native x86-64 and ARM64 macOS, GNU Linux, and Windows.
+That result covers the workspace test step. The workflow's separate terminal
+and packaging steps qualify different behavior.
+[Native CI matrix](https://github.com/stokaro/hiewbie/actions/runs/48989578132).
 
 - [ICU UCM format and precision](https://unicode-org.github.io/icu/userguide/conversion/data.html)
 - [Pinned ICU data](https://github.com/unicode-org/icu-data/tree/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/charset/data/ucm)

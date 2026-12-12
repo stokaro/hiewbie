@@ -1,0 +1,204 @@
+{
+  "generated_guests": {
+    "pe-0.exe": {
+      "bytes": 6144,
+      "sha256": "bfd98a7582c36d6548db84eebcf5a3c3b3ee9f3af670363383db6bfed191fff8"
+    },
+    "pe-1.exe": {
+      "bytes": 6144,
+      "sha256": "a8d3751e43cbad3e45fe9d81a9af3af30e1fe212f8b2abc16b6dea4a6fc7016b"
+    },
+    "pe-2.exe": {
+      "bytes": 5632,
+      "sha256": "0dacbc347d863beb48b6dc447e95e51586025b7969e75d895c9fa9952d070f06"
+    },
+    "xor-0.exe": {
+      "bytes": 6144,
+      "sha256": "535804eae8b12b15f0243c771101c0e527200fc46c3f168e0bc9d6904d12839b"
+    },
+    "xor-1.exe": {
+      "bytes": 6144,
+      "sha256": "70701c5567d680f492592fcd70fb6855189b86256bb561ee32ba04269c1916ce"
+    },
+    "xor-2.exe": {
+      "bytes": 6144,
+      "sha256": "4afe565a4513aad9e0b36278694938b7aba8ac6f569a6a8ca43857a4f9cf2f13"
+    }
+  },
+  "guest_fixture_tools": {
+    "compiler": "Clang 23.1.6",
+    "linker": "LLD 23.1.5"
+  },
+  "identical_contract_trace_with": "native retrowin32 on macOS ARM64",
+  "interpreter_source": {
+    "cargo": "cargo build --locked -p retrowin32 --no-default-features --features x86-emu",
+    "source_archive": {
+      "bytes": 436285,
+      "sha256": "f77a77d10f6bcff31bb29f0df0daef173a5bfcc971c638e413ac06774bb54e63"
+    },
+    "url": "https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded"
+  },
+  "linux_cases": {
+    "pe": {
+      "accept": {
+        "expected": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000002",
+          "counts 00000002 00000001",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the expected patch"
+        ],
+        "guest_exit": 0,
+        "observed": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000002",
+          "counts 00000002 00000001",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the expected patch"
+        ],
+        "passed": true
+      },
+      "cancel": {
+        "expected": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "guest_exit": 0,
+        "observed": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "passed": true
+      },
+      "read-only": {
+        "expected": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 0000012E 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "guest_exit": 0,
+        "observed": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 0000012E 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "passed": true
+      }
+    },
+    "xor": {
+      "accept": {
+        "expected": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000002",
+          "counts 00000001 00000001",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the expected patch"
+        ],
+        "guest_exit": 0,
+        "observed": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000002",
+          "counts 00000001 00000001",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the expected patch"
+        ],
+        "passed": true
+      },
+      "cancel": {
+        "expected": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000002",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "guest_exit": 0,
+        "observed": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry 00000000 00000002",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "passed": true
+      },
+      "read-only": {
+        "expected": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry FFFFFFEF 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "guest_exit": 0,
+        "observed": [
+          "module loaded",
+          "init 00000000 0000010C",
+          "initialized",
+          "entry FFFFFFEF 00000000",
+          "counts 00000000 00000000",
+          "no HEM unload callback",
+          "FreeLibrary returned success",
+          "staged bytes match the original document"
+        ],
+        "passed": true
+      }
+    }
+  },
+  "linux_host": {
+    "architecture": "x86_64",
+    "base_image": "docker.io/library/rust@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85",
+    "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "container_memory_limit_bytes": 1073741824,
+    "container_pids_limit": 128,
+    "interpreter_binary": {
+      "bytes": 34417080,
+      "sha256": "833c1768f2ef937b89283139dbc5368af34653a05fb86578d1d6a476c01ef29b"
+    },
+    "network": "none"
+  },
+  "schema_version": 1
+}

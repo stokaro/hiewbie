@@ -135,6 +135,9 @@ jobs:
             $source = Join-Path $tested "native-conpty-$target"
             $output = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "promoted\$target")
             Copy-Item -LiteralPath (Join-Path $source 'hiewbie.exe') -Destination $output.FullName
+            # The 32-bit HEM helper ships in the x64 archive; assembly requires it there.
+            $helper = Join-Path $source 'hiewbie-hem-host.exe'
+            if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination $output.FullName }
             Copy-Item -LiteralPath (Join-Path $source $reports[$target]) -Destination (Join-Path $output.FullName 'replay.json')
             ./scripts/promote_windows_minimum_evidence.ps1 `
               -Binary (Join-Path $source 'hiewbie.exe') `
@@ -187,15 +190,15 @@ jobs:
       - name: Take the browser archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: hiewbie-browser-*
-          path: ${{ runner.temp }}/downloads
+          name: hiewbie-browser-${{ github.sha }}
+          path: ${{ runner.temp }}/downloads/hiewbie-browser-${{ github.sha }}
           run-id: ${{ needs.runs.outputs.web }}
           github-token: ${{ github.token }}
       - name: Take the RISC-V archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: hiewbie-riscv-*
-          path: ${{ runner.temp }}/downloads
+          name: hiewbie-riscv-${{ github.sha }}
+          path: ${{ runner.temp }}/downloads/hiewbie-riscv-${{ github.sha }}
           run-id: ${{ needs.runs.outputs.riscv }}
           github-token: ${{ github.token }}
       - name: Take the FreeBSD archives

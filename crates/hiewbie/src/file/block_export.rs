@@ -34,6 +34,7 @@ impl ExportFormat {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExportProgress {
+    Indexing(hiewbie_core::encoding::DecoderIndexPosition),
     Staging { done: u64, total: u64 },
     Complete { block_bytes: u64 },
 }
@@ -61,6 +62,7 @@ pub struct BlockExport {
 #[derive(Debug, Default)]
 struct TextStage {
     decoder: Option<TextUtf8Decoder>,
+    source_prepared: bool,
     consumed: u64,
     output: Vec<u8>,
 }
@@ -188,10 +190,12 @@ impl BlockExport {
         let text = match &format {
             ExportFormat::Utf8Text(encoding) => Some(TextStage {
                 decoder: Some(TextUtf8Decoder::new(encoding.clone(), source_range)?),
+                source_prepared: !matches!(encoding, StringEncoding::Native(_)),
                 ..TextStage::default()
             }),
             ExportFormat::UnicodeOem(_) => Some(TextStage {
                 decoder: Some(TextUtf8Decoder::new(StringEncoding::Utf16Le, source_range)?),
+                source_prepared: true,
                 ..TextStage::default()
             }),
             ExportFormat::PrintHex | ExportFormat::PrintCode => Some(TextStage::default()),
@@ -341,6 +345,16 @@ impl BlockExport {
             });
         }
         self.validate_revision(document)?;
+        if self.position >= self.destination_start
+            && let Some(text) = &mut self.text
+            && !text.source_prepared
+            && let Some(decoder) = &mut text.decoder
+        {
+            text.source_prepared = decoder.prepare_source_step(document, MAX_READ_BYTES)?;
+            if let Some(position) = decoder.decoder_index_position() {
+                return Ok(ExportProgress::Indexing(position));
+            }
+        }
         self.stage_chunk(document)?;
         let (done, total) = self.progress();
         Ok(ExportProgress::Staging { done, total })
@@ -352,6 +366,14 @@ impl BlockExport {
         } else {
             (self.position, self.output_len)
         }
+    }
+
+    pub fn decoder_index_position(&self) -> Option<hiewbie_core::encoding::DecoderIndexPosition> {
+        self.text
+            .as_ref()?
+            .decoder
+            .as_ref()?
+            .decoder_index_position()
     }
 
     /// The temporary contains all output bytes and has not been published.
@@ -415,9 +437,6 @@ impl BlockExport {
             }
             text.output.clear();
             if let Some(decoder) = &mut text.decoder {
-                if text.consumed == 0 {
-                    decoder.prepare_source(document)?;
-                }
                 decoder.append(input, &mut text.output)?;
                 if text.consumed + count as u64 == self.source_range.len {
                     decoder.finish()?;

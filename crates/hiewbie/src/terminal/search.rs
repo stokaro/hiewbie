@@ -99,11 +99,21 @@ struct SearchTextProfile {
 }
 
 impl SearchTextProfile {
+    fn stateful_id(self) -> Option<hiewbie_core::encoding::EncodingId> {
+        match self.encoding {
+            TextByteEncoding::Native(id) if id.is_stateful() => Some(id),
+            _ => None,
+        }
+    }
+
     fn has_alignment(self) -> bool {
         matches!(self.encoding, TextByteEncoding::Utf16(_))
     }
 
     fn byte_width(self, character: Option<char>) -> usize {
+        if self.stateful_id().is_some() {
+            return character.map_or(1, char::len_utf8);
+        }
         character.map_or(1, |ch| self.encoding.encoded_len(ch))
     }
 
@@ -155,6 +165,13 @@ impl SearchTextProfile {
 
         if matches!(self.encoding, Native(id) if !id.profile().capabilities.search) {
             return Err(UNSUPPORTED_NATIVE_SEARCH.into());
+        }
+        if let Some(id) = self.stateful_id() {
+            let query =
+                text.iter().copied().collect::<Option<String>>().ok_or(
+                    "ISO-2022-JP Text search takes literal characters; use Hex for wildcards",
+                )?;
+            return SearchRequest::encoded(query, id, self.case).map_err(|error| error.to_string());
         }
         let bytes = self.encode(text)?;
         let case_map = match (self.encoding, self.case) {
@@ -491,6 +508,11 @@ impl SearchDialog {
     }
 
     pub(super) fn alternate_input(&self) -> Result<String, String> {
+        if self.text_profile.stateful_id().is_some() && !self.input.values().is_empty() {
+            return Err(
+                "Clear the query before switching between decoded Text and Hex bytes".into(),
+            );
+        }
         match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => Ok(format_hex(input.bytes.values())),
             (SearchField::Text, None) => {
@@ -514,6 +536,11 @@ impl SearchDialog {
     }
 
     fn switch_field(&mut self) -> Result<(), String> {
+        if self.text_profile.stateful_id().is_some() && !self.input.values().is_empty() {
+            return Err(
+                "Clear the query before switching between decoded Text and Hex bytes".into(),
+            );
+        }
         match self.field {
             SearchField::Text => {
                 let display = self.alternate_input()?;
@@ -685,6 +712,16 @@ impl SearchDialog {
                 {
                     return Err(UNSUPPORTED_NATIVE_SEARCH);
                 }
+                if self.text_profile.stateful_id().is_some() {
+                    return self
+                        .input
+                        .put(
+                            text.chars().map(Some).collect(),
+                            MAX_SEARCH_PATTERN_BYTES,
+                            |&ch| self.text_profile.byte_width(ch),
+                        )
+                        .inspect(|()| self.clear_instructions());
+                }
                 let characters = text
                     .chars()
                     .map(|ch| encoding.encode(ch).map(|_| Some(ch)).ok_or(UNENCODABLE))
@@ -737,6 +774,9 @@ impl SearchDialog {
     pub(super) fn paste_limit(&self) -> usize {
         if self.assembly.is_some() {
             return MAX_SOURCE_BYTES;
+        }
+        if self.field == SearchField::Text && self.text_profile.stateful_id().is_some() {
+            return MAX_SEARCH_PATTERN_BYTES;
         }
         match (
             self.field,
@@ -1327,8 +1367,16 @@ impl<S: ByteSource> Ui<S> {
                 self.hint("Preparing instruction mapping; Esc cancels");
             }
             Ok(Some(SearchProgress::Pending { next })) => {
-                self.scan_position = Some(next);
-                self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
+                if let Some(position) = self.editor.search_decoder_index_position() {
+                    self.scan_position = None;
+                    self.hint(format!(
+                        "Indexing search context {:X}/{:X}; Esc cancels",
+                        position.indexed_until, position.target
+                    ));
+                } else {
+                    self.scan_position = Some(next);
+                    self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
+                }
             }
             Ok(Some(SearchProgress::Found(offset))) if references => {
                 self.mode_viewports.reference_cursor = None;

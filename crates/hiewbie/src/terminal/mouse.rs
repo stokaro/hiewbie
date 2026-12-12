@@ -317,7 +317,7 @@ impl MouseMap {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn mouse(&mut self, event: MouseEvent) -> Option<UiAction> {
-        if self.macro_replay.is_some() {
+        if self.macro_replay.is_some() || self.text_index_seek().is_some() {
             return None;
         }
         self.mouse_at(event, Instant::now())
@@ -570,6 +570,7 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::License(_)
                     | Dialog::FileInformation(_)
                     | Dialog::Input(_)
+                    | Dialog::TextPatch(_)
                     | Dialog::Annotations(_)
                     | Dialog::Resize(_)
                     | Dialog::Integer(_)

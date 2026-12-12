@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "candidate": "Theseus",
+  "source_revision": "33ca29dc44cb914f7443aa5df90e8081820d1f67",
+  "source_archive_sha256": "4482f9ec44392859d246dc1051c9b2ec48022a0d0db15cb0df9fbb416244d8e9",
+  "host": {
+    "system": "macOS",
+    "version": "27.2.1",
+    "architecture": "arm64"
+  },
+  "toolchain": {
+    "rust": "nightly-2026-12-11",
+    "wasm_bindgen": "0.2.121",
+    "wasm_bindgen_archive_sha256": "4b36a8a9283808af6d23a0d2d549a299e40045ab8b2279c139cdff6319b6f0c3",
+    "node": "24.22.3",
+    "vite": "8.2.0",
+    "chromium": "159.0.0.0"
+  },
+  "fixture": "winapi-exe",
+  "fixture_origin": "pretranslated upstream WinAPI example",
+  "wasm": {
+    "bytes": 1225533,
+    "sha256": "7403f6d9828f9ccd1a947fe46da035a2b9016f2a19719807aed43813942cc0da",
+    "path_remapping_verified": true
+  },
+  "runtime": {
+    "target": "Chromium worker",
+    "cross_origin_isolated": true,
+    "shared_memory": true,
+    "console_stdout": "hello",
+    "replay_exit": 0,
+    "favicon_404": true
+  },
+  "scope": {
+    "new_pe_translated": false,
+    "original_hem_loaded": false,
+    "wasmi_executed": false
+  }
+}

@@ -21,8 +21,8 @@ Usage:
   cargo xtask targets
   cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
   cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
-  cargo xtask package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
-  cargo xtask verify-package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
+  cargo xtask package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip> [--helper <exe>]
+  cargo xtask verify-package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip> [--helper <exe>]
   cargo xtask notices --package <workspace-package> --target <triple> --output <new-directory>
   cargo xtask verify-release --commit <full-sha> --assets <directory> --evidence <directory>
 
@@ -34,6 +34,7 @@ inspect: hash and inspect metadata without running the artifact; JSON to stdout.
 validate-evidence: compare producer records with exact artifact bytes and commit.
 
 package: create a deterministic native archive from matching inspected evidence.
+         A target whose manifest row names a helper needs --helper.
 verify-package: require minimum-runtime evidence and reconstruct exact archive bytes.
 notices: write and verify the dependency notices for one package's target graph.
 verify-release: require exactly the manifest's assets and SHA256SUMS, rebuild every
@@ -64,6 +65,7 @@ enum Invocation {
         commit: String,
         evidence: PathBuf,
         archive: PathBuf,
+        helper: Option<PathBuf>,
         verify: bool,
     },
     Notices {
@@ -110,6 +112,7 @@ fn run() -> Result<()> {
             commit,
             evidence,
             archive,
+            helper,
             verify,
         } => {
             let summary = package::run(
@@ -121,6 +124,7 @@ fn run() -> Result<()> {
                     commit: &commit,
                     evidence: &evidence,
                     archive: &archive,
+                    helper: helper.as_deref(),
                     verify,
                 },
             )?;
@@ -271,9 +275,12 @@ fn parse_invocation(args: &[String]) -> std::result::Result<Invocation, String> 
             let expected = match command.as_str() {
                 "inspect" => 3,
                 "validate-evidence" => 4,
-                _ => 5,
+                // A target whose manifest row names a helper also takes --helper.
+                _ => 5 + usize::from(options.contains_key("--helper")),
             };
-            if options.len() != expected {
+            if options.len() != expected
+                || (options.contains_key("--helper") && !command.ends_with("package"))
+            {
                 return Err("missing or extra inspection/evidence arguments".into());
             }
             let value = |key: &str| {
@@ -308,6 +315,7 @@ fn parse_invocation(args: &[String]) -> std::result::Result<Invocation, String> 
                     commit,
                     evidence: PathBuf::from(value("--evidence")?),
                     archive: PathBuf::from(value("--archive")?),
+                    helper: options.get("--helper").map(PathBuf::from),
                     verify: command == "verify-package",
                 })
             }
@@ -371,6 +379,7 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
                 | "--package"
                 | "--output"
                 | "--assets"
+                | "--helper"
         ) || pair[1].is_empty()
             || result.insert(pair[0].clone(), pair[1].clone()).is_some()
         {

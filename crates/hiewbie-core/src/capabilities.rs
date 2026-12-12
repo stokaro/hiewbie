@@ -630,7 +630,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "The F11 menu and the release archives cannot run original Windows HEM DLLs yet. On Windows, --run-hem runs one through a separately built 32-bit helper. Portable extensions remain available.",
+            "The F11 menu cannot run original Windows HEM DLLs yet. On Windows x64, --run-hem runs one through the 32-bit helper that ships next to hiewbie.exe. Portable extensions remain available.",
         ],
         evidence: &[
             "docs/adr/0012-windows-hem-helper.md",

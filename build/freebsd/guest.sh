@@ -125,6 +125,8 @@ test "$("$binary" --version)" = "hiewbie $version"
 "$binary" --help | grep -q -- '--dump'
 "$binary" --capabilities --json | grep -q '"id": "decode.aarch64"'
 /mnt/core-tests --test-threads=2
+/mnt/encoding-tests --test-threads=2 --nocapture
+/mnt/encoding-consumers-tests --test-threads=2
 test -d "$HIEWBIE_FREEBSD_POSIX_FIXTURE"
 test -d "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
 # Run the same replacement regression on non-soft-updates UFS as a control
