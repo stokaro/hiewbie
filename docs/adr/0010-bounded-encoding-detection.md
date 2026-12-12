@@ -1,0 +1,61 @@
+# ADR 0010: Bounded encoding detection with abstention
+
+- Status: Proposed
+- Tracking: [#290](https://github.com/stokaro/hiewbie/issues/290)
+- Base contract: [ADR 0009](0009-native-encodings.md)
+
+## Evidence order
+
+The selected Text profile has precedence. Auto may interpret evidence from the
+current document prefix. An explicit detection command may examine a selected
+physical range and show a result before the user changes its profile. A range
+inside a container has its own sample and end boundary.
+
+The shared deterministic detector supplies the first decision. A BOM identifies
+the encoding and can also report malformed content. A binary signature or
+control-byte pattern blocks an automatic legacy guess for that sample. Existing
+UTF-8 and UTF-16/32 evidence remains authoritative. ASCII-compatible input
+retains its ambiguity. A statistical candidate may run on a sufficiently large
+unresolved sample. It may return an eligible profile or abstain.
+
+Eligible profiles use exact identities in the native catalog. Record which
+candidate labels identify a single profile, which identify a compatible family,
+and which have no supported mapping. Use the independent evaluation to qualify
+each eligible profile for Auto. Report manual decoder availability separately.
+
+## Scope and resource bounds
+
+Native and browser use the same decision function. Benchmark candidates on the
+same bounded input, including a partial final unit at the sampling boundary.
+Auto retains the existing frontend read budget while the core enforces its
+64 KiB sample ceiling. A candidate must fit within explicit memory and elapsed
+work budgets measured on the production native and WASM builds. Keep network
+access and platform-specific detection services outside the runtime.
+
+A result carries the document revision, the physical sample range, and the
+profile selection active when detection began. An edit, file change, canceled
+request, or later manual profile selection retires the outstanding result.
+Neither sampling nor presenting a guess may change file bytes, cursor position,
+dirty state, history, or timestamps.
+
+## Evaluation and acceptance
+
+Freeze the corpus and its split before tuning. Record the original document
+identity, immutable source revision, redistribution license, independent encoder
+or source label, eligible compatible profiles, sampling condition, and expected
+category. Keep all versions, encodings, and fragments from one document in the
+same split. Keep random or compressed derivatives with their source group.
+
+Evaluate the current deterministic detector and each pinned candidate using
+identical samples. Report exact-profile accuracy, compatible-profile accuracy,
+abstention, and confusion by family. Report binary false positives separately,
+including Unicode guesses, and report both short and sample-limited text.
+Use calibration documents to choose the abstention policy. Freeze the policy
+before the held-out run. Any confidence shown to the user needs a measured
+relationship to held-out correctness.
+
+The report must include corpus membership, candidate revisions and licenses,
+native and WASM measurements, and reproduction commands. Set the thresholds
+for coverage and false positives from the deterministic baseline and the
+calibration results. A candidate that misses those thresholds remains out of
+Auto. Record that result and retain deterministic detection.

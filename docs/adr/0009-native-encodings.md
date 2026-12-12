@@ -201,6 +201,8 @@ label. The proposed chardetng/charset-normalizer/chardet comparison still requir
 a pinned document-split corpus, binary false-positive measurements, calibrated
 abstention, and scope-aware integration. No numerical confidence or statistical
 coverage is advertised. This does not block the manual native catalog.
+[ADR 0010](0010-bounded-encoding-detection.md) proposes the evidence order,
+resource bounds, and acceptance method for that evaluation.
 
 The original issue remains an umbrella for full platform qualification,
 context-preserving stateful editing ([#288](https://github.com/stokaro/hiewbie/issues/288)),
