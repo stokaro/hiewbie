@@ -3262,7 +3262,7 @@ between two numbers.
 
 In the Windows x64 editor, F11 lists the `.hem` files of the `Hem` folder next to
 `hiewbie.exe` after the portable extensions, marked `(HEM)`. Enter on one runs it.
-The first run of a file shows its path and SHA-256 and says that the module is
+A file that is not a 32-bit x86 DLL is refused at once. The first run of a file shows its path and SHA-256 and says that the module is
 native code: the helper loads it with your rights and does not contain it. **F5**
 runs it once, **Alt+F5** always runs this file, and **F8** or Escape cancels. A
 saved grant names the hash in `hem-grants.json` in the configuration folder, so

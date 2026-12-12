@@ -15,6 +15,7 @@ use hiewbie_core::extensions::ProposedEdit;
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
+use hiewbie_hem::imports;
 use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request};
 use ratatui::{
     Frame,
@@ -40,6 +41,8 @@ const MAX_MODULE_BYTES: u64 = 64 * 1024 * 1024;
 const STEP: Duration = Duration::from_millis(20);
 /// Lines of a message, window or menu that fit into the dialog.
 const DIALOG_LINES: usize = 14;
+/// IMAGE_FILE_MACHINE_I386.
+const MACHINE_I386: u16 = 0x014C;
 /// What a row of the consent dialog shows of the module path.
 const PATH_COLUMNS: usize = 64;
 /// Notes the review shows; the rest are counted.
@@ -195,23 +198,38 @@ fn list_modules(directory: &Path) -> std::io::Result<Vec<HemFile>> {
     Ok(files)
 }
 
-fn sha256(path: &Path) -> Result<String, String> {
-    let file = fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+/// Reads a module file and checks that Windows can load it into the 32-bit
+/// helper: a PE32 DLL for x86. Missing DLLs show when the helper loads it.
+fn read_module(file: &HemFile) -> Result<Vec<u8>, String> {
+    let path = &file.path;
+    let opened = fs::File::open(path).map_err(|error| format!("{}: {error}", file.file))?;
     let mut bytes = Vec::new();
-    file.take(MAX_MODULE_BYTES + 1)
+    opened
+        .take(MAX_MODULE_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+        .map_err(|error| format!("{}: {error}", file.file))?;
     if bytes.len() as u64 > MAX_MODULE_BYTES {
         return Err(format!(
             "{}: larger than {} MiB",
-            path.display(),
+            file.file,
             MAX_MODULE_BYTES >> 20
         ));
     }
-    Ok(Sha256::digest(&bytes)
+    let image = imports::read(&bytes).map_err(|error| format!("{}: {error}", file.file))?;
+    if image.machine != MACHINE_I386 || !image.is_dll() {
+        return Err(format!(
+            "{}: not a 32-bit x86 DLL, which the helper needs",
+            file.file
+        ));
+    }
+    Ok(bytes)
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect())
+        .collect()
 }
 
 /// What the F11 dialog shows for an original module.
@@ -587,7 +605,7 @@ impl<S: ByteSource> Ui<S> {
             .get(index)
             .cloned()
             .ok_or("The module is no longer listed")?;
-        let sha256 = sha256(&file.path)?;
+        let sha256 = sha256(&read_module(&file)?);
         Ok(if self.hem.granted(&sha256) {
             HemDialog::Starting { file }
         } else {

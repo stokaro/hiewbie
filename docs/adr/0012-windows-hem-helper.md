@@ -88,6 +88,15 @@ adds, reads, finds and deletes names and comments at file offsets and local
 addresses and colors ranges; the test checks the report and that neither the
 file nor the annotation sidecar changes, also for a read-only file.
 
+The F11 tests in `crates/hiewbie/src/terminal/hem_tests.rs` drive the terminal
+editor with keys. Windows CI runs them with the helper and the fixture: the
+grant, the menu, byte input, the review, the edit as one undo step, and a stop
+followed by a new run. Two more tests run a module the user supplies, named in
+`HIEWBIE_HEM_XORBLOCK` or `HIEWBIE_HEM_PEENTRY` and checked against the hash in
+the reference record. In the reference container, XorBlock 1.00 changed the
+marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed the same three
+header bytes as with `--run-hem`, both from F11.
+
 Public third-party modules may not be redistributed, so they are not in the
 repository or CI. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
