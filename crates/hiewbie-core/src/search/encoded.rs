@@ -10,6 +10,9 @@ impl SearchRequest {
     /// Encode a text query exactly in a native profile. The case policy folds
     /// ASCII letters only; it is not Unicode full case folding or a locale rule.
     pub fn encoded(text: String, id: EncodingId, case: SearchCase) -> Result<Self, Error> {
+        if id.is_stateful() && id.profile().capabilities.search {
+            return Self::stateful(&text, id, case);
+        }
         if text.len() > super::MAX_SEARCH_PATTERN_BYTES * 4 {
             return Err(super::pattern_limit());
         }
@@ -26,6 +29,11 @@ impl SearchRequest {
         id: EncodingId,
         case: SearchCase,
     ) -> Result<Self, Error> {
+        if id.is_stateful() {
+            return Err(Error::Unavailable(
+                "Use decoded Text for literal ISO-2022-JP queries or Hex for byte patterns",
+            ));
+        }
         if bytes.len() > super::MAX_SEARCH_PATTERN_BYTES {
             return Err(super::pattern_limit());
         }

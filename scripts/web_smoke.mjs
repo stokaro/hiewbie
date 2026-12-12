@@ -2051,6 +2051,39 @@ try {
     assert.deepEqual(await readFile(isoTextFixture), isoTextBytes);
     console.log("PASS: Chromium indexed a cold Text Goto in slices, exposed raw bytes on Escape, and resumed with unchanged source bytes.");
 
+    const isoSearchFixture = join(directory, "iso-2022-jp-search.bin");
+    const isoSearchBytes = Buffer.from("prefix Z\x1b(JQ\nZQ\nZ\x1b(BQ", "ascii");
+    await writeFile(isoSearchFixture, isoSearchBytes);
+    await selectFile("#file", isoSearchFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-iso-2022-jp" });
+    await clickLabel("F7 Search");
+    await submit("ZQ");
+    await waitStatus("Match at 0000000000000007");
+    await poll("the complete ISO-2022-JP Text highlight", () => evaluate(
+        `[...document.querySelectorAll("#viewport .search")].map(cell => cell.textContent).join("") === "ZQ"`));
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000000D");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000010");
+    await mode("Hex");
+    assert.equal(await runNamed("block.select-file-range", '{"offset":13,"length":2}'), "completed");
+    await mode("Text");
+    await goto("10");
+    await clickLabel("F7 Search");
+    await evaluate(`(() => {
+        const options = [...document.querySelectorAll("#dialog-form label")];
+        for (const option of options) {
+            if (["Backward", "Marked block only"].includes(option.textContent.trim())) {
+                option.querySelector("input").checked = true;
+            }
+        }
+    })()`);
+    await submit("ZQ");
+    await waitStatus("Match at 000000000000000D");
+    assert.deepEqual(await readFile(isoSearchFixture), isoSearchBytes);
+    console.log("PASS: Chromium found equivalent ISO-2022-JP text across designations, repeated by source span, and respected a backward marked range.");
+
     const cjkSearchFixture = join(directory, "shift-jis-search.bin");
     const cjkSearchBytes = Buffer.alloc(0x300003);
     cjkSearchBytes.fill(Buffer.of(0x82, 0xa0));

@@ -113,11 +113,11 @@ flowchart TD
 ```
 
 Capabilities are individual decode, strict encode, search, edit, and export
-flags. ISO-2022-JP currently offers view/export and standalone strict encoding;
-its editor search and patch capabilities remain false until complete contextual
-semantics exist. This is visible in the picker and support report. Search support
-does not claim Unicode full case folding: exact native search and explicitly
-named ASCII semantic folding are separate policies.
+flags. ISO-2022-JP offers view, export, standalone strict encoding, and exact
+decoded Text search. Search retains the original byte span across legal state
+transitions. Its patch capability remains false while context-aware editing is
+in development. Exact native search and ASCII semantic folding are distinct
+policies in the support report.
 
 ## Decoder and source ownership
 
@@ -203,7 +203,7 @@ abstention, and scope-aware integration. No numerical confidence or statistical
 coverage is advertised. This does not block the manual native catalog.
 
 The original issue remains an umbrella for full platform qualification,
-context-preserving stateful editing/search ([#288](https://github.com/stokaro/hiewbie/issues/288)),
+context-preserving stateful editing ([#288](https://github.com/stokaro/hiewbie/issues/288)),
 shared sparse checkpoints ([#289](https://github.com/stokaro/hiewbie/issues/289)),
 statistical-detector evidence ([#290](https://github.com/stokaro/hiewbie/issues/290)),
 and measured allocation profiling. The browser's Text character entry uses

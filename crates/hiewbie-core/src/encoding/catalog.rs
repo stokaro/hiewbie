@@ -38,6 +38,11 @@ impl EncodingId {
     pub fn profile(self) -> &'static EncodingProfile {
         &PROFILES[self.index]
     }
+
+    #[must_use]
+    pub fn is_stateful(self) -> bool {
+        super::multibyte::is_stateful(self.profile().backend)
+    }
 }
 
 impl std::fmt::Display for EncodingId {
@@ -110,7 +115,7 @@ impl EncodingCapabilities {
     const STATEFUL: Self = Self {
         decode: true,
         encode: true,
-        search: false,
+        search: true,
         edit: false,
         export: true,
     };

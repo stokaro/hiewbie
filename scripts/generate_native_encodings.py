@@ -121,7 +121,7 @@ def web_profiles():
     for id, name, aliases, backend in [
         ("whatwg-shift-jis", "Shift_JIS (WHATWG)", ["web-shift-jis"], "shift_jis"),
         ("whatwg-euc-jp", "EUC-JP (WHATWG)", ["web-euc-jp"], "euc-jp"),
-        ("whatwg-iso-2022-jp", "ISO-2022-JP (WHATWG; view-only)", ["iso-2022-jp"], "iso-2022-jp"),
+        ("whatwg-iso-2022-jp", "ISO-2022-JP (WHATWG)", ["iso-2022-jp"], "iso-2022-jp"),
         ("whatwg-gb18030-2022", "GB18030-2022 (WHATWG)", ["gb18030", "gb18030-2022"], "gb18030"),
         ("whatwg-big5", "Big5-HKSCS (WHATWG)", ["web-big5"], "big5"),
         ("whatwg-euc-kr", "EUC-KR / UHC (WHATWG)", ["web-euc-kr"], "euc-kr"),
@@ -186,7 +186,7 @@ def render_matrix(profiles, manifest, unique_count):
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for profile in profiles:
         stateful = profile["capabilities"] == "STATEFUL"
-        result.append(f'| `{profile["id"]}` | {profile["name"]} | {profile["family"]} | yes | yes | {"no" if stateful else "yes"} | {"no" if stateful else "yes"} | yes | `{profile["backend"]}` |')
+        result.append(f'| `{profile["id"]}` | {profile["name"]} | {profile["family"]} | yes | yes | yes | {"no" if stateful else "yes"} | yes | `{profile["backend"]}` |')
     result.extend(["", "## Reproduction", "", "```sh",
         "git clone https://github.com/unicode-org/icu-data.git /tmp/hiewbie-icu-data",
         f'git -C /tmp/hiewbie-icu-data checkout {manifest["source_revision"]}',

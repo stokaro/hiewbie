@@ -836,8 +836,15 @@ steps continue from verified checkpoints, with progress and Escape handled by
 the operation's existing UI. Cancellation keeps completed index work and leaves
 the document, search position, and destination file untouched. Unicode
 searches respect code-unit alignment. ASCII case folding uses scalar meaning
-for EBCDIC and single-byte tables. ISO-2022-JP search and editing, full Unicode
-case folding, and statistical legacy identification remain incomplete.
+for EBCDIC and single-byte tables. ISO-2022-JP Text search matches exact decoded
+characters. It includes valid interior designations in the physical match span
+and resets the match at malformed or incomplete units. Forward search streams
+from the inclusive origin. Backward search visits bounded candidate windows
+from right to left and decodes each window forward from a shared checkpoint.
+Lookahead can settle unit boundaries outside the selected range. Every returned
+match fits wholly inside that range. Search repeats and highlights use the
+actual source span. ISO-2022-JP editing, full Unicode case folding, and
+statistical legacy identification remain incomplete.
 File lifecycle commands require a clean view. The native adapter opens a fresh
 checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the

@@ -141,7 +141,7 @@ Each of these four corrected P0 maps matches the independent strict CPython deco
 | `johab` | Johab / Windows-1361 | EastAsian | yes | yes | yes | yes | yes | `MultiByte(9)` |
 | `whatwg-shift-jis` | Shift_JIS (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("shift_jis")` |
 | `whatwg-euc-jp` | EUC-JP (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("euc-jp")` |
-| `whatwg-iso-2022-jp` | ISO-2022-JP (WHATWG; view-only) | EastAsian | yes | yes | no | no | yes | `EncodingRs("iso-2022-jp")` |
+| `whatwg-iso-2022-jp` | ISO-2022-JP (WHATWG) | EastAsian | yes | yes | yes | no | yes | `EncodingRs("iso-2022-jp")` |
 | `whatwg-gb18030-2022` | GB18030-2022 (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("gb18030")` |
 | `whatwg-big5` | Big5-HKSCS (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("big5")` |
 | `whatwg-euc-kr` | EUC-KR / UHC (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("euc-kr")` |

@@ -533,7 +533,7 @@ struct FileSetSearch {
     ticket: u32,
     generation: u64,
     stream: Option<SearchStream>,
-    match_len: u64,
+    stateful_text: bool,
     hits: usize,
     frame: FileSetSearchFrame,
 }
@@ -3586,7 +3586,7 @@ impl<S: ByteSource> Session<S> {
         let generation = self.editor.document().generation();
         let stream = SearchStream::new(request, self.editor.document().len(), generation);
         let match_len = stream.match_len();
-        if match_len == 0 || match_len > MAX_READ_BYTES as u64 {
+        if match_len > MAX_READ_BYTES as u64 {
             return Err(hiewbie_core::Error::LimitExceeded {
                 resource: "file-set search match bytes",
                 limit: MAX_READ_BYTES,
@@ -3597,7 +3597,7 @@ impl<S: ByteSource> Session<S> {
             ticket,
             generation,
             stream: Some(stream),
-            match_len,
+            stateful_text: match_len == 0,
             hits: 0,
             frame: FileSetSearchFrame {
                 ticket,
@@ -3654,12 +3654,23 @@ impl<S: ByteSource> Session<S> {
                     self.status =
                         format!("File-set search retained the first {MAX_FILE_SET_HITS} matches");
                 } else {
-                    let length = usize::try_from(search.match_len).map_err(|_| {
+                    let range = stream.last_match_range().ok_or_else(|| {
+                        hiewbie_core::Error::Analysis(
+                            "File-set search did not report its match range".into(),
+                        )
+                    })?;
+                    let length = usize::try_from(range.len).map_err(|_| {
                         hiewbie_core::Error::LimitExceeded {
                             resource: "file-set search match bytes",
                             limit: MAX_READ_BYTES,
                         }
                     })?;
+                    if length > MAX_READ_BYTES {
+                        return Err(hiewbie_core::Error::LimitExceeded {
+                            resource: "file-set search match bytes",
+                            limit: MAX_READ_BYTES,
+                        });
+                    }
                     let mut original = vec![0; length];
                     let read = self.editor.document_mut().read_at(offset, &mut original)?;
                     if read != length {
@@ -3679,7 +3690,7 @@ impl<S: ByteSource> Session<S> {
                     search.frame.hit = Some(FileSetHitFrame {
                         offset: offset.get().to_string(),
                         display_offset: format!("{:016X}", offset.get()),
-                        length: search.match_len.to_string(),
+                        length: range.len.to_string(),
                         original,
                     });
                     self.status = format!("File-set match at {:016X}", offset.get());
@@ -3819,6 +3830,11 @@ impl<S: ByteSource> Session<S> {
         match encoding {
             TextEncoding::Auto => unreachable!("resolved text encoding cannot be automatic"),
             TextEncoding::Native(id) => {
+                if id.is_stateful() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Stateful text replacements require a checked patch; use Hex for raw byte replacements",
+                    ));
+                }
                 let id = hiewbie_core::encoding::decoder_at(self.editor.document_mut(), id, 0)?
                     .resolved_encoding();
                 hiewbie_core::encoding::encode(id, input)
@@ -3875,6 +3891,11 @@ impl<S: ByteSource> Session<S> {
         if search.ticket != ticket {
             return Err(hiewbie_core::Error::Analysis(
                 "File-set search ticket is stale".into(),
+            ));
+        }
+        if search.stateful_text {
+            return Err(hiewbie_core::Error::Unavailable(
+                "ISO-2022-JP search results require a checked text patch",
             ));
         }
         let generation = parse_file_set_number(generation, "generation")?;
@@ -8122,6 +8143,47 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["8", "0"]
         );
+        assert_eq!(session.editor.document().source().as_slice(), source);
+    }
+
+    #[test]
+    fn browser_file_set_iso_text_reports_variable_spans_and_requires_checked_patches() {
+        let source = b"Z\x1b(JQZQ".to_vec();
+        let mut session = Session::new(MemorySource::new(source.clone()));
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"whatwg-iso-2022-jp","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        session.request(Request::FileSetSearchStart {
+            ticket: 21,
+            input: "ZQ".into(),
+            hex: false,
+            backward: true,
+            insensitive: false,
+        });
+        let hits = file_set_hits(&mut session, 21);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(
+            (&*hits[0].offset, &*hits[0].length, &*hits[0].original),
+            ("5", "2", b"ZQ".as_slice())
+        );
+        assert_eq!(
+            (&*hits[1].offset, &*hits[1].length, &*hits[1].original),
+            ("0", "5", b"Z\x1b(JQ".as_slice())
+        );
+        session.request(Request::FileSetReplace {
+            ticket: 21,
+            generation: "0".into(),
+            replacement: "N".into(),
+            hex: false,
+            replacements: vec![FileSetReplacementInput {
+                offset: hits[1].offset.clone(),
+                original: hits[1].original.clone(),
+            }],
+        });
+        let frame = session.frame();
+        assert!(frame.request_failed && !frame.editing && !frame.dirty);
+        assert!(frame.status.contains("checked text patch"));
         assert_eq!(session.editor.document().source().as_slice(), source);
     }
 

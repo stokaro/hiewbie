@@ -5296,6 +5296,40 @@ def progressive_text_index(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime)
 
 
+def stateful_text_search(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "iso-2022-jp-search.bin"
+    original = b"prefix Z\x1b(JQ\nZQ\nZ\x1b(BQ"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "ISO-2022-JP decoded Text search", read_only=True) as session:
+        def wait_hit(offset: int) -> None:
+            session.wait_until(lambda lines, _caret: f"{offset:08X}" in lines[0],
+                               f"the Text title should show the match at {offset:X}")
+
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(bracketed_paste(b"iso-2022-jp"), "Filter for ISO-2022-JP")
+        session.send(b"\r", "Apply ISO-2022-JP")
+        session.wait_for_screen("prefix ZQ", "the source should render after the Roman designation")
+        session.send(F7, "Open Text search")
+        session.send(b"ZQ\r", "Find text across a Roman designation")
+        wait_hit(7)
+        session.send(SHIFT_F7, "Repeat over adjacent ASCII text")
+        wait_hit(0xD)
+        session.send(SHIFT_F7, "Repeat across the next designation")
+        wait_hit(0x10)
+        session.send(b"\x1b[1;5F", "Anchor the next backward search at the end of Text", require_output=False)
+        session.send(F7 + F2, "Open a backward Text search", expect_output=b"Backward")
+        session.send(bracketed_paste(b"ZQ") + b"\r", "Find the latest equivalent text")
+        wait_hit(0x10)
+        session.send(SHIFT_F7, "Repeat backward by physical match start")
+        wait_hit(0xD)
+        session.send(ESC, "Exit with the source unchanged", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def text_translation_table(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "legacy.txt"
@@ -10316,6 +10350,8 @@ def main() -> int:
                 print("PASS: native catalog filtering, preview/cancel, UTF-32 source offsets and unchanged bytes/mtime")
                 progressive_text_index(binary, root / "progressive-text-index")
                 print("PASS: native Text Goto indexed in the background, canceled to Hex, and resumed with unchanged bytes/mtime")
+                stateful_text_search(binary, root / "stateful-text-search")
+                print("PASS: native ISO-2022-JP Text search repeated across designations at exact source offsets")
                 if options.record_native_encodings is not None:
                     write_recording(options.record_native_encodings, native_events, title="hiewbie native encodings: preview, UTF-32 and discard", filename="native-encodings.bin")
                 return 0

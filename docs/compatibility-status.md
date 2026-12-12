@@ -436,7 +436,7 @@ distinct mappings, and independent CPython differences.
 
 This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010;
 it does not promote the broader partial requirements or close #169. Remaining
-items are state-aware ISO-2022 text search and patching
+items are state-aware ISO-2022 text patching
 ([#288](https://github.com/stokaro/hiewbie/issues/288)), statistical detector
 evaluation and calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
 and full target-specific qualification. For [#289](https://github.com/stokaro/hiewbie/issues/289),
@@ -448,7 +448,14 @@ record cold and warm sequential and permuted navigation on native macOS and
 in Chrome WebAssembly.
 
 Case-insensitive native search is explicitly ASCII-only. CJK queries use exact
-case. Decoder availability and standalone strict encode do not imply every editor operation.
+case. ISO-2022-JP Text queries find equivalent decoded text across legal
+designations and report the exact original span for selection, highlighting,
+and repetition. The [core regressions](../crates/hiewbie-core/src/search/stateful.rs)
+cover both JIS designations, Roman and Katakana characters, split chunks, and
+bounded reads beyond 4 GiB. The [Chromium replay][Web test] checks highlighting,
+repeat, and backward search in a marked range. The [native PTY replay][P]
+checks the displayed byte offsets and unchanged source bytes for forward and
+backward repeats.
 Browser Text character editing uses the shared edit transaction and validates the
 source character boundary before writing. The [Chromium replay][Web test] checks
 exact UTF-8 bytes after a length-changing overwrite and an insertion at EOF.

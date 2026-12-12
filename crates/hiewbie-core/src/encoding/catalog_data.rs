@@ -949,7 +949,7 @@ static PROFILES: &[EncodingProfile] = &[
     },
     EncodingProfile {
         id: EncodingId::new("whatwg-iso-2022-jp", 105),
-        name: "ISO-2022-JP (WHATWG; view-only)",
+        name: "ISO-2022-JP (WHATWG)",
         aliases: &["iso-2022-jp"],
         family: EncodingFamily::EastAsian,
         backend: CodecBackend::EncodingRs("iso-2022-jp"),
