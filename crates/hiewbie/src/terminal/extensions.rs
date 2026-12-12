@@ -646,7 +646,8 @@ impl ExtensionPicker {
     }
 
     pub(super) fn functions(&self) -> &'static [Binding<ExtensionAction>] {
-        if self.help.is_some() {
+        // A HEM dialog lists its own keys; the catalog's do not apply.
+        if self.help.is_some() || self.hem.is_some() {
             &[]
         } else if let Some(path) = &self.path {
             if path.browsing_history() {

@@ -97,6 +97,7 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("Run the HEM module one.hem?"), "{text}");
     assert!(text.contains("does not contain it"), "{text}");
+    assert!(!text.contains("Rescan"), "{text}");
     let digest: String = sha2::Sha256::digest(&first)
         .iter()
         .map(|byte| format!("{byte:02x}"))
