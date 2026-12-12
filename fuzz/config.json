@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "nightly": "nightly-2026-12-11",
+  "nightly": "nightly-2026-12-12",
   "cargo_fuzz": "0.12.0",
   "libfuzzer_sys": "0.4.13",
   "targets": ["formats_symbols", "decoder", "addresses", "search", "edit_commands", "crypt", "extensions"],
