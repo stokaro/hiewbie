@@ -1,0 +1,26 @@
+{
+  "rights": "Public domain original work",
+  "rights_policy": "https://ko.wikisource.org/wiki/위키문헌:퍼블릭_도메인",
+  "documents": [
+    {
+      "revision": 203679,
+      "title": "진달래꽃_(시집)/초혼",
+      "authors": "Kim Sowol",
+      "collection_publication_year": 1925,
+      "language": "ko",
+      "split": "calibration",
+      "body_characters": 328,
+      "source_sha256": "ac354c597f403a48f53fd8bcba49602e0c218a5391016e2a8048caa5ed5041a1"
+    },
+    {
+      "revision": 212246,
+      "title": "님의_침묵/타고르의_시_GARDENISTO를_읽고",
+      "authors": "Han Yong-un",
+      "collection_publication_year": 1926,
+      "language": "ko",
+      "split": "holdout",
+      "body_characters": 530,
+      "source_sha256": "034d6f27bf40cd4d511c1a27c8a6fe8f812377ed6d28ce42aae08dd61a19889f"
+    }
+  ]
+}

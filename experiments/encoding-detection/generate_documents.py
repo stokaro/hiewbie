@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Build the pinned Project Gutenberg seed for encoding detection evaluation."""
+"""Build a pinned document corpus for encoding detection evaluation."""
 
 import argparse
 import codecs
 import hashlib
 import json
+import re
 from pathlib import Path
 
 
 SPEC = Path(__file__).with_name("gutenberg-v1.json")
+KOREAN_SPEC = Path(__file__).with_name("korean-wikisource-v1.json")
 START = "*** START OF THE PROJECT GUTENBERG EBOOK "
 END = "*** END OF THE PROJECT GUTENBERG EBOOK "
 WINDOW = 1024
@@ -35,6 +37,7 @@ PROFILES = {
         "whatwg-iso-2022-jp": "iso2022_jp",
     },
     "zh": {"big5": "big5", "windows-950": "cp950", "gbk": "gbk"},
+    "ko": {"euc-kr": "euc_kr", "windows-949": "cp949", "johab": "johab"},
 }
 
 
@@ -62,6 +65,33 @@ def source_excerpt(book, inputs):
     return excerpt
 
 
+def korean_excerpt(book, inputs):
+    revision = book["revision"]
+    data = (inputs / f"{revision}.wikitext").read_bytes()
+    if sha256(data) != book["source_sha256"]:
+        raise ValueError(f"Wikisource {revision}: source bytes differ from the pinned revision")
+    text = data.decode("utf-8").replace("\r\n", "\n")
+    poems = re.findall(r"<poem(?: [^>]*)?>\n(.*?)\n</poem>", text, re.DOTALL)
+    if len(poems) != 1 or len(poems[0]) != book["body_characters"]:
+        raise ValueError(f"Wikisource {revision}: expected one poem of the pinned length")
+    if any(character in poems[0] for character in "<>[]{}&"):
+        raise ValueError(f"Wikisource {revision}: unexpected markup in the poem")
+    return poems[0]
+
+
+def documents(spec, inputs, korean_inputs):
+    for book in spec["documents"]:
+        book_id = book["book_id"]
+        yield (f"gutenberg-{book_id}", f"https://www.gutenberg.org/ebooks/{book_id}",
+               spec["rights"], book, source_excerpt(book, inputs))
+    if korean_inputs is not None:
+        korean = json.loads(KOREAN_SPEC.read_text(encoding="utf-8"))
+        for book in korean["documents"]:
+            revision = book["revision"]
+            yield (f"ko-wikisource-{revision}", f"https://ko.wikisource.org/w/index.php?oldid={revision}",
+                   korean["rights"], book, korean_excerpt(book, korean_inputs))
+
+
 def encode(text, codec):
     data = text.encode(codec)
     if data.decode(codec) != text:
@@ -85,18 +115,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", type=Path, help="directory containing pinned pg<ID>.txt files")
     parser.add_argument("output", type=Path, help="directory to create for the corpus")
+    parser.add_argument("--korean", type=Path, help="add the pinned Korean Wikisource revisions")
     args = parser.parse_args()
     spec = json.loads(SPEC.read_text(encoding="utf-8"))
-    books = spec["documents"]
-    if len({book["book_id"] for book in books}) != len(books):
+    cohort = list(documents(spec, args.inputs, args.korean))
+    if len({group for group, *_ in cohort}) != len(cohort):
         raise ValueError("a document may occur only once in the frozen split")
-    excerpts = [source_excerpt(book, args.inputs) for book in books]
 
     args.output.mkdir()
     records = []
-    for book, excerpt in zip(books, excerpts):
-        book_id = book["book_id"]
-        group = f"gutenberg-{book_id}"
+    for group, source, rights, book, excerpt in cohort:
         for condition, reference in (("excerpt", excerpt), ("short", excerpt[:SHORT])):
             (args.output / f"{group}-{condition}.utf8").write_bytes(reference.encode("utf-8"))
 
@@ -116,9 +144,9 @@ def main():
                 "source_group": group,
                 "split": book["split"],
                 "language": book["language"],
-                "source": f"https://www.gutenberg.org/ebooks/{book_id}",
+                "source": source,
                 "source_sha256": book["source_sha256"],
-                "license": spec["rights"],
+                "license": rights,
                 "file": file_name,
                 "bytes": len(data),
                 "sha256": sha256(data),
@@ -131,7 +159,8 @@ def main():
                 "reference_utf8_sha256": sha256(utf8),
             })
 
-    manifest = {"schema": 1, "corpus": spec["corpus"], "samples": records}
+    corpus = spec["corpus"] if args.korean is None else "hiewbie-document-seed-v2"
+    manifest = {"schema": 1, "corpus": corpus, "samples": records}
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 

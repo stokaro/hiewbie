@@ -27,6 +27,24 @@ python3 experiments/encoding-detection/generate_documents.py corpus-inputs corpu
 python3 experiments/encoding-detection/generate_controls.py corpus-controls
 ```
 
+The optional `hiewbie-document-seed-v2` cohort adds two Korean poems from
+fixed Wikisource revisions, one per split. Their authors and publication
+metadata are recorded in `korean-wikisource-v1.json`. The generator extracts
+the original text within each poem and excludes the surrounding page markup.
+It adds UTF-8, EUC-KR, Windows-949, and Johab samples. The original seed
+remains byte-identical when generated without `--korean`.
+
+```sh
+mkdir -p corpus-korean-inputs
+for revision in 203679 212246; do
+  curl --fail --silent --show-error --max-time 60 \
+    --output "corpus-korean-inputs/${revision}.wikitext" \
+    "https://ko.wikisource.org/w/index.php?oldid=${revision}&action=raw" || exit 1
+done
+python3 experiments/encoding-detection/generate_documents.py \
+  corpus-inputs corpus-documents-v2 --korean corpus-korean-inputs
+```
+
 The generator takes fixed excerpts from the edition bodies and normalizes CRLF
 to LF. It leaves spelling and characters intact. Python's standard codecs must
 round-trip each complete excerpt, including the OEM, Mac, EBCDIC, CJK, and
@@ -126,7 +144,16 @@ for detector in chardetng charset-normalizer; do
 done
 ```
 
-This seed covers one archive and a limited range of genres. It is suitable for
+The two cohorts cover a limited range of genres. They are suitable for
 exercising the evaluation pipeline. Release gates also need broader independent
-text and binary sources, longer samples, and evidence for families absent from
-this cohort, including Korean text.
+text and binary sources, longer samples, and variant-specific evidence. In the
+Korean additions, the EUC-KR and Windows-949 samples share bytes. These excerpts
+can test text recovery and recognition of the family. Distinguishing its
+variants requires additional documents with Windows-949-only characters.
+
+Hiewbie's native decoders agreed with all 12 Korean calibration samples.
+The two Rust candidates labeled the six EUC-KR and Windows-949 samples
+EUC-KR, while Python chardet labeled all six CP949. On the three Johab
+samples, chardetng suggested Windows-1252, Charset Normalizer returned GBK
+once and abstained twice, and Python chardet returned Johab three times.
+The v2 holdout detector outputs remain unevaluated.
