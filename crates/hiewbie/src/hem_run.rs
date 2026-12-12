@@ -1,0 +1,1175 @@
+//! Running original HEM modules through the 32-bit helper process.
+//!
+//! A HEM is a 32-bit Windows DLL with full access to the user's account. The
+//! helper loads it and forwards the gateway calls that need the editor. This
+//! module starts the helper, answers document calls from the current logical
+//! document and collects what the module writes. The writes become one
+//! proposed edit that the user reviews; nothing reaches the file before that.
+//! Calls that need the user (messages, menus, input) go to the frontend.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command as Process, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use hiewbie_core::extensions::{Edited, ProposedEdit};
+use hiewbie_core::formats::FileRange;
+use hiewbie_core::formats::VirtualAddress;
+use hiewbie_core::{
+    ByteSource, Command, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
+    MAX_READ_BYTES, ViewMode,
+};
+use hiewbie_hem::abi::{self, Invocation, action, find, status};
+use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+
+/// The helper next to the editor executable.
+pub(crate) const HELPER_NAME: &str = "hiewbie-hem-host.exe";
+
+/// Names another helper, for tests and for running a module from a checkout.
+pub(crate) const HELPER_VARIABLE: &str = "HIEWBIE_HEM_HOST";
+
+/// How long a module may take to load.
+const LOAD_TIME: Duration = Duration::from_secs(20);
+
+/// How long a module may take to unload before the helper is stopped.
+const UNLOAD_TIME: Duration = Duration::from_secs(5);
+
+/// The most bytes one invocation may write before the module gets an error.
+pub(crate) const MAX_STAGED_BYTES: u64 = 256 << 20;
+
+/// The most bytes the find service examines in one call.
+const MAX_FIND_BYTES: u64 = 1 << 30;
+
+/// Where the helper is, or why there is none.
+pub(crate) fn helper_path() -> Result<PathBuf, String> {
+    if let Some(path) = std::env::var_os(HELPER_VARIABLE) {
+        return Ok(PathBuf::from(path));
+    }
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("cannot find the editor executable: {error}"))?;
+    let helper = executable
+        .parent()
+        .map(|directory| directory.join(HELPER_NAME))
+        .ok_or("cannot find the editor directory")?;
+    if helper.is_file() {
+        Ok(helper)
+    } else if cfg!(windows) {
+        Err(format!(
+            "{HELPER_NAME} is missing next to the editor; reinstall the Windows package"
+        ))
+    } else {
+        Err("original HEM modules run only on Windows".into())
+    }
+}
+
+/// What the helper process reports.
+#[derive(Debug)]
+pub(crate) enum Event {
+    Message(FromHelper),
+    /// The helper ended: its exit status or why the pipe broke.
+    Ended(String),
+}
+
+/// One helper process hosting one loaded module.
+pub(crate) struct Session {
+    child: Child,
+    input: ChildStdin,
+    events: Receiver<Event>,
+    pub(crate) module: Module,
+}
+
+fn describe_exit(child: &mut Child) -> String {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(exit)) => {
+                return match exit.code() {
+                    // NTSTATUS exception codes have the high bit set.
+                    // A breakpoint is how some modules stop when the host
+                    // lacks what they expect, such as a console window.
+                    Some(code) if code as u32 == 0x8000_0003 => {
+                        "the module stopped itself at a breakpoint (exception 80000003)".into()
+                    }
+                    Some(code) if code < 0 => {
+                        format!("the module crashed (exception {:08X})", code as u32)
+                    }
+                    Some(code) => format!("the helper exited with status {code}"),
+                    None => "the helper was stopped".into(),
+                };
+            }
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            Ok(None) => return "the helper stopped answering".into(),
+            Err(error) => return format!("the helper state is unknown: {error}"),
+        }
+    }
+}
+
+impl Session {
+    /// Starts the helper and loads the module. Calls during loading get an
+    /// error result, because no invocation is under way.
+    pub(crate) fn start(helper: &Path, module: &Path) -> Result<Self, String> {
+        // The loader resolves the module's own DLLs next to an absolute path.
+        let module = std::path::absolute(module)
+            .map_err(|error| format!("cannot resolve the module path: {error}"))?;
+        let mut process = Process::new(helper);
+        process
+            .arg(&module)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // Without a console a module that writes to one cannot disturb the
+            // editor's screen.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            process.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = process
+            .spawn()
+            .map_err(|error| format!("cannot start {}: {error}", helper.display()))?;
+        let (Some(input), Some(mut output)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            return Err("the helper has no pipes".into());
+        };
+        let (sender, events) = mpsc::channel();
+        thread::spawn(move || {
+            loop {
+                let event = match wire::read_frame(&mut output) {
+                    Ok(Some(frame)) => match FromHelper::decode(&frame) {
+                        Ok(message) => Event::Message(message),
+                        Err(error) => Event::Ended(error.to_string()),
+                    },
+                    Ok(None) => Event::Ended(String::new()),
+                    Err(error) => Event::Ended(format!("the helper pipe failed: {error}")),
+                };
+                let ended = matches!(event, Event::Ended(_));
+                if sender.send(event).is_err() || ended {
+                    return;
+                }
+            }
+        });
+        let mut session = Self {
+            child,
+            input,
+            events,
+            module: Module::default(),
+        };
+        let deadline = Instant::now() + LOAD_TIME;
+        let mut hello = false;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let event = match session.events.recv_timeout(left) {
+                Ok(event) => event,
+                Err(_) => return Err("the module did not finish loading in 20 seconds".into()),
+            };
+            match event {
+                Event::Message(FromHelper::Hello {
+                    protocol,
+                    pointer_bits,
+                }) => {
+                    if protocol != wire::PROTOCOL || pointer_bits != 32 {
+                        return Err(format!(
+                            "the helper speaks protocol {protocol} with {pointer_bits}-bit pointers; this editor needs protocol {} with 32-bit pointers",
+                            wire::PROTOCOL
+                        ));
+                    }
+                    hello = true;
+                }
+                Event::Message(FromHelper::Loaded(module)) if hello => {
+                    session.module = module;
+                    return Ok(session);
+                }
+                Event::Message(FromHelper::LoadFailed { detail, .. }) => return Err(detail),
+                Event::Message(FromHelper::Request(_)) if hello => {
+                    session
+                        .reply(Reply::Status(status::ERROR))
+                        .map_err(|error| error.to_string())?;
+                }
+                Event::Message(FromHelper::Note(_)) => {}
+                Event::Ended(reason) if reason.is_empty() => {
+                    return Err(describe_exit(&mut session.child));
+                }
+                Event::Ended(reason) => return Err(reason),
+                Event::Message(other) => {
+                    return Err(format!("the helper sent {other:?} before loading"));
+                }
+            }
+        }
+    }
+
+    fn send(&mut self, message: &ToHelper) -> io::Result<()> {
+        wire::write_frame(&mut self.input, &message.encode())
+    }
+
+    pub(crate) fn invoke(&mut self, call: Invocation) -> io::Result<()> {
+        self.send(&ToHelper::Invoke(call))
+    }
+
+    pub(crate) fn reply(&mut self, reply: Reply) -> io::Result<()> {
+        self.send(&ToHelper::Reply(reply))
+    }
+
+    /// The next event, or `None` when nothing arrived in time.
+    pub(crate) fn next(&mut self, timeout: Duration) -> Option<Event> {
+        match self.events.recv_timeout(timeout) {
+            Ok(Event::Ended(reason)) if reason.is_empty() => {
+                Some(Event::Ended(describe_exit(&mut self.child)))
+            }
+            Ok(event) => Some(event),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => {
+                Some(Event::Ended(describe_exit(&mut self.child)))
+            }
+        }
+    }
+
+    /// Calls the module's unload callback and ends the helper.
+    pub(crate) fn unload(mut self) -> Result<i32, String> {
+        self.send(&ToHelper::Unload)
+            .map_err(|error| format!("cannot reach the helper: {error}"))?;
+        let deadline = Instant::now() + UNLOAD_TIME;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.next(left) {
+                Some(Event::Message(FromHelper::Unloaded { result })) => return Ok(result),
+                Some(Event::Message(FromHelper::Request(_))) => {
+                    // Unload runs outside an invocation.
+                    let _ = self.reply(Reply::Status(status::ERROR));
+                }
+                Some(Event::Message(_)) => {}
+                Some(Event::Ended(reason)) => return Err(reason),
+                None => return Err("the module did not unload in 5 seconds".into()),
+            }
+        }
+    }
+
+    /// Ends the helper at once, for a module that stopped answering.
+    pub(crate) fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if matches!(self.child.try_wait(), Ok(None)) {
+            self.stop();
+        }
+    }
+}
+
+/// The state flags of the editor, as a module's registration compares them.
+pub(crate) fn state_flags<S: ByteSource>(editor: &Editor<S>) -> u32 {
+    use hiewbie_core::formats::BinaryFormat;
+    let mode = match editor.mode() {
+        ViewMode::Text => abi::flag::TEXT,
+        ViewMode::Hex => abi::flag::HEX,
+        ViewMode::Code => abi::flag::CODE,
+    };
+    let file = match editor.executable().map(|image| image.format) {
+        Some(BinaryFormat::Pe32) => abi::flag::PE,
+        Some(BinaryFormat::Pe64) => abi::flag::PE64,
+        Some(BinaryFormat::Ne) => abi::flag::NE,
+        Some(BinaryFormat::Le) => abi::flag::LE,
+        Some(BinaryFormat::Lx) => abi::flag::LX,
+        Some(BinaryFormat::Elf32) => abi::flag::ELF,
+        Some(BinaryFormat::Elf64) => abi::flag::ELF64,
+        Some(BinaryFormat::MachO32) => abi::flag::MACHO,
+        Some(BinaryFormat::MachO64) => abi::flag::MACHO64,
+        Some(BinaryFormat::Te32) => abi::flag::TE,
+        Some(BinaryFormat::Te64) => abi::flag::TE64,
+        _ => abi::flag::FILE,
+    };
+    let block = if editor
+        .block_selection()
+        .is_some_and(|block| block.range.len > 0)
+    {
+        abi::flag::MARKED_BLOCK
+    } else {
+        0
+    };
+    mode | file | block
+}
+
+/// Why a module does not run in the state `current`, as the F11 menu of
+/// HIEW leaves it out there.
+pub(crate) fn inactive_reason(wanted: u32, current: u32) -> Option<String> {
+    if abi::active(wanted, current) {
+        return None;
+    }
+    let mode = ["text", "hex", "code"]
+        .iter()
+        .zip([abi::flag::TEXT, abi::flag::HEX, abi::flag::CODE])
+        .filter(|&(_, bit)| wanted & bit != 0)
+        .map(|(name, _)| *name)
+        .collect::<Vec<_>>();
+    Some(if wanted & abi::flag::MODE_MASK & current == 0 {
+        format!("the module runs only in {} mode", mode.join(" or "))
+    } else if wanted & abi::flag::FILE_MASK & current == 0 {
+        "the module does not support this kind of file".into()
+    } else {
+        "the module needs a marked block".into()
+    })
+}
+
+/// A short hash of the path, which changes when another file is open.
+pub(crate) fn path_hash(path: &str) -> u32 {
+    // FNV-1a: modules compare it, nothing depends on its distribution.
+    path.bytes().fold(0x811C_9DC5, |hash: u32, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
+/// One write the module made, in the order it made it.
+struct Staged {
+    offset: u64,
+    bytes: Vec<u8>,
+}
+
+/// Problems found during a run. A module may call an unsupported service
+/// thousands of times, so a repeated note is counted, not repeated.
+#[derive(Default)]
+pub(crate) struct Notes(Vec<(String, u32)>);
+
+impl Notes {
+    pub(crate) fn push(&mut self, note: impl Into<String>) {
+        let note = note.into();
+        match self.0.iter_mut().find(|(text, _)| *text == note) {
+            Some((_, count)) => *count = count.saturating_add(1),
+            None => self.0.push((note, 1)),
+        }
+    }
+
+    /// One line per note, with the number of times it happened.
+    pub(crate) fn lines(&self) -> Vec<String> {
+        self.0
+            .iter()
+            .map(|(text, count)| match count {
+                1 => text.clone(),
+                count => format!("{text} ({count} times)"),
+            })
+            .collect()
+    }
+}
+
+/// The last pattern of the find service, for a search that continues.
+struct LastFind {
+    flags: i32,
+    data: Vec<u8>,
+    mask: Option<Vec<u8>>,
+    found: u64,
+}
+
+/// What one invocation did to the document, kept until it returns.
+pub(crate) struct Gateway {
+    path: String,
+    revision: Option<DocumentRevision>,
+    writable: bool,
+    staged: Vec<Staged>,
+    staged_bytes: u64,
+    /// What the module set with SetErrorMsg.
+    pub(crate) error: Option<String>,
+    /// Problems the helper or this gateway found in the module's calls.
+    pub(crate) notes: Notes,
+    last_find: Option<LastFind>,
+}
+
+/// Returns how a gateway call that needs the user is answered.
+pub(crate) enum Served {
+    Reply(Reply),
+    /// The frontend answers.
+    User(Request),
+}
+
+impl Gateway {
+    pub(crate) fn new<S: ByteSource>(editor: &mut Editor<S>, path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            revision: editor.document().revision().ok(),
+            writable: false,
+            staged: Vec::new(),
+            staged_bytes: 0,
+            error: None,
+            notes: Notes::default(),
+            last_find: None,
+        }
+    }
+
+    /// Reads the logical document with what the module wrote so far.
+    fn read<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+        offset: u64,
+        length: usize,
+    ) -> Result<Vec<u8>, Error> {
+        let mut bytes = read_document(editor, offset, length)?;
+        let end = offset + bytes.len() as u64;
+        for write in &self.staged {
+            let write_end = write.offset + write.bytes.len() as u64;
+            let start = write.offset.max(offset);
+            let stop = write_end.min(end);
+            if start < stop {
+                let source = (start - write.offset) as usize..(stop - write.offset) as usize;
+                let target = (start - offset) as usize;
+                bytes[target..target + source.len()].copy_from_slice(&write.bytes[source]);
+            }
+        }
+        Ok(bytes)
+    }
+
+    /// Answers a call from the document, or passes it to the frontend.
+    pub(crate) fn serve<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+        request: Request,
+    ) -> Served {
+        let reply = match request {
+            Request::GetData => Reply::Data {
+                path: self.path.clone(),
+                length: editor.document().len(),
+                cursor: editor.cursor().get(),
+                block: editor
+                    .block_selection()
+                    .filter(|block| block.range.len > 0)
+                    .map(|block| {
+                        let first = block.range.offset.get();
+                        (first, first + block.range.len - 1)
+                    }),
+            },
+            Request::OpenForWrite if editor.is_read_only() => Reply::Status(status::READ_ONLY),
+            Request::OpenForWrite => {
+                self.writable = true;
+                Reply::Status(status::OK)
+            }
+            Request::Read { offset, length } => {
+                match self.read(editor, offset, length.min(wire::CHUNK as u32) as usize) {
+                    Ok(bytes) => Reply::Read {
+                        status: bytes.len() as i32,
+                        bytes,
+                    },
+                    Err(error) => {
+                        self.notes.push(format!("FileRead failed: {error}"));
+                        Reply::Status(status::ERROR)
+                    }
+                }
+            }
+            Request::Write { offset, bytes } => self.write(editor, offset, bytes),
+            Request::SetError { text } => {
+                self.error = Some(text);
+                Reply::Status(status::ERROR)
+            }
+            Request::MarkBlock { start, end } => mark_block(editor, start, end),
+            Request::GlobalToLocal { offset } => match editor.executable() {
+                Some(image) => match image.file_view_va(FileOffset::new(offset)) {
+                    Ok(address) => Reply::Offset {
+                        status: status::OK,
+                        offset: address.get(),
+                    },
+                    Err(_) => not_found(),
+                },
+                None if offset <= editor.document().len() => Reply::Offset {
+                    status: status::OK,
+                    offset,
+                },
+                None => not_found(),
+            },
+            Request::LocalToGlobal { offset } => match editor.executable() {
+                Some(image) => match image.va_to_file(VirtualAddress::new(offset)) {
+                    Ok(file) => Reply::Offset {
+                        status: status::OK,
+                        offset: file.get(),
+                    },
+                    Err(_) => not_found(),
+                },
+                None if offset <= editor.document().len() => Reply::Offset {
+                    status: status::OK,
+                    offset,
+                },
+                None => not_found(),
+            },
+            Request::Find {
+                flags,
+                offset,
+                data,
+                mask,
+            } => self.find(editor, flags, offset, data, mask),
+            Request::Names { .. } => {
+                self.notes
+                    .push("the module used the Names service, which hiewbie does not provide yet");
+                Reply::Name {
+                    status: status::ERROR,
+                    name: String::new(),
+                    offset: abi::OFFSET_NOT_FOUND,
+                    local: false,
+                }
+            }
+            Request::ColorMarker { .. } => {
+                self.notes.push(
+                    "the module used the ColorMarker service, which hiewbie does not provide yet",
+                );
+                Reply::Status(status::ERROR)
+            }
+            request => return Served::User(request),
+        };
+        Served::Reply(reply)
+    }
+
+    fn write<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+        offset: u64,
+        bytes: Vec<u8>,
+    ) -> Reply {
+        if !self.writable || editor.is_read_only() {
+            return Reply::Status(status::READ_ONLY);
+        }
+        let length = bytes.len() as u64;
+        let fits = offset
+            .checked_add(length)
+            .is_some_and(|end| end <= editor.document().len());
+        if !fits {
+            self.notes
+                .push("the module wrote past the end of the file; hiewbie keeps the file length");
+            return Reply::Status(status::ERROR);
+        }
+        if self.staged_bytes + length > MAX_STAGED_BYTES {
+            self.notes.push(format!(
+                "the module wrote more than {} MiB in one run",
+                MAX_STAGED_BYTES >> 20
+            ));
+            return Reply::Status(status::ERROR);
+        }
+        if !bytes.is_empty() {
+            self.staged_bytes += length;
+            self.staged.push(Staged { offset, bytes });
+        }
+        // The module expects zero for a write that succeeded.
+        Reply::Status(status::OK)
+    }
+
+    fn find<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+        flags: i32,
+        offset: u64,
+        data: Vec<u8>,
+        mask: Option<Vec<u8>>,
+    ) -> Reply {
+        let (flags, data, mask, from) = if flags & find::NEXT != 0 && data.is_empty() {
+            let Some(last) = &self.last_find else {
+                return not_found();
+            };
+            let from = if last.flags & find::BACKWARD != 0 {
+                match last.found.checked_sub(1) {
+                    Some(from) => from,
+                    None => return not_found(),
+                }
+            } else {
+                last.found + 1
+            };
+            (last.flags, last.data.clone(), last.mask.clone(), from)
+        } else {
+            (flags, data, mask, offset)
+        };
+        if data.is_empty() || mask.as_ref().is_some_and(|mask| mask.len() != data.len()) {
+            return Reply::Offset {
+                status: status::PARAMETER_INVALID,
+                offset: abi::OFFSET_NOT_FOUND,
+            };
+        }
+        let (low, high) = match editor
+            .block_selection()
+            .filter(|_| flags & find::IN_BLOCK != 0)
+        {
+            Some(block) => (
+                block.range.offset.get(),
+                block.range.offset.get() + block.range.len,
+            ),
+            None => (0, editor.document().len()),
+        };
+        let found = match self.scan(editor, &data, mask.as_deref(), flags, from, (low, high)) {
+            Ok(found) => found,
+            Err(error) => {
+                self.notes.push(format!("Find failed: {error}"));
+                return not_found();
+            }
+        };
+        match found {
+            Some(found) => {
+                self.last_find = Some(LastFind {
+                    flags,
+                    data,
+                    mask,
+                    found,
+                });
+                Reply::Offset {
+                    status: status::OK,
+                    offset: found,
+                }
+            }
+            None => not_found(),
+        }
+    }
+
+    fn scan<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+        data: &[u8],
+        mask: Option<&[u8]>,
+        flags: i32,
+        from: u64,
+        (low, high): (u64, u64),
+    ) -> Result<Option<u64>, Error> {
+        let exact = flags & find::CASE_SENSITIVE != 0;
+        let matches = |window: &[u8]| {
+            window
+                .iter()
+                .zip(data)
+                .enumerate()
+                .all(|(index, (&byte, &wanted))| {
+                    let keep = mask.map_or(0xFF, |mask| mask[index]);
+                    let (byte, wanted) = (byte & keep, wanted & keep);
+                    byte == wanted || (!exact && byte.eq_ignore_ascii_case(&wanted))
+                })
+        };
+        let width = data.len() as u64;
+        if high < low + width {
+            return Ok(None);
+        }
+        let last_start = high - width;
+        let chunk = wire::CHUNK as u64;
+        let mut examined = 0;
+        if flags & find::BACKWARD == 0 {
+            let mut start = from.max(low);
+            while start <= last_start && examined < MAX_FIND_BYTES {
+                let count = chunk.min(last_start - start + 1);
+                let bytes = self.read(editor, start, (count + width - 1) as usize)?;
+                if let Some(found) = bytes.windows(data.len()).position(matches) {
+                    return Ok(Some(start + found as u64));
+                }
+                start += count;
+                examined += count;
+            }
+        } else {
+            let mut end = from.min(last_start) + 1;
+            while end > low && examined < MAX_FIND_BYTES {
+                let start = end.saturating_sub(chunk).max(low);
+                let bytes = self.read(editor, start, (end - start + width - 1) as usize)?;
+                if let Some(found) = bytes.windows(data.len()).rposition(matches) {
+                    return Ok(Some(start + found as u64));
+                }
+                examined += end - start;
+                end = start;
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether the module wrote anything in this invocation.
+    pub(crate) fn wrote(&self) -> bool {
+        !self.staged.is_empty()
+    }
+
+    /// The writes as one proposed edit of the document the invocation read.
+    pub(crate) fn proposal<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+    ) -> Result<Option<ProposedEdit>, String> {
+        if self.staged.is_empty() {
+            return Ok(None);
+        }
+        let revision = self
+            .revision
+            .clone()
+            .ok_or("the document changed while the module ran")?;
+        let mut spans: Vec<(u64, u64)> = self
+            .staged
+            .iter()
+            .map(|write| (write.offset, write.offset + write.bytes.len() as u64))
+            .collect();
+        spans.sort_unstable();
+        let mut merged: Vec<(u64, u64)> = Vec::new();
+        for (start, end) in spans {
+            match merged.last_mut() {
+                // Close writes are diffed together, so that their changes
+                // can share a range.
+                Some(last) if start.saturating_sub(last.1) < DIFFERENCE_GAP as u64 => {
+                    last.1 = last.1.max(end);
+                }
+                _ => merged.push((start, end)),
+            }
+        }
+        // Modules often write back a whole header to change one field; the
+        // review shows only the bytes that change.
+        let mut ranges = Vec::new();
+        for (start, end) in merged {
+            let length = (end - start) as usize;
+            let old = read_document(editor, start, length).map_err(|error| error.to_string())?;
+            let new = self
+                .read(editor, start, length)
+                .map_err(|error| error.to_string())?;
+            for run in differences(&old, &new) {
+                ranges.push(LiteralReplacement {
+                    offset: FileOffset::new(start + run.start as u64),
+                    removed: run.len() as u64,
+                    bytes: new[run].to_vec(),
+                });
+            }
+        }
+        if ranges.is_empty() {
+            self.notes
+                .push("the module wrote the bytes that were already there");
+            return Ok(None);
+        }
+        ProposedEdit::new(
+            editor.document_mut(),
+            FileOffset::new(0),
+            revision,
+            Vec::new(),
+            Edited::Ranges(ranges),
+        )
+        .map_err(|error| error.to_string())
+    }
+}
+
+/// Reads the document without the module's writes, in the pieces the
+/// document allows.
+fn read_document<S: ByteSource>(
+    editor: &mut Editor<S>,
+    offset: u64,
+    length: usize,
+) -> Result<Vec<u8>, Error> {
+    let total = editor.document().len();
+    let available = total.saturating_sub(offset).min(length as u64) as usize;
+    let mut bytes = vec![0; available];
+    let mut done = 0;
+    while done < available {
+        let piece = (available - done).min(MAX_READ_BYTES);
+        let read = editor.document_mut().read_at(
+            FileOffset::new(offset + done as u64),
+            &mut bytes[done..done + piece],
+        )?;
+        if read == 0 {
+            break;
+        }
+        done += read;
+    }
+    bytes.truncate(done);
+    Ok(bytes)
+}
+
+/// Unchanged bytes shorter than this between two changes stay inside one
+/// range, so a review does not list every other byte separately.
+const DIFFERENCE_GAP: usize = 16;
+
+/// The runs of `new` that differ from `old`, as offsets into both.
+fn differences(old: &[u8], new: &[u8]) -> Vec<std::ops::Range<usize>> {
+    let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+    for (index, _) in old.iter().zip(new).enumerate().filter(|(_, (a, b))| a != b) {
+        match runs.last_mut() {
+            Some(run) if index - run.end < DIFFERENCE_GAP => run.end = index + 1,
+            _ => runs.push(index..index + 1),
+        }
+    }
+    runs
+}
+
+fn not_found() -> Reply {
+    Reply::Offset {
+        status: status::ERROR,
+        offset: abi::OFFSET_NOT_FOUND,
+    }
+}
+
+fn mark_block<S: ByteSource>(editor: &mut Editor<S>, start: u64, end: u64) -> Reply {
+    if start == abi::OFFSET_NOT_FOUND && end == abi::OFFSET_NOT_FOUND {
+        return match editor.dispatch(Command::ClearBlock) {
+            Ok(_) => Reply::Status(status::OK),
+            Err(_) => Reply::Status(status::ERROR),
+        };
+    }
+    let (first, last) = (start.min(end), start.max(end));
+    if last >= editor.document().len() {
+        return Reply::Status(status::ARGUMENT_INVALID);
+    }
+    let range = FileRange {
+        offset: FileOffset::new(first),
+        len: last - first + 1,
+    };
+    match editor.dispatch(Command::SelectFileBlock(range)) {
+        Ok(_) => Reply::Status(status::OK),
+        Err(_) => Reply::Status(status::ERROR),
+    }
+}
+
+/// What the module asked for when it returned.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Returned {
+    pub(crate) result: i32,
+    pub(crate) actions: u32,
+    pub(crate) offset: u64,
+    pub(crate) mode: u8,
+}
+
+impl Returned {
+    /// The view mode to switch to, when the module set one.
+    pub(crate) fn mode(&self) -> Option<ViewMode> {
+        if self.result < 0 || self.actions & action::SET_MODE == 0 {
+            return None;
+        }
+        match self.mode {
+            action::MODE_TEXT => Some(ViewMode::Text),
+            action::MODE_HEX => Some(ViewMode::Hex),
+            action::MODE_CODE => Some(ViewMode::Code),
+            _ => None,
+        }
+    }
+
+    /// The file offset to go to, when the module set one.
+    pub(crate) fn offset(&self) -> Option<FileOffset> {
+        (self.result >= 0 && self.actions & action::SET_OFFSET != 0)
+            .then(|| FileOffset::new(self.offset))
+    }
+}
+
+/// The message for a module result below zero.
+pub(crate) fn failure(result: i32, error: Option<&str>) -> String {
+    match error {
+        Some(error) if !error.is_empty() => error.to_owned(),
+        _ => match status::describe(result) {
+            Some(reason) => format!("{reason} ({result})"),
+            None => format!("the module returned {result}"),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hiewbie_core::MemorySource;
+
+    fn editor(bytes: &[u8]) -> Editor<MemorySource> {
+        Editor::new(
+            hiewbie_core::Document::new(MemorySource::new(bytes.to_vec())),
+            false,
+        )
+    }
+
+    fn reply(served: Served) -> Reply {
+        match served {
+            Served::Reply(reply) => reply,
+            Served::User(request) => panic!("{request:?} needs the user"),
+        }
+    }
+
+    #[test]
+    fn reads_see_earlier_writes_and_the_writes_become_one_proposal() {
+        let mut editor = editor(b"0123456789");
+        let mut gateway = Gateway::new(&mut editor, "C:\\x.bin");
+        assert_eq!(
+            reply(gateway.serve(
+                &mut editor,
+                Request::Write {
+                    offset: 2,
+                    bytes: b"ab".to_vec(),
+                }
+            )),
+            Reply::Status(status::READ_ONLY)
+        );
+        assert_eq!(
+            reply(gateway.serve(&mut editor, Request::OpenForWrite)),
+            Reply::Status(status::OK)
+        );
+        for (offset, bytes) in [(2, b"ab".to_vec()), (3, b"XY".to_vec()), (8, b"z".to_vec())] {
+            assert_eq!(
+                reply(gateway.serve(&mut editor, Request::Write { offset, bytes })),
+                Reply::Status(status::OK)
+            );
+        }
+        assert_eq!(
+            reply(gateway.serve(
+                &mut editor,
+                Request::Read {
+                    offset: 1,
+                    length: 100,
+                }
+            )),
+            Reply::Read {
+                status: 9,
+                bytes: b"1aXY567z9".to_vec(),
+            }
+        );
+        // Nothing changed in the editor yet.
+        let mut original = [0; 10];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut original)
+            .unwrap();
+        assert_eq!(&original, b"0123456789");
+        let proposal = gateway.proposal(&mut editor).unwrap().unwrap();
+        // Changes 2..5 and 8 are close enough to review as one range.
+        assert_eq!(proposal.ranges(), 1);
+        assert_eq!(proposal.length_change(), 0);
+        editor.apply_extension_edit(&proposal).unwrap();
+        let mut edited = [0; 10];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut edited)
+            .unwrap();
+        assert_eq!(&edited, b"01aXY567z9");
+        // One undo step restores the file.
+        editor.dispatch(Command::Undo).unwrap();
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut edited)
+            .unwrap();
+        assert_eq!(&edited, b"0123456789");
+    }
+
+    #[test]
+    fn writes_outside_the_file_or_to_a_read_only_file_fail() {
+        let mut editor = editor(b"0123");
+        let mut gateway = Gateway::new(&mut editor, "x");
+        reply(gateway.serve(&mut editor, Request::OpenForWrite));
+        assert_eq!(
+            reply(gateway.serve(
+                &mut editor,
+                Request::Write {
+                    offset: 3,
+                    bytes: b"ab".to_vec(),
+                }
+            )),
+            Reply::Status(status::ERROR)
+        );
+        assert!(!gateway.wrote());
+        assert_eq!(gateway.notes.lines().len(), 1);
+        let mut read_only = Editor::new(
+            hiewbie_core::Document::new(MemorySource::new(b"0123".to_vec())),
+            true,
+        );
+        let mut gateway = Gateway::new(&mut read_only, "x");
+        assert_eq!(
+            reply(gateway.serve(&mut read_only, Request::OpenForWrite)),
+            Reply::Status(status::READ_ONLY)
+        );
+    }
+
+    #[test]
+    fn get_data_reports_the_block_as_first_and_last_offset() {
+        let mut editor = editor(&[0; 64]);
+        editor
+            .dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(0x10),
+                len: 0x10,
+            }))
+            .unwrap();
+        let mut gateway = Gateway::new(&mut editor, "C:\\a.exe");
+        let Reply::Data {
+            path,
+            length,
+            block,
+            ..
+        } = reply(gateway.serve(&mut editor, Request::GetData))
+        else {
+            panic!("data");
+        };
+        assert_eq!(
+            (path.as_str(), length, block),
+            ("C:\\a.exe", 64, Some((0x10, 0x1F)))
+        );
+        assert_ne!(state_flags(&editor) & abi::flag::MARKED_BLOCK, 0);
+        assert_eq!(
+            reply(gateway.serve(
+                &mut editor,
+                Request::MarkBlock {
+                    start: abi::OFFSET_NOT_FOUND,
+                    end: abi::OFFSET_NOT_FOUND,
+                }
+            )),
+            Reply::Status(status::OK)
+        );
+        assert_eq!(state_flags(&editor) & abi::flag::MARKED_BLOCK, 0);
+    }
+
+    #[test]
+    fn find_continues_masks_and_ignores_case_unless_asked() {
+        let mut editor = editor(b"xxABxxabxxAc");
+        let mut gateway = Gateway::new(&mut editor, "x");
+        let found = |gateway: &mut Gateway, editor: &mut Editor<MemorySource>, request| match reply(
+            gateway.serve(editor, request),
+        ) {
+            Reply::Offset { offset, .. } => offset,
+            other => panic!("{other:?}"),
+        };
+        let request = |flags, offset| Request::Find {
+            flags,
+            offset,
+            data: b"ab".to_vec(),
+            mask: None,
+        };
+        assert_eq!(found(&mut gateway, &mut editor, request(0, 0)), 2);
+        let next = Request::Find {
+            flags: find::NEXT,
+            offset: 0,
+            data: Vec::new(),
+            mask: None,
+        };
+        assert_eq!(found(&mut gateway, &mut editor, next.clone()), 6);
+        assert_eq!(
+            found(&mut gateway, &mut editor, next),
+            abi::OFFSET_NOT_FOUND
+        );
+        assert_eq!(
+            found(&mut gateway, &mut editor, request(find::CASE_SENSITIVE, 0)),
+            6
+        );
+        assert_eq!(
+            found(&mut gateway, &mut editor, request(find::BACKWARD, 11)),
+            6
+        );
+        let masked = Request::Find {
+            flags: find::USE_MASK | find::CASE_SENSITIVE,
+            offset: 7,
+            data: b"A?".to_vec(),
+            mask: Some(vec![0xFF, 0]),
+        };
+        assert_eq!(found(&mut gateway, &mut editor, masked), 10);
+    }
+
+    #[test]
+    fn user_requests_go_to_the_frontend() {
+        let mut editor = editor(b"0");
+        let mut gateway = Gateway::new(&mut editor, "x");
+        assert!(matches!(
+            gateway.serve(
+                &mut editor,
+                Request::Message {
+                    title: String::new(),
+                    text: "Do it?".into(),
+                }
+            ),
+            Served::User(Request::Message { .. })
+        ));
+        assert_eq!(
+            reply(gateway.serve(
+                &mut editor,
+                Request::SetError {
+                    text: "Block too big".into(),
+                }
+            )),
+            Reply::Status(status::ERROR)
+        );
+        assert_eq!(gateway.error.as_deref(), Some("Block too big"));
+    }
+
+    #[test]
+    fn return_actions_apply_only_after_success() {
+        let returned = Returned {
+            result: 0,
+            actions: action::SET_OFFSET | action::SET_MODE,
+            offset: 0x40,
+            mode: action::MODE_CODE,
+        };
+        assert_eq!(returned.offset(), Some(FileOffset::new(0x40)));
+        assert_eq!(returned.mode(), Some(ViewMode::Code));
+        let failed = Returned {
+            result: -1,
+            ..returned
+        };
+        assert_eq!((failed.offset(), failed.mode()), (None, None));
+        assert_eq!(failure(-17, None), "the file is read-only (-17)");
+        assert_eq!(failure(-1, Some("Block too big")), "Block too big");
+    }
+
+    #[test]
+    fn inactive_modules_name_what_they_need() {
+        use abi::flag::{CODE, FILE, HEX, MARKED_BLOCK, PE, TEXT};
+        // XorBlock: hex or code mode, any file, a marked block.
+        let xor = 0x8000_1FDE;
+        assert_eq!(inactive_reason(xor, HEX | FILE | MARKED_BLOCK), None);
+        assert_eq!(
+            inactive_reason(xor, HEX | FILE).as_deref(),
+            Some("the module needs a marked block")
+        );
+        assert_eq!(
+            inactive_reason(xor, TEXT | FILE | MARKED_BLOCK).as_deref(),
+            Some("the module runs only in hex or code mode")
+        );
+        assert_eq!(
+            inactive_reason(HEX | CODE | PE, HEX | FILE).as_deref(),
+            Some("the module does not support this kind of file")
+        );
+    }
+
+    #[test]
+    fn proposals_keep_only_changed_bytes_and_reads_cross_the_document_limit() {
+        let size = 3 * MAX_READ_BYTES + 7;
+        let original: Vec<u8> = (0..size).map(|index| index as u8).collect();
+        let mut editor = editor(&original);
+        let mut gateway = Gateway::new(&mut editor, "x");
+        let Reply::Read { status, bytes } = reply(gateway.serve(
+            &mut editor,
+            Request::Read {
+                offset: 5,
+                length: size as u32,
+            },
+        )) else {
+            panic!("read");
+        };
+        assert_eq!((status as usize, &bytes[..]), (size - 5, &original[5..]));
+        reply(gateway.serve(&mut editor, Request::OpenForWrite));
+        // A header written back with one field changed.
+        let mut header = original[0x78..0x170].to_vec();
+        header[0x28..0x2B].copy_from_slice(&[0, 0x11, 0]);
+        reply(gateway.serve(
+            &mut editor,
+            Request::Write {
+                offset: 0x78,
+                bytes: header,
+            },
+        ));
+        let mut far = original[0x20000..0x20100].to_vec();
+        far[0x80] ^= 0xFF;
+        far[0xB0] ^= 0xFF;
+        reply(gateway.serve(
+            &mut editor,
+            Request::Write {
+                offset: 0x20000,
+                bytes: far,
+            },
+        ));
+        let proposal = gateway.proposal(&mut editor).unwrap().unwrap();
+        assert_eq!(proposal.ranges(), 3);
+        assert_eq!(proposal.changed_bytes(), 5);
+        let mut unchanged = Gateway::new(&mut editor, "x");
+        reply(unchanged.serve(&mut editor, Request::OpenForWrite));
+        reply(unchanged.serve(
+            &mut editor,
+            Request::Write {
+                offset: 0x78,
+                bytes: original[0x78..0x170].to_vec(),
+            },
+        ));
+        assert!(unchanged.proposal(&mut editor).unwrap().is_none());
+        assert_eq!(unchanged.notes.lines().len(), 1);
+    }
+
+    #[test]
+    fn repeated_notes_are_counted() {
+        let mut notes = Notes::default();
+        for _ in 0..3 {
+            notes.push("the module used the Names service");
+        }
+        notes.push("unload: gone");
+        assert_eq!(
+            notes.lines(),
+            [
+                "the module used the Names service (3 times)",
+                "unload: gone"
+            ]
+        );
+    }
+}

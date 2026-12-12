@@ -8,6 +8,8 @@ mod extension_http;
 mod extension_output;
 mod extension_program;
 mod extension_run;
+mod hem_output;
+mod hem_run;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
@@ -76,6 +78,10 @@ Options:
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --extension-service MANIFEST   Load a service the extension uses (repeatable)
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
+      --run-hem MODULE  Run an original 32-bit HEM module on Windows and print its report;
+                        it runs as native code with your rights, outside any sandbox
+      --hem-answer TEXT Answer its next question: a key, a menu item, text, text:TEXT,
+                        hex:BYTES, Esc, or Break for a waiting loop (repeatable, in order)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -185,6 +191,7 @@ enum OutputMode {
     Imports,
     Exports,
     Extension(Box<extension_output::Request>),
+    Hem(Box<hem_output::Request>),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -297,6 +304,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut search = search_output::Options::default();
     let mut extension_block = None;
     let mut extension_copy = None;
+    let mut hem_answers = Vec::new();
     let mut extension_derived = None;
     let mut extension_arguments = Vec::<(String, String)>::new();
     let mut extension_services = Vec::new();
@@ -425,6 +433,31 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     if output.replace(OutputMode::Extension(request)).is_some() {
                         return Err("noninteractive output modes are mutually exclusive".into());
                     }
+                    continue;
+                }
+                Some("--run-hem") => {
+                    let module = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--run-hem requires a module path")?;
+                    let request = Box::new(hem_output::Request {
+                        module: module.into(),
+                        block: None,
+                        copy: None,
+                        answers: Vec::new(),
+                        json: false,
+                    });
+                    if output.replace(OutputMode::Hem(request)).is_some() {
+                        return Err("noninteractive output modes are mutually exclusive".into());
+                    }
+                    continue;
+                }
+                Some("--hem-answer") => {
+                    let answer = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--hem-answer requires text in UTF-8")?;
+                    hem_answers.push(answer);
                     continue;
                 }
                 Some("--extension-block") => {
@@ -888,7 +921,30 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             Report::Encodings => Invocation::Encodings { json },
         });
     }
-    if let Some(OutputMode::Extension(request)) = &mut output {
+    if let Some(OutputMode::Hem(request)) = &mut output {
+        if extension_copy.is_some() && (read_only || device_access.is_some()) {
+            return Err("--extension-copy cannot be combined with --read-only or --device".into());
+        }
+        if extension_block.is_some() && position_requested {
+            return Err("--extension-block already selects the position".into());
+        }
+        if extension_derived.is_some()
+            || !extension_arguments.is_empty()
+            || !extension_services.is_empty()
+            || !extension_allowed.is_empty()
+        {
+            return Err(
+                "--run-hem accepts --extension-block, --extension-copy, --hem-answer and --json"
+                    .into(),
+            );
+        }
+        request.block = extension_block;
+        request.copy = extension_copy;
+        request.answers = hem_answers;
+        request.json = json;
+    } else if !hem_answers.is_empty() {
+        return Err("--hem-answer requires --run-hem".into());
+    } else if let Some(OutputMode::Extension(request)) = &mut output {
         if extension_copy.is_some() && (read_only || device_access.is_some()) {
             return Err("--extension-copy cannot be combined with --read-only or --device".into());
         }
@@ -993,7 +1049,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             "/O startup options cannot be combined with --mode, --entry, --end, or --offset".into(),
         );
     }
-    if mode_requested && output.is_some() {
+    // A HEM module checks the view mode it was started in.
+    if mode_requested && output.is_some() && !matches!(output, Some(OutputMode::Hem(_))) {
         return Err("--mode and /O startup options apply to interactive viewing".into());
     }
     if arm_revision.is_some()
@@ -1228,6 +1285,14 @@ fn run(options: Options) -> Result<(), String> {
     };
     if options.output != OutputMode::Interactive {
         options.startup.apply(&mut editor)?;
+        if let OutputMode::Hem(request) = &options.output {
+            return hem_output::run(
+                &mut editor,
+                &options.path,
+                request,
+                &mut io::stdout().lock(),
+            );
+        }
         if let OutputMode::Extension(request) = &options.output {
             let name = options.path.file_name().unwrap_or_default();
             editor.set_file_name(&name.to_string_lossy());
@@ -1272,7 +1337,9 @@ fn run(options: Options) -> Result<(), String> {
             OutputMode::Exports => {
                 symbol_output::write(&mut editor, Some(SymbolKind::Export), &mut output)
             }
-            OutputMode::Interactive | OutputMode::Extension(_) => unreachable!(),
+            OutputMode::Interactive | OutputMode::Extension(_) | OutputMode::Hem(_) => {
+                unreachable!()
+            }
         };
         return match result {
             Ok(()) => Ok(()),
