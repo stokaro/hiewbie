@@ -602,7 +602,10 @@ one undoable overwrite. An encoding longer than the current instruction
 requires explicit widening. By default a shorter encoding preserves the
 remaining bytes. F9 saves after closing the input. Ctrl+Z/Y undo and redo the
 complete overwrite. Alt+F2 in Code edit fills the current instruction with NOPs
-when there is no block. F2 in view opens block export.
+when there is no block and keeps the selected byte. If a staged overwrite
+makes the executable header unrecognizable, Code keeps the opened decoder
+while offsets remain stable. Save and discard inspect the resulting bytes
+again. F2 in view opens block export.
 
 The [x86 grammar](x86-text-assembly.md) and [AArch64 grammar](aarch64-text-assembly.md)
 list the supported ISA and instruction forms. The terminal and browser share

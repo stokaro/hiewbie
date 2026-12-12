@@ -6119,6 +6119,47 @@ def tab_assembly(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+
+def decode_header_nop(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "nop-header.exe"
+    original = pe_fixture_bytes()
+    expected = b"\x90\x90" + original[2:]
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode header NOP preserves edit coordinates",
+                    editor_options=("--mode", "decode")) as session:
+        for discard in (True, False):
+            session.send(F3, "Enter Decode edit at the start of the PE32+ image", expect_output=b"EDITMODE")
+            session.send(b"\x1b[1;3Q", "Alt+F2 fills the selected instruction with NOPs")
+            session.wait_until(
+                lambda rows, _caret: (
+                    "EDITMODE a64 PE+ 00000000`00000000" in rows[0]
+                    and "9090" in rows[1] and "nop" in rows[1] and "[rax],al" in rows[2]
+                ),
+                "the NOP overwrite did not retain the x86-64 decoder, cursor, and physical rows",
+            )
+            session.expect_file(original, mtime_ns=mtime)
+            if discard:
+                session.send(ESC, "Discard and show the original mapped PE32+ view")
+                session.wait_until(
+                    lambda rows, _caret: "EDITMODE" not in rows[0] and "a64 PE+" in rows[0]
+                    and "4D5A" in rows[1],
+                    "discard did not restore the mapped PE view and original opcode bytes",
+                )
+                session.expect_file(original, mtime_ns=mtime)
+            else:
+                session.send(F9, "Save and re-inspect the changed signature", commit_path=path)
+                session.wait_until(
+                    lambda rows, _caret: "EDITMODE" not in rows[0] and "PE+" not in rows[0]
+                    and "9090" in rows[1],
+                    "save did not publish the overwrite and retire the former PE interpretation",
+                )
+                session.expect_file(expected)
+        session.send(F10, "Exit the saved file", expect_exit=True)
+        session.finish()
+
+
 def tall_text_viewport(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "tall.txt"
@@ -10302,6 +10343,8 @@ def main() -> int:
             print("PASS: individual nibble saves, EOF append and re-edit, Backspace restore, and a single Hex Search digit")
             tab_assembly(binary, root / "tab-assembly")
             print("PASS: Decode Tab loads, replaces, and saves an instruction")
+            decode_header_nop(binary, root / "decode-header-nop")
+            print("PASS: Decode NOP retains the cursor and format until discard or save")
             if sys.platform == "darwin":
                 macos_command_arrows(binary, root / "macos-command-arrows")
                 print("PASS: macOS Cmd+Up/Down navigation on a legacy VT")
