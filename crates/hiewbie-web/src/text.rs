@@ -31,7 +31,7 @@ impl TextEncoding {
             Self::Utf16Be => EncodingId::UTF16BE,
             Self::Native(id) => id,
         };
-        id.profile().capabilities.edit.then_some(id)
+        id.supports_character_edit().then_some(id)
     }
 
     pub(crate) fn label(self) -> &'static str {

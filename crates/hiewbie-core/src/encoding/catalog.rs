@@ -11,6 +11,13 @@ pub struct EncodingId {
 }
 
 impl EncodingId {
+    /// Direct character entry requires an encoding with independent units.
+    #[must_use]
+    pub fn supports_character_edit(self) -> bool {
+        let profile = self.profile();
+        profile.capabilities.edit && !super::multibyte::is_stateful(profile.backend)
+    }
+
     pub const ASCII: Self = Self::new("ascii", 0);
     pub const UTF8: Self = Self::new("utf-8", 1);
     pub const UTF16LE: Self = Self::new("utf-16le", 2);

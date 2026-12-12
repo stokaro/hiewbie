@@ -1150,10 +1150,8 @@ impl<S: ByteSource> Ui<S> {
         }
         let options = self.text_options();
         let decoder = self.text.encoding.decoder(options.detected);
-        if matches!(decoder, TextDecoder::Native(id) if !id.profile().capabilities.edit) {
-            self.notice(
-                "Text editing is unavailable for this native encoding; Tab selects raw Hex input",
-            );
+        if matches!(decoder, TextDecoder::Native(id) if !id.supports_character_edit()) {
+            self.notice("Ctrl+E opens the checked Text patch; Tab selects raw Hex input");
             return UiAction::Continue;
         }
         let Some(encoded) = decoder.encode(character) else {

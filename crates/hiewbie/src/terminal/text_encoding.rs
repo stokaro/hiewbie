@@ -629,7 +629,7 @@ impl TextDecoder<'_> {
     }
 
     pub(super) fn encode(self, character: char) -> Option<EncodedCharacter> {
-        if matches!(self, Self::Native(id) if !id.profile().capabilities.edit) {
+        if matches!(self, Self::Native(id) if !id.supports_character_edit()) {
             return None;
         }
         if let Self::Table(table) = self {

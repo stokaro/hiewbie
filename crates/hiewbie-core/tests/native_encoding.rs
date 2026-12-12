@@ -324,6 +324,13 @@ fn stateful_escapes_own_bytes_and_redundant_prior_escape_is_diagnosed() {
     assert_eq!(redundant[1].source, 3..6);
     assert_eq!(redundant[1].status, DecodeStatus::Control);
     assert!(!id.profile().capabilities.edit);
+    assert!(!id.supports_character_edit());
+    let mut document = Document::new(MemorySource::new(b"\x1b$B$\"".to_vec()));
+    assert!(matches!(
+        encoding::character_edit_span(&mut document, id, FileOffset::new(3), false),
+        Err(Error::Unavailable(_))
+    ));
+    assert!(!document.is_dirty());
     assert!(id.profile().capabilities.search);
     assert!(Decoder::new(id, 100).feed(b"A", false, 1).is_err());
 }

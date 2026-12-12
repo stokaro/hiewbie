@@ -186,6 +186,11 @@ pub fn character_edit_span<S: ByteSource>(
     cursor: FileOffset,
     inserting: bool,
 ) -> Result<u8, Error> {
+    if !id.supports_character_edit() {
+        return Err(Error::Unavailable(
+            "This encoding requires a checked Text patch",
+        ));
+    }
     let position = cursor.get();
     let mut decoder = decoder_at(document, id, position)?;
     let mut bytes = [0; 8];
