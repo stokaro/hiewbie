@@ -488,10 +488,13 @@ hiewbie's own plugin API and discovery workflow are tracked in
 [#83](https://github.com/stokaro/hiewbie/issues/83). The investigation in
 [#84](https://github.com/stokaro/hiewbie/issues/84) deferred the Windows adapter
 and recorded its constraints. The later [portable-runtime research](adr/0011-portable-hem-runtime.md)
-executes two original modules on native and browser hosts, but its final
-restricted-interpreter decision remains open under
-[#159](https://github.com/stokaro/hiewbie/issues/159). It does not make that
-adapter a shipped capability. The [compatibility ledger](compatibility-status.md#ext)
+executes two original modules on native and browser hosts and accepts a narrow
+restricted-interpreter direction under
+[#159](https://github.com/stokaro/hiewbie/issues/159). Production runtime and
+native/browser transaction and UI integration remain separately owned by
+[#516](https://github.com/stokaro/hiewbie/issues/516) and
+[#517](https://github.com/stokaro/hiewbie/issues/517); the decision does not
+make the adapter a shipped capability. The [compatibility ledger](compatibility-status.md#ext)
 tracks the manifest support already available and the remaining work.
 
 ## 10. Dependency candidates and licensing

@@ -110,6 +110,28 @@ node experiments/hem-loader/probe_theseus_chrome.mjs "$theseus_source/web" "$chr
 The recorded worker ran the path-remapped artifact in Chromium 159 on macOS
 arm64. [Browser fixture results](../../docs/evidence/hem-theseus-wasm.json)
 
+## Static translation of the generated HEM fixture
+
+The upstream fixture replays above did not identify a HEM-specific boundary.
+The generated `x86-interpreter/module.c` was therefore rebuilt as a PE32 i386
+DLL with no imports and an exported `Hem_Load` at virtual address
+`0x10001020`. The binary is generated evidence and is not committed.
+
+At the pinned Theseus revision, `tc --exe hemprobe.dll --out output` exited 1
+with `unexpected file extension`. The translator's command boundary accepts
+`.exe` and `.com`, but not the generated HEM DLL.
+
+At the pinned ARET revision, `--mode info`, `--mode imports`, and `--mode walls`
+accepted the DLL. ARET reported zero imports, two recovered functions, and no
+lift gaps. The exported `Hem_Load` was not one of those recovered functions;
+the Wasm attempt with `--entry 10001020` exited 1 with `entry function
+0x10001020 was not recovered`. It produced neither C nor Wasm.
+
+These are the first tool-owned failures after feeding both routes the HEM ABI
+fixture itself. Neither route reached a HiewGate callback, so static translation
+remains deferred rather than negatively qualified for all future tools.
+[Machine-readable record](../../docs/evidence/hem-static-hemprobe.json)
+
 ## retrowin32 PE32 interpreter fixture for #159
 
 At [retrowin32 revision `7c92430`](https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded),
@@ -151,12 +173,47 @@ FreeLibrary returned success
 reload retained guest state
 ```
 
+The exact native `x86-emu` graph was separately resolved with default features
+disabled. It contains 62 packages (27 workspace, 35 registry) and contains
+neither `unicorn-engine` nor SDL. A clean target build with a warm registry
+cache took 56.06 seconds and reached 616 MB maximum RSS on macOS arm64.
+[Build and dependency audit](../../docs/evidence/hem-retrowin32-build-audit.json)
+
+The generated host lifecycle was then run once cold and 100 more times, each in
+a new interpreter process. Cold wall time was 83.5 ms; warm process p50 was
+15.4 ms, p95 was 30.9 ms, and a separately timed process reached 9.24 MB peak
+RSS. These figures deliberately do not claim latency for a retained plugin
+instance. [Raw timing samples](../../docs/evidence/hem-retrowin32-macos-metrics.json)
+
+A conditional generated fixture also makes the in-guest gateway invoke a guest
+callback before the gateway returns. The module checks the callback input,
+writes a known payload, and returns a known value. The host verifies that value
+and payload while its gateway-active guard is still set. Both gateway and
+callback remain x86 code in the same emulated address space: this checks packed
+ABI and indirect calls, not suspension or re-entry across a Rust/JavaScript
+runtime boundary. Build `module.c` and `host.c` with `-DPROBE_NESTED_CALLBACK` and the
+same PE32 command above, adding `-march=i586 -mno-sse -mno-sse2 -mno-mmx`, then
+run the checked reducer:
+
+```sh
+python3 experiments/hem-loader/probe_retrowin32_nested.py \
+  "$retrowin32" "$nested_build"
+```
+
+The macOS arm64 run returned zero after both callbacks and retained the exact
+trace and artifact identities in the
+[nested-callback record](../../docs/evidence/hem-retrowin32-nested-callback.json).
+
 The same PE32 host and DLL ran under WOW64 in Windows Server Core
 10.0.20348.5499 in a Hyper-V container. The host printed `reload started with
-fresh guest state` and exited 0. The pinned interpreter's `FreeLibrary` shim
-returns success without unmapping the module. A working adapter would need its
-own guest isolation and teardown strategy. Browser execution of this interpreter
-remains open.
+fresh guest state` and exited 0. A separate
+[machine-readable Windows helper record](https://github.com/stokaro/hiewbie/blob/0f71ef1e/docs/evidence/hem/windows-helper-reference.json)
+retains 14 scenarios over nine original modules, complete reports, hashes, and
+changed bytes. That native-helper record uses different input documents and is
+not claimed as byte-for-byte agreement with this portable replay. The pinned
+interpreter's `FreeLibrary` shim returns success without unmapping the module.
+A working adapter would need its own guest isolation and teardown strategy.
+Browser execution of this interpreter is qualified separately below.
 
 ## Original PE32 modules through a fixture gateway
 
@@ -200,6 +257,33 @@ replies, coarse guest bounds and in-memory document establish behavior for these
 pinned DLLs. A supported adapter still needs isolated execution, full guest-address
 validation, user-controlled continuations and the editor's revision and transaction
 checks.
+
+### Dynamic XorBlock Win32 shim trace
+
+The exact interpreter revision was rebuilt with the one-line
+[dispatcher instrumentation](retrowin32-win32-trace.patch). It records the
+guest return address and `Shim.name` immediately before dispatch. The bounded
+[trace probe](probe_retrowin32_win32_trace.py) reruns XorBlock accept, cancel,
+and read-only scenarios, requires their existing exact guest contract, and
+separates calls originating inside the relocated module image from calls in the
+generated host.
+
+```sh
+patch -p1 -d "$retrowin" < \
+  experiments/hem-loader/retrowin32-win32-trace.patch
+CARGO_TARGET_DIR="$trace_target" cargo +1.100.1 build --locked \
+  -p retrowin32 --no-default-features --features x86-emu
+python3 experiments/hem-loader/probe_retrowin32_win32_trace.py \
+  "$trace_target/debug/retrowin32" "$guest_build" "$xor_module"
+```
+
+The result contains 50 matrix rows derived from the checked static inventory:
+22 shimmed imports were reached, 21 ordinary shims were not reached, and all
+seven `todo!()` panic stubs were not reached. Each scenario made 40
+module-origin calls. Five unique generated-host calls were recorded separately
+and excluded from the module result by caller address. Passing these scenarios
+does not qualify the 28 unreached imports. [Machine-readable trace and complete
+call order](../../docs/evidence/hem-retrowin32-xor-win32-trace.json)
 
 Download `PeEntryPointHere105.zip` and `XorBlock.zip` from the official catalog,
 extract the two `.hem` members outside the repository, and set `pe_module` and
@@ -409,8 +493,8 @@ files in `interactive_dir` and pass that directory as the last argument to
 still use `build_dir`.
 
 In each interactive run the generated host's synchronous HEM gateway reads
-one byte from a read-only virtual reply file. The worker asks the browser
-page for a decision, then waits on one shared 32-bit cell separate from
+one byte per prompt from a read-only virtual reply file. The worker asks the
+browser page for a decision, then waits on one shared 32-bit cell separate from
 guest memory. The page answers on a later event-loop turn. The local server
 supplies COOP and COEP for [cross-origin isolation](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated).
 The worker's wait has a five-second deadline. The page pauses the active
@@ -424,9 +508,10 @@ native fixture. A timeout ends the guest call through a normal short read.
 Throwing a JavaScript exception through the Wasm import can leave a borrowed
 wasm-bindgen object that must be discarded with its worker.
 
-This experiment uses one prompt per execution and a fixed reply format. It
-leaves the live editor dialog wiring, multiple simultaneous prompts, and
-HEM-to-HEM reentrancy for the adapter investigation.
+This fixed reply format does not implement live editor dialogs, repeated prompts
+within one module invocation, or simultaneous independent prompts. HEM-to-HEM
+discovery and portable runtime re-entry also remain production adapter work.
+The generated callback fixture above does not qualify those paths.
 
 #### Worker failure isolation and resource limits
 
@@ -512,13 +597,16 @@ timed operations on each host.
 
 The same probe passed natively on macOS 27.2.1 arm64 and in a Linux x86-64
 container. Handling noninteractive gateway calls inside the callback instead
-of returning to the Python loop reduced the median warm operation to
-0.434–0.437 ms on macOS and 0.416–0.449 ms on Linux. The measured process peak
-RSS was 34,291,712 bytes and 35,659,776 bytes respectively. These timings include
-the Python adapter and an immediate synthetic UI answer, but exclude real UI,
-disk I/O, startup, and a native Windows baseline. They are latency observations
-for this small module, not emulator slowdown or bulk-transform throughput.
-[Compact results](../../docs/evidence/hem-unicorn-portable.json)
+of returning to the Python loop produced warm p50 values of 0.449–0.452 ms on
+macOS and 0.513–0.557 ms on Linux. The corresponding p95 ranges were
+1.714–19.110 ms and 0.807–0.858 ms; the noisy macOS tail is retained in the raw
+record. Measured process peak RSS was 34,996,224 bytes and 35,901,440 bytes.
+These timings include the Python adapter and an immediate synthetic UI answer,
+but exclude real UI, disk I/O, startup, and a native Windows baseline. They are
+latency observations for this small module, not emulator slowdown or
+bulk-transform throughput. [Compact results](../../docs/evidence/hem-unicorn-portable.json)
+are generated from the complete [macOS](../../docs/evidence/hem-unicorn-macos-raw.json)
+and [Linux](../../docs/evidence/hem-unicorn-linux-raw.json) reports.
 
 On the tested Mac, a restricted filesystem sandbox denied the cache-line
 `sysctl` used by Unicorn. Its fallback read of `CTR_EL0` then trapped. The same
@@ -540,7 +628,15 @@ python3 -m venv "$venv"
 "$venv/bin/python" experiments/hem-loader/test_unicorn_hem.py
 "$venv/bin/python" experiments/hem-loader/probe_unicorn_hem.py \
   "$pe_module" --repeats 200
+python3 experiments/hem-loader/summarize_unicorn_hem.py \
+  docs/evidence/hem-unicorn-macos-raw.json \
+  docs/evidence/hem-unicorn-linux-raw.json
 ```
+
+The reducer rejects a failed probe, an unexpected module hash, incomplete host
+or scheduling matrices, nonexact document results, changed inputs, mismatched
+limits, and any report with fewer than the recorded 200 warm operations per
+run. Its output is the checked compact record above.
 
 Unicorn 2.1.4 is GPLv2 and uses a native library. It is useful as a development
 oracle, but it is not selected for an MIT hiewbie release or for the browser.

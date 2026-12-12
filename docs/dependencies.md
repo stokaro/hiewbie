@@ -40,7 +40,7 @@ external tools and user-supplied original modules under
 | --- | --- | --- |
 | Unicorn | 2.1.4 | GPLv2 native emulator used only by the Python development oracle; it cannot enter an MIT hiewbie distribution under the tested arrangement |
 | pefile | 2024.8.26 | MIT Python package used only by opt-in inventory and Unicorn probes |
-| retrowin32 | `7c9243072755da54054bcaa9e1351371af638ded` | Top-level repository declares Apache-2.0; the revision is the upstream abandonment commit, and the exact enabled Cargo feature and transitive license graph remain unaudited |
+| retrowin32 | `7c9243072755da54054bcaa9e1351371af638ded` | Top-level repository declares Apache-2.0 and the revision is the upstream abandonment commit. The exact native `x86-emu` CLI graph contains 62 packages and excludes `unicorn-engine` and SDL; [the audit record](evidence/hem-retrowin32-build-audit.json) retains license-expression counts. File-level provenance and notice assembly remain open. |
 | ARET | pinned in the experiment record | External static-translation research input; no source or generated artifact is distributed by hiewbie |
 | Theseus | pinned in the experiment record | External static-translation research input; its translated example is not a HEM runtime dependency |
 
