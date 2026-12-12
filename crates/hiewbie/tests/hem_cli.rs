@@ -518,7 +518,6 @@ fn data_execution_prevention_follows_the_modules_own_mark() {
         "{unmarked}"
     );
 }
-<<<<<<< HEAD
 
 #[test]
 fn a_crash_names_the_module_and_the_offset() {
@@ -548,5 +547,3 @@ fn a_crash_names_the_module_and_the_offset() {
         "{report}"
     );
 }
-=======
->>>>>>> origin/main
