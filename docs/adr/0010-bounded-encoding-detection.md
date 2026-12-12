@@ -51,6 +51,14 @@ provenance and the locked dependency tree before choosing a runtime dependency.
 | [charset-normalizer-rs 1.1.0](https://docs.rs/crate/charset-normalizer-rs/1.1.0) | `1bcded52e1791e12f57d3cae6758bbc4718ae038` | `2f222a8380768a3f6cd3fb0a77f710e6e08113c815399b8609d1f1d18db40640` | Compare the MIT-licensed byte-input library with CLI and performance features disabled. The published manifest has no minimum Rust declaration. |
 | [chardet 7.7.0](https://github.com/chardet/chardet/releases/tag/7.7.0) | `7a87294fc93a72ef82d4ab1ef18d35e3abf061e7` | `0ba38a05201b0abf7570c12d8af45c30b2af835bd5cc52bfc7105082eda82c1e` | Compare the source distribution as a Python 3.10+ development baseline. The project identifies the rewrite as 0BSD. |
 
+An initial native chardetng run used its single-guess API on the exact
+calibration and synthetic control windows, with no TLD hint and with UTF-8
+and ISO-2022-JP enabled. It returned an encoding on all six binary controls.
+It also returned the same label for the two Shift JIS profiles and another
+shared label for the two Big5 profiles. Evaluate this candidate behind the
+shared evidence and native decoding checks. Report exact and compatible
+mapping outcomes separately. A raw guess alone supplies no abstention policy.
+
 ## Evaluation and acceptance
 
 Freeze the corpus and its split before tuning. Record the original document
