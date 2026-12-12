@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "host": {
+    "system": "Darwin",
+    "machine": "arm64"
+  },
+  "interpreter": {
+    "path": "retrowin32",
+    "sha256": "6db65ccf9fdc560c713617502bc55dfe4d5569fc7cf35a1863907bb5198d80f3"
+  },
+  "guest": {
+    "host_sha256": "0812067a1b8c894ec8ba09f08f20ec9b5e511d3ef28f09aa45a732d2004e453d",
+    "module_sha256": "93159c4f8a75e5c7608f58045393214e633a2539dfa1f5d982e5f627dfe11535",
+    "exit_code": 0,
+    "stdout": [
+      "loaded PE32 DLL",
+      "Hem_Load registered entry and unload",
+      "two callbacks returned while their HEM gateway calls were active",
+      "FreeLibrary returned success"
+    ]
+  },
+  "assertion": {
+    "gateway_calls": 2,
+    "callbacks_completed_while_gateway_active": 2,
+    "nested_callback_return_and_payload_validated": true,
+    "boundary": "in-guest-x86-only",
+    "portable_host_reentry_qualified": false
+  }
+}

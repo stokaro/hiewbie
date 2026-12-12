@@ -1,0 +1,777 @@
+{
+  "schema_version": 1,
+  "status": "pass",
+  "scope": "dynamic Win32 shim trace for three XorBlock gateway scenarios",
+  "interpreter_source_revision": "7c9243072755da54054bcaa9e1351371af638ded",
+  "interpreter_sha256": "8b4804137c0f41b52d504157d874853cc39dd4cc8c7b84138f794ac0072076ce",
+  "instrumentation_patch": {
+    "path": "experiments/hem-loader/retrowin32-win32-trace.patch",
+    "sha256": "1f98ce13fde1aa0610bd666ee0d094d59e78a8f5f1963cbe10a45fbffb481c9e",
+    "behavior": "write Shim.name to stderr immediately before dispatch"
+  },
+  "module": {
+    "name": "XorBlock 1.00",
+    "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
+    "redistributed": false
+  },
+  "cases": {
+    "accept": {
+      "guest_sha256": "535804eae8b12b15f0243c771101c0e527200fc46c3f168e0bc9d6904d12839b",
+      "guest_exit": 0,
+      "contract_trace": [
+        "module loaded",
+        "init 00000000 0000010C",
+        "initialized",
+        "entry 00000000 00000002",
+        "counts 00000001 00000001",
+        "no HEM unload callback",
+        "FreeLibrary returned success",
+        "staged bytes match the expected patch"
+      ],
+      "module_image_range": [
+        "0x210000",
+        "0x21c000"
+      ],
+      "win32_call_count": 40,
+      "win32_calls_in_order": [
+        "GetVersion",
+        "HeapCreate",
+        "GetVersionExA",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "TlsAlloc",
+        "HeapAlloc",
+        "TlsSetValue",
+        "GetCurrentThreadId",
+        "GetCommandLineA",
+        "GetEnvironmentStringsW",
+        "WideCharToMultiByte",
+        "HeapAlloc",
+        "WideCharToMultiByte",
+        "FreeEnvironmentStringsW",
+        "HeapAlloc",
+        "GetStartupInfoA",
+        "GetStdHandle",
+        "GetFileType",
+        "GetStdHandle",
+        "GetFileType",
+        "GetStdHandle",
+        "GetFileType",
+        "SetHandleCount",
+        "HeapAlloc",
+        "EnterCriticalSection",
+        "InitializeCriticalSection",
+        "LeaveCriticalSection",
+        "EnterCriticalSection",
+        "GetACP",
+        "GetCPInfo",
+        "GetCPInfo",
+        "LeaveCriticalSection",
+        "GetModuleFileNameA",
+        "HeapAlloc",
+        "HeapAlloc",
+        "HeapAlloc",
+        "HeapFree"
+      ],
+      "win32_call_counts": {
+        "EnterCriticalSection": 2,
+        "FreeEnvironmentStringsW": 1,
+        "GetACP": 1,
+        "GetCPInfo": 2,
+        "GetCommandLineA": 1,
+        "GetCurrentThreadId": 1,
+        "GetEnvironmentStringsW": 1,
+        "GetFileType": 3,
+        "GetModuleFileNameA": 1,
+        "GetStartupInfoA": 1,
+        "GetStdHandle": 3,
+        "GetVersion": 1,
+        "GetVersionExA": 1,
+        "HeapAlloc": 7,
+        "HeapCreate": 1,
+        "HeapFree": 1,
+        "InitializeCriticalSection": 5,
+        "LeaveCriticalSection": 2,
+        "SetHandleCount": 1,
+        "TlsAlloc": 1,
+        "TlsSetValue": 1,
+        "WideCharToMultiByte": 2
+      },
+      "unique_win32_calls": [
+        "EnterCriticalSection",
+        "FreeEnvironmentStringsW",
+        "GetACP",
+        "GetCPInfo",
+        "GetCommandLineA",
+        "GetCurrentThreadId",
+        "GetEnvironmentStringsW",
+        "GetFileType",
+        "GetModuleFileNameA",
+        "GetStartupInfoA",
+        "GetStdHandle",
+        "GetVersion",
+        "GetVersionExA",
+        "HeapAlloc",
+        "HeapCreate",
+        "HeapFree",
+        "InitializeCriticalSection",
+        "LeaveCriticalSection",
+        "SetHandleCount",
+        "TlsAlloc",
+        "TlsSetValue",
+        "WideCharToMultiByte"
+      ],
+      "process_win32_call_count": 108,
+      "process_win32_call_counts": {
+        "EnterCriticalSection": 2,
+        "ExitProcess": 1,
+        "FreeEnvironmentStringsW": 1,
+        "FreeLibrary": 1,
+        "GetACP": 1,
+        "GetCPInfo": 2,
+        "GetCommandLineA": 1,
+        "GetCurrentThreadId": 1,
+        "GetEnvironmentStringsW": 1,
+        "GetFileType": 3,
+        "GetModuleFileNameA": 1,
+        "GetProcAddress": 1,
+        "GetStartupInfoA": 1,
+        "GetStdHandle": 35,
+        "GetVersion": 1,
+        "GetVersionExA": 1,
+        "HeapAlloc": 7,
+        "HeapCreate": 1,
+        "HeapFree": 1,
+        "InitializeCriticalSection": 5,
+        "LeaveCriticalSection": 2,
+        "LoadLibraryA": 1,
+        "SetHandleCount": 1,
+        "TlsAlloc": 1,
+        "TlsSetValue": 1,
+        "WideCharToMultiByte": 2,
+        "WriteFile": 32
+      },
+      "host_only_win32_calls": [
+        "ExitProcess",
+        "FreeLibrary",
+        "GetProcAddress",
+        "LoadLibraryA",
+        "WriteFile"
+      ],
+      "panic_stub_calls": []
+    },
+    "cancel": {
+      "guest_sha256": "70701c5567d680f492592fcd70fb6855189b86256bb561ee32ba04269c1916ce",
+      "guest_exit": 0,
+      "contract_trace": [
+        "module loaded",
+        "init 00000000 0000010C",
+        "initialized",
+        "entry 00000000 00000002",
+        "counts 00000000 00000000",
+        "no HEM unload callback",
+        "FreeLibrary returned success",
+        "staged bytes match the original document"
+      ],
+      "module_image_range": [
+        "0x210000",
+        "0x21c000"
+      ],
+      "win32_call_count": 40,
+      "win32_calls_in_order": [
+        "GetVersion",
+        "HeapCreate",
+        "GetVersionExA",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "TlsAlloc",
+        "HeapAlloc",
+        "TlsSetValue",
+        "GetCurrentThreadId",
+        "GetCommandLineA",
+        "GetEnvironmentStringsW",
+        "WideCharToMultiByte",
+        "HeapAlloc",
+        "WideCharToMultiByte",
+        "FreeEnvironmentStringsW",
+        "HeapAlloc",
+        "GetStartupInfoA",
+        "GetStdHandle",
+        "GetFileType",
+        "GetStdHandle",
+        "GetFileType",
+        "GetStdHandle",
+        "GetFileType",
+        "SetHandleCount",
+        "HeapAlloc",
+        "EnterCriticalSection",
+        "InitializeCriticalSection",
+        "LeaveCriticalSection",
+        "EnterCriticalSection",
+        "GetACP",
+        "GetCPInfo",
+        "GetCPInfo",
+        "LeaveCriticalSection",
+        "GetModuleFileNameA",
+        "HeapAlloc",
+        "HeapAlloc",
+        "HeapAlloc",
+        "HeapFree"
+      ],
+      "win32_call_counts": {
+        "EnterCriticalSection": 2,
+        "FreeEnvironmentStringsW": 1,
+        "GetACP": 1,
+        "GetCPInfo": 2,
+        "GetCommandLineA": 1,
+        "GetCurrentThreadId": 1,
+        "GetEnvironmentStringsW": 1,
+        "GetFileType": 3,
+        "GetModuleFileNameA": 1,
+        "GetStartupInfoA": 1,
+        "GetStdHandle": 3,
+        "GetVersion": 1,
+        "GetVersionExA": 1,
+        "HeapAlloc": 7,
+        "HeapCreate": 1,
+        "HeapFree": 1,
+        "InitializeCriticalSection": 5,
+        "LeaveCriticalSection": 2,
+        "SetHandleCount": 1,
+        "TlsAlloc": 1,
+        "TlsSetValue": 1,
+        "WideCharToMultiByte": 2
+      },
+      "unique_win32_calls": [
+        "EnterCriticalSection",
+        "FreeEnvironmentStringsW",
+        "GetACP",
+        "GetCPInfo",
+        "GetCommandLineA",
+        "GetCurrentThreadId",
+        "GetEnvironmentStringsW",
+        "GetFileType",
+        "GetModuleFileNameA",
+        "GetStartupInfoA",
+        "GetStdHandle",
+        "GetVersion",
+        "GetVersionExA",
+        "HeapAlloc",
+        "HeapCreate",
+        "HeapFree",
+        "InitializeCriticalSection",
+        "LeaveCriticalSection",
+        "SetHandleCount",
+        "TlsAlloc",
+        "TlsSetValue",
+        "WideCharToMultiByte"
+      ],
+      "process_win32_call_count": 80,
+      "process_win32_call_counts": {
+        "EnterCriticalSection": 2,
+        "ExitProcess": 1,
+        "FreeEnvironmentStringsW": 1,
+        "FreeLibrary": 1,
+        "GetACP": 1,
+        "GetCPInfo": 2,
+        "GetCommandLineA": 1,
+        "GetCurrentThreadId": 1,
+        "GetEnvironmentStringsW": 1,
+        "GetFileType": 3,
+        "GetModuleFileNameA": 1,
+        "GetProcAddress": 1,
+        "GetStartupInfoA": 1,
+        "GetStdHandle": 21,
+        "GetVersion": 1,
+        "GetVersionExA": 1,
+        "HeapAlloc": 7,
+        "HeapCreate": 1,
+        "HeapFree": 1,
+        "InitializeCriticalSection": 5,
+        "LeaveCriticalSection": 2,
+        "LoadLibraryA": 1,
+        "SetHandleCount": 1,
+        "TlsAlloc": 1,
+        "TlsSetValue": 1,
+        "WideCharToMultiByte": 2,
+        "WriteFile": 18
+      },
+      "host_only_win32_calls": [
+        "ExitProcess",
+        "FreeLibrary",
+        "GetProcAddress",
+        "LoadLibraryA",
+        "WriteFile"
+      ],
+      "panic_stub_calls": []
+    },
+    "read-only": {
+      "guest_sha256": "4afe565a4513aad9e0b36278694938b7aba8ac6f569a6a8ca43857a4f9cf2f13",
+      "guest_exit": 0,
+      "contract_trace": [
+        "module loaded",
+        "init 00000000 0000010C",
+        "initialized",
+        "entry FFFFFFEF 00000000",
+        "counts 00000000 00000000",
+        "no HEM unload callback",
+        "FreeLibrary returned success",
+        "staged bytes match the original document"
+      ],
+      "module_image_range": [
+        "0x210000",
+        "0x21c000"
+      ],
+      "win32_call_count": 40,
+      "win32_calls_in_order": [
+        "GetVersion",
+        "HeapCreate",
+        "GetVersionExA",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "InitializeCriticalSection",
+        "TlsAlloc",
+        "HeapAlloc",
+        "TlsSetValue",
+        "GetCurrentThreadId",
+        "GetCommandLineA",
+        "GetEnvironmentStringsW",
+        "WideCharToMultiByte",
+        "HeapAlloc",
+        "WideCharToMultiByte",
+        "FreeEnvironmentStringsW",
+        "HeapAlloc",
+        "GetStartupInfoA",
+        "GetStdHandle",
+        "GetFileType",
+        "GetStdHandle",
+        "GetFileType",
+        "GetStdHandle",
+        "GetFileType",
+        "SetHandleCount",
+        "HeapAlloc",
+        "EnterCriticalSection",
+        "InitializeCriticalSection",
+        "LeaveCriticalSection",
+        "EnterCriticalSection",
+        "GetACP",
+        "GetCPInfo",
+        "GetCPInfo",
+        "LeaveCriticalSection",
+        "GetModuleFileNameA",
+        "HeapAlloc",
+        "HeapAlloc",
+        "HeapAlloc",
+        "HeapFree"
+      ],
+      "win32_call_counts": {
+        "EnterCriticalSection": 2,
+        "FreeEnvironmentStringsW": 1,
+        "GetACP": 1,
+        "GetCPInfo": 2,
+        "GetCommandLineA": 1,
+        "GetCurrentThreadId": 1,
+        "GetEnvironmentStringsW": 1,
+        "GetFileType": 3,
+        "GetModuleFileNameA": 1,
+        "GetStartupInfoA": 1,
+        "GetStdHandle": 3,
+        "GetVersion": 1,
+        "GetVersionExA": 1,
+        "HeapAlloc": 7,
+        "HeapCreate": 1,
+        "HeapFree": 1,
+        "InitializeCriticalSection": 5,
+        "LeaveCriticalSection": 2,
+        "SetHandleCount": 1,
+        "TlsAlloc": 1,
+        "TlsSetValue": 1,
+        "WideCharToMultiByte": 2
+      },
+      "unique_win32_calls": [
+        "EnterCriticalSection",
+        "FreeEnvironmentStringsW",
+        "GetACP",
+        "GetCPInfo",
+        "GetCommandLineA",
+        "GetCurrentThreadId",
+        "GetEnvironmentStringsW",
+        "GetFileType",
+        "GetModuleFileNameA",
+        "GetStartupInfoA",
+        "GetStdHandle",
+        "GetVersion",
+        "GetVersionExA",
+        "HeapAlloc",
+        "HeapCreate",
+        "HeapFree",
+        "InitializeCriticalSection",
+        "LeaveCriticalSection",
+        "SetHandleCount",
+        "TlsAlloc",
+        "TlsSetValue",
+        "WideCharToMultiByte"
+      ],
+      "process_win32_call_count": 84,
+      "process_win32_call_counts": {
+        "EnterCriticalSection": 2,
+        "ExitProcess": 1,
+        "FreeEnvironmentStringsW": 1,
+        "FreeLibrary": 1,
+        "GetACP": 1,
+        "GetCPInfo": 2,
+        "GetCommandLineA": 1,
+        "GetCurrentThreadId": 1,
+        "GetEnvironmentStringsW": 1,
+        "GetFileType": 3,
+        "GetModuleFileNameA": 1,
+        "GetProcAddress": 1,
+        "GetStartupInfoA": 1,
+        "GetStdHandle": 23,
+        "GetVersion": 1,
+        "GetVersionExA": 1,
+        "HeapAlloc": 7,
+        "HeapCreate": 1,
+        "HeapFree": 1,
+        "InitializeCriticalSection": 5,
+        "LeaveCriticalSection": 2,
+        "LoadLibraryA": 1,
+        "SetHandleCount": 1,
+        "TlsAlloc": 1,
+        "TlsSetValue": 1,
+        "WideCharToMultiByte": 2,
+        "WriteFile": 20
+      },
+      "host_only_win32_calls": [
+        "ExitProcess",
+        "FreeLibrary",
+        "GetProcAddress",
+        "LoadLibraryA",
+        "WriteFile"
+      ],
+      "panic_stub_calls": []
+    }
+  },
+  "reached_win32_calls": [
+    "EnterCriticalSection",
+    "FreeEnvironmentStringsW",
+    "GetACP",
+    "GetCPInfo",
+    "GetCommandLineA",
+    "GetCurrentThreadId",
+    "GetEnvironmentStringsW",
+    "GetFileType",
+    "GetModuleFileNameA",
+    "GetStartupInfoA",
+    "GetStdHandle",
+    "GetVersion",
+    "GetVersionExA",
+    "HeapAlloc",
+    "HeapCreate",
+    "HeapFree",
+    "InitializeCriticalSection",
+    "LeaveCriticalSection",
+    "SetHandleCount",
+    "TlsAlloc",
+    "TlsSetValue",
+    "WideCharToMultiByte"
+  ],
+  "static_win32_import_count": 50,
+  "unreached_static_win32_imports": [
+    "DeleteCriticalSection",
+    "ExitProcess",
+    "FreeEnvironmentStringsA",
+    "GetCurrentProcess",
+    "GetEnvironmentStrings",
+    "GetEnvironmentVariableA",
+    "GetLastError",
+    "GetModuleHandleA",
+    "GetOEMCP",
+    "GetProcAddress",
+    "GetStringTypeA",
+    "GetStringTypeW",
+    "HeapDestroy",
+    "HeapReAlloc",
+    "InterlockedDecrement",
+    "InterlockedIncrement",
+    "LCMapStringA",
+    "LCMapStringW",
+    "LoadLibraryA",
+    "MultiByteToWideChar",
+    "RtlUnwind",
+    "SetLastError",
+    "TerminateProcess",
+    "TlsFree",
+    "TlsGetValue",
+    "VirtualAlloc",
+    "VirtualFree",
+    "WriteFile"
+  ],
+  "reached_panic_stubs": [],
+  "static_panic_stubs": [
+    "GetOEMCP",
+    "GetStringTypeA",
+    "GetStringTypeW",
+    "LCMapStringA",
+    "LCMapStringW",
+    "RtlUnwind",
+    "TerminateProcess"
+  ],
+  "import_matrix": [
+    {
+      "name": "DeleteCriticalSection",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "EnterCriticalSection",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "ExitProcess",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "FreeEnvironmentStringsA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "FreeEnvironmentStringsW",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetACP",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetCPInfo",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetCommandLineA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetCurrentProcess",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetCurrentThreadId",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetEnvironmentStrings",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetEnvironmentStringsW",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetEnvironmentVariableA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetFileType",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetLastError",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetModuleFileNameA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetModuleHandleA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetOEMCP",
+      "interpreter_handler": "panic-stub",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetProcAddress",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetStartupInfoA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetStdHandle",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetStringTypeA",
+      "interpreter_handler": "panic-stub",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetStringTypeW",
+      "interpreter_handler": "panic-stub",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "GetVersion",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "GetVersionExA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "HeapAlloc",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "HeapCreate",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "HeapDestroy",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "HeapFree",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "HeapReAlloc",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "InitializeCriticalSection",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "InterlockedDecrement",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "InterlockedIncrement",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "LCMapStringA",
+      "interpreter_handler": "panic-stub",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "LCMapStringW",
+      "interpreter_handler": "panic-stub",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "LeaveCriticalSection",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "LoadLibraryA",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "MultiByteToWideChar",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "RtlUnwind",
+      "interpreter_handler": "panic-stub",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "SetHandleCount",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "SetLastError",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "TerminateProcess",
+      "interpreter_handler": "panic-stub",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "TlsAlloc",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "TlsFree",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "TlsGetValue",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "TlsSetValue",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "VirtualAlloc",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "VirtualFree",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    },
+    {
+      "name": "WideCharToMultiByte",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "reached"
+    },
+    {
+      "name": "WriteFile",
+      "interpreter_handler": "shimmed",
+      "dynamic_status": "unreached"
+    }
+  ]
+}

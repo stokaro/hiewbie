@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-12",
+  "scope": "First HEM-specific boundary reached by the pinned static translation candidates",
+  "host": {
+    "system": "macOS",
+    "version": "27.2.1",
+    "architecture": "arm64"
+  },
+  "fixture": {
+    "source": "experiments/hem-loader/x86-interpreter/module.c",
+    "compiler": "Zig 0.17.1 cc, target x86-windows-gnu",
+    "linker": "rust-lld from Rust 1.100.1, COFF link flavor",
+    "build_commands": [
+      "zig cc -target x86-windows-gnu -O2 -ffreestanding -fno-stack-protector -c experiments/hem-loader/x86-interpreter/module.c -o module.obj",
+      "rust-lld -flavor link /dll /nodefaultlib /machine:x86 /entry:DllMain@12 /base:0x10000000 /dynamicbase /timestamp:0 /alternatename:Hem_Load=_Hem_Load /out:hemprobe.dll module.obj"
+    ],
+    "format": "PE32 i386 DLL",
+    "entry_export": "Hem_Load",
+    "entry_virtual_address": "0x10001020",
+    "imports": 0,
+    "sha256": "a3c952f5f4affb5045c96cf277cdfc8e1373149dac0851a35721c036b5a74eea",
+    "redistributed": false
+  },
+  "attempts": [
+    {
+      "candidate": "Theseus",
+      "source_revision": "33ca29dc44cb914f7443aa5df90e8081820d1f67",
+      "toolchain": "rustc 1.102.0-nightly (2026-12-10)",
+      "command": "tc --exe hemprobe.dll --out output",
+      "exit_code": 1,
+      "first_failure": "unexpected file extension",
+      "classification": "The command-line translator admits .exe and .com inputs but rejects the generated HEM DLL before PE translation."
+    },
+    {
+      "candidate": "ARET",
+      "source_revision": "0708c37f65bdf6f0dc5a92e9bdf6398fd6169792",
+      "toolchain": "rustc 1.100.1 (2026-11-25)",
+      "preflight": {
+        "info_exit_code": 0,
+        "recognized_format": "PE32 i386 DLL",
+        "reported_imports": 0,
+        "walls_exit_code": 0,
+        "reported_recovered_functions": 1,
+        "reported_lift_gaps": 0
+      },
+      "command": "aret hemprobe.dll --mode transpile --target wasm --entry 10001020 --out-dir output",
+      "exit_code": 1,
+      "first_failure": "entry function 0x10001020 was not recovered",
+      "classification": "The PE loader accepts the DLL, but recovery does not seed the exported Hem_Load function, so translation stops before generating C or Wasm."
+    }
+  ],
+  "conclusion": "Both pinned routes were attempted with the generated HEM ABI DLL itself. Neither reached the HiewGate callback: Theseus rejects DLL input at its command boundary, while ARET accepts the PE32 DLL but does not recover its exported Hem_Load entry."
+}

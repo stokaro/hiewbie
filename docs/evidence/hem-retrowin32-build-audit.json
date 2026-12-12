@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-12",
+  "source_revision": "7c9243072755da54054bcaa9e1351371af638ded",
+  "source_revision_note": "upstream abandonment commit",
+  "host": "macOS 27.2.1 arm64",
+  "rust": "1.100.1",
+  "command": "cargo build --locked -p retrowin32 --no-default-features --features x86-emu",
+  "clean_target_directory": true,
+  "registry_cache_warm": true,
+  "build": {
+    "status": "pass with four upstream warnings",
+    "cargo_finished_seconds": 56.01,
+    "wall_seconds": 56.06,
+    "user_seconds": 38.93,
+    "system_seconds": 6.79,
+    "maximum_resident_set_bytes": 616038400
+  },
+  "selected_graph": {
+    "command": "cargo tree --locked -p retrowin32 --no-default-features --features x86-emu -e features",
+    "packages": 62,
+    "workspace_packages": 27,
+    "registry_packages": 35,
+    "contains_unicorn_engine": false,
+    "contains_sdl": false,
+    "registry_license_expressions": {
+      "MIT OR Apache-2.0": 22,
+      "BSD-3-Clause": 3,
+      "Apache-2.0 OR MIT": 2,
+      "MIT": 3,
+      "MIT/Apache-2.0": 1,
+      "Unlicense OR MIT": 1,
+      "Unlicense/MIT": 2,
+      "(MIT OR Apache-2.0) AND Unicode-DFS-2016": 1
+    },
+    "workspace_license": "The root repository contains Apache-2.0 LICENSE; the 27 selected workspace package manifests do not declare package-level license fields."
+  },
+  "conclusion": "The exact native x86-emu CLI graph excludes the GPLv2 unicorn-engine and SDL packages present elsewhere in the upstream lockfile. A production extraction still needs file-level provenance, notice assembly, and maintenance ownership."
+}

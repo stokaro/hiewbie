@@ -43,9 +43,18 @@ typedef struct {
     u64 cursor;
     unsigned char unused_trailing[24];
 } GetData;
+
+typedef struct {
+    int size;
+    int operation;
+    Callback callback;
+    int depth;
+    int callback_value;
+} NestedCall;
 #pragma pack(pop)
 
 _Static_assert(sizeof(Registration) == 268, "registration layout");
 _Static_assert(sizeof(Host) == 296, "host layout");
 _Static_assert(sizeof(Invocation) == 140, "invocation layout");
 _Static_assert(sizeof(GetData) == 312, "GetData layout");
+_Static_assert(sizeof(NestedCall) == 20, "NestedCall layout");
