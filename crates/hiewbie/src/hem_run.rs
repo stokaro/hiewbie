@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command as Process, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use hiewbie_core::extensions::{Edited, ProposedEdit};
 use hiewbie_core::formats::FileRange;
@@ -975,7 +975,77 @@ impl Returned {
         (self.result >= 0 && self.actions & action::SET_OFFSET != 0)
             .then(|| FileOffset::new(self.offset))
     }
+
+    /// Whether the module asked the host to read the file again, as a module
+    /// that changed the file itself does.
+    pub(crate) fn reload(&self) -> bool {
+        self.result >= 0 && self.actions & action::RELOAD != 0
+    }
 }
+
+/// Files up to this size are hashed for a [`FileStamp`]. Larger files are
+/// compared by length and modification time only.
+const HASHED_BYTES: u64 = 64 << 20;
+
+/// The length, modification time and, for files up to [`HASHED_BYTES`], the
+/// SHA-256 of the open file. A module is native code and can change the file
+/// itself; comparing stamps from before and after a run shows that it did.
+/// The hash matters: Windows does not update the modification time for
+/// writes through a mapped view, which is how CheckSumAdjust writes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct FileStamp {
+    len: u64,
+    modified: Option<SystemTime>,
+    digest: Option<[u8; 32]>,
+}
+
+impl FileStamp {
+    /// None when the path names no regular file, such as a device.
+    pub(crate) fn read(path: &Path) -> Option<Self> {
+        let metadata = std::fs::metadata(path).ok()?;
+        if !metadata.is_file() {
+            return None;
+        }
+        let digest = if metadata.len() <= HASHED_BYTES {
+            Some(digest(path).ok()?)
+        } else {
+            None
+        };
+        Some(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+            digest,
+        })
+    }
+
+    /// Whether the file at `path` no longer matches this stamp, including
+    /// when it is gone.
+    pub(crate) fn changed(&self, path: &Path) -> bool {
+        Self::read(path).as_ref() != Some(self)
+    }
+}
+
+/// Reads at most [`HASHED_BYTES`] of a file in chunks and hashes them.
+fn digest(path: &Path) -> io::Result<[u8; 32]> {
+    use io::Read;
+    use sha2::{Digest, Sha256};
+    let file = std::fs::File::open(path)?;
+    let mut limited = file.take(HASHED_BYTES + 1);
+    let mut hasher = Sha256::new();
+    let mut chunk = vec![0; 64 * 1024];
+    loop {
+        let read = limited.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&chunk[..read]);
+    }
+    Ok(hasher.finalize().into())
+}
+
+/// The note for a module that changed the open file on disk.
+pub(crate) const CHANGED_ON_DISK: &str =
+    "the module changed the file on disk itself, outside hiewbie's review";
 
 /// The message for a module result below zero.
 pub(crate) fn failure(result: i32, error: Option<&str>) -> String {
@@ -1146,6 +1216,25 @@ mod tests {
             .read_at(FileOffset::new(0), &mut edited)
             .unwrap();
         assert_eq!(&edited, b"0123456789");
+    }
+
+    #[test]
+    fn a_stamp_sees_a_change_that_keeps_the_length_and_the_time() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("open.bin");
+        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        let stamp = FileStamp::read(&path).unwrap();
+        assert!(!stamp.changed(&path));
+        // Windows keeps the time for writes through a mapped view.
+        let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+        std::fs::write(&path, b"x123456789abcdef").unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(modified).unwrap();
+        drop(file);
+        assert!(stamp.changed(&path));
+        std::fs::remove_file(&path).unwrap();
+        assert!(stamp.changed(&path));
+        assert!(FileStamp::read(directory.path()).is_none());
     }
 
     #[test]

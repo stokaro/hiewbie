@@ -588,3 +588,56 @@ fn an_invalid_free_fails_the_call_and_the_module_goes_on() {
         "{output}"
     );
 }
+
+#[test]
+fn a_module_that_changes_the_file_itself_is_reported_and_gets_no_copy() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, mut expected) = input(directory.path());
+    let copy = directory.path().join("copy.bin");
+    // Item 15 writes 5A to the first byte with WriteFile and returns 0.
+    let output = run(
+        &host,
+        &module,
+        &[
+            "--hem-answer",
+            "15",
+            "--extension-copy",
+            copy.to_str().unwrap(),
+        ],
+        &file,
+    );
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("the module changed the file itself; no copy written")
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["result"], 0);
+    assert_eq!(report["file_changed"], true, "{report}");
+    assert!(report.get("reload").is_none(), "{report}");
+    let notes = report["notes"].to_string();
+    assert!(notes.contains("on disk itself"), "{notes}");
+    assert!(!copy.exists());
+    expected[0] = 0x5A;
+    assert_eq!(std::fs::read(&file).unwrap(), expected);
+}
+
+#[test]
+fn a_module_may_change_the_file_through_a_view_and_ask_for_a_reload() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, mut expected) = input(directory.path());
+    // Item 14 writes A5 to the first byte through a mapped view and returns
+    // the reload flag, as CheckSumAdjust does.
+    let output = report(&run(&host, &module, &["--hem-answer", "14"], &file));
+    assert_eq!(output["result"], 0);
+    assert_eq!(output["reload"], true, "{output}");
+    assert_eq!(output["file_changed"], true, "{output}");
+    expected[0] = 0xA5;
+    assert_eq!(std::fs::read(&file).unwrap(), expected);
+}

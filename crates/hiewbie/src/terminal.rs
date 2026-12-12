@@ -1792,6 +1792,8 @@ impl Dialog {
 
 struct Ui<S: ByteSource> {
     editor: Editor<S>,
+    /// The path the document was opened from, unescaped.
+    source_path: PathBuf,
     label: String,
     short_label: String,
     device_label: Option<&'static str>,
@@ -1917,6 +1919,7 @@ impl<S: ByteSource> Ui<S> {
         editor.set_file_name(&short_label.to_string_lossy());
         Self {
             editor,
+            source_path: PathBuf::from(&label),
             label: escaped_native_name(&label),
             short_label: escaped_native_name(short_label),
             device_label: None,
