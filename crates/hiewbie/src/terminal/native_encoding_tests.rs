@@ -86,6 +86,72 @@ fn native_picker_filters_aliases_previews_and_cancels_without_mutation() {
 }
 
 #[test]
+fn native_catalog_selects_every_profile_without_editing_the_document() {
+    // The P0 contract is independent of the generated catalog's contents.
+    let named = [
+        "ascii",
+        "utf-8",
+        "utf-16le",
+        "utf-16be",
+        "utf-16",
+        "utf-32le",
+        "utf-32be",
+        "utf-32",
+        "koi8-r",
+        "koi8-u",
+        "tis-620",
+        "macroman",
+        "maccyrillic",
+    ];
+    let iso = (1..=16)
+        .filter(|&part| part != 12)
+        .map(|part| format!("iso-8859-{part}"));
+    let windows = (1250..=1258).map(|page| format!("windows-{page}"));
+    let oem = [
+        437, 720, 737, 775, 850, 852, 855, 857, 858, 860, 861, 862, 863, 864, 865, 866, 869,
+    ]
+    .map(|page| format!("cp{page}"));
+    for required in named
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .chain(iso)
+        .chain(windows)
+        .chain(oem)
+    {
+        assert!(
+            encoding::resolve(&required).is_some(),
+            "P0 profile {required}"
+        );
+    }
+
+    let source = b"AB\xffC\n";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    for profile in encoding::profiles() {
+        let name = profile.id.as_str();
+        choose_native(&mut ui, name);
+        assert_eq!(
+            ui.text.encoding.annotation_profile().native_encoding,
+            Some(profile.id),
+            "{name}",
+        );
+        let decoder = match profile.id {
+            EncodingId::UTF16 => EncodingId::UTF16BE,
+            EncodingId::UTF32 => EncodingId::UTF32BE,
+            id => id,
+        };
+        assert_eq!(
+            ui.current_text_profile(),
+            hiewbie_core::strings::StringEncoding::Native(decoder),
+            "{name}",
+        );
+        assert_eq!(ui.editor.document().generation(), 0, "{name}");
+        assert_eq!(bytes(&mut ui), source, "{name}");
+        assert!(!ui.editor.document().is_dirty(), "{name}");
+    }
+}
+
+#[test]
 fn native_auto_uses_the_legacy_profile_and_explicit_detection_leaves_manual_selection_untouched() {
     let profile = encoding::resolve("windows-1250").unwrap();
     let source = encoding::encode(

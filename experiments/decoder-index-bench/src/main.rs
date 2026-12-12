@@ -1,4 +1,4 @@
-use hiewbie_decoder_index_measure::{measure, metric, prepare};
+use hiewbie_decoder_index_measure::{measure, measure_lookup, metric, prepare, prepare_lookup};
 
 fn thread_cpu_ns() -> u64 {
     let mut time = libc::timespec {
@@ -12,12 +12,28 @@ fn thread_cpu_ns() -> u64 {
 }
 
 fn main() {
-    let case = std::env::args().nth(1).unwrap().parse::<u32>().unwrap();
-    assert!(case < 16);
-    prepare(case);
+    let mut args = std::env::args().skip(1);
+    let argument = args
+        .next()
+        .expect("expected a checkpoint case or --lookup CASE");
+    let lookup = argument == "--lookup";
+    let case = if lookup {
+        args.next().expect("expected a lookup case")
+    } else {
+        argument
+    }
+    .parse::<u32>()
+    .unwrap();
+    let (begin, run): (extern "C" fn(u32), extern "C" fn(u32)) = if lookup {
+        (prepare_lookup, measure_lookup)
+    } else {
+        assert!(case < 16);
+        (prepare, measure)
+    };
+    begin(case);
     let start = std::time::Instant::now();
     let cpu_start = thread_cpu_ns();
-    measure(case);
+    run(case);
     let cpu = thread_cpu_ns() - cpu_start;
     let elapsed = start.elapsed().as_nanos();
     let metrics: Vec<_> = (0..9).map(|selector| metric(selector)).collect();

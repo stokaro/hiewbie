@@ -2,14 +2,49 @@
 """Validate and summarize the standalone decoder checkpoint experiment."""
 
 import json
+from math import ceil
 from pathlib import Path
 from statistics import median
 import sys
 
-native_path, browser_path = map(Path, sys.argv[1:])
+
+def summarize_lookup(native, browser):
+    print("| Codec | KiB | Path | Native CPU p50/p95 µs | WASM CPU p50/p95 µs | Allocations (native / WASM) | Peak bytes (native / WASM) |")
+    print("| --- | ---: | --- | ---: | ---: | ---: | ---: |")
+    checksums = {}
+    for case in range(12):
+        codec = "CP866" if case % 2 else "CP437"
+        kib = 64 if case < 6 else 512
+        path = ("Legacy lookup", "Catalog lookup", "Streaming decoder")[(case // 2) % 3]
+        times = []
+        allocations = []
+        peaks = []
+        for rows in (native, browser):
+            runs = [row for row in rows if row["case"] == case]
+            assert len(runs) == 21, (case, len(runs))
+            metrics = runs[0]["metrics"]
+            assert all(row["metrics"] == metrics for row in runs), case
+            size, _, _, _, count, retained, peak, checksum, consumed = metrics
+            assert size == consumed == kib * 1024 and retained == 0, (case, metrics)
+            assert checksums.setdefault((codec, kib), checksum) == checksum, (case, metrics)
+            cpu = sorted(row["cpu_ns"] for row in runs)
+            assert cpu[0] >= 0, case
+            times.append(f"{median(cpu) / 1000:.1f} / {cpu[ceil(0.95 * len(cpu)) - 1] / 1000:.1f}")
+            allocations.append(str(count))
+            peaks.append(str(peak))
+        print(f"| {codec} | {kib} | {path} | {' | '.join(times)} | "
+              f"{' / '.join(allocations)} | {' / '.join(peaks)} |")
+
+
+native_path, browser_path = map(Path, sys.argv[1:3])
 native = [json.loads(line) for line in native_path.read_text().splitlines()]
 browser = json.loads(browser_path.read_text())
 print(browser["userAgent"])
+
+if sys.argv[3:] == ["--lookup"]:
+    summarize_lookup(native, browser["results"])
+    sys.exit(0)
+assert not sys.argv[3:], sys.argv[3:]
 
 print("| Codec | Access | Context | Cache | Native CPU µs/seek | WASM CPU µs/seek | Bytes read per seek | Allocations/batch (native / WASM) | Live bytes (native / WASM) |")
 print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")

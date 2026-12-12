@@ -7,8 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [, , wasmPath, chrome] = process.argv;
-assert(wasmPath && chrome, "Usage: node chrome.mjs WASM CHROME");
+const [, , wasmPath, chrome, mode] = process.argv;
+assert(wasmPath && chrome && (mode === undefined || mode === "--lookup"), "Usage: node chrome.mjs WASM CHROME [--lookup]");
+const lookup = mode === "--lookup";
+const rounds = lookup ? 21 : 7;
+const cases = lookup ? 12 : 16;
 const wasm = await readFile(wasmPath);
 const profile = await mkdtemp(join(tmpdir(), "hiewbie-decoder-index-chrome-"));
 const server = createServer((request, response) => {
@@ -74,14 +77,14 @@ try {
         return metrics.find(({ name }) => name === "TaskDuration").value;
     };
     const results = [];
-    for (let round = -1; round < 7; round += 1) {
-        for (let index = 0; index < 16; index += 1) {
-            const scenario = ((round + 1) * 11 + index) % 16;
-            await evaluate(`measurement.prepare(${scenario})`);
+    for (let round = -1; round < rounds; round += 1) {
+        for (let index = 0; index < cases; index += 1) {
+            const scenario = ((round + 1) * 11 + index) % cases;
+            await evaluate(`measurement.${lookup ? "prepare_lookup" : "prepare"}(${scenario})`);
             const cpuStart = await taskSeconds();
             const result = await evaluate(`(() => {
                 const start = performance.now();
-                measurement.measure(${scenario});
+                measurement.${lookup ? "measure_lookup" : "measure"}(${scenario});
                 const wallNs = Math.round((performance.now() - start) * 1e6);
                 const metrics = Array.from({length: 9}, (_, index) => measurement.metric(index) >>> 0);
                 return { case: ${scenario}, wall_ns: wallNs, metrics };

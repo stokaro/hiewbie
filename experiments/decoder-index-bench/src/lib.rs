@@ -6,6 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use hiewbie_core::encoding::{self, DecoderIndexProgress};
 use hiewbie_core::{ByteSource, Document, Error, FileOffset};
 
+mod lookup;
+pub use lookup::{measure_lookup, prepare_lookup};
+
 const TIB: u64 = 1 << 40;
 const GIB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;

@@ -45,3 +45,34 @@ node chrome.mjs \
   "$CHROME_EXECUTABLE" > browser.json
 python3 summarize.py native.jsonl browser.json
 ```
+
+## Single-byte decoder baseline
+
+The lookup experiment measures the legacy CP437 and CP866 scalar functions,
+the native catalog lookup, and the native streaming decoder. It compares all
+three on the same deterministic 64 KiB and 512 KiB inputs. The input cycles
+through `20..7E` and `80..9F` in hexadecimal. Setup checks that the legacy and
+catalog mappings agree for each byte. The streaming run also checks the
+physical span of every decoded unit in 4 KiB input chunks. Input allocation is
+outside the measured phase. The report checks output checksums and consumed
+bytes across all variants and reports median and p95 thread CPU time, allocation
+requests, and additional peak requested heap bytes.
+
+After both release builds above, run the lookup cases from this directory.
+
+```sh
+bench="$CARGO_TARGET_DIR/release/hiewbie-decoder-index-measure"
+for case_number in $(seq 0 11); do
+  "$bench" --lookup "$case_number" >/dev/null
+done
+for round in $(seq 0 20); do
+  for index in $(seq 0 11); do
+    case_number=$(((round * 11 + index) % 12))
+    "$bench" --lookup "$case_number"
+  done
+done > lookup-native.jsonl
+node chrome.mjs \
+  "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/hiewbie_decoder_index_measure.wasm" \
+  "$CHROME_EXECUTABLE" --lookup > lookup-browser.json
+python3 summarize.py lookup-native.jsonl lookup-browser.json --lookup
+```
