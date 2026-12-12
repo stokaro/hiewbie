@@ -3298,11 +3298,17 @@ HIEW folder: modules in a `Hem` folder below it, and companion DLLs, settings an
 scripts next to `hiewbie.exe` (for example `HiewLua.dll` and the `LuaScripts`
 folder). Windows looks for a module's DLLs in the module's folder, then in that
 folder, then in the system folders. When a DLL is missing, the error names it,
-for example `MSVCR100.dll` from the Visual C++ 2010 runtime (x86).
+for example `MSVCR100.dll` from the Visual C++ 2010 runtime (x86). pyhiew needs a
+32-bit Python 2.7 and its `PyHiew` folder next to `hiewbie.exe`.
+
+The module shares the editor's console, as it shares HIEW's. EntropyAnalyzer and
+PInvoker find the editor's window through the console title and open their .NET
+viewers over it; without a console window they report that they cannot find it.
 
 A HEM is native code. It runs with your rights and can read and change anything
 your account can, outside the editor. Run only modules you trust. The helper keeps
-the module out of the editor's process and screen, but it is not a sandbox.
+the module out of the editor's process, but it is not a sandbox, and the module
+shares the editor's console.
 
 The module runs only when its registration accepts the view mode, the kind of
 file and the block, as in the F11 menu of HIEW; otherwise the command names what is
