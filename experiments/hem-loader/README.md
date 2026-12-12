@@ -66,3 +66,46 @@ No fixture produced a WASM module. This is a failure of the pinned translation
 path at its shared runtime boundary. A separate HEM adapter would need its own
 bounded services and evidence on real HEM modules.
 [Per-fixture results](../../docs/evidence/hem-aret-wasm.json)
+
+## Theseus WinAPI browser fixture for #159
+
+At [Theseus revision `33ca29dc`](https://github.com/evmar/theseus/tree/33ca29dc44cb914f7443aa5df90e8081820d1f67),
+the shipped WinAPI example contains a previously translated executable. Its
+worker ran in headless Chromium and wrote exactly `hello` to the upstream
+console. This establishes that the upstream example can execute in its browser
+host. The built module requires the shared-memory worker and wasm-bindgen
+host. Translation of a new DLL and the HEM callback ABI are separate tests.
+
+The upstream shell script expects `winapi.wasm`, while the locked package
+manifest names the emitted `cdylib` `winapi_lib.wasm`. Pass that actual path to
+wasm-bindgen and use `--out-name winapi` so the upstream worker finds it.
+Chromium reached cross-origin isolation when the loopback Vite server sent
+COOP and COEP headers. The replay starts a fresh browser profile and supplies
+these headers locally.
+
+Build in the external Theseus checkout with nightly `2026-12-11`, `rust-src`,
+and the upstream linker settings. Use a matching wasm-bindgen CLI `0.2.121`.
+
+```sh
+theseus_links='-Ctarget-feature=+atomics -Clink-args=--shared-memory -Clink-args=--max-memory=1073741824 -Clink-args=--import-memory -Clink-args=--export=__heap_base -Clink-args=--export=__wasm_init_tls -Clink-args=--export=__tls_size -Clink-args=--export=__tls_align -Clink-args=--export=__tls_base'
+theseus_sysroot=$(rustc +nightly-2026-12-11 --print sysroot)
+theseus_registry="${CARGO_HOME:-$HOME/.cargo}/registry"
+theseus_paths="--remap-path-prefix=$HOME=/build-home --remap-path-prefix=$PWD=/theseus --remap-path-prefix=$theseus_target=/target --remap-path-prefix=$theseus_sysroot=/rust-toolchain --remap-path-prefix=$theseus_registry=/cargo-registry"
+CARGO_TARGET_DIR="$theseus_target" RUSTFLAGS="$theseus_links $theseus_paths" \
+  cargo +nightly-2026-12-11 build --locked -F wasm_worker --lib \
+    -Z build-std=std,panic_abort --target wasm32-unknown-unknown -p winapi-exe
+wasm-bindgen --out-dir web/exe/winapi --out-name winapi --typescript \
+  --target web --reference-types \
+  "$theseus_target/wasm32-unknown-unknown/debug/winapi_lib.wasm"
+npm --prefix web ci --no-audit --no-fund
+```
+
+Run the probe from hiewbie with the paths to the external `web` directory
+and the Chromium executable. `$theseus_target` is a separate build directory.
+
+```sh
+node experiments/hem-loader/probe_theseus_chrome.mjs "$theseus_source/web" "$chrome"
+```
+
+The recorded worker ran the path-remapped artifact in Chromium 159 on macOS
+arm64. [Browser fixture results](../../docs/evidence/hem-theseus-wasm.json)
