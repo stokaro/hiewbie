@@ -169,6 +169,10 @@ def kit(arguments: argparse.Namespace) -> None:
     lines = [
         "@echo off",
         "cd /d C:\\probe",
+        # --extension-copy never replaces a file, so a reused container
+        # starts with an empty output folder.
+        "if exist out rmdir /s /q out",
+        "mkdir out",
         "ver > out\\os.txt",
         'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v UBR >> out\\os.txt',
         "echo %PROCESSOR_ARCHITECTURE% >> out\\os.txt",

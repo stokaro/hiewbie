@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "c59dec66607b6914ed5aae4ac2a5569f96a646d2",
+  "source_commit": "7eb7b534",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,13 +10,13 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation",
+    "container": "hiewbie-hem-ref (buster-home-win, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "93c93d4d44d6e6013e7486a4f5fa9bf91aca0e33202d412fbb84e964cf82b0da"
+        "sha256": "7e841128cbb8dbb6f63e6beab23e40d0697364e25d3bda2c02847e00a4482127"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "b94482cc71c8befcc586a06c4de4b71cb7180b353d938df4d4da07d28915d946"
+        "sha256": "62b96bdc03114d67380fe9c415a99e95b90f097c05367eea35732fd44e0ae8e8"
       }
     }
   },
@@ -29,8 +29,8 @@
     },
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
-      "size": 300032,
-      "sha256": "b94482cc71c8befcc586a06c4de4b71cb7180b353d938df4d4da07d28915d946",
+      "size": 307712,
+      "sha256": "62b96bdc03114d67380fe9c415a99e95b90f097c05367eea35732fd44e0ae8e8",
       "unchanged": true
     }
   },
@@ -142,7 +142,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\XorBlock.hem",
           "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
@@ -279,7 +279,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\XorBlock.hem",
           "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
@@ -339,7 +339,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\PeEntryPointHere.hem",
           "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
@@ -375,17 +375,17 @@
         }
       },
       "copy": {
-        "size": 300032,
-        "sha256": "328475243624dd48fe1e7708392ed4d99a179d16126b55718d95310fe00bebc8",
+        "size": 307712,
+        "sha256": "482433575cf73c6d06a83eacc72b91929dd2dca9e54f61cf4d4321ab4e46e8ed",
         "changed": [
           {
             "offset": "A0",
-            "before": "D2",
+            "before": "22",
             "after": "00"
           },
           {
             "offset": "A1",
-            "before": "82",
+            "before": "9B",
             "after": "11"
           },
           {
@@ -411,7 +411,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\PeEntryPointHere.hem",
           "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
@@ -460,7 +460,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\PeEntryPointHere.hem",
           "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
@@ -541,7 +541,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\Sample1.hem",
           "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11",
@@ -556,6 +556,12 @@
             "******************************************"
           ]
         },
+        "hem2hem": [
+          {
+            "requested": "SAMPLE TWO",
+            "result": -11
+          }
+        ],
         "result": 0,
         "set_offset": "0",
         "set_mode": "hex",
@@ -724,6 +730,115 @@
       }
     },
     {
+      "name": "sample1-sample2",
+      "module": "Sample1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-peer",
+        "mods\\Sample2.hem",
+        "--hem-answer",
+        "4",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\Sample1.hem",
+          "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11",
+          "name": "Hiew External Module: sample 1",
+          "short_name": "Sample ONE",
+          "version": "1.20",
+          "sdk": "0.46",
+          "flags": "00003FDF",
+          "about": [
+            "******************************************",
+            "This HEM is active for any files and disks",
+            "******************************************"
+          ]
+        },
+        "peers": [
+          {
+            "path": "mods\\Sample2.hem",
+            "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d",
+            "name": "Hiew External Module: sample 2",
+            "short_name": "Sample TWO",
+            "version": "1.01",
+            "sdk": "0.46",
+            "flags": "00000000",
+            "about": [
+              "Hem-to-hem Gate"
+            ]
+          }
+        ],
+        "hem2hem": [
+          {
+            "requested": "SAMPLE TWO",
+            "result": 0
+          }
+        ],
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "4",
+            "result": 4
+          },
+          {
+            "service": "Message",
+            "title": " SAMPLE NUMBER TWO ",
+            "text": [
+              "Hello from sample ONE!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Menu",
+            "title": " Menu ",
+            "text": [
+              "Hiew version",
+              "HEMCALL_TAG view",
+              "Name input",
+              "Call Sample2",
+              "Set return: mode & offset",
+              "Message wait test"
+            ],
+            "answer": "",
+            "result": 0
+          },
+          {
+            "service": "Message",
+            "title": " Sample 1 ",
+            "text": [
+              "Bye!"
+            ],
+            "answer": "",
+            "result": 27
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
       "name": "sample2",
       "module": "Sample2",
       "arguments": [
@@ -732,7 +847,7 @@
       ],
       "input": "data.bin",
       "exit_code": 1,
-      "stderr": "hiewbie: The module only serves other modules through Hem2Hem, which hiewbie does not provide",
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it",
       "report": null
     },
     {
@@ -752,7 +867,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\Sample3.hem",
           "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed",
@@ -810,7 +925,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\Sample3.hem",
           "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed",
@@ -859,7 +974,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\Hashes_200.hem",
           "sha256": "6b9bff31b5f59bd2566e904f63e555d494b323ed67ba72f39418c85110572474",
@@ -910,7 +1025,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\CopyAs.hem",
           "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579",
@@ -967,7 +1082,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\kiewtai.hem",
           "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
@@ -1157,7 +1272,7 @@
       ],
       "input": "data.bin",
       "exit_code": 1,
-      "stderr": "hiewbie: The module only serves other modules through Hem2Hem, which hiewbie does not provide",
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it",
       "report": null
     },
     {
@@ -1173,7 +1288,7 @@
       "exit_code": 0,
       "stderr": "",
       "report": {
-        "schema_version": 1,
+        "schema_version": 2,
         "module": {
           "path": "mods\\CalcLuator.hem",
           "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008",
@@ -1188,6 +1303,12 @@
             "**********************************************"
           ]
         },
+        "hem2hem": [
+          {
+            "requested": "SciView",
+            "result": -11
+          }
+        ],
         "result": 0,
         "set_offset": null,
         "set_mode": null,
@@ -1207,6 +1328,89 @@
       }
     },
     {
+      "name": "calcluator-peers",
+      "module": "CalcLuator",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-peer",
+        "mods\\SciView.hem",
+        "--hem-peer",
+        "mods\\HiewLua.hem",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module did not answer for 120 seconds and was stopped",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\CalcLuator.hem",
+          "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008",
+          "name": "Lua Calculator",
+          "short_name": "CalcLuator",
+          "version": "1.02",
+          "sdk": "0.30",
+          "flags": "00000FDF",
+          "about": [
+            "**********************************************",
+            "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
+            "**********************************************"
+          ]
+        },
+        "peers": [
+          {
+            "path": "mods\\SciView.hem",
+            "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d",
+            "name": "SciView",
+            "short_name": "SciView",
+            "version": "1.02",
+            "sdk": "0.30",
+            "flags": "00000FDF",
+            "about": [
+              "**********************************************",
+              "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
+              "**********************************************"
+            ]
+          },
+          {
+            "path": "mods\\HiewLua.hem",
+            "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6",
+            "name": "Lua interpreter for Hiew",
+            "short_name": "HiewLua",
+            "version": "1.02",
+            "sdk": "0.30",
+            "flags": "00000FDF",
+            "about": [
+              "***********************************************",
+              "*  FSC (c) 2007-2009. http://www.fsc-soft.com *",
+              "***********************************************"
+            ]
+          }
+        ],
+        "hem2hem": [
+          {
+            "requested": "SciView",
+            "result": 0
+          },
+          {
+            "requested": "HiewLua",
+            "result": 0
+          }
+        ],
+        "result": null,
+        "error": "the module did not answer for 120 seconds and was stopped",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [
+          "1 answers were not used"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
       "name": "sciview",
       "module": "SciView",
       "arguments": [
@@ -1215,7 +1419,7 @@
       ],
       "input": "data.bin",
       "exit_code": 1,
-      "stderr": "hiewbie: The module only serves other modules through Hem2Hem, which hiewbie does not provide",
+      "stderr": "hiewbie: The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it",
       "report": null
     },
     {

@@ -98,11 +98,12 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | XorBlock 1.00 | XORs the marked block with the entered mask; the copy holds the expected bytes |
 | PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); three header bytes change. Read-only files show its own message |
 | SDK Sample1 and Sample3 | Menu with function keys, window, text input, wait loop, return offset; Sample3's sum matches an independent calculation |
+| SDK Sample1 with Sample2 as a peer | Item 4 receives Sample2's gate, and Sample2 shows its own message through its own handle. Without the peer, the request is "not found" |
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
 | CopyAs 2.00 | Its menu of the block in six notations appears |
 | kiewtai 0.5 | Its MicrosoftPe parser runs; it names and colors fields through Names and ColorMarker (162 calls each), which return an error for now |
-| SDK Sample2, HiewLua 1.02, SciView 1.02 | Refused: they only serve other modules through Hem2Hem. HiewLua loads its `HiewLua.dll` from the program folder |
-| CalcLuator 1.02 | Runs and reports that it cannot reach SciView, which it calls through Hem2Hem |
+| SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
+| CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks |
 | pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window and restarts the host program, which is the helper |
