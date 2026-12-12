@@ -3277,7 +3277,12 @@ shows its result, notes, the edit it proposes and the names and comments it adds
 **F4** again removes them. **F5** applies the edit as one undo step; keep the
 names first. **F8** or Escape discards what is left. Colors are listed but not
 kept. A module that fails, crashes or is stopped leaves the document as it was,
-and the next run starts a new helper. F11 does not load Hem2Hem peers yet; such a
+and the next run starts a new helper. A module can also change the file on disk
+itself, as PE CheckSum Adjuster does. When the file's length, modification time
+or contents (for files up to 64 MiB) differ after the run, the review says so and
+drops the module's proposed edit, which describes the old bytes; closing the
+review reads the file again, as Alt+F4 does. For a larger file, the module's
+request to read the file again also does that when it proposed no edit. F11 does not load Hem2Hem peers yet; such a
 request gets "not found" and a note. On other hosts the rows say why they cannot
 run.
 
@@ -3337,7 +3342,11 @@ edited bytes, in a new file. A module that
 returns an error loses its writes. The report lists the questions and answers, the
 result, the error text the module set, where it asked the editor to go, the
 Hem2Hem gates it asked for, the names, comments and colors it proposes, and notes
-about services it used that hiewbie does not provide yet. `--json` prints the same as a schema version 2 object.
+about services it used that hiewbie does not provide yet. When the module asks
+the editor to read the file again, the report says so (`reload` in JSON). When
+the module changed the file on disk itself, the report says that too
+(`file_changed`), drops the proposed edit and writes no copy; the command then
+fails if `--extension-copy` was given. `--json` prints the same as a schema version 2 object.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.

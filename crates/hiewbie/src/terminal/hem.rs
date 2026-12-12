@@ -728,10 +728,15 @@ impl<S: ByteSource> Ui<S> {
             .stamp
             .as_ref()
             .is_some_and(|stamp| stamp.changed(&run.path));
-        // A module that asks for a reload after writing through the gateway
-        // gets its writes reviewed instead; the review shows them.
-        let reread =
-            changed || (returned.is_some_and(|returned| returned.reload()) && !run.gateway.wrote());
+        // XorBlock and PeEntryPointHere ask for a reload after writing
+        // through the gateway, and even when canceled. The hash shows whether
+        // the file changed; only without one does the request alone count,
+        // and then only when the review has no writes to show.
+        let unseen = run.stamp.as_ref().is_some_and(|stamp| !stamp.hashed());
+        let reread = changed
+            || (unseen
+                && returned.is_some_and(|returned| returned.reload())
+                && !run.gateway.wrote());
         if changed {
             run.gateway.notes.push(hem_run::CHANGED_ON_DISK);
         }

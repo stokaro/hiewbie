@@ -384,6 +384,41 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
 }
 
 #[test]
+fn a_canceled_xorblock_asks_for_a_reload_but_the_unchanged_file_is_kept() {
+    let Some(module) = user_module(
+        "HIEWBIE_HEM_XORBLOCK",
+        "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
+    ) else {
+        return;
+    };
+    let original: Vec<u8> = (0..=255).collect();
+    let (directory, mut ui) = with_modules(&original, &[("XorBlock.hem", &module)]);
+    let file = directory.path().join("open.bin");
+    std::fs::write(&file, &original).unwrap();
+    ui.source_path = file;
+    ui.editor
+        .dispatch(Command::SelectFileBlock(FileRange {
+            offset: FileOffset::new(0x10),
+            len: 0x10,
+        }))
+        .unwrap();
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    // Canceled, XorBlock still returns the reload flag. The file did not
+    // change, so closing the review keeps the document instead of reading
+    // the file again.
+    key(&mut ui, KeyCode::Esc);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Xor block: Completed"), "{text}");
+    assert!(!text.contains("reads the file again"), "{text}");
+    assert!(matches!(key(&mut ui, KeyCode::Esc), UiAction::Continue));
+    assert!(hem_dialog(&mut ui).is_none());
+}
+
+#[test]
 fn pe_entry_point_here_from_f11_moves_the_entry_point_after_its_question() {
     let Some(module) = user_module(
         "HIEWBIE_HEM_PEENTRY",

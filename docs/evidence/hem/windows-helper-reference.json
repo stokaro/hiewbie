@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "3f292555cef46cab7b313c55f51668dd1c4f3bd5",
+  "source_commit": "6624513157be38379944d8ab6119a74a03eab0fd",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -13,10 +13,10 @@
     "container": "hiewbie-hem-ref (buster-home-win, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "aa0738d10827a1a528229c37328ee09ec3a2225c73fad78ee8e0aa4701161f26"
+        "sha256": "3a30ad264b1f897da82a8ed8dd268fcf91287555483df3bbc91bb8b9e2c8a1aa"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "b166361df09f873bd5955562953f6c46edb50b364450ab40b62d37acb27ff80a"
+        "sha256": "1b4a45b841944978e6f0e2831fe11ab2e6797f16d16d61c8ce91a9a0dc21b05c"
       }
     }
   },
@@ -30,8 +30,32 @@
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
       "size": 313344,
-      "sha256": "b166361df09f873bd5955562953f6c46edb50b364450ab40b62d37acb27ff80a",
+      "sha256": "1b4a45b841944978e6f0e2831fe11ab2e6797f16d16d61c8ce91a9a0dc21b05c",
       "unchanged": true
+    },
+    "pe-checksum.exe": {
+      "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
+      "size": 313344,
+      "sha256": "993bdc2ccd085f428ea22be43dffa64a5a6984dd1599521fb51861c9b9d77a02",
+      "copied_intact": true,
+      "after_sha256": "0e39ac197291770d0cfc6e487b9661f8be6ce578304c06a0915c2ed232c11602",
+      "changed": [
+        {
+          "offset": "80",
+          "before": "4E",
+          "after": "1F"
+        },
+        {
+          "offset": "81",
+          "before": "D7",
+          "after": "F1"
+        },
+        {
+          "offset": "82",
+          "before": "1D",
+          "after": "1C"
+        }
+      ]
     }
   },
   "modules": {
@@ -154,6 +178,12 @@
       "archive_sha256": "5e1a564282bedbfe42b47df838098a34ef249a4cca454dc1531e0203e5e53575",
       "member": "LoadMapEx.hem",
       "sha256": "944007c19d896f93427d93b48ce06426096510e05d258bcd0feb02f75bddf036"
+    },
+    "CheckSumAdjust": {
+      "archive": "https://www.hiew.ru/files/CheckSumAdjust133.zip",
+      "archive_sha256": "54afa4a7cd8446bf4bb79ac2643776f6aa397704e7e377d69bad8c51a9a074ac",
+      "member": "CheckSumAdjust.hem",
+      "sha256": "34ff7652b7904c2986673f7418ef3c4706b3e0eb31933aad05949078592feeed"
     }
   },
   "scenarios": [
@@ -188,6 +218,7 @@
         "result": 0,
         "set_offset": null,
         "set_mode": null,
+        "reload": true,
         "exchanges": [
           {
             "service": "GetStringDual",
@@ -327,6 +358,7 @@
         "result": 0,
         "set_offset": null,
         "set_mode": null,
+        "reload": true,
         "exchanges": [
           {
             "service": "GetStringDual",
@@ -389,6 +421,7 @@
         "result": 0,
         "set_offset": null,
         "set_mode": null,
+        "reload": true,
         "exchanges": [
           {
             "service": "Message",
@@ -412,7 +445,7 @@
       },
       "copy": {
         "size": 313344,
-        "sha256": "2573c24956a3116c706cb3a167d6f88f979751e6102ad7812e7bb9c0a275996f",
+        "sha256": "93e4804f8b9a9354d2506d7d99be73a6ffb333eb76d164e8a4a19b977e2ea4a2",
         "changed": [
           {
             "offset": "A0",
@@ -3067,7 +3100,7 @@
             "service": "Window",
             "title": "",
             "text": [
-              "HDR: Checksum is zero (000564FC)"
+              "HDR: Checksum is zero (0005C063)"
             ],
             "answer": "",
             "result": 0
@@ -3477,6 +3510,56 @@
         ],
         "notes": [
           "Data execution prevention is off for this run: LoadMapEx.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "checksum-adjust",
+      "module": "CheckSumAdjust",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "1"
+      ],
+      "input": "pe-checksum.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\CheckSumAdjust.hem",
+          "sha256": "34ff7652b7904c2986673f7418ef3c4706b3e0eb31933aad05949078592feeed",
+          "name": "PE CheckSum Adjuster",
+          "short_name": "CheckSumAdjust",
+          "version": "1.33",
+          "sdk": "0.35",
+          "flags": "00000207",
+          "about": [
+            "Adjust file to conform PE CheckSum",
+            "(c) 2006-2009 by Jupiter"
+          ]
+        },
+        "result": 119,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "file_changed": true,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "PE CheckSum Adjuster",
+            "text": [
+              "  Adjust file to conform PE CheckSum"
+            ],
+            "answer": "1",
+            "result": 1
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: CheckSumAdjust.hem is not marked compatible with it",
+          "the module changed the file on disk itself, outside hiewbie's review"
         ],
         "proposed_edit": null
       }

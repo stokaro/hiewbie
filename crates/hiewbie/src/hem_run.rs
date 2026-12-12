@@ -1018,6 +1018,12 @@ impl FileStamp {
         })
     }
 
+    /// Whether the stamp holds the file's hash, so that [`Self::changed`]
+    /// sees every change.
+    pub(crate) fn hashed(&self) -> bool {
+        self.digest.is_some()
+    }
+
     /// Whether the file at `path` no longer matches this stamp, including
     /// when it is gone.
     pub(crate) fn changed(&self, path: &Path) -> bool {
