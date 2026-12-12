@@ -77,6 +77,37 @@ disabled, the `0xff` padding control returned `cp1251` as its top result with
 a raw score of approximately 0.00171. Five other binary controls returned no
 encoding. The run did not calibrate upstream scores or apply a selection policy.
 
+### Rust comparisons
+
+The standalone probe uses the exact crate versions in the ADR. Its own lockfile
+records the development dependency graph. Each sample starts a separate
+process, so these runs measure classification. They do not measure runtime
+latency.
+
+```sh
+cargo build --release --locked \
+  --manifest-path experiments/encoding-detection/rust-detectors/Cargo.toml \
+  --features chardetng,charset-normalizer
+probe="${CARGO_TARGET_DIR:-experiments/encoding-detection/rust-detectors/target}/release/hiewbie-detection-probe"
+for detector in chardetng charset-normalizer; do
+  python3 experiments/encoding-detection/run_rust_detectors.py "$probe" \
+    "$detector" corpus-documents calibration > "${detector}-calibration.json"
+  python3 experiments/encoding-detection/run_rust_detectors.py "$probe" \
+    "$detector" corpus-controls control > "${detector}-controls.json"
+done
+```
+
+chardetng produced a single guess for every input, including all six binary
+controls. The probe passes through the actual EOF flag, supplies no TLD, and
+enables UTF-8 and ISO-2022-JP. Charset Normalizer returned ranked groups, with
+alternative labels that its own decoder considered equivalent. It proposed text
+on four of the six binary controls. It returned an empty ranking on nine of
+the 87 calibration samples. An independent streaming decoder confirmed a
+partial final character in each of those nine prefixes. A diagnostic replay
+with the trailing one or two bytes removed returned a ranking in all nine.
+The baseline keeps the original bytes. Charset Normalizer's API has no EOF
+parameter, so the recorded EOF flag belongs to the corpus, not the library.
+
 This seed covers one archive and a limited range of genres. It is suitable for
 exercising the evaluation pipeline. Release gates also need broader independent
 text and binary sources, longer samples, and evidence for families absent from

@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "hiewbie-detection-probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[features]
+chardetng = ["dep:chardetng"]
+charset-normalizer = ["dep:charset-normalizer-rs"]
+
+[dependencies]
+chardetng = { version = "=1.0.0", optional = true, default-features = false }
+charset-normalizer-rs = { version = "=1.1.0", optional = true, default-features = false }
+serde_json = "1.0"
