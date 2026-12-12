@@ -89,6 +89,8 @@ class AssemblyTests(unittest.TestCase):
             self.write(directory, record, f'evidence {target["triple"]}')
             asset = "hiewbie.exe" if target["runtime"]["system"] == "windows" else name
             self.write(directory, asset, target["triple"])
+            for helper in target["build"].get("helpers", []):
+                self.write(directory, helper["file"], f'helper {target["triple"]}')
         for supplement in self.targets["supplemental_artifacts"]:
             name = supplement["artifact_template"].replace("{version}", self.version)
             self.expected.add(name)
@@ -102,9 +104,11 @@ class AssemblyTests(unittest.TestCase):
         path.write_text(text)
 
     def assemble(self):
-        def package(target, executable, commit, evidence, archive):
+        def package(target, executable, commit, evidence, archive, helpers):
             self.assertEqual(commit, COMMIT)
             self.assertEqual(Path(evidence).read_text(), f"evidence {target}")
+            self.assertEqual([Path(helper).read_text() for helper in helpers],
+                             [f"helper {target}"] if target == "x86_64-pc-windows-msvc" else [])
             Path(archive).write_text(f"package of {Path(executable).read_text()}")
 
         candidate.assemble(COMMIT, self.downloads, self.out, package)
@@ -144,6 +148,11 @@ class AssemblyTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "lacks .*runtime-verified.json"):
             self.assemble()
 
+    def test_a_windows_archive_needs_its_helper(self):
+        (self.downloads / "hiewbie-windows-x86_64-pc-windows-msvc" / "hiewbie-hem-host.exe").unlink()
+        with self.assertRaisesRegex(SystemExit, "lacks .*hiewbie-hem-host.exe"):
+            self.assemble()
+
     def test_an_existing_output_is_not_reused(self):
         self.out.mkdir()
         with self.assertRaises(FileExistsError):
@@ -165,6 +174,12 @@ class WorkflowTests(unittest.TestCase):
         }.items():
             with self.subTest(workflow=workflow):
                 self.assertIn(f"name: {name}\n", (WORKFLOWS / workflow).read_text())
+
+    def test_the_windows_helper_travels_to_the_assembler(self):
+        self.assertIn("Copy-Item -LiteralPath $built -Destination target/evidence/conpty",
+                      (WORKFLOWS / "rust.yml").read_text())
+        self.assertIn("$helper = Join-Path $source 'hiewbie-hem-host.exe'",
+                      (WORKFLOWS / "release-candidate.yml").read_text())
 
     def test_every_gated_workflow_runs_on_main(self):
         for workflow in candidate.WORKFLOWS:

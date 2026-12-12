@@ -1,6 +1,7 @@
 //! Deterministic Unix tarballs and Windows ZIP archives from an already
 //! inspected executable.
 
+mod helper;
 mod notices;
 
 use std::{
@@ -34,6 +35,8 @@ pub struct Request<'a> {
     pub commit: &'a str,
     pub evidence: &'a Path,
     pub archive: &'a Path,
+    /// The helper program the target's manifest row names, if any.
+    pub helper: Option<&'a Path>,
     pub verify: bool,
 }
 
@@ -104,21 +107,57 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<ser
         return Err("artifact changed while checking the inspected header".into());
     }
 
-    let mut files = notices::collect(root, request.target)?;
+    let helpers = &target.build.helpers;
+    let helper = match (helpers.as_slice(), request.helper) {
+        ([], None) => None,
+        ([helper], Some(path)) => {
+            let bytes = read_file(path, MAX_EXECUTABLE)?;
+            helper::check(&bytes).map_err(|error| format!("{}: {error}", helper.file))?;
+            Some((helper, bytes))
+        }
+        ([], Some(_)) => {
+            return Err(format!("{} archives carry no helper", target.triple).into());
+        }
+        ([helper, ..], None) => {
+            return Err(format!(
+                "{} archives need --helper with {}",
+                target.triple, helper.file
+            )
+            .into());
+        }
+        _ => return Err("package supports one helper per target".into()),
+    };
+
+    let mut files = notices::collect(root, request.target, helpers)?;
     notices::verify(&files)?;
     for name in ["LICENSE", "THIRD_PARTY_NOTICES.md", "Cargo.lock"] {
         files.insert(name.into(), read_file(&root.join(name), MAX_NOTICE_BYTES)?);
     }
+    let helper_note = helper
+        .as_ref()
+        .map(|(helper, _)| {
+            format!(
+                "Keep {file} next to {executable_name}: {purpose}\n",
+                file = helper.file,
+                purpose = helper.purpose
+            )
+        })
+        .unwrap_or_default();
     files.insert(
         "README.txt".into(),
         format!(
-            "hiewbie {VERSION} for {target}\n\nInstall: put {executable_name} on your PATH.\nRemove: delete that copy.\nRun hiewbie --help for usage.\nRuntime: {runtime}\nArtifact identity and tested build inputs: package.json.\n",
+            "hiewbie {VERSION} for {target}\n\nInstall: put {executable_name} on your PATH.\n{helper_note}Remove: delete that copy.\nRun hiewbie --help for usage.\nRuntime: {runtime}\nArtifact identity and tested build inputs: package.json.\n",
             target = target.triple, runtime = target.build.native_libraries.join(", "),
         )
         .into_bytes(),
     );
     files.insert(executable_name.into(), executable);
-    reject_unexpected_content(&files, executable_name)?;
+    let mut binaries = vec![executable_name];
+    if let Some((helper, bytes)) = helper {
+        files.insert(helper.file.clone(), bytes);
+        binaries.push(&helper.file);
+    }
+    reject_unexpected_content(&files, &binaries)?;
     let metadata = Package {
         schema_version: 1,
         version: VERSION,
@@ -205,14 +244,19 @@ pub fn is_reference_material(path: &str) -> bool {
         )
 }
 
-/// Packages carry one executable; every other file is text the reader can audit.
-fn reject_unexpected_content(files: &Files, executable: &str) -> Result<()> {
+/// Packages carry the editor and the helpers its manifest row names; every
+/// other file is text the reader can audit.
+fn reject_unexpected_content(files: &Files, binaries: &[&str]) -> Result<()> {
     for (name, bytes) in files {
         if is_reference_material(name) {
             return Err(format!("{name} is HIEW distribution material").into());
         }
-        if name != executable && std::str::from_utf8(bytes).is_err() {
-            return Err(format!("{name} is not text; only {executable} may be binary").into());
+        if !binaries.contains(&name.as_str()) && std::str::from_utf8(bytes).is_err() {
+            return Err(format!(
+                "{name} is not text; only {} may be binary",
+                binaries.join(" and ")
+            )
+            .into());
         }
     }
     Ok(())
@@ -341,8 +385,9 @@ impl ZipFields {
     }
 }
 
-fn mode(name: &str) -> u32 {
-    if matches!(name, "hiewbie" | "hiewbie.exe") {
+/// The editor and any helper program are executable; everything else is text.
+pub(crate) fn mode(name: &str) -> u32 {
+    if name == "hiewbie" || name.ends_with(".exe") {
         0o755
     } else {
         0o644
@@ -523,12 +568,17 @@ mod tests {
             ("hiewbie".into(), vec![0, 159, 146, 150]),
             ("LICENSE".into(), b"text".to_vec()),
         ]);
-        assert!(reject_unexpected_content(&files, "hiewbie").is_ok());
+        assert!(reject_unexpected_content(&files, &["hiewbie"]).is_ok());
         files.insert("notices/blob".into(), vec![0xff, 0xfe]);
-        assert!(reject_unexpected_content(&files, "hiewbie").is_err());
+        assert!(reject_unexpected_content(&files, &["hiewbie"]).is_err());
         files.remove("notices/blob");
+        files.insert("hiewbie-hem-host.exe".into(), vec![0x4d, 0x5a, 0x90, 0xff]);
+        assert!(reject_unexpected_content(&files, &["hiewbie"]).is_err());
+        assert!(reject_unexpected_content(&files, &["hiewbie", "hiewbie-hem-host.exe"]).is_ok());
         files.insert("hiew32.ini".into(), b"[HiewIni]".to_vec());
-        assert!(reject_unexpected_content(&files, "hiewbie").is_err());
+        assert!(reject_unexpected_content(&files, &["hiewbie", "hiewbie-hem-host.exe"]).is_err());
+        assert_eq!(mode("hiewbie-hem-host.exe"), 0o755);
+        assert_eq!(mode("README.txt"), 0o644);
     }
 
     #[test]

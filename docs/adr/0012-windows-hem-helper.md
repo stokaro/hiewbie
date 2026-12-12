@@ -103,8 +103,10 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 
 ## Consequences
 
-- The Windows packages need the helper next to `hiewbie.exe`. Until the
-  packaging change, the helper is built separately.
+- The Windows x64 archive carries the helper next to `hiewbie.exe`; the
+  manifest row names it, and packaging checks its header and imports and
+  records its notices. The ARM64 archive does not carry it yet: the ARM64
+  runner has not shown that it can build and run the x86 helper.
 - The F11 menu, the dialogs, the consent before native code runs and the
   edit review in the terminal are the next part of #253.
 - Other platforms cannot load these DLLs. The portable research in

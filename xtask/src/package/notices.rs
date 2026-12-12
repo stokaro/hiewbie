@@ -7,7 +7,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::Result;
+use crate::{Result, manifest::Helper};
 
 use super::{Files, MAX_NOTICE_BYTES, read_file};
 
@@ -74,12 +74,92 @@ struct Inventory {
     rust_standard_library: String,
 }
 
-pub fn collect(root: &Path, target: &str) -> Result<Files> {
-    collect_for(root, target, "hiewbie")
+/// Collect notices for the editor's graph and the graphs of the helpers that
+/// ship next to it.
+pub fn collect(root: &Path, target: &str, helpers: &[Helper]) -> Result<Files> {
+    collect_graphs(root, target, "hiewbie", helpers)
 }
 
 /// Collect notices for `application`'s locked, target-filtered dependency graph.
 pub fn collect_for(root: &Path, target: &str, application: &str) -> Result<Files> {
+    collect_graphs(root, target, application, &[])
+}
+
+fn collect_graphs(
+    root: &Path,
+    target: &str,
+    application: &str,
+    helpers: &[Helper],
+) -> Result<Files> {
+    let mut files = Files::new();
+    // These checked-in UCM tables are not Cargo registry packages. Retain their
+    // exact source headers and license alongside the automatically collected
+    // encoding_rs code and WHATWG data notices.
+    for name in ENCODING_NOTICES {
+        files.insert(
+            format!("notices/native-encodings/{name}"),
+            read_file(&root.join("data/encodings").join(name), MAX_NOTICE_BYTES)?,
+        );
+    }
+    let mut records = Vec::new();
+    let application = dependency_records(root, target, application, &mut files, &mut records)?;
+    for helper in helpers {
+        // A package both programs use is recorded once.
+        dependency_records(
+            root,
+            &helper.target,
+            &helper.package,
+            &mut files,
+            &mut records,
+        )?;
+    }
+    records.sort_by(|a, b| (&a.package, &a.version).cmp(&(&b.package, &b.version)));
+    let mut inventory = serde_json::json!({
+        "schema_version": 1,
+        "target": target,
+        "lockfile": "Cargo.lock",
+        "application": application,
+        "dependency_scope": "locked application graph, including build edges and excluding dev edges",
+        "registry_packages": records,
+        "native_encoding_data": "notices/native-encodings/manifest.json",
+        "rust_standard_library": RUST_NOTICE,
+    });
+    if !helpers.is_empty() {
+        inventory["helpers"] = helpers
+            .iter()
+            .map(|helper| {
+                serde_json::json!({
+                    "file": helper.file,
+                    "application": helper.package,
+                    "target": helper.target,
+                })
+            })
+            .collect();
+    }
+    files.insert(INVENTORY.into(), serde_json::to_vec_pretty(&inventory)?);
+
+    let rustc = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let sysroot = Command::new(rustc).args(["--print", "sysroot"]).output()?;
+    if !sysroot.status.success() {
+        return Err("cannot determine Rust standard-library notice location".into());
+    }
+    let rust_docs = Path::new(std::str::from_utf8(&sysroot.stdout)?.trim()).join("share/doc/rust");
+    files.insert(
+        RUST_NOTICE.into(),
+        read_file(&rust_docs.join("COPYRIGHT-library.html"), MAX_NOTICE_BYTES)?,
+    );
+    Ok(files)
+}
+
+/// Add the packages of the application's locked, target-filtered graph that
+/// `records` lacks, with their notice files, and return the application's name.
+fn dependency_records(
+    root: &Path,
+    target: &str,
+    application: &str,
+    files: &mut Files,
+    records: &mut Vec<Record>,
+) -> Result<String> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .current_dir(root)
@@ -127,17 +207,6 @@ pub fn collect_for(root: &Path, target: &str, application: &str) -> Result<Files
         .collect();
     let mut visited = HashSet::new();
     let mut pending = vec![application.id.as_str()];
-    let mut records = Vec::new();
-    let mut files = Files::new();
-    // These checked-in UCM tables are not Cargo registry packages. Retain their
-    // exact source headers and license alongside the automatically collected
-    // encoding_rs code and WHATWG data notices.
-    for name in ENCODING_NOTICES {
-        files.insert(
-            format!("notices/native-encodings/{name}"),
-            read_file(&root.join("data/encodings").join(name), MAX_NOTICE_BYTES)?,
-        );
-    }
     while let Some(id) = pending.pop() {
         if !visited.insert(id) {
             continue;
@@ -158,39 +227,20 @@ pub fn collect_for(root: &Path, target: &str, application: &str) -> Result<Files
                 })
                 .map(|dep| dep.pkg.as_str()),
         );
+        if records
+            .iter()
+            .any(|record| record.package == package.name && record.version == package.version)
+        {
+            continue;
+        }
         if let Some(source) = &package.source {
-            records.push(package_record(root, package, source, &mut files)?);
+            records.push(package_record(root, package, source, files)?);
         } else if !members.contains(id) {
             // A path package outside the workspace is vendored upstream code.
-            records.push(vendored_record(root, package, &mut files)?);
+            records.push(vendored_record(root, package, files)?);
         }
     }
-    records.sort_by(|a, b| (&a.package, &a.version).cmp(&(&b.package, &b.version)));
-    files.insert(
-        INVENTORY.into(),
-        serde_json::to_vec_pretty(&serde_json::json!({
-            "schema_version": 1,
-            "target": target,
-            "lockfile": "Cargo.lock",
-            "application": application.name,
-            "dependency_scope": "locked application graph, including build edges and excluding dev edges",
-            "registry_packages": records,
-            "native_encoding_data": "notices/native-encodings/manifest.json",
-            "rust_standard_library": RUST_NOTICE,
-        }))?,
-    );
-
-    let rustc = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let sysroot = Command::new(rustc).args(["--print", "sysroot"]).output()?;
-    if !sysroot.status.success() {
-        return Err("cannot determine Rust standard-library notice location".into());
-    }
-    let rust_docs = Path::new(std::str::from_utf8(&sysroot.stdout)?.trim()).join("share/doc/rust");
-    files.insert(
-        RUST_NOTICE.into(),
-        read_file(&rust_docs.join("COPYRIGHT-library.html"), MAX_NOTICE_BYTES)?,
-    );
-    Ok(files)
+    Ok(application.name.clone())
 }
 
 /// License files for packages whose crate archives omit them, copied from the
