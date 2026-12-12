@@ -323,7 +323,7 @@ fn stateful_escapes_own_bytes_and_redundant_prior_escape_is_diagnosed() {
     assert_eq!(redundant[0].status, DecodeStatus::Malformed);
     assert_eq!(redundant[1].source, 3..6);
     assert_eq!(redundant[1].status, DecodeStatus::Control);
-    assert!(!id.profile().capabilities.edit);
+    assert!(id.profile().capabilities.edit);
     assert!(!id.supports_character_edit());
     let mut document = Document::new(MemorySource::new(b"\x1b$B$\"".to_vec()));
     assert!(matches!(

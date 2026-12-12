@@ -159,10 +159,10 @@ def render_matrix(profiles, manifest, unique_count):
         f"Catalog schema **1**: **{len(profiles)} selectable native profiles**, **{unique_count} distinct mappings**.",
         "Aliases and the two BOM-negotiating modes are not counted as additional mappings.",
         "Raw / As Is, Auto, and user XLT are separate view policies.", "",
-        "Capabilities describe the shared codec contract. Search means strict query encoding with explicit byte boundaries;",
-        "it does not imply Unicode full case folding. Edit means representable scalars can be encoded exactly;",
-        "undefined and unrepresentable values fail without substitutions. ISO-2022-JP is view/export-only in the editor",
-        "until context-preserving search and patch semantics are implemented. The standalone strict encoder is available.", "",
+        "Capabilities describe the shared codec contract. Search preserves explicit source byte boundaries.",
+        "ISO-2022-JP Text search matches decoded text exactly across legal designations. Its edit support uses a checked",
+        "replacement, insertion, or deletion preview. Direct character entry is available for stateless profiles.",
+        "Strict encoding rejects unrepresentable values without substitution.", "",
         "Generated UCM profiles use only `|0` for strict encoding. `|3` entries decode but do not enter the strict inverse.",
         "`|1`, `|2`, and `|4` never become implicit substitutions or best-fit encodings.",
         "The exact pinned source, source SHA-256, decode-only counts, and skipped flags are recorded in",
@@ -186,7 +186,7 @@ def render_matrix(profiles, manifest, unique_count):
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for profile in profiles:
         stateful = profile["capabilities"] == "STATEFUL"
-        result.append(f'| `{profile["id"]}` | {profile["name"]} | {profile["family"]} | yes | yes | yes | {"no" if stateful else "yes"} | yes | `{profile["backend"]}` |')
+        result.append(f'| `{profile["id"]}` | {profile["name"]} | {profile["family"]} | yes | yes | yes | {"checked patch" if stateful else "yes"} | yes | `{profile["backend"]}` |')
     result.extend(["", "## Reproduction", "", "```sh",
         "git clone https://github.com/unicode-org/icu-data.git /tmp/hiewbie-icu-data",
         f'git -C /tmp/hiewbie-icu-data checkout {manifest["source_revision"]}',

@@ -115,9 +115,11 @@ flowchart TD
 Capabilities are individual decode, strict encode, search, edit, and export
 flags. ISO-2022-JP offers view, export, standalone strict encoding, and exact
 decoded Text search. Search retains the original byte span across legal state
-transitions. Its patch capability remains false while context-aware editing is
-in development. Exact native search and ASCII semantic folding are distinct
-policies in the support report.
+transitions. Its edit flag covers the checked patch workflow for replacement,
+insertion, and deletion. The preview proves both decoder boundaries, shows
+every replacement byte, and retains the interpretation of the untouched suffix.
+Direct character entry remains available for stateless profiles. Exact native
+search and ASCII semantic folding are distinct policies in the support report.
 
 ## Decoder and source ownership
 

@@ -436,10 +436,9 @@ distinct mappings, and independent CPython differences.
 
 This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010;
 it does not promote the broader partial requirements or close #169. Remaining
-items include ISO-2022-JP edit capability qualification
-([#288](https://github.com/stokaro/hiewbie/issues/288)), statistical detector
-evaluation and calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
-and full target-specific qualification. For [#289](https://github.com/stokaro/hiewbie/issues/289),
+items include statistical detector evaluation and calibration
+([#290](https://github.com/stokaro/hiewbie/issues/290)) and full target-specific
+qualification. For [#289](https://github.com/stokaro/hiewbie/issues/289),
 the shared consumer regression moves between Search, Strings, UTF-8 export,
 and Text on one document. Packaged Chromium exercises cancel and retry for
 cold Shift JIS search and selected ISO-2022-JP Strings. The [checkpoint
@@ -463,7 +462,8 @@ and bounded context reads above 4 GiB. A macOS PTY replay compared saved bytes
 for replacement, insertion, and deletion. The replacement replay verified
 Escape, Undo, and Redo. Chromium ran the release WASM, canceled and applied a
 review, verified Undo and Redo, and checked the bytes downloaded after saving.
-The catalog edit flag remains pending final qualification.
+The catalog edit flag covers this checked patch workflow. Direct Text character
+entry remains available for stateless profiles.
 
 Browser Text character editing uses the shared edit transaction and validates the
 source character boundary before writing. The [Chromium replay][Web test] checks

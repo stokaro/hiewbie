@@ -123,7 +123,7 @@ impl EncodingCapabilities {
         decode: true,
         encode: true,
         search: true,
-        edit: false,
+        edit: true,
         export: true,
     };
 }
