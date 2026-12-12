@@ -192,3 +192,41 @@ separately from these 90 text samples from seven source documents.
 The binary UTF proposals were 3/6, 1/6, and 0/6 respectively. These are raw
 calibration observations with no confidence or admission gate. Holdout and
 cross-platform runtime qualification remain open.
+
+### Binary calibration and holdout controls
+
+`generate_controls.py --binary-v2` preserves the first 21 controls and adds
+18 samples per binary split. Each of the six byte-stream families contributes
+64-byte and 256-byte non-EOF prefixes and one complete stream. The families
+cover random bytes, encrypted-like output, compression, binary records with
+text names, padding, and executable signatures. These are generated controls.
+Related streams share one of three source groups per split. In particular,
+compression and encrypted-like output share source text, while the random,
+padding, and signature inputs share their source of noise. Each split uses
+distinct source text, noise and records. Compression, signature and padding
+also vary across the splits.
+
+```sh
+python3 experiments/encoding-detection/generate_controls.py corpus-controls-v2 --binary-v2
+```
+
+Repeat the native matrix, raw candidate and scoring commands with
+`corpus-controls-v2 binary-calibration`. The native baseline classified 13
+of these 18 samples as binary and abstained on the other five. Neither the
+binary nor the ordinary document holdout was evaluated in this run.
+
+| Candidate | Raw text proposals on binary calibration | Raw UTF proposals | Raw text proposals on the five native abstentions |
+| --- | ---: | ---: | ---: |
+| chardetng 1.0.0 | 18/18 | 1/18 | 5/5 |
+| Charset Normalizer 1.1.0 | 5/18 | 0/18 | 4/5 |
+| chardet 7.7.0 | 5/18 | 1/18 | 4/5 |
+
+On the five native abstentions, chardetng guessed Windows-1252 four times and
+Windows-1258 once. On v2 document calibration, for native abstentions of at
+least 256 bytes, its Windows-1250 and ISO-8859-2 proposals each matched the
+source profile and reference text on four samples from two distinct editions.
+Windows-1251 matched two of its four proposals from one edition. The WHATWG
+CJK labels supplied compatible text but no exact matches to the expected
+profiles in this cohort. These data identify candidates for a policy with
+native validation and abstention. Auto selection and confidence calibration
+remain open.
