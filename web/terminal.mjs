@@ -139,6 +139,7 @@ function createSession(file = null, startupMode = "text") {
         startupMode,
         callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
         pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
+        disposeTimer: undefined,
         worker: new Worker("./worker.mjs", { type: "module" }),
     };
     session.worker.addEventListener("message", ({ data }) => handleWorkerMessage(session, data));
@@ -487,8 +488,13 @@ function closeSession() {
     if (!session?.file || exporting) return;
     const close = () => {
         const index = sessions.indexOf(session);
-        session.worker.postMessage({ kind: "dispose" });
-        setTimeout(() => session.worker.terminate(), 2500);
+        const closingWorker = session.worker;
+        closingWorker.postMessage({ kind: "dispose" });
+        // The worker acknowledges after releasing origin-private snapshots.
+        // Keep a deadline for a stuck worker, but clear it as soon as cleanup
+        // completes so this closure does not retain a closed worker and its
+        // WebAssembly memory during rapid file-session churn.
+        session.disposeTimer = setTimeout(() => closingWorker.terminate(), 2500);
         sessions.splice(index, 1);
         const next = sessions.filter((candidate) => candidate.file).at(Math.max(0, index - 1))
             ?? sessions[0] ?? createSession();
@@ -669,6 +675,11 @@ function renderFrame(next, name, id, requestId) {
 
 function handleWorkerMessage(session, data) {
     switch (data.kind) {
+    case "disposed":
+        clearTimeout(session.disposeTimer);
+        session.disposeTimer = undefined;
+        session.worker.terminate();
+        break;
     case "ready":
         if (data.catalog.schema_version !== 1 || !Array.isArray(data.catalog.commands)) {
             status.textContent = "The browser command catalog has an unsupported format.";

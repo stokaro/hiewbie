@@ -807,8 +807,12 @@ self.onmessage = async ({ data: message }) => {
             clearTimeout(followTimer);
             followTimer = undefined;
             extensionRequest?.controller.abort();
-            await releaseAllSnapshots();
-            self.close();
+            try {
+                await releaseAllSnapshots();
+            } finally {
+                postMessage({ kind: "disposed" });
+                self.close();
+            }
             break;
         case "screen": {
             const bytes = encoder.encode(JSON.stringify(message.body));
