@@ -10,6 +10,17 @@ const BLOCK_SUM_MANIFEST: &str =
     include_str!("../../../../examples/plugins/block-sum/block-sum.hxe");
 const BLOCK_SUM_MODULE: &[u8] =
     include_bytes!("../../../../examples/plugins/block-sum/block-sum.wasm");
+const BYTE_MAP_MANIFEST: &str = include_str!("../../../../examples/plugins/byte-map/byte-map.hxe");
+const BYTE_MAP_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/byte-map/byte-map.wasm");
+const ENTROPY_MAP_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/entropy-map/entropy-map.hxe");
+const ENTROPY_MAP_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/entropy-map/entropy-map.wasm");
+const SAME_BYTES_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/same-bytes/same-bytes.hxe");
+const SAME_BYTES_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/same-bytes/same-bytes.wasm");
 
 /// Copy the example plugin into a temporary directory, optionally changing
 /// the module bytes after the manifest hash was computed.
@@ -76,6 +87,160 @@ fn installed_version_three_command_runs_without_opening_f11_and_unload_removes_i
     key(&mut ui, KeyCode::Esc);
     index_command(&mut ui, "extension.block-sum.checksum");
     assert!(screen(&mut ui, 80, 25).contains("No matching commands"));
+}
+
+#[test]
+fn installed_resident_map_stays_open_while_the_native_editor_moves() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("byte-map.hxe"), BYTE_MAP_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("byte-map.wasm"), BYTE_MAP_MODULE).unwrap();
+    let mut bytes = vec![0; 0x1000];
+    bytes.extend([0xff; 0x1000]);
+    let mut ui = ui(&bytes);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.byte-map.open");
+    assert!(ui.run_pending_extension());
+    assert!(ui.dialog.is_none());
+    assert!(ui.extension_resident.as_ref().unwrap().focused);
+    let wide = screen(&mut ui, 120, 25);
+    assert!(wide.contains("File map"), "{wide}");
+    assert!(wide.contains("Esc editor"), "{wide}");
+
+    // The resident pane occupies the right third. A click selects its second
+    // row without reaching the document mouse handler; a second click opens
+    // that row and returns focus to the editor.
+    let now = Instant::now();
+    let resident_row = |kind| MouseEvent {
+        kind,
+        column: 82,
+        row: 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+        ui.mouse_at(resident_row(kind), now);
+    }
+    assert_eq!(ui.extension_resident.as_ref().unwrap().selected_row(), 1);
+    assert!(ui.extension_resident.as_ref().unwrap().focused);
+    let before_mouse_open = ui.editor.cursor();
+    for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+        ui.mouse_at(resident_row(kind), now);
+    }
+    assert_ne!(ui.editor.cursor(), before_mouse_open);
+    assert!(!ui.extension_resident.as_ref().unwrap().focused);
+    key(&mut ui, KeyCode::Tab);
+
+    // Escape returns to the ordinary editor without closing the view. A
+    // cursor move schedules one subscribed update and keeps the split view.
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.extension_resident.as_ref().unwrap().focused);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x1800)))
+        .unwrap();
+    ui.fit_extension_view(Rect::new(0, 0, 120, 25));
+    ui.schedule_resident_extension();
+    assert!(ui.run_pending_extension());
+    assert_eq!(ui.editor.cursor().get(), 0x1800);
+    assert!(screen(&mut ui, 120, 25).contains("Tab focuses this view"));
+
+    // Tab focuses the view. An action redraws it, and Enter navigates while
+    // leaving the view resident and returning focus to the editor.
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Char('+'));
+    assert!(ui.run_pending_extension());
+    let before = ui.editor.cursor();
+    key(&mut ui, KeyCode::Enter);
+    assert_ne!(ui.editor.cursor(), before);
+    assert!(ui.extension_resident.is_some());
+    assert!(!ui.extension_resident.as_ref().unwrap().focused);
+
+    // A narrow terminal switches pages instead of crushing the document.
+    let editor = screen(&mut ui, 80, 25);
+    assert!(!editor.contains("Esc editor"), "{editor}");
+    key(&mut ui, KeyCode::Tab);
+    let resident = screen(&mut ui, 80, 25);
+    assert!(
+        resident.contains("File map") && resident.contains("Esc editor"),
+        "{resident}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(!screen(&mut ui, 80, 25).contains("Esc editor"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.extension_resident.is_none());
+}
+
+#[test]
+fn installed_entropy_map_recalculates_after_an_editor_change() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("entropy-map.hxe"),
+        ENTROPY_MAP_MANIFEST,
+    )
+    .unwrap();
+    std::fs::write(
+        directory.path().join("entropy-map.wasm"),
+        ENTROPY_MAP_MODULE,
+    )
+    .unwrap();
+    let mut ui = ui(&vec![0; 8 * 1024]);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.entropy-map.open");
+    assert!(ui.run_pending_extension());
+    let before = screen(&mut ui, 120, 25);
+    assert!(before.contains("Entropy map"), "{before}");
+    assert!(
+        before.contains("parts have more than 7.50 bits"),
+        "{before}"
+    );
+
+    key(&mut ui, KeyCode::Esc);
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    ui.editor.dispatch(Command::WriteByte(0x7f)).unwrap();
+    ui.fit_extension_view(Rect::new(0, 0, 120, 25));
+    ui.schedule_resident_extension();
+    assert!(ui.run_pending_extension());
+    let after = screen(&mut ui, 120, 25);
+    assert!(after.contains("Entropy map"), "{after}");
+    assert_ne!(after, before);
+}
+
+#[test]
+fn installed_same_bytes_tracks_the_cursor_until_the_view_is_closed() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("same-bytes.hxe"), SAME_BYTES_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("same-bytes.wasm"), SAME_BYTES_MODULE).unwrap();
+    let mut bytes = vec![1, 2, 3, 4];
+    bytes.extend([0xaa; 12]);
+    bytes.extend([1, 2, 3, 4]);
+    bytes.extend([0xbb; 12]);
+    bytes.extend([1, 2, 3, 4]);
+    bytes.extend([9, 8, 7, 6]);
+    let mut ui = ui(&bytes);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.same-bytes.open");
+    assert!(ui.run_pending_extension());
+    let matches = screen(&mut ui, 120, 25);
+    assert!(matches.contains("Same bytes nearby"), "{matches}");
+    assert!(matches.contains("2 copies of the 4 bytes"), "{matches}");
+    assert!(matches.contains("same as the cursor"), "{matches}");
+
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new((bytes.len() - 4) as u64)))
+        .unwrap();
+    ui.fit_extension_view(Rect::new(0, 0, 120, 25));
+    ui.schedule_resident_extension();
+    assert!(ui.run_pending_extension());
+    let unique = screen(&mut ui, 120, 25);
+    assert!(unique.contains("0 copies of the 4 bytes"), "{unique}");
+    assert!(!unique.contains("same as the cursor"), "{unique}");
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.extension_resident.is_none());
 }
 
 fn alt(ui: &mut Ui<MemorySource>, code: KeyCode) -> UiAction {

@@ -473,10 +473,12 @@ each capability requires independent fixtures and acceptance evidence.
 - **EXT-008**: An unavailable adapter must not block native hiewbie extensions.
 
 [ADR 0013](adr/0013-integrated-plugin-workflows.md) defines the additive
-version 3 command and resident-view contract. The first implemented profile is
-one ABI 1 analysis command with all manifest arguments and no resident view;
-ABI 2, subscriptions, and nonmodal resident views remain required work under
-#503.
+version 3 command and resident-view contract. The implemented profile accepts
+one ABI 1 analysis command with all manifest arguments, or ABI 2 commands,
+immutable context snapshots, subscribed updates and one nonmodal host-rendered
+resident view. Native and browser frontends keep that view usable beside the
+ordinary editor. Migrating and qualifying every example named by #503 remains
+required before the integration epic is complete.
 
 ### Extension roadmap
 

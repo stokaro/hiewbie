@@ -41,7 +41,8 @@ use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
 use crypt::{CryptDraft, CryptFrame, CryptPanel};
 use extensions::{
     ExtensionCommandFrame, ExtensionDataFrame, ExtensionEntryFrame, ExtensionResults,
-    ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame, LoadedPlugin,
+    ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame, LoadedPlugin, ResidentExtension,
+    ResidentExtensionFrame,
 };
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
@@ -458,6 +459,30 @@ pub(crate) enum Request {
         rows: u16,
     },
     ExtensionResultsClose,
+    ExtensionResidentClose,
+    ExtensionResidentFocus {
+        focused: bool,
+    },
+    ExtensionResidentSize {
+        columns: u16,
+        rows: u16,
+    },
+    ExtensionResidentSelect {
+        row: usize,
+        #[serde(default)]
+        column: usize,
+    },
+    ExtensionResidentAction {
+        row: usize,
+        #[serde(default)]
+        column: usize,
+        key: String,
+    },
+    ExtensionResidentOpen {
+        row: usize,
+        #[serde(default)]
+        column: usize,
+    },
     ExtensionApply {
         ticket: u32,
         /// Also apply this module's later proposals in this session.
@@ -1316,6 +1341,8 @@ pub(crate) struct Frame {
     /// The extension to open instead of the executable inspection.
     format_reader: Option<usize>,
     extension_results: Option<ExtensionResultsFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extension_resident: Option<ResidentExtensionFrame>,
     /// The action of the page that an accepted row names, present once.
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_action: Option<&'static str>,
@@ -1386,6 +1413,7 @@ pub(crate) struct Session<S: ByteSource> {
     extension_run: Option<ExtensionRun>,
     extension_follower: Option<hiewbie_plugin::Follower>,
     extension_results: Option<ExtensionResults>,
+    extension_resident: Option<ResidentExtension>,
     extension_action: Option<&'static str>,
     extension_link: Option<String>,
     extension_ticket: u32,
@@ -1455,6 +1483,7 @@ impl<S: ByteSource> Session<S> {
             extension_run: None,
             extension_follower: None,
             extension_results: None,
+            extension_resident: None,
             extension_action: None,
             extension_link: None,
             extension_ticket: 0,
@@ -1820,6 +1849,9 @@ impl<S: ByteSource> Session<S> {
                     | Request::ExtensionCancel
                     | Request::ExtensionRequestDecide { .. }
                     | Request::ExtensionRequestAnswer { .. }
+                    | Request::ExtensionResidentClose
+                    | Request::ExtensionResidentFocus { .. }
+                    | Request::ExtensionResidentSize { .. }
                     | Request::Resize { .. }
                     | Request::ExtensionDecisionsRestore { .. }
             )
@@ -2146,6 +2178,40 @@ impl<S: ByteSource> Session<S> {
             Request::ExtensionResultsClose => {
                 self.close_extension_results();
                 return Ok(());
+            }
+            Request::ExtensionResidentClose => {
+                self.close_resident_extension();
+                return Ok(());
+            }
+            Request::ExtensionResidentFocus { focused } => {
+                self.focus_resident_extension(focused);
+                return Ok(());
+            }
+            Request::ExtensionResidentSize { columns, rows } => {
+                self.resize_resident_extension(ViewSize {
+                    columns: columns.max(1),
+                    rows: rows.max(1),
+                });
+                return Ok(());
+            }
+            Request::ExtensionResidentSelect { row, column } => {
+                self.select_resident_extension(row, column)?;
+                return Ok(());
+            }
+            Request::ExtensionResidentAction { row, column, key } => {
+                let mut characters = key.chars();
+                let character = characters.next().ok_or_else(|| {
+                    hiewbie_core::Error::Analysis("resident action needs one character".into())
+                })?;
+                if characters.next().is_some() {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "resident action needs one character".into(),
+                    ));
+                }
+                return self.resident_extension_action(row, column, character);
+            }
+            Request::ExtensionResidentOpen { row, column } => {
+                return self.open_resident_extension_row(row, column);
             }
             Request::ExtensionApply {
                 ticket,
@@ -5288,6 +5354,7 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn frame(&mut self) -> Frame {
+        self.schedule_resident_extension();
         let mode = self.editor.mode();
         let cursor = self.editor.cursor().get();
         let result = match mode {
@@ -5418,6 +5485,7 @@ impl<S: ByteSource> Session<S> {
             extension_follow_pending: self.extension_follow_pending(),
             format_reader: self.format_reader(),
             extension_results: self.extension_results_frame(),
+            extension_resident: self.resident_extension_frame(),
             extension_action: self.extension_action,
             extension_link: self.extension_link.clone(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
@@ -7907,6 +7975,220 @@ mod tests {
         assert!(!resize(&mut session, ticket, 8, 2));
         start(&mut session);
         assert_eq!(rows(&mut session).0, [&zeros[..8], &ones[..8]]);
+    }
+
+    #[test]
+    fn browser_keeps_a_resident_map_open_while_the_editor_moves() {
+        let mut bytes = vec![0; 0x1000];
+        bytes.extend([0xff; 0x1000]);
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/byte-map/byte-map.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/byte-map/byte-map.wasm"),
+        );
+
+        session.request(Request::RunExtensionCommand {
+            id: "extension.byte-map.open".into(),
+            arguments: Vec::new(),
+        });
+        finish_extension(&mut session);
+        let view = session.frame().extension_resident.unwrap();
+        assert_eq!(view.id, "extension-view.byte-map.map");
+        assert_eq!(view.kind, "map");
+        assert!(view.focused);
+        assert_eq!(view.view.len(), 18);
+        assert!(session.frame().extension_results.is_none());
+
+        // Returning to the editor redraws the subscribed view but does not
+        // close it. Ordinary navigation remains available beside the view.
+        session.request(Request::ExtensionResidentFocus { focused: false });
+        finish_extension(&mut session);
+        session.request(Request::Goto {
+            input: "1800".into(),
+        });
+        let running = session.frame().extension_run.unwrap().ticket;
+        finish_extension(&mut session);
+        assert_eq!(session.editor.cursor().get(), 0x1800);
+        let view = session.frame().extension_resident.unwrap();
+        assert!(!view.focused);
+        assert_eq!(view.id, "extension-view.byte-map.map");
+        assert!(running > 0);
+
+        // The resident region owns its geometry and selection. Its action
+        // redraws in place; opening a part navigates without closing it.
+        session.request(Request::ExtensionResidentSize {
+            columns: 16,
+            rows: 4,
+        });
+        finish_extension(&mut session);
+        assert_eq!(session.frame().extension_resident.unwrap().view.len(), 4);
+        session.request(Request::ExtensionResidentSelect { row: 2, column: 3 });
+        finish_extension(&mut session);
+        let view = session.frame().extension_resident.unwrap();
+        assert_eq!((view.selected, view.column), (2, 3));
+        assert!(view.focused);
+        session.request(Request::ExtensionResidentAction {
+            row: 2,
+            column: 3,
+            key: "+".into(),
+        });
+        finish_extension(&mut session);
+        let before = session.editor.cursor().get();
+        session.request(Request::ExtensionResidentOpen { row: 2, column: 3 });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_ne!(session.editor.cursor().get(), before);
+        assert!(frame.extension_resident.is_some());
+        assert!(!frame.extension_resident.unwrap().focused);
+
+        session.request(Request::ExtensionResidentClose);
+        let frame = session.frame();
+        assert!(
+            frame.extension_resident.is_none(),
+            "{} run={} resident={}",
+            frame.status,
+            frame.extension_run.is_some(),
+            frame.extension_resident.is_some()
+        );
+    }
+
+    #[test]
+    fn browser_resizes_the_resident_entropy_map() {
+        let mut session = Session::new(MemorySource::new(vec![0; 8 * 1024]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/entropy-map/entropy-map.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm"),
+        );
+        let registered = session.frame();
+        assert!(
+            !registered.request_failed,
+            "entropy-map registration: {}",
+            registered.status
+        );
+        assert!(
+            registered
+                .extension_commands
+                .iter()
+                .any(|command| command.id == "extension.entropy-map.open"),
+            "entropy-map commands: {:?}",
+            registered
+                .extension_commands
+                .iter()
+                .map(|command| &command.id)
+                .collect::<Vec<_>>()
+        );
+
+        session.request(Request::RunExtensionCommand {
+            id: "extension.entropy-map.open".into(),
+            arguments: Vec::new(),
+        });
+        let starting = session.frame();
+        assert!(
+            starting.extension_run.is_some(),
+            "{} request_failed={}",
+            starting.status,
+            starting.request_failed
+        );
+        finish_extension(&mut session);
+        let opened = session.frame().extension_resident.unwrap();
+        assert_eq!(opened.id, "extension-view.entropy-map.map");
+        assert_eq!(opened.kind, "map");
+        assert!(
+            opened.summary.contains("bits per byte"),
+            "{}",
+            opened.summary
+        );
+        assert!(opened.view.len() > 4);
+        assert_eq!(
+            session.resident_context_views().0.unwrap().rows,
+            ViewSize::default().rows
+        );
+
+        session.request(Request::ExtensionResidentSize {
+            columns: 32,
+            rows: 4,
+        });
+        assert_eq!(
+            session.extension_view,
+            ViewSize {
+                columns: 32,
+                rows: 4
+            }
+        );
+        assert_eq!(
+            session.resident_context_views().1.unwrap(),
+            ViewSize {
+                columns: 32,
+                rows: 4
+            }
+        );
+        finish_extension(&mut session);
+        assert!(
+            !session.request_failed,
+            "entropy-map resize: {}",
+            session.status
+        );
+        assert_eq!(
+            session.resident_context_views().0.unwrap(),
+            ViewSize {
+                columns: 32,
+                rows: 4
+            },
+            "{}",
+            session.status
+        );
+        let resized = session.frame().extension_resident.unwrap();
+        assert_eq!(resized.view.len(), 4);
+        assert!(resized.focused);
+    }
+
+    #[test]
+    fn browser_same_bytes_tracks_the_cursor_until_closed() {
+        let mut bytes = vec![1, 2, 3, 4];
+        bytes.extend([0xaa; 12]);
+        bytes.extend([1, 2, 3, 4]);
+        bytes.extend([0xbb; 12]);
+        bytes.extend([1, 2, 3, 4]);
+        bytes.extend([9, 8, 7, 6]);
+        let unique = bytes.len() - 4;
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/same-bytes/same-bytes.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/same-bytes/same-bytes.wasm"),
+        );
+        let registered = session.frame();
+        assert!(
+            !registered.request_failed,
+            "same-bytes registration: {}",
+            registered.status
+        );
+
+        session.request(Request::RunExtensionCommand {
+            id: "extension.same-bytes.open".into(),
+            arguments: Vec::new(),
+        });
+        finish_extension(&mut session);
+        let matches = session.frame().extension_resident.unwrap();
+        assert_eq!(matches.id, "extension-view.same-bytes.matches");
+        assert_eq!(matches.view.len(), 2);
+        assert!(matches.summary.contains("2 copies"), "{}", matches.summary);
+
+        session.request(Request::ExtensionResidentFocus { focused: false });
+        assert!(session.frame().extension_run.is_none());
+        session.request(Request::Goto {
+            input: format!("{unique:X}"),
+        });
+        finish_extension(&mut session);
+        let no_matches = session.frame().extension_resident.unwrap();
+        assert!(no_matches.view.is_empty());
+        assert!(
+            no_matches.summary.contains("0 copies"),
+            "{}",
+            no_matches.summary
+        );
+
+        session.request(Request::ExtensionResidentClose);
+        assert!(session.frame().extension_resident.is_none());
     }
 
     #[test]

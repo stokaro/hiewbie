@@ -1,9 +1,10 @@
-//! Example hiewbie plugin that reads a whole file, plugin ABI 1.
+//! Example hiewbie plugin that draws a resident entropy map, plugin ABI 2.
 //!
-//! Splits the file into at most 128 equal parts and shows the entropy of each
-//! one. Text has about 4 to 5 bits per byte, machine code 5 to 6.5, and
-//! compressed or encrypted data almost 8, so a packed section or an embedded
-//! archive stands out. Enter on a row goes to its part.
+//! Splits the file into as many equal parts as fit in the view and shows the
+//! entropy of each one. Text has about 4 to 5 bits per byte, machine code 5 to
+//! 6.5, and compressed or encrypted data almost 8, so a packed section or an
+//! embedded archive stands out. Enter on a row goes to its part. ABI 2 size
+//! and revision updates redraw the map without closing the editor.
 //!
 //! A large file takes longer than the usual limits allow. The manifest
 //! declares `run=long`, and the module says with `hiewbie.progress` how far
@@ -25,6 +26,10 @@ unsafe extern "C" {
     fn progress(from: *const u8, len: i32);
     /// Show a report of what is done so far.
     fn show(from: *const u8, len: i32);
+    /// Read one ABI 2 context field.
+    fn context(kind: i32) -> i64;
+    /// Copy the invocation identity, or only report its UTF-8 length.
+    fn invocation(to: *mut u8, len: i32) -> i32;
 }
 
 const CHUNK: usize = 64 * 1024;
@@ -36,13 +41,14 @@ const MIN_PART: u64 = 256;
 const BAR: u64 = 32;
 /// Parts with more hundredths of a bit than this count as packed.
 const PACKED: u64 = 750;
+const CONTEXT_VIEW_ROWS: i32 = 8;
 
 static mut BYTES: [u8; CHUNK] = [0; CHUNK];
 static mut OUTPUT: [u8; MAX_OUTPUT] = [0; MAX_OUTPUT];
 
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_abi() -> i32 {
-    1
+    2
 }
 
 #[unsafe(no_mangle)]
@@ -52,13 +58,33 @@ pub extern "C" fn hiewbie_output() -> *const u8 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
+    draw(true)
+}
+
+/// Replace the resident view after the document or its geometry changes.
+#[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_update(_events: i32) -> i32 {
+    draw(false)
+}
+
+fn draw(show_early: bool) -> i32 {
     // SAFETY: the host calls one export at a time, on one thread, and touches
     // guest memory during a call only for the imports below.
     let (bytes, output) = unsafe { (&mut *addr_of_mut!(BYTES), &mut *addr_of_mut!(OUTPUT)) };
     // SAFETY: the function takes no pointers.
     let len = unsafe { document_len() } as u64;
     let mut report = Text { buffer: output, len: 0 };
-    let part = len.div_ceil(MAX_PARTS).next_multiple_of(MIN_PART);
+    // F11 keeps the original 128-part report. An integrated invocation names
+    // the resident view and adapts it to the host-owned region.
+    // SAFETY: both imports are read-only and a zero-sized copy needs no buffer.
+    let rows = unsafe {
+        if invocation(core::ptr::null_mut(), 0) > 0 {
+            context(CONTEXT_VIEW_ROWS).clamp(1, MAX_PARTS as i64) as u64
+        } else {
+            MAX_PARTS
+        }
+    };
+    let part = len.div_ceil(rows).next_multiple_of(MIN_PART);
     let (mut start, mut packed, mut parts) = (0, 0, 0);
     let mut said = 0;
     say(0, len);
@@ -86,8 +112,12 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
         packed += u64::from(entropy > PACKED);
         parts += 1;
         report.row(start, end - start, entropy);
-        // SAFETY: the pointer and length describe the written part of `OUTPUT`.
-        unsafe { show(report.buffer.as_ptr(), report.len as i32) };
+        if show_early {
+            // SAFETY: the pointer and length describe the written part of
+            // `OUTPUT`. Early reports belong only to the initial long run;
+            // resident updates replace the prior map atomically when done.
+            unsafe { show(report.buffer.as_ptr(), report.len as i32) };
+        }
         start = end;
     }
     report.put(b"M ");

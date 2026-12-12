@@ -368,6 +368,7 @@ fn run_session(
             continue 'draw;
         }
         ui.fit_extension_view(terminal.size()?.into());
+        ui.schedule_resident_extension();
         if let Some(run) = ui.take_extension_run() {
             extensions::run(&mut ui, &mut terminal, &mut guard, run, &mut deferred_keys)?;
             continue 'draw;
@@ -1863,6 +1864,8 @@ struct Ui<S: ByteSource> {
     extension_directory: Option<PathBuf>,
     /// How much of the view of an extension fits into the terminal.
     extension_view: hiewbie_plugin::ViewSize,
+    /// Stateful plugin view shown beside, not instead of, the document.
+    extension_resident: Option<Box<extensions::ResidentExtension>>,
     /// Where saved extension edit decisions live; `None` keeps them for the
     /// session only.
     extension_grants_path: Option<PathBuf>,
@@ -1988,6 +1991,7 @@ impl<S: ByteSource> Ui<S> {
             extension_plugins: Vec::new(),
             extension_directory: None,
             extension_view: hiewbie_plugin::ViewSize::default(),
+            extension_resident: None,
             extension_grants_path: None,
             extension_data_directory: None,
             extension_discovery: extensions::Discovery::default(),
@@ -2811,6 +2815,9 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 self.dialog_key(key)
             };
+        }
+        if let Some(action) = self.resident_key(key) {
+            return action;
         }
         if let Some(command) = self.aliased_command(key) {
             return self.dispatch(command);

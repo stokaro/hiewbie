@@ -68,9 +68,12 @@ Version 3 analysis manifests add namespaced plugin commands to that catalog.
 The shared registry validates their declarations and applicability; native and
 browser frontends resolve the full ID again at dispatch before entering the
 existing bounded analysis runner. The initial ABI 1 profile permits one command
-covering all manifest arguments and no resident view. Multiple entry points,
-argument subsets, subscriptions, and resident views remain behind ABI 2 in
-[ADR 0013](adr/0013-integrated-plugin-workflows.md).
+covering all manifest arguments and no resident view. ABI 2 adds the full
+invocation identity, immutable editor and view context, subscribed replacement
+updates and host-owned resident navigation. Native and browser frontends use
+the same scheduler and report rows while owning their terminal regions or DOM
+panels respectively. Multiple entry points and argument subsets remain to be
+proved by migrated examples under [ADR 0013](adr/0013-integrated-plugin-workflows.md).
 The headless runner validates named requests and dispatches the same commands.
 It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.

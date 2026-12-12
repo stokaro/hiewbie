@@ -191,9 +191,8 @@ impl IndexEntry<'_> {
 impl<S: ByteSource> Ui<S> {
     fn catalog_unavailable(&self, id: &str) -> Option<&'static str> {
         if let Some(registered) = self.extensions.command(id) {
-            if let Some(reason) = registered
-                .manifest
-                .legacy_command_blocker(registered.command)
+            if let Some(reason) =
+                self.extension_command_abi_blocker(registered.manifest, registered.command)
             {
                 return Some(reason);
             }

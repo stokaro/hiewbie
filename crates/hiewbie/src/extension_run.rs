@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Decision, Grants, MAX_MANIFEST_BYTES, file_too_large,
+    AnalysisManifest, Decision, Grants, MAX_MANIFEST_BYTES, ResidentView, file_too_large,
 };
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
 use hiewbie_plugin::{
-    Analysis, Answer, Exchanged, Given, MAX_MODULE_BYTES, Network, News, Plugin, Reader, Rejection,
-    Report, Request, ViewSize, Wanted,
+    Analysis, Answer, ContextSnapshot, Exchanged, Given, MAX_MODULE_BYTES, Network, News, Plugin,
+    Reader, Rejection, Report, Request, ViewSize, Wanted,
 };
 
 use crate::clipboard;
@@ -184,11 +184,19 @@ pub(crate) struct PendingRun {
     /// What the analysis starts from. An event of an open view has none: its
     /// report replaces the view of the open results.
     pub(crate) source: Option<RunSource>,
+    /// Resident view whose opening or context update this call completes.
+    pub(crate) resident: Option<ResidentRunTarget>,
     pub(crate) outside: Outside,
     /// How long it ran, without the time it waited for the user.
     pub(crate) spent: Duration,
     /// What it showed before it stopped for a question.
     pub(crate) news: News,
+}
+
+pub(crate) struct ResidentRunTarget {
+    pub(crate) view: ResidentView,
+    pub(crate) context: ContextSnapshot,
+    pub(crate) opening: bool,
 }
 
 pub(crate) struct RunSource {
@@ -208,16 +216,14 @@ impl PendingRun {
         manifest: &AnalysisManifest,
         plugin: &Plugin,
         loaded: impl Iterator<Item = &'a Plugin> + Clone,
-        arguments: Vec<Vec<u8>>,
+        mut given: Given,
         data: Option<&Path>,
-        view: ViewSize,
+        resident: Option<(ResidentView, ContextSnapshot)>,
     ) -> Result<Self, String> {
-        let given = Given {
-            state: extension_data::read(data, manifest)?,
-            arguments,
-            services: hiewbie_plugin::services(manifest, loaded)?,
-            view,
-        };
+        given.state = extension_data::read(data, manifest)?;
+        given.services = hiewbie_plugin::services(manifest, loaded)?;
+        given.context = resident.as_ref().map(|(_, context)| *context);
+        let view = given.view;
         let started = hiewbie_plugin::start(plugin, manifest, editor, given)
             .map_err(|error| error.to_string())?;
         Ok(Self {
@@ -228,6 +234,11 @@ impl PendingRun {
                 base: started.base,
                 input: started.input,
                 view,
+            }),
+            resident: resident.map(|(view, context)| ResidentRunTarget {
+                view,
+                context,
+                opening: true,
             }),
             outside: Outside::default(),
             spent: Duration::ZERO,

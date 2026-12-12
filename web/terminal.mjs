@@ -10,6 +10,14 @@ const status = document.querySelector("#status");
 const keys = document.querySelector("#keys");
 const fileInput = document.querySelector("#file");
 const extensionMenu = document.querySelector("#extension-menu");
+const extensionResidentToggle = document.querySelector("#extension-resident-toggle");
+const extensionResident = document.querySelector("#extension-resident");
+const extensionResidentBack = document.querySelector("#extension-resident-back");
+const extensionResidentClose = document.querySelector("#extension-resident-close");
+const extensionResidentTitle = document.querySelector("#extension-resident-title");
+const extensionResidentSummary = document.querySelector("#extension-resident-summary");
+const extensionResidentStopped = document.querySelector("#extension-resident-stopped");
+const extensionResidentView = document.querySelector("#extension-resident-view");
 const download = document.querySelector("#download");
 const popup = document.querySelector("#popup");
 const dialogTitle = document.querySelector("#dialog-title");
@@ -53,6 +61,9 @@ let menuBar;
 let pendingContextTarget;
 let pendingEditExit;
 let physicalKeyLayer = "normal";
+let residentExtensionData;
+let residentExtensionSignature = "";
+let residentExtensionSize = "";
 
 function workspaceMode() {
     return document.body.dataset.workspaceMode === "terminal" ? "terminal" : "browser";
@@ -609,6 +620,210 @@ function renderViewport(lines, previousLines) {
     while (viewport.children.length > lines.length) viewport.lastElementChild.remove();
 }
 
+function residentPartAt(row, column) {
+    if (!row.parts?.length) return -1;
+    return Math.max(0, row.parts.findLastIndex(([start]) => start <= column));
+}
+
+function fillResidentRow(element, row) {
+    const address = document.createElement("span");
+    address.className = "resident-row-address";
+    address.textContent = `${row.offset ?? " ".repeat(8)} `;
+    element.append(address);
+    const ends = (row.parts ?? []).flatMap(([start, length]) => [start, start + length]);
+    let column = 0;
+    for (const { text, style } of row.segments?.length ? row.segments : [{ text: row.text }]) {
+        const characters = [...text];
+        const end = column + characters.length;
+        const cuts = [column, ...ends.filter((at) => at > column && at < end), end];
+        for (let cut = 1; cut < cuts.length; cut++) {
+            if (cuts[cut] === cuts[cut - 1]) continue;
+            const piece = document.createElement("span");
+            piece.textContent = characters.slice(cuts[cut - 1] - column, cuts[cut] - column).join("");
+            if (style) piece.className = `row-${style}`;
+            if (row.parts?.length) piece.dataset.column = cuts[cut - 1];
+            element.append(piece);
+        }
+        column = end;
+    }
+}
+
+function paintResidentSelection() {
+    const data = residentExtensionData;
+    if (!data) return;
+    for (const [index, element] of [...extensionResidentView.children].entries()) {
+        const row = data.view[index];
+        const selected = index === data.selected;
+        element.setAttribute("aria-selected", String(selected));
+        element.querySelector(".resident-row-address").textContent = `${row.offset ?? " ".repeat(8)} `;
+        for (const piece of element.querySelectorAll("[data-column]")) {
+            piece.classList.remove("row-selected");
+        }
+        const part = residentPartAt(row, data.column);
+        if (!selected || part < 0) continue;
+        const [start, length, offset] = row.parts[part];
+        element.querySelector(".resident-row-address").textContent = `${offset} `;
+        for (const piece of element.querySelectorAll("[data-column]")) {
+            const column = Number(piece.dataset.column);
+            piece.classList.toggle("row-selected", column >= start && column < start + length);
+        }
+    }
+}
+
+function selectResidentRow(row, column, focus = true) {
+    const data = residentExtensionData;
+    if (!data?.view.length) return;
+    data.selected = Math.min(data.view.length - 1, Math.max(0, row));
+    data.column = Math.max(0, column);
+    paintResidentSelection();
+    const entry = extensionResidentView.children[data.selected];
+    if (focus) entry?.focus({ preventScroll: true });
+    entry?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    send("extension_resident_select", { row: data.selected, column: data.column });
+}
+
+function setResidentFocus(focused) {
+    if (!residentExtensionData) return;
+    residentExtensionData.focused = focused;
+    document.querySelector("#editor-stage").dataset.residentFocused = String(focused);
+    send("extension_resident_focus", { focused });
+    if (focused) {
+        extensionResidentView.children[residentExtensionData.selected]?.focus({ preventScroll: true });
+    } else {
+        focusEditor();
+    }
+}
+
+function sendResidentViewSize() {
+    if (!residentExtensionData || extensionResident.hidden || !extensionResidentView.clientWidth
+        || !extensionResidentView.clientHeight) return;
+    const style = getComputedStyle(extensionResidentView);
+    textMeter.font = `${style.fontSize} ${style.fontFamily}`;
+    const character = textMeter.measureText("0").width;
+    const line = parseFloat(style.lineHeight);
+    if (!(character > 0 && line > 0)) return;
+    const columns = Math.max(1, Math.floor(extensionResidentView.clientWidth / character) - 10);
+    const rows = Math.max(1, Math.floor(extensionResidentView.clientHeight / line));
+    const size = `${residentExtensionData.id} ${columns} ${rows}`;
+    if (size === residentExtensionSize) return;
+    residentExtensionSize = size;
+    send("extension_resident_size", { columns, rows });
+}
+
+function renderResidentExtension(data) {
+    if (!data) {
+        residentExtensionData = undefined;
+        residentExtensionSignature = "";
+        residentExtensionSize = "";
+        extensionResident.hidden = true;
+        extensionResidentToggle.hidden = true;
+        document.querySelector("#editor-stage").removeAttribute("data-resident-focused");
+        extensionResidentView.replaceChildren();
+        return;
+    }
+    const opened = !residentExtensionData || residentExtensionData.id !== data.id;
+    const signature = JSON.stringify([data.id, data.kind, data.summary, data.stopped, data.view]);
+    const previousScroll = extensionResidentView.scrollTop;
+    residentExtensionData = data;
+    extensionResident.hidden = false;
+    extensionResidentToggle.hidden = false;
+    extensionResidentToggle.textContent = data.name;
+    extensionResidentTitle.textContent = data.name;
+    extensionResidentSummary.textContent = data.summary;
+    extensionResidentStopped.hidden = !data.stopped;
+    extensionResidentStopped.textContent = data.stopped ?? "";
+    extensionResident.dataset.kind = data.kind;
+    document.querySelector("#editor-stage").dataset.residentFocused = String(data.focused);
+    if (signature !== residentExtensionSignature) {
+        residentExtensionSignature = signature;
+        extensionResidentView.replaceChildren(...data.view.map((row, index) => {
+            const entry = document.createElement("button");
+            entry.type = "button";
+            entry.dataset.row = index;
+            fillResidentRow(entry, row);
+            entry.addEventListener("click", (event) => {
+                if (frame?.extension_run) return;
+                const piece = event.target.closest("[data-column]");
+                const column = piece ? Number(piece.dataset.column) : (residentExtensionData?.column ?? 0);
+                selectResidentRow(index, column, false);
+                if (event.detail === 2 && (row.offset || row.parts?.length)) {
+                    send("extension_resident_open", { row: index, column });
+                }
+            });
+            entry.addEventListener("focus", () => {
+                if (residentExtensionData?.selected !== index) {
+                    selectResidentRow(index, residentExtensionData?.column ?? 0, false);
+                }
+            });
+            return entry;
+        }));
+        extensionResidentView.scrollTop = opened ? 0 : previousScroll;
+    }
+    paintResidentSelection();
+    const busy = Boolean(frame?.extension_run);
+    extensionResident.setAttribute("aria-busy", String(busy));
+    if (opened && data.focused) {
+        requestAnimationFrame(() => {
+            extensionResidentView.children[data.selected]?.focus({ preventScroll: true });
+            sendResidentViewSize();
+        });
+    } else {
+        requestAnimationFrame(sendResidentViewSize);
+    }
+}
+
+extensionResidentToggle.addEventListener("click", () => setResidentFocus(true));
+extensionResidentBack.addEventListener("click", () => setResidentFocus(false));
+extensionResidentClose.addEventListener("click", () => send("extension_resident_close"));
+viewport.addEventListener("pointerdown", () => {
+    if (residentExtensionData?.focused) setResidentFocus(false);
+});
+extensionResidentView.addEventListener("keydown", (event) => {
+    if (!residentExtensionData || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (frame?.extension_run && event.key !== "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+    }
+    const data = residentExtensionData;
+    const row = data.selected;
+    const listed = data.view[row];
+    if (!listed) return;
+    if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setResidentFocus(false);
+        return;
+    }
+    const rowStep = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (rowStep && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectResidentRow(row + rowStep, data.column);
+        return;
+    }
+    const partStep = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (partStep && !event.shiftKey && listed.parts?.length) {
+        event.preventDefault();
+        event.stopPropagation();
+        const part = Math.min(listed.parts.length - 1,
+            Math.max(0, residentPartAt(listed, data.column) + partStep));
+        selectResidentRow(row, listed.parts[part][0]);
+        return;
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        send("extension_resident_open", { row, column: data.column });
+        return;
+    }
+    if (!event.shiftKey && /^[ -~]$/.test(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        send("extension_resident_action", { row, column: data.column, key: event.key });
+    }
+});
+
 function renderFrame(next, name, id, requestId) {
     contextMenu?.close();
     menuBar?.close();
@@ -647,6 +862,7 @@ function renderFrame(next, name, id, requestId) {
     renderChecksumReview(frame.checksum_review);
     renderStrings(frame.strings);
     renderExtensionResults(frame.extension_results);
+    renderResidentExtension(frame.extension_resident);
     askExtensionRequest(frame.extension_run);
     renderLogical(frame.logical);
     renderBlockTransfer(frame.block_transfer);
@@ -6050,11 +6266,17 @@ download.addEventListener("click", () => {
     // The document stays based on the selected File. An OS download is not
     // an acknowledgment that the original file was replaced.
 });
-window.addEventListener("resize", sendExtensionViewSize);
+window.addEventListener("resize", () => {
+    sendExtensionViewSize();
+    sendResidentViewSize();
+});
 new ResizeObserver(() => {
     cancelPointerGesture();
     if (frame && !exporting) send("resize", size());
 }).observe(viewport);
+new ResizeObserver(() => {
+    sendResidentViewSize();
+}).observe(extensionResidentView);
 document.fonts.ready.then(() => {
     // The local monospace face can finish after the initial worker viewport.
     // Re-measure once so rendered columns and pointer hit geometry agree.

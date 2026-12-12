@@ -1,4 +1,4 @@
-//! Bounded WebAssembly analysis plugins, plugin ABI 1.
+//! Bounded WebAssembly analysis plugins, plugin ABIs 1 and 2.
 //!
 //! A plugin is one Core Wasm module without a start function. The host
 //! copies a read-only byte range into guest memory, runs one analysis call in
@@ -67,8 +67,8 @@ use std::{
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    ActionKey, AnalysisManifest, ArgumentKind, DOCUMENT_WORD, EditCapability, Edited, Input,
-    OutputKind, RowCommand, Service, is_printable,
+    ActionKey, AnalysisManifest, ArgumentKind, ContextEvent, DOCUMENT_WORD, EditCapability, Edited,
+    Input, OutputKind, RowCommand, Service, is_printable,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -82,13 +82,53 @@ mod network;
 
 use network::Asked;
 
-pub use host::{FollowStep, Follower, Given, StartError, Started, marks, services, start};
+pub use host::{FollowStep, Follower, Given, StartError, Started, context, marks, services, start};
 pub use network::{Answer, Failure, Job, MAX_REQUESTS, Method, Request, Wanted};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub use network::{Exchanged, Network, NoNetwork};
 
-/// The plugin ABI version a module must report from `hiewbie_abi`.
+/// The original analysis ABI version. Version 1 remains supported unchanged.
 pub const ABI: i32 = 1;
+/// The integrated-command and resident-view ABI version.
+pub const INTEGRATED_ABI: i32 = 2;
+
+/// Numeric constants shared with ABI 2 guests.
+///
+/// Keep these values independent of Rust enum layout. A guest may be written
+/// in any language and only sees the numeric Wasm boundary.
+pub mod abi2 {
+    pub const CONTEXT_SEQUENCE: i32 = 0;
+    pub const CONTEXT_REVISION: i32 = 1;
+    pub const CONTEXT_CURSOR: i32 = 2;
+    pub const CONTEXT_SELECTION_START: i32 = 3;
+    pub const CONTEXT_SELECTION_END: i32 = 4;
+    pub const CONTEXT_MODE: i32 = 5;
+    pub const CONTEXT_FOCUS: i32 = 6;
+    pub const CONTEXT_VIEW_COLUMNS: i32 = 7;
+    pub const CONTEXT_VIEW_ROWS: i32 = 8;
+    pub const CONTEXT_VIEW_ROW: i32 = 9;
+    pub const CONTEXT_VIEW_COLUMN: i32 = 10;
+    pub const CONTEXT_ACTION: i32 = 11;
+
+    pub const MODE_HEX: i64 = 0;
+    pub const MODE_TEXT: i64 = 1;
+    pub const MODE_CODE: i64 = 2;
+
+    pub const FOCUS_EDITOR: i64 = 0;
+    pub const FOCUS_RESIDENT_VIEW: i64 = 1;
+
+    pub const EVENT_CURSOR: u32 = 1 << 0;
+    pub const EVENT_SELECTION: u32 = 1 << 1;
+    pub const EVENT_REVISION: u32 = 1 << 2;
+    pub const EVENT_MODE: u32 = 1 << 3;
+    pub const EVENT_FOCUS: u32 = 1 << 4;
+    pub const EVENT_SIZE: u32 = 1 << 5;
+    pub const EVENT_INITIAL: u32 = 1 << 6;
+    pub const EVENT_ACTION: u32 = 1 << 7;
+    pub const EVENT_DOCUMENT_CLOSED: u32 = 1 << 8;
+    pub const EVENT_UNLOADED: u32 = 1 << 9;
+    pub const EVENT_ALL: u32 = (1 << 10) - 1;
+}
 pub const MAX_MODULE_BYTES: usize = 1024 * 1024;
 pub const MAX_MEMORY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024;
@@ -182,7 +222,7 @@ impl fmt::Display for Rejection {
             ),
             Self::Import { module, name } => write!(
                 formatter,
-                "module imports {module}.{name}, which plugin ABI {ABI} does not provide"
+                "module imports {module}.{name}, which plugin ABIs {ABI} and {INTEGRATED_ABI} do not provide"
             ),
             Self::Manifest(problem) => formatter.write_str(problem),
             Self::StateSize => write!(
@@ -203,10 +243,10 @@ impl fmt::Display for Rejection {
             ),
             Self::Read(error) => write!(formatter, "cannot read the document: {error}"),
             Self::InvalidExports => formatter.write_str(
-                "module must export memory, hiewbie_abi, hiewbie_input, hiewbie_analyze, and hiewbie_output",
+                "module must export memory, hiewbie_abi, hiewbie_input when required, hiewbie_analyze, and hiewbie_output",
             ),
             Self::UnsupportedVersion(version) => {
-                write!(formatter, "module requests plugin ABI {version}; this editor supports ABI {ABI}")
+                write!(formatter, "module requests plugin ABI {version}; this editor supports ABIs {ABI} and {INTEGRATED_ABI}")
             }
             Self::MemoryLimit => write!(
                 formatter,
@@ -245,6 +285,98 @@ impl Rejection {
 pub struct DocumentInfo {
     pub len: u64,
     pub cursor: u64,
+}
+
+/// One immutable ABI 2 editor snapshot.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ContextSnapshot {
+    pub sequence: u64,
+    pub revision: u64,
+    pub document: DocumentInfo,
+    /// Both ends are inclusive. `None` means no completed selection.
+    pub selection: Option<(u64, u64)>,
+    /// One of the `MODE_*` constants in [`abi2`].
+    pub mode: i64,
+    /// One of the `FOCUS_*` constants in [`abi2`].
+    pub focus: i64,
+    pub view: ViewSize,
+    /// Current host-owned selection in a resident view.
+    pub view_row: u32,
+    pub view_column: u32,
+    /// Printable byte or host action code; -1 outside an action update.
+    pub action: i64,
+}
+
+impl ContextSnapshot {
+    fn value(self, kind: i32) -> i64 {
+        use abi2::*;
+        let unsigned = match kind {
+            CONTEXT_SEQUENCE => self.sequence,
+            CONTEXT_REVISION => self.revision,
+            CONTEXT_CURSOR => self.document.cursor,
+            CONTEXT_SELECTION_START => return self.selection.map_or(-1, |range| range.0 as i64),
+            CONTEXT_SELECTION_END => return self.selection.map_or(-1, |range| range.1 as i64),
+            CONTEXT_MODE => return self.mode,
+            CONTEXT_FOCUS => return self.focus,
+            CONTEXT_VIEW_COLUMNS => return i64::from(self.view.columns),
+            CONTEXT_VIEW_ROWS => return i64::from(self.view.rows),
+            CONTEXT_VIEW_ROW => return i64::from(self.view_row),
+            CONTEXT_VIEW_COLUMN => return i64::from(self.view_column),
+            CONTEXT_ACTION => return self.action,
+            _ => return -1,
+        };
+        i64::try_from(unsigned).unwrap_or(i64::MAX)
+    }
+}
+
+impl Default for ContextSnapshot {
+    fn default() -> Self {
+        Self {
+            sequence: 0,
+            revision: 0,
+            document: DocumentInfo { len: 0, cursor: 0 },
+            selection: None,
+            mode: abi2::MODE_HEX,
+            focus: abi2::FOCUS_EDITOR,
+            view: ViewSize::default(),
+            view_row: 0,
+            view_column: 0,
+            action: -1,
+        }
+    }
+}
+
+/// ABI 2 event bits for subscribed context fields that changed. Frontends use
+/// one shared comparison so native and browser views coalesce the same update.
+#[must_use]
+pub fn context_events(
+    old: ContextSnapshot,
+    new: ContextSnapshot,
+    subscriptions: &[ContextEvent],
+) -> u32 {
+    let subscribed = |event| subscriptions.contains(&event);
+    let mut events = 0;
+    if subscribed(ContextEvent::Cursor) && old.document.cursor != new.document.cursor {
+        events |= abi2::EVENT_CURSOR;
+    }
+    if subscribed(ContextEvent::Selection) && old.selection != new.selection {
+        events |= abi2::EVENT_SELECTION;
+    }
+    if subscribed(ContextEvent::Revision)
+        && (old.revision != new.revision || old.document.len != new.document.len)
+    {
+        events |= abi2::EVENT_REVISION;
+    }
+    if subscribed(ContextEvent::Mode) && old.mode != new.mode {
+        events |= abi2::EVENT_MODE;
+    }
+    if subscribed(ContextEvent::Focus) && old.focus != new.focus {
+        events |= abi2::EVENT_FOCUS;
+    }
+    if subscribed(ContextEvent::Size) && old.view != new.view {
+        events |= abi2::EVENT_SIZE;
+    }
+    events
 }
 
 /// Fills a buffer with document bytes from an offset. The range is nonempty,
@@ -558,6 +690,7 @@ impl ViewKey {
 pub struct Plugin {
     engine: Engine,
     module: Module,
+    abi: i32,
     input: Input,
     output: Option<OutputKind>,
     resizes: bool,
@@ -583,6 +716,8 @@ struct Exports {
     output: TypedFunc<(), i32>,
     /// Optional: redraws the view after a [`ViewEvent`].
     event: Option<TypedFunc<(i32, i32), i32>>,
+    /// Optional in ABI 2: replaces a resident view after context changes.
+    update: Option<TypedFunc<i32, i32>>,
 }
 
 /// One analysis in a fresh instance, and the view it opened.
@@ -590,6 +725,9 @@ pub struct Analysis {
     store: Store<Host>,
     exports: Exports,
     input: Vec<u8>,
+    abi: i32,
+    /// Full contributed command or resident-view identity in ABI 2.
+    invocation: String,
     /// Bytes the ranges of a report must stay inside.
     extent: u64,
     /// Guest address of the input, once written.
@@ -677,6 +815,7 @@ struct Host {
     limits: StoreLimits,
     document: DocumentInfo,
     view: ViewSize,
+    context: ContextSnapshot,
     /// The selected column when the last event started.
     column: usize,
 }
@@ -739,6 +878,8 @@ enum HostCall {
     Execute { program: i32, from: i32, len: i32 },
     /// `hiewbie.response(to, len) -> count`
     Response { to: i32, len: i32 },
+    /// `hiewbie.invocation(to, len) -> length`
+    Invocation { to: i32, len: i32 },
 }
 
 impl fmt::Display for HostCall {
@@ -759,6 +900,7 @@ enum Phase {
     Input,
     Analyze,
     Event(ViewEvent),
+    Update(u32),
     Output(usize),
     /// The last call returned a report.
     Finished,
@@ -1002,9 +1144,14 @@ impl Plugin {
             }
             _ => {}
         }
-        let plugin = Self {
+        let imports_abi2 = imports(&["invocation", "context"]);
+        let has_update = module
+            .exports()
+            .any(|export| export.name() == "hiewbie_update");
+        let mut plugin = Self {
             engine,
             module,
+            abi: 0,
             input: manifest.input,
             output: manifest.output,
             resizes,
@@ -1032,6 +1179,45 @@ impl Plugin {
         let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL)?;
         while matches!(probe.phase, Phase::Version) {
             probe.advance(Duration::ZERO, &mut no_document)?;
+        }
+        plugin.abi = probe.abi;
+        let needs_abi2 = manifest.integration.as_ref().is_some_and(|integration| {
+            integration.commands.len() > 1
+                || !integration.views.is_empty()
+                || integration.commands.iter().any(|command| {
+                    command.arguments.len() != manifest.arguments.len()
+                        || !command
+                            .arguments
+                            .iter()
+                            .copied()
+                            .eq(0..manifest.arguments.len())
+                })
+        });
+        if needs_abi2 && plugin.abi != INTEGRATED_ABI {
+            return Err(Rejection::Manifest(
+                "integrated commands and resident views require plugin ABI 2",
+            ));
+        }
+        if plugin.abi == INTEGRATED_ABI && manifest.integration.is_none() {
+            return Err(Rejection::Manifest(
+                "plugin ABI 2 needs a hiewbie-extension 3 manifest",
+            ));
+        }
+        if imports_abi2 && plugin.abi != INTEGRATED_ABI {
+            return Err(Rejection::Manifest(
+                "hiewbie.invocation and hiewbie.context require plugin ABI 2",
+            ));
+        }
+        let resident = manifest
+            .integration
+            .as_ref()
+            .is_some_and(|integration| !integration.views.is_empty());
+        if resident != has_update {
+            return Err(Rejection::Manifest(if resident {
+                "a resident view needs a module that exports hiewbie_update"
+            } else {
+                "hiewbie_update needs a resident view declaration"
+            }));
         }
         Ok(plugin)
     }
@@ -1061,6 +1247,12 @@ impl Plugin {
     /// What the module does for other extensions.
     pub fn provides(&self) -> Option<&Service> {
         self.provides.as_ref()
+    }
+
+    /// The ABI version reported by the validated module.
+    #[must_use]
+    pub const fn abi(&self) -> i32 {
+        self.abi
     }
 
     /// Run a whole analysis on this thread. Another thread may set
@@ -1095,6 +1287,10 @@ impl Plugin {
                 limits,
                 document,
                 view: ViewSize::default(),
+                context: ContextSnapshot {
+                    document,
+                    ..ContextSnapshot::default()
+                },
                 column: 0,
             },
         );
@@ -1137,6 +1333,14 @@ impl Plugin {
                 ),
                 None => None,
             },
+            update: match instance.get_export(&store, "hiewbie_update") {
+                Some(_) => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_update")
+                        .map_err(missing)?,
+                ),
+                None => None,
+            },
         };
         Ok(Analysis {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
@@ -1162,6 +1366,8 @@ impl Plugin {
             store,
             exports,
             input,
+            abi: self.abi,
+            invocation: String::new(),
             input_at: 0,
             access,
             state: Vec::new(),
@@ -1192,6 +1398,13 @@ impl Analysis {
     #[must_use]
     pub fn with_arguments(mut self, arguments: Vec<Vec<u8>>) -> Self {
         self.arguments = arguments;
+        self
+    }
+
+    /// Give an ABI 2 guest the stable full command or resident-view identity.
+    #[must_use]
+    pub fn with_invocation(mut self, invocation: String) -> Self {
+        self.invocation = invocation;
         self
     }
 
@@ -1229,6 +1442,40 @@ impl Analysis {
     /// [`ViewKey::Resized`] event, so that the guest can draw it again.
     pub fn set_view(&mut self, view: ViewSize) {
         self.store.data_mut().view = view;
+        self.store.data_mut().context.view = view;
+    }
+
+    /// Replace the current immutable ABI 2 context before an update.
+    pub fn set_context(&mut self, context: ContextSnapshot) {
+        let host = self.store.data_mut();
+        host.document = context.document;
+        host.view = context.view;
+        host.context = context;
+    }
+
+    /// Start a resident-view update after a successful report.
+    ///
+    /// The bitset uses the `EVENT_*` constants in [`abi2`]. An update is a
+    /// complete report replacement and cannot propose an edit.
+    pub fn update(&mut self, events: u32) -> bool {
+        if self.abi != INTEGRATED_ABI
+            || events == 0
+            || events & !abi2::EVENT_ALL != 0
+            || self.exports.update.is_none()
+            || !matches!(self.phase, Phase::Finished)
+        {
+            return false;
+        }
+        self.network.reset();
+        self.used = 0;
+        self.progress = None;
+        self.shown = None;
+        if self.long {
+            self.budget = MAX_FUEL;
+            self.run_time = MAX_RUN_TIME;
+        }
+        self.phase = Phase::Update(events);
+        true
     }
 
     /// Run the current call on this thread. Another thread may set
@@ -1410,6 +1657,10 @@ impl Analysis {
                         None => return Err(Rejection::Trap),
                     }
                 }
+                Phase::Update(events) => match &exports.update {
+                    Some(call) => call.call_resumable(&mut self.store, events as i32),
+                    None => return Err(Rejection::Trap),
+                },
                 Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
                 Phase::Finished | Phase::Failed => return Err(Rejection::Trap),
             },
@@ -1428,7 +1679,10 @@ impl Analysis {
                 };
                 // Only an analysis or an event may call the host, not the
                 // ABI probes.
-                if !matches!(self.phase, Phase::Analyze | Phase::Event(_)) {
+                if !matches!(
+                    self.phase,
+                    Phase::Analyze | Phase::Event(_) | Phase::Update(_)
+                ) {
                     return Err(Rejection::Trap);
                 }
                 let value = match request {
@@ -1489,6 +1743,7 @@ impl Analysis {
                         self.pending = Some(Pending::Body(call, to, len));
                         return Ok(None);
                     }
+                    HostCall::Invocation { to, len } => Some(self.load_invocation(to, len)?),
                     HostCall::Progress { from, len } => {
                         self.report_progress(from, len)?;
                         None
@@ -1911,6 +2166,18 @@ impl Analysis {
         i32::try_from(text(self).len()).map_err(|_| Rejection::MemoryLimit)
     }
 
+    /// Copy the ABI 2 invocation identity and return its whole UTF-8 length.
+    fn load_invocation(&mut self, to: i32, len: i32) -> Result<i32, Rejection> {
+        let (to, len) = guest_range(to, len)?;
+        let copied = self.invocation.as_bytes()[..len.min(self.invocation.len())].to_vec();
+        self.charge(copied.len())?;
+        self.exports
+            .memory
+            .write(&mut self.store, to, &copied)
+            .map_err(|_| Rejection::MemoryLimit)?;
+        i32::try_from(self.invocation.len()).map_err(|_| Rejection::MemoryLimit)
+    }
+
     /// Append to the data this call derives.
     fn emit(&mut self, from: i32, len: i32) -> Result<(), Rejection> {
         let (from, len) = guest_range(from, len)?;
@@ -1979,8 +2246,14 @@ impl Analysis {
     fn finish_call(&mut self, value: i32) -> Result<Option<Report>, Rejection> {
         let pointer = || usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
         self.phase = match self.phase {
-            Phase::Version if value == ABI && self.exports.input.is_none() => Phase::Analyze,
-            Phase::Version if value == ABI => Phase::Input,
+            Phase::Version if matches!(value, ABI | INTEGRATED_ABI) => {
+                self.abi = value;
+                if self.exports.input.is_none() {
+                    Phase::Analyze
+                } else {
+                    Phase::Input
+                }
+            }
             Phase::Version => return Err(Rejection::UnsupportedVersion(value)),
             Phase::Input => {
                 self.input_at = pointer()?;
@@ -1998,7 +2271,7 @@ impl Analysis {
                         "the reply length is negative or exceeds 64 KiB",
                     ))?,
             ),
-            Phase::Analyze | Phase::Event(_) => Phase::Output(
+            Phase::Analyze | Phase::Event(_) | Phase::Update(_) => Phase::Output(
                 usize::try_from(value)
                     .ok()
                     .filter(|len| *len <= MAX_OUTPUT_BYTES)
@@ -2100,6 +2373,8 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
     let (params, results): (&[ValType], &[ValType]) = match (import.module(), import.name()) {
         ("hiewbie", "document_len" | "cursor") => (&[], &[I64]),
         ("hiewbie", "view_columns" | "view_rows" | "view_column") => (&[], &[I32]),
+        ("hiewbie", "context") => (&[I32], &[I64]),
+        ("hiewbie", "invocation") => (&[I32, I32], &[I32]),
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load" | "reply" | "request" | "response") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit" | "progress" | "show") => (&[I32, I32], &[]),
@@ -2113,7 +2388,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
     ty.params() == params && ty.results() == results
 }
 
-/// The host functions of plugin ABI 1. All but `request` and `execute` give no
+/// The host functions of plugin ABIs 1 and 2. All but `request` and `execute` give no
 /// access beyond the open document and the extension's own private data, so a
 /// module needs no permission for them.
 fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> {
@@ -2135,6 +2410,18 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
         .func_wrap("hiewbie", "view_column", |caller: Caller<'_, Host>| {
             caller.data().column as i32
         })?
+        .func_wrap(
+            "hiewbie",
+            "context",
+            |caller: Caller<'_, Host>, kind: i32| caller.data().context.value(kind),
+        )?
+        .func_wrap(
+            "hiewbie",
+            "invocation",
+            |to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Invocation { to, len }))
+            },
+        )?
         .func_wrap(
             "hiewbie",
             "read",

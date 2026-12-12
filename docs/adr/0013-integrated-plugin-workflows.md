@@ -119,7 +119,7 @@ read-only invocation/context interface:
 | Import or export | Meaning |
 | --- | --- |
 | `hiewbie.invocation(to, len) -> i32` | Copies the full command or view ID, or returns its required UTF-8 length |
-| `hiewbie.context(kind) -> i64` | Reads the current snapshot field: sequence, revision, cursor, selection bounds, mode, focus or view size |
+| `hiewbie.context(kind) -> i64` | Reads the current snapshot field: sequence, revision, cursor, document selection bounds, mode, focus, view size, resident row/column or action key |
 | `hiewbie_update(events) -> i32` | Optional export that updates a resident view and returns a complete replacement report |
 
 The exact numeric context and event constants live in the public SDK and have
@@ -128,7 +128,10 @@ these functions and receives the same input and arguments as its version 2 F11
 run. An ABI 2 module sees the same invocation ID during analysis, view actions
 and updates. Existing `hiewbie_event` remains the action route for modal result
 views; resident views use `hiewbie_update` so an update cannot be mistaken for
-a user key.
+a user key. During an `EVENT_ACTION` update, the context exposes the selected
+resident row and column plus the printable byte or host action code. Outside
+that update the action field is -1. The host clears it before any later context
+update.
 
 ## Resident view model
 
@@ -232,3 +235,11 @@ The first acceptance slices are:
 These slices validate the contract but do not close #503. Acceptance still
 requires migration, documentation, fresh native recordings and automated
 inventory evidence for every example named by that issue.
+
+The current implementation checkpoint proves slices 1 through 3 in native and
+browser regressions. ABI 2 supplies invocation and context imports plus bounded
+replacement updates. `byte-map`, `entropy-map`, and `same-bytes` exercise map,
+size, cursor and revision subscriptions without plugin-specific frontend
+branches. This checkpoint does not accept the ADR: multiple commands, argument
+subsets, the contributed `command-menu` path, all-example migration, recordings
+and inventory evidence remain under #503.

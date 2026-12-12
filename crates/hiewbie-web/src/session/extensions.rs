@@ -9,13 +9,14 @@ use std::time::Duration;
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     ActionKey, AnalysisManifest, Decision, Descriptor, Entry, Input, Permission, ProposedEdit,
-    RowCommand, SavedDecision,
+    ResidentView, RowCommand, SavedDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin, Report,
-    RowEffect, RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow, ViewSize,
+    Analysis, ContextSnapshot, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin,
+    Report, RowEffect, RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow, ViewSize, abi2,
+    context as plugin_context, context_events,
 };
 use serde::Serialize;
 
@@ -40,14 +41,36 @@ pub(super) struct ExtensionRun {
     /// What the analysis starts from. An event of an open view has none: its
     /// report replaces the view of the open results.
     source: Option<RunSource>,
+    resident: Option<ResidentRun>,
     pub(super) analysis: Analysis,
     pub(super) requests: Requests,
+}
+
+struct ResidentRun {
+    view: ResidentView,
+    context: ContextSnapshot,
+    opening: bool,
 }
 
 struct RunSource {
     base: FileOffset,
     /// The bytes the guest received, kept to bind a proposed edit.
     input: Vec<u8>,
+}
+
+pub(super) struct ResidentExtension {
+    manifest: AnalysisManifest,
+    view: ResidentView,
+    ticket: u32,
+    revision: DocumentRevision,
+    base: FileOffset,
+    context: ContextSnapshot,
+    report: Report,
+    guest: Option<Analysis>,
+    selected: usize,
+    column: usize,
+    focused: bool,
+    stopped: Option<String>,
 }
 
 pub(super) struct ExtensionResults {
@@ -268,6 +291,19 @@ pub(super) struct ExtensionResultsFrame {
 }
 
 #[derive(Serialize, Debug)]
+pub(super) struct ResidentExtensionFrame {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) kind: &'static str,
+    pub(super) summary: String,
+    pub(super) view: Vec<ExtensionViewFrame>,
+    pub(super) selected: usize,
+    pub(super) column: usize,
+    pub(super) focused: bool,
+    pub(super) stopped: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
 pub(super) struct ExtensionActionFrame {
     /// Such as `F5` or `Shift+F5`, for `extension_view_event`.
     pub(super) key: String,
@@ -325,6 +361,40 @@ pub(super) struct ExtensionFindingFrame {
     pub(super) label: String,
     /// The color of the marks.
     pub(super) color: Option<&'static str>,
+}
+
+fn extension_view_frames(base: FileOffset, rows: &[ViewRow]) -> Vec<ExtensionViewFrame> {
+    rows.iter()
+        .map(|row| ExtensionViewFrame {
+            offset: row
+                .link
+                .map(|(offset, _)| format!("{:08X}", base.get() + offset)),
+            text: row.text.clone(),
+            segments: if row.styles.is_empty() {
+                Vec::new()
+            } else {
+                row.segments()
+                    .into_iter()
+                    .map(|(text, style)| ExtensionSegmentFrame {
+                        text: text.to_owned(),
+                        style: style.map(RowStyle::name),
+                    })
+                    .collect()
+            },
+            parts: row
+                .parts
+                .iter()
+                .map(|part| {
+                    let offset = base.get() + part.link.0;
+                    (part.start, part.len, format!("{offset:08X}"))
+                })
+                .collect(),
+            command: match &row.effect {
+                Some(effect) => Some(effect.description()),
+                None => row.command.map(RowCommand::description),
+            },
+        })
+        .collect()
 }
 
 impl<S: ByteSource> Session<S> {
@@ -412,6 +482,10 @@ impl<S: ByteSource> Session<S> {
                     extension,
                     registered.manifest.clone(),
                     registered.command.clone(),
+                    self.extension_plugins
+                        .iter()
+                        .find(|loaded| loaded.id == registered.manifest.id)
+                        .map(|loaded| loaded.plugin.abi()),
                 ))
             })
             .collect();
@@ -421,13 +495,14 @@ impl<S: ByteSource> Session<S> {
             && self.text_index.is_none();
         commands
             .into_iter()
-            .map(|(extension, manifest, command)| {
+            .map(|(extension, manifest, command, abi)| {
                 let ready = self.extensions.dependencies_ready(&manifest);
                 let context = self
                     .editor
                     .extension_command_context(&manifest, &command, idle, ready);
-                let unavailable = manifest
-                    .legacy_command_blocker(&command)
+                let unavailable = (abi != Some(hiewbie_plugin::INTEGRATED_ABI))
+                    .then(|| manifest.legacy_command_blocker(&command))
+                    .flatten()
                     .or_else(|| command.unavailable_reason(context))
                     .map(str::to_owned);
                 let arguments = command
@@ -466,7 +541,15 @@ impl<S: ByteSource> Session<S> {
             .ok_or_else(|| Error::Analysis("Extension command is no longer registered".into()))?;
         let manifest = registered.manifest.clone();
         let command = registered.command.clone();
-        if let Some(reason) = manifest.legacy_command_blocker(&command) {
+        let abi = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == manifest.id)
+            .map(|loaded| loaded.plugin.abi());
+        if let Some(reason) = (abi != Some(hiewbie_plugin::INTEGRATED_ABI))
+            .then(|| manifest.legacy_command_blocker(&command))
+            .flatten()
+        {
             return Err(Error::Analysis(reason.into()));
         }
         let ready = self.extensions.dependencies_ready(&manifest);
@@ -480,7 +563,17 @@ impl<S: ByteSource> Session<S> {
         if let Some(reason) = command.unavailable_reason(context) {
             return Err(Error::Analysis(reason.into()));
         }
-        self.start_extension(&manifest, arguments)
+        let resident = manifest.integration.as_ref().and_then(|integration| {
+            integration
+                .views
+                .iter()
+                .find(|view| integration.commands.get(view.command) == Some(&command))
+                .cloned()
+        });
+        let invocation = resident
+            .as_ref()
+            .map_or_else(|| id.to_owned(), |view| view.full_id(&manifest.id));
+        self.start_extension_with_invocation(&manifest, arguments, invocation, resident)
     }
 
     fn edit_decision(&self, manifest: &AnalysisManifest) -> Option<&'static str> {
@@ -589,6 +682,16 @@ impl<S: ByteSource> Session<S> {
         manifest: &AnalysisManifest,
         texts: Vec<String>,
     ) -> Result<(), Error> {
+        self.start_extension_with_invocation(manifest, texts, String::new(), None)
+    }
+
+    fn start_extension_with_invocation(
+        &mut self,
+        manifest: &AnalysisManifest,
+        texts: Vec<String>,
+        invocation: String,
+        resident: Option<ResidentView>,
+    ) -> Result<(), Error> {
         if self.extension_run.is_some() {
             return Err(Error::Analysis("An extension is already running".into()));
         }
@@ -614,6 +717,16 @@ impl<S: ByteSource> Session<S> {
             .iter()
             .find(|loaded| loaded.id == manifest.id)
             .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
+        let initial_context = plugin_context(
+            &self.editor,
+            1,
+            if resident.is_some() {
+                abi2::FOCUS_RESIDENT_VIEW
+            } else {
+                abi2::FOCUS_EDITOR
+            },
+            self.extension_view,
+        );
         let Started {
             analysis,
             revision,
@@ -632,6 +745,8 @@ impl<S: ByteSource> Session<S> {
                 arguments,
                 services,
                 view: self.extension_view,
+                invocation,
+                context: Some(initial_context),
             },
         )
         .map_err(|error| match error {
@@ -645,6 +760,11 @@ impl<S: ByteSource> Session<S> {
             manifest: manifest.clone(),
             revision,
             source: Some(RunSource { base, input }),
+            resident: resident.map(|view| ResidentRun {
+                view,
+                context: initial_context,
+                opening: true,
+            }),
             analysis,
             requests: Requests::default(),
         });
@@ -709,6 +829,7 @@ impl<S: ByteSource> Session<S> {
             manifest,
             revision,
             source,
+            resident,
             analysis,
             ..
         }) = self.extension_run.take()
@@ -720,6 +841,11 @@ impl<S: ByteSource> Session<S> {
         }) = &result
         {
             self.keep_extension_data(&manifest.id, data.clone());
+        }
+        if let Some(resident) = resident {
+            return self.finish_resident_extension(
+                ticket, manifest, revision, source, resident, analysis, result,
+            );
         }
         let Some(run) = source else {
             let report = result.map_err(|rejection| {
@@ -823,6 +949,67 @@ impl<S: ByteSource> Session<S> {
             earlier: 0,
             problem: report.problem,
         });
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finish_resident_extension(
+        &mut self,
+        ticket: u32,
+        manifest: AnalysisManifest,
+        revision: DocumentRevision,
+        source: Option<RunSource>,
+        target: ResidentRun,
+        analysis: Analysis,
+        result: Result<Report, hiewbie_plugin::Rejection>,
+    ) -> Result<(), Error> {
+        let report = match result {
+            Ok(report) => report,
+            Err(error) if !target.opening => {
+                if let Some(resident) = &mut self.extension_resident {
+                    resident.guest = None;
+                    resident.stopped = Some(format!("Extension: {error}"));
+                }
+                self.status = format!("{} stopped: {error}", manifest.name);
+                return Ok(());
+            }
+            Err(error) => return Err(Error::Analysis(format!("Extension: {error}"))),
+        };
+        if report.edited.is_some() || report.derived.is_some() {
+            return Err(Error::Analysis(
+                "A resident view cannot propose an edit or derived file".into(),
+            ));
+        }
+        if target.opening {
+            let source = source.ok_or_else(|| {
+                Error::Analysis("Resident view opening lost its document source".into())
+            })?;
+            self.extension_resident = Some(ResidentExtension {
+                manifest,
+                view: target.view,
+                ticket,
+                revision,
+                base: source.base,
+                context: target.context,
+                report,
+                guest: Some(analysis),
+                selected: 0,
+                column: 0,
+                focused: true,
+                stopped: None,
+            });
+        } else if let Some(resident) = &mut self.extension_resident
+            && resident.view.id == target.view.id
+        {
+            resident.ticket = ticket;
+            resident.revision = revision;
+            resident.context = target.context;
+            resident.selected = resident.selected.min(report.view.len().saturating_sub(1));
+            resident.report = report;
+            resident.guest = Some(analysis);
+            resident.stopped = None;
+        }
+        self.status.clear();
         Ok(())
     }
 
@@ -1287,6 +1474,7 @@ impl<S: ByteSource> Session<S> {
             manifest: results.manifest.clone(),
             revision: results.revision.clone(),
             source: None,
+            resident: None,
             analysis,
             requests: Requests::default(),
         });
@@ -1407,6 +1595,200 @@ impl<S: ByteSource> Session<S> {
         self.extension_results = None;
     }
 
+    /// Start one coalesced resident update after ordinary editor state
+    /// changed. The previous report stays visible while the worker runs.
+    pub(super) fn schedule_resident_extension(&mut self) {
+        if self.extension_run.is_some() {
+            return;
+        }
+        let Some((old, subscriptions, focused)) = self
+            .extension_resident
+            .as_ref()
+            .map(|view| (view.context, view.view.subscriptions.clone(), view.focused))
+        else {
+            return;
+        };
+        let context = plugin_context(
+            &self.editor,
+            old.sequence.saturating_add(1),
+            if focused {
+                abi2::FOCUS_RESIDENT_VIEW
+            } else {
+                abi2::FOCUS_EDITOR
+            },
+            self.extension_view,
+        );
+        let events = context_events(old, context, &subscriptions);
+        if events != 0 {
+            self.begin_resident_update(events, context);
+        }
+    }
+
+    fn begin_resident_update(&mut self, events: u32, context: ContextSnapshot) {
+        let revision = match self.editor.document().revision() {
+            Ok(revision) => revision,
+            Err(error) => {
+                self.status = error.to_string();
+                return;
+            }
+        };
+        let Some(resident) = &mut self.extension_resident else {
+            return;
+        };
+        let Some(mut analysis) = resident.guest.take() else {
+            return;
+        };
+        analysis.set_context(context);
+        if !analysis.update(events) {
+            resident.guest = Some(analysis);
+            resident.stopped = Some("the resident view refused its context update".into());
+            return;
+        }
+        self.extension_ticket = self.extension_ticket.wrapping_add(1);
+        self.extension_run = Some(ExtensionRun {
+            ticket: self.extension_ticket,
+            manifest: resident.manifest.clone(),
+            revision,
+            source: None,
+            resident: Some(ResidentRun {
+                view: resident.view.clone(),
+                context,
+                opening: false,
+            }),
+            analysis,
+            requests: Requests::default(),
+        });
+    }
+
+    pub(super) fn close_resident_extension(&mut self) {
+        self.extension_resident = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn resident_context_views(&self) -> (Option<ViewSize>, Option<ViewSize>) {
+        (
+            self.extension_resident
+                .as_ref()
+                .map(|resident| resident.context.view),
+            self.extension_run
+                .as_ref()
+                .and_then(|run| run.resident.as_ref())
+                .map(|resident| resident.context.view),
+        )
+    }
+
+    pub(super) fn focus_resident_extension(&mut self, focused: bool) {
+        if let Some(resident) = &mut self.extension_resident {
+            resident.focused = focused;
+        }
+        self.schedule_resident_extension();
+    }
+
+    pub(super) fn resize_resident_extension(&mut self, size: ViewSize) {
+        if self.extension_resident.is_none() || self.extension_view == size {
+            return;
+        }
+        self.extension_view = size;
+        self.schedule_resident_extension();
+    }
+
+    pub(super) fn select_resident_extension(
+        &mut self,
+        row: usize,
+        column: usize,
+    ) -> Result<(), Error> {
+        let Some(resident) = &mut self.extension_resident else {
+            return Err(Error::Unavailable("No resident extension view is open"));
+        };
+        let listed = resident
+            .report
+            .view
+            .get(row)
+            .ok_or(Error::Unavailable("The resident row is no longer listed"))?;
+        resident.selected = row;
+        resident.column = column.min(listed.text.chars().count().saturating_sub(1));
+        let focus_changed = !resident.focused;
+        resident.focused = true;
+        if focus_changed {
+            self.schedule_resident_extension();
+        }
+        Ok(())
+    }
+
+    pub(super) fn resident_extension_action(
+        &mut self,
+        row: usize,
+        column: usize,
+        key: char,
+    ) -> Result<(), Error> {
+        if self.extension_run.is_some() {
+            return Err(Error::Unavailable("The resident view is updating"));
+        }
+        let Some(resident) = &mut self.extension_resident else {
+            return Err(Error::Unavailable("No resident extension view is open"));
+        };
+        if row >= resident.report.view.len() || !key.is_ascii_graphic() {
+            return Err(Error::Unavailable(
+                "The resident action is no longer available",
+            ));
+        }
+        resident.selected = row;
+        resident.column = column.min(
+            resident.report.view[row]
+                .text
+                .chars()
+                .count()
+                .saturating_sub(1),
+        );
+        resident.focused = true;
+        let mut context = plugin_context(
+            &self.editor,
+            resident.context.sequence.saturating_add(1),
+            abi2::FOCUS_RESIDENT_VIEW,
+            self.extension_view,
+        );
+        context.view_row = resident.selected as u32;
+        context.view_column = resident.column as u32;
+        context.action = i64::from(u32::from(key));
+        self.begin_resident_update(abi2::EVENT_ACTION, context);
+        Ok(())
+    }
+
+    pub(super) fn open_resident_extension_row(
+        &mut self,
+        row: usize,
+        column: usize,
+    ) -> Result<(), Error> {
+        let Some(resident) = &mut self.extension_resident else {
+            return Err(Error::Unavailable("No resident extension view is open"));
+        };
+        let listed = resident
+            .report
+            .view
+            .get(row)
+            .ok_or(Error::Unavailable("The resident row is no longer listed"))?;
+        let linked = listed
+            .parts
+            .iter()
+            .find(|part| column >= part.start && column < part.start + part.len)
+            .map(|part| part.link)
+            .or(listed.link)
+            .ok_or(Error::Unavailable("This resident row has no address"))?;
+        let target = resident
+            .base
+            .get()
+            .checked_add(linked.0)
+            .map(FileOffset::new)
+            .ok_or(Error::Unavailable("The resident row lies beyond the file"))?;
+        resident.selected = row;
+        resident.column = column;
+        resident.focused = false;
+        self.capture_viewport();
+        self.dispatch(Command::GotoFileTarget(target))?;
+        self.status = format!("Resident extension row at {:016X}", target.get());
+        Ok(())
+    }
+
     pub(super) fn extension_run_frame(&self) -> Option<ExtensionRunFrame> {
         self.extension_run.as_ref().map(|run| {
             let wanted = run.analysis.wanted();
@@ -1453,39 +1835,7 @@ impl<S: ByteSource> Session<S> {
                         color: finding.color.map(MarkColor::name),
                     })
                     .collect(),
-                view: results
-                    .view
-                    .iter()
-                    .map(|row| ExtensionViewFrame {
-                        offset: row
-                            .link
-                            .map(|(offset, _)| format!("{:08X}", results.base.get() + offset)),
-                        text: row.text.clone(),
-                        segments: if row.styles.is_empty() {
-                            Vec::new()
-                        } else {
-                            row.segments()
-                                .into_iter()
-                                .map(|(text, style)| ExtensionSegmentFrame {
-                                    text: text.to_owned(),
-                                    style: style.map(RowStyle::name),
-                                })
-                                .collect()
-                        },
-                        parts: row
-                            .parts
-                            .iter()
-                            .map(|part| {
-                                let offset = results.base.get() + part.link.0;
-                                (part.start, part.len, format!("{offset:08X}"))
-                            })
-                            .collect(),
-                        command: match &row.effect {
-                            Some(effect) => Some(effect.description()),
-                            None => row.command.map(RowCommand::description),
-                        },
-                    })
-                    .collect(),
+                view: extension_view_frames(results.base, &results.view),
                 interactive: results.guest.is_some(),
                 actions: results.actions(&self.argument_frames(&results.manifest)),
                 sized: results.guest.is_some() && results.manifest.view,
@@ -1510,6 +1860,31 @@ impl<S: ByteSource> Session<S> {
                         movement: proposal.movement(),
                         preview: proposal.preview(PREVIEW_BYTES),
                     }),
+            }
+        })
+    }
+
+    pub(super) fn resident_extension_frame(&self) -> Option<ResidentExtensionFrame> {
+        self.extension_resident.as_ref().map(|resident| {
+            let kind = match resident.view.kind {
+                hiewbie_core::extensions::ResidentViewKind::List => "list",
+                hiewbie_core::extensions::ResidentViewKind::Structure => "structure",
+                hiewbie_core::extensions::ResidentViewKind::Map => "map",
+            };
+            ResidentExtensionFrame {
+                id: resident.view.full_id(&resident.manifest.id),
+                name: resident.view.name.clone(),
+                kind,
+                summary: resident
+                    .report
+                    .message
+                    .clone()
+                    .unwrap_or_else(|| format!("{} rows", resident.report.view.len())),
+                view: extension_view_frames(resident.base, &resident.report.view),
+                selected: resident.selected,
+                column: resident.column,
+                focused: resident.focused,
+                stopped: resident.stopped.clone(),
             }
         })
     }

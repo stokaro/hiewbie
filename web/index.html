@@ -56,7 +56,7 @@
         <a class="sidebar-footer" href="https://hiewbie.com" target="_blank" rel="noopener">Part of the hiewbie project<svg class="icon tiny" aria-hidden="true"><use href="#i-arrow"/></svg></a>
     </aside>
     <main id="terminal" tabindex="0" aria-label="hiewbie binary editor">
-        <header id="title"><div class="file-title"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span id="filename">hiewbie</span><span id="edit-state" class="edit-state">NO FILE OPEN</span></div><span id="position"></span><button type="button" id="extension-menu" disabled title="Portable extensions (F11)">Extensions</button></header>
+        <header id="title"><div class="file-title"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span id="filename">hiewbie</span><span id="edit-state" class="edit-state">NO FILE OPEN</span></div><span id="position"></span><button type="button" id="extension-resident-toggle" hidden title="Show the open extension view"></button><button type="button" id="extension-menu" disabled title="Portable extensions (F11)">Extensions</button></header>
         <nav id="application-menu" aria-label="Application menu" data-shell-inert></nav>
         <div class="editor-toolbar" data-shell-inert>
             <button type="button" id="shell-open-toolbar" class="tool-button" data-shell-control disabled title="Open a local file"><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Open</span></button>
@@ -69,6 +69,12 @@
         </div>
         <section id="editor-stage" aria-label="Editor workspace">
             <div id="viewport" aria-label="File bytes"></div>
+            <aside id="extension-resident" aria-labelledby="extension-resident-title" hidden>
+                <header><button type="button" id="extension-resident-back" title="Return focus to the editor">← Editor</button><div><strong id="extension-resident-title"></strong><span id="extension-resident-summary"></span></div><button type="button" id="extension-resident-close" title="Close the extension view">×</button></header>
+                <p id="extension-resident-stopped" role="status" hidden></p>
+                <div id="extension-resident-view" class="extension-view" tabindex="-1"></div>
+                <footer>Esc returns to the editor · Enter opens · printable keys act on the selected row</footer>
+            </aside>
             <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-shell-inert>
                 <div class="welcome-topline"><span><span class="small-dot" aria-hidden="true"></span> YOUR LOCAL BINARY WORKSPACE</span><span class="welcome-offset" aria-hidden="true">0x00000000</span></div>
                 <div class="welcome-main"><div class="welcome-copy"><p class="welcome-eyebrow">EVERY BYTE. UNDER YOUR CONTROL.</p><h1 id="welcome-title">Go beneath<br> the <span>surface.</span></h1><p class="welcome-description">Inspect the bytes. Follow the code.<br> Make a precise change.</p><p class="welcome-detail">The Hiewbie editor, running in your browser.<br> No upload. No account. Just you and the binary.</p><div class="welcome-traits"><span>HEX EDITOR</span><span>DISASSEMBLER</span><span>OPEN SOURCE</span></div></div>

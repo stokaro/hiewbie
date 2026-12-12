@@ -1,8 +1,19 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=entropy-map
 name=Entropy map
 version=1.0.0
 module=entropy-map.wasm
-sha256=ff5a69a47e45769a202242ada3444df512792c4e7632199244418c55ba7fad06
+sha256=8e7a9882089ac89d0b3daf07e732c3eff9fb0e791bffac45afb3a157e9ba9395
 input=document
 run=long
+command=open:-:Entropy map:Open the resident entropy map
+placement=open:index,main,context
+applies=open:document,idle
+view=map:open:Entropy map:map
+subscribe=map:revision,size
+help=Shows the entropy of consecutive parts of the open document.
+help=Text and code have less entropy than compressed, encrypted, or
+help=packed data. The view stays open while the editor is usable.
+help=
+help=Enter or a double click goes to the selected part. Editing the
+help=document or resizing the view recalculates the map.
