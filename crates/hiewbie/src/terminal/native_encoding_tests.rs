@@ -281,7 +281,7 @@ fn native_stateful_text_goto_can_resume_after_escape_to_raw_bytes() {
 }
 
 #[test]
-fn native_view_only_profile_reports_unsupported_operations_and_keeps_raw_search() {
+fn native_iso2022_text_search_keeps_raw_search_and_disables_unchecked_editing() {
     let source = b"\x1b$B$\x22\x1b(B";
     let mut ui = ui(source);
     ui.dispatch(Command::SetMode(ViewMode::Text));
@@ -293,13 +293,33 @@ fn native_view_only_profile_reports_unsupported_operations_and_keeps_raw_search(
     ui.dispatch(Command::DiscardEdit);
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "あ");
-    assert!(screen(&mut ui, 100, 25).contains("Text search is unavailable"));
+    key(&mut ui, KeyCode::Enter);
+    for _ in 0..4 {
+        if !ui.editor.is_searching() {
+            break;
+        }
+        ui.advance_search();
+    }
+    assert_eq!(
+        ui.editor
+            .last_search_match()
+            .map(|range| (range.offset.get(), range.len)),
+        Some((3, 2))
+    );
+
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    key(&mut ui, KeyCode::F(7));
+    ui.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
     key(&mut ui, KeyCode::Tab);
     type_text(&mut ui, "1B");
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(
+        ui.editor.last_search_match().map(|range| range.len),
+        Some(1)
+    );
     assert_eq!(bytes(&mut ui), source);
     assert_eq!(ui.editor.document().generation(), 0);
     assert!(!ui.editor.document().is_dirty());
