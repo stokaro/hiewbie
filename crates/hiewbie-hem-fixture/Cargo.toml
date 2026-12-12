@@ -1,0 +1,18 @@
+[package]
+name = "hiewbie-hem-fixture"
+description = "An original HEM module that tests the hiewbie helper and gateway"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+warnings = "deny"

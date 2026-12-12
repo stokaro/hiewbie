@@ -630,9 +630,12 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Original Windows HEM DLL loading is deferred. Portable extensions remain available.",
+            "The F11 menu and the release archives cannot run original Windows HEM DLLs yet. On Windows, --run-hem runs one through a separately built 32-bit helper. Portable extensions remain available.",
         ],
-        evidence: &["https://github.com/stokaro/hiewbie/issues/84"],
+        evidence: &[
+            "docs/adr/0012-windows-hem-helper.md",
+            "https://github.com/stokaro/hiewbie/issues/253",
+        ],
     },
     Capability {
         id: "extensions.portable",
