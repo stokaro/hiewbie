@@ -10,6 +10,9 @@ impl SearchRequest {
     /// Encode a text query exactly in a native profile. The case policy folds
     /// ASCII letters only; it is not Unicode full case folding or a locale rule.
     pub fn encoded(text: String, id: EncodingId, case: SearchCase) -> Result<Self, Error> {
+        if id.is_stateful() && id.profile().capabilities.search {
+            return Self::stateful(&text, id, case);
+        }
         if text.len() > super::MAX_SEARCH_PATTERN_BYTES * 4 {
             return Err(super::pattern_limit());
         }
@@ -26,6 +29,11 @@ impl SearchRequest {
         id: EncodingId,
         case: SearchCase,
     ) -> Result<Self, Error> {
+        if id.is_stateful() {
+            return Err(Error::Unavailable(
+                "Use decoded Text for literal ISO-2022-JP queries or Hex for byte patterns",
+            ));
+        }
         if bytes.len() > super::MAX_SEARCH_PATTERN_BYTES {
             return Err(super::pattern_limit());
         }
@@ -160,14 +168,13 @@ fn fold_unicode_mask(
 
 pub(super) fn valid_boundaries<S: crate::ByteSource>(
     document: &mut crate::Document<S>,
-    id: EncodingId,
+    mut decoder: encoding::Decoder,
     start: u64,
     width: u64,
 ) -> Result<bool, Error> {
     let end = start
         .checked_add(width)
         .ok_or(Error::InvalidPattern("native search range overflow"))?;
-    let mut decoder = encoding::decoder_at(document, id, start)?;
     let length = usize::try_from((document.len() - start).min(width + 4))
         .map_err(|_| super::pattern_limit())?;
     let mut bytes = vec![0; length];
@@ -220,6 +227,65 @@ mod tests {
                 return progress;
             }
         }
+    }
+
+    #[test]
+    fn cold_cjk_search_indexes_context_before_accepting_a_character_boundary() {
+        let id = encoding::resolve("whatwg-shift-jis").unwrap();
+        let target = 2 * encoding::MAX_SEEK_BYTES + 6;
+        // A6 is a trail byte inside each え and a complete ｦ at the end.
+        let mut bytes = b"\x82\xa6".repeat(target / 2);
+        bytes.push(0xa6);
+        let origin = FileOffset::new((target - 3) as u64);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let request = SearchRequest::encoded("ｦ".into(), id, SearchCase::Exact).unwrap();
+        editor.start_search(request.clone());
+
+        assert!(matches!(
+            editor.step_search(4096).unwrap(),
+            Some(SearchProgress::Pending { .. })
+        ));
+        let position = editor.search_decoder_index_position().unwrap();
+        assert_eq!(position.target, origin.get());
+        editor.step_search(4096).unwrap();
+        assert_eq!(
+            editor
+                .search_decoder_index_position()
+                .unwrap()
+                .indexed_until,
+            4096
+        );
+        assert!(editor.last_search_hit().is_none());
+        editor.cancel_search();
+        assert_eq!(editor.cursor(), origin);
+        assert!(editor.search_decoder_index_position().is_none());
+
+        editor.start_search(request);
+        editor.step_search(4096).unwrap();
+        editor.step_search(4096).unwrap();
+        assert_eq!(
+            editor
+                .search_decoder_index_position()
+                .unwrap()
+                .indexed_until,
+            8192
+        );
+        for _ in 0..128 {
+            if !matches!(
+                editor.step_search(4096).unwrap(),
+                Some(SearchProgress::Pending { .. })
+            ) {
+                break;
+            }
+        }
+        assert_eq!(
+            editor.last_search_hit(),
+            Some(FileOffset::new(target as u64))
+        );
+        assert_eq!(editor.cursor(), FileOffset::new(target as u64));
+        assert_eq!(editor.document().source().as_slice(), bytes);
+        assert!(!editor.document().is_dirty());
     }
 
     #[test]
@@ -380,6 +446,14 @@ mod tests {
             };
             let mut search =
                 super::super::Search::from_request(&request, FileOffset::new(start), 0);
+            // The scan consumes the whole budget; the candidate survives the
+            // yield and a subsequent I/O failure during boundary validation.
+            assert_eq!(
+                search.step(&mut document, 3).unwrap(),
+                SearchProgress::Pending {
+                    next: FileOffset::new(0),
+                }
+            );
             assert!(search.step(&mut document, 3).is_err());
             assert_eq!(
                 search.step(&mut document, 3).unwrap(),

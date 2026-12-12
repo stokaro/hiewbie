@@ -67,8 +67,14 @@ boundary in one portable catalog. The terminal index reads that metadata.
 The headless runner validates named requests and dispatches the same commands.
 It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.
-The [extension boundary](adr/0007-extension-boundary.md) records the separate
-decision for original Windows HEM DLLs.
+The [extension boundary](adr/0007-extension-boundary.md) records the shipped
+state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md)
+records ongoing research into a restricted pure-Rust interpreter direction.
+Its PE32 guest addresses, callbacks, Win32 handles, private document view, and
+review tickets stay outside the portable plugin ABI. No legacy engine enters
+the normal editor dependency graph until the research decision and a production
+follow-up qualify its isolation, memory model, notices, and complete target
+matrix.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a
@@ -708,6 +714,11 @@ and CP437 glyphs. A missing bundled conversion or single-byte glyph map uses
 the corresponding fallback. The selected display policy also travels with
 this Text profile into Strings and converted export. Raw offsets, searches,
 and character edits continue to use the source UTF-16 bytes.
+Text Auto uses the shared bounded statistical admission rule after deterministic
+evidence abstains. The native and browser adapters cache the resolved prefix by
+document revision and keep the decoder stable through a Text transaction.
+Explicit detection reads the file prefix or a marked physical range and
+returns advisory evidence. See [ADR 0010](adr/0010-bounded-encoding-detection.md).
 Text Ctrl+End places the last page and records its position as a search anchor.
 A new backward query can start at physical EOF while the visible page stays
 in place until a hit. A backward hit from that anchor or from repeat is
@@ -815,14 +826,46 @@ single digit preserves its counterpart; Save applies the staged bytes and
 Escape discards them.
 
 `decoder_at` reconstructs source context within 64 KiB, retaining a pending
-character that starts before an arbitrary cursor. Native viewport checkpoints
-are generation-aware. A missing state or ambiguous multibyte origin is an
-explicit error, with raw bytes still available. Exact CJK search validates
-candidate boundaries through the same decoder and yields after each rejected
-candidate. Unicode searches respect code-unit alignment; ASCII case folding
-uses scalar meaning for EBCDIC and single-byte tables. ISO-2022-JP search/edit,
-full Unicode case folding, a persistent sparse checkpoint index, and statistical
-legacy identification remain separate incomplete capabilities.
+character that starts before an arbitrary cursor. For contextual encodings it
+shares up to 256 recently used checkpoints per document across callers. The
+cache keys include the canonical encoding profile and absolute decoder offset.
+A document generation change invalidates every cached state. Native Text also
+keeps its generation-aware viewport checkpoints for row rendering.
+`index_decoder_step` advances toward a distant offset in caller-budgeted
+steps of at most 64 KiB, retaining completed steps in memory. An interrupted
+step discards its partial work. When a cold native or browser Text viewport
+needs context, it reports indexing progress and Escape shows raw bytes at the
+requested offset. The native scan worker takes 16 KiB steps and yields to
+terminal events. The browser worker takes one 16 KiB step per scheduled turn.
+Each run holds a document revision. Returning to Text can reuse its completed
+checkpoints. Exact CJK search retains each candidate while the decoder proves
+its boundaries and yields after a rejected candidate. Strings and UTF-8 block
+export prepare context before advancing the selected range. A cold context
+probe for these consumers uses at most the operation's requested byte budget
+and never more than 64 KiB. When the probe cannot prove the state, later worker
+steps continue from verified checkpoints, with progress and Escape handled by
+the operation's existing UI. Cancellation keeps completed index work and leaves
+the document, search position, and destination file untouched. Unicode
+searches respect code-unit alignment. ASCII case folding uses scalar meaning
+for EBCDIC and single-byte tables. ISO-2022-JP Text search matches exact decoded
+characters. It includes valid interior designations in the physical match span
+and resets the match at malformed or incomplete units. Forward search streams
+from the inclusive origin. Backward search visits bounded candidate windows
+from right to left and decodes each window forward from a shared checkpoint.
+Lookahead can settle unit boundaries outside the selected range. Every returned
+match fits wholly inside that range. Search repeats and highlights use the
+actual source span. Full Unicode case folding remains incomplete.
+
+The checked ISO-2022-JP edit form uses hexadecimal source coordinates.
+The terminal and browser share a revision-bound draft and prepare it in
+16 KiB steps. A review lists the actual physical splice, complete replacement
+bytes, inserted decoder designations, and length change. The reviewed range
+can include a preceding designation when the splice needs to reestablish the
+original decoder context. The core validates exact decoded replacement text,
+untouched neighboring units and the state at the end of the validation window.
+Escape discards the draft and keeps completed decoder checkpoints. Accepting a
+review stages one ordinary undoable transaction edit. Saving remains explicit.
+
 File lifecycle commands require a clean view. The native adapter opens a fresh
 checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the

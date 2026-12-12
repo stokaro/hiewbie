@@ -29,6 +29,26 @@ the Ratatui backend share the same resolved Crossterm 0.29.0 instance. The
 complete target and verification requirements are in
 [build and release](build-and-release.md).
 
+## External HEM runtime research dependencies
+
+The [portable HEM experiment](../experiments/hem-loader/README.md) is not part
+of the workspace dependency graph or a shipped hiewbie feature. It evaluates
+external tools and user-supplied original modules under
+[ADR 0011](adr/0011-portable-hem-runtime.md).
+
+| Research input | Pinned version or revision | Current boundary |
+| --- | --- | --- |
+| Unicorn | 2.1.4 | GPLv2 native emulator used only by the Python development oracle; it cannot enter an MIT hiewbie distribution under the tested arrangement |
+| pefile | 2024.8.26 | MIT Python package used only by opt-in inventory and Unicorn probes |
+| retrowin32 | `7c9243072755da54054bcaa9e1351371af638ded` | Top-level repository declares Apache-2.0; the revision is the upstream abandonment commit, and the exact enabled Cargo feature and transitive license graph remain unaudited |
+| ARET | pinned in the experiment record | External static-translation research input; no source or generated artifact is distributed by hiewbie |
+| Theseus | pinned in the experiment record | External static-translation research input; its translated example is not a HEM runtime dependency |
+
+Original HEM modules are neither dependencies nor redistributable fixtures.
+The probes accept user-supplied paths and retain only metadata and independently
+generated results. A production selection must first add the exact locked graph
+and notices to this inventory.
+
 ## Direct native dependencies
 
 All direct third-party native dependencies in this table provide an MIT option.
@@ -435,10 +455,6 @@ license files are retained. Native collection follows every non-development
 edge, including build dependencies, and includes the target-specific packages
 and their shipped license files. These helpers do not add another codec engine.
 
-There is no statistical detector dependency: the current Auto path reports
-bounded structural evidence or ambiguity, and never invents probabilities for
-unsupported legacy guesses.
-
 The [`generate_native_encodings.py`](../scripts/generate_native_encodings.py)
 source inventory pins each individual UCM checksum before generated output can
 be accepted. Independent CPython strict-codec comparisons cover every mapped
@@ -449,3 +465,17 @@ IBM-authored conversion observations; no LGPL glibc implementation is copied.
 Native and browser package notice collectors explicitly retain the UCM data
 license, source headers, and provenance manifest in addition to Cargo's normal
 registry notices.
+
+## Statistical Text detection
+
+The core pins [chardetng 1.0.0](https://docs.rs/crate/chardetng/1.0.0), crate
+revision [`4a53a99e07e418ceb91e0049580e6bbcb2df0591`](https://github.com/hsivonen/chardetng/tree/4a53a99e07e418ceb91e0049580e6bbcb2df0591),
+with optional features disabled. The crate declares Rust 1.40. The native and
+WASM runtime edges are the existing `cfg-if`, `encoding_rs`, and `memchr`.
+The comparison detectors remain in the standalone experiment.
+
+The code is Mozilla Foundation copyright under MIT OR Apache-2.0. Its
+generated character-pair data in `src/data.rs` carries a CC0 dedication.
+The native and browser notice inventory collects the original `COPYRIGHT`,
+`LICENSE-MIT`, and `LICENSE-APACHE`. See [ADR 0010](adr/0010-bounded-encoding-detection.md)
+for the model's training provenance and exact-profile admission criteria.

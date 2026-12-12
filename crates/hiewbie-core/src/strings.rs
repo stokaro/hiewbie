@@ -222,6 +222,7 @@ struct DecodedScan {
     next: u64,
     run: Run,
     pending: Pending,
+    native_seek: crate::encoding::DecoderSeek,
 }
 
 #[derive(Clone, Debug)]
@@ -301,6 +302,7 @@ impl StringScan {
                     next,
                     run: Run::default(),
                     pending: Pending::default(),
+                    native_seek: Default::default(),
                 })
             }
         };
@@ -340,6 +342,15 @@ impl StringScan {
         match &self.cursor {
             Cursor::Decoded(decoded) => decoded.next - first,
             Cursor::Hiew(hiew) => hiew.scanned(first),
+        }
+    }
+
+    /// Progress of decoder context indexing before the captured range.
+    #[must_use]
+    pub fn decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        match &self.cursor {
+            Cursor::Decoded(scan) => scan.native_seek.position(scan.next),
+            Cursor::Hiew(_) => None,
         }
     }
 
@@ -473,7 +484,11 @@ impl DecodedScan {
         if self.pending.native.is_none()
             && let StringEncoding::Native(id) = *encoding
         {
-            self.pending.native = Some(crate::encoding::decoder_at(document, id, self.next)?);
+            self.pending.native = self.native_seek.step(document, id, self.next, budget)?;
+            // Context and range scanning each get their own bounded step.
+            if self.pending.native.is_none() || self.next != 0 {
+                return Ok(StringProgress::Scanning);
+            }
         }
         let len = (range.end - self.next).min(budget as u64) as usize;
         let mut bytes = vec![0; len];
@@ -604,6 +619,7 @@ fn matches_filter(pattern: &[char], prefix: &str) -> bool {
 pub struct TextUtf8Decoder {
     encoding: StringEncoding,
     pending: Pending,
+    native_seek: crate::encoding::DecoderSeek,
     next: u64,
     end: u64,
     start: u64,
@@ -631,6 +647,7 @@ impl TextUtf8Decoder {
         Ok(Self {
             encoding,
             pending: Pending::default(),
+            native_seek: Default::default(),
             next: start,
             end,
             start,
@@ -649,18 +666,45 @@ impl TextUtf8Decoder {
         Ok(result)
     }
 
-    /// Initialize source context during the first bounded export step.
+    /// Initialize source context with a single bounded seek.
     pub fn prepare_source<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
     ) -> Result<(), Error> {
+        self.check_source_start()?;
+        if let StringEncoding::Native(id) = self.encoding {
+            self.pending.native = Some(crate::encoding::decoder_at(document, id, self.start)?);
+            self.native_seek = Default::default();
+        }
+        Ok(())
+    }
+
+    /// Prepare a cold selection in bounded steps before reading its bytes.
+    pub fn prepare_source_step<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        budget: usize,
+    ) -> Result<bool, Error> {
+        self.check_source_start()?;
+        if let StringEncoding::Native(id) = self.encoding {
+            if self.pending.native.is_none() {
+                self.pending.native = self.native_seek.step(document, id, self.start, budget)?;
+            }
+            return Ok(self.pending.native.is_some());
+        }
+        Ok(true)
+    }
+
+    #[must_use]
+    pub fn decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        self.native_seek.position(self.start)
+    }
+
+    fn check_source_start(&self) -> Result<(), Error> {
         if self.next != self.start {
             return Err(Error::InvalidPattern(
                 "text export has already consumed source bytes",
             ));
-        }
-        if let StringEncoding::Native(id) = self.encoding {
-            self.pending.native = Some(crate::encoding::decoder_at(document, id, self.start)?);
         }
         Ok(())
     }

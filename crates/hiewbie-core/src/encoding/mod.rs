@@ -8,11 +8,13 @@
 mod catalog;
 mod decoder;
 mod detection;
+mod iso_patch;
 mod mapping;
 mod multibyte;
 mod report;
 mod seek;
 mod single_byte;
+mod statistical;
 mod unicode;
 
 pub use catalog::{
@@ -20,9 +22,17 @@ pub use catalog::{
     EncodingProfile, UNIQUE_MAPPING_COUNT, profiles, resolve,
 };
 pub use decoder::{DecodeBatch, DecodeProgress, Decoder, decode, decode_first};
-pub use detection::{Detection, DetectionEvidence, detect};
+pub use detection::{
+    AUTO_SAMPLE_BYTES, Detection, DetectionEvidence, MAX_DETECTION_BYTES, ScopedDetection, detect,
+    detect_auto, detect_range,
+};
+pub use iso_patch::{IsoPatchDraft, IsoPatchPreview, IsoPatchProgress, IsoPatchTransition};
 pub use report::{EncodingSupport, EncodingSupportMatrix, support_matrix};
-pub use seek::{MAX_SEEK_BYTES, character_edit_span, decoder_at, decoder_at_with_cancel};
+pub(crate) use seek::{DecoderCheckpoints, DecoderSeek};
+pub use seek::{
+    DecoderIndexPosition, DecoderIndexProgress, MAX_SEEK_BYTES, character_edit_span, decoder_at,
+    decoder_at_with_cancel, index_decoder_step,
+};
 pub use single_byte::{decode_byte, encode_char, is_roundtrip};
 
 use std::{fmt, ops::Deref, ops::Range};

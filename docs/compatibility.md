@@ -92,6 +92,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-009**: Offer original-style colors plus accessible alternatives without workflow changes.
 - **UI-010**: Keep every command reachable when the terminal cannot transmit its usual chord.
 - **UI-011**: Record visible deviations explicitly; never silently redefine a familiar command.
+  As an additive Text feature, the encoding picker can inspect a file prefix
+  or a marked physical range. Auto preserves Unicode precedence and admits
+  only the legacy profiles qualified in [ADR 0010](adr/0010-bounded-encoding-detection.md).
 - **UI-012**: Provide contextual help, a command index, and key-event diagnostics.
 - **UI-013**: Opening a file must not wait for whole-file disassembly or reference indexing.
 - **UI-014**: Work offline; ordinary inspection and editing must not require a service.
@@ -462,7 +465,8 @@ each capability requires independent fixtures and acceptance evidence.
 - **EXT-001**: Provide hiewbie's own cross-platform plugin API for commands, analysis, annotations, views, formats, and transformations.
 - **EXT-002**: Extensions share document bounds, transactions, and read-only enforcement.
 - **EXT-003**: Version the extension API and describe lifecycle, errors, and compatibility.
-- **EXT-004**: Preserve an F11-style extension discovery workflow.
+- **EXT-004**: Preserve an F11-style extension discovery workflow. The native
+  catalog visually separates selectable extensions from informational details.
 - **EXT-005**: Original HEM files are Windows DLLs with a HIEW gateway [S3].
 - **EXT-006**: Specify and track HEM source/API compatibility and Windows DLL binary compatibility independently.
 - **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
@@ -483,7 +487,11 @@ hiewbie's own plugin API and discovery workflow are tracked in
 [#82](https://github.com/stokaro/hiewbie/issues/82) and
 [#83](https://github.com/stokaro/hiewbie/issues/83). The investigation in
 [#84](https://github.com/stokaro/hiewbie/issues/84) deferred the Windows adapter
-and recorded its constraints. The [compatibility ledger](compatibility-status.md#ext)
+and recorded its constraints. The later [portable-runtime research](adr/0011-portable-hem-runtime.md)
+executes two original modules on native and browser hosts, but its final
+restricted-interpreter decision remains open under
+[#159](https://github.com/stokaro/hiewbie/issues/159). It does not make that
+adapter a shipped capability. The [compatibility ledger](compatibility-status.md#ext)
 tracks the manifest support already available and the remaining work.
 
 ## 10. Dependency candidates and licensing

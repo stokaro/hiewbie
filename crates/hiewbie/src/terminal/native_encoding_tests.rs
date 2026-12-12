@@ -20,6 +20,44 @@ fn utf32_le(text: &str) -> Vec<u8> {
 }
 
 #[test]
+fn native_iso_text_patch_previews_before_staging_and_keeps_undo() {
+    let source = b"pre\x1b$B$\x22$\x24\x1b(BZ";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "iso-2022-jp");
+    for apply in [false, true] {
+        control(&mut ui, KeyCode::Char('e'));
+        assert!(screen(&mut ui, 80, 25).contains("Edit ISO-2022-JP text"));
+        type_text(&mut ui, "6");
+        key(&mut ui, KeyCode::Tab);
+        type_text(&mut ui, "2");
+        key(&mut ui, KeyCode::Tab);
+        ui.paste("A");
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.text_patch_pending());
+        for _ in 0..8 {
+            ui.step_text_patch();
+        }
+        let preview = screen(&mut ui, 80, 25);
+        assert!(preview.contains("Source 0x3 + 0x5"), "{preview}");
+        assert!(preview.contains("41 1B 24 42"), "{preview}");
+        assert!(preview.contains("State transitions"), "{preview}");
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.is_editing());
+        key(&mut ui, if apply { KeyCode::Enter } else { KeyCode::Esc });
+        assert!(ui.dialog.is_none());
+    }
+    assert!(ui.editor.is_editing(), "{}", ui.message);
+    assert_eq!(bytes(&mut ui), b"preA\x1b$B$\x24\x1b(BZ");
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), source);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), b"preA\x1b$B$\x24\x1b(BZ");
+    ui.dispatch(Command::DiscardEdit);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn native_picker_filters_aliases_previews_and_cancels_without_mutation() {
     let source = b"\xcf\xf0\xe8\xe2\xe5\xf2\r\n";
     let mut ui = ui(source);
@@ -45,6 +83,129 @@ fn native_picker_filters_aliases_previews_and_cancels_without_mutation() {
         hiewbie_core::strings::StringEncoding::Native(encoding::resolve("1251").unwrap())
     );
     assert_eq!(ui.editor.document().generation(), 0);
+}
+
+#[test]
+fn native_catalog_selects_every_profile_without_editing_the_document() {
+    // The P0 contract is independent of the generated catalog's contents.
+    let named = [
+        "ascii",
+        "utf-8",
+        "utf-16le",
+        "utf-16be",
+        "utf-16",
+        "utf-32le",
+        "utf-32be",
+        "utf-32",
+        "koi8-r",
+        "koi8-u",
+        "tis-620",
+        "macroman",
+        "maccyrillic",
+    ];
+    let iso = (1..=16)
+        .filter(|&part| part != 12)
+        .map(|part| format!("iso-8859-{part}"));
+    let windows = (1250..=1258).map(|page| format!("windows-{page}"));
+    let oem = [
+        437, 720, 737, 775, 850, 852, 855, 857, 858, 860, 861, 862, 863, 864, 865, 866, 869,
+    ]
+    .map(|page| format!("cp{page}"));
+    for required in named
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .chain(iso)
+        .chain(windows)
+        .chain(oem)
+    {
+        assert!(
+            encoding::resolve(&required).is_some(),
+            "P0 profile {required}"
+        );
+    }
+
+    let source = b"AB\xffC\n";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    for profile in encoding::profiles() {
+        let name = profile.id.as_str();
+        choose_native(&mut ui, name);
+        assert_eq!(
+            ui.text.encoding.annotation_profile().native_encoding,
+            Some(profile.id),
+            "{name}",
+        );
+        let decoder = match profile.id {
+            EncodingId::UTF16 => EncodingId::UTF16BE,
+            EncodingId::UTF32 => EncodingId::UTF32BE,
+            id => id,
+        };
+        assert_eq!(
+            ui.current_text_profile(),
+            hiewbie_core::strings::StringEncoding::Native(decoder),
+            "{name}",
+        );
+        assert_eq!(ui.editor.document().generation(), 0, "{name}");
+        assert_eq!(bytes(&mut ui), source, "{name}");
+        assert!(!ui.editor.document().is_dirty(), "{name}");
+    }
+}
+
+#[test]
+fn native_auto_uses_the_legacy_profile_and_explicit_detection_leaves_manual_selection_untouched() {
+    let profile = encoding::resolve("windows-1250").unwrap();
+    let source = encoding::encode(
+        profile,
+        &"Příliš žluťoučký kůň úpěl ďábelské ódy.\n".repeat(10),
+    )
+    .unwrap();
+    let mut automatic = ui(&source);
+    automatic.dispatch(Command::SetMode(ViewMode::Text));
+    assert!(screen(&mut automatic, 80, 25).contains("Příliš žluťoučký kůň"));
+    assert_eq!(
+        automatic.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(profile)
+    );
+    automatic.begin_edit();
+    assert!(automatic.editor.is_editing());
+    automatic.enter_text_character('Č');
+    assert_eq!(
+        bytes(&mut automatic)[0],
+        encoding::encode_char(profile, 'Č').unwrap()
+    );
+    control(&mut automatic, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut automatic), source);
+    automatic.dispatch(Command::DiscardEdit);
+
+    let mut binary = b"MZ\0\0".to_vec();
+    binary.extend_from_slice(&source);
+    let mut selected = ui(&binary);
+    selected.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut selected, "windows-1251");
+    selected.dispatch(Command::SetMode(ViewMode::Hex));
+    selected.dispatch(Command::Goto(FileOffset::new(4)));
+    selected.dispatch(Command::ToggleBlock);
+    selected.dispatch(Command::Goto(FileOffset::new(binary.len() as u64 - 1)));
+    selected.dispatch(Command::ToggleBlock);
+    selected.dispatch(Command::SetMode(ViewMode::Text));
+    let cursor = selected.editor.cursor();
+    let block = selected.editor.block_selection();
+    key(&mut selected, KeyCode::F(8));
+    key(&mut selected, KeyCode::F(7));
+    let preview = screen(&mut selected, 80, 25);
+    assert!(preview.contains("Windows-1250"), "{preview}");
+    assert!(preview.contains("Selection 0x4"), "{preview}");
+    key(&mut selected, KeyCode::Esc);
+    key(&mut selected, KeyCode::Esc);
+    assert_eq!(selected.editor.cursor(), cursor);
+    assert_eq!(selected.editor.block_selection(), block);
+    assert_eq!(
+        selected.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(encoding::resolve("windows-1251").unwrap())
+    );
+    assert_eq!(selected.editor.document().generation(), 0);
+    assert!(!selected.editor.document().is_dirty());
+    assert_eq!(bytes(&mut selected), binary);
 }
 
 #[test]
@@ -174,7 +335,7 @@ fn native_iso2022_view_recovers_state_at_goto_and_over_line_boundaries() {
 }
 
 #[test]
-fn native_stateful_goto_is_bounded_and_reports_missing_checkpoint() {
+fn native_stateful_goto_starts_bounded_indexing_on_a_tebibyte_source() {
     let largest = Rc::new(Cell::new(0));
     let source = LargeSource {
         len: 1 << 40,
@@ -191,31 +352,136 @@ fn native_stateful_goto_is_bounded_and_reports_missing_checkpoint() {
     key(&mut ui, KeyCode::Enter);
     ui.dispatch(Command::Goto(FileOffset::new((1 << 40) - 1024)));
     let shown = screen(&mut ui, 80, 25);
-    assert!(shown.contains("checkpoint"), "{shown}");
+    assert!(shown.contains("Text indexing"), "{shown}");
+    assert!(ui.text_index_seek().is_some());
     assert!(largest.get() <= 65536, "read {}", largest.get());
     assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
-fn native_view_only_profile_reports_unsupported_operations_and_keeps_raw_search() {
+fn native_stateful_text_goto_can_resume_after_escape_to_raw_bytes() {
+    let target = 4 * encoding::MAX_SEEK_BYTES + 1;
+    let mut source = b"\x1b$B".to_vec();
+    source.extend(b"$\x22".repeat(4 * encoding::MAX_SEEK_BYTES));
+    source[target + 1] = 0x24;
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "iso-2022-jp");
+    key(&mut ui, KeyCode::F(5));
+    ui.paste(&format!("{target:X}"));
+    key(&mut ui, KeyCode::Enter);
+    let (id, offset) = ui
+        .text_index_seek()
+        .expect("cold Text Goto starts indexing");
+    let first = encoding::index_decoder_step(
+        ui.editor.document_mut(),
+        id,
+        offset.get(),
+        16 * 1024,
+        || false,
+    )
+    .unwrap();
+    let encoding::DecoderIndexProgress::Pending { indexed_until } = first else {
+        panic!("one bounded step must leave more work");
+    };
+    ui.report_text_index(indexed_until, false);
+    assert!(screen(&mut ui, 80, 25).contains("0000000000004000"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(target as u64));
+    assert!(ui.text_index_seek().is_none());
+    assert!(!ui.editor.document().is_dirty());
+
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    let (id, offset) = ui
+        .text_index_seek()
+        .expect("reentering Text retries the index");
+    let next = encoding::index_decoder_step(
+        ui.editor.document_mut(),
+        id,
+        offset.get(),
+        16 * 1024,
+        || false,
+    )
+    .unwrap();
+    assert!(matches!(
+        next,
+        encoding::DecoderIndexProgress::Pending {
+            indexed_until: 0x8000
+        }
+    ));
+    for _ in 0..64 {
+        let Some((id, offset)) = ui.text_index_seek() else {
+            break;
+        };
+        let state = encoding::index_decoder_step(
+            ui.editor.document_mut(),
+            id,
+            offset.get(),
+            16 * 1024,
+            || false,
+        )
+        .unwrap();
+        match state {
+            encoding::DecoderIndexProgress::Pending { indexed_until } => {
+                ui.report_text_index(indexed_until, false);
+            }
+            encoding::DecoderIndexProgress::Ready(_) => {
+                ui.report_text_index(offset.get(), true);
+                screen(&mut ui, 80, 25);
+            }
+        }
+    }
+    let shown = screen(&mut ui, 80, 25);
+    assert!(ui.text_index_seek().is_none(), "{shown}");
+    assert!(shown.contains('い'), "{shown}");
+    assert_eq!(ui.editor.document().generation(), 0);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(ui.editor.document().source().as_slice(), source);
+}
+
+#[test]
+fn native_iso2022_text_search_keeps_raw_search_and_disables_unchecked_editing() {
     let source = b"\x1b$B$\x22\x1b(B";
     let mut ui = ui(source);
     ui.dispatch(Command::SetMode(ViewMode::Text));
     choose_native(&mut ui, "iso-2022-jp");
     ui.dispatch(Command::BeginEdit);
     ui.enter_text_character('あ');
-    assert!(ui.message.contains("Text editing is unavailable"));
+    assert!(ui.message.contains("Ctrl+E opens the checked Text patch"));
     assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
     ui.dispatch(Command::DiscardEdit);
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "あ");
-    assert!(screen(&mut ui, 100, 25).contains("Text search is unavailable"));
+    key(&mut ui, KeyCode::Enter);
+    for _ in 0..4 {
+        if !ui.editor.is_searching() {
+            break;
+        }
+        ui.advance_search();
+    }
+    assert_eq!(
+        ui.editor
+            .last_search_match()
+            .map(|range| (range.offset.get(), range.len)),
+        Some((3, 2))
+    );
+
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    key(&mut ui, KeyCode::F(7));
+    ui.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
     key(&mut ui, KeyCode::Tab);
     type_text(&mut ui, "1B");
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(
+        ui.editor.last_search_match().map(|range| range.len),
+        Some(1)
+    );
     assert_eq!(bytes(&mut ui), source);
     assert_eq!(ui.editor.document().generation(), 0);
     assert!(!ui.editor.document().is_dirty());

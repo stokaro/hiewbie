@@ -1,0 +1,29 @@
+[workspace]
+
+[package]
+name = "hiewbie-detection-probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "measure-detection"
+path = "src/bin/measure_detection.rs"
+required-features = ["measure"]
+
+[features]
+chardetng = ["dep:chardetng"]
+charset-normalizer = ["dep:charset-normalizer-rs"]
+policy = ["chardetng", "dep:hiewbie-core"]
+measure = ["dep:hiewbie-core"]
+
+[dependencies]
+chardetng = { version = "=1.0.0", optional = true, default-features = false }
+charset-normalizer-rs = { version = "=1.1.0", optional = true, default-features = false }
+hiewbie-core = { path = "../../../crates/hiewbie-core", optional = true }
+serde_json = "1.0"

@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "upstream": "https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "driverPlatform": "darwin",
+  "driverArchitecture": "arm64",
+  "wasm": {
+    "bytes": 2075504,
+    "sha256": "131ccec73da9fe653a2d6392ac50d5dce1621b1922f32049599756a363b40001"
+  },
+  "limits": {
+    "workerInitializationMilliseconds": 8000,
+    "activeExecutionMilliseconds": 15000,
+    "guestInstructions": 500000,
+    "combinedOutputBytes": 65536,
+    "errorTraceBytes": 4096,
+    "aggregateFileReadBytes": 196608,
+    "fileOpenCallbacks": 32
+  },
+  "guestSha256": {
+    "pe-fault-abort.exe": "0414c0f1a6e10b76e2ecdd1c6b6293ef7f94cdb225fc9b0144e39deeb83bb2df",
+    "pe-fault-spin.exe": "d1d2b8074a7460b836599fbb0868c6ee4dcefc6fcb6731545b7d519797b45feb",
+    "pe-fault-services.exe": "6f78e61ba42694b0fd59de03d3a3f9f533627ab149eca4442f728c6abc9a4b4e",
+    "pe-fault-output.exe": "dde1adb4cad8065800942be47e86b677dea831e7bfc6a0de1ab268f5d9e1150e",
+    "pe-fault-illegal.exe": "e84d94e4b48faf7f9b926fe69a0b2653852f05359d17da1d696ad0305f60cafb",
+    "pe-fault-repeat.exe": "d4e4b16cab8077c6ebeda709e3f706bfc35058fbc2caf7abcc7de0c806f62ce8",
+    "pe-fault-entry.exe": "a27eb3184a6fd9dd5ebc89eaab1a9c4ef1e10294f03a5d04376a191794caa003",
+    "pe-fault-read.exe": "f561cc568999cf9a30293db914fd52e41a3295a35380686a01e798410a318421",
+    "pe-fault-open.exe": "47d6134051bdf03631e90f39ff642f66ab7100cdd53cdd92335bf1beea158143",
+    "malformed.exe": "9b8db510ef42b8ed54a3712636fda55a4f8cfcd5493e20b74ab00cd4f3979f2d",
+    "xor-fault-abort.exe": "ebd49a3d5af918fe066a75abd58bb3148f162cf0f003be81a7a074d1f81f0ba3",
+    "xor-fault-spin.exe": "e7c67c3548d4e4426b712d8fe95cb97d57d8165f9780d72284fb1c41cf77f461",
+    "xor-fault-services.exe": "f8c6de05d68c7eba7f7333c629ce09de28a4b68f6030245420b7f830d42be47f",
+    "xor-fault-output.exe": "b7c74095e16af28222e9cb712e0dfeba906a303251deaaa3fcee3e599000706f",
+    "xor-fault-illegal.exe": "53dba9e534aa9ca586d68fd61188aaa4088faddea9e21cbdadec0bb5eeaa3133",
+    "xor-fault-repeat.exe": "3456f64aaa1abcce097c4dbeefebb9111ab98b250af06e217887a2c22db8fc35",
+    "xor-fault-entry.exe": "960b81c2bb2b19a07c617c76057cdcd7d56ffd8f9616da2f8b9ae95fcbf71c0a",
+    "xor-fault-read.exe": "e478b7f189a6dc819a13a6a9ed2be63e3600ddde2be1f0841433837e7d787ffc",
+    "xor-fault-open.exe": "4d7c162bd6cb60f9521fb50c1b62a0251586b4445544fee79a79959a6ac1bef2"
+  },
+  "faults": {
+    "pe": {
+      "abort": ["exit", 93, 23268, 18432, 2, true, false, true],
+      "spin": ["instruction-limit", null, 500000, 18432, 2, true, false, true],
+      "services": ["exit", 93, 15666, 18944, 4, false, false, true],
+      "output": ["Error: HEM output limit", null, null, 18944, 2, true, false, true],
+      "illegal": ["Error: ud: undefined instruction", null, null, 18432, 2, true, false, true],
+      "repeat": ["exit", 93, 23296, 18944, 2, true, false, true],
+      "entry": ["exit", 93, 14528, 18432, 2, false, false, true],
+      "read": ["Error: HEM file read limit", null, null, 195072, 17, false, false, true],
+      "open": ["Error: HEM file open limit", null, null, 18432, 33, false, false, true],
+      "malformed": ["RuntimeError: unreachable", null, null, 2, 1, false, false, true]
+    },
+    "xor": {
+      "abort": ["exit", 93, 22789, 51712, 2, true, false, true],
+      "spin": ["instruction-limit", null, 500000, 51712, 2, true, false, true],
+      "services": ["exit", 93, 20864, 51712, 4, false, false, true],
+      "output": ["Error: HEM output limit", null, null, 51712, 2, true, false, true],
+      "illegal": ["Error: ud: undefined instruction", null, null, 51712, 2, true, false, true],
+      "repeat": ["exit", 93, 22819, 51712, 2, true, false, true],
+      "entry": ["exit", 93, 19726, 51712, 2, false, false, true],
+      "read": ["Error: HEM file read limit", null, null, 195072, 6, false, false, true],
+      "open": ["Error: HEM file open limit", null, null, 51712, 33, false, false, true],
+      "malformed": ["RuntimeError: unreachable", null, null, 2, 1, false, false, true]
+    }
+  },
+  "faultFields": [
+    "statusOrError",
+    "exitCode",
+    "instructions",
+    "fileReadBytes",
+    "openCalls",
+    "privateWriteReached",
+    "proposalPublished",
+    "successorMatchedNormal"
+  ],
+  "liveSharedEditor": {
+    "modules": ["pe", "xor"],
+    "faultsPerModule": 10,
+    "failedTicketsRetired": true,
+    "documentGenerationPreserved": true,
+    "successorsMatchedNormalProposal": true
+  }
+}

@@ -656,13 +656,15 @@ class PtySession:
                 self.fail(description)
 
     def wait_until(
-        self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str
+        self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str,
+        *, wait_for_quiet: bool = True,
     ) -> tuple[tuple[str, ...], tuple[int, int]]:
         """Wait within one action deadline for the rows and the caret that `shown` accepts.
 
         A form, its caret and each typed character can have a frame of their own,
         so a quiet terminal does not mean that the last one has arrived. The
-        returned frame is complete: no output followed it for a moment.
+        returned frame is quiet by default. Progress scenarios may act on the
+        first matching frame while the editor is still redrawing.
         """
         from terminal_screen import TerminalScreen
 
@@ -673,7 +675,8 @@ class PtySession:
             screen.feed(bytes(self.output[fed:]))
             fed = len(self.output)
             state = (screen.lines(), screen.cursor())
-            if shown(*state) and not self.read_available(self.last_output + 0.08 - time.monotonic()):
+            if shown(*state) and (not wait_for_quiet
+                                 or not self.read_available(self.last_output + 0.08 - time.monotonic())):
                 return state
             remaining = deadline - time.monotonic()
             if remaining <= 0 or self.poll_editor() is not None:
@@ -5265,6 +5268,202 @@ def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = Fal
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def statistical_text_detection(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    phrase = "Příliš žluťoučký kůň úpěl ďábelské ódy.\n"
+    legacy = phrase.encode("cp1250") * 10
+    source = directory / "windows-1250.txt"
+    source.write_bytes(legacy)
+    mtime = source.stat().st_mtime_ns
+    with PtySession(binary, source, "Auto recognizes a qualified Windows-1250 file",
+                    read_only=True, editor_options=("--mode", "text")) as session:
+        session.wait_until(lambda lines, _caret: phrase.strip() in "\n".join(lines), "Auto Text did not decode Windows-1250")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(legacy, mtime_ns=mtime)
+
+    source = directory / "embedded-text.bin"
+    embedded = b"MZ\0\0" + legacy
+    source.write_bytes(embedded)
+    mtime = source.stat().st_mtime_ns
+    with PtySession(binary, source, "Detect a marked text range inside a binary", read_only=True) as session:
+        session.send(F4 + F2, "Enter Hex")
+        session.send(F5 + b"4\r*", "Start a block at the embedded text")
+        session.send(F5 + f"{len(embedded) - 1:X}".encode() + b"\r*", "Finish the block at EOF")
+        session.send(F4 + F1, "Return to Text with the block retained")
+        session.send(F8 + F7, "Inspect the marked encoding", expect_output=b"Windows-1250")
+        session.expect_current_frame(b"Selection 0x4", "detection review must report the block offset")
+        session.send(ESC + ESC, "Close the review and the encoding picker")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(embedded, mtime_ns=mtime)
+
+
+def iso_text_patch(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "iso-2022-jp-patch.bin"
+    original = b"pre\x1b$B$\x22$\x24\x1b(BZ"
+    revised = b"preA\x1b$B$\x24\x1b(BZ"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "review an ISO-2022-JP Text edit") as session:
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
+        session.wait_until(lambda lines, _caret: "preあ い Z" in lines[1], "source must decode before editing")
+        for apply in (False, True):
+            session.send(CTRL_E, "Open a checked Text edit", expect_output=b"ISO-2022-JP text")
+            session.send(b"6\t2\t" + bracketed_paste(b"A") + b"\r", "Review actual splice")
+            session.expect_current_frame(b"Source 0x3 + 0x5", "expanded physical range is missing")
+            session.expect_current_frame(b"41 1B 24 42", "review must show exact replacement bytes")
+            session.expect_file(original, mtime_ns=mtime_ns)
+            session.send(b"\r" if apply else ESC, "Apply the review" if apply else "Cancel the review")
+            session.expect_file(original, mtime_ns=mtime_ns)
+        # Native Text Edit uses the raw entry grid. The decoded line returns
+        # after saving, and the edited source bytes are checked independently.
+        session.wait_until(lambda lines, _caret: "EDIT RW DIRTY" in lines[1], "the review did not stage an edit")
+        session.send(b"\x1a", "Undo one checked patch")
+        session.wait_until(lambda lines, _caret: "EDIT RW CLEAN" in lines[1], "one undo did not clear the edit")
+        session.send(b"\x19", "Redo one checked patch")
+        session.wait_until(lambda lines, _caret: "EDIT RW DIRTY" in lines[1], "one redo did not restore the edit")
+        session.send(CTRL_S, "Save the checked edit", commit_path=path)
+        session.expect_file(revised)
+        session.wait_until(lambda lines, _caret: "preAい Z" in lines[1], "the saved edit changed the decoded suffix")
+        session.send(F10, "Exit after saving", expect_exit=True)
+        session.finish()
+        session.expect_file(revised)
+
+    roman = b"\x1b(JY\\~\x1b(BZ"
+    with_katakana = roman[:4] + b"\x1b(I1\x1b(J" + roman[4:]
+    cases = (
+        ("insert", roman, b"4\t0\t" + bracketed_paste("ｱ".encode()),
+         b"1B 28 49 31 1B 28 4A", with_katakana),
+        ("delete", with_katakana, b"4\t4\t", b"(empty)", with_katakana[:4] + with_katakana[8:]),
+    )
+    for action, original, form, replacement, expected in cases:
+        path = directory / f"iso-2022-jp-{action}.bin"
+        path.write_bytes(original)
+        mtime_ns = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"ISO-2022-JP {action}") as session:
+            session.send(F4 + F1, "Enter Text")
+            session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+            session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
+            session.send(CTRL_E, f"Open the checked {action} form", expect_output=b"ISO-2022-JP text")
+            session.send(form + b"\r", f"Review the {action}")
+            session.wait_until(lambda lines, _caret: any(replacement.decode() in line for line in lines),
+                               f"the {action} review did not show the exact replacement")
+            session.expect_file(original, mtime_ns=mtime_ns)
+            session.send(b"\r", f"Stage the {action}")
+            session.send(CTRL_S, f"Save the {action}", commit_path=path)
+            session.expect_file(expected)
+            session.send(F10, "Exit after saving", expect_exit=True)
+            session.finish()
+
+
+def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "sparse-iso-2022-jp.bin"
+    base = (1 << 32) + 32
+    tail = b"\x1b(BX\x1b$B$\x22$\x24$\x26\x1b(BZ"
+    with path.open("wb") as source:
+        source.write(b"HEAD\n")
+        source.seek(base)
+        source.write(tail)
+    before = path.stat()
+    with PtySession(binary, path, "cancel ISO-2022-JP patch preparation above 4 GiB") as session:
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
+        session.send(CTRL_E, "Open the checked patch form", expect_output=b"ISO-2022-JP text")
+        cold = (1 << 32) + 1
+        session.send(f"{cold:X}\t1\tZ\r".encode(), "Prepare a cold high-offset patch", wait_for_quiet=False)
+        session.wait_until(lambda lines, _caret: any("Indexing decoder context" in line for line in lines),
+                           "the cold patch must show indexing progress", wait_for_quiet=False)
+        session.send(ESC, "Cancel before indexing completes")
+        session.wait_until(lambda lines, _caret: "HEAD" in lines[1] and "EDIT " not in lines[0],
+                           "cancel must return to the original unedited viewport")
+
+        session.send(CTRL_E, "Open another checked patch", expect_output=b"ISO-2022-JP text")
+        session.send(f"{base + 9:X}\t2\tZ\r".encode(), "Review a patch with a nearby designation")
+        session.wait_until(lambda lines, _caret: any("1B 28 42 5A 1B 24 42" in line for line in lines)
+                           and any(f"Source 0x{base + 9:X} + 0x2" in line for line in lines),
+                           "review must retain the full 64-bit offset and show the replacement")
+        session.send(ESC, "Cancel the high-offset review")
+        session.send(F10, "Exit without saving", expect_exit=True)
+        session.finish()
+    after = path.stat()
+    assert (after.st_mtime_ns, after.st_size) == (before.st_mtime_ns, before.st_size)
+    with path.open("rb") as source:
+        assert source.read(5) == b"HEAD\n"
+        source.seek(base)
+        assert source.read(len(tail)) == tail
+
+
+def progressive_text_index(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "iso-2022-jp-seek.bin"
+    target = 0x300001
+    data = bytearray(b"\x1b$B" + b"$\x22" * (2 * 1024 * 1024))
+    data[target + 1] = 0x24
+    original = bytes(data)
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    def paste(value: bytes) -> bytes:
+        return b"\x1b[200~" + value + b"\x1b[201~"
+
+    with PtySession(binary, path, "progressive ISO-2022-JP Text index",
+                    read_only=True, session_seconds=65.0) as session:
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(paste(b"iso-2022-jp"), "Filter the ISO-2022-JP profile")
+        session.send(b"\r", "Apply ISO-2022-JP", expect_output="あ".encode(), action_seconds=8.0)
+        session.send(F5 + paste(f"{target:X}".encode()) + b"\r", "Seek to the cold Text position",
+                     expect_output=b"Text indexing", wait_for_quiet=False, action_seconds=8.0)
+        session.send(ESC, "Cancel indexing and keep the requested physical position",
+                     expect_output=b"Showing raw bytes", action_seconds=8.0)
+        session.wait_until(lambda lines, _caret: f"{target - 1:08X}" in "\n".join(lines[1:]),
+                           "Hex should expose the row containing the requested byte")
+        session.send(F4 + F1, "Resume indexing from the retained checkpoints",
+                     expect_output="い".encode(), action_seconds=40.0)
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
+def stateful_text_search(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "iso-2022-jp-search.bin"
+    original = b"prefix Z\x1b(JQ\nZQ\nZ\x1b(BQ"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "ISO-2022-JP decoded Text search", read_only=True) as session:
+        def wait_hit(offset: int) -> None:
+            session.wait_until(lambda lines, _caret: f"{offset:08X}" in lines[0],
+                               f"the Text title should show the match at {offset:X}")
+
+        session.send(F4 + F1, "Enter Text")
+        session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+        session.send(bracketed_paste(b"iso-2022-jp"), "Filter for ISO-2022-JP")
+        session.send(b"\r", "Apply ISO-2022-JP")
+        session.wait_for_screen("prefix ZQ", "the source should render after the Roman designation")
+        session.send(F7, "Open Text search")
+        session.send(b"ZQ\r", "Find text across a Roman designation")
+        wait_hit(7)
+        session.send(SHIFT_F7, "Repeat over adjacent ASCII text")
+        wait_hit(0xD)
+        session.send(SHIFT_F7, "Repeat across the next designation")
+        wait_hit(0x10)
+        session.send(b"\x1b[1;5F", "Anchor the next backward search at the end of Text", require_output=False)
+        session.send(F7 + F2, "Open a backward Text search", expect_output=b"Backward")
+        session.send(bracketed_paste(b"ZQ") + b"\r", "Find the latest equivalent text")
+        wait_hit(0x10)
+        session.send(SHIFT_F7, "Repeat backward by physical match start")
+        wait_hit(0xD)
+        session.send(ESC, "Exit with the source unchanged", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def text_translation_table(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "legacy.txt"
@@ -6116,6 +6315,47 @@ def tab_assembly(binary: Path, directory: Path) -> None:
         session.send(F9, "Save the assembled byte", commit_path=path)
         session.expect_file(b"\xcc" + original[1:])
         session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
+
+
+
+def decode_header_nop(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "nop-header.exe"
+    original = pe_fixture_bytes()
+    expected = b"\x90\x90" + original[2:]
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode header NOP preserves edit coordinates",
+                    editor_options=("--mode", "decode")) as session:
+        for discard in (True, False):
+            session.send(F3, "Enter Decode edit at the start of the PE32+ image", expect_output=b"EDITMODE")
+            session.send(b"\x1b[1;3Q", "Alt+F2 fills the selected instruction with NOPs")
+            session.wait_until(
+                lambda rows, _caret: (
+                    "EDITMODE a64 PE+ 00000000`00000000" in rows[0]
+                    and "9090" in rows[1] and "nop" in rows[1] and "[rax],al" in rows[2]
+                ),
+                "the NOP overwrite did not retain the x86-64 decoder, cursor, and physical rows",
+            )
+            session.expect_file(original, mtime_ns=mtime)
+            if discard:
+                session.send(ESC, "Discard and show the original mapped PE32+ view")
+                session.wait_until(
+                    lambda rows, _caret: "EDITMODE" not in rows[0] and "a64 PE+" in rows[0]
+                    and "4D5A" in rows[1],
+                    "discard did not restore the mapped PE view and original opcode bytes",
+                )
+                session.expect_file(original, mtime_ns=mtime)
+            else:
+                session.send(F9, "Save and re-inspect the changed signature", commit_path=path)
+                session.wait_until(
+                    lambda rows, _caret: "EDITMODE" not in rows[0] and "PE+" not in rows[0]
+                    and "9090" in rows[1],
+                    "save did not publish the overwrite and retire the former PE interpretation",
+                )
+                session.expect_file(expected)
+        session.send(F10, "Exit the saved file", expect_exit=True)
         session.finish()
 
 
@@ -10150,7 +10390,8 @@ def main() -> int:
         action="store_true",
         help="only run universal Mach-O all-member signature review and exact save/reopen",
     )
-    parser.add_argument("--only-native-encodings", action="store_true", help="only run the native encoding catalog, UTF-32, and discard checks")
+    parser.add_argument("--only-native-encodings", action="store_true",
+                        help="only run encoding selection, checked edits, and decoder indexing")
     parser.add_argument(
         "--only-native-text-hex", action="store_true",
         help="run the Text, Hex, navigation, Files, and Search acceptance cases from #213",
@@ -10242,6 +10483,15 @@ def main() -> int:
             if options.only_native_encodings:
                 native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
                 print("PASS: native catalog filtering, preview/cancel, UTF-32 source offsets and unchanged bytes/mtime")
+                statistical_text_detection(binary, root / "statistical-text-detection")
+                print("PASS: native Auto and marked binary range detection preserve the source bytes and mtime")
+                iso_text_patch(binary, root / "iso-text-patch")
+                distant_iso_patch_cancel(binary, root / "distant-iso-patch")
+                print("PASS: native ISO-2022-JP replacement, insertion, deletion and high-offset cancellation")
+                progressive_text_index(binary, root / "progressive-text-index")
+                print("PASS: native Text Goto indexed in the background, canceled to Hex, and resumed with unchanged bytes/mtime")
+                stateful_text_search(binary, root / "stateful-text-search")
+                print("PASS: native ISO-2022-JP Text search repeated across designations at exact source offsets")
                 if options.record_native_encodings is not None:
                     write_recording(options.record_native_encodings, native_events, title="hiewbie native encodings: preview, UTF-32 and discard", filename="native-encodings.bin")
                 return 0
@@ -10302,6 +10552,8 @@ def main() -> int:
             print("PASS: individual nibble saves, EOF append and re-edit, Backspace restore, and a single Hex Search digit")
             tab_assembly(binary, root / "tab-assembly")
             print("PASS: Decode Tab loads, replaces, and saves an instruction")
+            decode_header_nop(binary, root / "decode-header-nop")
+            print("PASS: Decode NOP retains the cursor and format until discard or save")
             if sys.platform == "darwin":
                 macos_command_arrows(binary, root / "macos-command-arrows")
                 print("PASS: macOS Cmd+Up/Down navigation on a legacy VT")
@@ -10425,6 +10677,11 @@ def main() -> int:
             print("PASS: native Text repairs malformed UTF-8 and UTF-16 through raw digit input")
             native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
             print("PASS: native encoding catalog preview, UTF-32 selection and unchanged source bytes/mtime")
+            statistical_text_detection(binary, root / "statistical-text-detection")
+            print("PASS: native Auto and marked binary range detection preserve the source bytes and mtime")
+            iso_text_patch(binary, root / "iso-text-patch")
+            distant_iso_patch_cancel(binary, root / "distant-iso-patch")
+            print("PASS: native ISO-2022-JP replacement, insertion, deletion and high-offset cancellation")
             text_translation_table(binary, root / "text-translation-table")
             print("PASS: XLT display, search, exact translated export, and unchanged source file")
             text_code_page(binary, root / "text-code-page")

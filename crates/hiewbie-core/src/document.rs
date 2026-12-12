@@ -204,6 +204,8 @@ pub struct Document<S: ByteSource> {
     redo: Vec<Edit>,
     history_bytes: usize,
     generation: u64,
+    pub(crate) decoder_checkpoints: crate::encoding::DecoderCheckpoints,
+    auto_text_detection: Option<crate::encoding::ScopedDetection>,
 }
 
 /// An opaque identity and revision for a staged document operation.
@@ -222,6 +224,11 @@ impl DocumentRevision {
     pub fn matches<S: ByteSource>(&self, document: &Document<S>) -> bool {
         self.generation == document.generation && Arc::ptr_eq(&self.layout, &document.layout)
     }
+
+    /// No insertion or deletion has moved any byte since this revision.
+    pub(crate) fn same_layout<S: ByteSource>(&self, document: &Document<S>) -> bool {
+        Arc::ptr_eq(&self.layout, &document.layout)
+    }
 }
 
 impl<S: ByteSource> Document<S> {
@@ -238,6 +245,8 @@ impl<S: ByteSource> Document<S> {
             redo: Vec::new(),
             history_bytes: 0,
             generation: 0,
+            decoder_checkpoints: crate::encoding::DecoderCheckpoints::default(),
+            auto_text_detection: None,
         }
     }
 
@@ -301,6 +310,24 @@ impl<S: ByteSource> Document<S> {
             layout: Arc::clone(&self.layout),
             generation: self.generation,
         })
+    }
+
+    /// Evidence from the bounded Auto Text prefix of the current logical revision.
+    pub fn auto_text_detection(&mut self) -> Result<crate::encoding::Detection, Error> {
+        if let Some(cached) = &self.auto_text_detection
+            && cached.revision.matches(self)
+        {
+            return Ok(cached.result);
+        }
+        let scope = crate::formats::FileRange {
+            offset: FileOffset::new(0),
+            len: self.len,
+        };
+        let detected =
+            crate::encoding::detect_range(self, scope, crate::encoding::AUTO_SAMPLE_BYTES)?;
+        let result = detected.result;
+        self.auto_text_detection = Some(detected);
+        Ok(result)
     }
 
     #[must_use]
@@ -899,7 +926,7 @@ impl<S: ByteSource> Document<S> {
         Ok(())
     }
 
-    fn check_range(&self, offset: FileOffset, length: u64) -> Result<(), Error> {
+    pub(crate) fn check_range(&self, offset: FileOffset, length: u64) -> Result<(), Error> {
         match offset.get().checked_add(length) {
             Some(end) if end <= self.len => Ok(()),
             _ => Err(Error::OutOfBounds {

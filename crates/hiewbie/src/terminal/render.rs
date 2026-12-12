@@ -55,7 +55,9 @@ pub(super) fn render_staging(
     render_write_background(frame, feedback);
     let (title, cancel_status) = match progress {
         Progress::Checkpoint(..) | Progress::Save(..) => (" Save ", "Canceling save"),
-        Progress::Block(..) | Progress::Patch(..) => (" Export ", "Canceling export"),
+        Progress::Block(..) | Progress::BlockIndex(..) | Progress::Patch(..) => {
+            (" Export ", "Canceling export")
+        }
         Progress::Import(..) => (" Import ", "Canceling block import"),
     };
     let mut lines = if canceled {
@@ -76,6 +78,13 @@ pub(super) fn render_staging(
             Progress::Block(copied, total) => vec![
                 Line::raw("Staging block output"),
                 Line::raw(format!("{copied}/{total} bytes")),
+            ],
+            Progress::BlockIndex(position) => vec![
+                Line::raw("Indexing text context"),
+                Line::raw(format!(
+                    "{:X} / {:X}",
+                    position.indexed_until, position.target
+                )),
             ],
             Progress::Patch(stage, processed, total) => vec![
                 Line::raw(stage.map_or("Preparing patch", super::patches::stage_name)),
@@ -449,6 +458,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
+        if self.render_text_index(
+            frame,
+            Rect::new(area.x, area.y + 1, area.width, area.height - 2),
+        ) {
+            return;
+        }
         if self.render_block_validation(frame, area) {
             return;
         }
@@ -928,6 +943,11 @@ impl<S: ByteSource> Ui<S> {
             base.render(frame, area, &self.base_presets, wide);
             return;
         }
+        if let Some(Dialog::TextPatch(panel)) = &mut self.dialog {
+            let close = panel.render(frame, area);
+            self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::NameTransfer(panel)) => panel.render(frame, area),
             Some(Dialog::Annotations(panel)) => {
@@ -1055,6 +1075,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::BlockWrite(_)
                 | Dialog::Base(_)
                 | Dialog::TextEncoding(_)
+                | Dialog::TextPatch(_)
                 | Dialog::Extensions(_),
             )
             | None => {}

@@ -3734,3 +3734,34 @@ fn jump_table_caps_labels_and_keeps_duplicate_destinations_shared() {
     assert_eq!(editor.document().generation(), 0);
     assert!(!editor.document().is_dirty());
 }
+
+#[test]
+fn code_edits_that_break_the_headers_keep_the_opened_format_until_discarded() {
+    let original = pe32();
+    let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::NopInstruction).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    let mut first = [0; 2];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut first)
+        .unwrap();
+    assert_eq!(first, [0x90, b'Z']);
+
+    // The terminal prepares analysis on a worker and applies it afterwards.
+    let canceled = std::sync::atomic::AtomicBool::new(false);
+    let prepared = editor.prepare_analysis(false, &canceled).unwrap();
+    editor.apply_analysis(prepared).unwrap();
+    assert!(editor.executable().is_some());
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_32));
+    // The synchronous route keeps it as well.
+    editor.refresh_analysis();
+    assert!(editor.executable().is_some());
+
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    editor.refresh_analysis();
+    assert!(editor.executable().is_some());
+    assert!(!editor.document().is_dirty());
+}

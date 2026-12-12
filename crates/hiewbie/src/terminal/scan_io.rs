@@ -8,8 +8,10 @@ use std::{
 };
 
 use hiewbie::file::{FileSource, SaveError};
+use hiewbie_core::encoding::{DecoderIndexProgress, EncodingId, index_decoder_step};
 use hiewbie_core::{
-    ByteSource, Editor, ReferenceListProgress, SearchProgress, ViewMode, strings::StringProgress,
+    ByteSource, Editor, Error, FileOffset, ReferenceListProgress, SearchProgress, ViewMode,
+    strings::StringProgress,
 };
 use ratatui::{
     Frame, Terminal,
@@ -41,6 +43,10 @@ pub(super) enum Scan {
         mode: ViewMode,
     },
     Strings,
+    TextIndex {
+        encoding: EncodingId,
+        target: FileOffset,
+    },
     References,
     Fill,
     Crypt,
@@ -54,6 +60,7 @@ pub(super) enum Scan {
 enum ReadResult {
     Pending,
     Search(SearchProgress),
+    TextIndex { indexed_until: u64, ready: bool },
     BlockReady,
     SectionReady(LogicalBytes),
 }
@@ -66,6 +73,8 @@ impl Scan {
                 different_byte: ui.editor.is_searching_different_byte(),
                 mode: ui.editor.mode(),
             })
+        } else if let Some((encoding, target)) = ui.text_index_seek() {
+            Some(Self::TextIndex { encoding, target })
         } else if ui.editor.block_fill_position().is_some() {
             Some(Self::Fill)
         } else if ui
@@ -128,6 +137,9 @@ impl Scan {
             events.pop_front();
             match self {
                 Self::Search { references, .. } => ui.cancel_active_search(references),
+                Self::TextIndex { .. } => {
+                    ui.leave_text_index("Text indexing canceled · Showing raw bytes")
+                }
                 Self::Strings => {
                     ui.editor.cancel_strings();
                     ui.dialog = None;
@@ -172,6 +184,18 @@ impl Scan {
                     ui.report_strings_error(error);
                 }
             }
+            Self::TextIndex { .. } => match result {
+                Ok(ReadResult::TextIndex {
+                    indexed_until,
+                    ready,
+                }) => {
+                    if events.is_empty() || !ready {
+                        ui.report_text_index(indexed_until, ready);
+                    }
+                }
+                Err(error) => ui.leave_text_index(error.to_string()),
+                Ok(_) => {}
+            },
             Self::References => {
                 if let Err(error) = result {
                     ui.report_reference_list_error(error);
@@ -241,6 +265,30 @@ impl Scan {
                             ReadResult::Pending,
                             editor.step_strings(strings::STEP_BYTES)? != StringProgress::Scanning,
                         ),
+                        Self::TextIndex { encoding, target } => {
+                            let result = index_decoder_step(
+                                editor.document_mut(),
+                                encoding,
+                                target.get(),
+                                16 * 1024,
+                                || stop.load(Ordering::Acquire),
+                            );
+                            let (indexed_until, ready) = match result {
+                                Ok(DecoderIndexProgress::Pending { indexed_until }) => {
+                                    (indexed_until, false)
+                                }
+                                Ok(DecoderIndexProgress::Ready(_)) => (target.get(), true),
+                                Err(Error::Canceled(_)) => return Ok(ReadResult::Pending),
+                                Err(error) => return Err(error.into()),
+                            };
+                            (
+                                ReadResult::TextIndex {
+                                    indexed_until,
+                                    ready,
+                                },
+                                ready,
+                            )
+                        }
                         Self::References => (
                             ReadResult::Pending,
                             editor.step_reference_list(super::references::STEP_BYTES)?
@@ -307,6 +355,8 @@ impl Scan {
             (Self::Search { .. }, false) => (" Search ", "Processing..."),
             (Self::Strings, true) => (" Strings ", "Canceling string collection"),
             (Self::Strings, false) => (" Strings ", "Collecting strings"),
+            (Self::TextIndex { .. }, true) => (" Text indexing ", "Canceling Text indexing"),
+            (Self::TextIndex { .. }, false) => (" Text indexing ", "Reading decoder context"),
             (Self::References, true) => (" References ", "Canceling references"),
             (Self::References, false) => (" References ", "Collecting references"),
             (Self::Crypt, true) => (" Crypt ", "Canceling Crypt preview"),
@@ -482,6 +532,53 @@ mod tests {
         assert_eq!(pending.pop_front(), Some(escape));
         assert!(pending.is_empty());
         result
+    }
+
+    #[test]
+    fn stalled_text_index_acknowledges_escape_without_publishing_a_partial_step() {
+        let encoding = hiewbie_core::encoding::resolve("iso-2022-jp").unwrap();
+        let target = FileOffset::new(0x20_000);
+        let mut bytes = b"\x1b$B".to_vec();
+        bytes.extend(b"$\x22".repeat(target.get() as usize));
+        let (started, in_read) = mpsc::channel();
+        let (resume, wait) = mpsc::channel();
+        let mut editor = Editor::new(
+            Document::new(SlowRead {
+                source: MemorySource::new(bytes),
+                wait_at: Some(FileOffset::new(0)),
+                gate: Some(Arc::new(AtomicBool::new(true))),
+                started,
+                resume: wait,
+            }),
+            false,
+        );
+
+        assert!(matches!(
+            read_until_escape(
+                Scan::TextIndex { encoding, target },
+                &mut editor,
+                None,
+                &in_read,
+                &resume,
+            ),
+            ReadResult::Pending
+        ));
+        let resumed = index_decoder_step(
+            editor.document_mut(),
+            encoding,
+            target.get(),
+            16 * 1024,
+            || false,
+        )
+        .unwrap();
+        assert!(matches!(
+            resumed,
+            DecoderIndexProgress::Pending {
+                indexed_until: 0x4000
+            }
+        ));
+        assert_eq!(editor.document().generation(), 0);
+        assert!(!editor.document().is_dirty());
     }
 
     #[test]

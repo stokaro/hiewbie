@@ -1,9 +1,14 @@
 //! Conservative bounded evidence. Ambiguous legacy bytes are never presented
 //! as a confidently identified code page and no statistical confidence is made up.
 
-use super::{DecodeStatus, Decoder, EncodingId, MAX_DECODE_UNITS};
+use crate::{ByteSource, Document, DocumentRevision, Error, formats::FileRange};
 
-const MAX_SAMPLE: usize = 65_536;
+use super::{DecodeStatus, Decoder, EncodingId, MAX_DECODE_UNITS, statistical};
+
+/// Maximum input bytes for one contiguous detection sample.
+pub const MAX_DETECTION_BYTES: usize = 65_536;
+/// Prefix read budget for automatic Text view detection.
+pub const AUTO_SAMPLE_BYTES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DetectionEvidence {
@@ -11,6 +16,7 @@ pub enum DetectionEvidence {
     Utf8Validity,
     Utf16Structure,
     Utf32Structure,
+    StatisticalLegacy,
     AsciiCompatible,
     Binary,
     Unknown,
@@ -40,6 +46,9 @@ impl Detection {
             DetectionEvidence::Utf32Structure => {
                 "Consistent UTF-32 structure and byte-position NUL pattern; heuristic"
             }
+            DetectionEvidence::StatisticalLegacy => {
+                "Statistical legacy suggestion based on native code-page checks"
+            }
             DetectionEvidence::AsciiCompatible => {
                 "ASCII-compatible bytes; several encodings are indistinguishable"
             }
@@ -53,11 +62,11 @@ impl Detection {
     }
 }
 
-/// Inspect a contiguous region prefix. `complete` says whether it reaches the
-/// actual region end; a sampling boundary must not be reported as malformed EOF.
+/// Inspect deterministic evidence in a contiguous region prefix. `complete`
+/// says whether the input reaches the region end. A sample limit is not EOF.
 /// Call this only for Auto or explicit detection, never over a manual selection.
 pub fn detect(bytes: &[u8], complete: bool) -> Detection {
-    let input = &bytes[..bytes.len().min(MAX_SAMPLE)];
+    let input = &bytes[..bytes.len().min(MAX_DETECTION_BYTES)];
     let complete = complete && input.len() == bytes.len();
     let result = |encoding, evidence, malformed| Detection {
         encoding,
@@ -143,6 +152,59 @@ pub fn detect(bytes: &[u8], complete: bool) -> Detection {
         );
     }
     result(None, DetectionEvidence::Unknown, false)
+}
+
+/// Apply the qualified legacy policy after deterministic evidence has abstained.
+pub fn detect_auto(bytes: &[u8], complete: bool) -> Detection {
+    let input = &bytes[..bytes.len().min(MAX_DETECTION_BYTES)];
+    let complete = complete && input.len() == bytes.len();
+    let baseline = detect(input, complete);
+    if baseline.evidence != DetectionEvidence::Unknown {
+        return baseline;
+    }
+    match statistical::suggest(input, complete) {
+        Some(encoding) => Detection {
+            encoding: Some(encoding),
+            evidence: DetectionEvidence::StatisticalLegacy,
+            ..baseline
+        },
+        None => baseline,
+    }
+}
+
+/// Evidence for the exact document revision and physical range that were inspected.
+#[derive(Clone, Debug)]
+pub struct ScopedDetection {
+    pub revision: DocumentRevision,
+    pub scope: FileRange,
+    pub sample: FileRange,
+    pub complete: bool,
+    pub result: Detection,
+}
+
+/// Inspect the prefix of a physical range, bounded by the call site's read
+/// budget and the detector limit. The range end is the end of this input.
+pub fn detect_range<S: ByteSource>(
+    document: &mut Document<S>,
+    scope: FileRange,
+    sample_limit: usize,
+) -> Result<ScopedDetection, Error> {
+    document.check_range(scope.offset, scope.len)?;
+    let revision = document.revision()?;
+    let capacity = scope.len.min(sample_limit.min(MAX_DETECTION_BYTES) as u64) as usize;
+    let mut buffer = vec![0; capacity];
+    let count = document.read_at(scope.offset, &mut buffer)?;
+    let complete = count as u64 == scope.len;
+    Ok(ScopedDetection {
+        revision,
+        scope,
+        sample: FileRange {
+            offset: scope.offset,
+            len: count as u64,
+        },
+        complete,
+        result: detect_auto(&buffer[..count], complete),
+    })
 }
 
 fn binary_signature(bytes: &[u8]) -> bool {

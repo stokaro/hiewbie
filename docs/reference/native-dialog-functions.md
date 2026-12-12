@@ -68,7 +68,7 @@ The labels remain visible in those measured states.
 | Executable logical section decoding | H21 | Empty binding table |
 | Executable logical section ready | H21 | `F1` / `Ctrl+G` Help |
 | LineFeed chooser | H25 | `F1` CR/LF<br>`F2` CR<br>`F3` LF<br>`F4` NULL<br>`F6` Next |
-| Text encoding chooser | H25 | `F1` / `Ctrl+G` Help<br>`F2` Native<br>`F4` CodePg **Unavailable** (Code page is available for Unicode OEM and user XLT)<br>`F6` Odd **Unavailable** (Alignment is available for UTF-16)<br>`F8` Next<br>`F9` Table |
+| Text encoding chooser | H25 | `F1` / `Ctrl+G` Help<br>`F2` Native<br>`F4` CodePg **Unavailable** (Code page is available for Unicode OEM and user XLT)<br>`F6` Odd **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next<br>`F9` Table |
 | Byte chart | H25 | `F1` / `Ctrl+G` Help |
 | CodePg value | H10, H25 | `F1` / `Ctrl+G` Help |
 | CodePg empty history | H10, H25 | Empty binding table |

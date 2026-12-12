@@ -357,7 +357,7 @@ impl Analysis {
     }
 
     pub fn refresh<S: ByteSource>(&mut self, document: &mut Document<S>) {
-        if let Err(error) = self.refresh_with_cancel(document, false, None) {
+        if let Err(error) = self.refresh_with_cancel(document, false, None, false) {
             self.invalidate();
             self.problem = Some(error.to_string());
         }
@@ -377,9 +377,10 @@ impl Analysis {
         document: &mut Document<S>,
         include_symbols: bool,
         canceled: Option<&AtomicBool>,
+        keep_format: bool,
     ) -> Result<(), Error> {
         let prepared = self.prepare_with_cancel(document, include_symbols, canceled)?;
-        self.apply_prepared(document, prepared)
+        self.apply_prepared(document, prepared, keep_format)
     }
 
     fn prepare_with_cancel<S: ByteSource>(
@@ -463,10 +464,14 @@ impl Analysis {
         })
     }
 
+    /// `keep_format` is set for Code: HIEW 8.63 keeps decoding with the opened
+    /// format while pending overwrites break its headers, so a NOP over `MZ`
+    /// leaves a PE32+ image in a64. Saving or discarding inspects the file again.
     pub(crate) fn apply_prepared<S: ByteSource>(
         &mut self,
         document: &Document<S>,
         prepared: PreparedAnalysis,
+        keep_format: bool,
     ) -> Result<(), Error> {
         match prepared {
             PreparedAnalysis::Current => Ok(()),
@@ -513,11 +518,33 @@ impl Analysis {
                 self.pe_code_imports = None;
                 self.reset_code_window();
                 self.interpretation.slice = selected_slice;
-                self.executable = *executable;
-                self.problem = problem;
-                self.symbols = symbols;
-                self.symbol_problem = symbol_problem;
-                self.symbols_loaded = symbols_loaded;
+                let opened = match self.executable.take() {
+                    Some(mut image)
+                        if keep_format
+                            && executable.is_none()
+                            && document.is_dirty()
+                            && self
+                                .revision
+                                .as_ref()
+                                .is_some_and(|previous| previous.same_layout(document)) =>
+                    {
+                        image.generation = document.generation();
+                        Some(image)
+                    }
+                    _ => None,
+                };
+                if opened.is_some() {
+                    // The symbols were read without the opened format; read them again.
+                    self.executable = opened;
+                    self.problem = None;
+                    self.clear_symbols();
+                } else {
+                    self.executable = *executable;
+                    self.problem = problem;
+                    self.symbols = symbols;
+                    self.symbol_problem = symbol_problem;
+                    self.symbols_loaded = symbols_loaded;
+                }
                 self.revision = Some(revision);
                 Ok(())
             }
@@ -531,7 +558,7 @@ impl Analysis {
     }
 
     pub fn refresh_symbols<S: ByteSource>(&mut self, document: &mut Document<S>) {
-        if let Err(error) = self.refresh_with_cancel(document, true, None) {
+        if let Err(error) = self.refresh_with_cancel(document, true, None, false) {
             self.invalidate();
             self.problem = Some(error.to_string());
         }
@@ -833,7 +860,10 @@ impl Analysis {
     }
 
     pub fn refresh_code<S: ByteSource>(&mut self, document: &mut Document<S>) {
-        self.refresh(document);
+        if let Err(error) = self.refresh_with_cancel(document, false, None, true) {
+            self.invalidate();
+            self.problem = Some(error.to_string());
+        }
         if self.arm_reference_mappings_needed() && self.elf_mapping_load.is_none() {
             self.refresh_symbols(document);
         }

@@ -9,6 +9,7 @@ use hiewbie::file::{
     BlockExport, BlockImport, ExportProgress, FileSource, PatchExport, SaveError, SaveJob,
 };
 use hiewbie_core::Editor;
+use hiewbie_core::encoding::DecoderIndexPosition;
 use hiewbie_core::patch::{PatchProgress, PatchStage};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEventKind};
 
@@ -20,6 +21,7 @@ pub(super) enum Progress {
     Checkpoint(u64, u64),
     Save(u64, u64),
     Block(u64, u64),
+    BlockIndex(DecoderIndexPosition),
     Patch(Option<PatchStage>, u128, u128),
     Import(u64, u64),
 }
@@ -41,10 +43,13 @@ impl Job<'_> {
                     Progress::Save(copied, total)
                 }
             },
-            Self::Block(job) => {
-                let (copied, total) = job.progress();
-                Progress::Block(copied, total)
-            }
+            Self::Block(job) => match job.decoder_index_position() {
+                Some(position) => Progress::BlockIndex(position),
+                None => {
+                    let (copied, total) = job.progress();
+                    Progress::Block(copied, total)
+                }
+            },
             Self::Patch(job) => {
                 let (processed, total) = job.work_progress();
                 Progress::Patch(None, processed, total)
@@ -65,6 +70,7 @@ impl Job<'_> {
             }
             Self::Block(job) if job.is_staged() => Ok(None),
             Self::Block(job) => match job.step_with_editor(editor)? {
+                ExportProgress::Indexing(position) => Ok(Some(Progress::BlockIndex(position))),
                 ExportProgress::Staging { done, total } => Ok(Some(Progress::Block(done, total))),
                 ExportProgress::Complete { .. } => unreachable!("already checked staged export"),
             },

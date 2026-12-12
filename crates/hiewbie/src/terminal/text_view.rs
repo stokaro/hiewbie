@@ -5,7 +5,9 @@ use std::ops::{ControlFlow, Range};
 use hiewbie_core::codepage::LegacyCodePage;
 use hiewbie_core::encoding::{self, DecodeStatus};
 use hiewbie_core::formats::{Endian, FileRange};
-use hiewbie_core::{ByteSource, Command, Document, Error, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{
+    ByteSource, Command, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES, ViewMode,
+};
 use ratatui::Frame;
 use ratatui::buffer::CellWidth;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -30,7 +32,7 @@ const TAB_STOP: usize = 8;
 const BACKWARD_TAB_COLUMNS: usize = 5;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
-const TEXT_SAMPLE_BYTES: usize = 4096;
+const TEXT_SAMPLE_BYTES: usize = encoding::AUTO_SAMPLE_BYTES;
 const LAYOUT_SAMPLE_BYTES: usize = 1024;
 const ROW_LOOKAHEAD: usize = 8;
 
@@ -93,10 +95,16 @@ struct TextOptions {
 }
 
 impl TextOptions {
-    fn detect(bytes: &[u8], sample_cut: bool) -> Self {
+    fn detect(bytes: &[u8], sample_cut: bool, automatic: bool) -> Self {
         let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
         let sample_cut = sample_cut || sample.len() < bytes.len();
-        let detection = encoding::detect(sample, !sample_cut);
+        let detection = if automatic {
+            encoding::detect_auto(sample, !sample_cut)
+        } else {
+            // Explicit BOM-aware profiles still need the Unicode marker. Only
+            // Auto is allowed to propose a statistical legacy encoding.
+            encoding::detect(sample, !sample_cut)
+        };
         let bom = detection.evidence == encoding::DetectionEvidence::Bom;
         let unicode = match detection.encoding {
             Some(encoding::EncodingId::UTF16LE) => Some(if bom {
@@ -161,11 +169,11 @@ impl TextOptions {
             line_feed_override: None,
             wrap: bytes.is_empty() || !printable_text,
             tabs: printable_text,
-            detected: if bytes.is_empty() || detection.encoding == Some(encoding::EncodingId::UTF8)
-            {
-                DetectedEncoding::Utf8
-            } else {
-                DetectedEncoding::Cp437
+            detected: match detection.encoding {
+                Some(encoding::EncodingId::UTF8) => DetectedEncoding::Utf8,
+                Some(id) => DetectedEncoding::Native(id),
+                None if bytes.is_empty() => DetectedEncoding::Utf8,
+                None => DetectedEncoding::Cp437,
             },
         }
     }
@@ -192,6 +200,7 @@ pub(super) struct TextViewport {
 pub(super) struct TextView {
     pub(super) encoding: TextEncoding,
     options: Option<TextOptions>,
+    detection_revision: Option<(DocumentRevision, bool)>,
     profile: crate::settings::Text,
     columns: usize,
     horizontal: usize,
@@ -199,6 +208,15 @@ pub(super) struct TextView {
     pub(super) end_search_anchor: Option<FileOffset>,
     rendered: std::ops::Range<u64>,
     native: RefCell<NativeViewDecoder>,
+    index: Option<TextIndex>,
+}
+
+struct TextIndex {
+    encoding: encoding::EncodingId,
+    target: FileOffset,
+    indexed_until: u64,
+    revision: DocumentRevision,
+    goto: Option<FileOffset>,
 }
 
 impl Default for TextView {
@@ -206,6 +224,7 @@ impl Default for TextView {
         Self {
             encoding: TextEncoding::default(),
             options: None,
+            detection_revision: None,
             profile: Default::default(),
             columns: 79,
             horizontal: 0,
@@ -213,6 +232,7 @@ impl Default for TextView {
             end_search_anchor: None,
             rendered: 0..0,
             native: RefCell::default(),
+            index: None,
         }
     }
 }
@@ -223,6 +243,7 @@ impl TextView {
         self.encoding.set_profile(profile.encoding);
         self.encoding.set_xlt_code_page(profile.xlt_code_page);
         self.options = None;
+        self.detection_revision = None;
     }
 
     fn layout(&self, options: TextOptions) -> TextLayout<'_> {
@@ -1138,10 +1159,8 @@ impl<S: ByteSource> Ui<S> {
         }
         let options = self.text_options();
         let decoder = self.text.encoding.decoder(options.detected);
-        if matches!(decoder, TextDecoder::Native(id) if !id.profile().capabilities.edit) {
-            self.notice(
-                "Text editing is unavailable for this native encoding; Tab selects raw Hex input",
-            );
+        if matches!(decoder, TextDecoder::Native(id) if !id.supports_character_edit()) {
+            self.notice("Ctrl+E opens the checked Text patch; Tab selects raw Hex input");
             return UiAction::Continue;
         }
         let Some(encoded) = decoder.encode(character) else {
@@ -1225,17 +1244,30 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn text_options(&mut self) -> TextOptions {
+        let automatic = self.text.encoding.uses_automatic_detection();
+        if let Some(mut options) = self.text.options {
+            if self
+                .text
+                .detection_revision
+                .as_ref()
+                .is_some_and(|(revision, was_automatic)| {
+                    *was_automatic == automatic
+                        && (revision.matches(self.editor.document()) || self.editor.is_editing())
+                })
+            {
+                return options;
+            }
+            options.detected = self
+                .sample_text_options(automatic)
+                .map_or(DetectedEncoding::default(), |detected| detected.detected);
+            self.text.options = Some(options);
+            return options;
+        }
+        let detected = self
+            .sample_text_options(automatic)
+            .unwrap_or_else(|| TextOptions::detect(&[], false, automatic));
         *self.text.options.get_or_insert_with(|| {
-            let mut sample = [0; TEXT_SAMPLE_BYTES + ROW_LOOKAHEAD];
-            let length = self.editor.document().len();
-            let count = self
-                .editor
-                .document_mut()
-                .read_at(FileOffset::new(0), &mut sample);
-            let mut options = count.map_or_else(
-                |_| TextOptions::detect(&[], false),
-                |count| TextOptions::detect(&sample[..count], (count as u64) < length),
-            );
+            let mut options = detected;
             let profile = self.text.profile;
             options.wrap = profile.wrap.unwrap_or(options.wrap);
             options.tabs = profile.tabs.unwrap_or(options.tabs);
@@ -1248,6 +1280,19 @@ impl<S: ByteSource> Ui<S> {
             };
             options
         })
+    }
+
+    fn sample_text_options(&mut self, automatic: bool) -> Option<TextOptions> {
+        let mut sample = [0; TEXT_SAMPLE_BYTES + ROW_LOOKAHEAD];
+        let document = self.editor.document_mut();
+        let revision = document.revision().ok()?;
+        let count = document.read_at(FileOffset::new(0), &mut sample).ok()?;
+        self.text.detection_revision = Some((revision, automatic));
+        Some(TextOptions::detect(
+            &sample[..count],
+            (count as u64) < document.len(),
+            automatic,
+        ))
     }
 
     pub(super) fn text_wrap_label(&self) -> &'static str {
@@ -1446,9 +1491,87 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::Goto(FileOffset::new(top)));
             }
             Ok(_) => {}
-            Err(error) => self.notice_view_error(format!("Cannot read Goto context: {error}")),
+            Err(error) => {
+                if !self.start_text_index(&error, Some(target)) {
+                    self.notice_view_error(format!("Cannot read Goto context: {error}"));
+                }
+            }
         }
         self.text.placed = None;
+    }
+
+    fn start_text_index(&mut self, error: &Error, goto: Option<FileOffset>) -> bool {
+        let Error::DecoderCheckpointRequired {
+            encoding,
+            offset: target,
+        } = *error
+        else {
+            return false;
+        };
+        if !self.text_navigation() || self.dialog.is_some() || self.macro_replay.is_some() {
+            return false;
+        }
+        let Ok(revision) = self.editor.document().revision() else {
+            return false;
+        };
+        self.text.index = Some(TextIndex {
+            encoding,
+            target,
+            indexed_until: 0,
+            revision,
+            goto,
+        });
+        true
+    }
+
+    pub(super) fn text_index_seek(&self) -> Option<(encoding::EncodingId, FileOffset)> {
+        let index = self.text.index.as_ref()?;
+        (self.text_navigation() && index.revision.matches(self.editor.document()))
+            .then_some((index.encoding, index.target))
+    }
+
+    pub(super) fn report_text_index(&mut self, indexed_until: u64, ready: bool) {
+        if let Some(index) = self.text.index.as_mut() {
+            index.indexed_until = indexed_until;
+        }
+        if ready
+            && let Some(index) = self.text.index.take()
+            && let Some(target) = index.goto
+        {
+            self.place_text_context(target, self.visible_rows / 2);
+        }
+    }
+
+    pub(super) fn leave_text_index(&mut self, message: impl AsRef<str>) {
+        if self.text.index.take().is_none() {
+            return;
+        }
+        let cursor = self.editor.cursor();
+        self.dispatch(Command::SetMode(ViewMode::Hex));
+        if self.editor.cursor() != cursor {
+            self.dispatch(Command::Goto(cursor));
+        }
+        self.notice(message);
+    }
+
+    pub(super) fn render_text_index(&self, frame: &mut Frame<'_>, area: Rect) -> bool {
+        let Some(index) = self.text.index.as_ref() else {
+            return false;
+        };
+        super::render::render_write_notice(
+            frame,
+            area,
+            " Text indexing ",
+            vec![
+                Line::raw(format!(
+                    "{:016X} / {:016X}",
+                    index.indexed_until,
+                    index.target.get(),
+                )),
+                Line::raw("Esc shows raw bytes"),
+            ],
+        );
+        true
     }
 
     pub(super) fn place_text_search_hit(&mut self, hit: FileOffset, center: bool) {
@@ -1490,6 +1613,10 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
+        if self.text_index_seek().is_some() && self.render_text_index(frame, body) {
+            return;
+        }
+        self.text.index = None;
         let top = self.text.top(cursor);
         // Keep the search placement only while the result owns the cursor.
         if self.text.placed.is_some_and(|(at, _)| at != cursor) {
@@ -1504,7 +1631,11 @@ impl<S: ByteSource> Ui<S> {
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = top;
         if let Err(error) = layout.prepare_native(self.editor.document_mut(), top) {
-            frame.render_widget(Paragraph::new(error.to_string()).style(BYTE_BODY), body);
+            if self.start_text_index(&error, None) {
+                self.render_text_index(frame, body);
+            } else {
+                frame.render_widget(Paragraph::new(error.to_string()).style(BYTE_BODY), body);
+            }
             return;
         }
         for row in 0..self.visible_rows {

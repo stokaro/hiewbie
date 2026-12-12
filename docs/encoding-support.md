@@ -6,10 +6,10 @@ Catalog schema **1**: **109 selectable native profiles**, **107 distinct mapping
 Aliases and the two BOM-negotiating modes are not counted as additional mappings.
 Raw / As Is, Auto, and user XLT are separate view policies.
 
-Capabilities describe the shared codec contract. Search means strict query encoding with explicit byte boundaries;
-it does not imply Unicode full case folding. Edit means representable scalars can be encoded exactly;
-undefined and unrepresentable values fail without substitutions. ISO-2022-JP is view/export-only in the editor
-until context-preserving search and patch semantics are implemented. The standalone strict encoder is available.
+Capabilities describe the shared codec contract. Search preserves explicit source byte boundaries.
+ISO-2022-JP Text search matches decoded text exactly across legal designations. Its edit support uses a checked
+replacement, insertion, or deletion preview. Direct character entry is available for stateless profiles.
+Strict encoding rejects unrepresentable values without substitution.
 
 Generated UCM profiles use only `|0` for strict encoding. `|3` entries decode but do not enter the strict inverse.
 `|1`, `|2`, and `|4` never become implicit substitutions or best-fit encodings.
@@ -141,7 +141,7 @@ Each of these four corrected P0 maps matches the independent strict CPython deco
 | `johab` | Johab / Windows-1361 | EastAsian | yes | yes | yes | yes | yes | `MultiByte(9)` |
 | `whatwg-shift-jis` | Shift_JIS (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("shift_jis")` |
 | `whatwg-euc-jp` | EUC-JP (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("euc-jp")` |
-| `whatwg-iso-2022-jp` | ISO-2022-JP (WHATWG; view-only) | EastAsian | yes | yes | no | no | yes | `EncodingRs("iso-2022-jp")` |
+| `whatwg-iso-2022-jp` | ISO-2022-JP (WHATWG) | EastAsian | yes | yes | yes | checked patch | yes | `EncodingRs("iso-2022-jp")` |
 | `whatwg-gb18030-2022` | GB18030-2022 (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("gb18030")` |
 | `whatwg-big5` | Big5-HKSCS (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("big5")` |
 | `whatwg-euc-kr` | EUC-KR / UHC (WHATWG) | EastAsian | yes | yes | yes | yes | yes | `EncodingRs("euc-kr")` |

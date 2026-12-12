@@ -1,0 +1,115 @@
+{
+  "corpus": "hiewbie-gutenberg-seed-v1",
+  "rights": "Public domain in the United States",
+  "rights_policy": "https://www.gutenberg.org/policy/license.html",
+  "documents": [
+    {
+      "book_id": 11,
+      "title": "Alice's Adventures in Wonderland",
+      "authors": "Lewis Carroll",
+      "language": "en",
+      "split": "calibration",
+      "start_character": 1536,
+      "source_sha256": "01b38ea4c710a84bc18d0bd41271a5a1a92b94e97b2812f4dece97d4a694725e"
+    },
+    {
+      "book_id": 1342,
+      "title": "Pride and Prejudice",
+      "authors": "Jane Austen",
+      "language": "en",
+      "split": "holdout",
+      "start_character": 2048,
+      "source_sha256": "3f6bb9d6f78e0293b56acd4714dd68cb7d6d1d293402031ce9d5a216bcaf9d75"
+    },
+    {
+      "book_id": 13083,
+      "title": "R.U.R.",
+      "authors": "Karel Čapek",
+      "language": "cs",
+      "split": "calibration",
+      "start_character": 1024,
+      "source_sha256": "57deb28237aafc4e66717913d066048a29963725f55f304a7c565f46db3c1c74"
+    },
+    {
+      "book_id": 59765,
+      "title": "Cítanka pro skoly obecné. Díl I",
+      "authors": "Jan Stastný, Jan Lepar, Josef Sokol",
+      "language": "cs",
+      "split": "holdout",
+      "start_character": 1024,
+      "source_sha256": "43b40b8b2e75c86750c02613f10636de4a96df3f6db99798b77c40eace3c75d4"
+    },
+    {
+      "book_id": 28014,
+      "title": "Jeden miesiąc życia: utwory prozą",
+      "authors": "Ludwik Bruner",
+      "language": "pl",
+      "split": "calibration",
+      "start_character": 1024,
+      "source_sha256": "8b25721bfcec5eee7f4f7a1c556d547d67180dac2875b846b6f7c89d872ad54c"
+    },
+    {
+      "book_id": 27178,
+      "title": "Na śmierć, 1863",
+      "authors": "Jan Gnatowski",
+      "language": "pl",
+      "split": "holdout",
+      "start_character": 1024,
+      "source_sha256": "4090b1fdc6474a8e2dc38173660c17c84979765a0142a5a5de3725a552a82aea"
+    },
+    {
+      "book_id": 14741,
+      "title": "Духовные оды",
+      "authors": "Gavriil Romanovich Derzhavin",
+      "language": "ru",
+      "split": "calibration",
+      "start_character": 1536,
+      "source_sha256": "0bcbb6119e80a5c5b7e023e5863ec8b8989cbb6059fe5574523594dd92912f4a"
+    },
+    {
+      "book_id": 16527,
+      "title": "1001 задача для умственного счета",
+      "authors": "Sergei Aleksandrovich Rachinskii",
+      "language": "ru",
+      "split": "holdout",
+      "start_character": 1024,
+      "source_sha256": "a0a1492d7b206d628095a71e9fce2e90f8e384ce4c21f846654480550ab60b53"
+    },
+    {
+      "book_id": 1982,
+      "title": "羅生門",
+      "authors": "Ryūnosuke Akutagawa",
+      "language": "ja",
+      "split": "calibration",
+      "start_character": 1024,
+      "source_sha256": "7585b90b3c25951420ddf4857a53964a3b4b892c8aab5a0200c3633b53bb2a1e"
+    },
+    {
+      "book_id": 31617,
+      "title": "刺靑",
+      "authors": "Jun'ichiro Tanizaki",
+      "language": "ja",
+      "split": "holdout",
+      "start_character": 27136,
+      "source_sha256": "ca10fea32f83c95f60165df1e1d108fc2118e66ac5a05d2ad24a1bc4f71f3d65"
+    },
+    {
+      "book_id": 23950,
+      "title": "三國志演義",
+      "authors": "Guanzhong Luo",
+      "language": "zh",
+      "split": "calibration",
+      "start_character": 1024,
+      "source_sha256": "ed422e10c16c19af7ca7b09ca0320012e60776b3d7cb054769b8f7d9a19aea7d"
+    },
+    {
+      "book_id": 23962,
+      "title": "西遊記",
+      "authors": "Cheng'en Wu",
+      "language": "zh",
+      "split": "holdout",
+      "start_character": 3072,
+      "source_sha256": "bd18088ccb70d3164e3a4bc9805a6ea72095d6cc3891e4f172ed0a3d281292bb"
+    }
+  ]
+}

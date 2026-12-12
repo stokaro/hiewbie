@@ -18,6 +18,20 @@ implementation choices; they are not evidence that hiewbie already implements it
   command and key behavior. Verify ambiguities against a named reference version.
 - [Official HEM documentation](https://www.hiew.ru/hem.html): extension interface
   and Windows DLL model; not a promise of portable binary ABI compatibility.
+- [retrowin32 at `7c92430`](https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded):
+  Apache-2.0 PE/x86 interpreter used only in the external portable-HEM research.
+  The checked-in experiment patch is independently reviewable; no upstream
+  source or binary is shipped. [ADR 0011](adr/0011-portable-hem-runtime.md)
+  requires a maintained, notice-complete production selection before delivery.
+- [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4):
+  GPLv2 CPU engine used only as an external development oracle. Its wrapper
+  license does not replace the engine license, and it is not selected for an
+  MIT hiewbie release.
+- [ARET at `0708c37`](https://github.com/aciderix/Automatic-reverse-engineering-toolkit/tree/0708c37f65bdf6f0dc5a92e9bdf6398fd6169792)
+  and [Theseus at `33ca29d`](https://github.com/evmar/theseus/tree/33ca29dc44cb914f7443aa5df90e8081820d1f67):
+  external static-translation research inputs. Their executable outcomes and
+  dependency limits are evidence, not copied implementation or selected
+  runtime dependencies.
 - [7ingsong/hiew](https://github.com/7ingsong/hiew): a separate MIT-licensed Python
   implementation to examine as a secondary behavior and implementation reference.
   It is not the authoritative definition of original HIEW behavior.

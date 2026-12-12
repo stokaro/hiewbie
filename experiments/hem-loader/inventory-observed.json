@@ -1,0 +1,4688 @@
+{
+  "archives": [
+    {
+      "bytes": 2245,
+      "catalog_class": "HEM gateway and PE-header edit",
+      "filename": "PeEntryPointHere105.zip",
+      "members": [
+        {
+          "bytes": 12288,
+          "path": "PeEntryPointHere.hem",
+          "pe": {
+            "base_relocation_types": {
+              "HIGHLOW": 14
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 8192,
+                "size": 36,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 5520,
+                "size": 80,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 4992
+              }
+            ],
+            "image_size": 12288,
+            "imports": [],
+            "is_dll": true,
+            "loader_entry_rva": 4976,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 1,
+            "preferred_image_end_exclusive": 704655360,
+            "preferred_image_start": 704643072,
+            "sections": [
+              {
+                "characteristics": 3758096416,
+                "file_offset": 4096,
+                "file_size": 4096,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "write",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 1504
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 8192,
+                "file_size": 4096,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 8192,
+                "virtual_size": 40
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47"
+        }
+      ],
+      "sha256": "d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9",
+      "url": "https://www.hiew.ru/files/PeEntryPointHere105.zip",
+      "version": "1.05"
+    },
+    {
+      "bytes": 18921,
+      "catalog_class": "Stateful transform and CRT",
+      "filename": "XorBlock.zip",
+      "members": [
+        {
+          "bytes": 45056,
+          "path": "XorBlock.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 4,
+              "HIGHLOW": 630
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 45056,
+                "size": 1332,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 27280,
+                "size": 72,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 26120,
+                "size": 40,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 4752
+              }
+            ],
+            "image_size": 49152,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "EnterCriticalSection",
+                  "GetVersion",
+                  "ExitProcess",
+                  "TerminateProcess",
+                  "GetCurrentProcess",
+                  "GetCurrentThreadId",
+                  "TlsSetValue",
+                  "TlsAlloc",
+                  "TlsFree",
+                  "SetLastError",
+                  "TlsGetValue",
+                  "GetLastError",
+                  "SetHandleCount",
+                  "GetStdHandle",
+                  "GetFileType",
+                  "GetStartupInfoA",
+                  "DeleteCriticalSection",
+                  "GetModuleFileNameA",
+                  "FreeEnvironmentStringsA",
+                  "FreeEnvironmentStringsW",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStrings",
+                  "GetEnvironmentStringsW",
+                  "GetModuleHandleA",
+                  "GetEnvironmentVariableA",
+                  "GetVersionExA",
+                  "HeapDestroy",
+                  "HeapCreate",
+                  "VirtualFree",
+                  "HeapFree",
+                  "WriteFile",
+                  "InitializeCriticalSection",
+                  "GetCommandLineA",
+                  "LeaveCriticalSection",
+                  "HeapAlloc",
+                  "GetCPInfo",
+                  "GetACP",
+                  "GetOEMCP",
+                  "VirtualAlloc",
+                  "HeapReAlloc",
+                  "GetProcAddress",
+                  "LoadLibraryA",
+                  "RtlUnwind",
+                  "MultiByteToWideChar",
+                  "LCMapStringA",
+                  "LCMapStringW",
+                  "GetStringTypeA",
+                  "GetStringTypeW",
+                  "InterlockedDecrement",
+                  "InterlockedIncrement"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 5623,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 637583360,
+            "preferred_image_start": 637534208,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 4096,
+                "file_size": 20480,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 17258
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 24576,
+                "file_size": 4096,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 24576,
+                "virtual_size": 2776
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 28672,
+                "file_size": 12288,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 28672,
+                "virtual_size": 12960
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 40960,
+                "file_size": 4096,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 45056,
+                "virtual_size": 3086
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c"
+        }
+      ],
+      "sha256": "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced",
+      "url": "https://www.hiew.ru/files/XorBlock.zip",
+      "version": "1.00"
+    },
+    {
+      "bytes": 83038,
+      "catalog_class": "SDK sample modules",
+      "filename": "HemSdk054.zip",
+      "members": [
+        {
+          "bytes": 53248,
+          "path": "Compliled/Sample1.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 4,
+              "HIGHLOW": 788
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 53248,
+                "size": 1664,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 31600,
+                "size": 71,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 30352,
+                "size": 40,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 4960
+              }
+            ],
+            "image_size": 57344,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "Sleep",
+                  "GetCommandLineA",
+                  "GetVersion",
+                  "ExitProcess",
+                  "TerminateProcess",
+                  "GetCurrentProcess",
+                  "GetCurrentThreadId",
+                  "TlsSetValue",
+                  "TlsAlloc",
+                  "TlsFree",
+                  "SetLastError",
+                  "TlsGetValue",
+                  "GetLastError",
+                  "SetHandleCount",
+                  "GetStdHandle",
+                  "GetFileType",
+                  "GetStartupInfoA",
+                  "DeleteCriticalSection",
+                  "GetModuleFileNameA",
+                  "FreeEnvironmentStringsA",
+                  "FreeEnvironmentStringsW",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStrings",
+                  "GetEnvironmentStringsW",
+                  "GetModuleHandleA",
+                  "GetEnvironmentVariableA",
+                  "GetVersionExA",
+                  "HeapDestroy",
+                  "HeapCreate",
+                  "VirtualFree",
+                  "HeapFree",
+                  "WriteFile",
+                  "SetFilePointer",
+                  "EnterCriticalSection",
+                  "LeaveCriticalSection",
+                  "HeapAlloc",
+                  "InterlockedDecrement",
+                  "InterlockedIncrement",
+                  "InitializeCriticalSection",
+                  "GetCPInfo",
+                  "GetACP",
+                  "GetOEMCP",
+                  "VirtualAlloc",
+                  "HeapReAlloc",
+                  "GetProcAddress",
+                  "LoadLibraryA",
+                  "SetStdHandle",
+                  "RtlUnwind",
+                  "MultiByteToWideChar",
+                  "LCMapStringA",
+                  "LCMapStringW",
+                  "GetStringTypeA",
+                  "GetStringTypeW",
+                  "FlushFileBuffers",
+                  "CloseHandle"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 6475,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 553705472,
+            "preferred_image_start": 553648128,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 4096,
+                "file_size": 24576,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 23626
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 28672,
+                "file_size": 4096,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 28672,
+                "virtual_size": 2999
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 32768,
+                "file_size": 16384,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 32768,
+                "virtual_size": 18464
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 49152,
+                "file_size": 4096,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 53248,
+                "virtual_size": 3456
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11"
+        },
+        {
+          "bytes": 45056,
+          "path": "Compliled/Sample2.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 5,
+              "HIGHLOW": 623
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 45056,
+                "size": 1320,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 27280,
+                "size": 71,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 26120,
+                "size": 40,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 4240
+              }
+            ],
+            "image_size": 49152,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GetCommandLineA",
+                  "GetVersion",
+                  "ExitProcess",
+                  "TerminateProcess",
+                  "GetCurrentProcess",
+                  "GetCurrentThreadId",
+                  "TlsSetValue",
+                  "TlsAlloc",
+                  "TlsFree",
+                  "SetLastError",
+                  "TlsGetValue",
+                  "GetLastError",
+                  "SetHandleCount",
+                  "GetStdHandle",
+                  "GetFileType",
+                  "GetStartupInfoA",
+                  "DeleteCriticalSection",
+                  "GetModuleFileNameA",
+                  "FreeEnvironmentStringsA",
+                  "FreeEnvironmentStringsW",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStrings",
+                  "GetEnvironmentStringsW",
+                  "GetModuleHandleA",
+                  "GetEnvironmentVariableA",
+                  "GetVersionExA",
+                  "HeapDestroy",
+                  "HeapCreate",
+                  "VirtualFree",
+                  "HeapFree",
+                  "WriteFile",
+                  "InitializeCriticalSection",
+                  "EnterCriticalSection",
+                  "LeaveCriticalSection",
+                  "HeapAlloc",
+                  "GetCPInfo",
+                  "GetACP",
+                  "GetOEMCP",
+                  "VirtualAlloc",
+                  "HeapReAlloc",
+                  "GetProcAddress",
+                  "LoadLibraryA",
+                  "RtlUnwind",
+                  "MultiByteToWideChar",
+                  "LCMapStringA",
+                  "LCMapStringW",
+                  "GetStringTypeA",
+                  "GetStringTypeW",
+                  "InterlockedDecrement",
+                  "InterlockedIncrement"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 4521,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 570474496,
+            "preferred_image_start": 570425344,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 4096,
+                "file_size": 20480,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 16426
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 24576,
+                "file_size": 4096,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 24576,
+                "virtual_size": 2775
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 28672,
+                "file_size": 12288,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 28672,
+                "virtual_size": 12864
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 40960,
+                "file_size": 4096,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 45056,
+                "virtual_size": 3076
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d"
+        },
+        {
+          "bytes": 49152,
+          "path": "Compliled/Sample3.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 4,
+              "HIGHLOW": 742
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 53248,
+                "size": 1564,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 31584,
+                "size": 71,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 30352,
+                "size": 40,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 4551
+              }
+            ],
+            "image_size": 57344,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GetCommandLineA",
+                  "GetVersion",
+                  "ExitProcess",
+                  "TerminateProcess",
+                  "GetCurrentProcess",
+                  "GetCurrentThreadId",
+                  "TlsSetValue",
+                  "TlsAlloc",
+                  "TlsFree",
+                  "SetLastError",
+                  "TlsGetValue",
+                  "GetLastError",
+                  "SetHandleCount",
+                  "GetStdHandle",
+                  "GetFileType",
+                  "GetStartupInfoA",
+                  "DeleteCriticalSection",
+                  "GetModuleFileNameA",
+                  "FreeEnvironmentStringsA",
+                  "FreeEnvironmentStringsW",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStrings",
+                  "GetEnvironmentStringsW",
+                  "GetModuleHandleA",
+                  "GetEnvironmentVariableA",
+                  "GetVersionExA",
+                  "HeapDestroy",
+                  "HeapCreate",
+                  "VirtualFree",
+                  "HeapFree",
+                  "WriteFile",
+                  "SetFilePointer",
+                  "EnterCriticalSection",
+                  "LeaveCriticalSection",
+                  "HeapAlloc",
+                  "InterlockedDecrement",
+                  "InterlockedIncrement",
+                  "InitializeCriticalSection",
+                  "GetCPInfo",
+                  "GetACP",
+                  "GetOEMCP",
+                  "VirtualAlloc",
+                  "HeapReAlloc",
+                  "GetProcAddress",
+                  "LoadLibraryA",
+                  "SetStdHandle",
+                  "RtlUnwind",
+                  "MultiByteToWideChar",
+                  "LCMapStringA",
+                  "LCMapStringW",
+                  "GetStringTypeA",
+                  "GetStringTypeW",
+                  "FlushFileBuffers",
+                  "CloseHandle"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 5215,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 587259904,
+            "preferred_image_start": 587202560,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 4096,
+                "file_size": 24576,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 22362
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 28672,
+                "file_size": 4096,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 28672,
+                "virtual_size": 2983
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 32768,
+                "file_size": 12288,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 32768,
+                "virtual_size": 17856
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 45056,
+                "file_size": 4096,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 53248,
+                "virtual_size": 3364
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed"
+        }
+      ],
+      "sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "url": "https://www.hiew.ru/files/HemSdk054.zip",
+      "version": "0.54"
+    },
+    {
+      "bytes": 130477,
+      "catalog_class": "Clipboard and formatted output",
+      "filename": "hem-copyas-v2.00.zip",
+      "members": [
+        {
+          "bytes": 113152,
+          "path": "hem-copyas/CopyAs.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 8,
+              "HIGHLOW": 2080
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 118784,
+                "size": 4392,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 108576,
+                "size": 72,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 108648,
+                "size": 60,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 77888
+              }
+            ],
+            "image_size": 126976,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GetLastError",
+                  "GlobalAlloc",
+                  "GlobalFree",
+                  "GlobalLock",
+                  "GlobalUnlock",
+                  "CreateFileW",
+                  "CloseHandle",
+                  "DecodePointer",
+                  "UnhandledExceptionFilter",
+                  "SetUnhandledExceptionFilter",
+                  "GetCurrentProcess",
+                  "TerminateProcess",
+                  "IsProcessorFeaturePresent",
+                  "QueryPerformanceCounter",
+                  "GetCurrentProcessId",
+                  "GetCurrentThreadId",
+                  "GetSystemTimeAsFileTime",
+                  "InitializeSListHead",
+                  "IsDebuggerPresent",
+                  "GetStartupInfoW",
+                  "GetModuleHandleW",
+                  "InterlockedFlushSList",
+                  "RtlUnwind",
+                  "SetLastError",
+                  "EnterCriticalSection",
+                  "LeaveCriticalSection",
+                  "DeleteCriticalSection",
+                  "InitializeCriticalSectionAndSpinCount",
+                  "TlsAlloc",
+                  "TlsGetValue",
+                  "TlsSetValue",
+                  "TlsFree",
+                  "FreeLibrary",
+                  "GetProcAddress",
+                  "LoadLibraryExW",
+                  "EncodePointer",
+                  "RaiseException",
+                  "ExitProcess",
+                  "GetModuleHandleExW",
+                  "GetModuleFileNameW",
+                  "HeapFree",
+                  "HeapAlloc",
+                  "GetStdHandle",
+                  "GetFileType",
+                  "FindClose",
+                  "FindFirstFileExW",
+                  "FindNextFileW",
+                  "IsValidCodePage",
+                  "GetACP",
+                  "GetOEMCP",
+                  "GetCPInfo",
+                  "GetCommandLineA",
+                  "GetCommandLineW",
+                  "MultiByteToWideChar",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStringsW",
+                  "FreeEnvironmentStringsW",
+                  "LCMapStringW",
+                  "GetProcessHeap",
+                  "SetFilePointerEx",
+                  "GetStringTypeW",
+                  "SetStdHandle",
+                  "HeapSize",
+                  "HeapReAlloc",
+                  "FlushFileBuffers",
+                  "WriteFile",
+                  "GetConsoleOutputCP",
+                  "GetConsoleMode",
+                  "WriteConsoleW"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "EmptyClipboard",
+                  "SetClipboardData",
+                  "CloseClipboard",
+                  "OpenClipboard"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 5076,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268562432,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 75776,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 75622
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 76800,
+                "file_size": 28672,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 81920,
+                "virtual_size": 28450
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 105472,
+                "file_size": 3072,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 110592,
+                "virtual_size": 5340
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 108544,
+                "file_size": 4608,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 118784,
+                "virtual_size": 4392
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579"
+        }
+      ],
+      "sha256": "5e0f78246deb62a016c821845edd877d91d7a925fa6e28d1627a34778aec89ed",
+      "url": "https://github.com/merces/hem-copyas/releases/download/v2.00/hem-copyas-v2.00.zip",
+      "version": "2.00"
+    },
+    {
+      "bytes": 78787,
+      "catalog_class": "Cryptography and clipboard",
+      "filename": "hem-hashes_v2.00.zip",
+      "members": [
+        {
+          "bytes": 116224,
+          "path": "hem-hashes/Hashes_200.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 13,
+              "HIGHLOW": 2169
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 126976,
+                "size": 4588,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 112768,
+                "size": 72,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 112840,
+                "size": 80,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 79856
+              }
+            ],
+            "image_size": 135168,
+            "imports": [
+              {
+                "library": "bcrypt.dll",
+                "names": [
+                  "BCryptOpenAlgorithmProvider",
+                  "BCryptCreateHash",
+                  "BCryptHashData",
+                  "BCryptDestroyHash",
+                  "BCryptCloseAlgorithmProvider",
+                  "BCryptFinishHash"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "EncodePointer",
+                  "CreateFileW",
+                  "DecodePointer",
+                  "GetConsoleMode",
+                  "WaitForMultipleObjects",
+                  "WaitForSingleObject",
+                  "GetLastError",
+                  "GlobalAlloc",
+                  "GlobalFree",
+                  "CloseHandle",
+                  "LoadLibraryW",
+                  "CreateThread",
+                  "GetProcAddress",
+                  "GlobalLock",
+                  "GlobalUnlock",
+                  "GetConsoleOutputCP",
+                  "WriteFile",
+                  "FlushFileBuffers",
+                  "HeapReAlloc",
+                  "HeapSize",
+                  "SetStdHandle",
+                  "UnhandledExceptionFilter",
+                  "SetUnhandledExceptionFilter",
+                  "GetCurrentProcess",
+                  "TerminateProcess",
+                  "IsProcessorFeaturePresent",
+                  "QueryPerformanceCounter",
+                  "GetCurrentProcessId",
+                  "GetCurrentThreadId",
+                  "GetSystemTimeAsFileTime",
+                  "InitializeSListHead",
+                  "IsDebuggerPresent",
+                  "GetStartupInfoW",
+                  "GetModuleHandleW",
+                  "InterlockedFlushSList",
+                  "RtlUnwind",
+                  "SetLastError",
+                  "EnterCriticalSection",
+                  "LeaveCriticalSection",
+                  "DeleteCriticalSection",
+                  "InitializeCriticalSectionAndSpinCount",
+                  "TlsAlloc",
+                  "TlsGetValue",
+                  "TlsSetValue",
+                  "TlsFree",
+                  "FreeLibrary",
+                  "LoadLibraryExW",
+                  "WriteConsoleW",
+                  "RaiseException",
+                  "ExitProcess",
+                  "GetModuleHandleExW",
+                  "GetModuleFileNameW",
+                  "HeapFree",
+                  "HeapAlloc",
+                  "GetStdHandle",
+                  "GetFileType",
+                  "FindClose",
+                  "FindFirstFileExW",
+                  "FindNextFileW",
+                  "IsValidCodePage",
+                  "GetACP",
+                  "GetOEMCP",
+                  "GetCPInfo",
+                  "GetCommandLineA",
+                  "GetCommandLineW",
+                  "MultiByteToWideChar",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStringsW",
+                  "FreeEnvironmentStringsW",
+                  "LCMapStringW",
+                  "GetProcessHeap",
+                  "SetFilePointerEx",
+                  "GetStringTypeW"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "CloseClipboard",
+                  "EmptyClipboard",
+                  "SetClipboardData",
+                  "OpenClipboard"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 5074,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268570624,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 78336,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 78246
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 79360,
+                "file_size": 29184,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 86016,
+                "virtual_size": 28842
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 108544,
+                "file_size": 3072,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 118784,
+                "virtual_size": 5332
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 111616,
+                "file_size": 4608,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 126976,
+                "virtual_size": 4588
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "6b9bff31b5f59bd2566e904f63e555d494b323ed67ba72f39418c85110572474"
+        }
+      ],
+      "sha256": "4180bcb2231b04340b3a7ce643425444b31082916008f5d1da170e7cbf62d9ae",
+      "url": "https://github.com/merces/hem-hashes/releases/download/v2.00/hem-hashes_v2.00.zip",
+      "version": "2.00"
+    },
+    {
+      "bytes": 56729,
+      "catalog_class": "HEM-to-HEM Lua service",
+      "filename": "HiewLua102.zip",
+      "members": [
+        {
+          "bytes": 4096,
+          "path": "Hem/HiewLua.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 1,
+              "HIGHLOW": 31
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 20480,
+                "size": 80,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 8480,
+                "size": 71,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 8228,
+                "size": 80,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 4153
+              }
+            ],
+            "image_size": 24576,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "DisableThreadLibraryCalls"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "HiewLua.dll",
+                "names": [
+                  "HiewLuaAPIDispatcher"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "MSVCRT.dll",
+                "names": [
+                  "free",
+                  "_initterm",
+                  "malloc",
+                  "_adjust_fdiv"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 4433,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268460032,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 512,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 500
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 1536,
+                "file_size": 512,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 8192,
+                "virtual_size": 359
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 2048,
+                "file_size": 512,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 12288,
+                "virtual_size": 344
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 2560,
+                "file_size": 1024,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 16384,
+                "virtual_size": 1024
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 3584,
+                "file_size": 512,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 20480,
+                "virtual_size": 126
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6"
+        },
+        {
+          "bytes": 91136,
+          "path": "HiewLua.dll",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 9,
+              "HIGHLOW": 1275
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 98304,
+                "size": 2728,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 78800,
+                "size": 3168,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 76848,
+                "size": 80,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "HiewLuaAPIDispatcher",
+                "ordinal": 1,
+                "rva": 65748
+              },
+              {
+                "forwarder": null,
+                "name": "luaD_growstack",
+                "ordinal": 2,
+                "rva": 24535
+              },
+              {
+                "forwarder": null,
+                "name": "luaF_newproto",
+                "ordinal": 3,
+                "rva": 27950
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_addlstring",
+                "ordinal": 10,
+                "rva": 10608
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_addstring",
+                "ordinal": 11,
+                "rva": 10670
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_addvalue",
+                "ordinal": 12,
+                "rva": 10730
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_argerror",
+                "ordinal": 13,
+                "rva": 8571
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_buffinit",
+                "ordinal": 14,
+                "rva": 10831
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_callmeta",
+                "ordinal": 15,
+                "rva": 9736
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checkany",
+                "ordinal": 16,
+                "rva": 9310
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checkinteger",
+                "ordinal": 17,
+                "rva": 9564
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checklstring",
+                "ordinal": 18,
+                "rva": 9349
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checknumber",
+                "ordinal": 19,
+                "rva": 9461
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checkoption",
+                "ordinal": 20,
+                "rva": 8901
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checkstack",
+                "ordinal": 21,
+                "rva": 9202
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checktype",
+                "ordinal": 22,
+                "rva": 9243
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checkudata",
+                "ordinal": 23,
+                "rva": 9106
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_checkuint32",
+                "ordinal": 24,
+                "rva": 11841
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_error",
+                "ordinal": 25,
+                "rva": 8857
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_findtable",
+                "ordinal": 26,
+                "rva": 10238
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_getmetafield",
+                "ordinal": 27,
+                "rva": 9658
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_gsub",
+                "ordinal": 28,
+                "rva": 10089
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_loadbuffer",
+                "ordinal": 29,
+                "rva": 11613
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_loadfile",
+                "ordinal": 30,
+                "rva": 11070
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_loadstring",
+                "ordinal": 31,
+                "rva": 11684
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_newmetatable",
+                "ordinal": 32,
+                "rva": 9023
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_newstate",
+                "ordinal": 33,
+                "rva": 11715
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_openlib",
+                "ordinal": 34,
+                "rva": 9830
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_openlibs",
+                "ordinal": 35,
+                "rva": 31661
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_optinteger",
+                "ordinal": 36,
+                "rva": 9620
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_optlstring",
+                "ordinal": 37,
+                "rva": 9393
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_optnumber",
+                "ordinal": 38,
+                "rva": 9526
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_optuint32",
+                "ordinal": 39,
+                "rva": 11912
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_prepbuffer",
+                "ordinal": 40,
+                "rva": 10436
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_pushresult",
+                "ordinal": 41,
+                "rva": 10697
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_ref",
+                "ordinal": 42,
+                "rva": 10854
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_register",
+                "ordinal": 43,
+                "rva": 9808
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_typerror",
+                "ordinal": 44,
+                "rva": 8712
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_unref",
+                "ordinal": 45,
+                "rva": 10988
+              },
+              {
+                "forwarder": null,
+                "name": "luaL_where",
+                "ordinal": 46,
+                "rva": 8768
+              },
+              {
+                "forwarder": null,
+                "name": "luaM_realloc_",
+                "ordinal": 4,
+                "rva": 40067
+              },
+              {
+                "forwarder": null,
+                "name": "luaM_toobig",
+                "ordinal": 5,
+                "rva": 40046
+              },
+              {
+                "forwarder": null,
+                "name": "luaP_opmodes",
+                "ordinal": 6,
+                "rva": 75788
+              },
+              {
+                "forwarder": null,
+                "name": "luaP_opnames",
+                "ordinal": 7,
+                "rva": 75632
+              },
+              {
+                "forwarder": null,
+                "name": "luaS_newlstr",
+                "ordinal": 8,
+                "rva": 53833
+              },
+              {
+                "forwarder": null,
+                "name": "luaU_dump",
+                "ordinal": 9,
+                "rva": 26703
+              },
+              {
+                "forwarder": null,
+                "name": "lua_atpanic",
+                "ordinal": 47,
+                "rva": 4327
+              },
+              {
+                "forwarder": null,
+                "name": "lua_call",
+                "ordinal": 48,
+                "rva": 7387
+              },
+              {
+                "forwarder": null,
+                "name": "lua_checkstack",
+                "ordinal": 49,
+                "rva": 4132
+              },
+              {
+                "forwarder": null,
+                "name": "lua_close",
+                "ordinal": 50,
+                "rva": 53567
+              },
+              {
+                "forwarder": null,
+                "name": "lua_concat",
+                "ordinal": 51,
+                "rva": 8072
+              },
+              {
+                "forwarder": null,
+                "name": "lua_cpcall",
+                "ordinal": 52,
+                "rva": 7561
+              },
+              {
+                "forwarder": null,
+                "name": "lua_createtable",
+                "ordinal": 53,
+                "rva": 6611
+              },
+              {
+                "forwarder": null,
+                "name": "lua_dump",
+                "ordinal": 54,
+                "rva": 7748
+              },
+              {
+                "forwarder": null,
+                "name": "lua_equal",
+                "ordinal": 55,
+                "rva": 5258
+              },
+              {
+                "forwarder": null,
+                "name": "lua_error",
+                "ordinal": 56,
+                "rva": 8010
+              },
+              {
+                "forwarder": null,
+                "name": "lua_gc",
+                "ordinal": 57,
+                "rva": 7810
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getallocf",
+                "ordinal": 58,
+                "rva": 8177
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getfenv",
+                "ordinal": 59,
+                "rva": 6746
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getfield",
+                "ordinal": 60,
+                "rva": 6428
+              },
+              {
+                "forwarder": null,
+                "name": "lua_gethook",
+                "ordinal": 61,
+                "rva": 20306
+              },
+              {
+                "forwarder": null,
+                "name": "lua_gethookcount",
+                "ordinal": 62,
+                "rva": 20327
+              },
+              {
+                "forwarder": null,
+                "name": "lua_gethookmask",
+                "ordinal": 63,
+                "rva": 20316
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getinfo",
+                "ordinal": 64,
+                "rva": 20766
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getlocal",
+                "ordinal": 65,
+                "rva": 20438
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getmetatable",
+                "ordinal": 66,
+                "rva": 6669
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getstack",
+                "ordinal": 67,
+                "rva": 20337
+              },
+              {
+                "forwarder": null,
+                "name": "lua_gettable",
+                "ordinal": 68,
+                "rva": 6394
+              },
+              {
+                "forwarder": null,
+                "name": "lua_gettop",
+                "ordinal": 69,
+                "rva": 4395
+              },
+              {
+                "forwarder": null,
+                "name": "lua_getupvalue",
+                "ordinal": 70,
+                "rva": 8295
+              },
+              {
+                "forwarder": null,
+                "name": "lua_insert",
+                "ordinal": 71,
+                "rva": 4699
+              },
+              {
+                "forwarder": null,
+                "name": "lua_iscfunction",
+                "ordinal": 72,
+                "rva": 5051
+              },
+              {
+                "forwarder": null,
+                "name": "lua_isnumber",
+                "ordinal": 73,
+                "rva": 5088
+              },
+              {
+                "forwarder": null,
+                "name": "lua_isstring",
+                "ordinal": 74,
+                "rva": 5132
+              },
+              {
+                "forwarder": null,
+                "name": "lua_isuserdata",
+                "ordinal": 75,
+                "rva": 5165
+              },
+              {
+                "forwarder": null,
+                "name": "lua_lessthan",
+                "ordinal": 76,
+                "rva": 5333
+              },
+              {
+                "forwarder": null,
+                "name": "lua_load",
+                "ordinal": 77,
+                "rva": 7692
+              },
+              {
+                "forwarder": null,
+                "name": "lua_newstate",
+                "ordinal": 78,
+                "rva": 53146
+              },
+              {
+                "forwarder": null,
+                "name": "lua_newthread",
+                "ordinal": 79,
+                "rva": 4347
+              },
+              {
+                "forwarder": null,
+                "name": "lua_newuserdata",
+                "ordinal": 80,
+                "rva": 8233
+              },
+              {
+                "forwarder": null,
+                "name": "lua_next",
+                "ordinal": 81,
+                "rva": 8024
+              },
+              {
+                "forwarder": null,
+                "name": "lua_objlen",
+                "ordinal": 82,
+                "rva": 5636
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pcall",
+                "ordinal": 83,
+                "rva": 7441
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushboolean",
+                "ordinal": 84,
+                "rva": 6299
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushcclosure",
+                "ordinal": 85,
+                "rva": 6130
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushfstring",
+                "ordinal": 86,
+                "rva": 6091
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushinteger",
+                "ordinal": 87,
+                "rva": 5922
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushlightuserdata",
+                "ordinal": 88,
+                "rva": 6331
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushlstring",
+                "ordinal": 89,
+                "rva": 5949
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushnil",
+                "ordinal": 90,
+                "rva": 5877
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushnumber",
+                "ordinal": 91,
+                "rva": 5895
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushstring",
+                "ordinal": 92,
+                "rva": 6007
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushthread",
+                "ordinal": 93,
+                "rva": 6358
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushvalue",
+                "ordinal": 94,
+                "rva": 4952
+              },
+              {
+                "forwarder": null,
+                "name": "lua_pushvfstring",
+                "ordinal": 95,
+                "rva": 6051
+              },
+              {
+                "forwarder": null,
+                "name": "lua_rawequal",
+                "ordinal": 96,
+                "rva": 5201
+              },
+              {
+                "forwarder": null,
+                "name": "lua_rawget",
+                "ordinal": 97,
+                "rva": 6503
+              },
+              {
+                "forwarder": null,
+                "name": "lua_rawgeti",
+                "ordinal": 98,
+                "rva": 6558
+              },
+              {
+                "forwarder": null,
+                "name": "lua_rawset",
+                "ordinal": 99,
+                "rva": 6955
+              },
+              {
+                "forwarder": null,
+                "name": "lua_rawseti",
+                "ordinal": 100,
+                "rva": 7049
+              },
+              {
+                "forwarder": null,
+                "name": "lua_remove",
+                "ordinal": 101,
+                "rva": 4481
+              },
+              {
+                "forwarder": null,
+                "name": "lua_replace",
+                "ordinal": 102,
+                "rva": 4775
+              },
+              {
+                "forwarder": null,
+                "name": "lua_resume",
+                "ordinal": 103,
+                "rva": 25941
+              },
+              {
+                "forwarder": null,
+                "name": "lua_setallocf",
+                "ordinal": 104,
+                "rva": 8206
+              },
+              {
+                "forwarder": null,
+                "name": "lua_setfenv",
+                "ordinal": 105,
+                "rva": 7278
+              },
+              {
+                "forwarder": null,
+                "name": "lua_setfield",
+                "ordinal": 106,
+                "rva": 6876
+              },
+              {
+                "forwarder": null,
+                "name": "lua_sethook",
+                "ordinal": 107,
+                "rva": 20260
+              },
+              {
+                "forwarder": null,
+                "name": "lua_setlocal",
+                "ordinal": 108,
+                "rva": 20686
+              },
+              {
+                "forwarder": null,
+                "name": "lua_setmetatable",
+                "ordinal": 109,
+                "rva": 7145
+              },
+              {
+                "forwarder": null,
+                "name": "lua_settable",
+                "ordinal": 110,
+                "rva": 6835
+              },
+              {
+                "forwarder": null,
+                "name": "lua_settop",
+                "ordinal": 111,
+                "rva": 4411
+              },
+              {
+                "forwarder": null,
+                "name": "lua_setupvalue",
+                "ordinal": 112,
+                "rva": 8464
+              },
+              {
+                "forwarder": null,
+                "name": "lua_status",
+                "ordinal": 113,
+                "rva": 7799
+              },
+              {
+                "forwarder": null,
+                "name": "lua_toboolean",
+                "ordinal": 114,
+                "rva": 5499
+              },
+              {
+                "forwarder": null,
+                "name": "lua_tocfunction",
+                "ordinal": 115,
+                "rva": 5713
+              },
+              {
+                "forwarder": null,
+                "name": "lua_tointeger",
+                "ordinal": 116,
+                "rva": 5444
+              },
+              {
+                "forwarder": null,
+                "name": "lua_tolstring",
+                "ordinal": 117,
+                "rva": 5539
+              },
+              {
+                "forwarder": null,
+                "name": "lua_tonumber",
+                "ordinal": 118,
+                "rva": 5393
+              },
+              {
+                "forwarder": null,
+                "name": "lua_topointer",
+                "ordinal": 119,
+                "rva": 5819
+              },
+              {
+                "forwarder": null,
+                "name": "lua_tothread",
+                "ordinal": 120,
+                "rva": 5791
+              },
+              {
+                "forwarder": null,
+                "name": "lua_touserdata",
+                "ordinal": 121,
+                "rva": 5750
+              },
+              {
+                "forwarder": null,
+                "name": "lua_type",
+                "ordinal": 122,
+                "rva": 4994
+              },
+              {
+                "forwarder": null,
+                "name": "lua_typename",
+                "ordinal": 123,
+                "rva": 5025
+              },
+              {
+                "forwarder": null,
+                "name": "lua_xmove",
+                "ordinal": 124,
+                "rva": 4225
+              },
+              {
+                "forwarder": null,
+                "name": "lua_yield",
+                "ordinal": 125,
+                "rva": 26252
+              },
+              {
+                "forwarder": null,
+                "name": "luaopen_base",
+                "ordinal": 126,
+                "rva": 14970
+              },
+              {
+                "forwarder": null,
+                "name": "luaopen_io",
+                "ordinal": 127,
+                "rva": 34307
+              },
+              {
+                "forwarder": null,
+                "name": "luaopen_math",
+                "ordinal": 128,
+                "rva": 39819
+              },
+              {
+                "forwarder": null,
+                "name": "luaopen_os",
+                "ordinal": 129,
+                "rva": 45317
+              },
+              {
+                "forwarder": null,
+                "name": "luaopen_package",
+                "ordinal": 130,
+                "rva": 42331
+              },
+              {
+                "forwarder": null,
+                "name": "luaopen_string",
+                "ordinal": 131,
+                "rva": 59401
+              },
+              {
+                "forwarder": null,
+                "name": "luaopen_table",
+                "ordinal": 132,
+                "rva": 63830
+              }
+            ],
+            "image_size": 102400,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "LoadLibraryA",
+                  "FormatMessageA",
+                  "GetLastError",
+                  "GetProcAddress",
+                  "FreeLibrary",
+                  "GetModuleFileNameA",
+                  "CloseHandle",
+                  "TerminateThread",
+                  "LeaveCriticalSection",
+                  "EnterCriticalSection",
+                  "SetEvent",
+                  "DeleteCriticalSection",
+                  "DisableThreadLibraryCalls",
+                  "InitializeCriticalSection"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "MsgWaitForMultipleObjectsEx",
+                  "PeekMessageA",
+                  "PostMessageA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "MSVCRT.dll",
+                "names": [
+                  "_adjust_fdiv",
+                  "malloc",
+                  "strlen",
+                  "strcmp",
+                  "strstr",
+                  "strchr",
+                  "memcpy",
+                  "fclose",
+                  "ungetc",
+                  "freopen",
+                  "fopen",
+                  "getc",
+                  "_iob",
+                  "fread",
+                  "strerror",
+                  "_errno",
+                  "realloc",
+                  "free",
+                  "_ftol",
+                  "isspace",
+                  "strtoul",
+                  "abs",
+                  "pow",
+                  "floor",
+                  "exit",
+                  "_CxxThrowException",
+                  "__CxxFrameHandler",
+                  "_popen",
+                  "tmpfile",
+                  "clearerr",
+                  "fscanf",
+                  "fgets",
+                  "fwrite",
+                  "fprintf",
+                  "ftell",
+                  "fseek",
+                  "setvbuf",
+                  "fflush",
+                  "_pclose",
+                  "iscntrl",
+                  "isalnum",
+                  "isalpha",
+                  "isdigit",
+                  "localeconv",
+                  "fabs",
+                  "sin",
+                  "sinh",
+                  "cos",
+                  "cosh",
+                  "tan",
+                  "tanh",
+                  "asin",
+                  "acos",
+                  "atan",
+                  "atan2",
+                  "ceil",
+                  "fmod",
+                  "modf",
+                  "sqrt",
+                  "log",
+                  "log10",
+                  "exp",
+                  "frexp",
+                  "ldexp",
+                  "rand",
+                  "srand",
+                  "_HUGE",
+                  "strrchr",
+                  "getenv",
+                  "strtod",
+                  "sprintf",
+                  "strncat",
+                  "strcspn",
+                  "strcat",
+                  "strcpy",
+                  "strncpy",
+                  "system",
+                  "remove",
+                  "rename",
+                  "tmpnam",
+                  "clock",
+                  "strftime",
+                  "localtime",
+                  "gmtime",
+                  "time",
+                  "mktime",
+                  "difftime",
+                  "setlocale",
+                  "memcmp",
+                  "tolower",
+                  "toupper",
+                  "strpbrk",
+                  "isupper",
+                  "isxdigit",
+                  "ispunct",
+                  "islower",
+                  "memchr",
+                  "_beginthreadex",
+                  "strcoll",
+                  "??3@YAXPAX@Z",
+                  "??1type_info@@UAE@XZ",
+                  "_initterm"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 73481,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268537856,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 69632,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 69594
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 70656,
+                "file_size": 8704,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 73728,
+                "virtual_size": 8240
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 79360,
+                "file_size": 7680,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 86016,
+                "virtual_size": 7344
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 87040,
+                "file_size": 1024,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 94208,
+                "virtual_size": 1024
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 88064,
+                "file_size": 3072,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 98304,
+                "virtual_size": 2970
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "companion-dll",
+          "sha256": "5b059fdad2a820239fbdadbd94e6dde9e166587a4c8be634bf9df43b8f50001c"
+        }
+      ],
+      "sha256": "ce902c9be41ea4e9e0e845292506461bfe3b53e2ddf6dc29e4585e615042e045",
+      "url": "https://www.hiew.ru/files/HiewLua102.zip",
+      "version": "1.02"
+    },
+    {
+      "bytes": 55516,
+      "catalog_class": "HEM-to-HEM graphical service",
+      "filename": "SciView102.zip",
+      "members": [
+        {
+          "bytes": 71168,
+          "path": "HEM/SciView.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 4,
+              "HIGHLOW": 820
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 81920,
+                "size": 1752,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 69632,
+                "size": 71,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 67180,
+                "size": 100,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 52443
+              }
+            ],
+            "image_size": 86016,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GlobalAlloc",
+                  "GlobalFree",
+                  "GlobalLock",
+                  "GlobalUnlock",
+                  "DeleteCriticalSection",
+                  "GetVersionExA",
+                  "InitializeCriticalSection",
+                  "Sleep",
+                  "MulDiv",
+                  "DisableThreadLibraryCalls",
+                  "GetConsoleTitleA",
+                  "GetCurrentProcessId",
+                  "GetTickCount",
+                  "SetConsoleTitleA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "ShowCaret",
+                  "CreateCaret",
+                  "DestroyCaret",
+                  "HideCaret",
+                  "UnregisterClassA",
+                  "RegisterClassExA",
+                  "GetDC",
+                  "ReleaseDC",
+                  "SetClipboardData",
+                  "SystemParametersInfoA",
+                  "IsClipboardFormatAvailable",
+                  "OpenClipboard",
+                  "GetClipboardData",
+                  "CloseClipboard",
+                  "GetParent",
+                  "GetScrollInfo",
+                  "SetScrollInfo",
+                  "SetCaretPos",
+                  "SetCapture",
+                  "ReleaseCapture",
+                  "SetTimer",
+                  "KillTimer",
+                  "DefWindowProcA",
+                  "IsChild",
+                  "GetDlgCtrlID",
+                  "GetCursorPos",
+                  "ScreenToClient",
+                  "GetMessageTime",
+                  "GetUpdateRgn",
+                  "BeginPaint",
+                  "EndPaint",
+                  "GetKeyState",
+                  "GetDoubleClickTime",
+                  "GetSysColor",
+                  "LoadCursorA",
+                  "SetCursor",
+                  "InvalidateRect",
+                  "FillRect",
+                  "FindWindowA",
+                  "CallWindowProcA",
+                  "EndDialog",
+                  "ShowWindow",
+                  "GetWindowRect",
+                  "SetWindowPos",
+                  "GetDlgItem",
+                  "SetFocus",
+                  "GetWindowLongA",
+                  "SetWindowLongA",
+                  "SendMessageA",
+                  "GetClientRect",
+                  "wsprintfA",
+                  "OemToCharBuffA",
+                  "SetWindowTextA",
+                  "LoadIconA",
+                  "DialogBoxParamA",
+                  "EmptyClipboard"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "GDI32.dll",
+                "names": [
+                  "CreateFontIndirectA",
+                  "CreateRectRgn",
+                  "IntersectClipRect",
+                  "GetTextMetricsA",
+                  "GetTextExtentExPointA",
+                  "SetBkMode",
+                  "SetTextColor",
+                  "GetTextExtentPoint32A",
+                  "BitBlt",
+                  "CreatePatternBrush",
+                  "SetBkColor",
+                  "ExtTextOutA",
+                  "Polygon",
+                  "LineTo",
+                  "DeleteObject",
+                  "DeleteDC",
+                  "SelectObject",
+                  "SetTextAlign",
+                  "CreateCompatibleDC",
+                  "CreateCompatibleBitmap",
+                  "CreatePen",
+                  "CreateSolidBrush",
+                  "GetNearestColor",
+                  "GetDeviceCaps",
+                  "MoveToEx",
+                  "CreateBitmap"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "MSVCRT.dll",
+                "names": [
+                  "??3@YAXPAX@Z",
+                  "??2@YAPAXI@Z",
+                  "memmove",
+                  "isalnum",
+                  "strlen",
+                  "ispunct",
+                  "isdigit",
+                  "isupper",
+                  "islower",
+                  "_purecall",
+                  "sprintf",
+                  "abs",
+                  "memset",
+                  "free",
+                  "malloc",
+                  "strncpy",
+                  "iscntrl",
+                  "memcpy",
+                  "strcmp",
+                  "strcpy",
+                  "_initterm",
+                  "_adjust_fdiv",
+                  "toupper"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 63449,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268521472,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 59904,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 59516
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 60928,
+                "file_size": 4608,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 65536,
+                "virtual_size": 4167
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 65536,
+                "file_size": 512,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 73728,
+                "virtual_size": 3676
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 66048,
+                "file_size": 2560,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 77824,
+                "virtual_size": 2264
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 68608,
+                "file_size": 2560,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 81920,
+                "virtual_size": 2074
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d"
+        }
+      ],
+      "sha256": "a89f5e347ed5e39126f5aa3d000bed53db125d5965c030ded7b3d2ec806c21b2",
+      "url": "https://www.hiew.ru/files/SciView102.zip",
+      "version": "1.02"
+    },
+    {
+      "bytes": 26099,
+      "catalog_class": "Consumer of HiewLua and SciView",
+      "filename": "CalcLuator102.zip",
+      "members": [
+        {
+          "bytes": 12288,
+          "path": "Hem/CalcLuator.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 1,
+              "HIGHLOW": 251
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 20480,
+                "size": 528,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 9408,
+                "size": 74,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 8416,
+                "size": 140,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 4303
+              }
+            ],
+            "image_size": 24576,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "CreateFileA",
+                  "GetFileSize",
+                  "ReadFile",
+                  "CloseHandle",
+                  "DisableThreadLibraryCalls",
+                  "WriteFile",
+                  "GetModuleFileNameA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "LoadMenuA",
+                  "PostMessageA",
+                  "SendMessageA",
+                  "GetKeyState",
+                  "TrackPopupMenu",
+                  "GetSubMenu",
+                  "GetCursorPos",
+                  "DestroyMenu"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "SHLWAPI.dll",
+                "names": [
+                  "PathRemoveFileSpecA",
+                  "PathFileExistsA",
+                  "PathRenameExtensionA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "SHELL32.dll",
+                "names": [
+                  "ShellExecuteA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "HiewLua.dll",
+                "names": [
+                  "luaL_optuint32",
+                  "lua_error",
+                  "lua_pushstring",
+                  "luaL_checkinteger",
+                  "lua_settop",
+                  "lua_setfield",
+                  "lua_pushinteger",
+                  "luaL_register",
+                  "luaL_checkuint32"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "MSVCRT.dll",
+                "names": [
+                  "malloc",
+                  "free",
+                  "strncpy",
+                  "strcpy",
+                  "memset",
+                  "_adjust_fdiv",
+                  "_initterm",
+                  "strchr",
+                  "strstr",
+                  "sprintf",
+                  "strcat"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 8029,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 1734565888,
+            "preferred_image_start": 1734541312,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 4096,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 4096
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 5120,
+                "file_size": 1536,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 8192,
+                "virtual_size": 1290
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 6656,
+                "file_size": 2560,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 12288,
+                "virtual_size": 3132
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 9216,
+                "file_size": 2048,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 16384,
+                "virtual_size": 1688
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 11264,
+                "file_size": 1024,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 20480,
+                "virtual_size": 602
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008"
+        }
+      ],
+      "sha256": "5090fe8217e712c2cfcb78fdd98f2bbbfb345808949a6d868c43e6cb1197008f",
+      "url": "https://www.hiew.ru/files/CalcLuator102.zip",
+      "version": "1.02"
+    },
+    {
+      "bytes": 322953,
+      "catalog_class": "Python 2.7 bridge and archived Python 2.5 alternative",
+      "filename": "pyhiew030.zip",
+      "members": [
+        {
+          "bytes": 71168,
+          "path": "pyhiew.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 8,
+              "HIGHLOW": 1566
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 86016,
+                "size": 3284,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 66416,
+                "size": 72,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 63956,
+                "size": 80,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 8992
+              }
+            ],
+            "image_size": 94208,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GetConsoleWindow",
+                  "OutputDebugStringA",
+                  "GetFileAttributesA",
+                  "GetModuleFileNameA",
+                  "GetModuleHandleA",
+                  "FlushFileBuffers",
+                  "GetStringTypeW",
+                  "GetStringTypeA",
+                  "LCMapStringW",
+                  "LCMapStringA",
+                  "SetStdHandle",
+                  "GetLocaleInfoA",
+                  "HeapSize",
+                  "MultiByteToWideChar",
+                  "WriteConsoleW",
+                  "GetConsoleOutputCP",
+                  "WriteConsoleA",
+                  "IsValidCodePage",
+                  "GetOEMCP",
+                  "GetACP",
+                  "GetCPInfo",
+                  "GetConsoleCP",
+                  "SetFilePointer",
+                  "GetLastError",
+                  "HeapFree",
+                  "HeapAlloc",
+                  "ReadConsoleInputA",
+                  "SetConsoleMode",
+                  "GetConsoleMode",
+                  "GetCurrentThreadId",
+                  "GetCommandLineA",
+                  "TerminateProcess",
+                  "GetCurrentProcess",
+                  "UnhandledExceptionFilter",
+                  "SetUnhandledExceptionFilter",
+                  "IsDebuggerPresent",
+                  "HeapCreate",
+                  "HeapDestroy",
+                  "VirtualFree",
+                  "DeleteCriticalSection",
+                  "LeaveCriticalSection",
+                  "EnterCriticalSection",
+                  "VirtualAlloc",
+                  "HeapReAlloc",
+                  "GetModuleHandleW",
+                  "Sleep",
+                  "GetProcAddress",
+                  "ExitProcess",
+                  "WriteFile",
+                  "GetStdHandle",
+                  "CreateFileA",
+                  "CloseHandle",
+                  "RaiseException",
+                  "TlsGetValue",
+                  "TlsAlloc",
+                  "TlsSetValue",
+                  "TlsFree",
+                  "InterlockedIncrement",
+                  "SetLastError",
+                  "InterlockedDecrement",
+                  "SetHandleCount",
+                  "GetFileType",
+                  "GetStartupInfoA",
+                  "FreeEnvironmentStringsA",
+                  "GetEnvironmentStrings",
+                  "FreeEnvironmentStringsW",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStringsW",
+                  "QueryPerformanceCounter",
+                  "GetTickCount",
+                  "GetCurrentProcessId",
+                  "GetSystemTimeAsFileTime",
+                  "InitializeCriticalSectionAndSpinCount",
+                  "RtlUnwind",
+                  "LoadLibraryA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "MessageBoxA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "python27.dll",
+                "names": [
+                  "PyObject_GetAttrString",
+                  "PyDict_SetItemString",
+                  "PyLong_FromUnsignedLongLong",
+                  "Py_Finalize",
+                  "PyCObject_FromVoidPtr",
+                  "PyImport_ImportModule",
+                  "PyModule_GetDict",
+                  "PyArg_ParseTuple",
+                  "PyString_AsStringAndSize",
+                  "_Py_NoneStruct",
+                  "Py_InitModule4",
+                  "PyCObject_Type",
+                  "PyList_GetItem",
+                  "Py_IsInitialized",
+                  "PyObject_CallFunction",
+                  "PyList_Size",
+                  "Py_Initialize",
+                  "PyString_FromStringAndSize",
+                  "Py_BuildValue",
+                  "PyCObject_AsVoidPtr",
+                  "PyInt_FromLong",
+                  "PyString_FromString",
+                  "PyRun_SimpleStringFlags",
+                  "PyObject_CallFunctionObjArgs"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 14872,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 822177792,
+            "preferred_image_start": 822083584,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 45568,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 45272
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 46592,
+                "file_size": 13312,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 53248,
+                "virtual_size": 13240
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 59904,
+                "file_size": 5120,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 69632,
+                "virtual_size": 12636
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 65024,
+                "file_size": 6144,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 86016,
+                "virtual_size": 6110
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d"
+        },
+        {
+          "bytes": 71168,
+          "path": "python25/pyhiew.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 8,
+              "HIGHLOW": 1568
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 86016,
+                "size": 3288,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 66448,
+                "size": 72,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 63956,
+                "size": 80,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 8992
+              }
+            ],
+            "image_size": 94208,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GetConsoleWindow",
+                  "OutputDebugStringA",
+                  "GetFileAttributesA",
+                  "GetModuleFileNameA",
+                  "GetModuleHandleA",
+                  "FlushFileBuffers",
+                  "GetStringTypeW",
+                  "GetStringTypeA",
+                  "LCMapStringW",
+                  "LCMapStringA",
+                  "SetStdHandle",
+                  "GetLocaleInfoA",
+                  "HeapSize",
+                  "MultiByteToWideChar",
+                  "WriteConsoleW",
+                  "GetConsoleOutputCP",
+                  "WriteConsoleA",
+                  "IsValidCodePage",
+                  "GetOEMCP",
+                  "GetACP",
+                  "GetCPInfo",
+                  "GetConsoleCP",
+                  "SetFilePointer",
+                  "LoadLibraryA",
+                  "GetLastError",
+                  "HeapFree",
+                  "HeapAlloc",
+                  "ReadConsoleInputA",
+                  "SetConsoleMode",
+                  "GetConsoleMode",
+                  "GetCurrentThreadId",
+                  "GetCommandLineA",
+                  "TerminateProcess",
+                  "GetCurrentProcess",
+                  "UnhandledExceptionFilter",
+                  "SetUnhandledExceptionFilter",
+                  "IsDebuggerPresent",
+                  "HeapCreate",
+                  "HeapDestroy",
+                  "VirtualFree",
+                  "DeleteCriticalSection",
+                  "LeaveCriticalSection",
+                  "EnterCriticalSection",
+                  "VirtualAlloc",
+                  "HeapReAlloc",
+                  "GetModuleHandleW",
+                  "Sleep",
+                  "GetProcAddress",
+                  "ExitProcess",
+                  "WriteFile",
+                  "GetStdHandle",
+                  "CreateFileA",
+                  "CloseHandle",
+                  "RaiseException",
+                  "TlsGetValue",
+                  "TlsAlloc",
+                  "TlsSetValue",
+                  "TlsFree",
+                  "InterlockedIncrement",
+                  "SetLastError",
+                  "InterlockedDecrement",
+                  "SetHandleCount",
+                  "GetFileType",
+                  "GetStartupInfoA",
+                  "FreeEnvironmentStringsA",
+                  "GetEnvironmentStrings",
+                  "FreeEnvironmentStringsW",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStringsW",
+                  "QueryPerformanceCounter",
+                  "GetTickCount",
+                  "GetCurrentProcessId",
+                  "GetSystemTimeAsFileTime",
+                  "InitializeCriticalSectionAndSpinCount",
+                  "RtlUnwind"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "MessageBoxA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "python25.dll",
+                "names": [
+                  "PyObject_GetAttrString",
+                  "PyDict_SetItemString",
+                  "PyLong_FromUnsignedLongLong",
+                  "Py_Finalize",
+                  "PyList_Type",
+                  "PyCObject_FromVoidPtr",
+                  "PyType_IsSubtype",
+                  "PyImport_ImportModule",
+                  "PyModule_GetDict",
+                  "PyArg_ParseTuple",
+                  "PyString_AsStringAndSize",
+                  "Py_InitModule4",
+                  "PyObject_CallFunctionObjArgs",
+                  "PyCObject_Type",
+                  "PyList_GetItem",
+                  "Py_IsInitialized",
+                  "PyObject_CallFunction",
+                  "PyList_Size",
+                  "Py_Initialize",
+                  "PyString_FromStringAndSize",
+                  "Py_BuildValue",
+                  "PyCObject_AsVoidPtr",
+                  "PyInt_FromLong",
+                  "PyString_FromString",
+                  "PyRun_SimpleStringFlags",
+                  "_Py_NoneStruct"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 14872,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 822177792,
+            "preferred_image_start": 822083584,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 45568,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 45272
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 46592,
+                "file_size": 13312,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 53248,
+                "virtual_size": 13272
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 59904,
+                "file_size": 5120,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 69632,
+                "virtual_size": 12636
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 65024,
+                "file_size": 6144,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 86016,
+                "virtual_size": 6116
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "c8501ca22b58420bdd3e3d6fb67f2dfefe2d72fc728ede2fabf3d4047f92a57a"
+        },
+        {
+          "bytes": 175104,
+          "path": "PyHiew/fsPlus.dll",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 22,
+              "HIGHLOW": 3322
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 184320,
+                "size": 7016,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "imports": {
+                "rva": 161732,
+                "size": 40,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [],
+            "image_size": 196608,
+            "imports": [
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "OutputDebugStringA",
+                  "GetModuleFileNameA",
+                  "GetPrivateProfileStringA",
+                  "DisableThreadLibraryCalls",
+                  "CreateFileA",
+                  "SetFilePointer",
+                  "SetFilePointerEx",
+                  "WriteFile",
+                  "GetFileAttributesA",
+                  "ReadFile",
+                  "FlushFileBuffers",
+                  "FindFirstFileA",
+                  "SetFileAttributesA",
+                  "FindClose",
+                  "GetFileType",
+                  "FindNextFileA",
+                  "CloseHandle",
+                  "DeleteFileA",
+                  "GetFullPathNameA",
+                  "InitializeCriticalSection",
+                  "LeaveCriticalSection",
+                  "GetLastError",
+                  "SetLastError",
+                  "EnterCriticalSection",
+                  "DeleteCriticalSection",
+                  "SystemTimeToFileTime",
+                  "OpenProcess",
+                  "ReadProcessMemory",
+                  "VirtualProtectEx",
+                  "GetSystemInfo",
+                  "GetSystemTime",
+                  "WriteProcessMemory",
+                  "FreeLibrary",
+                  "GetProcAddress",
+                  "LoadLibraryA",
+                  "VirtualProtect",
+                  "FlushInstructionCache",
+                  "GetCurrentProcess",
+                  "VirtualQuery",
+                  "InterlockedIncrement",
+                  "InterlockedDecrement",
+                  "Sleep",
+                  "TerminateProcess",
+                  "UnhandledExceptionFilter",
+                  "SetUnhandledExceptionFilter",
+                  "IsDebuggerPresent",
+                  "HeapFree",
+                  "GetCurrentThreadId",
+                  "GetCommandLineA",
+                  "RtlUnwind",
+                  "RaiseException",
+                  "LCMapStringA",
+                  "WideCharToMultiByte",
+                  "MultiByteToWideChar",
+                  "LCMapStringW",
+                  "GetCPInfo",
+                  "GetModuleHandleW",
+                  "TlsGetValue",
+                  "TlsAlloc",
+                  "TlsSetValue",
+                  "TlsFree",
+                  "HeapSize",
+                  "ExitProcess",
+                  "GetACP",
+                  "GetOEMCP",
+                  "IsValidCodePage",
+                  "HeapAlloc",
+                  "HeapCreate",
+                  "HeapDestroy",
+                  "VirtualFree",
+                  "VirtualAlloc",
+                  "HeapReAlloc",
+                  "GetStdHandle",
+                  "SetHandleCount",
+                  "GetStartupInfoA",
+                  "FreeEnvironmentStringsA",
+                  "GetEnvironmentStrings",
+                  "FreeEnvironmentStringsW",
+                  "GetEnvironmentStringsW",
+                  "QueryPerformanceCounter",
+                  "GetTickCount",
+                  "GetCurrentProcessId",
+                  "GetSystemTimeAsFileTime",
+                  "GetUserDefaultLCID",
+                  "GetLocaleInfoA",
+                  "EnumSystemLocalesA",
+                  "IsValidLocale",
+                  "GetStringTypeA",
+                  "GetStringTypeW",
+                  "GetConsoleCP",
+                  "GetConsoleMode",
+                  "InitializeCriticalSectionAndSpinCount",
+                  "SetStdHandle",
+                  "GetLocaleInfoW",
+                  "WriteConsoleA",
+                  "GetConsoleOutputCP",
+                  "WriteConsoleW",
+                  "SetEndOfFile",
+                  "GetProcessHeap"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 64807,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268632064,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 132608,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 132369
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 133632,
+                "file_size": 25088,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 139264,
+                "virtual_size": 24758
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 158720,
+                "file_size": 5632,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 167936,
+                "virtual_size": 13632
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 164352,
+                "file_size": 10752,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 184320,
+                "virtual_size": 10380
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "companion-dll",
+          "sha256": "2937d34803ceb271791df981fc980d22f14f50f0c34c54201236b3511bccf971"
+        }
+      ],
+      "sha256": "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686",
+      "url": "https://www.hiew.ru/files/pyhiew030.zip",
+      "version": "0.30"
+    },
+    {
+      "bytes": 824796,
+      "catalog_class": "Embedded binary-format parser",
+      "filename": "kiewtai-0.5.zip",
+      "members": [
+        {
+          "bytes": 4453888,
+          "path": "kiewtai.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 116,
+              "HIGHLOW": 10188
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 4444160,
+                "size": 22376,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 1157040,
+                "size": 341,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 4424180,
+                "size": 60,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 21504
+              }
+            ],
+            "image_size": 4481024,
+            "imports": [
+              {
+                "library": "SHLWAPI.dll",
+                "names": [
+                  "StrStrIA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GetCurrentThread",
+                  "CreateFileW",
+                  "QueryPerformanceCounter",
+                  "QueryPerformanceFrequency",
+                  "GetSystemTimePreciseAsFileTime",
+                  "SystemTimeToTzSpecificLocalTime",
+                  "FileTimeToSystemTime",
+                  "SystemTimeToFileTime",
+                  "UnhandledExceptionFilter",
+                  "SetUnhandledExceptionFilter",
+                  "GetCurrentProcess",
+                  "TerminateProcess",
+                  "IsProcessorFeaturePresent",
+                  "GetCurrentProcessId",
+                  "GetCurrentThreadId",
+                  "GetSystemTimeAsFileTime",
+                  "InitializeSListHead",
+                  "IsDebuggerPresent",
+                  "GetStartupInfoW",
+                  "GetModuleHandleW",
+                  "OutputDebugStringW",
+                  "InterlockedPushEntrySList",
+                  "InterlockedFlushSList",
+                  "RtlUnwind",
+                  "GetLastError",
+                  "SetLastError",
+                  "EnterCriticalSection",
+                  "LeaveCriticalSection",
+                  "DeleteCriticalSection",
+                  "InitializeCriticalSectionAndSpinCount",
+                  "TlsAlloc",
+                  "TlsGetValue",
+                  "TlsSetValue",
+                  "TlsFree",
+                  "FreeLibrary",
+                  "GetProcAddress",
+                  "LoadLibraryExW",
+                  "EncodePointer",
+                  "RaiseException",
+                  "ExitProcess",
+                  "GetModuleHandleExW",
+                  "GetModuleFileNameW",
+                  "HeapFree",
+                  "HeapAlloc",
+                  "WriteConsoleW",
+                  "GetStdHandle",
+                  "GetFileType",
+                  "HeapReAlloc",
+                  "SetConsoleCtrlHandler",
+                  "DecodePointer",
+                  "FindClose",
+                  "FindFirstFileExW",
+                  "FindNextFileW",
+                  "IsValidCodePage",
+                  "GetACP",
+                  "GetOEMCP",
+                  "GetCPInfo",
+                  "GetCommandLineA",
+                  "GetCommandLineW",
+                  "MultiByteToWideChar",
+                  "WideCharToMultiByte",
+                  "GetEnvironmentStringsW",
+                  "FreeEnvironmentStringsW",
+                  "SetEnvironmentVariableW",
+                  "GetDateFormatW",
+                  "GetTimeFormatW",
+                  "CompareStringW",
+                  "LCMapStringW",
+                  "GetLocaleInfoW",
+                  "IsValidLocale",
+                  "GetUserDefaultLCID",
+                  "EnumSystemLocalesW",
+                  "GetProcessHeap",
+                  "GetFileSizeEx",
+                  "SetFilePointerEx",
+                  "GetStringTypeW",
+                  "SetStdHandle",
+                  "HeapSize",
+                  "FlushFileBuffers",
+                  "WriteFile",
+                  "GetConsoleCP",
+                  "GetConsoleMode",
+                  "ReadFile",
+                  "ReadConsoleW",
+                  "CloseHandle"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 33040,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 272916480,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 1027584,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 1027326
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 1028608,
+                "file_size": 125440,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 1032192,
+                "virtual_size": 125189
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 1154048,
+                "file_size": 3256320,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 1159168,
+                "virtual_size": 3262160
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 4410368,
+                "file_size": 3584,
+                "name": ".idata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 4423680,
+                "virtual_size": 3161
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 4413952,
+                "file_size": 2560,
+                "name": ".gfids",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 4427776,
+                "virtual_size": 2320
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 4416512,
+                "file_size": 512,
+                "name": ".gljmp",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 4431872,
+                "virtual_size": 276
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 4417024,
+                "file_size": 512,
+                "name": ".00cfg",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 4435968,
+                "virtual_size": 265
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 4417536,
+                "file_size": 1536,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 4440064,
+                "virtual_size": 1267
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 4419072,
+                "file_size": 34816,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 4444160,
+                "virtual_size": 34784
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3"
+        }
+      ],
+      "sha256": "2a872490bbfbe3baa7c2614e1bf85d6a767b9e8fa90cd1d64411ee1e6bc122dd",
+      "url": "https://github.com/taviso/kiewtai/releases/download/v0.5/kiewtai-0.5.zip",
+      "version": "0.5"
+    },
+    {
+      "bytes": 95367,
+      "catalog_class": "Graphical .NET companion",
+      "filename": "EntropyAnalyzer102.zip",
+      "members": [
+        {
+          "bytes": 37376,
+          "path": "Hem/Entropy.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 4,
+              "HIGHLOW": 188
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 49152,
+                "size": 432,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 16656,
+                "size": 72,
+                "status": "header-marker"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 40480,
+                "size": 71,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 39252,
+                "size": 120,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 5296
+              }
+            ],
+            "image_size": 53248,
+            "imports": [
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "MessageBoxA",
+                  "GetWindowRect",
+                  "FindWindowA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "SHLWAPI.dll",
+                "names": [
+                  "PathRemoveFileSpecA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "MSVCR100.dll",
+                "names": [
+                  "_except_handler4_common",
+                  "_lock",
+                  "__dllonexit",
+                  "__FrameUnwindFilter",
+                  "_unlock",
+                  "__clean_type_info_names_internal",
+                  "_crt_debugger_hook",
+                  "__CppXcptFilter",
+                  "_amsg_exit",
+                  "_initterm_e",
+                  "_initterm",
+                  "_encoded_null",
+                  "free",
+                  "_malloc_crt",
+                  "__CxxFrameHandler3",
+                  "sprintf_s",
+                  "strcat_s",
+                  "_cexit",
+                  "_onexit"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "Sleep",
+                  "GetSystemTimeAsFileTime",
+                  "GetCurrentThreadId",
+                  "QueryPerformanceCounter",
+                  "DisableThreadLibraryCalls",
+                  "IsDebuggerPresent",
+                  "SetUnhandledExceptionFilter",
+                  "UnhandledExceptionFilter",
+                  "GetCurrentProcess",
+                  "TerminateProcess",
+                  "InterlockedCompareExchange",
+                  "InterlockedExchange",
+                  "DecodePointer",
+                  "EncodePointer",
+                  "GetConsoleTitleA",
+                  "GetCurrentProcessId",
+                  "GetTickCount",
+                  "SetConsoleTitleA",
+                  "MultiByteToWideChar",
+                  "GetModuleFileNameA",
+                  "GetPrivateProfileIntA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "mscoree.dll",
+                "names": [
+                  "_CorDllMain"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 12582,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268488704,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 8704,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 8675
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 9728,
+                "file_size": 24576,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 16384,
+                "virtual_size": 24167
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 34304,
+                "file_size": 512,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 40960,
+                "virtual_size": 2452
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 34816,
+                "file_size": 1536,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 45056,
+                "virtual_size": 1300
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 36352,
+                "file_size": 1024,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 49152,
+                "virtual_size": 702
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "06350e948a24594530c96b5235f22fc6ec707239d31bc8b6c71606bde4d18540"
+        },
+        {
+          "bytes": 19968,
+          "path": "EntropyViewer.dll",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 1,
+              "HIGHLOW": 1
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 40960,
+                "size": 12,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 8200,
+                "size": 72,
+                "status": "header-marker"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "imports": {
+                "rva": 25304,
+                "size": 83,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [],
+            "image_size": 49152,
+            "imports": [
+              {
+                "library": "mscoree.dll",
+                "names": [
+                  "_CorDllMain"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 25390,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 4243456,
+            "preferred_image_start": 4194304,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 512,
+                "file_size": 17408,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 8192,
+                "virtual_size": 17204
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 17920,
+                "file_size": 1536,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 32768,
+                "virtual_size": 1032
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 19456,
+                "file_size": 512,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 40960,
+                "virtual_size": 12
+              }
+            ],
+            "subsystem": 3
+          },
+          "role": "companion-dll",
+          "sha256": "056004d9de99c1c6bc8b9588a12f615691a51e4b50ff0d6d59fcc0eea8225bf4"
+        }
+      ],
+      "sha256": "6ab6951c66cc2abd1f20ef965ed6ef9951c28660cbcfecf7d7a0f73254591cb0",
+      "url": "https://www.hiew.ru/files/EntropyAnalyzer102.zip",
+      "version": "1.02"
+    },
+    {
+      "bytes": 105808,
+      "catalog_class": "Graphical .NET companion",
+      "filename": "PInvoker100.zip",
+      "members": [
+        {
+          "bytes": 39424,
+          "path": "HEM/PInvoker.hem",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 3,
+              "HIGHLOW": 205
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 53248,
+                "size": 464,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 16656,
+                "size": 72,
+                "status": "header-marker"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 41840,
+                "size": 72,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 40612,
+                "size": 120,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 1,
+                "rva": 5328
+              }
+            ],
+            "image_size": 57344,
+            "imports": [
+              {
+                "library": "SHLWAPI.dll",
+                "names": [
+                  "PathRemoveFileSpecW"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "KERNEL32.dll",
+                "names": [
+                  "GetPrivateProfileIntW",
+                  "GetSystemTimeAsFileTime",
+                  "MultiByteToWideChar",
+                  "GetModuleFileNameW",
+                  "Sleep",
+                  "SetConsoleTitleW",
+                  "GetTickCount",
+                  "GetCurrentProcessId",
+                  "GetConsoleTitleW",
+                  "DisableThreadLibraryCalls",
+                  "IsDebuggerPresent",
+                  "SetUnhandledExceptionFilter",
+                  "UnhandledExceptionFilter",
+                  "GetCurrentProcess",
+                  "TerminateProcess",
+                  "InterlockedCompareExchange",
+                  "InterlockedExchange",
+                  "DecodePointer",
+                  "EncodePointer",
+                  "GetCurrentThreadId",
+                  "QueryPerformanceCounter"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "USER32.dll",
+                "names": [
+                  "FindWindowW",
+                  "GetWindowRect",
+                  "MessageBoxW"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "MSVCR100.dll",
+                "names": [
+                  "__CppXcptFilter",
+                  "_crt_debugger_hook",
+                  "_initterm_e",
+                  "_unlock",
+                  "__dllonexit",
+                  "_lock",
+                  "_onexit",
+                  "_except_handler4_common",
+                  "_initterm",
+                  "_encoded_null",
+                  "free",
+                  "_malloc_crt",
+                  "swprintf_s",
+                  "wcscat_s",
+                  "__CxxFrameHandler3",
+                  "_cexit",
+                  "__FrameUnwindFilter",
+                  "_amsg_exit",
+                  "__clean_type_info_names_internal"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "mscoree.dll",
+                "names": [
+                  "_CorDllMain"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 12764,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268492800,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 1024,
+                "file_size": 9216,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 8867
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 10240,
+                "file_size": 25600,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 16384,
+                "virtual_size": 25528
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 35840,
+                "file_size": 1024,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 45056,
+                "virtual_size": 3124
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 36864,
+                "file_size": 1536,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 49152,
+                "virtual_size": 1276
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 38400,
+                "file_size": 1024,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 53248,
+                "virtual_size": 744
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "b4d9a70d634187f6b4a2d4caba2ef45080c3c576201182ffd33d729c7284d38d"
+        },
+        {
+          "bytes": 50688,
+          "path": "PInvokerViewer.dll",
+          "pe": {
+            "base_relocation_types": {
+              "ABSOLUTE": 1,
+              "HIGHLOW": 1
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 65536,
+                "size": 12,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 8200,
+                "size": 72,
+                "status": "header-marker"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "imports": {
+                "rva": 56576,
+                "size": 75,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [],
+            "image_size": 73728,
+            "imports": [
+              {
+                "library": "mscoree.dll",
+                "names": [
+                  "_CorDllMain"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 56654,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 4268032,
+            "preferred_image_start": 4194304,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 512,
+                "file_size": 48640,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 8192,
+                "virtual_size": 48468
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 49152,
+                "file_size": 1024,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 57344,
+                "virtual_size": 976
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 50176,
+                "file_size": 512,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 65536,
+                "virtual_size": 12
+              }
+            ],
+            "subsystem": 3
+          },
+          "role": "companion-dll",
+          "sha256": "dad67f69d3a655d550b1cb10e9e37257fa4680d8a1e326ed8ec84c19aa273bfc"
+        }
+      ],
+      "sha256": "8be8e96ed36aef127a4627a27b4f21a88e91e65aa1b81ef450c996b1c7200e00",
+      "url": "https://www.hiew.ru/files/PInvoker100.zip",
+      "version": "1.00"
+    },
+    {
+      "bytes": 3888,
+      "catalog_class": "Windows UAC elevation",
+      "filename": "Elevate103.zip",
+      "members": [
+        {
+          "bytes": 5632,
+          "path": "Elevate.hem",
+          "pe": {
+            "base_relocation_types": {
+              "HIGHLOW": 66
+            },
+            "delay_imports": [],
+            "directories": {
+              "base_relocations": {
+                "rva": 20480,
+                "size": 148,
+                "status": "parsed"
+              },
+              "clr": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "delay_imports": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              },
+              "exports": {
+                "rva": 8240,
+                "size": 215,
+                "status": "parsed"
+              },
+              "imports": {
+                "rva": 8456,
+                "size": 80,
+                "status": "parsed"
+              },
+              "tls": {
+                "rva": 0,
+                "size": 0,
+                "status": "absent"
+              }
+            },
+            "exports": [
+              {
+                "forwarder": null,
+                "name": "ElevateApp",
+                "ordinal": 1,
+                "rva": 5632
+              },
+              {
+                "forwarder": null,
+                "name": "GetModeSymbol",
+                "ordinal": 2,
+                "rva": 5329
+              },
+              {
+                "forwarder": null,
+                "name": "GetNewInstanceCmdLine",
+                "ordinal": 3,
+                "rva": 5386
+              },
+              {
+                "forwarder": null,
+                "name": "HemElevateGate",
+                "ordinal": 4,
+                "rva": 5568
+              },
+              {
+                "forwarder": null,
+                "name": "Hem_Entry",
+                "ordinal": 5,
+                "rva": 5447
+              },
+              {
+                "forwarder": null,
+                "name": "Hem_Load",
+                "ordinal": 6,
+                "rva": 5499
+              },
+              {
+                "forwarder": null,
+                "name": "HiewGetData",
+                "ordinal": 7,
+                "rva": 4186
+              }
+            ],
+            "image_size": 24576,
+            "imports": [
+              {
+                "library": "kernel32.dll",
+                "names": [
+                  "GetConsoleWindow",
+                  "IsBadCodePtr",
+                  "lstrcpynA",
+                  "GetModuleFileNameA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "user32.dll",
+                "names": [
+                  "wsprintfA"
+                ],
+                "ordinals": []
+              },
+              {
+                "library": "shell32.dll",
+                "names": [
+                  "ShellExecuteExA"
+                ],
+                "ordinals": []
+              }
+            ],
+            "is_dll": true,
+            "loader_entry_rva": 5607,
+            "machine": 332,
+            "optional_magic": 267,
+            "parser_warning_count": 0,
+            "preferred_image_end_exclusive": 268460032,
+            "preferred_image_start": 268435456,
+            "sections": [
+              {
+                "characteristics": 1610612768,
+                "file_offset": 512,
+                "file_size": 2048,
+                "name": ".text",
+                "permissions": [
+                  "read",
+                  "execute"
+                ],
+                "rva": 4096,
+                "virtual_size": 1698
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 2560,
+                "file_size": 1024,
+                "name": ".rdata",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 8192,
+                "virtual_size": 518
+              },
+              {
+                "characteristics": 3221225536,
+                "file_offset": 3584,
+                "file_size": 512,
+                "name": ".data",
+                "permissions": [
+                  "read",
+                  "write"
+                ],
+                "rva": 12288,
+                "virtual_size": 2300
+              },
+              {
+                "characteristics": 1073741888,
+                "file_offset": 4096,
+                "file_size": 1024,
+                "name": ".rsrc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 16384,
+                "virtual_size": 808
+              },
+              {
+                "characteristics": 1107296320,
+                "file_offset": 5120,
+                "file_size": 512,
+                "name": ".reloc",
+                "permissions": [
+                  "read"
+                ],
+                "rva": 20480,
+                "virtual_size": 148
+              }
+            ],
+            "subsystem": 2
+          },
+          "role": "hem",
+          "sha256": "eae30a071192de53e2499ac6a1b9b94127a9d53dbce9e9560383a726243bbfda"
+        }
+      ],
+      "sha256": "a5938a827bef5993a99de0cfae51854449872a689730eee6d4980c15aa6b5554",
+      "url": "https://www.hiew.ru/files/Elevate103.zip",
+      "version": "1.03"
+    }
+  ],
+  "evidence": "Static PE metadata only. Catalog classifications describe intended use; dynamic calls were not measured by this command.",
+  "parser": "pefile 2024.8.26",
+  "schema_version": 1
+}

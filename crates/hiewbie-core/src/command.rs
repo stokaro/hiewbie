@@ -548,6 +548,32 @@ impl<S: ByteSource> Editor<S> {
         Ok(changed)
     }
 
+    /// Stage a reviewed ISO-2022-JP patch. Start an edit transaction when
+    /// necessary and leave it open only after a successful change.
+    pub fn stage_iso_text_patch(
+        &mut self,
+        preview: &crate::encoding::IsoPatchPreview,
+    ) -> Result<bool, Error> {
+        let replacement = preview.checked_replacement(&self.document)?;
+        if self.is_editing() {
+            return self.replace_many_literal(&[replacement]);
+        }
+        if self.document.is_dirty() {
+            return Err(Error::Unavailable(
+                "Resolve pending edits before opening Text edit mode",
+            ));
+        }
+        // Validate the review before BeginEdit creates a fresh layout. This
+        // transition leaves clean source bytes intact, so the checked splice
+        // can be staged within the same exclusive editor borrow.
+        self.dispatch(Command::BeginEdit)?;
+        let result = self.replace_many_literal(&[replacement]);
+        if !matches!(result, Ok(true)) {
+            self.dispatch(Command::DiscardEdit)?;
+        }
+        result
+    }
+
     #[must_use]
     pub const fn cursor(&self) -> FileOffset {
         self.cursor
@@ -609,8 +635,11 @@ impl<S: ByteSource> Editor<S> {
     /// Adopt a complete preparation only if its captured document revision is
     /// still current. A stale completion leaves the active analysis untouched.
     pub fn apply_analysis(&mut self, preparation: AnalysisPreparation) -> Result<(), Error> {
-        self.analysis
-            .apply_prepared(&self.document, preparation.prepared)
+        self.analysis.apply_prepared(
+            &self.document,
+            preparation.prepared,
+            self.mode == ViewMode::Code,
+        )
     }
 
     #[must_use]
@@ -1857,6 +1886,12 @@ impl<S: ByteSource> Editor<S> {
         (searching || collecting).then_some(bytes)
     }
 
+    /// Progress of context indexing before the current encoded search match.
+    #[must_use]
+    pub fn search_decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        self.search.decoder_index_position()
+    }
+
     /// Bytes read while the pending instruction search prepares ELF mapping symbols.
     #[must_use]
     pub fn instruction_search_preparation_bytes_read(&self) -> Option<usize> {
@@ -2403,7 +2438,10 @@ impl<S: ByteSource> Editor<S> {
                     AssemblySpan::CurrentInstruction,
                     AssemblyPadding::Nop,
                 )?;
+                let cursor = self.cursor;
                 self.apply_assembly_patch(&patch)?;
+                // HIEW 8.63 leaves the cursor on the NOPs it wrote.
+                self.cursor = cursor;
             }
             Command::WriteByte(byte) => {
                 self.require_editing()?;

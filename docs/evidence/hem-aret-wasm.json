@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "candidate": "ARET",
+  "source_revision": "0708c37f65bdf6f0dc5a92e9bdf6398fd6169792",
+  "source_archive_sha256": "fe1caaa7dd191cc7a72d6c250ff44d2c7e4b1b3c1e59e84e06595c790679639e",
+  "host": {
+    "system": "macOS",
+    "version": "27.2.1",
+    "architecture": "arm64"
+  },
+  "toolchain": {
+    "rust": "1.100.1",
+    "wasi_sdk": "30.0",
+    "wasi_sdk_archive_sha256": "2c2ed99296857e60fd14c3f40fe226231f296409502491094704089c31a16740",
+    "clang": "21.1.4-wasi-sdk",
+    "wasmtime": "51.0.0",
+    "wasmtime_archive_sha256": "61dd882b44bcf854b301518781f407b9f6db4c6bd157a55f8f44b1f1357f93dc"
+  },
+  "aret_sha256": "94031cf65639df6a4274174bccb6e3f2f024015c6112b4a5074795b11e75247a",
+  "preflight_sha256": "5f1c4a4aaa21800dda7c2cf1cfca7b1671b47170f7a3d1f604b6afc8d5ef04c7",
+  "observations": [
+    {
+      "fixture": "hello_win32.exe",
+      "input_sha256": "d29396cec47de626391afcbbe6364f4199679a7ffd12be9873da807a6b3f3e04",
+      "run_exit": null,
+      "translate_exit": 1
+    },
+    {
+      "fixture": "hello_globals.exe",
+      "input_sha256": "e27e2bdd8d133e2aa6978d6d1085ddc46b36526f02699956968d1f122815843d",
+      "run_exit": null,
+      "translate_exit": 1
+    },
+    {
+      "fixture": "hello_fnptr.exe",
+      "input_sha256": "2d352c7ec84265a28ae0966240349ee7487a7930b59efa63a4b158a36196013c",
+      "run_exit": null,
+      "translate_exit": 1
+    },
+    {
+      "fixture": "hello_printf.exe",
+      "input_sha256": "5217842693cf440c39951447748a64b3435cbeb4202cec304e59827441191aaf",
+      "run_exit": null,
+      "translate_exit": 1
+    },
+    {
+      "fixture": "hello_float_x87.exe",
+      "input_sha256": "476be24cf024cc1a48c00fbf2b8e34f6aa95079627e9d2ab2db44d17b409bea1",
+      "run_exit": null,
+      "translate_exit": 1
+    },
+    {
+      "fixture": "hello_win32api.exe",
+      "input_sha256": "8d3eb9eb32c9fe84c2c0b6d835e16aac44421f160d202d4dfa0bf00f7951dfdf",
+      "run_exit": null,
+      "translate_exit": 1
+    },
+    {
+      "fixture": "hello_sha256.exe",
+      "input_sha256": "d6a91ff0a388d065a429de0be1051f16d4aba4f9983a019965900218234fe06a",
+      "run_exit": null,
+      "translate_exit": 1
+    }
+  ],
+  "preflight_exit": 0,
+  "replay_exit": 1,
+  "shared_compile_errors": [
+    "pwd.h is unavailable in the verified sysroot",
+    "popen is undeclared and its implicit return type cannot initialize FILE *"
+  ]
+}

@@ -22,6 +22,14 @@ pub(super) struct IsoState {
 }
 
 impl IsoState {
+    pub(super) const fn designation(self) -> Option<[u8; 3]> {
+        self.designation
+    }
+
+    pub(super) const fn follows_escape(self) -> bool {
+        self.previous_escape
+    }
+
     pub fn after_designation(bytes: [u8; 3]) -> Option<Self> {
         valid_designation(&bytes).then_some(Self {
             designation: Some(bytes),
