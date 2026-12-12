@@ -125,6 +125,10 @@ impl Decoder {
         self.clone()
     }
 
+    pub(super) fn iso_resume_state(&self) -> (multibyte::IsoState, &[u8]) {
+        (self.iso, &self.pending[..self.pending_len])
+    }
+
     /// The BOM-negotiated explicit Unicode profile, or the original profile.
     pub fn resolved_encoding(&self) -> EncodingId {
         match self.backend {
