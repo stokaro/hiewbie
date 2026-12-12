@@ -9,7 +9,7 @@ __declspec(dllimport) int __stdcall FreeLibrary(void *);
 __declspec(dllimport) void *__stdcall GetStdHandle(int);
 __declspec(dllimport) int __stdcall WriteFile(void *, const char *, u32, u32 *, void *);
 __declspec(dllimport) void __stdcall ExitProcess(u32);
-#if defined(PROBE_INTERACTIVE) || defined(PROBE_LIVE_DOCUMENT)
+#if defined(PROBE_INTERACTIVE) || defined(PROBE_LIVE_DOCUMENT) || defined(PROBE_FAULT)
 __declspec(dllimport) void *__stdcall CreateFileA(const char *, u32, u32, void *, u32, u32, void *);
 __declspec(dllimport) int __stdcall ReadFile(void *, char *, u32, u32 *, void *);
 __declspec(dllimport) int __stdcall CloseHandle(void *);
@@ -107,8 +107,22 @@ enum {
 #ifndef PROBE_POLICY
 #define PROBE_POLICY 0
 #endif
+#define FAULT_ABORT 1
+#define FAULT_SPIN 2
+#define FAULT_SERVICES 3
+#define FAULT_OUTPUT 4
+#define FAULT_ILLEGAL 5
+#define FAULT_REPEAT 6
+#define FAULT_ENTRY 7
+#define FAULT_READ_LIMIT 8
+#define FAULT_OPEN_LIMIT 9
+#ifndef PROBE_FAULT
+#define PROBE_FAULT 0
+#endif
 enum { ACCEPT, CANCEL, READ_ONLY };
 _Static_assert(PROBE_POLICY >= ACCEPT && PROBE_POLICY <= READ_ONLY, "probe policy");
+_Static_assert(PROBE_FAULT >= 0 && PROBE_FAULT <= FAULT_OPEN_LIMIT, "probe fault");
+_Static_assert(!PROBE_FAULT || PROBE_POLICY == ACCEPT, "fault cases need a write-capable probe");
 static unsigned char baseline[1024], staged[1024], heap[256];
 static Host host;
 static OriginalCall call;
@@ -416,6 +430,75 @@ static void fixture(void) {
     }
 }
 
+#if PROBE_FAULT == FAULT_SERVICES
+static void check_denied_services(void) {
+    unsigned char output[2];
+    Transfer read = {{sizeof(Transfer), READ_DOCUMENT, host.handle}, sizeof(staged) - 1, output, 2};
+    Allocation allocation = {{sizeof(Allocation), ALLOCATE_GUEST, host.handle}, sizeof(heap) + 1, 0};
+    if (gateway(&read) != -1) ExitProcess(94);
+    read.offset = 0;
+    read.count = 1;
+    read.data = (unsigned char *)1;
+    if (gateway(&read) != -1) ExitProcess(94);
+    if (gateway(&allocation) != -1 || allocated_bytes) ExitProcess(94);
+    if (LoadLibraryA("hem-ungranted.hem")) ExitProcess(94);
+    LINE("document range, guest address, allocation and DLL denied");
+    ExitProcess(93);
+}
+#endif
+
+#if PROBE_FAULT == FAULT_READ_LIMIT || PROBE_FAULT == FAULT_OPEN_LIMIT
+static void check_file_limits(void) {
+    for (u32 i = 0; i < 40; ++i) {
+#if PROBE_FAULT == FAULT_READ_LIMIT
+        const char *path = MODULE ".dll";
+#else
+        const char *path = "probe.exe";
+#endif
+        void *file = CreateFileA(path, 0x80000000u, 1, 0, 3, 0x80, 0);
+        if (file == (void *)0xffffffffu) ExitProcess(94);
+#if PROBE_FAULT == FAULT_READ_LIMIT
+        static char block[4096];
+        u32 count;
+        do {
+            if (!ReadFile(file, block, sizeof(block), &count, 0)) ExitProcess(94);
+        } while (count != 0);
+#endif
+        if (!CloseHandle(file)) ExitProcess(94);
+    }
+    ExitProcess(94);
+}
+#endif
+
+#if PROBE_FAULT == FAULT_ABORT || PROBE_FAULT == FAULT_SPIN || PROBE_FAULT == FAULT_OUTPUT || \
+    PROBE_FAULT == FAULT_ILLEGAL || PROBE_FAULT == FAULT_REPEAT
+static void stop_after_private_write(void) {
+    if (writes != 1) ExitProcess(94);
+#ifdef PROBE_XOR
+    if (staged[EDIT_OFFSET] == baseline[EDIT_OFFSET]) ExitProcess(94);
+#else
+    if (staged[ENTRY_FIELD] == baseline[ENTRY_FIELD]) ExitProcess(94);
+#endif
+    LINE("write reached the private document");
+#if PROBE_FAULT == FAULT_SPIN
+    __asm__ volatile ("1: jmp 1b" ::: "memory");
+#elif PROBE_FAULT == FAULT_OUTPUT
+    static char block[512];
+    for (u32 i = 0; i < 160; ++i) emit(block, sizeof(block));
+#elif PROBE_FAULT == FAULT_ILLEGAL
+    __asm__ volatile ("ud2");
+#elif PROBE_FAULT == FAULT_REPEAT
+    static unsigned char destination[2 * 1024 * 1024];
+    unsigned char *cursor = destination;
+    u32 count = sizeof(destination);
+    __asm__ volatile ("cld; rep stosb" : "+D"(cursor), "+c"(count) : "a"(0x41) : "memory", "cc");
+    if (count != 0 || destination[sizeof(destination) - 1] != 0x41) ExitProcess(94);
+    LINE("repeat completed 2097152 bytes");
+#endif
+    ExitProcess(93);
+}
+#endif
+
 void __cdecl start(void) {
     unsigned char anchor;
     stack_anchor = (u32)&anchor + 512;
@@ -427,6 +510,11 @@ void __cdecl start(void) {
     }
     LINE("module loaded");
     module_base = (u32)module;
+#if PROBE_FAULT == FAULT_ENTRY
+    if (GetProcAddress(module, "Hem_ProbeMissingExport")) ExitProcess(94);
+    LINE("initializer export lookup rejected");
+    ExitProcess(93);
+#endif
     Load load = (Load)GetProcAddress(module, "Hem_Load");
     if (!load || !contains(module_base, MODULE_SIZE, (const void *)load, 1)) {
         ExitProcess(11);
@@ -463,10 +551,20 @@ void __cdecl start(void) {
     call.columns = 80;
     call.lines = 25;
     active = 1;
+#if PROBE_FAULT == FAULT_SERVICES
+    check_denied_services();
+#endif
+#if PROBE_FAULT == FAULT_READ_LIMIT || PROBE_FAULT == FAULT_OPEN_LIMIT
+    check_file_limits();
+#endif
     result = host.registration->entry(&call);
     active = 0;
     record("entry ", result, call.return_actions);
     record("counts ", reads, writes);
+#if PROBE_FAULT == FAULT_ABORT || PROBE_FAULT == FAULT_SPIN || PROBE_FAULT == FAULT_OUTPUT || \
+    PROBE_FAULT == FAULT_ILLEGAL || PROBE_FAULT == FAULT_REPEAT
+    stop_after_private_write();
+#endif
     if (host.registration->unload) {
         if (!contains(module_base, MODULE_SIZE, (const void *)host.registration->unload, 1)) {
             ExitProcess(16);

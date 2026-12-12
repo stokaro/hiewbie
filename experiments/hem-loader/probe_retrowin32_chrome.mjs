@@ -8,10 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [, , glue, guests, peModule, xorModule, chrome, mode] = process.argv;
-assert(chrome, "Usage: node probe_retrowin32_chrome.mjs GLUE_DIR GUEST_DIR PE_HEM XOR_HEM CHROME [INTERACTIVE_GUEST_DIR | --editor-document]");
+const [, , glue, guests, peModule, xorModule, chrome, mode, faultOption, liveFaultGuests] = process.argv;
+assert(chrome, "Usage: node probe_retrowin32_chrome.mjs GLUE_DIR GUEST_DIR PE_HEM XOR_HEM CHROME [INTERACTIVE_GUEST_DIR | --editor-document] [--fault-recovery FAULT_GUEST_DIR]");
 const liveDocument = mode === "--editor-document";
-const interactiveGuests = liveDocument ? undefined : mode;
+const faultRecovery = mode === "--fault-recovery" || (liveDocument && faultOption === "--fault-recovery");
+const faultGuests = liveDocument ? liveFaultGuests : faultOption;
+assert.equal(Boolean(faultGuests), faultRecovery, "--fault-recovery needs a fault guest directory");
+const interactiveGuests = liveDocument || faultRecovery ? undefined : mode;
+const faults = ["abort", "spin", "services", "output", "illegal", "repeat", "entry", "read", "open", "malformed"];
 const modules = {
     pe: { filename: "peentrypointhere.hem.dll", path: peModule },
     xor: { filename: "xorblock.hem.dll", path: xorModule },
@@ -69,13 +73,21 @@ for (const [kind, { filename, path }] of Object.entries(modules)) {
             inputHashes[interactiveName] = sha(interactive);
         }
     }
+    if (faultRecovery) {
+        for (const [index, fault] of faults.entries()) {
+            const name = `${kind}-fault-${fault}.exe`;
+            const exe = fault === "malformed" ? Buffer.from("MZ") : await bounded(join(faultGuests, name), 64 * 1024);
+            assets.set(`/${name}`, ["application/octet-stream", exe]);
+            inputHashes[name] = sha(exe);
+        }
+    }
 }
 const wasmBytes = await bounded(join(glue, "glue_bg.wasm"), 16 * 1024 * 1024);
 assets.set("/glue_bg.wasm", ["application/wasm", wasmBytes]);
 assets.set("/glue.js", ["text/javascript", await bounded(join(glue, "glue.js"), 512 * 1024)]);
 assets.set("/worker.mjs", ["text/javascript", await bounded(here("retrowin32-worker.mjs"), 32 * 1024)]);
 
-async function page(config, interactiveEnabled, liveDocument) {
+async function page(config, interactiveEnabled, liveDocument, faults) {
     const buffer = async (path) => {
         const response = await fetch(path);
         if (!response.ok) throw new Error(`Missing ${path}`);
@@ -87,9 +99,11 @@ async function page(config, interactiveEnabled, liveDocument) {
         const worker = new Worker("/worker.mjs", { type: "module" });
         const promptBuffer = action ? new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT) : undefined;
         const prompt = promptBuffer && new Int32Array(promptBuffer);
+        let loadTimer;
         let runTimer;
         let replyTimer;
-        let activeStarted = performance.now();
+        let loaded = false;
+        let activeStarted;
         let activeBudget = 15_000;
         let prompts = 0;
         try {
@@ -98,15 +112,25 @@ async function page(config, interactiveEnabled, liveDocument) {
                     activeStarted = performance.now();
                     runTimer = setTimeout(() => reject(new Error("HEM worker deadline")), activeBudget);
                 }
-                startRunTimer();
+                loadTimer = setTimeout(() => reject(new Error("HEM worker initialization deadline")), 8_000);
                 worker.onerror = (error) => reject(new Error(error.message));
                 worker.onmessage = ({ data }) => {
+                    if (data.phase === "loaded") {
+                        if (loaded) {
+                            reject(new Error("Unexpected second HEM load notification"));
+                            return;
+                        }
+                        loaded = true;
+                        clearTimeout(loadTimer);
+                        startRunTimer();
+                        return;
+                    }
                     if (data.phase !== "prompt") {
                         resolve({ ...data, prompts });
                         return;
                     }
                     prompts += 1;
-                    if (!prompt || prompts !== 1) {
+                    if (!loaded || !prompt || prompts !== 1) {
                         reject(new Error("Unexpected HEM prompt"));
                         return;
                     }
@@ -130,6 +154,7 @@ async function page(config, interactiveEnabled, liveDocument) {
                 worker.postMessage({ wasm, executable, library, libraryName, budget, promptBuffer, documentBytes });
             });
         } finally {
+            clearTimeout(loadTimer);
             clearTimeout(runTimer);
             clearTimeout(replyTimer);
             worker.terminate();
@@ -137,6 +162,7 @@ async function page(config, interactiveEnabled, liveDocument) {
     }
     const results = {};
     const interactive = {};
+    const failures = {};
     let instructionLimit;
     for (const [kind, libraryName] of Object.entries(config)) {
         const library = await buffer(libraryName);
@@ -158,13 +184,22 @@ async function page(config, interactiveEnabled, liveDocument) {
                 cancel: await replay(cancel, library, libraryName, { action: "cancel" }),
             };
         }
+        if (faults.length) {
+            const successor = await buffer(`${kind}-0.exe`);
+            failures[kind] = {};
+            for (const name of faults) {
+                const failed = await replay(await buffer(`${kind}-fault-${name}.exe`), library, libraryName);
+                const recovered = await replay(successor, library, libraryName);
+                failures[kind][name] = { failed, recovered };
+            }
+        }
     }
-    return { browser: navigator.userAgent, imports: WebAssembly.Module.imports(wasm), instructionLimit, results, interactive };
+    return { browser: navigator.userAgent, imports: WebAssembly.Module.imports(wasm), instructionLimit, results, interactive, failures };
 }
 
 const config = Object.fromEntries(Object.entries(modules).map(([name, { filename }]) => [name, filename]));
 assets.set("/", ["text/html", "<!doctype html><meta charset=utf-8><title>HEM worker replay</title><script type=module src=/page.mjs></script>"]);
-assets.set("/page.mjs", ["text/javascript", `(${page.toString()})(${JSON.stringify(config)}, ${Boolean(interactiveGuests)}, ${liveDocument})
+assets.set("/page.mjs", ["text/javascript", `(${page.toString()})(${JSON.stringify(config)}, ${Boolean(interactiveGuests)}, ${liveDocument}, ${JSON.stringify(faultRecovery ? faults : [])})
     .catch(error => ({ error: String(error) }))
     .then(report => fetch('/report', { method: 'POST', body: JSON.stringify(report) }));`]);
 
@@ -268,11 +303,52 @@ try {
             };
         }
     }
-    console.log(JSON.stringify(snapshot ? verified : {
+    const failures = {};
+    if (faultRecovery) {
+        for (const kind of Object.keys(modules)) {
+            failures[kind] = {};
+            for (const name of faults) {
+                const { failed, recovered } = output.failures[kind][name];
+                const { status, error, exitCode, stdout, instructions, memoryBytes, fileReadBytes, openCalls, denied } = failed;
+                const trace = stdout?.split(/\r?\n/) ?? [];
+                assert(!failed.reportedProposal && !trace.some((line) => /^(patch |staged bytes match)/.test(line)),
+                    `${kind}/${name} published a proposal`);
+                const expectedErrors = { output: /HEM output limit/, illegal: /undefined instruction/i,
+                    read: /HEM file read limit/, open: /HEM file open limit/, malformed: /unreachable|header|PE/i };
+                if (expectedErrors[name]) {
+                    assert.equal(status, "error", `${kind}/${name} ${error ?? status}`);
+                    assert.match(error, expectedErrors[name], `${kind}/${name}`);
+                } else if (name === "spin") {
+                    assert.equal(status, "instruction-limit", `${kind}/${name} ${error ?? status}`);
+                    assert(instructions >= 500_000 && instructions < 502_048, `${kind}/${name} instruction count`);
+                } else {
+                    assert.equal(status, "exit", `${kind}/${name} ${error ?? status}`);
+                    assert.equal(exitCode, 93, `${kind}/${name}`);
+                }
+                const stagedWrite = ["abort", "spin", "output", "illegal", "repeat"].includes(name);
+                assert.equal(trace.includes("write reached the private document"), stagedWrite, `${kind}/${name}`);
+                if (name === "services") {
+                    assert(trace.includes("document range, guest address, allocation and DLL denied"));
+                    assert(denied.some((path) => path.startsWith("hem-ungranted.hem")));
+                }
+                if (name === "entry") assert(trace.includes("initializer export lookup rejected"));
+                if (name === "open") assert.equal(openCalls, 33);
+                if (name === "read") assert(fileReadBytes > 0 && fileReadBytes <= 192 * 1024);
+                if (name === "repeat") {
+                    assert(trace.includes("repeat completed 2097152 bytes"));
+                    assert(instructions < 500_000, `${kind}/${name} repeat must demonstrate the count boundary`);
+                }
+                const successor = verify(kind, "accept", recovered);
+                failures[kind][name] = { status, error, exitCode, instructions, memoryBytes, fileReadBytes, openCalls, denied,
+                    stagedWrite, reportedProposal: false, successor };
+            }
+        }
+    }
+    console.log(JSON.stringify(snapshot ? (faultRecovery ? { cases: verified, failures } : verified) : {
         browser: output.browser, driverPlatform: process.platform, driverArchitecture: process.arch,
         wasmBytes: wasmBytes.length, wasmSha256: sha(wasmBytes), imports: output.imports, guestSha256: inputHashes,
         instructionLimit: { requestedInstructions: 2, observedInstructions: output.instructionLimit.instructions },
-        results: verified, ...(interactiveGuests ? { interactive } : {}) }, null, 2));
+        results: verified, ...(interactiveGuests ? { interactive } : {}), ...(faultRecovery ? { failures } : {}) }, null, 2));
 } finally {
     deadline.abort();
     server.close();

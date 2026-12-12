@@ -16,7 +16,7 @@ const MAX_CHANGED_BYTES: usize = 64;
 const STALE: Error = Error::Unavailable("HEM reply or review no longer matches the document");
 const BAD_PROPOSAL: Error = Error::InvalidPattern("HEM proposal exceeds its granted write set");
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Change {
     offset: u64,
@@ -423,9 +423,23 @@ struct LiveEdit {
     changes: Vec<Change>,
 }
 
-fn live_guest(snapshot: &[u8]) -> BTreeMap<String, BTreeMap<String, LiveResult>> {
+#[derive(Deserialize)]
+struct LiveReplay {
+    cases: BTreeMap<String, BTreeMap<String, LiveResult>>,
+    failures: BTreeMap<String, BTreeMap<String, LiveFault>>,
+}
+
+#[derive(Deserialize)]
+struct LiveFault {
+    #[serde(rename = "reportedProposal")]
+    reported_proposal: bool,
+    successor: LiveResult,
+}
+
+fn live_guest(snapshot: &[u8]) -> LiveReplay {
     let input = |name| std::env::var_os(name).unwrap_or_else(|| panic!("Set {name}"));
     let experiment = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../experiments/hem-loader");
+    let faults = std::env::var_os("HIEWBIE_HEM_FAULT_GUESTS");
     let mut command = if let Some(chrome) = std::env::var_os("HIEWBIE_HEM_CHROME") {
         let mut command = Process::new("node");
         command
@@ -437,6 +451,10 @@ fn live_guest(snapshot: &[u8]) -> BTreeMap<String, BTreeMap<String, LiveResult>>
             .arg(chrome);
         command
     } else {
+        assert!(
+            faults.is_none(),
+            "The live fault suites use HIEWBIE_HEM_CHROME"
+        );
         let mut command = Process::new("python3");
         command
             .arg(experiment.join("probe_original_hem.py"))
@@ -447,8 +465,11 @@ fn live_guest(snapshot: &[u8]) -> BTreeMap<String, BTreeMap<String, LiveResult>>
             .arg("--transaction-report");
         command
     };
+    command.arg("--editor-document");
+    if let Some(path) = &faults {
+        command.arg("--fault-recovery").arg(path);
+    }
     let mut child = command
-        .arg("--editor-document")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -461,7 +482,16 @@ fn live_guest(snapshot: &[u8]) -> BTreeMap<String, BTreeMap<String, LiveResult>>
         "live guest replay failed: {}",
         String::from_utf8_lossy(&output.stdout)
     );
-    serde_json::from_slice(&output.stdout).unwrap()
+    if faults.is_some() {
+        let replay: LiveReplay = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(replay.failures.len(), 2);
+        replay
+    } else {
+        LiveReplay {
+            cases: serde_json::from_slice(&output.stdout).unwrap(),
+            failures: BTreeMap::new(),
+        }
+    }
 }
 
 #[test]
@@ -479,21 +509,54 @@ fn live_original_modules_round_trip_through_the_shared_editor() {
     });
     let snapshot = read_all(&mut pending[0].0);
     assert_eq!(read_all(&mut pending[1].0), snapshot);
-    let mut results = live_guest(&snapshot);
+    let LiveReplay {
+        mut cases,
+        mut failures,
+    } = live_guest(&snapshot);
     for ((name, grant), (mut app, mut bridge, ticket)) in scenarios.into_iter().zip(pending) {
-        let mut cases = results.remove(name).unwrap();
-        let case = |cases: &mut BTreeMap<String, LiveResult>, policy| {
-            let result = cases.remove(policy).unwrap();
+        let mut module_cases = cases.remove(name).unwrap();
+        let read = |result: LiveResult, policy| {
             assert!(result.passed, "{name}/{policy}");
             let edit = result.edit.unwrap();
             assert_eq!(snapshot_bytes(&edit.baseline), snapshot, "{name}/{policy}");
             edit.changes
         };
-        let changes = case(&mut cases, "accept");
+        let changes = read(module_cases.remove("accept").unwrap(), "accept");
         for policy in ["cancel", "read-only"] {
-            assert!(case(&mut cases, policy).is_empty());
+            assert!(read(module_cases.remove(policy).unwrap(), policy).is_empty());
         }
-        assert!(cases.is_empty());
+        assert!(module_cases.is_empty());
+
+        if let Some(mut module_faults) = failures.remove(name) {
+            let generation = app.document().generation();
+            let mut failed = ResearchBridge::default();
+            for fault in [
+                "abort",
+                "spin",
+                "services",
+                "output",
+                "illegal",
+                "repeat",
+                "entry",
+                "read",
+                "open",
+                "malformed",
+            ] {
+                let result = module_faults.remove(fault).unwrap();
+                assert!(!result.reported_proposal, "{name}/{fault}");
+                let fault_ticket = failed.begin(&app, grant).unwrap();
+                assert!(failed.finish(&mut app, fault_ticket, true).is_err());
+                let successor = read(result.successor, fault);
+                assert_eq!(successor, changes, "{name}/{fault} successor");
+                assert!(failed.receive(&app, fault_ticket, successor).is_err());
+                assert_eq!(read_all(&mut app), snapshot, "{name}/{fault}");
+                assert_eq!(app.document().generation(), generation);
+            }
+            assert!(module_faults.is_empty());
+            println!(
+                "{name}: all ten failed workers preserved the live transaction and their successors matched"
+            );
+        }
 
         let mut read_only = editor(&snapshot, true);
         let mut denied = ResearchBridge::default();
@@ -550,5 +613,5 @@ fn live_original_modules_round_trip_through_the_shared_editor() {
             "{name}: exact live snapshot, stale and read-only rejection, approval, decline, Undo and Redo"
         );
     }
-    assert!(results.is_empty());
+    assert!(cases.is_empty() && failures.is_empty());
 }

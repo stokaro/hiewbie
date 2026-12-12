@@ -428,6 +428,71 @@ This experiment uses one prompt per execution and a fixed reply format. It
 leaves the live editor dialog wiring, multiple simultaneous prompts, and
 HEM-to-HEM reentrancy for the adapter investigation.
 
+#### Worker failure isolation and resource limits
+
+The browser runner also exercises ten failure cases for each selected original
+module. Nine generated PE32 hosts use `PROBE_FAULT=1` through `9`; the tenth
+input is a two-byte malformed executable. Every case gets a dedicated worker.
+After the worker fails or reaches a limit, the runner starts a fresh worker and
+requires the normal accept case to produce the independently validated trace
+and byte proposal. [Failure replay record](browser-failure-replay.json).
+
+| Case | Trigger | Required result |
+| --- | --- | --- |
+| `abort` | Exit after an original module writes to its private staged document | No proposal leaves the worker |
+| `spin` | Infinite guest loop after the private write | The 500,000-instruction limit ends the worker |
+| `services` | Out-of-range document read, invalid guest pointer, oversized allocation, and ungranted DLL load | Every request is denied |
+| `output` | More than 64 KiB of combined output | The output limit traps the worker |
+| `illegal` | `UD2` after the private write | The undefined instruction traps the worker |
+| `repeat` | A 2 MiB `REP STOSB` after the private write | The operation completes, demonstrating that instruction count alone is not a host-work limit, then the worker exits without a proposal |
+| `entry` | Lookup of a missing initializer export | The lookup is rejected before module entry |
+| `read` | Repeated reads of the pinned module | The 192 KiB aggregate read limit traps the worker |
+| `open` | Repeated opens of the generated executable | Open callback 33 is rejected after 32 allowed callbacks |
+| `malformed` | Truncated PE input | Loading traps before guest execution |
+
+The worker has separate fixed budgets. Initialization must finish within eight
+seconds. Active execution gets 15 seconds and 500,000 guest instructions. A
+prompt wait has its own five-second budget and does not consume active execution
+time. Combined guest output and host log messages are limited to 64 KiB. Error
+diagnostics returned to the runner are limited to 4 KiB. File contents are
+limited to 64 KiB each, aggregate successful reads to 192 KiB, and file-open
+callbacks to 32. The 320 MiB WebAssembly linear-memory maximum remains separate
+from browser-process memory.
+
+The opt-in shared-editor test supplies the editor's exact logical snapshot to
+the same fault hosts. For all 20 failures it verifies that no proposal was
+published, the failed review ticket cannot be approved or completed later, and
+the document bytes and generation remain unchanged. The clean successor's
+proposal must equal the corresponding normal live proposal. The existing test
+then approves that normal proposal as one command and checks Undo and Redo.
+
+Build fault guests with the same compiler and linker command used above. Add
+`-DPROBE_EDIT_REPORT`, `-DPROBE_POLICY=0`, and `-DPROBE_FAULT=N`, where `N` is
+1 through 9. Add `-DPROBE_XOR` for XorBlock. For the live-editor replay also
+add `-DPROBE_LIVE_DOCUMENT`. The runner creates the malformed case itself.
+
+```sh
+node "$hiewbie/experiments/hem-loader/probe_retrowin32_chrome.mjs" \
+  "$glue" "$build_dir" "$pe_module" "$xor_module" "$chrome" \
+  --fault-recovery "$fault_dir"
+
+export HIEWBIE_HEM_GUESTS="$build_dir"
+export HIEWBIE_HEM_FAULT_GUESTS="$live_fault_dir"
+export HIEWBIE_HEM_PE_MODULE="$pe_module"
+export HIEWBIE_HEM_XOR_MODULE="$xor_module"
+HIEWBIE_HEM_CHROME="$chrome" HIEWBIE_HEM_BROWSER_GLUE="$glue" \
+  cargo test --locked -p hiewbie-core --test hem_transaction_bridge \
+  live_original_modules_round_trip_through_the_shared_editor -- --ignored --nocapture
+```
+
+This evidence is scoped to the pinned interpreter, browser artifact, two
+selected modules, generated hosts, and the listed failures. The execution
+server binds to loopback and its content-security policy denies external network
+access.
+Malformed relocations, failing imported dependencies, recursive HEM calls,
+regular editor menu and dialog wiring, and browser-wide memory and latency
+qualification remain open adapter work.
+
 ## Static inventory of public HEM releases for #159
 
 The [input manifest](inventory-inputs.json) identifies 13 publicly distributed
