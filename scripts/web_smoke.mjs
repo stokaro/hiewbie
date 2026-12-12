@@ -2071,6 +2071,38 @@ try {
     assert.deepEqual(await readFile(cjkSearchFixture), cjkSearchBytes);
     console.log("PASS: Chromium canceled CJK search context indexing and resumed at the valid character after rejecting a trail-byte match.");
 
+    const selectedIsoFixture = join(directory, "iso-selected-strings.bin");
+    const selectedIsoBytes = Buffer.alloc(0x300009);
+    selectedIsoBytes.set([0x1b, 0x24, 0x42]);
+    selectedIsoBytes.fill(Buffer.of(0x24, 0x22), 3);
+    await writeFile(selectedIsoFixture, selectedIsoBytes);
+    await selectFile("#file", selectedIsoFixture);
+    await mode("Hex");
+    const selectedIsoRange = JSON.stringify({ offset: 0x300001, length: 8 });
+    assert.equal(await runNamed("block.select-file-range", selectedIsoRange), "completed");
+    const runIsoStrings = async () => {
+        await runMenuAction("Analyze", "tools.strings");
+        await poll("the Strings dialog", async () => (await text("#dialog-title")) === "Strings");
+        await evaluate(`(() => {
+            document.querySelector('select[aria-label="String encoding"]').value = "whatwg-iso-2022-jp";
+            document.querySelector('select[aria-label="String collection scope"]').value = "selection";
+            document.querySelector("#dialog-form").requestSubmit();
+        })()`);
+    };
+    await runIsoStrings();
+    await poll("Strings context progress", async () => (await text("#dialog-form")).includes("Indexing text context"));
+    await key("Escape");
+    await poll("the canceled Strings dialog", () => evaluate('document.querySelector("#popup").hidden'));
+    await runIsoStrings();
+    const collectedStrings = 'select[aria-label="Collected strings"]';
+    await poll("the complete selected strings", async () =>
+        (await text("#dialog-form")).includes("Collection complete") &&
+        (await text(collectedStrings)).includes("ああああ"));
+    assert.match(await text(collectedStrings), /0000000000300001\+8.*ああああ/);
+    await key("Escape");
+    assert.deepEqual(await readFile(selectedIsoFixture), selectedIsoBytes);
+    console.log("PASS: Chromium canceled ISO-2022-JP Strings context indexing and recovered the selected glyphs with the exact source span.");
+
     const big5Fixture = join(directory, "big5-screen.bin");
     const big5Bytes = Buffer.of(0x41, 0x88, 0xa3, 0x42, 0x0d, 0x0a, 0x43);
     await writeFile(big5Fixture, big5Bytes);
