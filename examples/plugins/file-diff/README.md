@@ -7,6 +7,15 @@ mark those ranges in the editor. It does not change either file.
 Use it to compare two versions of a binary or two same-layout data files.
 It does not align moved or inserted data and does not create a patch.
 
+## Native demonstration
+
+![Differences from a file in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [file-diff.hxe](file-diff.hxe) and [file-diff.wasm](file-diff.wasm)

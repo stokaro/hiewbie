@@ -5,6 +5,15 @@ part of its name, and jump to the archive member that defines it. The example
 reads GNU `ar`, Microsoft LIB and BSD/macOS `ar` symbol-table layouts. It does
 not disassemble the member or demangle its names.
 
+## Native demonstration
+
+![Symbols of a library in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [library-symbols.hxe](library-symbols.hxe) and

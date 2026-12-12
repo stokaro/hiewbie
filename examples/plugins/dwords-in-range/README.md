@@ -5,6 +5,15 @@ from the cursor. Each result points to the four bytes that contain the value.
 It is useful for locating candidate table entries or values in a known range;
 it does not change the document.
 
+## Native demonstration
+
+![Dwords in a range in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [dwords-in-range.hxe](dwords-in-range.hxe) and

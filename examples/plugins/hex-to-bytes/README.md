@@ -5,6 +5,15 @@ proposes a replacement of the whole block, so accepting it makes the document
 shorter and moves the following bytes. The proposal is reviewed before it is
 applied.
 
+## Native demonstration
+
+![Hex text to bytes in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [hex-to-bytes.hxe](hex-to-bytes.hxe) and

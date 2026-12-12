@@ -4,6 +4,15 @@
 range of bytes; select it to inspect that range or zoom in. It works with any
 file and does not change its contents.
 
+## Native demonstration
+
+![Map of the file in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download both [byte-map.hxe](byte-map.hxe) and [byte-map.wasm](byte-map.wasm).

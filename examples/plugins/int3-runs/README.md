@@ -5,6 +5,15 @@ cursor. In x86 code, `CC` is the one-byte INT3 instruction and compilers may use
 runs of it as padding. This module only reports the byte pattern; it does not
 edit the file or establish that a run is padding.
 
+## Native demonstration
+
+![Int3 padding runs in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [int3-runs.hxe](int3-runs.hxe) and [int3-runs.wasm](int3-runs.wasm).

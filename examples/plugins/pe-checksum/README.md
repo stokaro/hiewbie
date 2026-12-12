@@ -10,6 +10,15 @@ applying a replacement. A zero stored checksum is reported as **not set**;
 this is common for programs that do not require a PE checksum. This field is
 separate from a cryptographic signature.
 
+## Native demonstration
+
+![PE checksum in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [pe-checksum.hxe](pe-checksum.hxe) and

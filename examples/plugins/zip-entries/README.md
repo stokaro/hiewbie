@@ -10,6 +10,15 @@ This is an archive **directory viewer**. It does not create archives, extract
 files, decompress data, or validate the CRC of each entry. You do not need an
 external archiver to run it.
 
+## Native demonstration
+
+![ZIP entries in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin and a test archive
 
 Download [zip-entries.hxe](zip-entries.hxe) and

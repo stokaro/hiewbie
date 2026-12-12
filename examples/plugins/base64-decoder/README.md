@@ -5,6 +5,16 @@ decodes the bytes another module sends it and returns the decoded bytes. It does
 not inspect the open file or show an analysis of its own. Use
 [Base64 text](../base64-text/README.md) to find and display encoded text in a file.
 
+## Native demonstration
+
+![Base64 decoder in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+This service is demonstrated through its Base64 text consumer.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [base64-decoder.hxe](base64-decoder.hxe) and

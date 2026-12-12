@@ -9,6 +9,15 @@ Use any ordinary `.png`, for example a PNG screenshot. The file must start
 with the PNG signature; changing another image's extension to `.png` is
 insufficient. The cursor position does not matter.
 
+## Native demonstration
+
+![PNG chunks in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [png-chunks.hxe](png-chunks.hxe) and

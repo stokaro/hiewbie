@@ -9,6 +9,15 @@ The plugin uses the current Names annotations, not every symbol parsed from an
 executable. Add names yourself, import them, or keep another plugin's findings
 in Names first. Comments and color marks are not exported as definitions.
 
+## Native demonstration
+
+![Names as a C header in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [names-to-header.hxe](names-to-header.hxe) and

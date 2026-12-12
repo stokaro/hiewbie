@@ -7,6 +7,15 @@ file. This is a read-only analysis; it does not replace those bytes.
 It requires the [Base64 decoder service](../base64-decoder/README.md). Load the
 service first, then this module.
 
+## Native demonstration
+
+![Base64 text in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the files
 
 Download [base64-text.hxe](base64-text.hxe) and

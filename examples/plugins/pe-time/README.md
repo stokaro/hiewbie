@@ -8,6 +8,15 @@ Use a PE `.exe`, `.dll` or `.sys`. The cursor position does not matter.
 Reproducible builds can store a hash in this field, so the displayed date is
 not proof of when the program was built.
 
+## Native demonstration
+
+![PE link time in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [pe-time.hxe](pe-time.hxe) and [pe-time.wasm](pe-time.wasm) using

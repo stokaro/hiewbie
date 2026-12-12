@@ -8,6 +8,15 @@ Use a DOS executable or a Windows PE file (`.exe`, `.dll` or `.sys`). **Put the
 cursor on its `MZ` signature**, normally at file offset `0`. The browser's
 default ELF sample is not a suitable input for this plugin.
 
+## Native demonstration
+
+![MZ and PE headers in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [mz-header.hxe](mz-header.hxe) and [mz-header.wasm](mz-header.wasm).

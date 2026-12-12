@@ -8,6 +8,15 @@ edits in Hiewbie.
 **This example requires the native editor.** The browser cannot start programs
 on your computer, even if you have installed `file` or Detect It Easy.
 
+## Native demonstration
+
+![Ask a program for the file type in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download both [file-type.hxe](file-type.hxe) and

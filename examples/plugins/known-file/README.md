@@ -9,6 +9,16 @@ The request sends the **SHA-256 in a GET URL**, not the file contents. The hash
 is calculated from the editor's current document, including pending byte
 changes, so it can differ from the hash of the original file on disk.
 
+## Native demonstration
+
+![Look up the file by its hash in the native Hiewbie console](native-demo.gif)
+
+[Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
+
+Recorded in a native Linux x86_64 terminal session with generated input.
+The lookup uses a local demonstration server with a generated reply.
+The GIF adds reading time between the captured actions.
+
 ## Get the plugin
 
 Download [known-file.hxe](known-file.hxe) and [known-file.wasm](known-file.wasm)
