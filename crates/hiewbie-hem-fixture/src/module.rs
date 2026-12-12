@@ -32,6 +32,7 @@ const INPUT_ENTER: i32 = 1;
 const KEY_BREAK: i32 = 2;
 
 const GET_DATA: u32 = 1;
+const GET_HEM2HEM_GATE: u32 = 2;
 const GET_MEMORY: u32 = 3;
 const FREE_MEMORY: u32 = 4;
 const OPEN_FOR_WRITE: u32 = 5;
@@ -84,7 +85,7 @@ struct Registration {
     reserved2: u32,
     entry: Option<Entry>,
     unload: Option<Unload>,
-    hem2hem: u32,
+    hem2hem: Option<Gate>,
     reserved3: [u32; 4],
     short_name: [u8; 16],
     name: [u8; 60],
@@ -103,7 +104,7 @@ static REGISTRATION: Registration = Registration {
     reserved2: 0,
     entry: Some(entry),
     unload: Some(unload),
-    hem2hem: 0,
+    hem2hem: Some(serve_peer),
     reserved3: [0; 4],
     short_name: text("hiewbie fixture"),
     name: text("hiewbie test module"),
@@ -459,6 +460,62 @@ fn wait_for_escape() -> i32 {
     OK
 }
 
+/// Answers a Hem2Hem call from another module: writes this copy's handle to
+/// the four bytes `data` points to and returns the document length that this
+/// copy reads through its own handle.
+unsafe extern "C" fn serve_peer(data: *mut c_void) -> i32 {
+    if data.is_null() {
+        return ERROR;
+    }
+    // SAFETY: the caller passes four writable bytes for the answer.
+    unsafe {
+        data.cast::<u32>()
+            .write_unaligned(HANDLE.load(Ordering::Relaxed) as u32);
+    }
+    match get_data() {
+        Ok(data) => i32::try_from(data.length).unwrap_or(i32::MAX),
+        Err(result) => result,
+    }
+}
+
+/// Asks the host for another module's Hem2Hem gate by short name and calls it.
+fn call_peer() -> i32 {
+    let title = c_text(" Module to call ");
+    let mut name = [0u8; 16];
+    let answer = Packet::new(GET_STRING, 24)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(name.as_mut_ptr()))
+        .u32(20, name.len() as u32)
+        .call();
+    let length = name
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(name.len());
+    if answer != INPUT_ENTER || length == 0 {
+        return OK;
+    }
+    let shown = String::from_utf8_lossy(&name[..length]).into_owned();
+    let mut request = Packet::new(GET_HEM2HEM_GATE, 32);
+    request.0[12..28].copy_from_slice(&name);
+    let result = request.call();
+    let gate = request.get_u32(28);
+    if result < 0 || gate == 0 {
+        message("", &format!("No gate for {shown} ({result})"));
+        return OK;
+    }
+    // SAFETY: the host returned the Hem2Hem gate of a loaded module, a cdecl
+    // function of one pointer.
+    let gate: Gate = unsafe { std::mem::transmute(gate as usize) };
+    let mut handle = 0u32;
+    // SAFETY: the gate writes four bytes to the pointer.
+    let returned = unsafe { gate((&raw mut handle).cast()) };
+    message(
+        "",
+        &format!("{shown} answered {returned} from handle {handle}"),
+    );
+    OK
+}
+
 unsafe extern "C" fn entry(call: *mut u8) -> i32 {
     if call.is_null() {
         return ERROR;
@@ -475,6 +532,8 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Report",
         "Fail after a write",
         "Wait for Esc",
+        "Call another module",
+        "Stay silent",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -501,6 +560,13 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         3 => report(&data, flags),
         4 => fail_after_write(&data),
         5 => wait_for_escape(),
+        6 => call_peer(),
+        // Waits for nothing, as a module with a window of its own does when
+        // no one can close the window.
+        7 => {
+            std::thread::sleep(Duration::from_secs(60));
+            OK
+        }
         _ => OK,
     }
 }

@@ -89,6 +89,13 @@ def answers(*values: str) -> list[str]:
     return out
 
 
+def peers(*names: str) -> list[str]:
+    out: list[str] = []
+    for name in names:
+        out += ["--hem-peer", MODULES[name][2].replace("/", "\\")]
+    return out
+
+
 # Name, module, arguments before the file, input file, copy file or None.
 SCENARIOS = [
     ("xor", "XorBlock", ["--mode", "hex", "--extension-block", "10:20", *answers("hex:FF")], "data.bin", "xor.bin"),
@@ -101,6 +108,9 @@ SCENARIOS = [
     ("sample1", "Sample1", ["--mode", "hex", "--extension-block", "10:20", *answers(
         "1", "Enter", "2", "Enter", "3", "text:Probe", "4", "Enter", "6", "Break", "F2", "Enter", "5", "Enter")],
      "data.bin", None),
+    # Item 4 calls Sample2 through Hem2Hem; Sample2 alone has nothing to run.
+    ("sample1-sample2", "Sample1",
+     ["--mode", "hex", "--extension-block", "10:20", *peers("Sample2"), *answers("4", "Enter")], "data.bin", None),
     ("sample2", "Sample2", ["--mode", "hex"], "data.bin", None),
     ("sample3-sum", "Sample3", ["--mode", "hex", "--extension-block", "400:410", *answers("3", "Enter")], "pe.exe", None),
     ("sample3-end", "Sample3", ["--mode", "hex", "--extension-block", "400:410", *answers("2")], "pe.exe", None),
@@ -112,6 +122,9 @@ SCENARIOS = [
     # HiewLua.hem finds HiewLua.dll in the kit folder; it only serves Hem2Hem.
     ("hiewlua", "HiewLua", ["--mode", "hex"], "data.bin", None),
     ("calcluator", "CalcLuator", ["--mode", "hex", *answers("Esc")], "data.bin", None),
+    # CalcLuator shows its results in SciView and evaluates with HiewLua.
+    ("calcluator-peers", "CalcLuator", ["--mode", "hex", *peers("SciView", "HiewLua"), *answers("Esc")],
+     "data.bin", None),
     ("sciview", "SciView", ["--mode", "hex"], "data.bin", None),
     # Windows Server Core lacks these runtimes; the error names them.
     ("entropy", "Entropy", ["--mode", "hex"], "data.bin", None),
@@ -156,6 +169,10 @@ def kit(arguments: argparse.Namespace) -> None:
     lines = [
         "@echo off",
         "cd /d C:\\probe",
+        # --extension-copy never replaces a file, so a reused container
+        # starts with an empty output folder.
+        "if exist out rmdir /s /q out",
+        "mkdir out",
         "ver > out\\os.txt",
         'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v UBR >> out\\os.txt',
         "echo %PROCESSOR_ARCHITECTURE% >> out\\os.txt",

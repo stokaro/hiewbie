@@ -52,7 +52,7 @@ never reads the helper's memory.
 | SetErrorMsg | Editor: shown when the module returns an error |
 | GetMemory, FreeMemory, ReallocMemory | Helper: its process heap, at most 1 GiB, tracked per module |
 | Names, ColorMarker | Editor: an error result and a note, for now |
-| GetHem2HemGate | Helper: "not found"; one helper hosts one module |
+| GetHem2HemGate | Helper: the gate of a peer named with `--hem-peer`, or "not found"; see [Hem2Hem](#hem2hem) |
 
 A read returns at most 1 MiB per message and a write at most 1 MiB, so a large
 transfer becomes several messages. A frame is limited to 1 MiB plus 64 KiB.
@@ -80,7 +80,10 @@ uses document data, reads and writes, host memory, menus with function keys,
 windows, text and byte input, find with continuation, block marking, address
 conversion, errors and the wait loop. The Windows x64 CI job builds the helper
 and the fixture for i686 and runs `crates/hiewbie/tests/hem_cli.rs` against
-them.
+the release builds and again against debug builds, which check the
+preconditions of the helper's unsafe copies; it also runs the 32-bit unit
+tests. A renamed copy of the fixture plays a peer: it answers through its own
+handle, and without `--hem-peer` the request is "not found".
 
 Public third-party modules may not be redistributed, so they are not in the
 repository or CI. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
@@ -95,11 +98,12 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | XorBlock 1.00 | XORs the marked block with the entered mask; the copy holds the expected bytes |
 | PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); three header bytes change. Read-only files show its own message |
 | SDK Sample1 and Sample3 | Menu with function keys, window, text input, wait loop, return offset; Sample3's sum matches an independent calculation |
+| SDK Sample1 with Sample2 as a peer | Item 4 receives Sample2's gate, and Sample2 shows its own message through its own handle. Without the peer, the request is "not found" |
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
 | CopyAs 2.00 | Its menu of the block in six notations appears |
 | kiewtai 0.5 | Its MicrosoftPe parser runs; it names and colors fields through Names and ColorMarker (162 calls each), which return an error for now |
-| SDK Sample2, HiewLua 1.02, SciView 1.02 | Refused: they only serve other modules through Hem2Hem. HiewLua loads its `HiewLua.dll` from the program folder |
-| CalcLuator 1.02 | Runs and reports that it cannot reach SciView, which it calls through Hem2Hem |
+| SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
+| CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks |
 | pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window and restarts the host program, which is the helper |
@@ -115,6 +119,31 @@ searched. When Windows cannot load a module (error 126), the helper reads the
 import tables of the module and of companion DLLs it finds in those two
 folders, and names each DLL that it cannot find, with the runtime that
 provides well-known ones.
+
+## Hem2Hem
+
+A module asks for another module's gate by its short name and then calls the
+gate itself, with a pointer of its choice. HIEW loads every module in its `Hem`
+folder at startup, so any of them can answer. The helper loads only the module
+to run and the peers that the user names with `--hem-peer`. Each peer is native
+code, and loading a module because it sits in the same folder would run code
+the user did not choose.
+
+Peers load in the same process after the module, in the order given, at most
+16. Each receives its own handle (2, 3 and so on) and may register only a
+Hem2Hem gate. The gateway accepts packets from any loaded handle. A request for
+a gate gets the gate of the loaded module whose short name matches without
+regard to ASCII case, "the other module offers no gate" when that module
+registered none, or "not found". The editor records each request and its
+status in the report. The call itself runs inside the helper, so a peer's
+gateway calls are part of the same invocation: its questions reach the user and
+its writes join the proposed edit. Peers unload after the module, in reverse
+order.
+
+A module that neither calls the gateway nor returns for 120 seconds, or the
+time given with `--hem-timeout`, is stopped. CalcLuator does this when SciView
+opens its graphical window and no one closes it. The report keeps the questions,
+the Hem2Hem requests and the notes, has no result, and the writes are dropped.
 
 ## Consequences
 

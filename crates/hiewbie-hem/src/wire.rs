@@ -2,7 +2,8 @@
 //!
 //! Each message is a frame: a little-endian `u32` length and that many bytes.
 //! The helper starts with [`FromHelper::Hello`], loads the module and reports
-//! [`FromHelper::Loaded`] or [`FromHelper::LoadFailed`]. While the module runs,
+//! [`FromHelper::Loaded`] or [`FromHelper::LoadFailed`], then one
+//! [`FromHelper::PeerLoaded`] for each peer module. While the module runs,
 //! the helper forwards each gateway call that needs the editor as a
 //! [`FromHelper::Request`] and waits for one [`ToHelper::Reply`]. Pointers never
 //! leave the helper: requests and replies carry copied values and bytes.
@@ -12,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The most bytes one read or write request carries. The helper splits
 /// larger transfers.
@@ -51,6 +52,8 @@ pub enum FromHelper {
         pointer_bits: u8,
     },
     Loaded(Module),
+    /// A module that serves Hem2Hem calls, in the order the editor named it.
+    PeerLoaded(Module),
     LoadFailed {
         status: i32,
         detail: String,
@@ -66,6 +69,12 @@ pub enum FromHelper {
     /// Something the module did wrong, such as an invalid pointer. The call
     /// returns an error to the module and the module continues.
     Note(String),
+    /// A module asked for another module's Hem2Hem gate by short name, and
+    /// the status it received.
+    GateRequested {
+        short_name: String,
+        result: i32,
+    },
     Unloaded {
         result: i32,
     },
@@ -673,6 +682,36 @@ impl Reply {
     }
 }
 
+impl Module {
+    fn write(&self, writer: &mut Writer) {
+        writer
+            .u32(self.flags)
+            .u8(self.sdk.0)
+            .u8(self.sdk.1)
+            .u8(self.version.0)
+            .u8(self.version.1)
+            .text(&self.short_name)
+            .text(&self.name);
+        for line in &self.about {
+            writer.text(line);
+        }
+        writer.bool(self.unload).bool(self.hem2hem);
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
+        Ok(Self {
+            flags: reader.u32()?,
+            sdk: (reader.u8()?, reader.u8()?),
+            version: (reader.u8()?, reader.u8()?),
+            short_name: reader.text()?,
+            name: reader.text()?,
+            about: [reader.text()?, reader.text()?, reader.text()?],
+            unload: reader.bool()?,
+            hem2hem: reader.bool()?,
+        })
+    }
+}
+
 impl FromHelper {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
@@ -685,19 +724,10 @@ impl FromHelper {
                 writer.u8(1).u32(*protocol).u8(*pointer_bits);
             }
             Self::Loaded(module) => {
-                writer
-                    .u8(2)
-                    .u32(module.flags)
-                    .u8(module.sdk.0)
-                    .u8(module.sdk.1)
-                    .u8(module.version.0)
-                    .u8(module.version.1)
-                    .text(&module.short_name)
-                    .text(&module.name);
-                for line in &module.about {
-                    writer.text(line);
-                }
-                writer.bool(module.unload).bool(module.hem2hem);
+                module.write(writer.u8(2));
+            }
+            Self::PeerLoaded(module) => {
+                module.write(writer.u8(8));
             }
             Self::LoadFailed { status, detail } => {
                 writer.u8(3).i32(*status).text(detail);
@@ -725,6 +755,9 @@ impl FromHelper {
             Self::Unloaded { result } => {
                 writer.u8(7).i32(*result);
             }
+            Self::GateRequested { short_name, result } => {
+                writer.u8(9).text(short_name).i32(*result);
+            }
         }
         writer.0
     }
@@ -736,16 +769,12 @@ impl FromHelper {
                 protocol: reader.u32()?,
                 pointer_bits: reader.u8()?,
             },
-            2 => Self::Loaded(Module {
-                flags: reader.u32()?,
-                sdk: (reader.u8()?, reader.u8()?),
-                version: (reader.u8()?, reader.u8()?),
+            2 => Self::Loaded(Module::read(&mut reader)?),
+            8 => Self::PeerLoaded(Module::read(&mut reader)?),
+            9 => Self::GateRequested {
                 short_name: reader.text()?,
-                name: reader.text()?,
-                about: [reader.text()?, reader.text()?, reader.text()?],
-                unload: reader.bool()?,
-                hem2hem: reader.bool()?,
-            }),
+                result: reader.i32()?,
+            },
             3 => Self::LoadFailed {
                 status: reader.i32()?,
                 detail: reader.text()?,
@@ -869,9 +898,23 @@ mod tests {
                 unload: false,
                 hem2hem: false,
             }),
+            FromHelper::PeerLoaded(Module {
+                flags: 0x3_FFDF,
+                sdk: (0, 54),
+                version: (1, 2),
+                short_name: "SciView".into(),
+                name: "Scintilla viewer".into(),
+                about: ["".into(), "".into(), "".into()],
+                unload: true,
+                hem2hem: true,
+            }),
             FromHelper::LoadFailed {
                 status: -19,
                 detail: "version".into(),
+            },
+            FromHelper::GateRequested {
+                short_name: "SciView".into(),
+                result: -11,
             },
             FromHelper::Request(Request::Read {
                 offset: 1 << 40,

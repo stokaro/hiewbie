@@ -82,6 +82,9 @@ Options:
                         it runs as native code with your rights, outside any sandbox
       --hem-answer TEXT Answer its next question: a key, a menu item, text, text:TEXT,
                         hex:BYTES, Esc, or Break for a waiting loop (repeatable, in order)
+      --hem-peer MODULE Load another HEM module that the first one calls through Hem2Hem;
+                        it also runs as native code with your rights (repeatable)
+      --hem-timeout SECONDS  Stop a module that does not answer for SECONDS (default 120)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -305,6 +308,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut extension_block = None;
     let mut extension_copy = None;
     let mut hem_answers = Vec::new();
+    let mut hem_peers: Vec<PathBuf> = Vec::new();
+    let mut hem_timeout: Option<std::time::Duration> = None;
     let mut extension_derived = None;
     let mut extension_arguments = Vec::<(String, String)>::new();
     let mut extension_services = Vec::new();
@@ -445,6 +450,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         block: None,
                         copy: None,
                         answers: Vec::new(),
+                        peers: Vec::new(),
+                        quiet: hem_output::QUIET_TIME,
                         json: false,
                     });
                     if output.replace(OutputMode::Hem(request)).is_some() {
@@ -458,6 +465,37 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .and_then(|value| value.into_string().ok())
                         .ok_or("--hem-answer requires text in UTF-8")?;
                     hem_answers.push(answer);
+                    continue;
+                }
+                Some("--hem-peer") => {
+                    let peer = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--hem-peer requires a module path")?;
+                    if hem_peers.len() == hem_output::MAX_PEERS {
+                        return Err(format!(
+                            "--hem-peer may be given at most {} times",
+                            hem_output::MAX_PEERS
+                        ));
+                    }
+                    hem_peers.push(peer.into());
+                    continue;
+                }
+                Some("--hem-timeout") => {
+                    let seconds = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .and_then(|value| value.parse::<u64>().ok())
+                        .filter(|seconds| (1..=hem_output::MAX_QUIET_SECONDS).contains(seconds))
+                        .ok_or(format!(
+                            "--hem-timeout requires seconds from 1 to {}",
+                            hem_output::MAX_QUIET_SECONDS
+                        ))?;
+                    set_once(
+                        &mut hem_timeout,
+                        std::time::Duration::from_secs(seconds),
+                        "--hem-timeout",
+                    )?;
                     continue;
                 }
                 Some("--extension-block") => {
@@ -934,16 +972,24 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || !extension_allowed.is_empty()
         {
             return Err(
-                "--run-hem accepts --extension-block, --extension-copy, --hem-answer and --json"
+                "--run-hem accepts --extension-block, --extension-copy, --hem-answer, --hem-peer, --hem-timeout and --json"
                     .into(),
             );
         }
         request.block = extension_block;
         request.copy = extension_copy;
         request.answers = hem_answers;
+        request.peers = hem_peers;
+        if let Some(quiet) = hem_timeout {
+            request.quiet = quiet;
+        }
         request.json = json;
     } else if !hem_answers.is_empty() {
         return Err("--hem-answer requires --run-hem".into());
+    } else if !hem_peers.is_empty() {
+        return Err("--hem-peer requires --run-hem".into());
+    } else if hem_timeout.is_some() {
+        return Err("--hem-timeout requires --run-hem".into());
     } else if let Some(OutputMode::Extension(request)) = &mut output {
         if extension_copy.is_some() && (read_only || device_access.is_some()) {
             return Err("--extension-copy cannot be combined with --read-only or --device".into());

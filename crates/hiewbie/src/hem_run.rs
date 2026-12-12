@@ -72,12 +72,18 @@ pub(crate) enum Event {
     Ended(String),
 }
 
-/// One helper process hosting one loaded module.
+/// One helper process hosting one loaded module and its peers.
 pub(crate) struct Session {
     child: Child,
     input: ChildStdin,
     events: Receiver<Event>,
     pub(crate) module: Module,
+    /// The modules that serve Hem2Hem calls, in the order they were named.
+    pub(crate) peers: Vec<Module>,
+    /// Notes that arrived while the helper unloaded the modules.
+    pub(crate) unload_notes: Vec<String>,
+    /// The Hem2Hem gates the modules asked for, with the status each got.
+    pub(crate) gates: Vec<(String, i32)>,
 }
 
 fn describe_exit(child: &mut Child) -> String {
@@ -107,15 +113,24 @@ fn describe_exit(child: &mut Child) -> String {
 }
 
 impl Session {
-    /// Starts the helper and loads the module. Calls during loading get an
-    /// error result, because no invocation is under way.
-    pub(crate) fn start(helper: &Path, module: &Path) -> Result<Self, String> {
+    /// Starts the helper and loads the module, then each peer that may serve
+    /// its Hem2Hem calls. Calls during loading get an error result, because no
+    /// invocation is under way.
+    pub(crate) fn start(helper: &Path, module: &Path, peers: &[PathBuf]) -> Result<Self, String> {
         // The loader resolves the module's own DLLs next to an absolute path.
-        let module = std::path::absolute(module)
-            .map_err(|error| format!("cannot resolve the module path: {error}"))?;
+        let absolute = |path: &Path| {
+            std::path::absolute(path)
+                .map_err(|error| format!("cannot resolve {}: {error}", path.display()))
+        };
+        let module = absolute(module)?;
+        let peer_paths = peers
+            .iter()
+            .map(|peer| absolute(peer))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut process = Process::new(helper);
         process
             .arg(&module)
+            .args(&peer_paths)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -156,10 +171,17 @@ impl Session {
             input,
             events,
             module: Module::default(),
+            peers: Vec::new(),
+            unload_notes: Vec::new(),
+            gates: Vec::new(),
         };
         let deadline = Instant::now() + LOAD_TIME;
         let mut hello = false;
+        let mut loaded = false;
         loop {
+            if loaded && session.peers.len() == peer_paths.len() {
+                return Ok(session);
+            }
             let left = deadline.saturating_duration_since(Instant::now());
             let event = match session.events.recv_timeout(left) {
                 Ok(event) => event,
@@ -178,9 +200,12 @@ impl Session {
                     }
                     hello = true;
                 }
-                Event::Message(FromHelper::Loaded(module)) if hello => {
+                Event::Message(FromHelper::Loaded(module)) if hello && !loaded => {
                     session.module = module;
-                    return Ok(session);
+                    loaded = true;
+                }
+                Event::Message(FromHelper::PeerLoaded(module)) if loaded => {
+                    session.peers.push(module);
                 }
                 Event::Message(FromHelper::LoadFailed { detail, .. }) => return Err(detail),
                 Event::Message(FromHelper::Request(_)) if hello => {
@@ -189,6 +214,9 @@ impl Session {
                         .map_err(|error| error.to_string())?;
                 }
                 Event::Message(FromHelper::Note(_)) => {}
+                Event::Message(FromHelper::GateRequested { short_name, result }) => {
+                    session.gates.push((short_name, result));
+                }
                 Event::Ended(reason) if reason.is_empty() => {
                     return Err(describe_exit(&mut session.child));
                 }
@@ -226,8 +254,9 @@ impl Session {
         }
     }
 
-    /// Calls the module's unload callback and ends the helper.
-    pub(crate) fn unload(mut self) -> Result<i32, String> {
+    /// Calls the unload callbacks of the module and its peers and ends the
+    /// helper. Notes from that time stay in `unload_notes`.
+    pub(crate) fn unload(&mut self) -> Result<i32, String> {
         self.send(&ToHelper::Unload)
             .map_err(|error| format!("cannot reach the helper: {error}"))?;
         let deadline = Instant::now() + UNLOAD_TIME;
@@ -235,6 +264,10 @@ impl Session {
             let left = deadline.saturating_duration_since(Instant::now());
             match self.next(left) {
                 Some(Event::Message(FromHelper::Unloaded { result })) => return Ok(result),
+                Some(Event::Message(FromHelper::Note(note))) => self.unload_notes.push(note),
+                Some(Event::Message(FromHelper::GateRequested { short_name, result })) => {
+                    self.gates.push((short_name, result));
+                }
                 Some(Event::Message(FromHelper::Request(_))) => {
                     // Unload runs outside an invocation.
                     let _ = self.reply(Reply::Status(status::ERROR));

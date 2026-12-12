@@ -3302,11 +3302,29 @@ file. The module reads its own writes during the run, and the report shows the
 bytes that differ as one proposed edit. Only `--extension-copy PATH` stores the
 edited bytes, in a new file. A module that
 returns an error loses its writes. The report lists the questions and answers, the
-result, the error text the module set, where it asked the editor to go, and notes
-about services it used that hiewbie does not provide yet. `--json` prints the same
-as a schema version 1 object.
+result, the error text the module set, where it asked the editor to go, the
+Hem2Hem gates it asked for, and notes about services it used that hiewbie does not
+provide yet. `--json` prints the same as a schema version 2 object.
 
-A module that only serves other modules through `Hem2HemGate` has nothing to run.
+A module that neither returns nor asks anything for 120 seconds is stopped, for
+example one that opens a window of its own that no one can close.
+`--hem-timeout SECONDS` changes the limit, from 1 to 3600 seconds. The report still
+shows what the module did, with no result, and the command fails. A stopped module
+loses its writes.
+
+Some modules call other modules directly through Hem2Hem: CalcLuator shows its
+output in SciView and evaluates with HiewLua. HIEW loads every module in its `Hem`
+folder at startup; hiewbie loads only the modules you name. Name each module that
+the first one calls with `--hem-peer MODULE`. A peer is native code too and runs
+with your rights. Peers load in the same helper after the module, at most 16, and
+each one gets its own handle. A request for a module that was not named gets the
+SDK's "module not found" status, and the report says to name it:
+
+```sh
+hiewbie --run-hem Hem/CalcLuator.hem --hem-peer Hem/SciView.hem --hem-peer Hem/HiewLua.hem data.bin
+```
+
+A module that only serves other modules, such as SciView, cannot run on its own.
 Modules that restart HIEW itself, such as Elevate, do not work, because the helper
 is not HIEW. The Names and ColorMarker services return an error for now.
 
