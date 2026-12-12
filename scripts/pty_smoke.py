@@ -10390,7 +10390,8 @@ def main() -> int:
         action="store_true",
         help="only run universal Mach-O all-member signature review and exact save/reopen",
     )
-    parser.add_argument("--only-native-encodings", action="store_true", help="only run the native encoding catalog, UTF-32, and discard checks")
+    parser.add_argument("--only-native-encodings", action="store_true",
+                        help="only run encoding selection, checked edits, and decoder indexing")
     parser.add_argument(
         "--only-native-text-hex", action="store_true",
         help="run the Text, Hex, navigation, Files, and Search acceptance cases from #213",
@@ -10676,8 +10677,11 @@ def main() -> int:
             print("PASS: native Text repairs malformed UTF-8 and UTF-16 through raw digit input")
             native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
             print("PASS: native encoding catalog preview, UTF-32 selection and unchanged source bytes/mtime")
+            statistical_text_detection(binary, root / "statistical-text-detection")
+            print("PASS: native Auto and marked binary range detection preserve the source bytes and mtime")
             iso_text_patch(binary, root / "iso-text-patch")
-            print("PASS: native ISO-2022-JP preview, cancel, undo, redo, and exact saved bytes")
+            distant_iso_patch_cancel(binary, root / "distant-iso-patch")
+            print("PASS: native ISO-2022-JP replacement, insertion, deletion and high-offset cancellation")
             text_translation_table(binary, root / "text-translation-table")
             print("PASS: XLT display, search, exact translated export, and unchanged source file")
             text_code_page(binary, root / "text-code-page")
