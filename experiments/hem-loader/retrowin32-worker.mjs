@@ -3,6 +3,7 @@ import init, { new_emulator, Status } from "./glue.js";
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_OUTPUT = 64 * 1024;
 const INSTRUCTION_BUDGET = 500_000;
+const PROMPT_BUDGET_MS = 5_000;
 const GUEST_PATHS = new Set(["peentrypointhere.hem.dll", "xorblock.hem.dll"]);
 
 class ReadOnlyFile {
@@ -33,16 +34,26 @@ class ReadOnlyFile {
     write() { throw new Error("Fixture writes are unavailable"); }
 }
 
-async function replay({ wasm, executable, library, libraryName, budget = INSTRUCTION_BUDGET }) {
+async function replay({ wasm, executable, library, libraryName, budget = INSTRUCTION_BUDGET, promptBuffer }) {
     if (!GUEST_PATHS.has(libraryName) || !Number.isInteger(budget) || budget <= 0 || budget > INSTRUCTION_BUDGET
         || [executable, library].some((file) => !(file instanceof Uint8Array) || file.length === 0 || file.length > MAX_FILE_BYTES)) {
         throw new Error("Invalid HEM fixture input");
+    }
+    let response;
+    if (promptBuffer !== undefined) {
+        if (!(promptBuffer instanceof SharedArrayBuffer) || promptBuffer.byteLength !== Int32Array.BYTES_PER_ELEMENT) {
+            throw new Error("Invalid prompt buffer");
+        }
+        response = new Int32Array(promptBuffer);
     }
     const { memory } = await init({ module_or_path: wasm });
     const files = new Map([["probe.exe", executable], [libraryName, library]]);
     const output = new Uint8Array(MAX_OUTPUT);
     let stdoutBytes = 0;
     let loggedBytes = 0;
+    let promptOpened = false;
+    let promptTimedOut = false;
+    let promptWaitMs = 0;
     const opened = new Set();
     const denied = [];
     function countLog(message) {
@@ -54,6 +65,30 @@ async function replay({ wasm, executable, library, libraryName, budget = INSTRUC
             const name = path.toLowerCase().replace(/^z:\\/, "");
             const readOnly = options.read && !options.write && !options.create && !options.create_new && !options.truncate;
             options.free();
+            if (readOnly && name === "hem-prompt" && response && !promptOpened) {
+                promptOpened = true;
+                opened.add(name);
+                const reply = new ReadOnlyFile(new Uint8Array(1));
+                const read = reply.read.bind(reply);
+                reply.read = (buffer) => {
+                    if (reply.position === 0 && buffer.length !== 0) {
+                        if (Atomics.load(response, 0) !== 0) throw new Error("Prompt reply arrived before the request");
+                        const started = performance.now();
+                        self.postMessage({ phase: "prompt" });
+                        const outcome = Atomics.wait(response, 0, 0, PROMPT_BUDGET_MS);
+                        promptWaitMs = performance.now() - started;
+                        const answer = Atomics.load(response, 0);
+                        if (outcome === "timed-out") {
+                            promptTimedOut = true;
+                            return 0;
+                        }
+                        if (answer !== 1 && answer !== 2) throw new Error("Invalid HEM prompt reply");
+                        reply.bytes[0] = answer === 1 ? 89 : 78; // ASCII Y or N
+                    }
+                    return read(buffer);
+                };
+                return reply;
+            }
             const bytes = files.get(name);
             if (!readOnly || !bytes) {
                 countLog(path);
@@ -77,31 +112,34 @@ async function replay({ wasm, executable, library, libraryName, budget = INSTRUC
         audio() { throw new Error("Guest audio is unavailable"); },
     });
     const started = performance.now();
-    try {
-        emulator.start_exe("Z:\\probe.exe", false);
-        let status = Status.Running;
-        while (status === Status.Running && emulator.instr_count < budget) {
-            const before = emulator.instr_count;
-            // Upstream run(1) enters its debugger single-step path, which does not update the batch counter.
-            status = emulator.run(Math.max(2, Math.min(2048, budget - before)));
-            if (status === Status.Running && emulator.instr_count === before) throw new Error("Guest made no progress");
-        }
-        return {
-            status: status === Status.Exit ? "exit" : status === Status.Running ? "instruction-limit" : Status[status],
-            exitCode: status === Status.Exit ? emulator.exit_code : null,
-            instructions: emulator.instr_count,
-            wallMs: performance.now() - started,
-            memoryBytes: memory.buffer.byteLength,
-            stdout: new TextDecoder("ascii").decode(output.subarray(0, stdoutBytes)),
-            opened: [...opened],
-            denied,
-        };
-    } finally {
-        emulator.free();
+    emulator.start_exe("Z:\\probe.exe", false);
+    let status = Status.Running;
+    while (status === Status.Running && emulator.instr_count < budget) {
+        const before = emulator.instr_count;
+        // Upstream run(1) enters its debugger single-step path, which does not update the batch counter.
+        status = emulator.run(Math.max(2, Math.min(2048, budget - before)));
+        if (status === Status.Running && emulator.instr_count === before) throw new Error("Guest made no progress");
     }
+    const result = {
+        status: status === Status.Exit ? "exit" : status === Status.Running ? "instruction-limit" : Status[status],
+        exitCode: status === Status.Exit ? emulator.exit_code : null,
+        instructions: emulator.instr_count,
+        wallMs: performance.now() - started,
+        promptWaitMs,
+        promptTimedOut,
+        memoryBytes: memory.buffer.byteLength,
+        stdout: new TextDecoder("ascii").decode(output.subarray(0, stdoutBytes)),
+        opened: [...opened],
+        denied,
+    };
+    // On a trapped host call the parent discards the whole instance. Freeing a
+    // wasm-bindgen value whose Rust call did not return would mask the trap.
+    emulator.free();
+    return result;
 }
 
 self.onmessage = async ({ data }) => {
+    self.onmessage = null;
     try {
         self.postMessage(await replay(data));
     } catch (error) {

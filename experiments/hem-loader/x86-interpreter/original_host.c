@@ -9,6 +9,11 @@ __declspec(dllimport) int __stdcall FreeLibrary(void *);
 __declspec(dllimport) void *__stdcall GetStdHandle(int);
 __declspec(dllimport) int __stdcall WriteFile(void *, const char *, u32, u32 *, void *);
 __declspec(dllimport) void __stdcall ExitProcess(u32);
+#ifdef PROBE_INTERACTIVE
+__declspec(dllimport) void *__stdcall CreateFileA(const char *, u32, u32, void *, u32, u32, void *);
+__declspec(dllimport) int __stdcall ReadFile(void *, char *, u32, u32 *, void *);
+__declspec(dllimport) int __stdcall CloseHandle(void *);
+#endif
 
 #pragma pack(push, 1)
 typedef struct {
@@ -132,6 +137,23 @@ static void record_values(const char *name, u32 name_size, u32 size, u32 value) 
 }
 
 #define record(s, a, b) record_values(s, sizeof(s) - 1, a, b)
+
+static int prompt_accepted(void) {
+#ifdef PROBE_INTERACTIVE
+    // The browser fixture implements this exact name as a read-only reply to
+    // the current HEM prompt. The bytes do not come from a host file.
+    void *reply = CreateFileA("Z:\\hem-prompt", 0x80000000u, 1, 0, 3, 0x80, 0);
+    char answer = 0;
+    u32 count = 0;
+    if (reply == (void *)0xffffffffu || !ReadFile(reply, &answer, 1, &count, 0) ||
+        !CloseHandle(reply) || count != 1 || (answer != 'Y' && answer != 'N')) {
+        ExitProcess(91);
+    }
+    return answer == 'Y';
+#else
+    return PROBE_POLICY != CANCEL;
+#endif
+}
 
 #ifdef PROBE_EDIT_REPORT
 static void record_baseline(void) {
@@ -274,7 +296,7 @@ static int gateway(void *input) {
             return -1;
         }
         LINE("guest message requested");
-        return PROBE_POLICY == CANCEL ? 'N' : 'Y';
+        return prompt_accepted() ? 'Y' : 'N';
     case INPUT_ASCII_HEX: {
         if (packet->size != sizeof(DualPrompt)) {
             return -1;
@@ -284,7 +306,7 @@ static int gateway(void *input) {
             !guest_span(request->text, (u32)request->limit)) {
             return -1;
         }
-        if (PROBE_POLICY == CANCEL) {
+        if (!prompt_accepted()) {
             return 0;
         }
         request->text[0] = 'A';

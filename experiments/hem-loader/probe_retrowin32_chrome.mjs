@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [, , glue, guests, peModule, xorModule, chrome] = process.argv;
-assert(chrome, "Usage: node probe_retrowin32_chrome.mjs GLUE_DIR GUEST_DIR PE_HEM XOR_HEM CHROME");
+const [, , glue, guests, peModule, xorModule, chrome, interactiveGuests] = process.argv;
+assert(chrome, "Usage: node probe_retrowin32_chrome.mjs GLUE_DIR GUEST_DIR PE_HEM XOR_HEM CHROME [INTERACTIVE_GUEST_DIR]");
 const modules = {
     pe: { filename: "peentrypointhere.hem.dll", path: peModule },
     xor: { filename: "xorblock.hem.dll", path: xorModule },
@@ -47,6 +47,12 @@ for (const [kind, { filename, path }] of Object.entries(modules)) {
         const exe = await bounded(join(guests, name), 64 * 1024);
         assets.set(`/${name}`, ["application/octet-stream", exe]);
         inputHashes[name] = sha(exe);
+        if (interactiveGuests && index < 2) {
+            const interactive = await bounded(join(interactiveGuests, name), 64 * 1024);
+            const interactiveName = `interactive-${name}`;
+            assets.set(`/${interactiveName}`, ["application/octet-stream", interactive]);
+            inputHashes[interactiveName] = sha(interactive);
+        }
     }
 }
 const wasmBytes = await bounded(join(glue, "glue_bg.wasm"), 16 * 1024 * 1024);
@@ -54,51 +60,103 @@ assets.set("/glue_bg.wasm", ["application/wasm", wasmBytes]);
 assets.set("/glue.js", ["text/javascript", await bounded(join(glue, "glue.js"), 512 * 1024)]);
 assets.set("/worker.mjs", ["text/javascript", await bounded(here("retrowin32-worker.mjs"), 32 * 1024)]);
 
-async function page(config) {
+async function page(config, interactiveEnabled) {
     const buffer = async (path) => {
         const response = await fetch(path);
         if (!response.ok) throw new Error(`Missing ${path}`);
         return new Uint8Array(await response.arrayBuffer());
     };
     const wasm = await WebAssembly.compileStreaming(fetch("/glue_bg.wasm"));
-    async function replay(executable, library, libraryName, budget) {
+    async function replay(executable, library, libraryName, { budget, action } = {}) {
         const worker = new Worker("/worker.mjs", { type: "module" });
-        let timer;
+        const promptBuffer = action ? new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT) : undefined;
+        const prompt = promptBuffer && new Int32Array(promptBuffer);
+        let runTimer;
+        let replyTimer;
+        let activeStarted = performance.now();
+        let activeBudget = 15_000;
+        let prompts = 0;
         try {
             return await new Promise((resolve, reject) => {
-                timer = setTimeout(() => reject(new Error("HEM worker deadline")), 15_000);
+                function startRunTimer() {
+                    activeStarted = performance.now();
+                    runTimer = setTimeout(() => reject(new Error("HEM worker deadline")), activeBudget);
+                }
+                startRunTimer();
                 worker.onerror = (error) => reject(new Error(error.message));
-                worker.onmessage = ({ data }) => resolve(data);
-                worker.postMessage({ wasm, executable, library, libraryName, budget });
+                worker.onmessage = ({ data }) => {
+                    if (data.phase !== "prompt") {
+                        resolve({ ...data, prompts });
+                        return;
+                    }
+                    prompts += 1;
+                    if (!prompt || prompts !== 1) {
+                        reject(new Error("Unexpected HEM prompt"));
+                        return;
+                    }
+                    clearTimeout(runTimer);
+                    activeBudget = Math.max(0, activeBudget - (performance.now() - activeStarted));
+                    if (action === "timeout") {
+                        replyTimer = setTimeout(() => reject(new Error("HEM worker did not report its prompt deadline")), 6_000);
+                        return;
+                    }
+                    replyTimer = setTimeout(() => {
+                        if (action === "abort") {
+                            worker.terminate();
+                            resolve({ status: "aborted", prompts });
+                            return;
+                        }
+                        startRunTimer();
+                        Atomics.store(prompt, 0, action === "accept" ? 1 : 2);
+                        Atomics.notify(prompt, 0);
+                    }, 40);
+                };
+                worker.postMessage({ wasm, executable, library, libraryName, budget, promptBuffer });
             });
         } finally {
-            clearTimeout(timer);
+            clearTimeout(runTimer);
+            clearTimeout(replyTimer);
             worker.terminate();
         }
     }
     const results = {};
+    const interactive = {};
     let instructionLimit;
     for (const [kind, libraryName] of Object.entries(config)) {
         const library = await buffer(libraryName);
         results[kind] = [];
         for (let index = 0; index < 3; index += 1) {
             const executable = await buffer(`${kind}-${index}.exe`);
-            if (!instructionLimit) instructionLimit = await replay(executable, library, libraryName, 2);
+            if (!instructionLimit) instructionLimit = await replay(executable, library, libraryName, { budget: 2 });
             results[kind].push(await replay(executable, library, libraryName));
         }
+        if (interactiveEnabled) {
+            if (!crossOriginIsolated) throw new Error("Interactive HEM requires a cross-origin isolated worker");
+            const accept = await buffer(`interactive-${kind}-0.exe`);
+            const cancel = await buffer(`interactive-${kind}-1.exe`);
+            // Kill a waiting worker first, then use an independent replacement for the same guest.
+            interactive[kind] = {
+                abort: await replay(accept, library, libraryName, { action: "abort" }),
+                timeout: await replay(accept, library, libraryName, { action: "timeout" }),
+                accept: await replay(accept, library, libraryName, { action: "accept" }),
+                cancel: await replay(cancel, library, libraryName, { action: "cancel" }),
+            };
+        }
     }
-    return { browser: navigator.userAgent, imports: WebAssembly.Module.imports(wasm), instructionLimit, results };
+    return { browser: navigator.userAgent, imports: WebAssembly.Module.imports(wasm), instructionLimit, results, interactive };
 }
 
 const config = Object.fromEntries(Object.entries(modules).map(([name, { filename }]) => [name, filename]));
 assets.set("/", ["text/html", "<!doctype html><meta charset=utf-8><title>HEM worker replay</title><script type=module src=/page.mjs></script>"]);
-assets.set("/page.mjs", ["text/javascript", `(${page.toString()})(${JSON.stringify(config)})
+assets.set("/page.mjs", ["text/javascript", `(${page.toString()})(${JSON.stringify(config)}, ${Boolean(interactiveGuests)})
     .catch(error => ({ error: String(error) }))
     .then(report => fetch('/report', { method: 'POST', body: JSON.stringify(report) }));`]);
 
 const { promise: result, resolve: report, reject: fail } = Promise.withResolvers();
 const server = createServer(async (request, response) => {
     response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'");
+    response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
     try {
         if (request.method === "POST" && request.url === "/report") {
             let size = 0;
@@ -136,29 +194,56 @@ try {
     ]);
     assert(!output.error, output.error);
     assert.equal(output.instructionLimit.status, "instruction-limit", JSON.stringify(output.instructionLimit));
-    const verified = {};
-    for (const [kind, cases] of Object.entries(output.results)) {
-        verified[kind] = {};
-        for (const [index, policy] of policies.entries()) {
-            const { stdout, status, exitCode, opened, denied, instructions, memoryBytes, wallMs, error } = cases[index];
-            assert(status === "exit" && exitCode === 0, `${kind}/${policy}: ${error ?? JSON.stringify(cases[index])}`);
-            assert.deepEqual([...opened].sort(), ["probe.exe", modules[kind].filename].sort());
-            assert.deepEqual(denied, []);
-            const lines = stdout.trimEnd().split(/\r?\n/);
-            const expected = native[kind][policy].expected;
-            assert.deepEqual(lines.filter((line) => expected.includes(line)), expected);
-            assert.equal(lines.at(-1), expected.at(-1));
-            assert.deepEqual(lines.filter((line) => line.startsWith("baseline ")), [`baseline ${proposals.baseline.toUpperCase()}`]);
-            const hex = (value, digits) => value.toString(16).padStart(digits, "0").toUpperCase();
-            const patchLines = proposals.cases[kind][policy].map(({ offset, before, after }) => `patch ${hex(offset, 8)} 0000${hex(before, 2)}${hex(after, 2)}`);
-            assert.deepEqual(lines.filter((line) => line.startsWith("patch ")), patchLines);
-            verified[kind][policy] = { exitCode, instructions, memoryBytes, wallMs, matchesNativeTraceAndBytes: true };
+    function verify(kind, policy, result, prompted = false) {
+        const { stdout, status, exitCode, opened, denied, instructions, memoryBytes, wallMs, error, prompts, promptWaitMs } = result;
+        assert(status === "exit" && exitCode === 0, `${kind}/${policy}: ${error ?? JSON.stringify(result)}`);
+        const expectedFiles = ["probe.exe", modules[kind].filename];
+        if (prompted) expectedFiles.push("hem-prompt");
+        assert.deepEqual([...opened].sort(), expectedFiles.sort());
+        assert.deepEqual(denied, []);
+        assert.equal(prompts, Number(prompted));
+        const lines = stdout.trimEnd().split(/\r?\n/);
+        const expected = native[kind][policy].expected;
+        assert.deepEqual(lines.filter((line) => expected.includes(line)), expected);
+        assert.equal(lines.at(-1), expected.at(-1));
+        assert.deepEqual(lines.filter((line) => line.startsWith("baseline ")), [`baseline ${proposals.baseline.toUpperCase()}`]);
+        const hex = (value, digits) => value.toString(16).padStart(digits, "0").toUpperCase();
+        const patchLines = proposals.cases[kind][policy].map(({ offset, before, after }) => `patch ${hex(offset, 8)} 0000${hex(before, 2)}${hex(after, 2)}`);
+        assert.deepEqual(lines.filter((line) => line.startsWith("patch ")), patchLines);
+        const checked = { exitCode, instructions, memoryBytes, wallMs, matchesNativeTraceAndBytes: true };
+        if (prompted) {
+            assert(promptWaitMs > 0, "Expected the guest to wait for an asynchronous reply");
+            checked.promptWaitMs = promptWaitMs;
+        }
+        return checked;
+    }
+    const verified = Object.fromEntries(Object.entries(output.results).map(([kind, cases]) => [kind,
+        Object.fromEntries(policies.map((policy, index) => [policy, verify(kind, policy, cases[index])])),
+    ]));
+    assert.deepEqual(Object.keys(verified).sort(), ["pe", "xor"]);
+    const interactive = {};
+    if (interactiveGuests) {
+        assert.deepEqual(Object.keys(output.interactive).sort(), ["pe", "xor"]);
+        for (const [kind, cases] of Object.entries(output.interactive)) {
+            assert.deepEqual(cases.abort, { status: "aborted", prompts: 1 });
+            const timeout = cases.timeout;
+            assert(timeout.status === "exit" && timeout.exitCode === 91 && timeout.promptTimedOut && timeout.prompts === 1,
+                `${kind}/timeout: ${JSON.stringify(timeout)}`);
+            assert(!timeout.stdout.split(/\r?\n/).some((line) => /^(patch |staged bytes match)/.test(line)),
+                "A timed-out guest must not report a proposal");
+            interactive[kind] = {
+                abort: cases.abort,
+                timeout: { status: "prompt-timeout", exitCode: timeout.exitCode, prompts: timeout.prompts,
+                    promptWaitMs: timeout.promptWaitMs, reportedProposal: false },
+                accept: verify(kind, "accept", cases.accept, true),
+                cancel: verify(kind, "cancel", cases.cancel, true),
+            };
         }
     }
-    assert.deepEqual(Object.keys(verified).sort(), ["pe", "xor"]);
     console.log(JSON.stringify({ browser: output.browser, driverPlatform: process.platform, driverArchitecture: process.arch,
         wasmBytes: wasmBytes.length, wasmSha256: sha(wasmBytes), imports: output.imports, guestSha256: inputHashes,
-        instructionLimit: { requestedInstructions: 2, observedInstructions: output.instructionLimit.instructions }, results: verified }, null, 2));
+        instructionLimit: { requestedInstructions: 2, observedInstructions: output.instructionLimit.instructions },
+        results: verified, ...(interactiveGuests ? { interactive } : {}) }, null, 2));
 } finally {
     deadline.abort();
     server.close();

@@ -337,10 +337,14 @@
   ],
   "guestSha256": {
     "pe-0.exe": "4b598e297b926ec945152c8f3a7792a7467adfe3e8a4b2644ddd3e35440e4b44",
+    "interactive-pe-0.exe": "a416986078648c25807c5f670f2c66e36faa3b26d386cb48d0ddc79734aab253",
     "pe-1.exe": "ebde48c81ea0fffd68bfb3e07121705050325b3b3a727bf50961d1486d387985",
+    "interactive-pe-1.exe": "a6c46a2fdbfde5d3fbf55235a9725f9cc3b586bdf3766d667a3a87ff11742828",
     "pe-2.exe": "b61f5bd6df427348071e8a1a32d268386b66c6a383313aa1a0183aa2bf9900db",
     "xor-0.exe": "a78d83fa3dce8831ce55789e559f9b93dc500901441a4de6050efa98290eac28",
+    "interactive-xor-0.exe": "7aa1922f18bbaff82648b5d7148051a49d7abfe52617781cfb27f1ac005475e1",
     "xor-1.exe": "938ab67b7c749bfb65be8648218bd9e34bc48d16cadb25c90992fb52bbcef5f9",
+    "interactive-xor-1.exe": "8b0212ac83332d9d2dcf2a967989eb6828697468f6124ffc5e77c311e085dd8a",
     "xor-2.exe": "7bc126607216dc9fc53d01c9be4c4a4cdb2c5ae18046c1bc4c0e14e8f41efae2"
   },
   "instructionLimit": {
@@ -353,21 +357,21 @@
         "exitCode": 0,
         "instructions": 37808,
         "memoryBytes": 270532608,
-        "wallMs": 3.299999952316284,
+        "wallMs": 2.4600000381469727,
         "matchesNativeTraceAndBytes": true
       },
       "cancel": {
         "exitCode": 0,
         "instructions": 21706,
         "memoryBytes": 270467072,
-        "wallMs": 1.2000000476837158,
+        "wallMs": 1.1749999523162842,
         "matchesNativeTraceAndBytes": true
       },
       "read-only": {
         "exitCode": 0,
         "instructions": 22891,
         "memoryBytes": 270467072,
-        "wallMs": 1.2000000476837158,
+        "wallMs": 1.125,
         "matchesNativeTraceAndBytes": true
       }
     },
@@ -376,21 +380,21 @@
         "exitCode": 0,
         "instructions": 38795,
         "memoryBytes": 270598144,
-        "wallMs": 2.4000000953674316,
+        "wallMs": 2.130000114440918,
         "matchesNativeTraceAndBytes": true
       },
       "cancel": {
         "exitCode": 0,
         "instructions": 27183,
         "memoryBytes": 270598144,
-        "wallMs": 1.3000001907348633,
+        "wallMs": 1.255000114440918,
         "matchesNativeTraceAndBytes": true
       },
       "read-only": {
         "exitCode": 0,
         "instructions": 27424,
         "memoryBytes": 270598144,
-        "wallMs": 1.2999999523162842,
+        "wallMs": 1.2050001621246338,
         "matchesNativeTraceAndBytes": true
       }
     }
@@ -401,5 +405,65 @@
     "memoryMaximumPages": 5120,
     "status": "missing-host-import",
     "firstMissingImport": "wbg.__wbg_log_940ce50a15c940eb"
+  },
+  "interactive": {
+    "pe": {
+      "abort": {
+        "status": "aborted",
+        "prompts": 1
+      },
+      "timeout": {
+        "status": "prompt-timeout",
+        "exitCode": 91,
+        "prompts": 1,
+        "promptWaitMs": 5001.1050000190735,
+        "reportedProposal": false
+      },
+      "accept": {
+        "exitCode": 0,
+        "instructions": 37866,
+        "memoryBytes": 270532608,
+        "wallMs": 43.47000002861023,
+        "matchesNativeTraceAndBytes": true,
+        "promptWaitMs": 42.07000017166138
+      },
+      "cancel": {
+        "exitCode": 0,
+        "instructions": 21760,
+        "memoryBytes": 270467072,
+        "wallMs": 42.47500014305115,
+        "matchesNativeTraceAndBytes": true,
+        "promptWaitMs": 41.295000076293945
+      }
+    },
+    "xor": {
+      "abort": {
+        "status": "aborted",
+        "prompts": 1
+      },
+      "timeout": {
+        "status": "prompt-timeout",
+        "exitCode": 91,
+        "prompts": 1,
+        "promptWaitMs": 5010.040000200272,
+        "reportedProposal": false
+      },
+      "accept": {
+        "exitCode": 0,
+        "instructions": 38853,
+        "memoryBytes": 270598144,
+        "wallMs": 43.5550000667572,
+        "matchesNativeTraceAndBytes": true,
+        "promptWaitMs": 42.0699999332428
+      },
+      "cancel": {
+        "exitCode": 0,
+        "instructions": 27241,
+        "memoryBytes": 270598144,
+        "wallMs": 42.605000019073486,
+        "matchesNativeTraceAndBytes": true,
+        "promptWaitMs": 41.390000104904175
+      }
+    }
   }
 }

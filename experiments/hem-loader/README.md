@@ -352,6 +352,34 @@ cargo +1.100.1 run --locked --manifest-path "$hiewbie/experiments/wasm-plugins/C
   --bin check_import_free_linkage -- "$glue/glue_bg.wasm"
 ```
 
+#### Asynchronous prompt replies and cancellation
+
+Build the `accept` and `cancel` executables for both modules again with
+`-DPROBE_INTERACTIVE` in addition to `-DPROBE_EDIT_REPORT`. Place those four
+files in `interactive_dir` and pass that directory as the last argument to
+`probe_retrowin32_chrome.mjs` after the Chrome path. The six scripted cases
+still use `build_dir`.
+
+In each interactive run the generated host's synchronous HEM gateway reads
+one byte from a read-only virtual reply file. The worker asks the browser
+page for a decision, then waits on one shared 32-bit cell separate from
+guest memory. The page answers on a later event-loop turn. The local server
+supplies COOP and COEP for [cross-origin isolation](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated).
+The worker's wait has a five-second deadline. The page pauses the active
+execution clock during this wait and starts it again when it delivers a reply.
+
+For each original DLL, the test terminates a worker during the prompt,
+withholds the reply until a second worker exits with a prompt timeout, and
+then runs independent workers for acceptance and denial. A timed-out guest
+returns no byte proposal. Accepted changes and declined proposals match the
+native fixture. A timeout ends the guest call through a normal short read.
+Throwing a JavaScript exception through the Wasm import can leave a borrowed
+wasm-bindgen object that must be discarded with its worker.
+
+This experiment uses one prompt per execution and a fixed reply format. It
+leaves the live editor dialog wiring, multiple simultaneous prompts, and
+HEM-to-HEM reentrancy for the adapter investigation.
+
 ## Static inventory of public HEM releases for #159
 
 The [input manifest](inventory-inputs.json) identifies 13 publicly distributed
