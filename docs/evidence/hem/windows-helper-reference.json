@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "7eb7b534",
+  "source_commit": "487afefd",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -13,10 +13,10 @@
     "container": "hiewbie-hem-ref (buster-home-win, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "7e841128cbb8dbb6f63e6beab23e40d0697364e25d3bda2c02847e00a4482127"
+        "sha256": "73a0f8bfced65f605ec2eb0ece109313ab79926a9bd64b3283b1c6709de0d0d1"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "62b96bdc03114d67380fe9c415a99e95b90f097c05367eea35732fd44e0ae8e8"
+        "sha256": "90113b4d4f6b1cddd59affdb292c654ed21d16c23962b149913ab8dd7fe00e18"
       }
     }
   },
@@ -30,7 +30,7 @@
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
       "size": 307712,
-      "sha256": "62b96bdc03114d67380fe9c415a99e95b90f097c05367eea35732fd44e0ae8e8",
+      "sha256": "90113b4d4f6b1cddd59affdb292c654ed21d16c23962b149913ab8dd7fe00e18",
       "unchanged": true
     }
   },
@@ -376,7 +376,7 @@
       },
       "copy": {
         "size": 307712,
-        "sha256": "482433575cf73c6d06a83eacc72b91929dd2dca9e54f61cf4d4321ab4e46e8ed",
+        "sha256": "5f2034e8bf6e4d7e1108d0d502d2c1d201a963d7d42f77a1211e319e4ef0a35d",
         "changed": [
           {
             "offset": "A0",
@@ -1244,11 +1244,1514 @@
           }
         ],
         "notes": [
-          "the module used the Names service, which hiewbie does not provide yet (162 times)",
-          "the module used the ColorMarker service, which hiewbie does not provide yet (162 times)",
           "3 answers were not used"
         ],
-        "proposed_edit": null
+        "proposed_edit": null,
+        "labels": [
+          {
+            "kind": "comment",
+            "offset": "2",
+            "text": "MicrosoftPe.mz.data1"
+          },
+          {
+            "kind": "comment",
+            "offset": "3C",
+            "text": "MicrosoftPe.mz.ofsPe"
+          },
+          {
+            "kind": "comment",
+            "offset": "78",
+            "text": "MicrosoftPe._m_pe.peSignature"
+          },
+          {
+            "kind": "comment",
+            "offset": "7C",
+            "text": "MicrosoftPe._m_pe.coffHdr.machine"
+          },
+          {
+            "kind": "comment",
+            "offset": "7E",
+            "text": "MicrosoftPe._m_pe.coffHdr.numberOfSections"
+          },
+          {
+            "kind": "comment",
+            "offset": "80",
+            "text": "MicrosoftPe._m_pe.coffHdr.timeDateStamp"
+          },
+          {
+            "kind": "comment",
+            "offset": "84",
+            "text": "MicrosoftPe._m_pe.coffHdr.pointerToSymbolTable"
+          },
+          {
+            "kind": "comment",
+            "offset": "88",
+            "text": "MicrosoftPe._m_pe.coffHdr.numberOfSymbols"
+          },
+          {
+            "kind": "comment",
+            "offset": "8C",
+            "text": "MicrosoftPe._m_pe.coffHdr.sizeOfOptionalHeader"
+          },
+          {
+            "kind": "comment",
+            "offset": "8E",
+            "text": "MicrosoftPe._m_pe.coffHdr.characteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "0",
+            "text": "MicrosoftPe._m_pe.coffHdr._m_symbolTable"
+          },
+          {
+            "kind": "comment",
+            "offset": "90",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.format"
+          },
+          {
+            "kind": "comment",
+            "offset": "92",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.majorLinkerVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "93",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.minorLinkerVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "94",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.sizeOfCode"
+          },
+          {
+            "kind": "comment",
+            "offset": "98",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.sizeOfInitializedData"
+          },
+          {
+            "kind": "comment",
+            "offset": "9C",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.sizeOfUninitializedData"
+          },
+          {
+            "kind": "comment",
+            "offset": "A0",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.addressOfEntryPoint"
+          },
+          {
+            "kind": "comment",
+            "offset": "A4",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.baseOfCode"
+          },
+          {
+            "kind": "comment",
+            "offset": "A8",
+            "text": "MicrosoftPe._m_pe.optionalHdr.std.baseOfData"
+          },
+          {
+            "kind": "comment",
+            "offset": "AC",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.imageBase32"
+          },
+          {
+            "kind": "comment",
+            "offset": "B0",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.sectionAlignment"
+          },
+          {
+            "kind": "comment",
+            "offset": "B4",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.fileAlignment"
+          },
+          {
+            "kind": "comment",
+            "offset": "B8",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.majorOperatingSystemVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "BA",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.minorOperatingSystemVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "BC",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.majorImageVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "BE",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.minorImageVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "C0",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.majorSubsystemVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "C2",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.minorSubsystemVersion"
+          },
+          {
+            "kind": "comment",
+            "offset": "C4",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.win32VersionValue"
+          },
+          {
+            "kind": "comment",
+            "offset": "C8",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfImage"
+          },
+          {
+            "kind": "comment",
+            "offset": "CC",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfHeaders"
+          },
+          {
+            "kind": "comment",
+            "offset": "D0",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.checkSum"
+          },
+          {
+            "kind": "comment",
+            "offset": "D4",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.subsystem"
+          },
+          {
+            "kind": "comment",
+            "offset": "D6",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.dllCharacteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "D8",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfStackReserve32"
+          },
+          {
+            "kind": "comment",
+            "offset": "DC",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfStackCommit32"
+          },
+          {
+            "kind": "comment",
+            "offset": "E0",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfHeapReserve32"
+          },
+          {
+            "kind": "comment",
+            "offset": "E4",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfHeapCommit32"
+          },
+          {
+            "kind": "comment",
+            "offset": "E8",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.loaderFlags"
+          },
+          {
+            "kind": "comment",
+            "offset": "EC",
+            "text": "MicrosoftPe._m_pe.optionalHdr.windows.numberOfRvaAndSizes"
+          },
+          {
+            "kind": "comment",
+            "offset": "F0",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exportTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "F4",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exportTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "F8",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.importTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "FC",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.importTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "100",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.resourceTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "104",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.resourceTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "108",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exceptionTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "10C",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exceptionTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "110",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.certificateTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "114",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.certificateTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "118",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.baseRelocationTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "11C",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.baseRelocationTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "120",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.debug.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "124",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.debug.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "128",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.architecture.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "12C",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.architecture.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "130",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.globalPtr.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "134",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.globalPtr.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "138",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.tlsTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "13C",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.tlsTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "140",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.loadConfigTable.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "144",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.loadConfigTable.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "148",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.boundImport.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "14C",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.boundImport.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "150",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.iat.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "154",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.iat.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "158",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.delayImportDescriptor.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "15C",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.delayImportDescriptor.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "160",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.clrRuntimeHeader.virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "164",
+            "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.clrRuntimeHeader.size"
+          },
+          {
+            "kind": "comment",
+            "offset": "170",
+            "text": "MicrosoftPe._m_pe.sections[0].name"
+          },
+          {
+            "kind": "comment",
+            "offset": "178",
+            "text": "MicrosoftPe._m_pe.sections[0].virtualSize"
+          },
+          {
+            "kind": "comment",
+            "offset": "17C",
+            "text": "MicrosoftPe._m_pe.sections[0].virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "180",
+            "text": "MicrosoftPe._m_pe.sections[0].sizeOfRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "184",
+            "text": "MicrosoftPe._m_pe.sections[0].pointerToRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "188",
+            "text": "MicrosoftPe._m_pe.sections[0].pointerToRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "18C",
+            "text": "MicrosoftPe._m_pe.sections[0].pointerToLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "190",
+            "text": "MicrosoftPe._m_pe.sections[0].numberOfRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "192",
+            "text": "MicrosoftPe._m_pe.sections[0].numberOfLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "194",
+            "text": "MicrosoftPe._m_pe.sections[0].characteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "400",
+            "text": "MicrosoftPe._m_pe.sections[0]._m_body"
+          },
+          {
+            "kind": "comment",
+            "offset": "198",
+            "text": "MicrosoftPe._m_pe.sections[1].name"
+          },
+          {
+            "kind": "comment",
+            "offset": "1A0",
+            "text": "MicrosoftPe._m_pe.sections[1].virtualSize"
+          },
+          {
+            "kind": "comment",
+            "offset": "1A4",
+            "text": "MicrosoftPe._m_pe.sections[1].virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "1A8",
+            "text": "MicrosoftPe._m_pe.sections[1].sizeOfRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "1AC",
+            "text": "MicrosoftPe._m_pe.sections[1].pointerToRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "1B0",
+            "text": "MicrosoftPe._m_pe.sections[1].pointerToRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "1B4",
+            "text": "MicrosoftPe._m_pe.sections[1].pointerToLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "1B8",
+            "text": "MicrosoftPe._m_pe.sections[1].numberOfRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "1BA",
+            "text": "MicrosoftPe._m_pe.sections[1].numberOfLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "1BC",
+            "text": "MicrosoftPe._m_pe.sections[1].characteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "3AE00",
+            "text": "MicrosoftPe._m_pe.sections[1]._m_body"
+          },
+          {
+            "kind": "comment",
+            "offset": "1C0",
+            "text": "MicrosoftPe._m_pe.sections[2].name"
+          },
+          {
+            "kind": "comment",
+            "offset": "1C8",
+            "text": "MicrosoftPe._m_pe.sections[2].virtualSize"
+          },
+          {
+            "kind": "comment",
+            "offset": "1CC",
+            "text": "MicrosoftPe._m_pe.sections[2].virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "1D0",
+            "text": "MicrosoftPe._m_pe.sections[2].sizeOfRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "1D4",
+            "text": "MicrosoftPe._m_pe.sections[2].pointerToRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "1D8",
+            "text": "MicrosoftPe._m_pe.sections[2].pointerToRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "1DC",
+            "text": "MicrosoftPe._m_pe.sections[2].pointerToLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "1E0",
+            "text": "MicrosoftPe._m_pe.sections[2].numberOfRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "1E2",
+            "text": "MicrosoftPe._m_pe.sections[2].numberOfLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "1E4",
+            "text": "MicrosoftPe._m_pe.sections[2].characteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "47800",
+            "text": "MicrosoftPe._m_pe.sections[2]._m_body"
+          },
+          {
+            "kind": "comment",
+            "offset": "1E8",
+            "text": "MicrosoftPe._m_pe.sections[3].name"
+          },
+          {
+            "kind": "comment",
+            "offset": "1F0",
+            "text": "MicrosoftPe._m_pe.sections[3].virtualSize"
+          },
+          {
+            "kind": "comment",
+            "offset": "1F4",
+            "text": "MicrosoftPe._m_pe.sections[3].virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "1F8",
+            "text": "MicrosoftPe._m_pe.sections[3].sizeOfRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "1FC",
+            "text": "MicrosoftPe._m_pe.sections[3].pointerToRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "200",
+            "text": "MicrosoftPe._m_pe.sections[3].pointerToRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "204",
+            "text": "MicrosoftPe._m_pe.sections[3].pointerToLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "208",
+            "text": "MicrosoftPe._m_pe.sections[3].numberOfRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "20A",
+            "text": "MicrosoftPe._m_pe.sections[3].numberOfLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "20C",
+            "text": "MicrosoftPe._m_pe.sections[3].characteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "48200",
+            "text": "MicrosoftPe._m_pe.sections[3]._m_body"
+          },
+          {
+            "kind": "comment",
+            "offset": "210",
+            "text": "MicrosoftPe._m_pe.sections[4].name"
+          },
+          {
+            "kind": "comment",
+            "offset": "218",
+            "text": "MicrosoftPe._m_pe.sections[4].virtualSize"
+          },
+          {
+            "kind": "comment",
+            "offset": "21C",
+            "text": "MicrosoftPe._m_pe.sections[4].virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "220",
+            "text": "MicrosoftPe._m_pe.sections[4].sizeOfRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "224",
+            "text": "MicrosoftPe._m_pe.sections[4].pointerToRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "228",
+            "text": "MicrosoftPe._m_pe.sections[4].pointerToRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "22C",
+            "text": "MicrosoftPe._m_pe.sections[4].pointerToLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "230",
+            "text": "MicrosoftPe._m_pe.sections[4].numberOfRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "232",
+            "text": "MicrosoftPe._m_pe.sections[4].numberOfLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "234",
+            "text": "MicrosoftPe._m_pe.sections[4].characteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "48400",
+            "text": "MicrosoftPe._m_pe.sections[4]._m_body"
+          },
+          {
+            "kind": "comment",
+            "offset": "238",
+            "text": "MicrosoftPe._m_pe.sections[5].name"
+          },
+          {
+            "kind": "comment",
+            "offset": "240",
+            "text": "MicrosoftPe._m_pe.sections[5].virtualSize"
+          },
+          {
+            "kind": "comment",
+            "offset": "244",
+            "text": "MicrosoftPe._m_pe.sections[5].virtualAddress"
+          },
+          {
+            "kind": "comment",
+            "offset": "248",
+            "text": "MicrosoftPe._m_pe.sections[5].sizeOfRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "24C",
+            "text": "MicrosoftPe._m_pe.sections[5].pointerToRawData"
+          },
+          {
+            "kind": "comment",
+            "offset": "250",
+            "text": "MicrosoftPe._m_pe.sections[5].pointerToRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "254",
+            "text": "MicrosoftPe._m_pe.sections[5].pointerToLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "258",
+            "text": "MicrosoftPe._m_pe.sections[5].numberOfRelocations"
+          },
+          {
+            "kind": "comment",
+            "offset": "25A",
+            "text": "MicrosoftPe._m_pe.sections[5].numberOfLinenumbers"
+          },
+          {
+            "kind": "comment",
+            "offset": "25C",
+            "text": "MicrosoftPe._m_pe.sections[5].characteristics"
+          },
+          {
+            "kind": "comment",
+            "offset": "48600",
+            "text": "MicrosoftPe._m_pe.sections[5]._m_body"
+          }
+        ],
+        "colors": [
+          {
+            "offset": "2",
+            "length": "3A",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "3C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "78",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "7C",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "7E",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "80",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "84",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "88",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "8C",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "8E",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "90",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "92",
+            "length": "1",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "93",
+            "length": "1",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "94",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "98",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "9C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "A0",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "A4",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "A8",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "AC",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "B0",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "B4",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "B8",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "BA",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "BC",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "BE",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "C0",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "C2",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "C4",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "C8",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "CC",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "D0",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "D4",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "D6",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "D8",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "DC",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "E0",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "E4",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "E8",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "EC",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "F0",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "F4",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "F8",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "FC",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "100",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "104",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "108",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "10C",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "110",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "114",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "118",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "11C",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "120",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "124",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "128",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "12C",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "130",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "134",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "138",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "13C",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "140",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "144",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "148",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "14C",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "150",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "154",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "158",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "15C",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "160",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "164",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "170",
+            "length": "8",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "178",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "17C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "180",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "184",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "188",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "18C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "190",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "192",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "194",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "400",
+            "length": "3AA00",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "198",
+            "length": "8",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1A0",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1A4",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1A8",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1AC",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1B0",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1B4",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1B8",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1BA",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1BC",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "3AE00",
+            "length": "CA00",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1C0",
+            "length": "8",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1C8",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1CC",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1D0",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1D4",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1D8",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1DC",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1E0",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1E2",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1E4",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "47800",
+            "length": "A00",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1E8",
+            "length": "8",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1F0",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1F4",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1F8",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1FC",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "200",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "204",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "208",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "20A",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "20C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "48200",
+            "length": "200",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "210",
+            "length": "8",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "218",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "21C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "220",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "224",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "228",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "22C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "230",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "232",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "234",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "48400",
+            "length": "200",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "238",
+            "length": "8",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "240",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "244",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "248",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "24C",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "250",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "254",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "258",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "25A",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "25C",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "48600",
+            "length": "2C00",
+            "attribute": "9F",
+            "color": "cyan"
+          }
+        ]
       }
     },
     {

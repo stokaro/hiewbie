@@ -83,7 +83,10 @@ and the fixture for i686 and runs `crates/hiewbie/tests/hem_cli.rs` against
 the release builds and again against debug builds, which check the
 preconditions of the helper's unsafe copies; it also runs the 32-bit unit
 tests. A renamed copy of the fixture plays a peer: it answers through its own
-handle, and without `--hem-peer` the request is "not found".
+handle, and without `--hem-peer` the request is "not found". The fixture also
+adds, reads, finds and deletes names and comments at file offsets and local
+addresses and colors ranges; the test checks the report and that neither the
+file nor the annotation sidecar changes, also for a read-only file.
 
 Public third-party modules may not be redistributed, so they are not in the
 repository or CI. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
@@ -101,7 +104,7 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | SDK Sample1 with Sample2 as a peer | Item 4 receives Sample2's gate, and Sample2 shows its own message through its own handle. Without the peer, the request is "not found" |
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
 | CopyAs 2.00 | Its menu of the block in six notations appears |
-| kiewtai 0.5 | Its MicrosoftPe parser runs; it names and colors fields through Names and ColorMarker (162 calls each), which return an error for now |
+| kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses: 162 calls to each service leave 137 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 136 colored ranges, because later fields at the same offset replace earlier ones. Its alternating white and light-blue backgrounds become yellow and cyan marks |
 | SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
 | CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks |
