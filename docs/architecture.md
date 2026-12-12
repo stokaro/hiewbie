@@ -827,8 +827,14 @@ needs context, it reports indexing progress and Escape shows raw bytes at the
 requested offset. The native scan worker takes 16 KiB steps and yields to
 terminal events. The browser worker takes one 16 KiB step per scheduled turn.
 Each run holds a document revision. Returning to Text can reuse its completed
-checkpoints. Exact CJK search validates candidate boundaries
-through the same decoder and yields after each rejected candidate. Unicode
+checkpoints. Exact CJK search retains each candidate while the decoder proves
+its boundaries and yields after a rejected candidate. Strings and UTF-8 block
+export prepare context before advancing the selected range. A cold context
+probe for these consumers uses at most the operation's requested byte budget
+and never more than 64 KiB. When the probe cannot prove the state, later worker
+steps continue from verified checkpoints, with progress and Escape handled by
+the operation's existing UI. Cancellation keeps completed index work and leaves
+the document, search position, and destination file untouched. Unicode
 searches respect code-unit alignment. ASCII case folding uses scalar meaning
 for EBCDIC and single-byte tables. ISO-2022-JP search and editing, full Unicode
 case folding, and statistical legacy identification remain incomplete.

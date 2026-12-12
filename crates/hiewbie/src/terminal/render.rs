@@ -55,7 +55,9 @@ pub(super) fn render_staging(
     render_write_background(frame, feedback);
     let (title, cancel_status) = match progress {
         Progress::Checkpoint(..) | Progress::Save(..) => (" Save ", "Canceling save"),
-        Progress::Block(..) | Progress::Patch(..) => (" Export ", "Canceling export"),
+        Progress::Block(..) | Progress::BlockIndex(..) | Progress::Patch(..) => {
+            (" Export ", "Canceling export")
+        }
         Progress::Import(..) => (" Import ", "Canceling block import"),
     };
     let mut lines = if canceled {
@@ -76,6 +78,13 @@ pub(super) fn render_staging(
             Progress::Block(copied, total) => vec![
                 Line::raw("Staging block output"),
                 Line::raw(format!("{copied}/{total} bytes")),
+            ],
+            Progress::BlockIndex(position) => vec![
+                Line::raw("Indexing text context"),
+                Line::raw(format!(
+                    "{:X} / {:X}",
+                    position.indexed_until, position.target
+                )),
             ],
             Progress::Patch(stage, processed, total) => vec![
                 Line::raw(stage.map_or("Preparing patch", super::patches::stage_name)),

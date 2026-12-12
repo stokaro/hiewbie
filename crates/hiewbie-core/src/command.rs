@@ -1860,6 +1860,12 @@ impl<S: ByteSource> Editor<S> {
         (searching || collecting).then_some(bytes)
     }
 
+    /// Progress of context indexing before the current encoded search match.
+    #[must_use]
+    pub fn search_decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        self.search.decoder_index_position()
+    }
+
     /// Bytes read while the pending instruction search prepares ELF mapping symbols.
     #[must_use]
     pub fn instruction_search_preparation_bytes_read(&self) -> Option<usize> {

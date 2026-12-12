@@ -2051,6 +2051,26 @@ try {
     assert.deepEqual(await readFile(isoTextFixture), isoTextBytes);
     console.log("PASS: Chromium indexed a cold Text Goto in slices, exposed raw bytes on Escape, and resumed with unchanged source bytes.");
 
+    const cjkSearchFixture = join(directory, "shift-jis-search.bin");
+    const cjkSearchBytes = Buffer.alloc(0x300003);
+    cjkSearchBytes.fill(Buffer.of(0x82, 0xa0));
+    cjkSearchBytes.set([0x82, 0xa6, 0xa6], 0x300000);
+    await writeFile(cjkSearchFixture, cjkSearchBytes);
+    await selectFile("#file", cjkSearchFixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-shift-jis" });
+    await clickLabel("F7 Search");
+    await submit("ｦ");
+    await waitStatus("Indexing search context");
+    await key("Escape");
+    await waitStatus("Search canceled");
+    await waitPosition("0000000000000000");
+    await clickLabel("F7 Search");
+    await submit("ｦ");
+    await waitPosition("0000000000300002");
+    assert.deepEqual(await readFile(cjkSearchFixture), cjkSearchBytes);
+    console.log("PASS: Chromium canceled CJK search context indexing and resumed at the valid character after rejecting a trail-byte match.");
+
     const big5Fixture = join(directory, "big5-screen.bin");
     const big5Bytes = Buffer.of(0x41, 0x88, 0xa3, 0x42, 0x0d, 0x0a, 0x43);
     await writeFile(big5Fixture, big5Bytes);

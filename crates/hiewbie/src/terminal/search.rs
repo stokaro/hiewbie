@@ -1327,8 +1327,16 @@ impl<S: ByteSource> Ui<S> {
                 self.hint("Preparing instruction mapping; Esc cancels");
             }
             Ok(Some(SearchProgress::Pending { next })) => {
-                self.scan_position = Some(next);
-                self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
+                if let Some(position) = self.editor.search_decoder_index_position() {
+                    self.scan_position = None;
+                    self.hint(format!(
+                        "Indexing search context {:X}/{:X}; Esc cancels",
+                        position.indexed_until, position.target
+                    ));
+                } else {
+                    self.scan_position = Some(next);
+                    self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
+                }
             }
             Ok(Some(SearchProgress::Found(offset))) if references => {
                 self.mode_viewports.reference_cursor = None;

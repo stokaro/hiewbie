@@ -2427,7 +2427,7 @@ function renderStrings(data) {
     panel.note.textContent = data.error ?? "";
     panel.note.hidden = !data.error;
     const state = {
-        scanning: `Scanning ${data.scanned} bytes of range length 0x${data.range_length}`,
+        scanning: data.index_status ?? `Scanning ${data.scanned} bytes of range length 0x${data.range_length}`,
         more: "Page cap reached; Next page continues the bounded scan",
         complete: data.rows.length ? "Collection complete" : "No matching strings",
         stale: "Collection is stale",

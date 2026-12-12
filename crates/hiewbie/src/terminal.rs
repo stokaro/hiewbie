@@ -519,7 +519,7 @@ fn run_session(
                 Progress::Checkpoint(..) | Progress::Save(..) => {
                     ui.complete_save_staging(&mut save, result);
                 }
-                Progress::Block(..) => match result {
+                Progress::Block(..) | Progress::BlockIndex(..) => match result {
                     Ok(()) => ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Block)),
                     Err(error) => {
                         export = None;

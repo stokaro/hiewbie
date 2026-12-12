@@ -706,7 +706,8 @@ impl SearchStream {
         self.width
     }
 
-    /// Read at most `budget` source bytes and retain continuation state.
+    /// Budget the scan and decoder context reads and retain continuation state.
+    /// A native match may also read its bounded pattern and character lookahead.
     ///
     /// A found match is returned before the next scan begins. A following call
     /// resumes after that match according to the request's repeat semantics.
@@ -760,6 +761,7 @@ pub struct Search {
     start: FileOffset,
     next: Option<u64>,
     pending_native_hit: Option<u64>,
+    native_seek: crate::encoding::DecoderSeek,
     generation: u64,
     result: Option<SearchProgress>,
 }
@@ -1211,6 +1213,7 @@ impl Search {
             start,
             next: None,
             pending_native_hit: None,
+            native_seek: Default::default(),
             generation,
             result: None,
         }
@@ -1302,7 +1305,7 @@ impl Search {
             } else {
                 first
             };
-            return self.validate_native_candidate(document, hit, boundary);
+            return self.validate_native_candidate(document, hit, boundary, budget);
         }
 
         let width = self.width;
@@ -1390,7 +1393,12 @@ impl Search {
                         // not feed already matched bytes through KMP again.
                         self.next = Some(next);
                         self.pending_native_hit = Some(hit);
-                        return self.validate_native_candidate(document, hit, boundary);
+                        return self.validate_native_candidate(
+                            document,
+                            hit,
+                            boundary,
+                            budget.saturating_sub(count),
+                        );
                     }
                     return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
                 }
@@ -1412,11 +1420,17 @@ impl Search {
         document: &mut Document<S>,
         hit: u64,
         boundary: u64,
+        budget: usize,
     ) -> Result<SearchProgress, Error> {
         let SearchFold::NativeBoundary(id) = self.fold else {
             unreachable!("only native boundary searches retain a candidate")
         };
-        let valid = encoded::valid_boundaries(document, id, hit, self.width)?;
+        let Some(decoder) = self.native_seek.step(document, id, hit, budget)? else {
+            return Ok(SearchProgress::Pending {
+                next: FileOffset::new(hit),
+            });
+        };
+        let valid = encoded::valid_boundaries(document, decoder, hit, self.width)?;
         self.pending_native_hit = None;
         if valid {
             return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
@@ -1433,6 +1447,10 @@ impl Search {
                 next: FileOffset::new(next),
             }
         })
+    }
+
+    fn decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        self.native_seek.position(self.pending_native_hit?)
     }
 
     fn finish(&mut self, result: SearchProgress) -> SearchProgress {
@@ -1509,6 +1527,10 @@ enum SearchResume {
 }
 
 impl SearchSession {
+    pub(crate) fn decoder_index_position(&self) -> Option<crate::encoding::DecoderIndexPosition> {
+        self.pending.as_ref()?.1.decoder_index_position()
+    }
+
     pub(crate) fn take_byte_visit(
         &mut self,
         cursor: FileOffset,

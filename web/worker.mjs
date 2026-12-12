@@ -347,7 +347,7 @@ function publish(requestId, startsHexEdit) {
             operationTimer = undefined;
             try {
                 // Yield after a bounded group so Esc can reach the worker.
-                const steps = action === "text_index_step" ? 1 : 8;
+                const steps = action === "text_index_step" || frame.decoder_indexing ? 1 : 8;
                 for (let step = 0; step < steps; step++) request(command);
                 publish();
             } catch (error) {

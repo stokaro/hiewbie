@@ -22,10 +22,10 @@ pub use catalog::{
 pub use decoder::{DecodeBatch, DecodeProgress, Decoder, decode, decode_first};
 pub use detection::{Detection, DetectionEvidence, detect};
 pub use report::{EncodingSupport, EncodingSupportMatrix, support_matrix};
-pub(crate) use seek::DecoderCheckpoints;
+pub(crate) use seek::{DecoderCheckpoints, DecoderSeek};
 pub use seek::{
-    DecoderIndexProgress, MAX_SEEK_BYTES, character_edit_span, decoder_at, decoder_at_with_cancel,
-    index_decoder_step,
+    DecoderIndexPosition, DecoderIndexProgress, MAX_SEEK_BYTES, character_edit_span, decoder_at,
+    decoder_at_with_cancel, index_decoder_step,
 };
 pub use single_byte::{decode_byte, encode_char, is_roundtrip};
 

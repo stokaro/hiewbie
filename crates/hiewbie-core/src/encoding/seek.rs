@@ -78,6 +78,68 @@ pub enum DecoderIndexProgress {
     Pending { indexed_until: u64 },
 }
 
+/// Byte positions reported while an operation is proving decoder context.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DecoderIndexPosition {
+    pub indexed_until: u64,
+    pub target: u64,
+}
+
+/// Retain the context phase of an incremental consumer without holding a
+/// decoder or a document borrow across worker steps.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DecoderSeek {
+    indexed_until: Option<u64>,
+}
+
+impl DecoderSeek {
+    pub(crate) fn position(&self, target: u64) -> Option<DecoderIndexPosition> {
+        self.indexed_until
+            .map(|indexed_until| DecoderIndexPosition {
+                indexed_until,
+                target,
+            })
+    }
+
+    pub(crate) fn step<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        id: EncodingId,
+        target: u64,
+        budget: usize,
+    ) -> Result<Option<Decoder>, Error> {
+        if budget == 0 {
+            return Ok(None);
+        }
+        if self.indexed_until.is_none() {
+            return match bounded_decoder_at(
+                document,
+                id,
+                target,
+                budget.min(MAX_SEEK_BYTES),
+                || false,
+            ) {
+                Ok(decoder) => Ok(Some(decoder)),
+                Err(Error::DecoderCheckpointRequired { .. }) => {
+                    self.indexed_until = Some(0);
+                    Ok(None)
+                }
+                Err(error) => Err(error),
+            };
+        }
+        match index_decoder_step(document, id, target, budget, || false)? {
+            DecoderIndexProgress::Pending { indexed_until } => {
+                self.indexed_until = Some(indexed_until);
+                Ok(None)
+            }
+            DecoderIndexProgress::Ready(decoder) => {
+                self.indexed_until = None;
+                Ok(Some(decoder))
+            }
+        }
+    }
+}
+
 /// Advance toward an uncached offset by at most `byte_budget` bytes, capped at
 /// [`MAX_SEEK_BYTES`]. Call again with the same offset to reuse the work. The
 /// cache belongs to the document and uses the canonical profile with its
@@ -162,8 +224,18 @@ pub fn decoder_at<S: ByteSource>(
 
 pub fn decoder_at_with_cancel<S: ByteSource>(
     document: &mut Document<S>,
+    id: EncodingId,
+    offset: u64,
+    canceled: impl FnMut() -> bool,
+) -> Result<Decoder, Error> {
+    bounded_decoder_at(document, id, offset, MAX_SEEK_BYTES, canceled)
+}
+
+fn bounded_decoder_at<S: ByteSource>(
+    document: &mut Document<S>,
     mut id: EncodingId,
     offset: u64,
+    contextual_budget: usize,
     mut canceled: impl FnMut() -> bool,
 ) -> Result<Decoder, Error> {
     validate_offset(document, offset, &mut canceled)?;
@@ -177,7 +249,7 @@ pub fn decoder_at_with_cancel<S: ByteSource>(
             generation,
             id,
             offset,
-            offset.saturating_sub(MAX_SEEK_BYTES as u64),
+            offset.saturating_sub(contextual_budget as u64),
         )
     {
         replay_document(document, &mut decoder, offset, &mut canceled)?;
@@ -211,7 +283,7 @@ pub fn decoder_at_with_cancel<S: ByteSource>(
         CodecBackend::Utf8 => 3,
         CodecBackend::Utf16Le | CodecBackend::Utf16Be => (offset % 2 + 2) as usize,
         CodecBackend::Utf32Le | CodecBackend::Utf32Be => (offset % 4) as usize,
-        _ => budget,
+        _ => contextual_budget.min(budget),
     };
     let start = offset.saturating_sub(lookbehind as u64);
     let count = (offset - start) as usize;

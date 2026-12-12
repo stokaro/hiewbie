@@ -891,6 +891,8 @@ struct StringsFrame {
     range_start: String,
     range_length: String,
     scanned: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index_status: Option<String>,
     page: String,
     selected: usize,
     has_previous: bool,
@@ -1222,6 +1224,7 @@ pub(crate) struct Frame {
     ascii_input: bool,
     low_nibble: bool,
     searching: bool,
+    decoder_indexing: bool,
     replaying: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     file_set_search: Option<FileSetSearchFrame>,
@@ -1760,9 +1763,10 @@ impl<S: ByteSource> Session<S> {
         ) {
             self.status.clear();
         }
-        let text_options = matches!(request, Request::TextOptions { .. });
+        let may_need_text_context =
+            matches!(request, Request::TextOptions { .. } | Request::SearchStep);
         if let Err(error) = self.apply(request) {
-            if text_options {
+            if may_need_text_context {
                 self.handle_text_index_error(error);
             } else {
                 self.error(error);
@@ -2772,11 +2776,17 @@ impl<S: ByteSource> Session<S> {
                         "Start string collection again",
                     ))?;
                 self.status = match progress {
-                    StringProgress::Scanning => format!(
-                        "Collecting strings · {} / {} bytes · Esc cancels",
-                        scan.scanned(),
-                        scan.range().len
-                    ),
+                    StringProgress::Scanning => match scan.decoder_index_position() {
+                        Some(position) => format!(
+                            "Indexing string context · {:X} / {:X} · Esc cancels",
+                            position.indexed_until, position.target
+                        ),
+                        None => format!(
+                            "Collecting strings · {} / {} bytes · Esc cancels",
+                            scan.scanned(),
+                            scan.range().len
+                        ),
+                    },
                     StringProgress::More => {
                         "String page is full · open the next page to continue".into()
                     }
@@ -3198,7 +3208,13 @@ impl<S: ByteSource> Session<S> {
                 let different_byte = self.editor.is_searching_different_byte();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
                     Some(SearchProgress::Pending { next }) => {
-                        if let Some(bytes) = self.editor.instruction_search_preparation_bytes_read()
+                        if let Some(position) = self.editor.search_decoder_index_position() {
+                            format!(
+                                "Indexing search context · {:X} / {:X} · Esc cancels",
+                                position.indexed_until, position.target
+                            )
+                        } else if let Some(bytes) =
+                            self.editor.instruction_search_preparation_bytes_read()
                         {
                             format!("Preparing instruction mapping · {bytes} B read · Esc cancels")
                         } else {
@@ -4036,6 +4052,7 @@ impl<S: ByteSource> Session<S> {
                 range_start: String::new(),
                 range_length: String::new(),
                 scanned: String::new(),
+                index_status: None,
                 page: String::new(),
                 selected: review.selected,
                 has_previous: false,
@@ -4063,6 +4080,12 @@ impl<S: ByteSource> Session<S> {
             range_start: format!("{:016X}", scan.range().offset.get()),
             range_length: format!("{:X}", scan.range().len),
             scanned: scan.scanned().to_string(),
+            index_status: scan.decoder_index_position().map(|position| {
+                format!(
+                    "Indexing text context {:X} / {:X} · Esc cancels",
+                    position.indexed_until, position.target
+                )
+            }),
             page: scan.page().to_string(),
             selected: review.selected,
             has_previous: scan.has_previous_page(),
@@ -5142,6 +5165,10 @@ impl<S: ByteSource> Session<S> {
             ascii_input: self.ascii_input,
             low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
+            decoder_indexing: self.editor.search_decoder_index_position().is_some()
+                || strings
+                    .as_ref()
+                    .is_some_and(|frame| frame.index_status.is_some()),
             replaying: self.replay.is_some(),
             file_set_search: self
                 .file_set_search
@@ -10449,6 +10476,63 @@ mod tests {
         assert_eq!(result.cursor, format!("{target:016X}"));
         assert_eq!(result.generation, "0");
         assert!(!result.dirty);
+        assert_eq!(session.editor.document().source().as_slice(), bytes);
+    }
+
+    #[test]
+    fn browser_cold_strings_reports_context_progress_and_can_cancel() {
+        let target = 2 * MAX_READ_BYTES + 1;
+        let mut bytes = b"\x1b$B".to_vec();
+        bytes.extend(b"$\x22".repeat(target / 2 + 8));
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        session
+            .editor
+            .dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(target as u64),
+                len: 8,
+            }))
+            .unwrap();
+        let open = |ticket| Request::StringsOpen {
+            ticket,
+            encoding: "whatwg-iso-2022-jp".into(),
+            minimum: 4,
+            scope: "selection".into(),
+            policy: "printable".into(),
+            filter: String::new(),
+        };
+        session.request(open(1));
+        session.request(Request::StringsStep { ticket: 1 });
+        let frame = session.frame();
+        assert!(frame.decoder_indexing);
+        let strings = frame.strings.unwrap();
+        assert_eq!(strings.state, "scanning");
+        assert!(strings.rows.is_empty());
+        assert!(
+            strings
+                .index_status
+                .unwrap()
+                .contains("Indexing text context")
+        );
+        session.request(Request::StringsStep { ticket: 1 });
+        session.request(Request::StringsCancel);
+        assert!(!session.frame().decoder_indexing);
+        assert!(!session.dirty());
+
+        session.request(open(2));
+        for _ in 0..16 {
+            session.request(Request::StringsStep { ticket: 2 });
+            if session.editor.strings().unwrap().progress() == StringProgress::Complete {
+                break;
+            }
+        }
+        let frame = session.frame();
+        assert!(!frame.decoder_indexing);
+        let strings = frame.strings.unwrap();
+        assert_eq!(strings.state, "complete");
+        let hits = session.editor.strings().unwrap().hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].range.offset.get(), target as u64);
+        assert_eq!(hits[0].preview, "ああああ");
         assert_eq!(session.editor.document().source().as_slice(), bytes);
     }
 

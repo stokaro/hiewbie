@@ -760,8 +760,13 @@ impl StringBrowser {
                 self.request.minimum,
                 scan.page(),
                 match scan.progress() {
-                    StringProgress::Scanning =>
-                        format!("Scanning {}/{}", scan.scanned(), scan.range().len),
+                    StringProgress::Scanning => match scan.decoder_index_position() {
+                        Some(position) => format!(
+                            "Indexing text context {:X}/{:X}",
+                            position.indexed_until, position.target
+                        ),
+                        None => format!("Scanning {}/{}", scan.scanned(), scan.range().len),
+                    },
                     StringProgress::More => format!("{count} {noun}  PgDn more{back}"),
                     StringProgress::Complete => format!("{count} {noun}  end{back}"),
                 },
