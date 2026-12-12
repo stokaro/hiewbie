@@ -232,4 +232,52 @@ executable from that directory and compare its output and exit status to the
 report. Verify the final sentinel as well as status 0, since the interpreter
 may exit successfully after reaching its CPU instruction limit.
 
+## Static inventory of public HEM releases for #159
+
+The [input manifest](inventory-inputs.json) identifies 13 publicly distributed
+archives and the exact ZIP paths, lengths, and hashes for 16 HEM modules and
+four companion DLLs. It includes PeEntryPointHere, XorBlock, the three SDK 0.54
+samples, and a representative dependency sample from the [official catalog][hem-catalog].
+The hashes identify these public releases. The archive contents remain local.
+Only the selected PE metadata is retained in the [observed inventory](inventory-observed.json).
+
+Every examined file is an x86 PE32 DLL. All 16 HEM files export `Hem_Load`.
+The report records loader and exported entry points separately, preferred image
+ranges, section permissions, ordinary and delayed imports, named and ordinal
+symbols, relocation types, and TLS and CLR directory markers. No selected file
+declares a static TLS directory or a delay-import directory. The generated
+test supplies both an ordinary import by ordinal and a delay import by name.
+Four images declare a CLR directory. LLVM 23.1.6 `llvm-readobj` independently
+agreed on all 20 loader entry points, ordinary import-name multisets, and
+export ordinal/name/RVA triples.
+
+| Dependency class | Observed static metadata | Separate evidence and remaining runtime work |
+| --- | --- | --- |
+| Small gateway-focused operation | PeEntryPointHere has no static imports and declares base relocations. | The fixture above exercised its PE-header edit in retrowin32 and WOW64. |
+| Transform and CRT state | XorBlock has 50 named `KERNEL32.dll` imports, including the TLS API and dynamic loader calls. | The fixture exercised the transform, cancellation, and write denial. The remaining Win32 calls require tracing. |
+| Clipboard and crypto | CopyAs imports `USER32.dll` clipboard operations. Hashes imports the same clipboard surface and `bcrypt.dll` hashing functions. | Clipboard and crypto behavior have no runtime evidence here. |
+| HEM-to-HEM services | HiewLua and CalcLuator import `HiewLua.dll`. SciView imports `USER32.dll` and `GDI32.dll`; CalcLuator also imports `ShellExecuteA`. | The catalog describes CalcLuator as a consumer of both HiewLua and SciView. Discovery and inter-module calls require runtime tracing. |
+| Embedded language and format runtimes | The PyHiew archive supplies distinct modules importing `python27.dll` and `python25.dll`. Kiewtai lists `KERNEL32.dll` and `SHLWAPI.dll`. | The catalog describes the Kaitai format runtime. Its footprint and gateway use remain unmeasured. |
+| GUI, managed code, and elevation | The Entropy Analyzer and PInvoke Viewer modules and GUI DLLs all have CLR markers. Elevate imports `ShellExecuteExA`. | The catalog describes Elevate's UAC behavior. These modules remain outside the initial one-module gateway tests. |
+
+Reproduce the JSON with [pefile 2024.8.26](https://github.com/erocarrera/pefile/tree/4b3b1e2e568a88d4f1897d694d684f23d9e270c4)
+(MIT). The isolated requirements file pins the [PyPI wheel](https://pypi.org/project/pefile/2024.8.26/)
+by SHA-256. It has no runtime dependencies. Set `archive_dir` to a directory
+containing the named downloads from the input manifest. From the repository root:
+
+```sh
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install --only-binary=:all: --require-hashes \
+  -r experiments/hem-loader/inventory-requirements.txt
+"$venv/bin/python" -m unittest discover -s experiments/hem-loader -p 'test_inventory_hem.py'
+"$venv/bin/python" experiments/hem-loader/inventory_hem.py "$archive_dir" > "$report"
+cmp "$report" experiments/hem-loader/inventory-observed.json
+```
+
+The reader checks archive and member identities before parsing, reads selected
+members into bounded buffers without extracting them, and gives each PE parser
+subprocess ten seconds. These limits apply to the static inventory command.
+Dynamic measurements and execution limits are separate research work. The
+Python dependency is local to this experiment and does not enter editor builds.
+
 [hem-catalog]: https://www.hiew.ru/hem.html
