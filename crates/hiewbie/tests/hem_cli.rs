@@ -448,3 +448,28 @@ fn names_and_colors_a_module_proposes_are_reported_and_not_stored() {
     ));
     assert_eq!(read_only["labels"], labeled["labels"]);
 }
+
+#[test]
+fn the_module_shares_the_editors_console() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let output = report(&run(
+        &host,
+        &module,
+        &["--hem-answer", "9", "--hem-answer", "Enter"],
+        &file,
+    ));
+    // Entropy Analyzer and PInvoker find HIEW's window through the console
+    // title, which needs the editor's console. A console of the helper's own
+    // would hold only the helper.
+    let text = output["exchanges"][1]["text"][0].as_str().unwrap();
+    let count: u32 = text
+        .strip_prefix("Console shared by ")
+        .and_then(|rest| rest.strip_suffix(" processes"))
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(count >= 2, "{text}");
+}

@@ -69,6 +69,9 @@ pub(super) struct HemModules {
     grants: Vec<HemGrant>,
     /// Where grants are saved; `None` keeps them for the session.
     pub(super) grants_path: Option<PathBuf>,
+    /// Set when a module ends. It shared the console and may have written
+    /// to it, so the next frame repaints the whole screen.
+    pub(super) repaint: bool,
 }
 
 /// The `Hem` folder next to the program, as in HIEW.
@@ -676,6 +679,7 @@ impl<S: ByteSource> Ui<S> {
         let Some(HemDialog::Running(mut run)) = picker.hem.take().map(|dialog| *dialog) else {
             return;
         };
+        self.hem.repaint = true;
         if returned.is_some() {
             let unloaded = run.session.unload();
             for note in std::mem::take(&mut run.session.unload_notes) {

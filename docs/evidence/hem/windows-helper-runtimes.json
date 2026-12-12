@@ -1,0 +1,540 @@
+{
+  "schema_version": 1,
+  "purpose": "Public HEM modules that need the Visual C++ 2010 runtime or Python 2.7, through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
+  "source_commit": "ccb1edd79e3f0dd8de80818de65e828cca9c8c5d",
+  "reproduction": "scripts/hem_windows_reference.py",
+  "host": {
+    "os": [
+      "Microsoft Windows [Version 10.0.20348.5499]",
+      "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
+      "    UBR    REG_DWORD    0x157b",
+      "AMD64 "
+    ],
+    "container": "hiewbie-hem-rt5 (buster-home-win, Hyper-V isolation, servercore:ltsc2022)",
+    "programs": {
+      "hiewbie.exe": {
+        "sha256": "aa11958a6a132b339e017c1dcd8a986943e6caa10a5af7450212d21162e6901f"
+      },
+      "hiewbie-hem-host.exe": {
+        "sha256": "a854c9bdbc4f957d898fb2b5cdf79fedd8e66ce0ee8c34afb5e0d1baf1a298be"
+      }
+    }
+  },
+  "inputs": {
+    "data.bin": {
+      "description": "bytes 00..FF",
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+      "unchanged": true
+    },
+    "pe.exe": {
+      "description": "PE32 copy of the helper built for this run",
+      "size": 307712,
+      "sha256": "a854c9bdbc4f957d898fb2b5cdf79fedd8e66ce0ee8c34afb5e0d1baf1a298be",
+      "unchanged": true
+    },
+    "zlib.bin": {
+      "description": "zlib stream of 64 copies of one test line",
+      "size": 48,
+      "sha256": "79d659cdacd82adab17ace2142a2f1d59168b7421eaa924d28009ca0e4b9af4a",
+      "unchanged": true
+    }
+  },
+  "runtimes": {
+    "vcredist_x86.exe": {
+      "description": "Visual C++ 2010 SP1 runtime (x86), for EntropyAnalyzer and PInvoker",
+      "url": "https://download.microsoft.com/download/C/6/D/C6D0FD4E-9E53-4897-9B91-836EBA2AACD3/vcredist_x86.exe",
+      "sha256": "19c6d6e24901177d73528a28b0f13563ae5674b81f93cf466673ccc4c38ce828",
+      "expected_sha256": "19c6d6e24901177d73528a28b0f13563ae5674b81f93cf466673ccc4c38ce828",
+      "signature": "Valid",
+      "install_exit_code": 0
+    },
+    "python-2.7.18.msi": {
+      "description": "Python 2.7.18 (32-bit), for pyhiew",
+      "url": "https://www.python.org/ftp/python/2.7.18/python-2.7.18.msi",
+      "sha256": "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
+      "expected_sha256": "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
+      "signature": "Valid",
+      "install_exit_code": 0
+    }
+  },
+  "modules": {
+    "XorBlock": {
+      "archive": "https://www.hiew.ru/files/XorBlock.zip",
+      "archive_sha256": "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced",
+      "member": "XorBlock.hem",
+      "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c"
+    },
+    "PeEntryPointHere": {
+      "archive": "https://www.hiew.ru/files/PeEntryPointHere105.zip",
+      "archive_sha256": "d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9",
+      "member": "PeEntryPointHere.hem",
+      "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47"
+    },
+    "Sample1": {
+      "archive": "https://www.hiew.ru/files/HemSdk054.zip",
+      "archive_sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "member": "Compliled/Sample1.hem",
+      "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11"
+    },
+    "Sample2": {
+      "archive": "https://www.hiew.ru/files/HemSdk054.zip",
+      "archive_sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "member": "Compliled/Sample2.hem",
+      "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d"
+    },
+    "Sample3": {
+      "archive": "https://www.hiew.ru/files/HemSdk054.zip",
+      "archive_sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc",
+      "member": "Compliled/Sample3.hem",
+      "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed"
+    },
+    "Hashes": {
+      "archive": "https://github.com/merces/hem-hashes/releases/download/v2.00/hem-hashes_v2.00.zip",
+      "archive_sha256": "4180bcb2231b04340b3a7ce643425444b31082916008f5d1da170e7cbf62d9ae",
+      "member": "hem-hashes/Hashes_200.hem",
+      "sha256": "6b9bff31b5f59bd2566e904f63e555d494b323ed67ba72f39418c85110572474"
+    },
+    "CopyAs": {
+      "archive": "https://github.com/merces/hem-copyas/releases/download/v2.00/hem-copyas-v2.00.zip",
+      "archive_sha256": "5e0f78246deb62a016c821845edd877d91d7a925fa6e28d1627a34778aec89ed",
+      "member": "hem-copyas/CopyAs.hem",
+      "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579"
+    },
+    "kiewtai": {
+      "archive": "https://github.com/taviso/kiewtai/releases/download/v0.5/kiewtai-0.5.zip",
+      "archive_sha256": "2a872490bbfbe3baa7c2614e1bf85d6a767b9e8fa90cd1d64411ee1e6bc122dd",
+      "member": "kiewtai.hem",
+      "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3"
+    },
+    "Elevate": {
+      "archive": "https://www.hiew.ru/files/Elevate103.zip",
+      "archive_sha256": "a5938a827bef5993a99de0cfae51854449872a689730eee6d4980c15aa6b5554",
+      "member": "Elevate.hem",
+      "sha256": "eae30a071192de53e2499ac6a1b9b94127a9d53dbce9e9560383a726243bbfda"
+    },
+    "HiewLua": {
+      "archive": "https://www.hiew.ru/files/HiewLua102.zip",
+      "archive_sha256": "ce902c9be41ea4e9e0e845292506461bfe3b53e2ddf6dc29e4585e615042e045",
+      "member": "Hem/HiewLua.hem",
+      "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6"
+    },
+    "CalcLuator": {
+      "archive": "https://www.hiew.ru/files/CalcLuator102.zip",
+      "archive_sha256": "5090fe8217e712c2cfcb78fdd98f2bbbfb345808949a6d868c43e6cb1197008f",
+      "member": "Hem/CalcLuator.hem",
+      "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008"
+    },
+    "SciView": {
+      "archive": "https://www.hiew.ru/files/SciView102.zip",
+      "archive_sha256": "a89f5e347ed5e39126f5aa3d000bed53db125d5965c030ded7b3d2ec806c21b2",
+      "member": "HEM/SciView.hem",
+      "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d"
+    },
+    "Entropy": {
+      "archive": "https://www.hiew.ru/files/EntropyAnalyzer102.zip",
+      "archive_sha256": "6ab6951c66cc2abd1f20ef965ed6ef9951c28660cbcfecf7d7a0f73254591cb0",
+      "member": "Hem/Entropy.hem",
+      "sha256": "06350e948a24594530c96b5235f22fc6ec707239d31bc8b6c71606bde4d18540"
+    },
+    "PInvoker": {
+      "archive": "https://www.hiew.ru/files/PInvoker100.zip",
+      "archive_sha256": "8be8e96ed36aef127a4627a27b4f21a88e91e65aa1b81ef450c996b1c7200e00",
+      "member": "HEM/PInvoker.hem",
+      "sha256": "b4d9a70d634187f6b4a2d4caba2ef45080c3c576201182ffd33d729c7284d38d"
+    },
+    "pyhiew": {
+      "archive": "https://www.hiew.ru/files/pyhiew030.zip",
+      "archive_sha256": "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686",
+      "member": "pyhiew.hem",
+      "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "entropy-window",
+      "module": "Entropy",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "20"
+      ],
+      "input": "pe.exe",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module did not answer for 20 seconds and was stopped",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\Entropy.hem",
+          "sha256": "06350e948a24594530c96b5235f22fc6ec707239d31bc8b6c71606bde4d18540",
+          "name": "Entropy Analyzer",
+          "short_name": "Entropy",
+          "version": "1.02",
+          "sdk": "0.30",
+          "flags": "00000FDF",
+          "about": [
+            "*****************************************",
+            "* FSC (c) 2015, http://www.fsc-soft.com *",
+            "*****************************************"
+          ]
+        },
+        "result": null,
+        "error": "the module did not answer for 20 seconds and was stopped",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "a console window of the editor's own, as on a desktop",
+      "helper_windows": [
+        {
+          "class": "#32770",
+          "title": "Entropy Analyzer Error",
+          "controls": "OK | Oops, an [un]expected exception in managed code..."
+        },
+        {
+          "class": ".NET-BroadcastEventWindow.4.0.0.0.297b065.0",
+          "title": ".NET-BroadcastEventWindow.4.0.0.0.297b065.0",
+          "controls": ""
+        },
+        {
+          "class": "GDI+ Hook Window Class",
+          "title": "GDI+ Window (hiewbie-hem-host.exe)",
+          "controls": ""
+        }
+      ],
+      "helper_exceptions": [
+        {
+          "count": 3,
+          "type": "System.ArgumentException",
+          "message": "Only TrueType fonts are supported. This is not a TrueType font."
+        },
+        {
+          "count": 1,
+          "type": "System.InvalidOperationException",
+          "message": "Showing a modal dialog box or form when the application is not running in UserInteractive mode is not a valid operation. Specify the ServiceNotification or DefaultDesktopOnly style to display a notification from a service application."
+        },
+        {
+          "count": 1202,
+          "type": "System.NullReferenceException",
+          "message": "Object reference not set to an instance of an object."
+        }
+      ]
+    },
+    {
+      "name": "entropy-no-window",
+      "module": "Entropy",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "20"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\Entropy.hem",
+          "sha256": "06350e948a24594530c96b5235f22fc6ec707239d31bc8b6c71606bde4d18540",
+          "name": "Entropy Analyzer",
+          "short_name": "Entropy",
+          "version": "1.02",
+          "sdk": "0.30",
+          "flags": "00000FDF",
+          "about": [
+            "*****************************************",
+            "* FSC (c) 2015, http://www.fsc-soft.com *",
+            "*****************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Message",
+            "title": "Entropy Analyzer Error",
+            "text": [
+              "Could not find Hiew console window handle"
+            ],
+            "answer": "",
+            "result": 27
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pinvoker-window",
+      "module": "PInvoker",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "20"
+      ],
+      "input": "pe.exe",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module did not answer for 20 seconds and was stopped",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\PInvoker.hem",
+          "sha256": "b4d9a70d634187f6b4a2d4caba2ef45080c3c576201182ffd33d729c7284d38d",
+          "name": "PInvoke Viewer",
+          "short_name": "PInvoker",
+          "version": "1.00",
+          "sdk": "0.30",
+          "flags": "00000207",
+          "about": [
+            "*****************************************",
+            "* FSC (c) 2015, http://www.fsc-soft.com *",
+            "*****************************************"
+          ]
+        },
+        "result": null,
+        "error": "the module did not answer for 20 seconds and was stopped",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "a console window of the editor's own, as on a desktop",
+      "helper_windows": [
+        {
+          "class": "#32770",
+          "title": "PInvoker Warning",
+          "controls": "&Yes | &No | Your PE executable and its dependencies (if any) are going to be loaded  using the Assembly.ReflectionOnlyLoad[From]() function.    Most probably, this is entirely safe and no code will be executed  inside the executable but who (MS?) knows...    You can turn this warning off in PInvokerViewer.cfg file    Do you want to continue?"
+        }
+      ],
+      "helper_exceptions": []
+    },
+    {
+      "name": "pyhiew-hello",
+      "module": "pyhiew",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "4",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\pyhiew.hem",
+          "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.01",
+          "sdk": "0.46",
+          "flags": "00003FDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.3.0 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "fsPlus",
+              "hello",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings",
+              "test_pyshell"
+            ],
+            "answer": "4",
+            "result": 4
+          },
+          {
+            "service": "Message",
+            "title": "Hi",
+            "text": [
+              "Hello world!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew-peid",
+      "module": "pyhiew",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "6",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\pyhiew.hem",
+          "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.01",
+          "sdk": "0.46",
+          "flags": "00003FDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.3.0 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "fsPlus",
+              "hello",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings",
+              "test_pyshell"
+            ],
+            "answer": "6",
+            "result": 6
+          },
+          {
+            "service": "Message",
+            "title": "PEiD",
+            "text": [
+              "No signature was found at the current file offset"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew-decompress",
+      "module": "pyhiew",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--extension-block",
+        "0:30",
+        "--hem-answer",
+        "2",
+        "--hem-answer",
+        "C:\\probe\\out\\decompressed.bin",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "zlib.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\pyhiew.hem",
+          "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.01",
+          "sdk": "0.46",
+          "flags": "00003FDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.3.0 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "fsPlus",
+              "hello",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings",
+              "test_pyshell"
+            ],
+            "answer": "2",
+            "result": 2
+          },
+          {
+            "service": "GetString",
+            "title": "Enter file name:",
+            "text": [
+              ""
+            ],
+            "answer": "C:\\probe\\out\\decompressed.bin",
+            "result": 1
+          },
+          {
+            "service": "Message",
+            "title": "Okay",
+            "text": [
+              "Decompressed successfully!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    }
+  ],
+  "dynamic_win32_trace": null,
+  "decompressed": {
+    "file": "out\\decompressed.bin, written by pyhiew's Decompress script",
+    "sha256": "2e445949ffdc5836d9f97f9b92171c770dade9f38cee1c4432eacb5859ffbc22",
+    "matches_the_compressed_text": true
+  }
+}

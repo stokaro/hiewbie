@@ -116,9 +116,40 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses: 162 calls to each service leave 137 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 136 colored ranges, because later fields at the same offset replace earlier ones. Its alternating white and light-blue backgrounds become yellow and cyan marks |
 | SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
 | CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
-| EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks |
-| pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python |
-| Elevate 1.03 | Stops at its own breakpoint: it needs a console window and restarts the host program, which is the helper |
+| EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks. With the runtime, see below |
+| pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python. With Python, see below |
+| Elevate 1.03 | Stops at its own breakpoint: it needs a console window. A manual run with a console window, in a container where the account is already elevated, returned 1 without a message. It restarts the host program, which is the helper, so it cannot elevate the editor |
+
+[The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
+same script with `--runtimes`, in a fresh container of the same image. The kit
+installs the Visual C++ 2010 SP1 runtime (x86) and Python 2.7.18 (32-bit) from
+their official installers, whose hashes and Authenticode signatures it records,
+and puts pyhiew's `PyHiew` folder next to `hiewbie.exe`:
+
+| Module | Result with the runtime |
+| --- | --- |
+| pyhiew 0.30 | Its script browser lists the eight scripts of the `PyHiew` folder. `hello` shows its message. `PEiD` reads its signature file and checks the cursor offset of a PE file. `Decompress` takes the marked zlib stream, asks for a file name and writes the decompressed bytes, which match the compressed text |
+| EntropyAnalyzer 1.02 | With a console window, it finds the editor's window and starts its .NET viewer. Windows Forms then refuses a modal form outside an interactive desktop, and Server Core has no TrueType fonts, so the viewer reports "an [un]expected exception in managed code" in a message box. The record lists those exceptions from an ETW trace of the helper. Without a console window, it reports "Could not find Hiew console window handle", as HIEW would |
+| PInvoker 1.00 | With a console window, it finds the editor's window and shows its warning about loading assemblies, owned by that window. A manual run with the warning turned off read a .NET assembly and failed to create its viewer: Server Core has no WebBrowser control |
+
+No interactive Windows desktop was available, so the viewers themselves have not
+been seen working.
+
+## Shared console
+
+A module runs in HIEW's process and shares HIEW's console. EntropyAnalyzer and
+PInvoker depend on it: they read the console title and look up the top-level
+window with that title, and show their viewers over it. The helper therefore
+shares the editor's console. Only an editor without a console starts it without
+a window, since Windows would otherwise open a console window for it.
+
+Sharing the console adds no access the module did not have: native code can
+attach to its parent's console by itself. It does let a module write to the
+screen, so the editor repaints the whole screen when a module ends. Ctrl+C and
+Ctrl+Break belong to the editor, and the helper ignores them. The module also
+sees the editor's console title. A console without a window, as in a service or a
+container, gives the modules nothing to find, and they report it as they would
+in HIEW.
 
 ## Program folder
 

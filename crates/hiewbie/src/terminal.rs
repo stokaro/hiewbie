@@ -589,6 +589,9 @@ fn run_session(
             // The capture can overlay a dialog that also draws its own cursor.
             terminal.backend_mut().suppress_caret_for_frame();
         }
+        if std::mem::take(&mut ui.hem.repaint) {
+            terminal.clear()?;
+        }
         let completed = terminal.draw(|frame| ui.render(frame))?;
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none()

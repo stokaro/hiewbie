@@ -7,7 +7,11 @@ writes a directory with the Windows editor, the helper, generated inputs and
 `run.cmd`. Copy that directory to `C:\\probe` on Windows x64, run `run.cmd`,
 and copy `C:\\probe\\out` back. `reduce` turns the outputs into one JSON record.
 
-    hem_windows_reference.py kit --archives DIR --target TARGET_DIR --output KIT
+With `--runtimes DIR`, the kit also installs the runtimes some modules need,
+from the official installers in DIR, and runs the scenarios that need them.
+Use a fresh container for it: the installers change the system.
+
+    hem_windows_reference.py kit --archives DIR --target TARGET_DIR --output KIT [--runtimes DIR]
     hem_windows_reference.py reduce --kit KIT --outputs OUT --commit SHA --record FILE
 """
 
@@ -18,6 +22,7 @@ import hashlib
 import json
 import re
 import shutil
+import zlib
 import zipfile
 from pathlib import Path
 
@@ -50,6 +55,22 @@ ARCHIVES = {
                       "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686"),
 }
 
+# Installers of runtimes that modules need: file, (URL, SHA-256, what it is).
+RUNTIMES = {
+    "vcredist_x86.exe": ("https://download.microsoft.com/download/C/6/D/C6D0FD4E-9E53-4897-9B91-836EBA2AACD3/vcredist_x86.exe",
+                         "19c6d6e24901177d73528a28b0f13563ae5674b81f93cf466673ccc4c38ce828",
+                         "Visual C++ 2010 SP1 runtime (x86), for EntropyAnalyzer and PInvoker"),
+    "python-2.7.18.msi": ("https://www.python.org/ftp/python/2.7.18/python-2.7.18.msi",
+                          "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
+                          "Python 2.7.18 (32-bit), for pyhiew"),
+}
+RUNTIME_INSTALL = [
+    "rt\\vcredist_x86.exe /q /norestart",
+    "echo %errorlevel% > out\\install-vcredist_x86.exe.txt",
+    "msiexec /i C:\\probe\\rt\\python-2.7.18.msi /qn ALLUSERS=1 TARGETDIR=C:\\Python27",
+    "echo %errorlevel% > out\\install-python-2.7.18.msi.txt",
+]
+
 # Module name: archive, member, file in the kit.
 MODULES = {
     "XorBlock": ("XorBlock.zip", "XorBlock.hem", "mods/XorBlock.hem"),
@@ -80,6 +101,8 @@ EXTRA_FILES = [
     ("PInvoker100.zip", "PInvokerViewer.dll", "PInvokerViewer.dll"),
     ("PInvoker100.zip", "PInvokerViewer.cfg", "PInvokerViewer.cfg"),
 ]
+# pyhiew runs the scripts of the PyHiew folder next to the program.
+PYHIEW_FOLDER = ("pyhiew030.zip", "PyHiew/")
 
 
 def answers(*values: str) -> list[str]:
@@ -132,8 +155,98 @@ SCENARIOS = [
     ("pyhiew", "pyhiew", ["--mode", "hex"], "data.bin", None),
 ]
 
+# The runtime scenarios. "window" runs the editor in a console window of its
+# own, as on a desktop, and lists the windows the module opens; the other
+# runs share the console of run.cmd, which has no window.
+DECOMPRESSED = b"hiewbie decompress check\n" * 64
+ZLIB_INPUT = zlib.compress(DECOMPRESSED, 9)
+RUNTIME_SCENARIOS = [
+    ("entropy-window", "Entropy", ["--mode", "hex", "--hem-timeout", "20"], "pe.exe", "window"),
+    ("entropy-no-window", "Entropy", ["--mode", "hex", "--hem-timeout", "20"], "pe.exe", "console"),
+    ("pinvoker-window", "PInvoker", ["--mode", "hex", "--hem-timeout", "20"], "pe.exe", "window"),
+    # Python starts and PEiD reads its signatures within the time limit.
+    ("pyhiew-hello", "pyhiew", ["--mode", "hex", "--hem-timeout", "30", *answers("4", "Enter")], "data.bin",
+     "console"),
+    ("pyhiew-peid", "pyhiew", ["--mode", "hex", "--hem-timeout", "30", *answers("6", "Enter")], "pe.exe",
+     "console"),
+    ("pyhiew-decompress", "pyhiew",
+     ["--mode", "hex", "--hem-timeout", "30", "--extension-block", f"0:{len(ZLIB_INPUT):X}",
+      *answers("2", "C:\\probe\\out\\decompressed.bin", "Enter")], "zlib.bin", "console"),
+]
+
 PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe")
 INPUTS = ("data.bin", "pe.exe")
+RUNTIME_INPUTS = ("zlib.bin",)
+
+# Starts the editor in a console window of its own and lists the windows of
+# the helper while the module runs: their class, title and control texts.
+# An ETW trace of the .NET runtime names the exceptions thrown in the helper,
+# which the modules' viewers catch and report only as a generic error.
+WINDOW_SCRIPT = r"""param($Name, [string[]]$Arguments)
+Add-Type @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class HelperWindows {
+    delegate bool Callback(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Callback callback, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Callback callback, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int count);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    static string Text(IntPtr window, bool name) {
+        var text = new StringBuilder(1024);
+        if (name) GetClassName(window, text, 1024); else GetWindowText(window, text, 1024);
+        return text.ToString().Replace("\r", " ").Replace("\n", " ").Replace("\t", " ");
+    }
+    public static List<string> Of(int process) {
+        var found = new List<string>();
+        EnumWindows((window, data) => {
+            uint owner; GetWindowThreadProcessId(window, out owner);
+            if (owner != process) return true;
+            var controls = new List<string>();
+            EnumChildWindows(window, (child, unused) => {
+                var text = Text(child, false);
+                if (text.Length > 0) controls.Add(text);
+                return true;
+            }, IntPtr.Zero);
+            found.Add(Text(window, true) + "\t" + Text(window, false) + "\t" + String.Join(" | ", controls));
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+'@
+Set-Location C:\probe
+logman create trace hemclr -p Microsoft-Windows-DotNETRuntime 0x8000 5 -o "C:\probe\out\$Name.etl" -ets | Out-Null
+$editor = Start-Process -FilePath C:\probe\hiewbie.exe -ArgumentList $Arguments -WorkingDirectory C:\probe `
+    -RedirectStandardOutput "out\$Name.json" -RedirectStandardError "out\$Name.err" -PassThru
+$null = $editor.Handle
+Start-Sleep -Seconds 10
+$windows = @()
+$helpers = @(Get-Process -Name hiewbie-hem-host -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+foreach ($helper in $helpers) {
+    $windows += [HelperWindows]::Of($helper)
+}
+Set-Content -Path "out\$Name.windows.txt" -Value @($windows | Sort-Object)
+$editor.WaitForExit()
+Set-Content -Path "out\$Name.exit" -Value $editor.ExitCode
+logman stop hemclr -ets | Out-Null
+tracerpt "C:\probe\out\$Name.etl" -o "C:\probe\out\$Name.clr.xml" -of XML -y | Out-Null
+$exceptions = @{}
+$trace = Get-Content -Raw "out\$Name.clr.xml"
+foreach ($entry in $trace -split '<Event xmlns=') {
+    if ($entry -match 'ProcessID="(\d+)"' -and $helpers -contains [int]$Matches[1] -and
+        $entry -match '<ExceptionType>(.*?)</ExceptionType><ExceptionMessage>(.*?)</ExceptionMessage>') {
+        $key = [System.Net.WebUtility]::HtmlDecode("$($Matches[1])`t$($Matches[2])")
+        $exceptions[$key] = 1 + [int]$exceptions[$key]
+    }
+}
+Set-Content -Path "out\$Name.exceptions.txt" -Value @(
+    $exceptions.Keys | Sort-Object | ForEach-Object { "$($exceptions[$_])`t$_" })
+Remove-Item "out\$Name.etl", "out\$Name.clr.xml"
+"""
 
 
 def sha256(data: bytes) -> str:
@@ -149,6 +262,25 @@ def extract(archives: Path, archive: str, member: str) -> bytes:
         return bundle.read(member)
 
 
+def extract_folder(archives: Path, archive: str, prefix: str, output: Path) -> None:
+    url, expected = ARCHIVES[archive]
+    if sha256((archives / archive).read_bytes()) != expected:
+        raise SystemExit(f"{archive} does not match the SHA-256 of {url}")
+    with zipfile.ZipFile(archives / archive) as bundle:
+        for member in bundle.namelist():
+            if member.startswith(prefix) and not member.endswith("/"):
+                target = output / member
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(bundle.read(member))
+
+
+def scenario_command(module: str, options: list[str], file: str, copy: str | None) -> list[str]:
+    command = ["--run-hem", MODULES[module][2].replace("/", "\\"), "--json", *options]
+    if copy:
+        command += ["--extension-copy", f"out\\{copy}"]
+    return command + [file]
+
+
 def kit(arguments: argparse.Namespace) -> None:
     output: Path = arguments.output
     if output.exists():
@@ -158,6 +290,17 @@ def kit(arguments: argparse.Namespace) -> None:
     for archive, member, path in [entry for entry in MODULES.values()] + EXTRA_FILES:
         (output / path).parent.mkdir(parents=True, exist_ok=True)
         (output / path).write_bytes(extract(arguments.archives, archive, member))
+    runtimes: Path | None = arguments.runtimes
+    if runtimes:
+        (output / "rt").mkdir()
+        for name, (url, expected, _) in RUNTIMES.items():
+            data = (runtimes / name).read_bytes()
+            if sha256(data) != expected:
+                raise SystemExit(f"{name} does not match the SHA-256 of {url}")
+            (output / "rt" / name).write_bytes(data)
+        extract_folder(arguments.archives, *PYHIEW_FOLDER, output)
+        (output / "zlib.bin").write_bytes(ZLIB_INPUT)
+        (output / "window.ps1").write_text(WINDOW_SCRIPT.replace("\n", "\r\n"), encoding="utf-8-sig")
     release = arguments.target
     shutil.copyfile(release / "x86_64-pc-windows-msvc/release/hiewbie.exe", output / "hiewbie.exe")
     helper = release / "i686-pc-windows-msvc/release/hiewbie-hem-host.exe"
@@ -181,17 +324,39 @@ def kit(arguments: argparse.Namespace) -> None:
         lines.append(f"certutil -hashfile {name} SHA256 > out\\before-{name}.txt")
     for name, (_, _, path) in MODULES.items():
         lines.append(f"certutil -hashfile {path.replace('/', chr(92))} SHA256 > out\\module-{name}.txt")
-    for name, module, options, file, copy in SCENARIOS:
-        command = ["hiewbie.exe", "--run-hem", MODULES[module][2].replace("/", "\\"), "--json", *options]
-        if copy:
-            command += ["--extension-copy", f"out\\{copy}"]
-        command.append(file)
+    # A runtime kit runs only the scenarios that need the runtimes.
+    for name, module, options, file, copy in [] if runtimes else SCENARIOS:
+        command = ["hiewbie.exe", *scenario_command(module, options, file, copy)]
         lines.append(" ".join(command) + f" > out\\{name}.json 2> out\\{name}.err")
         lines.append(f"echo %errorlevel% > out\\{name}.exit")
         if copy:
             # docker cp cannot always copy these files out of a stopped
             # Hyper-V container; a hex dump in text survives.
             lines.append(f"certutil -f -encodehex out\\{copy} out\\{copy}.hex > nul")
+    if runtimes:
+        for name in RUNTIMES:
+            lines.append(f"certutil -hashfile rt\\{name} SHA256 > out\\runtime-{name}.txt")
+            lines.append(
+                f'powershell -NoProfile -Command "(Get-AuthenticodeSignature rt\\{name}).Status" '
+                f"> out\\signature-{name}.txt"
+            )
+        lines += RUNTIME_INSTALL
+        for name in RUNTIME_INPUTS:
+            lines.append(f"certutil -hashfile {name} SHA256 > out\\before-{name}.txt")
+        for name, module, options, file, how in RUNTIME_SCENARIOS:
+            command = scenario_command(module, options, file, None)
+            if how == "window":
+                quoted = ",".join(f"'{part}'" for part in command)
+                lines.append(
+                    "powershell -NoProfile -ExecutionPolicy Bypass -Command "
+                    f"\"& C:\\probe\\window.ps1 -Name {name} -Arguments @({quoted})\""
+                )
+            else:
+                lines.append(" ".join(["hiewbie.exe", *command]) + f" > out\\{name}.json 2> out\\{name}.err")
+                lines.append(f"echo %errorlevel% > out\\{name}.exit")
+        lines.append("certutil -hashfile out\\decompressed.bin SHA256 > out\\decompressed.txt")
+        for name in RUNTIME_INPUTS:
+            lines.append(f"certutil -hashfile {name} SHA256 > out\\after-{name}.txt")
     for name in INPUTS:
         lines.append(f"certutil -hashfile {name} SHA256 > out\\after-{name}.txt")
     lines.append("echo done > out\\done.txt")
@@ -218,10 +383,16 @@ def reduce(arguments: argparse.Namespace) -> None:
                 data += bytes.fromhex(match.group(1))
         return bytes(data)
 
-    inputs = {name: (kit_dir / name).read_bytes() for name in INPUTS}
+    runtime_kit = (kit_dir / "rt").is_dir()
+    names = INPUTS + RUNTIME_INPUTS if runtime_kit else INPUTS
+    inputs = {name: (kit_dir / name).read_bytes() for name in names}
+    purpose = "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)"
+    if runtime_kit:
+        purpose = ("Public HEM modules that need the Visual C++ 2010 runtime or Python 2.7, "
+                   "through the native 32-bit hiewbie helper on Windows x64 (WOW64)")
     record = {
         "schema_version": 1,
-        "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
+        "purpose": purpose,
         "source_commit": arguments.commit,
         "reproduction": "scripts/hem_windows_reference.py",
         "host": {
@@ -232,6 +403,7 @@ def reduce(arguments: argparse.Namespace) -> None:
             },
         },
         "inputs": {},
+        "runtimes": {},
         "modules": {},
         "scenarios": [],
         "dynamic_win32_trace": None,
@@ -241,7 +413,11 @@ def reduce(arguments: argparse.Namespace) -> None:
         before = certutil_hash(f"before-{name}.txt")
         after = certutil_hash(f"after-{name}.txt")
         record["inputs"][name] = {
-            "description": "bytes 00..FF" if name == "data.bin" else "PE32 copy of the helper built for this run",
+            "description": {
+                "data.bin": "bytes 00..FF",
+                "pe.exe": "PE32 copy of the helper built for this run",
+                "zlib.bin": "zlib stream of 64 copies of one test line",
+            }[name],
             "size": len(data),
             "sha256": local,
             "unchanged": local == before == after,
@@ -253,7 +429,21 @@ def reduce(arguments: argparse.Namespace) -> None:
             "member": member,
             "sha256": certutil_hash(f"module-{name}.txt"),
         }
-    for name, module, options, file, copy in SCENARIOS:
+    if not runtime_kit:
+        del record["runtimes"]
+    for name, (url, expected, description) in RUNTIMES.items() if runtime_kit else []:
+        record["runtimes"][name] = {
+            "description": description,
+            "url": url,
+            "sha256": certutil_hash(f"runtime-{name}.txt"),
+            "expected_sha256": expected,
+            "signature": text(f"signature-{name}.txt").strip(),
+            "install_exit_code": int(text(f"install-{name}.txt").strip()),
+        }
+    scenarios = [(name, module, options, file, None, how) for name, module, options, file, how in RUNTIME_SCENARIOS]
+    if not runtime_kit:
+        scenarios = [(name, module, options, file, copy, None) for name, module, options, file, copy in SCENARIOS]
+    for name, module, options, file, copy, how in scenarios:
         stdout = text(f"{name}.json").strip()
         scenario = {
             "name": name,
@@ -264,6 +454,25 @@ def reduce(arguments: argparse.Namespace) -> None:
             "stderr": text(f"{name}.err").strip(),
             "report": json.loads(stdout) if stdout else None,
         }
+        if how:
+            scenario["console"] = {
+                "window": "a console window of the editor's own, as on a desktop",
+                "console": "the console of run.cmd, which has no window",
+            }[how]
+        if how == "window":
+            # Class, title and control texts of each window of the helper.
+            scenario["helper_windows"] = [
+                dict(zip(("class", "title", "controls"), line.split("\t", 2)))
+                for line in text(f"{name}.windows.txt").splitlines()
+                if line.strip()
+            ]
+            # .NET exceptions thrown in the helper while the module ran.
+            scenario["helper_exceptions"] = [
+                {"count": int(count), "type": kind, "message": message}
+                for count, kind, message in (
+                    line.split("\t", 2) for line in text(f"{name}.exceptions.txt").splitlines() if line.strip()
+                )
+            ]
         if copy:
             copied = decode_hex(f"{copy}.hex")
             original = inputs[file]
@@ -277,6 +486,13 @@ def reduce(arguments: argparse.Namespace) -> None:
                 ],
             }
         record["scenarios"].append(scenario)
+    if runtime_kit:
+        written = certutil_hash("decompressed.txt")
+        record["decompressed"] = {
+            "file": "out\\decompressed.bin, written by pyhiew's Decompress script",
+            "sha256": written,
+            "matches_the_compressed_text": written == sha256(DECOMPRESSED),
+        }
     arguments.record.write_text(json.dumps(record, indent=2) + "\n")
     print(arguments.record)
 
@@ -288,6 +504,7 @@ def main() -> None:
     making.add_argument("--archives", type=Path, required=True)
     making.add_argument("--target", type=Path, required=True)
     making.add_argument("--output", type=Path, required=True)
+    making.add_argument("--runtimes", type=Path)
     reducing = commands.add_parser("reduce")
     reducing.add_argument("--kit", type=Path, required=True)
     reducing.add_argument("--outputs", type=Path, required=True)
