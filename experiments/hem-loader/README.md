@@ -109,3 +109,51 @@ node experiments/hem-loader/probe_theseus_chrome.mjs "$theseus_source/web" "$chr
 
 The recorded worker ran the path-remapped artifact in Chromium 159 on macOS
 arm64. [Browser fixture results](../../docs/evidence/hem-theseus-wasm.json)
+
+## retrowin32 PE32 interpreter fixture for #159
+
+At [retrowin32 revision `7c92430`](https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded),
+the native headless interpreter loaded a generated PE32 DLL in a PE32 guest.
+The host and module run inside the same guest address space. The fixture checks
+process attach, the `Hem_Load` export, guest entry and unload callbacks, and
+two calls into a minimal guest gateway carrying offsets above 4 GiB. It models
+only the interface fields used by the fixture. The input DLL is generated from
+local source and uses no HIEW executable, module, or proprietary header.
+
+Build the external checkout with `cargo +1.100.1 build --locked -p retrowin32
+--no-default-features --features x86-emu`. In a clean output directory, set
+`fixture` to the absolute path of `experiments/hem-loader/x86-interpreter`,
+`llvm_tools` to the LLVM bin directory, `lld` to a linker binary that accepts
+`-flavor link`, and `retrowin32` to the built interpreter.
+
+```sh
+"$llvm_tools/llvm-dlltool" -m i386 -k -d "$fixture/imports.def" -l kernel32.lib
+for source in module host; do
+  "$llvm_tools/clang" --target=i686-pc-windows-msvc -O2 -ffreestanding \
+    -fno-stack-protector -c "$fixture/$source.c" -o "$source.obj"
+done
+"$lld" -flavor link /dll /nodefaultlib /machine:x86 /entry:DllMain@12 \
+  /base:0x10000000 /dynamicbase /timestamp:0 /out:hemprobe.dll module.obj
+"$lld" -flavor link /nodefaultlib /machine:x86 /subsystem:console /entry:start \
+  /timestamp:0 /out:host.exe host.obj kernel32.lib
+"$retrowin32" --exit-after 200000 host.exe
+```
+
+Observed on macOS arm64 with Clang 23.1.6 and the Rust 1.100.1 linker. The
+fixture produced the following guest output and returned status 20. A fresh
+reload would print `reload started with fresh guest state` and exit 0.
+
+```text
+loaded PE32 DLL
+Hem_Load registered entry and unload
+two 64-bit gateway round trips and HEM unload passed
+FreeLibrary returned success
+reload retained guest state
+```
+
+The same PE32 host and DLL ran under WOW64 in Windows Server Core
+10.0.20348.5499 in a Hyper-V container. The host printed `reload started with
+fresh guest state` and exited 0. The pinned interpreter's `FreeLibrary` shim
+returns success without unmapping the module. A working adapter would need its
+own guest isolation and teardown strategy. Browser execution of this interpreter
+and original HEM module coverage remain open.
