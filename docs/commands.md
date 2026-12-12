@@ -3253,6 +3253,13 @@ hiewbie --run-hem XorBlock.hem --mode hex --extension-block 10:20 --hem-answer h
 hiewbie --run-hem PeEntryPointHere.hem --mode code --offset 500 --hem-answer y --json program.exe
 ```
 
+Install modules as for HIEW, with the folder of `hiewbie.exe` in the place of the
+HIEW folder: modules in a `Hem` folder below it, and companion DLLs, settings and
+scripts next to `hiewbie.exe` (for example `HiewLua.dll` and the `LuaScripts`
+folder). Windows looks for a module's DLLs in the module's folder, then in that
+folder, then in the system folders. When a DLL is missing, the error names it,
+for example `MSVCR100.dll` from the Visual C++ 2010 runtime (x86).
+
 A HEM is native code. It runs with your rights and can read and change anything
 your account can, outside the editor. Run only modules you trust. The helper keeps
 the module out of the editor's process and screen, but it is not a sandbox.
