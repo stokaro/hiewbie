@@ -345,6 +345,8 @@ fn run_session(
 
     #[cfg(windows)]
     let mut hem_loan = None;
+    #[cfg(windows)]
+    let mut hem_typed = Vec::new();
     'draw: loop {
         if let Some(error) = ui.startup_macro_error.take() {
             return Err(io::Error::other(format!("startup macro: {error}")));
@@ -589,7 +591,7 @@ fn run_session(
         scan_background = None;
         save_feedback = None;
         #[cfg(windows)]
-        if hem_console::serve(&mut ui, &mut terminal, &mut hem_loan)? {
+        if hem_console::serve(&mut ui, &mut terminal, &mut hem_loan, &mut hem_typed)? {
             continue 'draw;
         }
         let input_caret = ui.has_input_caret();

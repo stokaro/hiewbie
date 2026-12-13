@@ -7,12 +7,15 @@ use std::io;
 use std::time::Duration;
 
 use hiewbie_core::ByteSource;
-use hiewbie_windows_input::LentConsole;
+use hiewbie_windows_input::{LentConsole, WaitingKey, put_back_keys, take_waiting_keys};
 use ratatui::Terminal;
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::Ui;
+
+/// The most keys that wait for the editor's dialogs to close.
+const MAX_TYPED: usize = 256;
 
 /// How long an Escape key may wait unread before the editor takes it as
 /// its own: the module is not reading keys.
@@ -34,6 +37,7 @@ pub(super) fn serve<S: ByteSource>(
     ui: &mut Ui<S>,
     terminal: &mut Terminal<impl Backend<Error = io::Error>>,
     loan: &mut Option<Loan>,
+    typed: &mut Vec<WaitingKey>,
 ) -> io::Result<bool> {
     if !ui.hem_lends_console() {
         if let Some(Loan::Lent { console, .. }) = loan
@@ -46,6 +50,14 @@ pub(super) fn serve<S: ByteSource>(
             && let Some(Loan::Lent { console, .. }) = loan.take()
         {
             console.release()?;
+            // Keys the module typed for HIEW, as Hiew Keyboard Helper does,
+            // and keys the user typed while it worked. HIEW reads them in its
+            // view when the module returns; here they wait until the review
+            // and the other dialogs are closed.
+            typed.extend(take_waiting_keys(MAX_TYPED)?.unwrap_or_default());
+        }
+        if ui.dialog.is_none() && !typed.is_empty() {
+            put_back_keys(&std::mem::take(typed))?;
         }
         return Ok(false);
     }

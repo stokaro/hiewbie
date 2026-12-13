@@ -157,3 +157,30 @@ fn reads_only_modifier_records_in_console_order() {
     // SAFETY: The preceding assertion validated the union tag.
     assert_eq!(unsafe { remaining.Event.KeyEvent.wVirtualKeyCode }, 0x74);
 }
+
+#[test]
+#[ignore = "requires an isolated attached Windows console"]
+fn keys_taken_from_the_console_go_back_in_order() {
+    take_waiting_keys(1 << 16).unwrap();
+    let typed = [
+        WaitingKey {
+            pressed: true,
+            repeat: 1,
+            virtual_key: 0x08,
+            scan_code: 0x0E,
+            unit: 0x7F,
+            control: LEFT_CTRL_PRESSED,
+        },
+        WaitingKey {
+            pressed: true,
+            repeat: 1,
+            virtual_key: 0x41,
+            scan_code: 0x1E,
+            unit: u16::from(b'a'),
+            control: 0,
+        },
+    ];
+    put_back_keys(&typed).unwrap();
+    assert_eq!(take_waiting_keys(16).unwrap().unwrap(), typed);
+    assert_eq!(take_waiting_keys(16).unwrap().unwrap(), []);
+}

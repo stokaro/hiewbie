@@ -3414,7 +3414,12 @@ the module changed the file on disk itself, the report says that too
 (`file_changed`), drops the proposed edit and writes no copy; the command then
 fails if `--extension-copy` was given. For a file above 64 MiB that Windows could
 not watch, the report says that the module may have changed it
-(`file_unverified`) and does the same. `--json` prints the same as a schema version 2 object.
+(`file_unverified`) and does the same. The run ends when the threads the module
+started during the call have ended too, or after 2 seconds, since HIEW goes on
+with the module loaded: Hiew Keyboard Helper types its key from such a thread.
+Keys the module typed into the console input are then taken from it and listed
+(`console_keys` in JSON), so they do not reach the shell; any other key that
+waits there then is taken as well. `--json` prints the same as a schema version 2 object.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.

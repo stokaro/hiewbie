@@ -691,6 +691,50 @@ fn local_to_global_takes_an_address_below_the_image_base_as_relative() {
 }
 
 #[test]
+fn keys_a_module_types_reach_the_console_input_and_the_report() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let mut command = hiewbie();
+    command
+        .env("HIEWBIE_HEM_HOST", &host)
+        .args(["--run-hem", &module, "--json", "--hem-answer", "21"])
+        .arg(&file);
+    // A console of this run's own, without a window: a run of another test
+    // that shares the job's console takes the keys that wait there.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = report(&command.output().unwrap());
+    // Item 21 types Ctrl+Backspace into standard input, as Hiew Keyboard
+    // Helper does. The helper pointed standard input at NUL, and the keys
+    // were lost.
+    let keys = output["console_keys"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{output}"));
+    let typed: Vec<(bool, &str, &str)> = keys
+        .iter()
+        .map(|key| {
+            (
+                key["pressed"].as_bool().unwrap(),
+                key["virtual_key"].as_str().unwrap(),
+                key["control"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        typed,
+        [(true, "08", "0008"), (false, "08", "0008")],
+        "{output}"
+    );
+}
+
+#[test]
 fn a_module_sees_the_editor_as_its_program() {
     let Some((host, module)) = fixture() else {
         return;
