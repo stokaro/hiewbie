@@ -31,7 +31,7 @@ use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Ui, UiAction, escaped_text};
 use crate::hem_labels::{Colored, Label};
 use crate::hem_output::pressable;
-use crate::hem_run::{self, Event, FileStamp, Gateway, Returned, Served, Session};
+use crate::hem_run::{self, Event, FileCheck, FileStamp, Gateway, Returned, Served, Session};
 use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
 
 /// Files examined in one scan of the module folder.
@@ -887,29 +887,22 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let completed = returned.is_some_and(|returned| returned.result >= 0);
-        let changed = run
+        // XorBlock and PeEntryPointHere ask for a reload after writing
+        // through the gateway, and even when canceled. The stamp shows whether
+        // the file changed, so the request alone does not count. When it
+        // cannot tell, the file is read again and the writes are dropped,
+        // since they may describe bytes that are no longer there.
+        let on_disk = run
             .stamp
             .as_ref()
-            .is_some_and(|stamp| stamp.changed(&run.path));
-        // XorBlock and PeEntryPointHere ask for a reload after writing
-        // through the gateway, and even when canceled. The hash shows whether
-        // the file changed; only without one does the request alone count,
-        // and then only when the review has no writes to show.
-        let unseen = run.stamp.as_ref().is_some_and(|stamp| !stamp.hashed());
-        let reread = changed
-            || (unseen
-                && returned.is_some_and(|returned| returned.reload())
-                && !run.gateway.wrote());
-        if changed {
-            run.gateway.notes.push(hem_run::CHANGED_ON_DISK);
+            .map_or(FileCheck::Unchanged, |stamp| stamp.check(&run.path))
+            .outcome(run.gateway.wrote());
+        let reread = on_disk.stale;
+        for note in on_disk.notes {
+            run.gateway.notes.push(note);
         }
         let mut error = None;
-        let proposal = if changed {
-            if run.gateway.wrote() {
-                run.gateway.notes.push(
-                    "its writes were dropped, because they describe the file before that change",
-                );
-            }
+        let proposal = if reread {
             None
         } else if completed {
             match run.gateway.proposal(&mut self.editor) {

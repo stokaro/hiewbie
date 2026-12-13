@@ -749,14 +749,19 @@ try {
         await cdp("DOM.setFileInputFiles", { nodeId, files: paths });
     }
     async function selectFile(selector, path) {
+        let workerCountBeforeClose;
         if (selector === "#file") {
             const current = await evaluate(`({
                 name: document.querySelector("#filename").textContent,
                 position: document.querySelector("#position").textContent,
+                sessions: document.querySelectorAll("#session-list .session-entry").length,
             })`);
             if (current.name !== "hiewbie" && current.position) {
                 assert(!current.position.includes("EDITMODE *"),
                     `fixture transition would discard dirty session ${current.name}`);
+                if (current.sessions === 1) {
+                    workerCountBeforeClose = await evaluate("globalThis.workerProbeForTest().created");
+                }
                 await evaluate('[...document.querySelectorAll("#keys button")][8].click()');
                 await poll("the File sessions panel", async () =>
                     (await text("#dialog-title")) === "File sessions");
@@ -830,6 +835,10 @@ try {
                 console.log(`DIAG network ${JSON.stringify(networkLog.slice(-80))}`);
                 throw new Error(`${error.message}; page state ${state}`);
             }
+            if (workerCountBeforeClose !== undefined) {
+                assert.equal(await evaluate("globalThis.workerProbeForTest().created"), workerCountBeforeClose,
+                    "closing the sole file session must reuse an initialized worker");
+            }
         }
     }
     async function playMacro(path) {
@@ -872,11 +881,6 @@ try {
                 entry.terminated ??= Date.now() - entry.created;
                 return terminate.call(this);
             };
-            const post = worker.postMessage;
-            worker.postMessage = function (message, ...rest) {
-                note("sent:" + String(message?.kind));
-                return Reflect.apply(Object.getPrototypeOf(this).postMessage, this, [message, ...rest]);
-            };
         };
         globalThis.Worker = new Proxy(NativeWorker, {
             construct(target, args, newTarget) {
@@ -890,7 +894,7 @@ try {
             changes.push([Date.now(), event.target.id || event.target.name || "file", [...event.target.files].map((file) => file.name)]);
             if (changes.length > 8) changes.shift();
         }, true);
-        globalThis.workerProbeForTest = () => ({ now: Date.now(), workers, changes });
+        globalThis.workerProbeForTest = () => ({ now: Date.now(), created: nextWorker, workers, changes });
     })()` });
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
     await cdp("Page.navigate", { url: base });

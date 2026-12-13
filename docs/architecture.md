@@ -1047,6 +1047,12 @@ Web Worker per retained local file. The main thread keeps at most 16 selected
 document, cursor, viewport, search, analysis, and transaction state. Session
 switching changes only the rendered worker; a late frame or request response is
 associated with its originating session and cannot update the active one.
+Closing a file releases its worker-owned `File`, cached pages, and origin-private
+edit snapshots before the session disappears. The main thread retains at most
+one acknowledged, empty worker for the next selected file instead of repeatedly
+compiling the same WebAssembly module during file-session churn. A cleanup
+deadline terminates a worker that does not acknowledge the close; that failed
+worker is never reused.
 Dirty or browser-saved switch, reload, and close transitions require an explicit
 keep, discard, or download-first decision. The download-first continuation is
 claimed only by activation of the prepared link. Reload reopens the retained
