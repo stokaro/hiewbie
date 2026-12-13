@@ -988,51 +988,127 @@ impl Returned {
     }
 }
 
-/// Files up to this size are hashed for a [`FileStamp`]. Larger files are
-/// compared by length and modification time only.
+/// Files up to this size are hashed for a [`FileStamp`]. A larger file is
+/// watched for writes instead, where Windows grants the watch.
 const HASHED_BYTES: u64 = 64 << 20;
 
-/// The length, modification time and, for files up to [`HASHED_BYTES`], the
-/// SHA-256 of the open file. A module is native code and can change the file
-/// itself; comparing stamps from before and after a run shows that it did.
-/// The hash matters: Windows does not update the modification time for
-/// writes through a mapped view, which is how CheckSumAdjust writes.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// The open file before a run: its length and modification time, and either
+/// its SHA-256, for files up to [`HASHED_BYTES`], or a watch that sees any
+/// write. A module is native code and can change the file itself; comparing
+/// with the file after the run shows that it did. Length and time are not
+/// enough: Windows does not update the modification time for writes through a
+/// mapped view, which is how CheckSumAdjust writes.
+#[derive(Debug)]
 pub(crate) struct FileStamp {
     len: u64,
     modified: Option<SystemTime>,
     digest: Option<[u8; 32]>,
+    watch: Option<WriteWatch>,
+}
+
+/// What comparing a [`FileStamp`] with the file shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FileCheck {
+    Unchanged,
+    /// The length, the time or the hash differ, a handle wrote the file or
+    /// mapped it for writing, or the file is gone.
+    Changed,
+    /// The file is too large to hash, Windows did not watch it, and its length
+    /// and time are the same: its bytes may have changed.
+    Unknown,
 }
 
 impl FileStamp {
     /// None when the path names no regular file, such as a device.
     pub(crate) fn read(path: &Path) -> Option<Self> {
-        let metadata = std::fs::metadata(path).ok()?;
-        if !metadata.is_file() {
-            return None;
-        }
-        let digest = if metadata.len() <= HASHED_BYTES {
-            Some(digest(path).ok()?)
+        let (len, modified) = file_times(path)?;
+        let (digest, watch) = if len <= HASHED_BYTES {
+            (Some(digest(path).ok()?), None)
         } else {
-            None
+            (None, WriteWatch::start(path).ok())
         };
         Some(Self {
-            len: metadata.len(),
-            modified: metadata.modified().ok(),
+            len,
+            modified,
             digest,
+            watch,
         })
     }
 
-    /// Whether the stamp holds the file's hash, so that [`Self::changed`]
-    /// sees every change.
-    pub(crate) fn hashed(&self) -> bool {
-        self.digest.is_some()
+    /// Compares the file at `path` with this stamp.
+    pub(crate) fn check(&self, path: &Path) -> FileCheck {
+        let Some((len, modified)) = file_times(path) else {
+            return FileCheck::Changed;
+        };
+        let written = self.watch.as_ref().is_some_and(WriteWatch::written);
+        if written || (len, modified) != (self.len, self.modified) {
+            return FileCheck::Changed;
+        }
+        match self.digest {
+            Some(before) if digest(path).ok() != Some(before) => FileCheck::Changed,
+            Some(_) => FileCheck::Unchanged,
+            None if self.watch.is_some() => FileCheck::Unchanged,
+            None => FileCheck::Unknown,
+        }
+    }
+}
+
+impl FileCheck {
+    /// What the end of a run does about the file on disk, given whether the
+    /// module wrote through the gateway. Unless the file is unchanged, the
+    /// editor reads it again and drops those writes, which describe the bytes
+    /// before the change, or may.
+    pub(crate) fn outcome(self, wrote: bool) -> Stale {
+        let (note, dropped) = match self {
+            Self::Unchanged => return Stale::default(),
+            Self::Changed => (
+                CHANGED_ON_DISK,
+                "its writes were dropped, because they describe the file before that change",
+            ),
+            Self::Unknown => (
+                UNVERIFIED_ON_DISK,
+                "its writes were dropped, because they may describe the file before a change",
+            ),
+        };
+        let mut notes = vec![note];
+        if wrote {
+            notes.push(dropped);
+        }
+        Stale { stale: true, notes }
+    }
+}
+
+/// See [`FileCheck::outcome`].
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(crate) struct Stale {
+    pub(crate) stale: bool,
+    pub(crate) notes: Vec<&'static str>,
+}
+
+/// The length and modification time of a regular file.
+fn file_times(path: &Path) -> Option<(u64, Option<SystemTime>)> {
+    let metadata = std::fs::metadata(path).ok()?;
+    metadata
+        .is_file()
+        .then(|| (metadata.len(), metadata.modified().ok()))
+}
+
+#[cfg(windows)]
+use hiewbie_windows_metadata::WriteWatch;
+
+/// Elsewhere no module runs natively, and nothing watches a file.
+#[cfg(not(windows))]
+#[derive(Debug)]
+struct WriteWatch;
+
+#[cfg(not(windows))]
+impl WriteWatch {
+    fn start(_path: &Path) -> io::Result<Self> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
-    /// Whether the file at `path` no longer matches this stamp, including
-    /// when it is gone.
-    pub(crate) fn changed(&self, path: &Path) -> bool {
-        Self::read(path).as_ref() != Some(self)
+    fn written(&self) -> bool {
+        true
     }
 }
 
@@ -1057,6 +1133,9 @@ fn digest(path: &Path) -> io::Result<[u8; 32]> {
 /// The note for a module that changed the open file on disk.
 pub(crate) const CHANGED_ON_DISK: &str =
     "the module changed the file on disk itself, outside hiewbie's review";
+
+/// The note for a file whose change on disk hiewbie cannot rule out.
+pub(crate) const UNVERIFIED_ON_DISK: &str = "the file is larger than 64 MiB and Windows did not watch it for writes, so the module may have changed it on disk itself";
 
 /// The message for a module result below zero.
 pub(crate) fn failure(result: i32, error: Option<&str>) -> String {
@@ -1229,23 +1308,86 @@ mod tests {
         assert_eq!(&edited, b"0123456789");
     }
 
+    /// Writes `byte` at `offset` and puts the modification time back, as a
+    /// write through a mapped view leaves it.
+    fn write_keeping_the_time(path: &Path, offset: u64, byte: u8) {
+        use std::io::{Seek, SeekFrom, Write};
+        let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+        let mut file = std::fs::File::options().write(true).open(path).unwrap();
+        file.seek(SeekFrom::Start(offset)).unwrap();
+        file.write_all(&[byte]).unwrap();
+        file.set_modified(modified).unwrap();
+    }
+
     #[test]
     fn a_stamp_sees_a_change_that_keeps_the_length_and_the_time() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("open.bin");
         std::fs::write(&path, b"0123456789abcdef").unwrap();
         let stamp = FileStamp::read(&path).unwrap();
-        assert!(!stamp.changed(&path));
-        // Windows keeps the time for writes through a mapped view.
-        let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
-        std::fs::write(&path, b"x123456789abcdef").unwrap();
-        let file = std::fs::File::options().write(true).open(&path).unwrap();
-        file.set_modified(modified).unwrap();
-        drop(file);
-        assert!(stamp.changed(&path));
+        assert_eq!(stamp.check(&path), FileCheck::Unchanged);
+        write_keeping_the_time(&path, 0, b'x');
+        assert_eq!(stamp.check(&path), FileCheck::Changed);
         std::fs::remove_file(&path).unwrap();
-        assert!(stamp.changed(&path));
+        assert_eq!(stamp.check(&path), FileCheck::Changed);
         assert!(FileStamp::read(directory.path()).is_none());
+    }
+
+    #[test]
+    fn a_change_or_an_unknown_file_drops_the_writes_and_reads_the_file_again() {
+        assert_eq!(FileCheck::Unchanged.outcome(true), Stale::default());
+        let changed = FileCheck::Changed.outcome(true);
+        assert!(changed.stale);
+        assert_eq!(changed.notes[0], CHANGED_ON_DISK);
+        assert!(changed.notes[1].contains("describe the file before that change"));
+        let unknown = FileCheck::Unknown.outcome(true);
+        assert!(unknown.stale);
+        assert_eq!(unknown.notes[0], UNVERIFIED_ON_DISK);
+        assert!(unknown.notes[1].contains("may describe"));
+        // Without writes there is nothing to drop.
+        assert_eq!(
+            FileCheck::Unknown.outcome(false).notes,
+            [UNVERIFIED_ON_DISK]
+        );
+    }
+
+    #[test]
+    fn a_large_file_is_watched_on_windows_and_unknown_elsewhere() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("large.bin");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(HASHED_BYTES + 1).unwrap();
+        drop(file);
+        // The editor keeps its own handle open during a run.
+        let _editor = std::fs::File::open(&path).unwrap();
+        let stamp = FileStamp::read(&path).unwrap();
+        assert!(stamp.digest.is_none());
+        let quiet = if cfg!(windows) {
+            assert!(stamp.watch.is_some());
+            FileCheck::Unchanged
+        } else {
+            FileCheck::Unknown
+        };
+        // Reading does not count as a change.
+        assert_eq!(std::fs::read(&path).unwrap().len() as u64, HASHED_BYTES + 1);
+        assert_eq!(stamp.check(&path), quiet);
+        // Past the hashed part, with the time put back, only the watch sees it.
+        write_keeping_the_time(&path, HASHED_BYTES, 0x5A);
+        let changed = if cfg!(windows) {
+            FileCheck::Changed
+        } else {
+            FileCheck::Unknown
+        };
+        assert_eq!(stamp.check(&path), changed);
+        // Another length always shows.
+        let stamp = FileStamp::read(&path).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(HASHED_BYTES + 2)
+            .unwrap();
+        assert_eq!(stamp.check(&path), FileCheck::Changed);
     }
 
     #[test]

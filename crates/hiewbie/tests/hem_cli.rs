@@ -689,3 +689,89 @@ fn a_module_may_change_the_file_through_a_view_and_ask_for_a_reload() {
     expected[0] = 0xA5;
     assert_eq!(std::fs::read(&file).unwrap(), expected);
 }
+
+/// Past the 64 MiB that a stamp hashes, so that only the watch sees a write
+/// that keeps the length and the modification time.
+const LARGE: u64 = (64 << 20) + 4096;
+
+/// The bytes of [`input`] at the start of a [`LARGE`] file.
+fn large_input(directory: &Path) -> (PathBuf, Vec<u8>) {
+    let (path, bytes) = input(directory);
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_len(LARGE).unwrap();
+    (path, bytes)
+}
+
+/// The first bytes of the file, as many as `like` has.
+fn start_of(path: &Path, like: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let mut bytes = vec![0; like.len()];
+    std::fs::File::open(path)
+        .unwrap()
+        .read_exact(&mut bytes)
+        .unwrap();
+    bytes
+}
+
+#[test]
+fn writes_through_a_view_to_a_large_file_are_seen_with_or_without_a_reload_request() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, mut expected) = large_input(directory.path());
+    let copy = directory.path().join("copy.bin");
+
+    // A run that only reads and labels leaves the file as it was.
+    let quiet = report(&run(
+        &host,
+        &module,
+        &["--hem-answer", "8", "--hem-answer", "Enter"],
+        &file,
+    ));
+    assert!(quiet.get("file_changed").is_none(), "{quiet}");
+    assert!(quiet.get("file_unverified").is_none(), "{quiet}");
+
+    // Item 14 writes A5 through a view and asks for a reload.
+    let reloaded = report(&run(&host, &module, &["--hem-answer", "14"], &file));
+    assert_eq!(reloaded["reload"], true, "{reloaded}");
+    assert_eq!(reloaded["file_changed"], true, "{reloaded}");
+    expected[0] = 0xA5;
+    assert_eq!(start_of(&file, &expected), expected);
+
+    // Item 19 writes 3C to the second byte through the gateway, then C3 to
+    // the first one through a view, and asks for nothing. The gateway write
+    // describes the bytes before, so it is dropped and no copy is written.
+    let output = run(
+        &host,
+        &module,
+        &[
+            "--hem-answer",
+            "19",
+            "--extension-copy",
+            copy.to_str().unwrap(),
+        ],
+        &file,
+    );
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("the module changed the file itself; no copy written"),
+        "{stderr}"
+    );
+    let mixed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(mixed["result"], 0);
+    assert_eq!(mixed["file_changed"], true, "{mixed}");
+    assert!(mixed.get("reload").is_none(), "{mixed}");
+    assert_eq!(mixed["proposed_edit"], Value::Null, "{mixed}");
+    let notes = mixed["notes"].to_string();
+    assert!(notes.contains("on disk itself"), "{notes}");
+    assert!(
+        notes.contains("describe the file before that change"),
+        "{notes}"
+    );
+    assert!(!copy.exists());
+    expected[0] = 0xC3;
+    assert_eq!(start_of(&file, &expected), expected);
+    assert_eq!(std::fs::metadata(&file).unwrap().len(), LARGE);
+}
