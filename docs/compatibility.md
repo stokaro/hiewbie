@@ -519,7 +519,10 @@ cumulative 256 MiB requested-byte ceiling, and an over-limit request stops
 before it reaches the exchange. Gateway callbacks have their own count ceiling
 and depth one; excess or recursive entries stop before packet decoding. Reads
 or metadata probes outside the selected module are denied as unqualified
-dynamic dependencies. The default restricted policy still denies every HEM
+dynamic dependencies. Initialization, each command execution, and teardown
+have independent scheduler ceilings with phase-specific diagnostics;
+initialization shares its ceiling across DLL loading and `Hem_Load`. The
+default restricted policy still denies every HEM
 service before service-specific pointers are followed, and the original-module
 exchange is test-only, so this implementation checkpoint does not make the
 adapter a shipped capability. The
