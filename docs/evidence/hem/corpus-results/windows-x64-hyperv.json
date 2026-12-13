@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "test",
+  "source_commit": "0ebdabac1c06550160b97bff9f001df222542bd1",
   "backend": {
     "id": "windows-x64-hyperv",
     "title": "Windows x64, native helper",
@@ -12,8 +12,8 @@
     "os": "Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64",
     "desktop": false,
     "programs": {
-      "hiewbie.exe": "de2843b52bf6aaf662288c209e9f32bd0b1807f56249d1d9e3fc918c5dda641f",
-      "hiewbie-hem-host.exe": "16080c8f2407465e07f1c09e029e71137278eb5971d5061ca54348a1dfa07e6a"
+      "hiewbie.exe": "4403af47840713039160367a9f580d134c53a7cd0d1d7b79df73e50fd255452e",
+      "hiewbie-hem-host.exe": "1a52a46d09052ce4ab14e87ad9c6242c2d13b2f815f5f539a8c019b3761df6d8"
     },
     "capabilities": {
       "clipboard": true,
@@ -2254,7 +2254,7 @@
       ],
       "cause": {
         "category": "interface",
-        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
+        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
         "established": true,
         "issues": [
           592
@@ -2564,7 +2564,7 @@
       ],
       "cause": {
         "category": "interface",
-        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
+        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
         "established": true,
         "issues": [
           592

@@ -44,7 +44,7 @@ the result of every scenario is verified; a module that loads is not counted as 
 
 ## Windows x64, native helper
 
-hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `test`.
+hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `0ebdabac1c06`.
 
 20 of 24 supported variants passed.
 
@@ -52,11 +52,11 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 | --- | --- | --- | --- | --- |
 | `dosprog-kbd-cyr` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | hiew-internals: The module translates HIEW's own keyboard input once loaded and works only inside HIEW32.EXE: in hiewbie's helper it reports "Unsupported version of HIEW32.EXE", while HIEW 8.63 shows its CYR/LAT menu. #575 |
 | `dosprog-cursor` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | hiew-internals: The module depends on HIEW32.EXE's console output and works only inside it: in hiewbie's helper it reports "Unsupported version of HIEW32.EXE", while HIEW 8.63 shows its Enable/Disable/Mask menu. #575 |
-| `svd-keyhelp`, `taviso-hiewkey` | `failed` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: keys [] | interface: The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history. #592 |
+| `svd-keyhelp`, `taviso-hiewkey` | `failed` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: keys [] | interface: The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history. #592 |
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated runtime. Darwin 27.2.0, arm64; source commit `test`.
+hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated runtime. Darwin 27.2.0, arm64; source commit `0ebdabac1c06`.
 
 0 of 24 supported variants passed.
 

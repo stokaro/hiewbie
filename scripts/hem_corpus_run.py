@@ -548,13 +548,15 @@ CAUSES = {
         True, [575], lambda outcome: "Unsupported version of HIEW32.EXE" in str((outcome.report or {}).get("error"))),
     "svd-keyhelp": Cause(
         "interface",
-        "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its "
-        "standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
+        "The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it "
+        "returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in "
+        "HIEW 8.63 Ctrl+Backspace opens the file history.",
         True, [592], lambda outcome: not typed_keys(outcome)),
     "taviso-hiewkey": Cause(
         "interface",
-        "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its "
-        "standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
+        "The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it "
+        "returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in "
+        "HIEW 8.63 Ctrl+Backspace opens the file history.",
         True, [592], lambda outcome: not typed_keys(outcome)),
 }
 
