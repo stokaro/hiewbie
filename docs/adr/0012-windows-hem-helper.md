@@ -75,6 +75,25 @@ its entry point therefore proposes the three bytes that change. A result below
 zero discards the writes. The review and the undo step are those of the other
 extensions. A document that changed while the module ran rejects the proposal.
 
+A module can also write the file itself, since it runs with the user's rights.
+PE CheckSum Adjuster opens the current file, rewrites `TimeDateStamp` through a
+mapped view so that the computed checksum matches the stored one, and returns
+`HEM_RETURN_FILERELOAD` so that the host reads the file again. Before the module
+loads, the editor records the file's length, modification time and, for files up
+to 64 MiB, its SHA-256, and compares them when the run ends. The hash is needed:
+on Windows Server 2022 the fixture's write through a mapped view left the
+modification time unchanged. When the file changed, the gateway writes are
+dropped, because they describe the bytes from before the change, and the editor
+reads the file again: F11 when the review closes, through the same path as
+Alt+F4, and `--run-hem` reports `file_changed` and writes no copy.
+
+The reload flag alone is a weak signal: XorBlock and PeEntryPointHere return it
+after writing through the gateway, and XorBlock returns it when canceled too.
+Their writes are reviewed as usual, and the review shows them. Only for a file
+too large to hash, where a write through a mapped view would go unseen, does the
+flag read the file again in F11, and then only when the module wrote nothing
+through the gateway.
+
 ## Evidence
 
 The `hiewbie-hem-fixture` crate is an MIT module written for these tests. It
@@ -132,6 +151,7 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | Names PE (map) 1.30 | Asks for a map file next to the input; Esc ends it. DEP is off, as for PeVerify |
 | PE Sniffer 1.02 | Loads `PESniffer.dll` from the program folder, reads its 638 signatures from `Signs.txt` there and shows its verdict for the file. DEP is off: the DLL has its entry point in its data section |
 | WhereComesFrom 2.02 | Lists the 27,871 references it finds in the generated PE input as one menu; the record keeps the first 200 lines. DEP is off, as for PeVerify |
+| CheckSumAdjust 1.33 | On a copy of the generated PE whose CheckSum is set, it rewrites `TimeDateStamp` in the file and asks for a reload; the report says that the file changed, and the record lists the three bytes of `TimeDateStamp` that changed |
 | LoadMapEx 1.00 | Asks for a map file, reports that it cannot load `pe.map`, and returns 0. It then makes a heap call that Windows reports as heap corruption, which the helper survives (see "Long lists and heap corruption") |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window. A manual run with a console window, in a container where the account is already elevated, returned 1 without a message. It restarts the host program, which is the helper, so it cannot elevate the editor |
 
