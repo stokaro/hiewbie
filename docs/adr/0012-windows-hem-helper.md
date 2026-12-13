@@ -196,13 +196,25 @@ downloaded.
 
 [The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
 same script with `--runtimes`, in a fresh container of the same image. The kit
-installs the Visual C++ 2010 SP1 runtime (x86) and Python 2.7.18 (32-bit) from
-their official installers, whose hashes and Authenticode signatures it records,
-and puts pyhiew's `PyHiew` folder next to `hiewbie.exe`:
+installs the Visual C++ 2010 SP1 runtime (x86), Python 2.7.18 (32-bit) and
+Python 2.5.4 (32-bit) from their official installers, whose hashes and
+Authenticode signatures it records, and puts pyhiew 0.30's `PyHiew` folder next
+to `hiewbie.exe`. pyhiew 0.30 has a module for each Python version, and both
+read that folder.
+
+pyhiew 0.5.1 reads its scripts from the `pyhiew` folder next to the program that
+loaded it, which is the helper. Windows names ignore case, so next to the main
+programs that would be pyhiew 0.30's folder. The kit therefore puts a copy of the
+editor and the helper in `py3`, with pyhiew 0.5.1 and its folder, and `tar` in
+the container unpacks the official 32-bit embeddable package of Python 3.15.3
+there. The package has no signature of its own; the record has the one of its
+`python315.dll`.
 
 | Module | Result with the runtime |
 | --- | --- |
 | pyhiew 0.30 | Its script browser lists the eight scripts of the `PyHiew` folder. `hello` shows its message. `PEiD` reads its signature file and checks the cursor offset of a PE file. `Decompress` takes the marked zlib stream, asks for a file name and writes the decompressed bytes, which match the compressed text |
+| pyhiew 0.30, Python 2.5 module | The script browser lists the same eight scripts, `hello` shows its message, and `Decompress` writes the same bytes as the Python 2.7 module. A manual run before the install was refused with an error that names `python25.dll` |
+| pyhiew 0.5.1 | Its script browser lists the 23 scripts of the `pyhiew` folder. The examples show messages and windows with function keys, read the first 16 bytes, take a string, show the HIEW and SDK versions the editor reports, show the file name, length and cursor offset, mark a block and run a menu. The names example adds two global names, one local name and two comments, and finds each name by its kind. Its counts read 3 local, 3 global and 3 in all, because hiewbie answers each count with the number of all names; [#560](https://github.com/stokaro/hiewbie/issues/560) tracks that. The search example finds a run of CC bytes in a PE file at 421, the next match at 422, and searching backward from 422 finds 422 again: hiewbie counts a match that starts at the offset given, and HIEW's choice there has not been observed. `example_write` asks for confirmation; after F1, hiewbie proposes `TEST` at offset 0 and the copy has it. `Decompress` writes the same bytes as pyhiew 0.30's. `PEiD` finds no signature file, which the 0.5.1 archive does not include, and `EntropyView` reports that PyQt5 is not installed |
 | EntropyAnalyzer 1.02 | With a console window, it finds the editor's window and starts its .NET viewer. Windows Forms then refuses a modal form outside an interactive desktop, and Server Core has no TrueType fonts, so the viewer reports "an [un]expected exception in managed code" in a message box. The record lists those exceptions from an ETW trace of the helper. Without a console window, it reports "Could not find Hiew console window handle", its own message for that case |
 | PInvoker 1.00 | With a console window, it finds the editor's window and shows its warning about loading assemblies, owned by that window. A manual run with the warning turned off read a .NET assembly and failed to create its viewer: Server Core has no WebBrowser control |
 
