@@ -481,7 +481,13 @@ Enable changes nothing. hiewbie's cursor row has the same attributes, cell for
 cell. With KBD_CYR's switch set to Ctrl+Shift, Left Ctrl+Shift and then F in
 the text column of Hex edit mode write A0h, the CP866 code of the Cyrillic
 letter on that key, in HIEW 8.63 and in hiewbie; without the switch HIEW writes
-66h. [The record](evidence/hem/console-hooks.json) lists both programs.
+66h. A second Left Ctrl+Shift turns the translation off again in both. Running
+CURSOR again and picking Disable gives the cursor row its own attributes back
+in both, and the row stays so as the cursor moves. One difference remains:
+while CURSOR's menu of the second run is open, HIEW draws through the hook, so
+the row stays masked until Disable. hiewbie draws the frames of a running module
+without its hook ([#600](https://github.com/stokaro/hiewbie/issues/600)).
+[The record](evidence/hem/console-hooks.json) lists both programs.
 
 ## Shared console
 

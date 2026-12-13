@@ -6,7 +6,7 @@
     "https://github.com/stokaro/hiewbie/issues/597",
     "https://github.com/stokaro/hiewbie/issues/598"
   ],
-  "reproduction": "The HIEW side runs drive.ps1 from scripts/hem_hiew_reference.py with the plan lines 'cursor|data.bin|Hex|F11,Enter,Enter,Down,Down|' and 'cursor-loaded|data.bin|Hex|F11,Escape,Down|', with cursor.HEM as the only module of the scenario folder. The hiewbie side runs scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1 with the keys below, with cursor.HEM granted, and hiewbie --run-hem --json --hem-answer N for each module, in a console without a window. Both run in Hyper-V isolated containers without a network. For KBD_CYR the HIEW side uses the plan lines 'kbd|data.bin|Hex|F11,Enter,Enter,Ctrl+LeftShift,F3,Tab,f,F9|' and 'kbd-off|data.bin|Hex|F11,Enter,Enter,F3,Tab,f,F9|' with KBD_CYR.HEM as the only module; the hiewbie side types the keys below into a copy of data.bin made in the container. Ctrl+LeftShift writes Left Ctrl down, Left Shift down, Left Shift up and Left Ctrl up, each record with the modifier state after it.",
+  "reproduction": "The HIEW side runs drive.ps1 from scripts/hem_hiew_reference.py with the plan lines 'cursor|data.bin|Hex|F11,Enter,Enter,Down,Down|' and 'cursor-loaded|data.bin|Hex|F11,Escape,Down|', with cursor.HEM as the only module of the scenario folder. The hiewbie side runs scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1 with the keys below, with cursor.HEM granted, and hiewbie --run-hem --json --hem-answer N for each module, in a console without a window. Both run in Hyper-V isolated containers without a network. For KBD_CYR the HIEW side uses the plan lines 'kbd|data.bin|Hex|F11,Enter,Enter,Ctrl+LeftShift,F3,Tab,f,F9|' and 'kbd-off|data.bin|Hex|F11,Enter,Enter,F3,Tab,f,F9|' with KBD_CYR.HEM as the only module; the hiewbie side types the keys below into a copy of data.bin made in the container. Ctrl+LeftShift writes Left Ctrl down, Left Shift down, Left Shift up and Left Ctrl up, each record with the modifier state after it. The repeated runs use the plan lines 'kbd-toggle|data.bin|Hex|F11,Enter,Enter,Ctrl+LeftShift,F3,Tab,f,Ctrl+LeftShift,f,F9|' and 'cursor-off|data.bin|Hex|F11,Enter,Enter,Down,F11,Enter,Down,Enter,Down|' with the module as the only one of its folder.",
   "reference": {
     "product": "HIEW 8.63, registered",
     "host": "Windows Server 2022 (build 20348), Hyper-V isolated container of mcr.microsoft.com/windows/servercore:ltsc2022",
@@ -502,7 +502,7 @@
         "F9"
       ],
       "meaning": "F11 lists the modules, Enter runs KBD_CYR, Enter picks Ctrl + Shift, Left Ctrl+Shift switches to Cyrillic, F3 edits, Tab moves to the text column, f types, F9 saves",
-      "byte_at_0": "A0"
+      "bytes": "A0"
     },
     {
       "program": "HIEW 8.63, no switch",
@@ -515,7 +515,7 @@
         "f",
         "F9"
       ],
-      "byte_at_0": "66"
+      "bytes": "66"
     },
     {
       "program": "hiewbie",
@@ -537,7 +537,564 @@
         "F9"
       ],
       "meaning": "Enter switches to Hex, F11 Down Down Enter picks the granted KBD_CYR, F5 consents, Enter picks Ctrl + Shift, Escape twice closes the review, then the keys as in HIEW",
-      "byte_at_0": "A0"
+      "bytes": "A0"
+    },
+    {
+      "program": "HIEW 8.63, switch on and off",
+      "keys": [
+        "F11",
+        "Enter",
+        "Enter",
+        "Ctrl+LeftShift",
+        "F3",
+        "Tab",
+        "f",
+        "Ctrl+LeftShift",
+        "f",
+        "F9"
+      ],
+      "meaning": "as above, with a second Left Ctrl+Shift before the second f",
+      "bytes": "A0 66"
+    },
+    {
+      "program": "hiewbie, switch on and off",
+      "source_commit": "123a2d35995a04f13a5d58d8150a9f1dbec9ccbf",
+      "keys": [
+        "Enter",
+        "F11",
+        "Down",
+        "Down",
+        "Enter",
+        "F5",
+        "Enter",
+        "Escape",
+        "Escape",
+        "Ctrl+LeftShift",
+        "F3",
+        "Tab",
+        "f",
+        "Ctrl+LeftShift",
+        "f",
+        "F9"
+      ],
+      "bytes": "A0 66"
     }
-  ]
+  ],
+  "repeated_run": {
+    "meaning": "CURSOR enabled, the cursor moved, CURSOR run again from F11 and Disable picked, the cursor moved. after_key counts the keys pressed, 0 before the first.",
+    "runs": [
+      {
+        "program": "HIEW 8.63",
+        "keys": [
+          "F11",
+          "Enter",
+          "Enter",
+          "Down",
+          "F11",
+          "Enter",
+          "Down",
+          "Enter",
+          "Down"
+        ],
+        "frames": [
+          {
+            "after_key": 3,
+            "row": 1,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "3B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "79"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "3B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "79"
+              },
+              {
+                "first": 63,
+                "last": 78,
+                "attribute": "3B"
+              },
+              {
+                "first": 79,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 4,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "3B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "79"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "3B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "79"
+              },
+              {
+                "first": 63,
+                "last": 78,
+                "attribute": "3B"
+              },
+              {
+                "first": 79,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 6,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "3B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "79"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "3B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "79"
+              },
+              {
+                "first": 63,
+                "last": 78,
+                "attribute": "3B"
+              },
+              {
+                "first": 79,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 7,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "3B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "79"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "3B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "79"
+              },
+              {
+                "first": 63,
+                "last": 78,
+                "attribute": "3B"
+              },
+              {
+                "first": 79,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 8,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "1B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "71"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "1B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "71"
+              },
+              {
+                "first": 63,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 9,
+            "row": 3,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "1B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "71"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "1B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "71"
+              },
+              {
+                "first": 63,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "program": "hiewbie",
+        "source_commit": "123a2d35995a04f13a5d58d8150a9f1dbec9ccbf",
+        "keys": [
+          "Enter",
+          "F11",
+          "Down",
+          "Down",
+          "Enter",
+          "F5",
+          "Enter",
+          "Escape",
+          "Escape",
+          "Down",
+          "F11",
+          "Down",
+          "Down",
+          "Enter",
+          "F5",
+          "Down",
+          "Enter",
+          "Escape",
+          "Escape",
+          "Down"
+        ],
+        "frames": [
+          {
+            "after_key": 7,
+            "row": 1,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "3B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "79"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "3B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "79"
+              },
+              {
+                "first": 63,
+                "last": 78,
+                "attribute": "3B"
+              },
+              {
+                "first": 79,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 10,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "3B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "79"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "3B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "79"
+              },
+              {
+                "first": 63,
+                "last": 78,
+                "attribute": "3B"
+              },
+              {
+                "first": 79,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 14,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "3B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "79"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "3B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "79"
+              },
+              {
+                "first": 63,
+                "last": 78,
+                "attribute": "3B"
+              },
+              {
+                "first": 79,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 15,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "1B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "71"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "1B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "71"
+              },
+              {
+                "first": 63,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 17,
+            "row": 2,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "1B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "71"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "1B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "71"
+              },
+              {
+                "first": 63,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          },
+          {
+            "after_key": 20,
+            "row": 3,
+            "attributes": [
+              {
+                "first": 0,
+                "last": 0,
+                "attribute": "02"
+              },
+              {
+                "first": 1,
+                "last": 12,
+                "attribute": "1B"
+              },
+              {
+                "first": 13,
+                "last": 14,
+                "attribute": "71"
+              },
+              {
+                "first": 15,
+                "last": 61,
+                "attribute": "1B"
+              },
+              {
+                "first": 62,
+                "last": 62,
+                "attribute": "71"
+              },
+              {
+                "first": 63,
+                "last": 79,
+                "attribute": "1B"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "difference": "While CURSOR's menu of the second run is open, HIEW still draws through the hook and hiewbie does not; after Disable both rows match."
+  }
 }
