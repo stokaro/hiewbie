@@ -22,6 +22,7 @@ const STDOUT_LIMIT: usize = 64 * 1024;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
+const MAX_PHASE_STEPS: usize = 1_000_000;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "EnterCriticalSection",
     "FreeEnvironmentStringsW",
@@ -56,7 +57,9 @@ pub struct Limits {
     pub gateway_calls: usize,
     pub instructions: usize,
     pub host_calls: usize,
-    pub scheduler_steps: usize,
+    pub initialization_steps: usize,
+    pub execution_steps: usize,
+    pub teardown_steps: usize,
 }
 
 impl Default for Limits {
@@ -69,7 +72,9 @@ impl Default for Limits {
             gateway_calls: 16_384,
             instructions: 10_000_000,
             host_calls: 16_384,
-            scheduler_steps: 1_000_000,
+            initialization_steps: MAX_PHASE_STEPS,
+            execution_steps: MAX_PHASE_STEPS,
+            teardown_steps: MAX_PHASE_STEPS,
         }
     }
 }
@@ -340,7 +345,10 @@ pub enum Error {
     GatewayReentry,
     Retired,
     Unloaded,
-    SchedulerLimit(usize),
+    SchedulerLimit {
+        phase: &'static str,
+        steps: usize,
+    },
     Engine(String),
 }
 
@@ -385,10 +393,10 @@ impl std::fmt::Display for Error {
                 "portable HEM module is retired after a failed guest call"
             ),
             Self::Unloaded => write!(formatter, "portable HEM module is unloaded"),
-            Self::SchedulerLimit(steps) => {
+            Self::SchedulerLimit { phase, steps } => {
                 write!(
                     formatter,
-                    "portable HEM scheduler limit reached at {steps} steps"
+                    "portable HEM {phase} scheduler limit reached at {steps} steps"
                 )
             }
             Self::Engine(message) => write!(formatter, "portable HEM engine stopped: {message}"),
@@ -641,7 +649,10 @@ pub struct Runtime {
     module_name: String,
     machine: Machine,
     host: Rc<HostState>,
-    scheduler_steps: usize,
+    initialization_steps: usize,
+    initialization_steps_used: usize,
+    execution_steps: usize,
+    teardown_steps: usize,
     gateway: Rc<RefCell<GatewayState>>,
 }
 
@@ -681,6 +692,17 @@ impl Runtime {
                 limits.gateway_calls
             )));
         }
+        for (phase, steps) in [
+            ("initialization", limits.initialization_steps),
+            ("execution", limits.execution_steps),
+            ("teardown", limits.teardown_steps),
+        ] {
+            if steps == 0 || steps > MAX_PHASE_STEPS {
+                return Err(Error::Create(format!(
+                    "{phase} scheduler limit is {steps}; supported range is 1..={MAX_PHASE_STEPS}"
+                )));
+            }
+        }
         let module_name = module_name
             .rsplit(['/', '\\'])
             .next()
@@ -718,7 +740,10 @@ impl Runtime {
             module_name,
             machine,
             host,
-            scheduler_steps: limits.scheduler_steps,
+            initialization_steps: limits.initialization_steps,
+            initialization_steps_used: 0,
+            execution_steps: limits.execution_steps,
+            teardown_steps: limits.teardown_steps,
             gateway,
         })
     }
@@ -748,7 +773,7 @@ impl Runtime {
         self.machine
             .start_guest_call(load, vec![info_address])
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
-        let result = self.drive()? as i32;
+        let result = self.drive_initialization()? as i32;
         if result != status::OK {
             return Err(Error::ModuleStatus(result));
         }
@@ -797,14 +822,39 @@ impl Runtime {
         self.machine
             .start_load_dll(self.module_name.clone())
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
-        self.drive().map_err(|error| match error {
+        self.drive_initialization().map_err(|error| match error {
             Error::Engine(message) => Error::Load(message),
             other => other,
         })
     }
 
     fn drive(&mut self) -> Result<u32, Error> {
-        for _ in 0..self.scheduler_steps {
+        self.drive_with_limit("execution", self.execution_steps, self.execution_steps)
+            .map(|(result, _)| result)
+    }
+
+    fn drive_initialization(&mut self) -> Result<u32, Error> {
+        let remaining = self
+            .initialization_steps
+            .saturating_sub(self.initialization_steps_used);
+        let (result, used) =
+            self.drive_with_limit("initialization", remaining, self.initialization_steps)?;
+        self.initialization_steps_used = self.initialization_steps_used.saturating_add(used);
+        Ok(result)
+    }
+
+    fn drive_teardown(&mut self) -> Result<u32, Error> {
+        self.drive_with_limit("teardown", self.teardown_steps, self.teardown_steps)
+            .map(|(result, _)| result)
+    }
+
+    fn drive_with_limit(
+        &mut self,
+        phase: &'static str,
+        available: usize,
+        limit: usize,
+    ) -> Result<(u32, usize), Error> {
+        for used in 1..=available {
             if !self.machine.run() {
                 if let Some(operation) = self.host.denied.get() {
                     return Err(Error::DeniedHostOperation(operation));
@@ -825,12 +875,15 @@ impl Runtime {
                     });
                 }
                 if let Some(result) = self.machine.take_task_result() {
-                    return result.map_err(Error::Engine);
+                    return result.map(|result| (result, used)).map_err(Error::Engine);
                 }
                 return Err(Error::Engine(machine_status(&self.machine)));
             }
         }
-        Err(Error::SchedulerLimit(self.scheduler_steps))
+        Err(Error::SchedulerLimit {
+            phase,
+            steps: limit,
+        })
     }
 }
 
@@ -1130,7 +1183,7 @@ impl Loaded {
             .machine
             .start_guest_call(self.registration.unload, Vec::new())
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
-        Ok(self.runtime.drive()? as i32)
+        Ok(self.runtime.drive_teardown()? as i32)
     }
 
     #[must_use]
@@ -1759,6 +1812,61 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn scheduler_budgets_are_validated_and_name_the_stopped_phase() {
+        for (phase, limits) in [
+            (
+                "initialization",
+                Limits {
+                    initialization_steps: 0,
+                    ..Limits::default()
+                },
+            ),
+            (
+                "execution",
+                Limits {
+                    execution_steps: MAX_PHASE_STEPS + 1,
+                    ..Limits::default()
+                },
+            ),
+            (
+                "teardown",
+                Limits {
+                    teardown_steps: 0,
+                    ..Limits::default()
+                },
+            ),
+        ] {
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid phase budget must fail");
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("{phase} scheduler limit is")),
+                "{error}"
+            );
+        }
+
+        let mut runtime = Runtime::new("kernel32.dll", Vec::new(), Limits::default()).unwrap();
+        runtime.load_image().unwrap();
+        let get_acp = runtime
+            .machine
+            .export_address("kernel32.dll", "GetACP")
+            .unwrap();
+        runtime
+            .machine
+            .start_guest_call(get_acp, Vec::new())
+            .unwrap();
+        assert_eq!(
+            runtime
+                .drive_with_limit("execution", 0, 7)
+                .unwrap_err()
+                .to_string(),
+            "portable HEM execution scheduler limit reached at 7 steps"
+        );
     }
 
     #[test]
