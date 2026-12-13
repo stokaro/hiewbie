@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie_core::extensions::ProposedEdit;
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark, FileNavigation};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
 use hiewbie_hem::imports;
 use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request};
@@ -30,7 +30,7 @@ use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Ui, UiAction, escaped_text};
 use crate::hem_labels::{Colored, Label};
 use crate::hem_output::pressable;
-use crate::hem_run::{self, Event, Gateway, Returned, Served, Session};
+use crate::hem_run::{self, Event, FileStamp, Gateway, Returned, Served, Session};
 use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
 
 /// Files examined in one scan of the module folder.
@@ -261,6 +261,9 @@ pub(super) struct HemRun {
     session: Session,
     gateway: Gateway,
     revision: Option<DocumentRevision>,
+    /// The open file and its stamp from before the module loaded.
+    path: PathBuf,
+    stamp: Option<FileStamp>,
     asking: Option<Asking>,
     /// What the module shows while it works, from MessageWaitOpen.
     waiting: Option<String>,
@@ -315,6 +318,9 @@ pub(super) struct HemReview {
     notes: Vec<String>,
     kept: bool,
     error: Option<String>,
+    /// The module changed the file or asked to read it again: closing the
+    /// review reads it again, as Alt+F4 does.
+    reread: bool,
 }
 
 /// The code a module receives for a function key with modifiers.
@@ -551,8 +557,11 @@ impl HemRun {
         file: &HemFile,
         editor: &mut hiewbie_core::Editor<S>,
         document: &str,
+        path: &Path,
     ) -> Result<Self, String> {
         let helper = hem_run::helper_path()?;
+        // Taken before the module loads, since its load code runs too.
+        let stamp = FileStamp::read(path);
         let mut session = Session::start(&helper, &file.path, &[])?;
         editor.refresh_analysis();
         let flags = hem_run::state_flags(editor);
@@ -579,6 +588,8 @@ impl HemRun {
             session,
             gateway,
             revision,
+            path: path.to_owned(),
+            stamp,
             asking: None,
             waiting: None,
             break_requested: false,
@@ -643,6 +654,7 @@ impl<S: ByteSource> Ui<S> {
     /// Returns whether the screen changed.
     pub(super) fn step_hem(&mut self) -> bool {
         let document = self.label.clone();
+        let path = self.source_path.clone();
         let Some(super::Dialog::Extensions(picker)) = &mut self.dialog else {
             return false;
         };
@@ -652,7 +664,7 @@ impl<S: ByteSource> Ui<S> {
         match dialog {
             HemDialog::Starting { file } => {
                 let file = file.clone();
-                match HemRun::start(&file, &mut self.editor, &document) {
+                match HemRun::start(&file, &mut self.editor, &document, &path) {
                     Ok(run) => picker.hem = Some(Box::new(HemDialog::Running(Box::new(run)))),
                     Err(error) => {
                         picker.hem = None;
@@ -712,8 +724,31 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let completed = returned.is_some_and(|returned| returned.result >= 0);
+        let changed = run
+            .stamp
+            .as_ref()
+            .is_some_and(|stamp| stamp.changed(&run.path));
+        // XorBlock and PeEntryPointHere ask for a reload after writing
+        // through the gateway, and even when canceled. The hash shows whether
+        // the file changed; only without one does the request alone count,
+        // and then only when the review has no writes to show.
+        let unseen = run.stamp.as_ref().is_some_and(|stamp| !stamp.hashed());
+        let reread = changed
+            || (unseen
+                && returned.is_some_and(|returned| returned.reload())
+                && !run.gateway.wrote());
+        if changed {
+            run.gateway.notes.push(hem_run::CHANGED_ON_DISK);
+        }
         let mut error = None;
-        let proposal = if completed {
+        let proposal = if changed {
+            if run.gateway.wrote() {
+                run.gateway.notes.push(
+                    "its writes were dropped, because they describe the file before that change",
+                );
+            }
+            None
+        } else if completed {
             match run.gateway.proposal(&mut self.editor) {
                 Ok(proposal) => proposal,
                 Err(reason) => {
@@ -756,7 +791,7 @@ impl<S: ByteSource> Ui<S> {
                     .push(format!("cannot go to the offset: {error}"));
             }
         }
-        let quiet = proposal.is_none() && labels.is_empty() && colors.is_empty();
+        let quiet = proposal.is_none() && labels.is_empty() && colors.is_empty() && !reread;
         let notes = run.gateway.notes.lines();
         if quiet && completed && notes.is_empty() && error.is_none() {
             self.dialog = None;
@@ -778,6 +813,7 @@ impl<S: ByteSource> Ui<S> {
             notes,
             kept: false,
             error,
+            reread,
         }))));
     }
 
@@ -840,6 +876,11 @@ impl<S: ByteSource> Ui<S> {
                             None => After::Nothing,
                         }
                     }
+                    (KeyCode::F(8) | KeyCode::Esc | KeyCode::Enter, KeyModifiers::NONE)
+                        if review.reread =>
+                    {
+                        After::Reread
+                    }
                     (KeyCode::F(8) | KeyCode::Esc | KeyCode::Enter, KeyModifiers::NONE) => {
                         let message = match (&review.proposal, review.kept) {
                             (Some(_), true) => "edit discarded; names kept",
@@ -861,6 +902,10 @@ impl<S: ByteSource> Ui<S> {
             },
             After::Start(file) => self.set_hem(HemDialog::Starting { file }),
             After::Close(message) => self.close_hem(message),
+            After::Reread => {
+                self.dialog = None;
+                return Some(UiAction::NavigateFile(FileNavigation::Reload));
+            }
             After::Finish(reason) => self.finish_hem(None, Some(reason)),
             After::Apply(edit, name) => {
                 match self.stage_edit(|editor| editor.apply_extension_edit(&edit)) {
@@ -905,9 +950,14 @@ impl<S: ByteSource> Ui<S> {
 /// borrowed.
 enum After {
     Nothing,
-    Grant { file: HemFile, sha256: String },
+    Grant {
+        file: HemFile,
+        sha256: String,
+    },
     Start(HemFile),
     Close(String),
+    /// Close the review and read the file again.
+    Reread,
     Finish(String),
     Apply(ProposedEdit, String),
 }
@@ -1182,6 +1232,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             }
             if let Some(error) = &review.error {
                 body_lines.push((escaped_text(error), false));
+            }
+            if review.reread {
+                body_lines.push(("Closing this reads the file again.".into(), false));
             }
             let mut keys = Vec::new();
             if !review.labels.is_empty() {

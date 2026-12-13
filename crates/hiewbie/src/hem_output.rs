@@ -80,6 +80,13 @@ struct Report {
     error: Option<String>,
     set_offset: Option<String>,
     set_mode: Option<&'static str>,
+    /// The module asked the host to read the file again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    reload: bool,
+    /// The file's length or modification time changed during the run: the
+    /// module changed the file itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    file_changed: bool,
     exchanges: Vec<Exchange>,
     notes: Vec<String>,
     proposed_edit: Option<EditRow>,
@@ -430,6 +437,8 @@ pub(super) fn run(
         .unwrap_or_else(|_| file.to_owned())
         .to_string_lossy()
         .into_owned();
+    // Taken before the module loads, since its load code runs too.
+    let stamp = hem_run::FileStamp::read(file);
     let mut session = Session::start(&helper, &request.module, &request.peers)?;
     let module = session.module.clone();
     let flags = hem_run::state_flags(editor);
@@ -535,7 +544,18 @@ pub(super) fn run(
     } else {
         (Vec::new(), Vec::new())
     };
-    let proposal = if completed {
+    let changed = stamp.as_ref().is_some_and(|stamp| stamp.changed(file));
+    if changed {
+        gateway.notes.push(hem_run::CHANGED_ON_DISK);
+    }
+    let proposal = if changed {
+        if gateway.wrote() {
+            gateway
+                .notes
+                .push("its writes were dropped, because they describe the file before that change");
+        }
+        None
+    } else if completed {
         gateway.proposal(editor)?
     } else {
         if gateway.wrote() {
@@ -599,6 +619,8 @@ pub(super) fn run(
                 hiewbie_core::ViewMode::Hex => "hex",
                 hiewbie_core::ViewMode::Code => "code",
             }),
+        reload: returned.is_some_and(|returned| returned.reload()),
+        file_changed: changed,
         exchanges,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
@@ -633,6 +655,9 @@ pub(super) fn run(
             Err(format!("cannot print the module report: {error}"))
         }
         _ if returned.is_none() => Err(ended.unwrap_or_else(|| stopped(request.quiet))),
+        _ if changed && request.copy.is_some() => {
+            Err("the module changed the file itself; no copy written".into())
+        }
         _ if unchanged => Err("the module proposed no change; no copy written".into()),
         _ => Ok(()),
     }
@@ -675,6 +700,12 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
     }
     if let Some(mode) = report.set_mode {
         writeln!(output, "Mode: {mode}")?;
+    }
+    if report.reload {
+        writeln!(output, "Reload: requested")?;
+    }
+    if report.file_changed {
+        writeln!(output, "File: changed on disk by the module")?;
     }
     for label in &report.labels {
         writeln!(

@@ -63,6 +63,8 @@ ARCHIVES = {
                          "149551cdcd9c75e789c68cc16baaeb50603faa2bd8c687bce4d25bc33b8e189c"),
     "LoadMapEx100.zip": ("https://www.hiew.ru/files/LoadMapEx100.zip",
                          "5e1a564282bedbfe42b47df838098a34ef249a4cca454dc1531e0203e5e53575"),
+    "CheckSumAdjust133.zip": ("https://www.hiew.ru/files/CheckSumAdjust133.zip",
+                              "54afa4a7cd8446bf4bb79ac2643776f6aa397704e7e377d69bad8c51a9a074ac"),
 }
 
 # Installers of runtimes that modules need: file, (URL, SHA-256, what it is).
@@ -103,6 +105,7 @@ MODULES = {
     "WhereComesFrom": ("WhereComesFrom202.zip", "WhereComesFrom.hem", "mods/WhereComesFrom.hem"),
     "PESniffer": ("PESniffer102.zip", "Hem/PESniffer.hem", "mods/PESniffer.hem"),
     "LoadMapEx": ("LoadMapEx100.zip", "LoadMapEx.hem", "mods/LoadMapEx.hem"),
+    "CheckSumAdjust": ("CheckSumAdjust133.zip", "CheckSumAdjust.hem", "mods/CheckSumAdjust.hem"),
 }
 # The kit folder holds hiewbie.exe and the helper, so it plays the HIEW
 # folder: companion DLLs, settings and Lua scripts go there, as their
@@ -178,6 +181,9 @@ SCENARIOS = [
     ("pe-sniffer", "PESniffer", ["--mode", "code", *answers("Enter")], "pe.exe", None),
     # There is no map file: LoadMapEx says so, then frees an invalid pointer.
     ("loadmapex", "LoadMapEx", ["--mode", "code", *answers("Esc", "Enter")], "pe.exe", None),
+    # CheckSumAdjust rewrites TimeDateStamp in the file itself, through a
+    # mapped view, so that the computed checksum matches the stored one.
+    ("checksum-adjust", "CheckSumAdjust", ["--mode", "code", *answers("1")], "pe-checksum.exe", None),
 ]
 
 # A record keeps this many lines of a longer window or menu, and their count.
@@ -204,6 +210,18 @@ RUNTIME_SCENARIOS = [
 
 PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe")
 INPUTS = ("data.bin", "pe.exe")
+# Inputs that a scenario changes in place; the record lists the changed bytes.
+CHANGING_INPUTS = ("pe-checksum.exe",)
+
+
+def with_checksum(pe: bytes) -> bytes:
+    """pe.exe with a nonzero CheckSum that a TimeDateStamp can reach: the
+    file size plus 1234."""
+    data = bytearray(pe)
+    header = int.from_bytes(data[0x3C:0x40], "little")
+    field = header + 24 + 64
+    data[field:field + 4] = (len(data) + 0x1234).to_bytes(4, "little")
+    return bytes(data)
 RUNTIME_INPUTS = ("zlib.bin",)
 
 # Starts the editor in a console window of its own and lists the windows of
@@ -335,6 +353,7 @@ def kit(arguments: argparse.Namespace) -> None:
     shutil.copyfile(helper, output / "hiewbie-hem-host.exe")
     # A generated PE32 input: a copy of the helper built for this run.
     shutil.copyfile(helper, output / "pe.exe")
+    (output / "pe-checksum.exe").write_bytes(with_checksum((output / "pe.exe").read_bytes()))
     (output / "data.bin").write_bytes(bytes(range(256)))
 
     lines = [
@@ -348,7 +367,7 @@ def kit(arguments: argparse.Namespace) -> None:
         'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v UBR >> out\\os.txt',
         "echo %PROCESSOR_ARCHITECTURE% >> out\\os.txt",
     ]
-    for name in INPUTS + PROGRAMS:
+    for name in INPUTS + CHANGING_INPUTS + PROGRAMS:
         lines.append(f"certutil -hashfile {name} SHA256 > out\\before-{name}.txt")
     for name, (_, _, path) in MODULES.items():
         lines.append(f"certutil -hashfile {path.replace('/', chr(92))} SHA256 > out\\module-{name}.txt")
@@ -387,6 +406,8 @@ def kit(arguments: argparse.Namespace) -> None:
             lines.append(f"certutil -hashfile {name} SHA256 > out\\after-{name}.txt")
     for name in INPUTS:
         lines.append(f"certutil -hashfile {name} SHA256 > out\\after-{name}.txt")
+    for name in [] if runtimes else CHANGING_INPUTS:
+        lines.append(f"certutil -f -encodehex {name} out\\after-{name}.hex > nul")
     lines.append("echo done > out\\done.txt")
     (output / "run.cmd").write_bytes(("\r\n".join(lines) + "\r\n").encode())
     print(output)
@@ -449,6 +470,21 @@ def reduce(arguments: argparse.Namespace) -> None:
             "size": len(data),
             "sha256": local,
             "unchanged": local == before == after,
+        }
+    for name in [] if runtime_kit else CHANGING_INPUTS:
+        data = (kit_dir / name).read_bytes()
+        changed = decode_hex(f"after-{name}.hex")
+        record["inputs"][name] = {
+            "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
+            "size": len(data),
+            "sha256": sha256(data),
+            "copied_intact": sha256(data) == certutil_hash(f"before-{name}.txt"),
+            "after_sha256": sha256(changed),
+            "changed": [
+                {"offset": f"{offset:X}", "before": f"{data[offset]:02X}", "after": f"{changed[offset]:02X}"}
+                for offset in range(min(len(changed), len(data)))
+                if changed[offset] != data[offset]
+            ],
         }
     for name, (archive, member, _) in MODULES.items():
         record["modules"][name] = {

@@ -287,6 +287,44 @@ fn a_stopped_module_leaves_the_document_and_the_next_run_works() {
     assert_eq!(bytes(&mut ui), original);
 }
 
+#[test]
+fn a_module_that_changes_the_file_on_disk_ends_with_a_reload() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original = b"0123456789abcdef".to_vec();
+    let (directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    let file = directory.path().join("open.bin");
+    std::fs::write(&file, &original).unwrap();
+    ui.source_path = file.clone();
+    ui.label = file.to_string_lossy().into_owned();
+    // Item 14 changes the file through a mapped view and asks for a reload,
+    // as CheckSumAdjust does; item 15 changes it and says nothing.
+    for (item, byte) in [(14, 0xA5), (15, 0x5A)] {
+        select_first_module(&mut ui);
+        key(&mut ui, KeyCode::Enter);
+        if matches!(hem_dialog(&mut ui), Some(HemDialog::Consent { .. })) {
+            alt(&mut ui, KeyCode::F(5));
+        }
+        run_until_settled(&mut ui);
+        for _ in 1..item {
+            key(&mut ui, KeyCode::Down);
+        }
+        key(&mut ui, KeyCode::Enter);
+        run_until_settled(&mut ui);
+        let text = screen(&mut ui, 120, 30);
+        assert!(text.contains("Closing this reads the file again"), "{text}");
+        assert!(text.contains("changed the file on disk itself"), "{text}");
+        assert_eq!(std::fs::read(&file).unwrap()[0], byte);
+        assert!(matches!(
+            key(&mut ui, KeyCode::Esc),
+            UiAction::NavigateFile(FileNavigation::Reload)
+        ));
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
 /// A module the user supplied for a reference run, checked against the hash
 /// in `docs/evidence/hem/windows-helper-reference.json`. The repository does
 /// not carry third-party modules, so these tests run only when a variable
@@ -343,6 +381,41 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
     assert_eq!(bytes(&mut ui), expected);
     ui.editor.dispatch(Command::Undo).unwrap();
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn a_canceled_xorblock_asks_for_a_reload_but_the_unchanged_file_is_kept() {
+    let Some(module) = user_module(
+        "HIEWBIE_HEM_XORBLOCK",
+        "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
+    ) else {
+        return;
+    };
+    let original: Vec<u8> = (0..=255).collect();
+    let (directory, mut ui) = with_modules(&original, &[("XorBlock.hem", &module)]);
+    let file = directory.path().join("open.bin");
+    std::fs::write(&file, &original).unwrap();
+    ui.source_path = file;
+    ui.editor
+        .dispatch(Command::SelectFileBlock(FileRange {
+            offset: FileOffset::new(0x10),
+            len: 0x10,
+        }))
+        .unwrap();
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    // Canceled, XorBlock still returns the reload flag. The file did not
+    // change, so closing the review keeps the document instead of reading
+    // the file again.
+    key(&mut ui, KeyCode::Esc);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Xor block: Completed"), "{text}");
+    assert!(!text.contains("reads the file again"), "{text}");
+    assert!(matches!(key(&mut ui, KeyCode::Esc), UiAction::Continue));
+    assert!(hem_dialog(&mut ui).is_none());
 }
 
 #[test]
