@@ -84,7 +84,10 @@ state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md
 accepts a restricted pure-Rust interpreter direction. The unshipped
 `hiewbie-hem-portable` crate now owns the selected retrowin32 fork dependency
 and can load, register, and invoke the generated PE32 fixture and opt-in
-user-supplied original modules on macOS arm64.
+user-supplied original modules on macOS arm64. Its original-module entry point
+binds the selected bytes to the exact public PeEntryPointHere 1.05 or XorBlock
+1.00 inventory identity before guest-machine creation. The profile, rather
+than the file name or frontend, supplies that module's HEM service allowlist.
 `hiewbie-hem` owns one checked packet-to-request gateway used by both the native
 Windows helper and the interpreter. The normal editor does not depend on the
 portable crate or retrowin32. PE32 guest addresses, callbacks, Win32 handles,
@@ -92,11 +95,12 @@ private document views, and review tickets stay outside the portable plugin
 ABI. The current restricted interpreter translates checked service packets to
 owned requests and copies owned replies back to guest memory. Its generated
 fixture profile covers six services, repeated invocation, explicit unload, and
-a clean successor instance. Two local profiles cover the exact services used
-by PeEntryPointHere 1.05 and XorBlock 1.00, including a bounded owned gateway
-heap; the default profile denies every service. The original-module exchange is
-test-only. The process separately admits only the 22 Win32 services reached by
-the measured original-module workflows; a separate fixture profile adds only
+a clean successor instance. The two identity-bound profiles cover the exact
+services used by PeEntryPointHere 1.05 and XorBlock 1.00, including a bounded
+owned gateway heap; the default profile denies every service. The
+original-module exchange is test-only. The process separately admits only the
+22 Win32 services reached by the measured XorBlock workflows, while
+PeEntryPointHere admits none; a separate fixture profile adds only
 its 16 deterministic compiler-runtime services. Other services are rejected
 before dispatch. External PE structure is validated before mapping, and the
 known fibers API-set alias resolves internally rather than through an external

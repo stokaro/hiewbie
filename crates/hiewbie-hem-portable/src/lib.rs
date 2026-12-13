@@ -16,6 +16,7 @@ use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
 use hiewbie_hem::wire::{Reply, Request};
 use retrowin32::host;
 use retrowin32::{GuestCall, Machine, MachineLimits, Status};
+use sha2::{Digest, Sha256};
 
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
@@ -66,10 +67,86 @@ const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "SetLastError",
     "TlsGetValue",
 ];
+const PE_ENTRY_POINT_HERE_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::Message,
+    Service::GlobalToLocal,
+];
+const XOR_BLOCK_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::WaitOpen,
+    Service::WaitClose,
+    Service::KeyBreak,
+    Service::GetStringDual,
+];
+
+/// An original module whose exact public artifact and observed service profile
+/// are qualified for the first restricted portable runtime.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OriginalModule {
+    PeEntryPointHere105,
+    XorBlock100,
+}
+
+impl OriginalModule {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::PeEntryPointHere105 => "PeEntryPointHere 1.05",
+            Self::XorBlock100 => "XorBlock 1.00",
+        }
+    }
+
+    const fn file_name(self) -> &'static str {
+        match self {
+            Self::PeEntryPointHere105 => "PeEntryPointHere.hem",
+            Self::XorBlock100 => "XorBlock.hem",
+        }
+    }
+
+    const fn digest(self) -> &'static [u8; 32] {
+        match self {
+            Self::PeEntryPointHere105 => &[
+                0x8B, 0x8C, 0x67, 0xB8, 0xF5, 0x9D, 0x6B, 0x81, 0x4C, 0xE1, 0xB4, 0xB5, 0x83, 0x8F,
+                0x7D, 0xC6, 0xA0, 0x64, 0xF0, 0x81, 0x86, 0xE3, 0xA1, 0x85, 0x08, 0xE2, 0x19, 0x6B,
+                0xD7, 0x7F, 0x7B, 0x47,
+            ],
+            Self::XorBlock100 => &[
+                0xB1, 0x1F, 0x24, 0x22, 0xF3, 0xF3, 0x26, 0xAF, 0xB1, 0x27, 0x46, 0x15, 0xAA, 0x7D,
+                0xA2, 0x2E, 0x88, 0x9F, 0x38, 0x50, 0x55, 0x10, 0xCF, 0xA8, 0x7C, 0xB3, 0x12, 0x2B,
+                0x8E, 0xAF, 0xC5, 0x4C,
+            ],
+        }
+    }
+
+    const fn services(self) -> &'static [Service] {
+        match self {
+            Self::PeEntryPointHere105 => PE_ENTRY_POINT_HERE_SERVICES,
+            Self::XorBlock100 => XOR_BLOCK_SERVICES,
+        }
+    }
+
+    const fn win32_profile(self) -> Win32Profile {
+        match self {
+            Self::PeEntryPointHere105 => Win32Profile::NoServices,
+            Self::XorBlock100 => Win32Profile::RecordedOriginalModules,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Win32Profile {
-    /// Calls reached by the qualified PeEntryPointHere and XorBlock workflows.
+    /// A module with no imported Win32 service, such as PeEntryPointHere 1.05.
+    NoServices,
+    /// Calls reached by the qualified XorBlock workflow.
     RecordedOriginalModules,
     /// Additional deterministic runtime initialization used by our generated fixture.
     GeneratedFixture,
@@ -78,9 +155,13 @@ pub enum Win32Profile {
 impl Win32Profile {
     fn additional_services(self) -> &'static [&'static str] {
         match self {
-            Self::RecordedOriginalModules => &[],
+            Self::NoServices | Self::RecordedOriginalModules => &[],
             Self::GeneratedFixture => GENERATED_FIXTURE_WIN32_SERVICES,
         }
+    }
+
+    const fn includes_recorded_original_services(self) -> bool {
+        !matches!(self, Self::NoServices)
     }
 }
 
@@ -160,6 +241,7 @@ impl GatewayExchange for RejectAll {
 
 struct GatewayState {
     exchange: Box<dyn GatewayExchange>,
+    allowed_services: Option<&'static [Service]>,
     heap: GuestHeap,
     io_limit: u64,
     io_bytes: u64,
@@ -175,12 +257,14 @@ struct GatewayState {
 impl GatewayState {
     fn new(
         exchange: Box<dyn GatewayExchange>,
+        allowed_services: Option<&'static [Service]>,
         heap: GuestHeap,
         io_limit: u64,
         call_limit: usize,
     ) -> Self {
         Self {
             exchange,
+            allowed_services,
             heap,
             io_limit,
             io_bytes: 0,
@@ -362,6 +446,7 @@ pub enum Error {
     Create(String),
     Lifecycle(String),
     Load(String),
+    ModuleIdentity(&'static str),
     MissingExport(&'static str),
     ModuleStatus(i32),
     Registration(i32),
@@ -400,6 +485,10 @@ impl std::fmt::Display for Error {
                 write!(formatter, "portable HEM lifecycle failed: {message}")
             }
             Self::Load(message) => write!(formatter, "cannot load HEM module: {message}"),
+            Self::ModuleIdentity(profile) => write!(
+                formatter,
+                "portable HEM module does not match the qualified {profile} artifact"
+            ),
             Self::MissingExport(name) => write!(formatter, "HEM module has no {name} export"),
             Self::ModuleStatus(code) => write!(formatter, "HEM module returned status {code}"),
             Self::Registration(code) => write!(formatter, "invalid HEM registration: {code}"),
@@ -713,7 +802,7 @@ impl Runtime {
             module_name,
             module,
             limits,
-            Win32Profile::RecordedOriginalModules,
+            Win32Profile::NoServices,
             RejectAll,
         )
     }
@@ -728,7 +817,7 @@ impl Runtime {
             module_name,
             module,
             limits,
-            Win32Profile::RecordedOriginalModules,
+            Win32Profile::NoServices,
             exchange,
         )
     }
@@ -738,6 +827,45 @@ impl Runtime {
         module: Vec<u8>,
         limits: Limits,
         win32_profile: Win32Profile,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        Self::with_policy(module_name, module, limits, win32_profile, None, exchange)
+    }
+
+    /// Creates a runtime only when `module` is the exact public artifact of a
+    /// qualified original module. The profile also narrows its HEM services.
+    pub fn with_original_module(
+        profile: OriginalModule,
+        module: Vec<u8>,
+        limits: Limits,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        if module.len() > limits.module_bytes {
+            return Err(Error::Create(format!(
+                "module is {} bytes; limit is {}",
+                module.len(),
+                limits.module_bytes
+            )));
+        }
+        if Sha256::digest(&module)[..] != profile.digest()[..] {
+            return Err(Error::ModuleIdentity(profile.name()));
+        }
+        Self::with_policy(
+            profile.file_name(),
+            module,
+            limits,
+            profile.win32_profile(),
+            Some(profile.services()),
+            exchange,
+        )
+    }
+
+    fn with_policy(
+        module_name: &str,
+        module: Vec<u8>,
+        limits: Limits,
+        win32_profile: Win32Profile,
+        allowed_services: Option<&'static [Service]>,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
         if module.len() > limits.module_bytes {
@@ -800,8 +928,13 @@ impl Runtime {
             },
         )
         .map_err(|error| Error::Create(error.to_string()))?;
-        machine.restrict_shims(
+        let recorded = if win32_profile.includes_recorded_original_services() {
             ALLOWED_WIN32_SERVICES
+        } else {
+            &[]
+        };
+        machine.restrict_shims(
+            recorded
                 .iter()
                 .copied()
                 .chain(win32_profile.additional_services().iter().copied()),
@@ -817,6 +950,7 @@ impl Runtime {
             .map_err(|_| Error::Create("gateway heap size does not fit the guest ABI".into()))?;
         let gateway = Rc::new(RefCell::new(GatewayState::new(
             Box::new(exchange),
+            allowed_services,
             GuestHeap::new(heap_address, heap_length),
             limits.gateway_io_bytes,
             limits.gateway_calls,
@@ -1045,7 +1179,10 @@ impl GatewayHost for PortableGateway<'_> {
     fn service_allowed(&mut self, service: Service) -> bool {
         let mut state = self.state.borrow_mut();
         let implemented = !matches!(service, Service::Null | Service::Hem2HemGate);
-        if implemented && state.exchange.service_allowed(service) {
+        let profile_allows = state
+            .allowed_services
+            .is_none_or(|allowed| allowed.contains(&service));
+        if implemented && profile_allows && state.exchange.service_allowed(service) {
             return true;
         }
         state.denied.push(service.name().into());
@@ -1380,33 +1517,8 @@ mod tests {
     }
 
     impl GatewayExchange for OriginalExchange {
-        fn service_allowed(&mut self, service: Service) -> bool {
-            let xor = self.record.borrow().xor;
-            if xor {
-                matches!(
-                    service,
-                    Service::GetData
-                        | Service::GetMemory
-                        | Service::FreeMemory
-                        | Service::OpenForWrite
-                        | Service::Read
-                        | Service::Write
-                        | Service::WaitOpen
-                        | Service::WaitClose
-                        | Service::KeyBreak
-                        | Service::GetStringDual
-                )
-            } else {
-                matches!(
-                    service,
-                    Service::GetData
-                        | Service::OpenForWrite
-                        | Service::Read
-                        | Service::Write
-                        | Service::Message
-                        | Service::GlobalToLocal
-                )
-            }
+        fn service_allowed(&mut self, _service: Service) -> bool {
+            true
         }
 
         fn request(&mut self, request: Request) -> Reply {
@@ -1548,13 +1660,11 @@ mod tests {
     }
 
     fn run_original_module(
-        module_name: &str,
         module: &[u8],
         xor: bool,
         policy: OriginalPolicy,
     ) -> (InvocationResult, Rc<RefCell<OriginalRecord>>, Loaded) {
-        let (result, record, loaded) =
-            try_original_module(module_name, module, xor, policy, Limits::default());
+        let (result, record, loaded) = try_original_module(module, xor, policy, Limits::default());
         (
             result.expect("invoke an original HEM module"),
             record,
@@ -1563,7 +1673,6 @@ mod tests {
     }
 
     fn try_original_module(
-        module_name: &str,
         module: &[u8],
         xor: bool,
         policy: OriginalPolicy,
@@ -1584,7 +1693,12 @@ mod tests {
         let exchange = OriginalExchange {
             record: Rc::clone(&record),
         };
-        let mut loaded = Runtime::with_gateway(module_name, module.to_vec(), limits, exchange)
+        let profile = if xor {
+            OriginalModule::XorBlock100
+        } else {
+            OriginalModule::PeEntryPointHere105
+        };
+        let mut loaded = Runtime::with_original_module(profile, module.to_vec(), limits, exchange)
             .expect("create an original-module runtime")
             .initialize()
             .expect("load and register an original HEM module");
@@ -1649,6 +1763,59 @@ mod tests {
     }
 
     #[test]
+    fn original_module_profiles_bind_identity_and_services() {
+        assert!(
+            OriginalModule::PeEntryPointHere105
+                .services()
+                .contains(&Service::Message)
+        );
+        assert!(
+            !OriginalModule::PeEntryPointHere105
+                .services()
+                .contains(&Service::GetStringDual)
+        );
+        assert!(
+            OriginalModule::XorBlock100
+                .services()
+                .contains(&Service::GetStringDual)
+        );
+        assert!(
+            !OriginalModule::XorBlock100
+                .services()
+                .contains(&Service::Message)
+        );
+        assert_eq!(
+            OriginalModule::PeEntryPointHere105.win32_profile(),
+            Win32Profile::NoServices
+        );
+        assert_eq!(
+            OriginalModule::XorBlock100.win32_profile(),
+            Win32Profile::RecordedOriginalModules
+        );
+
+        for profile in [
+            OriginalModule::PeEntryPointHere105,
+            OriginalModule::XorBlock100,
+        ] {
+            let error = Runtime::with_original_module(
+                profile,
+                vec![0x4D, 0x5A],
+                Limits::default(),
+                RejectAll,
+            )
+            .err()
+            .expect("an unqualified artifact must fail before machine creation");
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "portable HEM module does not match the qualified {} artifact",
+                    profile.name()
+                )
+            );
+        }
+    }
+
+    #[test]
     fn scheduler_loads_a_builtin_without_host_authority() {
         let mut runtime =
             Runtime::new("retrowin32_test.dll", Vec::new(), Limits::default()).unwrap();
@@ -1665,7 +1832,14 @@ mod tests {
 
     #[test]
     fn win32_profile_allows_measured_services_and_rejects_the_rest() {
-        let mut runtime = Runtime::new("kernel32.dll", Vec::new(), Limits::default()).unwrap();
+        let mut runtime = Runtime::with_gateway_profile(
+            "kernel32.dll",
+            Vec::new(),
+            Limits::default(),
+            Win32Profile::RecordedOriginalModules,
+            RejectAll,
+        )
+        .unwrap();
         runtime.load_image().unwrap();
 
         let get_acp = runtime
@@ -1695,7 +1869,14 @@ mod tests {
     #[test]
     fn a_failed_guest_call_retires_the_instance_and_a_successor_starts_clean() {
         fn loaded_builtin(entry: &str) -> Loaded {
-            let mut runtime = Runtime::new("kernel32.dll", Vec::new(), Limits::default()).unwrap();
+            let mut runtime = Runtime::with_gateway_profile(
+                "kernel32.dll",
+                Vec::new(),
+                Limits::default(),
+                Win32Profile::RecordedOriginalModules,
+                RejectAll,
+            )
+            .unwrap();
             runtime.load_image().unwrap();
             let entry = runtime
                 .machine
@@ -1831,7 +2012,13 @@ mod tests {
 
     #[test]
     fn cumulative_gateway_io_is_bounded_and_reports_the_first_excess() {
-        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 7, 1);
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            7,
+            1,
+        );
         assert!(state.charge_io(3));
         assert!(state.charge_io(4));
         assert!(!state.charge_io(1));
@@ -1869,13 +2056,25 @@ mod tests {
 
     #[test]
     fn gateway_call_count_and_reentry_are_bounded_before_packet_decoding() {
-        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 1, 1);
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            1,
+            1,
+        );
         assert!(state.begin_call());
         assert!(!state.begin_call());
         assert_eq!(state.call_failure, Some(GatewayCallFailure::Reentrant));
         state.end_call();
 
-        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 1, 1);
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            1,
+            1,
+        );
         assert!(state.begin_call());
         state.end_call();
         assert!(!state.begin_call());
@@ -1952,7 +2151,14 @@ mod tests {
             );
         }
 
-        let mut runtime = Runtime::new("kernel32.dll", Vec::new(), Limits::default()).unwrap();
+        let mut runtime = Runtime::with_gateway_profile(
+            "kernel32.dll",
+            Vec::new(),
+            Limits::default(),
+            Win32Profile::RecordedOriginalModules,
+            RejectAll,
+        )
+        .unwrap();
         runtime.load_image().unwrap();
         let get_acp = runtime
             .machine
@@ -2131,8 +2337,7 @@ mod tests {
             OriginalPolicy::Cancel,
             OriginalPolicy::ReadOnly,
         ] {
-            let (result, record, loaded) =
-                run_original_module("peentrypointhere.hem", &pe, false, policy);
+            let (result, record, loaded) = run_original_module(&pe, false, policy);
             let record = record.borrow();
             assert!(loaded.denied_gateway_services().is_empty());
             assert!(record.notes.is_empty(), "{:?}", record.notes);
@@ -2162,7 +2367,7 @@ mod tests {
             OriginalPolicy::Cancel,
             OriginalPolicy::ReadOnly,
         ] {
-            let (result, record, loaded) = run_original_module("xorblock.hem", &xor, true, policy);
+            let (result, record, loaded) = run_original_module(&xor, true, policy);
             let record = record.borrow();
             assert!(loaded.denied_gateway_services().is_empty());
             assert!(record.notes.is_empty(), "{:?}", record.notes);
@@ -2192,7 +2397,7 @@ mod tests {
             ..Limits::default()
         };
         let (limited, record, mut loaded) =
-            try_original_module("xorblock.hem", &xor, true, OriginalPolicy::Accept, limits);
+            try_original_module(&xor, true, OriginalPolicy::Accept, limits);
         assert_eq!(
             limited.unwrap_err().to_string(),
             "portable HEM cumulative gateway I/O limit reached: used 0, requested 4, limit 3 bytes"
@@ -2209,7 +2414,7 @@ mod tests {
             ..Limits::default()
         };
         let (limited, record, loaded) =
-            try_original_module("xorblock.hem", &xor, true, OriginalPolicy::Accept, limits);
+            try_original_module(&xor, true, OriginalPolicy::Accept, limits);
         assert_eq!(
             limited.unwrap_err().to_string(),
             "portable HEM gateway call limit reached: used 1, limit 1"
@@ -2217,8 +2422,7 @@ mod tests {
         assert_eq!(record.borrow().document, original_document());
         drop(loaded);
 
-        let (result, record, _successor) =
-            run_original_module("xorblock.hem", &xor, true, OriginalPolicy::Accept);
+        let (result, record, _successor) = run_original_module(&xor, true, OriginalPolicy::Accept);
         assert_eq!(result.result, status::OK);
         let mut expected = original_document();
         expected[0x210..0x214].copy_from_slice(&[0xEB, 0xFA, 0x8D, 0x9C]);

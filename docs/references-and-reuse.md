@@ -33,7 +33,10 @@ implementation choices; they are not evidence that hiewbie already implements it
   comparison, and shuffle operations, checked external-PE preflight, an
   internal fibers API-set redirect, and bounded Win32 shim dispatch that
   rejects services outside the host-selected profile before entering a handler.
-  Original modules retain the measured 22-service profile; generated fixture
+  Hiewbie admits a qualified original module only after matching its bytes to
+  the exact public inventory identity; each first-party profile supplies its
+  own HEM service allowlist. PeEntryPointHere admits no Win32 service, while
+  XorBlock retains the measured 22-service Win32 profile. Generated fixture
   runtime services are added only by its separate named profile. The fork also
   records live guest-heap allocations so exhaustion and invalid frees return
   Win32 failure values without panicking or trusting guest header bytes. Its
