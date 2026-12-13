@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public and dosprog HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "e06279491d55b5c359b5ca6b765003aeb65e2864",
+  "source_commit": "8d610355a7d39da1642167837eea64d5583c22d5",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,10 +10,10 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-ref3 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
+    "container": "hiewbie-hem-ref4 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "aeec4d442b8785b504c70f0660c93213aa16c9209e8fc3f30d6d55e2daa50f8b"
+        "sha256": "e7d53eec1aa4a1d9a4534206b5acec644ea76e60a05a05164f0221623098d441"
       },
       "hiewbie-hem-host.exe": {
         "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015"
@@ -73,8 +73,8 @@
     },
     "pe-checksum.exe": {
       "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
-      "file_time_before": "12/13/2026 07:06 AM",
-      "file_time_after": "12/13/2026 07:06 AM",
+      "file_time_before": "12/13/2026 08:29 AM",
+      "file_time_after": "12/13/2026 08:29 AM",
       "size": 324096,
       "sha256": "8e63f25529979b93ddc1f943d3cf2da01cb67eadf8f90ae5f3032c7a0e9001bf",
       "copied_intact": true,
@@ -99,7 +99,7 @@
     },
     "pe-time.exe": {
       "description": "a copy of pe.exe; pe-time sets its file time from TimeDateStamp and leaves the bytes",
-      "file_time_before": "12/13/2026 07:06 AM",
+      "file_time_before": "12/13/2026 08:29 AM",
       "file_time_after": "12/13/2026 07:06 AM",
       "size": 324096,
       "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015",
@@ -3137,90 +3137,6 @@
         ],
         "notes": [
           "Data execution prevention is off for this run: CalcLuator.hem is not marked compatible with it"
-        ],
-        "proposed_edit": null
-      }
-    },
-    {
-      "name": "calcluator-peers",
-      "module": "CalcLuator",
-      "arguments": [
-        "--mode",
-        "hex",
-        "--hem-peer",
-        "mods\\SciView.hem",
-        "--hem-peer",
-        "mods\\HiewLua.hem",
-        "--hem-answer",
-        "Esc"
-      ],
-      "input": "data.bin",
-      "exit_code": 1,
-      "stderr": "hiewbie: the module did not answer for 120 seconds and was stopped",
-      "report": {
-        "schema_version": 2,
-        "module": {
-          "path": "mods\\CalcLuator.hem",
-          "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008",
-          "name": "Lua Calculator",
-          "short_name": "CalcLuator",
-          "version": "1.02",
-          "sdk": "0.30",
-          "flags": "00000FDF",
-          "about": [
-            "**********************************************",
-            "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
-            "**********************************************"
-          ]
-        },
-        "peers": [
-          {
-            "path": "mods\\SciView.hem",
-            "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d",
-            "name": "SciView",
-            "short_name": "SciView",
-            "version": "1.02",
-            "sdk": "0.30",
-            "flags": "00000FDF",
-            "about": [
-              "**********************************************",
-              "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
-              "**********************************************"
-            ]
-          },
-          {
-            "path": "mods\\HiewLua.hem",
-            "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6",
-            "name": "Lua interpreter for Hiew",
-            "short_name": "HiewLua",
-            "version": "1.02",
-            "sdk": "0.30",
-            "flags": "00000FDF",
-            "about": [
-              "***********************************************",
-              "*  FSC (c) 2007-2009. http://www.fsc-soft.com *",
-              "***********************************************"
-            ]
-          }
-        ],
-        "hem2hem": [
-          {
-            "requested": "SciView",
-            "result": 0
-          },
-          {
-            "requested": "HiewLua",
-            "result": 0
-          }
-        ],
-        "result": null,
-        "error": "the module did not answer for 120 seconds and was stopped",
-        "set_offset": null,
-        "set_mode": null,
-        "exchanges": [],
-        "notes": [
-          "Data execution prevention is off for this run: CalcLuator.hem is not marked compatible with it",
-          "1 answers were not used"
         ],
         "proposed_edit": null
       }
@@ -6572,6 +6488,107 @@
       "checks": {
         "first member CRC-32": true,
         "first member name": true
+      }
+    },
+    {
+      "name": "calcluator-dialog",
+      "module": "CalcLuator",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "60",
+        "--hem-peer",
+        "mods\\SciView.hem",
+        "--hem-peer",
+        "mods\\HiewLua.hem"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\CalcLuator.hem",
+          "sha256": "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008",
+          "name": "Lua Calculator",
+          "short_name": "CalcLuator",
+          "version": "1.02",
+          "sdk": "0.30",
+          "flags": "00000FDF",
+          "about": [
+            "**********************************************",
+            "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
+            "**********************************************"
+          ]
+        },
+        "peers": [
+          {
+            "path": "mods\\SciView.hem",
+            "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d",
+            "name": "SciView",
+            "short_name": "SciView",
+            "version": "1.02",
+            "sdk": "0.30",
+            "flags": "00000FDF",
+            "about": [
+              "**********************************************",
+              "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
+              "**********************************************"
+            ]
+          },
+          {
+            "path": "mods\\HiewLua.hem",
+            "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6",
+            "name": "Lua interpreter for Hiew",
+            "short_name": "HiewLua",
+            "version": "1.02",
+            "sdk": "0.30",
+            "flags": "00000FDF",
+            "about": [
+              "***********************************************",
+              "*  FSC (c) 2007-2009. http://www.fsc-soft.com *",
+              "***********************************************"
+            ]
+          }
+        ],
+        "hem2hem": [
+          {
+            "requested": "SciView",
+            "result": 0
+          },
+          {
+            "requested": "HiewLua",
+            "result": 0
+          }
+        ],
+        "result": 0,
+        "set_offset": "40",
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [
+          "Data execution prevention is off for this run: CalcLuator.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      },
+      "console": "a console window of the editor's own, as on a desktop",
+      "dialog_steps": [
+        "window 'SciView' '' -> found",
+        "key SciView 35,13",
+        "type SciView 'print(6*7, hiew.filesizelo, hiew.offsetlo)'",
+        "key SciView 116",
+        "window #32770 'SciView.C:\\probe\\hiewbie.exe'",
+        "   SciView 'CalcLuator v1.02  - Lua Calculator for Hiew\\r\\nCopyright (c) FSC, 2007-2009. http://www.fsc-soft.com, fsc@lenta.ru\\r\\n\\r\\nPress F5 to execute current line (or current selection if there is any)\\r\\nPress Ctrl+Break to abort script execution\\r\\nPress Esc or execute hiew.exit() to exit to Hiew\\r\\nPress F1 to show this short help message\\r\\n\\r\\nThe following extra features are available for your scripts:\\r\\nHiew control:  hiew.setoffset(lo[, hi]), hiew.setreload(), hiew.setmode(mode), hiew.exit()\\r\\nHiew info:  hiew.filename, hiew.filesizelo, hiew.filesizehi, hiew.offsetlo, hiew.offsethi\\r\\nHiew constants: hiew.TEXT, hiew.HEX, hiew.CODE\\r\\n\\r\\nrequire() search order (! means path of Hiew executable):\\r\\nLUA_PATH_DEFAULT: !\\LuaScripts\\?.lua;.\\?.lua;\\r\\nLUA_CPATH_DEFAULT: !\\LuaPlugins\\?.dll;.\\?.dll;\\r\\n\\r\\nYou can put any definitions you want in the %HIEWDIR%\\LuaScripts\\CalcLuatorInit.lua file\\r\\nwhich gets loaded automatically at startup\\r\\n\\r\\n\\rprint(6*7, hiew.filesizelo, hiew.offsetlo)\\r\\n42 256 0'",
+        "key SciView 13",
+        "type SciView 'hiew.setoffset(64)'",
+        "key SciView 116",
+        "key SciView 13",
+        "type SciView 'hiew.exit()'",
+        "key SciView 116"
+      ],
+      "checks": {
+        "printed 6*7, the file size and the cursor offset": true,
+        "returned the offset hiew.setoffset gave": true
       }
     }
   ],

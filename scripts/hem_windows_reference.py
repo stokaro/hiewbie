@@ -281,9 +281,7 @@ SCENARIOS = [
     # HiewLua.hem finds HiewLua.dll in the kit folder; it only serves Hem2Hem.
     ("hiewlua", "HiewLua", ["--mode", "hex"], "data.bin", None),
     ("calcluator", "CalcLuator", ["--mode", "hex", *answers("Esc")], "data.bin", None),
-    # CalcLuator shows its results in SciView and evaluates with HiewLua.
-    ("calcluator-peers", "CalcLuator", ["--mode", "hex", *peers("SciView", "HiewLua"), *answers("Esc")],
-     "data.bin", None),
+    # With its peers, CalcLuator works in a SciView window: see DIALOG_SCENARIOS.
     ("sciview", "SciView", ["--mode", "hex"], "data.bin", None),
     # Windows Server Core lacks these runtimes; the error names them.
     ("entropy", "Entropy", ["--mode", "hex"], "data.bin", None),
@@ -323,8 +321,10 @@ SCENARIOS = [
 
 # Modules with dialogs of their own. click.ps1 runs the editor in a console
 # window and works the helper's dialogs with window messages: find a window,
-# press a button, pick tree and list items, read controls, close. The record
-# keeps each step and the texts it read.
+# press a button, pick tree and list items, type into a control and send it
+# keys, read controls, close. Plans separate steps with ";" and fields with
+# ":", so typed text has neither. The record keeps each step and the texts it
+# read.
 DIALOG_SCENARIOS = [
     # OK takes HashCalc's default algorithms; its window then shows the hashes
     # of the block, and closing it ends the module.
@@ -337,6 +337,14 @@ DIALOG_SCENARIOS = [
     # and no one closes its window.
     ("templuator-dialog", "TempLuator", ["--mode", "hex", "--hem-timeout", "30", *peers("SciView", "HiewLua")],
      "files.zip", "find:Select Template:0;tree:1000:0;wait:1;list:1001:35,13;window:SciView:;wait:5;describe"),
+    # CalcLuator evaluates the line at the cursor of its SciView window with
+    # F5 (key 116): a print of the editor's values, then a new cursor offset and
+    # hiew.exit(), which ends the module.
+    ("calcluator-dialog", "CalcLuator", ["--mode", "hex", "--hem-timeout", "60", *peers("SciView", "HiewLua")],
+     "data.bin",
+     "window:SciView:;wait:3;key:SciView:35,13;type:SciView:print(6*7, hiew.filesizelo, hiew.offsetlo);"
+     "key:SciView:116;wait:2;describe;key:SciView:13;type:SciView:hiew.setoffset(64);key:SciView:116;"
+     "key:SciView:13;type:SciView:hiew.exit();key:SciView:116;wait:4"),
 ]
 
 # The dosprog scenarios run when the kit has the dosprog modules. `{tail}`
@@ -485,8 +493,15 @@ def crc32_mpeg2(data: bytes) -> int:
     return crc
 
 
-def dialog_checks(name: str, steps: str, inputs: dict[str, bytes]) -> dict[str, bool]:
+def dialog_checks(name: str, steps: str, inputs: dict[str, bytes], report: dict | None) -> dict[str, bool]:
     """What the dialogs showed, compared with values computed here."""
+    if name == "calcluator-dialog":
+        # Lua's print separates values with tabs, which the steps show as spaces.
+        return {
+            "printed 6*7, the file size and the cursor offset":
+                re.search(rf"\\r\\n42 {len(inputs['data.bin'])} 0(?!\d)", steps) is not None,
+            "returned the offset hiew.setoffset gave": (report or {}).get("set_offset") == "40",
+        }
     if name == "hashcalc-dialog":
         block = inputs["data.bin"][0x10:0x20]
         expected = {algorithm: hashlib.new(algorithm.lower(), block).hexdigest()
@@ -787,6 +802,21 @@ foreach ($step in $Plan -split ';') {
             $log += "list items=$([Ui]::SendMessage($list, 0x1004, 0, 0))"
             foreach ($key in ($parts[2] -split ',')) { [Ui]::PostMessage($list, 0x0100, [IntPtr][int]$key, 0) | Out-Null; Start-Sleep -Milliseconds 300 }
             $log += "list keys $($parts[2]) selected=$([Ui]::SendMessage($list, 0x100C, -1, 2))"
+        }
+        'type' {
+            $target = [Ui]::FindWindowEx($dialog, [IntPtr]::Zero, $parts[1], $null)
+            $log += "type $($parts[1]) '$($parts[2])'"
+            foreach ($char in $parts[2].ToCharArray()) { [Ui]::PostMessage($target, 0x0102, [IntPtr][int]$char, 0) | Out-Null }
+            Start-Sleep -Milliseconds 300
+        }
+        'key' {
+            $target = [Ui]::FindWindowEx($dialog, [IntPtr]::Zero, $parts[1], $null)
+            $log += "key $($parts[1]) $($parts[2])"
+            foreach ($key in ($parts[2] -split ',')) {
+                [Ui]::PostMessage($target, 0x0100, [IntPtr][int]$key, [IntPtr]1) | Out-Null
+                [Ui]::PostMessage($target, 0x0101, [IntPtr][int]$key, [IntPtr][long]3221225473) | Out-Null
+                Start-Sleep -Milliseconds 300
+            }
         }
         'wait' { Start-Sleep -Seconds ([int]$parts[1]) }
         'describe' { $helper = Helper; if ($helper) { $log += [Ui]::Describe($helper) } else { $log += "no helper" } }
@@ -1153,7 +1183,7 @@ def reduce(arguments: argparse.Namespace) -> None:
                 for line in steps.splitlines()
                 if line.strip()
             ]
-            scenario["checks"] = dialog_checks(name, steps, inputs)
+            scenario["checks"] = dialog_checks(name, steps, inputs, report)
         if how == "window":
             # Class, title and control texts of each window of the helper.
             scenario["helper_windows"] = [

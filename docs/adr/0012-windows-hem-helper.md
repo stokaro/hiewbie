@@ -135,7 +135,8 @@ library and a decorated C++ name; the container's own 32-bit `version.dll`
 serves as a file with a version resource. For a module with dialogs of its own,
 the kit's `click.ps1` runs the editor in a console window and works the helper's
 dialogs with window messages, by a plan per scenario: find a window, press a
-button, pick tree and list items, read controls, close the window. The record
+button, pick tree and list items, type into a control and send it keys, read
+controls, close the window. The record
 keeps each step and the texts read, and compares them with values the script
 computes.
 [The reference record](../evidence/hem/windows-helper-reference.json) holds the
@@ -154,7 +155,7 @@ files kept their hashes and:
 | CopyAs 2.00 | Its menu of the block in six notations appears |
 | kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses: 162 calls to each service leave 137 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 136 colored ranges, because later fields at the same offset replace earlier ones. Its alternating white and light-blue backgrounds become yellow and cyan marks |
 | SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
-| CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
+| CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers and a console window, it receives both gates and shows its help in a SciView window. There `print(6*7, hiew.filesizelo, hiew.offsetlo)` and F5 print `42 256 0`, the editor's file size and cursor offset; `hiew.setoffset(64)` and `hiew.exit()` end the module with result 0 and the cursor offset 40 |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks. With the runtime, see below |
 | pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python. With Python, see below |
 | PeVerify 0.43 | Its window lists what it checks in the PE header, such as a zero checksum. DEP is off: the module is packed with ASPack |
@@ -290,8 +291,8 @@ its writes join the proposed edit. Peers unload after the module, in reverse
 order.
 
 A module that neither calls the gateway nor returns for 120 seconds, or the
-time given with `--hem-timeout`, is stopped. CalcLuator does this when SciView
-opens its graphical window and no one closes it. The report keeps the questions,
+time given with `--hem-timeout`, is stopped. TempLuator does this when its
+result stays in a SciView window that no one closes. The report keeps the questions,
 the Hem2Hem requests and the notes, has no result, and the writes are dropped.
 
 ## Calls from other threads
