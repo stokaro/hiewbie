@@ -5,7 +5,7 @@
   "source_commit": "test",
   "backend": {
     "id": "macos-arm64",
-    "title": "macOS arm64, emulated",
+    "title": "macOS arm64",
     "description": "hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated runtime"
   },
   "environment": {
@@ -14,11 +14,7 @@
     "programs": {
       "hiewbie": "b4c42799694902bacb7cf986843a9e51673013fe8fc6c19cbb83c21090581ad1"
     },
-    "capabilities": {
-      "clipboard": false,
-      "clipboard_without_window": false,
-      "console_input": false
-    },
+    "capabilities": {},
     "import_hints": {}
   },
   "manifest_sha256": "afb715d542effd265c73689f6ebb8a82de23bf7581b7dc4527f04425847811b8",

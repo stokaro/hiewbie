@@ -14,7 +14,7 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `not_run` | No suitable environment was available |
 | `excluded` | Not supported: SECTOR needs raw disk access |
 
-| Variant | Plugin | Windows x64, native helper | macOS arm64, emulated | Windows arm64, native helper |
+| Variant | Plugin | Windows x64, native helper | macOS arm64 | Windows arm64, native helper |
 | --- | --- | --- | --- | --- |
 | `dosprog-crack` | crack | `passed` | `blocked` | `not_run` |
 | `dosprog-goto` | goto | `passed` | `blocked` | `not_run` |
@@ -46,45 +46,23 @@ the result of every scenario is verified; a module that loads is not counted as 
 
 hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `test`.
 
-| Variant | Status | Stage | Diagnostics | Cause |
+20 of 24 supported variants passed.
+
+| Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
 | `dosprog-kbd-cyr` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | hiew-internals: The module translates HIEW's own keyboard input once loaded and works only inside HIEW32.EXE: in hiewbie's helper it reports "Unsupported version of HIEW32.EXE", while HIEW 8.63 shows its CYR/LAT menu. #575 |
 | `dosprog-cursor` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | hiew-internals: The module depends on HIEW32.EXE's console output and works only inside it: in hiewbie's helper it reports "Unsupported version of HIEW32.EXE", while HIEW 8.63 shows its Enable/Disable/Mask menu. #575 |
-| `svd-keyhelp` | `failed` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: keys [] | interface: The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history. #592 |
-| `taviso-hiewkey` | `failed` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: keys [] | interface: The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history. #592 |
+| `svd-keyhelp`, `taviso-hiewkey` | `failed` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: keys [] | interface: The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history. #592 |
 
-## macOS arm64, emulated
+## macOS arm64
 
 hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated runtime. Darwin 27.2.0, arm64; source commit `test`.
 
-Checks that this environment cannot observe stay `blocked`: clipboard, clipboard without window, console input.
+0 of 24 supported variants passed.
 
-| Variant | Status | Stage | Diagnostics | Cause |
+| Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
-| `dosprog-crack` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-goto` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-rwe` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-tails` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-tail` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-hints` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-ovl` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-aslr` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-block` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-bl-md5` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-mbytes2` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-kbd-cyr` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-split` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-bl-file` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-time` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-pe-win9x` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-locate` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `dosprog-cursor` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `svd-copyas` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `svd-hashes` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `svd-keyhelp` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `merces-copyas` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `merces-hashes` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
-| `taviso-hiewkey` | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 #516, #576 |
+| all 24 supported variants | `blocked` | 3. loaded by the backend | hiewbie: original HEM modules run only on Windows | backend: this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576 |
 
 ## Windows arm64, native helper
 

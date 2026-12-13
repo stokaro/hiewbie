@@ -75,7 +75,7 @@ BACKENDS = {
                        "without network and without a desktop",
     },
     "macos-arm64": {
-        "title": "macOS arm64, emulated",
+        "title": "macOS arm64",
         "description": "hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated "
                        "runtime",
         "missing": ("blocked", "this build has no HEM backend: the portable emulated runtime is #516 and its "
@@ -1142,24 +1142,31 @@ def report(arguments: argparse.Namespace | None = None) -> str:
         missing = [name.replace("_", " ") for name, value in capabilities.items() if not value]
         if missing:
             lines += ["Checks that this environment cannot observe stay `blocked`: " + ", ".join(missing) + ".", ""]
-        rows = [entry for entry in record["variants"] if entry["status"] not in ("passed", "excluded")]
-        if not rows:
-            lines += ["Every supported variant passed.", ""]
-            continue
-        lines += ["| Variant | Status | Stage | Diagnostics | Cause |", "| --- | --- | --- | --- | --- |"]
-        for entry in rows:
+        supported = [entry for entry in record["variants"] if entry["status"] != "excluded"]
+        passed = [entry for entry in supported if entry["status"] == "passed"]
+        lines += [f"{len(passed)} of {len(supported)} supported variants passed.", ""]
+        groups: dict[tuple, list[str]] = {}
+        for entry in supported:
+            if entry["status"] == "passed":
+                continue
             stage = next(stage for stage in entry["stages"] if stage["status"] != "passed")
             cause = entry.get("cause")
             if cause:
-                issues = ", ".join(f"#{issue}" for issue in cause["issues"])
+                missing = [f"#{issue}" for issue in cause["issues"] if f"#{issue}" not in cause["text"]]
                 kind = "" if cause["established"] else " (hypothesis)"
-                cause_text = f"{cause['category']}{kind}: {cause['text']}" + (f" {issues}" if issues else "")
+                cause_text = f"{cause['category']}{kind}: {cause['text']}" + (f" {', '.join(missing)}" if missing else "")
             else:
                 cause_text = "not established"
             detail = stage["detail"].replace("|", "/").replace("\n", " ")[:220]
-            lines.append(f"| `{entry['id']}` | `{entry['status']}` | {stage['stage']}. {stage['name']} | {detail} | "
-                         f"{cause_text} |")
-        lines.append("")
+            key = (entry["status"], f"{stage['stage']}. {stage['name']}", detail, cause_text)
+            groups.setdefault(key, []).append(entry["id"])
+        if groups:
+            lines += ["| Variants | Status | Stage | Diagnostics | Cause |", "| --- | --- | --- | --- | --- |"]
+            for (status, stage, detail, cause_text), names in groups.items():
+                listed = (f"all {len(names)} supported variants" if len(names) == len(supported) and len(names) > 2
+                          else ", ".join(f"`{name}`" for name in names))
+                lines.append(f"| {listed} | `{status}` | {stage} | {detail} | {cause_text} |")
+            lines.append("")
     text = "\n".join(lines).rstrip() + "\n"
     if arguments is None or not getattr(arguments, "check", False):
         REPORT.write_text(text, encoding="utf-8")
