@@ -898,9 +898,19 @@ try {
     })()` });
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
     await cdp("Page.navigate", { url: base });
-    await poll("the editor's initial status", () => evaluate(
-        'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
-    ));
+    try {
+        await poll("the editor's initial status", () => evaluate(
+            'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
+        ));
+    } catch (error) {
+        const state = await evaluate(`JSON.stringify({
+            filename: document.querySelector("#filename").textContent,
+            position: document.querySelector("#position").textContent,
+            status: document.querySelector("#status").textContent,
+            workers: globalThis.workerProbeForTest?.(),
+        })`).catch((failure) => failure.message);
+        throw new Error(`${error.message}; initial page state ${state}`);
+    }
     const installKeyboardObserver = () => evaluate(`(() => {
         const observe = (event) => {
             if (!globalThis.keyboardEventsForTest) return;
