@@ -100,5 +100,58 @@ manifest, then run `fetch` and `pin` for it.
 `python3 -m unittest discover -s scripts -p 'test_hem_corpus.py'` checks the
 manifest and the commands without the network.
 
-The runs of each variant on each backend and their report are tracked in
-[#586](https://github.com/stokaro/hiewbie/issues/586).
+## Run the corpus
+
+`scripts/hem_corpus_run.py` runs every supported variant in hiewbie and writes
+one result file per backend under `docs/evidence/hem/corpus-results/`;
+[HEM corpus results](hem-corpus-results.md) is the report generated from them.
+The corpus must be prepared first. The modules are third-party native code, so
+the Windows run uses a disposable container with Hyper-V isolation and no
+network:
+
+```sh
+cargo xwin build --release --target x86_64-pc-windows-msvc -p hiewbie
+cargo xwin build --release --target i686-pc-windows-msvc -p hiewbie-hem-host
+python3 scripts/hem_corpus_run.py windows --context buster-home-win --target target --commit "$(git rev-parse HEAD)"
+python3 scripts/hem_corpus_run.py local --hiewbie target/debug/hiewbie --backend macos-arm64 --commit "$(git rev-parse HEAD)"
+python3 scripts/hem_corpus_run.py report
+```
+
+`windows` builds a kit, copies it into a Windows Server Core container, runs it,
+and reduces what comes back; `kit --target target --output DIR` writes the same
+kit for a Windows x64 host of your own, where `run.cmd` writes `out\` for
+`reduce --outputs DIR --backend windows-x64-hyperv`. `local` runs the scenarios
+with the hiewbie of this host.
+
+Each variant has one or more scenarios: hiewbie runs the module with
+`--run-hem --json` on a generated input (bytes 00..FF, the PE32 program of the
+HEM reference kit, the same program with a 64-byte overlay), answers its
+questions, and a check compares the outcome with values computed by the script:
+
+- edited copies: which fields changed and their new values (section flags,
+  virtual sizes, the relocations-stripped flag, OS and subsystem versions,
+  import hints against the export indices of the container's `kernel32.dll`);
+- offsets the module sends the editor to, and the file time it sets;
+- files it writes (a crack report, the overlay, a block, the DOS stub and a
+  header map, a saved location) and the file after it strips the overlay;
+- texts it shows (MD5, CRC-32, SHA-1, SHA-256, six copy formats, the tail of a
+  section), the clipboard text it leaves, and key records it writes to the
+  console input.
+
+The runner first probes what the environment lets a check observe: text set on
+the clipboard by a program without a window, and console input written and read
+back. A check that needs a missing capability is `blocked`, not `passed`.
+
+Each variant gets seven stages: archive verified, recognized as a 32-bit HEM
+DLL, loaded, initialized, offered for the mode and the file, an operation ran,
+and its result verified. A stage is `passed`, `failed`, `blocked` or `not_run`,
+and the variant takes the status of its first stage that did not pass. A
+failure or block whose cause is established names its category (`interface`,
+`hiew-internals`, `backend`, and so on) and its issue; any other is reported as
+not established. Results contain no local paths: the folder of the run is
+written as `KIT`.
+
+`python3 -m unittest discover -s scripts -p 'test_hem_corpus_run.py'` checks the
+stages, the checks and the report offline, and
+`python3 scripts/hem_corpus_run.py report --check` fails when the report differs
+from the result files.

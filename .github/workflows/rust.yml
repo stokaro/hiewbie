@@ -501,6 +501,10 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_hem_hiew_reference.py' -v
       - name: Check the HEM corpus manifest and commands offline
         run: python3 -m unittest discover -s scripts -p 'test_hem_corpus.py' -v
+      - name: Check the HEM corpus runner and its report offline
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_hem_corpus_run.py' -v
+          python3 scripts/hem_corpus_run.py report --check
       - name: Test Unix PTY supervision and failure detection
         if: ${{ matrix.pty }}
         run: python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
