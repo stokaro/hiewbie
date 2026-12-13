@@ -105,7 +105,10 @@ and a new instance starts from clean machine and gateway state. Requested
 document reads and writes share a cumulative 256 MiB ceiling; exceeding it stops
 before the exchange can publish bytes and retires the instance. HEM gateway
 calls have an independent count ceiling and depth one; excess or recursive calls
-stop before packet decoding. File reads and metadata outside the selected module
+stop before packet decoding. A runtime-wide 64 MiB work budget charges every
+byte touched by x86 string instructions, including each `REP` iteration and
+every guest thread, before the next byte is read or written. File reads and
+metadata outside the selected module
 are denied as dynamic dependencies. Guest heap exhaustion, oversized requests,
 and invalid or duplicate frees return failure values without panicking; failed
 reallocation preserves the source block. Process supervision, editor

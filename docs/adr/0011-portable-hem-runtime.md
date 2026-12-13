@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`fc654bde7cbb14045d0f0713528bb8fb2d319262`. Maintaining the narrow fork
+`8244f1e5b046b9bb88dc209c3f29cd66837e2e32`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -120,7 +120,8 @@ It denies filesystem writes and enumeration, GUI, audio, and other host
 authority through the engine host. Its current default ceilings are 16 MiB for
 the selected module, 64 MiB of guest memory, a separate 64 KiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
-instructions, 16,384 total host calls, 16,384 HEM gateway callbacks,
+instructions, 16,384 total host calls, 64 MiB of cumulative x86 string-operation
+memory work, 16,384 HEM gateway callbacks,
 1,000,000 scheduler steps in each of the initialization, command-execution,
 and teardown phases, and 64 KiB of captured stdout. Initialization shares one
 cumulative phase budget between DLL loading and `Hem_Load`; each command gets
@@ -369,16 +370,19 @@ reads, and 32 open callbacks. Its Wasm memory maximum is 320 MiB.
 
 These are experiment limits, not automatically sufficient production limits.
 The production-crate checkpoint now separately bounds guest memory, gateway
-heap, cumulative requested document I/O, instructions, host calls, scheduler
-steps for initialization/execution/teardown, gateway callback count/depth, and
-captured stdout; prompt-wait and supervised-process budgets remain open.
+heap, cumulative requested document I/O, instructions, host calls, x86 string
+operation memory work, scheduler steps for initialization/execution/teardown,
+gateway callback count/depth, and captured stdout; prompt-wait and
+supervised-process budgets remain open. The bulk-memory counter is shared by
+every guest thread and charges each byte read or written by `REP` string
+instructions before the next iteration. This closes the gap demonstrated by a
+2 MiB `REP STOSB`, which one instruction counter could not bound.
 The browser artifact is 2,075,504 bytes and used about 258 MiB of Wasm linear
-memory in the six original-module cases. A 2 MiB `REP STOSB` also demonstrates
-that an instruction counter does not bound host work. #516 and #517 must add aggregate
-memory/copy/work accounting, smaller guest memory, malformed relocation/import
-coverage, callback depth, teardown, browser process measurements, and target
-packaging before enabling the adapter; #516 owns the runtime limits and native
-matrix, while #517 owns the native/browser UI bridge and browser measurements.
+memory in the six original-module cases. #516 and #517 must add smaller guest
+memory, malformed relocation/import coverage, callback depth, teardown, browser
+process measurements, and target packaging before enabling the adapter; #516
+owns the runtime limits and native matrix, while #517 owns the native/browser UI
+bridge and browser measurements.
 
 The generated native HEM lifecycle was also measured through the exact
 retrowin32 x86-emu CLI on macOS arm64. A cold process took 83.5 ms; 100

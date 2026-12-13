@@ -22,6 +22,7 @@ const STDOUT_LIMIT: usize = 64 * 1024;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
+const MAX_BULK_MEMORY_BYTES: usize = 1 << 30;
 const MAX_PHASE_STEPS: usize = 1_000_000;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "EnterCriticalSection",
@@ -92,6 +93,7 @@ pub struct Limits {
     pub gateway_calls: usize,
     pub instructions: usize,
     pub host_calls: usize,
+    pub bulk_memory_bytes: usize,
     pub initialization_steps: usize,
     pub execution_steps: usize,
     pub teardown_steps: usize,
@@ -107,6 +109,7 @@ impl Default for Limits {
             gateway_calls: 16_384,
             instructions: 10_000_000,
             host_calls: 16_384,
+            bulk_memory_bytes: 64 << 20,
             initialization_steps: MAX_PHASE_STEPS,
             execution_steps: MAX_PHASE_STEPS,
             teardown_steps: MAX_PHASE_STEPS,
@@ -762,6 +765,12 @@ impl Runtime {
                 limits.gateway_calls
             )));
         }
+        if limits.bulk_memory_bytes == 0 || limits.bulk_memory_bytes > MAX_BULK_MEMORY_BYTES {
+            return Err(Error::Create(format!(
+                "bulk-memory work limit is {} bytes; supported range is 1..={MAX_BULK_MEMORY_BYTES}",
+                limits.bulk_memory_bytes
+            )));
+        }
         for (phase, steps) in [
             ("initialization", limits.initialization_steps),
             ("execution", limits.execution_steps),
@@ -787,6 +796,7 @@ impl Runtime {
                 memory_bytes: limits.memory_bytes,
                 instructions: Some(limits.instructions),
                 host_calls: Some(limits.host_calls),
+                bulk_memory_bytes: Some(limits.bulk_memory_bytes),
             },
         )
         .map_err(|error| Error::Create(error.to_string()))?;
@@ -1884,6 +1894,23 @@ mod tests {
                 .expect("an invalid gateway call limit must fail");
             assert!(
                 error.to_string().contains("gateway call limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn bulk_memory_work_limit_is_bounded_before_machine_creation() {
+        for bulk_memory_bytes in [0, MAX_BULK_MEMORY_BYTES + 1] {
+            let limits = Limits {
+                bulk_memory_bytes,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid bulk-memory work limit must fail");
+            assert!(
+                error.to_string().contains("bulk-memory work limit is"),
                 "{error}"
             );
         }
