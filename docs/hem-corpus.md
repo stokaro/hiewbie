@@ -48,10 +48,16 @@ from [ArcForge](https://github.com/stokaro/arcforge); ZIP archives need nothing
 beyond Python.
 
 ```sh
-cargo install --locked --git https://github.com/stokaro/arcforge arcforge-cli
+cargo install --locked --git https://github.com/stokaro/arcforge \
+  --rev 4e613aa0eeb97e415788cbb81ccbdaa89e76f446 arcforge-cli
 python3 scripts/hem_corpus.py fetch
 python3 scripts/hem_corpus.py prepare
 ```
+
+The command pins the exact ArcForge revision reviewed for this corpus. ArcForge
+is MIT-licensed and is only a preparation tool; its code and binary are not part
+of hiewbie or its release archives. See the
+[provenance record](references-and-reuse.md#hem-corpus-extraction-tool).
 
 `fetch` is the only command that uses the network; it downloads the archives
 the cache lacks. It rejects an HTML page served in place of an archive.

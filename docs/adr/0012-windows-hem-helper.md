@@ -319,7 +319,7 @@ In a Hyper-V isolated container of the same image (build 20348.5499), 36 of the
 
 | What was compared | Scenarios |
 | --- | --- |
-| The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's three header bytes; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
+| The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's entry-point header edit; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
 | The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, four sections and `pe.exe.pe` |
 | The same cursor offset after the module | Sample3's end of block, FileWalker at 42, El Torito at A800 and the COFF library viewer at 150 |
 | Every line of the module's texts that HIEW's frames show | All 36, among them the versions in Sample1's first item, Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
