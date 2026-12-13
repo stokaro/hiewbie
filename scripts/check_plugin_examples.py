@@ -199,6 +199,20 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
                     errors.append(f"{plugin}: README does not name {command}")
             if "native-demo.gif" not in text or "native-demo.cast" not in text:
                 errors.append(f"{plugin}: README does not link both native recordings")
+            readme_requirements = {
+                "a browser workflow": r"^## .*browser",
+                "a native workflow": r"^## .*native",
+                "installation/loading instructions": r"F11|Ctrl\+N|Load manifest",
+                "a visible result description": r"result|report|finding|row|map|output",
+                "close/reopen/unload lifecycle": r"close|reopen|unload|reload",
+            }
+            for requirement, pattern in readme_requirements.items():
+                if not re.search(pattern, text, flags=re.IGNORECASE | re.MULTILINE):
+                    errors.append(f"{plugin}: README needs {requirement}")
+            if surfaces.get("browser") != "unavailable-native-program" and not re.search(
+                r"click|mouse|double", text, flags=re.IGNORECASE
+            ):
+                errors.append(f"{plugin}: README needs browser pointer actions")
 
         scenario = scenarios[plugin]
         if entry.get("scenario") != scenario_name(scenario):

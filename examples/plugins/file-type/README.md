@@ -59,6 +59,11 @@ The result does not change the open file. The external program runs with your
 user account's permissions; the Wasm module's restrictions do not sandbox that
 program.
 
+**Esc** closes the result. Invoke `extension.file-type.identify` again to run a
+new identification; each external-program request is checked against the
+current module, program file, and permission decision. Unloading the plugin
+removes the command.
+
 ## Run from the command line
 
 From the repository root, with Hiewbie and `file` installed:

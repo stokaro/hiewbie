@@ -76,6 +76,9 @@ bytes long.
 
 An installed manifest is discovered when the command index first opens in
 later sessions.
+**Esc** closes the result. Invoke `extension.pattern-list.find` again to choose
+another pattern list or scan from a new cursor; closing or unloading clears the
+plugin's transient marks without removing user-owned annotations.
 
 ## Limits and troubleshooting
 

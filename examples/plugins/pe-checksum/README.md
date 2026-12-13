@@ -65,6 +65,10 @@ installation is needed.
 The replacement preserves the file's length. The manifest uses
 `capability=resize` because document-input plugins submit explicit replacement
 ranges, including replacements of equal length.
+**Esc** closes an inspection result; **Esc** in the edit review discards only
+that proposal. Invoke `extension.pe-checksum.inspect` again to re-read the
+current pending bytes. Applied bytes remain in the editor transaction until F9
+saves them or undo/discard removes them, independently of the result window.
 
 ## Run from the command line
 

@@ -56,6 +56,10 @@ When present, **Decode the DOS program** switches to Code at the DOS program
 and **Mark this header as a block** selects the PE signature plus its 20-byte
 COFF header. These actions change the view/selection, not file bytes. The plugin
 remembers folded sections between runs using its private storage.
+**Esc** closes the result. Reopen it with `extension.mz-header.inspect`; folded
+sections remain as stored until the plugin's private data is removed with F6 or
+the browser's corresponding clear action. Unloading removes the command and any
+open view, but does not silently rewrite the file.
 
 ## Run from the command line
 

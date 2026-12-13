@@ -66,6 +66,10 @@ the editor with **Esc**. For ordinary use press **F1**, then **/**, type
 jumps to its encoded bytes. The decoder deliberately has no standalone command;
 its availability enables the consumer command.
 
+The service remains available until it is unloaded. Unloading or reloading it
+through Extensions updates the consumer command immediately; an in-progress
+consumer run finishes or is canceled under the same dependency lifecycle.
+
 ## Run from the command line
 
 From the repository root, with `encoded.txt` in the current directory:

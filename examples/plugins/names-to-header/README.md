@@ -62,6 +62,11 @@ For a raw binary with `file_start` at offset zero, the header includes:
 #define file_start 0x0 /* file offset */
 ```
 
+**Esc** closes the result without discarding a file already saved or copied.
+Invoke `extension.names-to-header.export` again after changing Names to produce
+a new snapshot. Unloading removes the command; it does not remove user Names or
+previously exported files.
+
 ## Run from the command line
 
 First save your annotations in the native editor with **Ctrl+F10**. The CLI

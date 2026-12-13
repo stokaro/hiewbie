@@ -96,10 +96,14 @@ entries. Install a selection of examples that fits this limit.
 
 After registration, a version 3 contribution uses the ordinary command index:
 press **F1**, then **/**, type its `extension.<plugin>.<command>` ID, and press
-**Enter**. `block-sum`, `copy-as-c`, `byte-map`, `entropy-map`, and
-`same-bytes` document their exact IDs and workflows. F11 remains the load,
-reload, unload, and explicit-run route; it is not required for everyday command
-dispatch.
+**Enter**. Every non-service example guide documents its exact ID and workflow;
+`base64-decoder` deliberately remains a service reached through the
+`base64-text` consumer. F11 remains the load, reload, unload, and explicit-run
+route; it is not required for everyday command dispatch. The compact native
+terminal has no separate application or pointer-context menu, so the searchable
+index is the keyboard route for `main` and `context` placements. The
+`command-menu` example also suggests **Alt+Shift+G**; built-in bindings keep
+priority, and the command index remains the fallback.
 
 ### Browser
 
@@ -112,13 +116,17 @@ dispatch.
    `mz-header.hxe` **and** `mz-header.wasm`. Hold **Command (⌘)** while clicking
    on macOS, or **Ctrl** on Windows/Linux, then click **Open**. Loading them in
    two separate attempts does not work.
-4. Open **Commands → Advanced commands**. Select the stable
-   `extension.<plugin>.<command>` ID and click **Run**; fill requested values
-   when its task form appears. A result row navigates to its bytes.
+4. Run the stable `extension.<plugin>.<command>` identity from the ordinary
+   **Tools** menu, the byte/instruction context menu, or **Commands → Advanced
+   commands**. Fill requested values when its task form appears. A result row
+   navigates to its bytes. `command-menu` also demonstrates the same command
+   through its **Alt+Shift+G** shortcut suggestion.
 
 Resident views stay beside the editor; **← Editor** or Escape
 returns focus, the filename-bar toggle focuses the view again, and **×** closes
-it.
+it. Escape closes a one-shot result; invoking its command again starts a fresh
+run with the remembered values that the manifest permits. Unloading an
+extension removes its commands, views, jobs, and owned transient marks.
 
 Load one plugin pair per chooser operation. To use
 [Base64 text](base64-text/README.md), load its

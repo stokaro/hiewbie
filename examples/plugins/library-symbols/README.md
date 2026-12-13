@@ -64,6 +64,9 @@ on the toolchain, associated with `demo.o`.
 
 The cursor's starting position does not matter. Browsing and filtering leave
 the library unchanged.
+**Esc** closes the result. Invoking `extension.library-symbols.inspect` again
+opens a fresh inspection with the remembered filter; unloading the plugin
+removes the command and its open result.
 
 ## Run from the command line
 

@@ -56,6 +56,10 @@ not change the PE contents or the file's metadata.
 6. **What the field means** asks before opening the documentation in your
    browser. Both external actions ask each time.
 
+**Esc** closes the result. Invoke `extension.pe-time.inspect` again to read the
+current header and filesystem metadata. Closing or unloading the plugin does
+not revert a modification-time change that the user already confirmed.
+
 ## Run from the command line
 
 From the repository root:

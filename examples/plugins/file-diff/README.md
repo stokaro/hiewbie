@@ -75,6 +75,9 @@ The second file is limited to **64 MiB**. Comparison scans the common length
 of both files; if their lengths differ, the summary states which file has
 extra bytes. Those trailing bytes are not additional byte-by-byte result rows.
 The cursor and marked block do not limit this whole-file comparison.
+**Esc** closes the result without changing either file. Invoke
+`extension.file-diff.compare` again to choose another comparison input; the
+last accepted field value is retained for that loaded plugin session.
 
 ## Run from the command line
 

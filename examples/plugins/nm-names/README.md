@@ -72,6 +72,10 @@ An undefined symbol such as `printf` above has no address and is ignored.
    stay. **Ctrl+F10** saves the annotations in the sidecar for later sessions.
 
 Keeping names does not modify the executable's bytes.
+**Esc** closes the result. Invoke `extension.nm-names.import` again to review a
+different list. Unloading removes the command and transient findings, but Names
+already kept by the user remain ordinary annotations until changed or removed
+through the Names workflow.
 
 ## Run from the command line
 

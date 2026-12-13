@@ -71,6 +71,9 @@ ZIP signatures. For a self-extracting archive with an executable prefix, run
    record and the beginning of the central directory as findings.
 
 Running the viewer and navigating its results leave the archive unchanged.
+**Esc** closes the current page. Invoke `extension.zip-entries.browse` again to
+start at the first page; unloading removes the command and any open result. Page
+selection belongs to the current invocation and is not persisted as a setting.
 
 ## Run from the command line
 
