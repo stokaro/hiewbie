@@ -124,10 +124,10 @@ in the folder: F11 asks for each, both load, and SciView's window then waits
 until the test stops the module.
 
 Public third-party modules may not be redistributed, so they are not in the
-repository or CI. The records are reference runs of hiewbie alone: licensed
-HIEW 8.63 has not been run with the same modules and inputs, so they show what
-hiewbie does and make no parity claim. Statements about what HIEW does with a
-module are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
+repository or CI. The records are reference runs of hiewbie.
+[Comparison with HIEW 8.63](#comparison-with-hiew-863) replays most of their
+scenarios in licensed HIEW; other statements about what HIEW does with a module
+are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
 The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
 file, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
@@ -226,6 +226,67 @@ there. The package has no signature of its own; the record has the one of its
 
 No interactive Windows desktop was available, so the viewers themselves have not
 been seen working.
+
+## Comparison with HIEW 8.63
+
+[scripts/hem_hiew_reference.py](../../scripts/hem_hiew_reference.py) replays
+scenarios of the reference record in licensed HIEW 8.63 on a Windows host where
+the operator supplies HIEW; nothing in the repository copies, hashes or packages
+it. From the record and the kit that produced it, the script builds a kit with
+the same inputs and modules and turns each scenario into keys: the start mode,
+the block marked with `*`, the cursor, F11 and Enter, then the answers the helper
+gave, such as a menu item, a mask in the hex field of a dual input, or text.
+Each scenario runs in its own folder with an INI whose `HemPath` names only its
+modules. Files that the helper's kit puts next to `hiewbie.exe`, such as
+`HiewLua.dll`, `PESniffer.dll` and `Signs.txt`, go next to HIEW for the run.
+[scripts/hiew_reference_probe.ps1](../../scripts/hiew_reference_probe.ps1)
+runs HIEW in an 80×25 ConPTY and reads the screen after each key.
+
+[The comparison record](../evidence/hem/windows-hiew-comparison.json) keeps for
+each scenario the keys, the hash of the input afterward, the hashes of the files
+the module wrote, the cursor offset after the module, and how many lines of the
+texts in the helper's report HIEW showed. The helper ran in `C:\probe`, so the
+scenario folder reads as `C:\probe\` before texts and written files are
+compared. In a PE file HIEW shows the cursor as a local address, which the
+script compares through the section table. HIEW clips a menu line at the width
+of its frame and shows only the rows of a long list that the keys scroll to;
+the record counts rows that were not scrolled to apart from missing ones. No
+screen goes into the repository. `scripts/test_hem_hiew_reference.py` checks the
+key plans and the reduction, and that the record's keys are the plans of the
+reference record.
+
+In a Hyper-V isolated container of the same image (build 20348.5499), 35 of the
+37 replayed scenarios agree with the helper's record:
+
+| What was compared | Scenarios |
+| --- | --- |
+| The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's three header bytes; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
+| The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, six sections and `pe.exe.pe` |
+| The same cursor offset after the module | Sample3's end of block, FileWalker at 42, El Torito at A800 and the COFF library viewer at 150 |
+| Every line of the module's texts that HIEW's frames show | All 35, among them Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
+
+Two scenarios do not:
+
+- Sample1's first item shows "Hiew 8.63, SDK 0.52" in HIEW and "Hiew 8.63, SDK
+  0.54" with the helper. The helper offers modules the SDK version of the
+  header it was written from, which the SDK ties to HIEW 8.86;
+  [#570](https://github.com/stokaro/hiewbie/issues/570) makes it report 0.52.
+- HIEW 8.63 has no read-only session to compare with `--read-only`. With the
+  file's read-only attribute set, HIEW wrote PeEntryPointHere's three bytes into
+  the file as it does without the attribute and showed no message; the helper
+  refuses the write, and the module reports "File is read-only".
+
+For the Hem2Hem pair both modules share one folder. F11 lists only Sample1:
+Sample2 has no entry point of its own, and hiewbie refuses to run it alone for
+the same reason. Sample1's item 4 then reaches Sample2 by name, as through
+`--hem-peer`.
+
+The script does not replay scenarios that need a module's own dialogs (HashCalc,
+MSVC Demangler, TempLuator, CalcLuator with SciView), a runtime (EntropyAnalyzer,
+PInvoker, pyhiew), raw disk access (SECTOR), a process that the module starts
+(Elevate), HIEW's own process (CURSOR), or the names that DSymLoad proposes;
+nor the runs that hiewbie refuses before a module starts: Sample2, HiewLua and
+SciView on their own, and XorBlock without a block.
 
 ## Program path
 
