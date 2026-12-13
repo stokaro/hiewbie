@@ -130,9 +130,15 @@ hiewbie does and make no parity claim. Statements about what HIEW does with a
 module are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
 The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
-file, a ZIP, an ISO 9660 image with an El Torito boot catalog and a COFF
-library; the container's own 32-bit `version.dll` serves as a file with a
-version resource.
+file, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
+library and a decorated C++ name; the container's own 32-bit `version.dll`
+serves as a file with a version resource. For a module with dialogs of its own,
+the kit's `click.ps1` runs the editor in a console window and works the helper's
+dialogs with window messages, by a plan per scenario: find a window, press a
+button, pick tree and list items, type into a control and send it keys, read
+controls, close the window. The record
+keeps each step and the texts read, and compares them with values the script
+computes.
 [The reference record](../evidence/hem/windows-helper-reference.json) holds the
 module and program hashes, the full reports, the changed bytes of each copy and
 the files that the modules wrote. On Windows Server 2022 (build 20348.5499,
@@ -149,7 +155,7 @@ files kept their hashes and:
 | CopyAs 2.00 | Its menu of the block in six notations appears |
 | kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses: 162 calls to each service leave 137 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 136 colored ranges, because later fields at the same offset replace earlier ones. Its alternating white and light-blue backgrounds become yellow and cyan marks |
 | SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
-| CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers, it receives both gates; SciView then opens its graphical window, which no one closes in the container, and the run stops after 120 seconds with its report |
+| CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers and a console window, it receives both gates and shows its help in a SciView window. There `print(6*7, hiew.filesizelo, hiew.offsetlo)` and F5 print `42 256 0`, the editor's file size and cursor offset; `hiew.setoffset(64)` and `hiew.exit()` end the module with result 0 and the cursor offset 40 |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks. With the runtime, see below |
 | pyhiew 0.30 | Not loaded: the error names `python27.dll` and a 32-bit Python. With Python, see below |
 | PeVerify 0.43 | Its window lists what it checks in the PE header, such as a zero checksum. DEP is off: the module is packed with ASPack |
@@ -168,9 +174,9 @@ files kept their hashes and:
 | VerInfoX 1.00 | Shows the version resource of `version.dll` as a resource script in a window |
 | DSymLoad 1.05 | Shows its options window. F12 loads the symbols of the PE input, a copy of the helper, from the helper's PDB next to it, and proposes 1,092 names; the record keeps the first 200. hiewbie refuses 16 more, each empty, longer than 160 bytes or with control characters |
 | Map and Jump 1.00 | On the 256-byte input, reports that the file is too small. Its map needs 2 KiB or more and keys from the console, which `--run-hem` does not give it; F11 does (see [The console while a module works](#the-console-while-a-module-works)) |
-| HashCalc 1.00 | In a console window, opens its "Select Hash Algorithms" dialog; no one closes it in the container, and the run stops after 15 seconds |
-| MSVC Demangler 1.00 | In a console window, opens its options dialog; the run stops after 15 seconds |
-| TempLuator 1.03 | With SciView and HiewLua as peers and a console window, opens its "Select Template" dialog; the run stops after 20 seconds |
+| HashCalc 1.00 | In a console window, OK in its "Select Hash Algorithms" dialog takes the default algorithms, and its window shows MD2, MD4, MD5, SHA1, SHA256, SHA384, SHA512, CRC32 and CRC<T> of the block. MD5, the SHA digests and CRC32, which is CRC-32/MPEG-2, match an independent calculation. Closing the window ends the module with 0 |
+| MSVC Demangler 1.00 | In a console window, its dialog shows the decorated name at the cursor, `?probe@@YAHH@Z`, and `int __cdecl probe(int)`. Closing the dialog ends the module with 0 |
+| TempLuator 1.03 | With SciView and HiewLua as peers and a console window, End and Enter in its "Select Template" dialog pick the last of its 15 templates, `zip.lua`. HiewLua reads the file from SciView's window thread (see [Calls from other threads](#calls-from-other-threads)), and SciView shows the parsed ZIP: the CRC-32 and name of the first member match the archive. No one closes SciView's window, so the run stops after 30 seconds |
 
 The kit also runs the modules of the dosprog.com collection that the old-dos.ru
 mirror still serves. Their archives are RAR 2.0, which Python cannot unpack, so
@@ -285,8 +291,8 @@ its writes join the proposed edit. Peers unload after the module, in reverse
 order.
 
 A module that neither calls the gateway nor returns for 120 seconds, or the
-time given with `--hem-timeout`, is stopped. CalcLuator does this when SciView
-opens its graphical window and no one closes it. The report keeps the questions,
+time given with `--hem-timeout`, is stopped. TempLuator does this when its
+result stays in a SciView window that no one closes. The report keeps the questions,
 the Hem2Hem requests and the notes, has no result, and the writes are dropped.
 
 ## Calls from other threads
