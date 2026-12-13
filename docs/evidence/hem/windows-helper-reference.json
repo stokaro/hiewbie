@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public and dosprog HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "076eeeabe4a92ed84fe6c5229bbee1ef69610568",
+  "source_commit": "f376731af345a05f0a8206fd48366a2d82d4cdd8",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [

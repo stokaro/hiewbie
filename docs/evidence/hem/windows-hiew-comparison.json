@@ -3,7 +3,7 @@
   "purpose": "HEM reference scenarios replayed in licensed HIEW 8.63 and compared with the hiewbie helper",
   "reproduction": "scripts/hem_hiew_reference.py",
   "helper_record": "docs/evidence/hem/windows-helper-reference.json",
-  "helper_source_commit": "076eeeabe4a92ed84fe6c5229bbee1ef69610568",
+  "helper_source_commit": "f376731af345a05f0a8206fd48366a2d82d4cdd8",
   "reference": {
     "product": "HIEW 8.63, registered",
     "host": "Windows Server 2022 (build 20348), Hyper-V isolated container of mcr.microsoft.com/windows/servercore:ltsc2022",
