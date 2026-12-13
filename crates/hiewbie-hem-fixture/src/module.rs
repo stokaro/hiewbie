@@ -767,6 +767,29 @@ fn fail_after_write(data: &Data) -> i32 {
     set_error("The fixture failed on purpose")
 }
 
+/// Reads the first four bytes on a thread of its own, as HiewLua does for
+/// TempLuator from SciView's window thread.
+fn read_on_thread() -> i32 {
+    let reader = std::thread::spawn(|| {
+        let mut bytes = [0u8; 4];
+        let read = Packet::new(READ, 28)
+            .u64(12, 0)
+            .u32(20, address(bytes.as_mut_ptr()))
+            .u32(24, 4)
+            .call();
+        (read, bytes)
+    });
+    let text = match reader.join() {
+        Ok((4, bytes)) => format!(
+            "Read on another thread: {:02X} {:02X} {:02X} {:02X}",
+            bytes[0], bytes[1], bytes[2], bytes[3]
+        ),
+        Ok((read, _)) => format!("Read on another thread returned {read}"),
+        Err(_) => return ERROR,
+    };
+    message("", &text)
+}
+
 fn wait_for_escape() -> i32 {
     let text = c_text("Waiting, press Esc...");
     if Packet::new(WAIT_OPEN, 16)
@@ -962,6 +985,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Change the file and ask for a reload",
         "Change the file quietly",
         "Draw on the console",
+        "Read on another thread",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1004,6 +1028,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         14 => change_mapped(&data, call),
         15 => change_quietly(&data),
         16 => draw_on_console(),
+        17 => read_on_thread(),
         _ => OK,
     }
 }
