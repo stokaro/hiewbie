@@ -11,7 +11,11 @@ With `--runtimes DIR`, the kit also installs the runtimes some modules need,
 from the official installers in DIR, and runs the scenarios that need them.
 Use a fresh container for it: the installers change the system.
 
-    hem_windows_reference.py kit --archives DIR --target TARGET_DIR --output KIT [--runtimes DIR]
+With `--dosprog DIR`, the kit also runs the dosprog modules. Their archives
+are RAR 2.0, which Python cannot unpack: extract the modules with any unrar
+into DIR, without their folders, and the kit checks each by its SHA-256.
+
+    hem_windows_reference.py kit --archives DIR --target TARGET_DIR --output KIT [--runtimes DIR] [--dosprog DIR]
     hem_windows_reference.py reduce --kit KIT --outputs OUT --commit SHA --record FILE
 """
 
@@ -19,9 +23,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import shutil
+import struct
 import zlib
 import zipfile
 from pathlib import Path
@@ -65,6 +71,30 @@ ARCHIVES = {
                          "5e1a564282bedbfe42b47df838098a34ef249a4cca454dc1531e0203e5e53575"),
     "CheckSumAdjust133.zip": ("https://www.hiew.ru/files/CheckSumAdjust133.zip",
                               "54afa4a7cd8446bf4bb79ac2643776f6aa397704e7e377d69bad8c51a9a074ac"),
+    "AddBlock.zip": ("https://www.hiew.ru/files/AddBlock.zip",
+                     "e53381d777b6a835c5c302ee1dfebf44db47ae974cfea2cb1796e7e064ee7e8d"),
+    "DSymLoad0105.zip": ("https://www.hiew.ru/files/DSymLoad0105.zip",
+                         "45f99e1521a9def14b0a7afb965f8ba2563a279479d17215a812d3fd77447cc3"),
+    "ElTorito100.zip": ("https://www.hiew.ru/files/ElTorito100.zip",
+                        "241fcdd3373af61c11b2d88cf4f3cfd3c88c64011b6ae708ebfc708274b3f4ae"),
+    "FileWalker112.zip": ("https://www.hiew.ru/files/FileWalker112.zip",
+                          "01d60abd35d925bc2bf73ef8ffe9f65acdc37007f3e266a6ec217d5665775e5c"),
+    "HashCalc.zip": ("https://www.hiew.ru/files/HashCalc.zip",
+                     "ef9940d04b8601576502974e71433557209f2dd2a24ff5e817a1ab89d8cc9983"),
+    "LibView101.zip": ("https://www.hiew.ru/files/LibView101.zip",
+                       "09e2b48ec0429671188ba0f675a5e71afda4d60d6ec47abbb00445fc92c3b536"),
+    "MSVCUndec10.zip": ("https://www.hiew.ru/files/MSVCUndec10.zip",
+                        "abbd4aaa74bc2126d0f0ddcbf4e50ae308d631a1370fe5940d7a9c1d51b1489a"),
+    "MapAndJump.zip": ("https://www.hiew.ru/files/MapAndJump.zip",
+                       "48ef98f36b6f61c27961e1b96849e8317849b9faba5bd185d4c3fd8231de9d7f"),
+    "mbytes2csrc.zip": ("https://www.hiew.ru/files/mbytes2csrc.zip",
+                        "081549f91643d72c87f66734e0671ab3a30741a9641b2ffeecccabef0f581f4c"),
+    "TempLuator103.zip": ("https://www.hiew.ru/files/TempLuator103.zip",
+                          "c05219045023b63bb0a63ae41c8da83322b9f4f709a6185379eff833f9db20f1"),
+    "VerInfoX.zip": ("https://www.hiew.ru/files/VerInfoX.zip",
+                     "194130e9b71d37e12d6f4d6685bee40ed9a7e6d7334dd3a9183d343e5496aa85"),
+    "hiewkey.zip": ("https://github.com/taviso/hiewkey/releases/download/v0.1/hiewkey.zip",
+                    "0f161b5f665665dcaa8d54632db69503a12804caa50fb6bae7e553c4292a55d7"),
 }
 
 # Installers of runtimes that modules need: file, (URL, SHA-256, what it is).
@@ -106,6 +136,55 @@ MODULES = {
     "PESniffer": ("PESniffer102.zip", "Hem/PESniffer.hem", "mods/PESniffer.hem"),
     "LoadMapEx": ("LoadMapEx100.zip", "LoadMapEx.hem", "mods/LoadMapEx.hem"),
     "CheckSumAdjust": ("CheckSumAdjust133.zip", "CheckSumAdjust.hem", "mods/CheckSumAdjust.hem"),
+    "AddBlock": ("AddBlock.zip", "AddBlock.hem", "mods/AddBlock.hem"),
+    "SubBlock": ("AddBlock.zip", "SubBlock.hem", "mods/SubBlock.hem"),
+    "DSymLoad": ("DSymLoad0105.zip", "DSymLoad.hem", "mods/DSymLoad.hem"),
+    "ElTorito": ("ElTorito100.zip", "ElTorito.hem", "mods/ElTorito.hem"),
+    "FileWalker": ("FileWalker112.zip", "FileWalker.hem", "mods/FileWalker.hem"),
+    "HashCalc": ("HashCalc.zip", "HashCalc.hem", "mods/HashCalc.hem"),
+    "LibView": ("LibView101.zip", "LibView.hem", "mods/LibView.hem"),
+    "MSVCUndec": ("MSVCUndec10.zip", "MSVCUndec.hem", "mods/MSVCUndec.hem"),
+    "MapAndJump": ("MapAndJump.zip", "MapAndJump.hem", "mods/MapAndJump.hem"),
+    "mbytes2csrc": ("mbytes2csrc.zip", "mbytes2csrc.hem", "mods/mbytes2csrc.hem"),
+    "TempLuator": ("TempLuator103.zip", "Hem/TempLuator.hem", "mods/TempLuator.hem"),
+    "VerInfoX": ("VerInfoX.zip", "verinfox.hem", "mods/verinfox.hem"),
+    "KeyHelp": ("hiewkey.zip", "keyhelp.hem", "mods/keyhelp.hem"),
+}
+# dosprog modules: archive URL, archive SHA-256, member, member SHA-256, path.
+DOSPROG = {
+    "BASE64": ("https://old-dos.ru/dl.php?id=21237",
+               "e2d72a4f7df71fc34309b2b8c7cf04fdf96bf8189218654463d94c1f078c2a7f", "BASE64.HEM",
+               "74641e6423162be80c9342c9db9018f7bb5617a43e3febd916b8788f41dd1453", "mods/BASE64.hem"),
+    "SECTOR": ("https://old-dos.ru/dl.php?id=21246",
+               "7cec7f1b7b97bf0d13af4762817e4d888aa32a926a2fbe0ace7eb39ebade1bd1", "SECTOR.HEM",
+               "77610799bd1e9b89e16f723c387f5ede1bd695731931108441cbc198acf917cc", "mods/SECTOR.hem"),
+    "PE_TIME": ("https://old-dos.ru/dl.php?id=21269",
+                "91005816b8adeb38321e7fcaf1f14bece7300e901c201bf75d87cbc738306a19", "PE_TIME.HEM",
+                "a41908dcf7f30833bf352d650d535b37860297fdb9aa129065efd964289c848f", "mods/PE_TIME.hem"),
+    "PE_SPLIT": ("https://old-dos.ru/dl.php?id=21271",
+                 "bf284c8bb210bb0eba02dda12ce555604b91e90b6db2afef3c012bf42f1cb69d", "PE_SPLIT.HEM",
+                 "d307294f445e5c64d3e2fbc063d4d6abea6ce33970bf9f4ae9ab4598e330a670", "mods/PE_SPLIT.hem"),
+    "BL_FILE": ("https://old-dos.ru/dl.php?id=21283",
+                "3e42cab83d6adf29b89a25856ea8e952518825ac1196cdede7b7acd916e752f4", "BL_FILE.HEM",
+                "0740d3e14e683d1bec9dc04b6ee979de58dfe91dd91e918fff4cc43a6d99d8bb", "mods/BL_FILE.hem"),
+    "MBYTES2": ("https://old-dos.ru/dl.php?id=22300",
+                "5c167e45702c101da72d194b26de25a0276749f93fe81e83fd5c125b8b7f1da8", "MBYTES2.HEM",
+                "d9c176f933e2840adf2b36be74a99b196be329e9927aa21ec8f05cf82a055ae1", "mods/MBYTES2.hem"),
+    "PE_Win9x": ("https://old-dos.ru/dl.php?id=22653",
+                 "bcd040d10e0182eba72ab7ccc99a0fd2675c0a2bf4ed08812372838e9cb374f2", "PE_WIN9X.HEM",
+                 "8061f202f7090a66ca693420c94d472f84428b9d69767a86751e37bb8f42d5ba", "mods/PE_WIN9X.hem"),
+    "PE_TAIL": ("https://old-dos.ru/dl.php?id=25428",
+                "87e14274958b22296b8da638edc7271efab8654fbb5e082cc6f4b868ffff6971", "PE_TAIL!.HEM",
+                "33c760b71d2538cbf39424a69b853c06a5c6968b6bc7b3d4198ff5a756f44012", "mods/PE_TAIL.hem"),
+    "Locate": ("https://old-dos.ru/dl.php?id=25653",
+               "bbee162f9cd65e93c660fafe9587dd1ec327861b03f613ba90547e1d8e13fcbe", "locate.HEM",
+               "7f869455e168e8c06474e404b2c9370ae19f5ed02337a841da961e6c3859a789", "mods/locate.hem"),
+    "cursor": ("https://old-dos.ru/dl.php?id=33688",
+               "5b737c0cc74c6560667487ed1b4a1008ece3457a24561ed5d7857bcc85df18a4", "cursor.HEM",
+               "0f8af2da9c27e123da16fbde5df9a219d6fc2257e94d116636d1d2749d28a01f", "mods/cursor.hem"),
+    "CRACK": ("https://old-dos.ru/dl.php?id=44328",
+              "952acc4123f345dc721dc1d8c423e50c0dba6d2bf288b9575fae298a5f992bb5", "crack.hem",
+              "decafcb5b7254afabc44353772fe22e04532d8943045fc05b149725ab52bb67a", "mods/crack.hem"),
 }
 # The kit folder holds hiewbie.exe and the helper, so it plays the HIEW
 # folder: companion DLLs, settings and Lua scripts go there, as their
@@ -120,7 +199,10 @@ EXTRA_FILES = [
     ("PInvoker100.zip", "PInvokerViewer.cfg", "PInvokerViewer.cfg"),
     ("PESniffer102.zip", "PESniffer.dll", "PESniffer.dll"),
     ("PESniffer102.zip", "Signs.txt", "Signs.txt"),
+    ("DSymLoad0105.zip", "DSymLoad.ini", "mods/DSymLoad.ini"),
 ]
+# TempLuator reads its templates from LuaScripts next to the program.
+TEMPLUATOR_FOLDER = ("TempLuator103.zip", "LuaScripts/TempLuator/")
 # pyhiew runs the scripts of the PyHiew folder next to the program.
 PYHIEW_FOLDER = ("pyhiew030.zip", "PyHiew/")
 
@@ -132,10 +214,14 @@ def answers(*values: str) -> list[str]:
     return out
 
 
+def module_path(name: str) -> str:
+    return (MODULES[name][2] if name in MODULES else DOSPROG[name][4]).replace("/", "\\")
+
+
 def peers(*names: str) -> list[str]:
     out: list[str] = []
     for name in names:
-        out += ["--hem-peer", MODULES[name][2].replace("/", "\\")]
+        out += ["--hem-peer", module_path(name)]
     return out
 
 
@@ -184,6 +270,57 @@ SCENARIOS = [
     # CheckSumAdjust rewrites TimeDateStamp in the file itself, through a
     # mapped view, so that the computed checksum matches the stored one.
     ("checksum-adjust", "CheckSumAdjust", ["--mode", "code", *answers("1")], "pe-checksum.exe", None),
+    ("add-block", "AddBlock", ["--mode", "hex", "--extension-block", "10:20", *answers("hex:01")], "data.bin",
+     "add-block.bin"),
+    ("sub-block", "SubBlock", ["--mode", "hex", "--extension-block", "10:20", *answers("hex:01")], "data.bin",
+     "sub-block.bin"),
+    # Item 1 copies the block as C bytes to the clipboard of the container.
+    ("mbytes2csrc", "mbytes2csrc", ["--mode", "hex", "--extension-block", "10:20", *answers("1")], "data.bin", None),
+    ("keyhelp", "KeyHelp", ["--mode", "hex", *answers("Esc", "Enter")], "data.bin", None),
+    # Item 2 is the local header of the second file in the generated ZIP.
+    ("filewalker-zip", "FileWalker", ["--mode", "hex", *answers("2")], "files.zip", None),
+    # Item 3 is the boot entry: its image starts at RBA 21.
+    ("eltorito-iso", "ElTorito", ["--mode", "hex", *answers("3")], "boot.iso", None),
+    ("libview-lib", "LibView", ["--mode", "hex", *answers("2")], "probe.lib", None),
+    ("verinfox-dll", "VerInfoX", ["--mode", "code", *answers("Esc")], "ver.dll", None),
+    # F12 loads the symbols of pe.exe from hiewbie_hem_host.pdb next to it.
+    ("dsymload-pdb", "DSymLoad", ["--mode", "code", "--hem-timeout", "60", *answers("F12")], "pe.exe", None),
+    # The map needs a file of 2 KiB or more and keys from the console, which
+    # --run-hem does not give it.
+    ("mapandjump-small", "MapAndJump", ["--mode", "hex"], "data.bin", None),
+    # TempLuator shows its result in a SciView window: see WINDOW_SCENARIOS.
+]
+
+# Modules that open dialogs of their own: they run in a console window, and
+# the record lists the helper's windows.
+WINDOW_SCENARIOS = [
+    ("hashcalc-window", "HashCalc", ["--mode", "hex", "--extension-block", "10:20", "--hem-timeout", "15"],
+     "data.bin", "window"),
+    ("msvcundec-window", "MSVCUndec", ["--mode", "code", "--hem-timeout", "15"], "pe.exe", "window"),
+    ("templuator-window", "TempLuator", ["--mode", "hex", "--hem-timeout", "20", *peers("SciView", "HiewLua")],
+     "files.zip", "window"),
+]
+
+# The dosprog scenarios run when the kit has the dosprog modules. `{tail}`
+# stands for an offset in the tail of the first section of pe.exe.
+DOSPROG_SCENARIOS = [
+    ("base64", "BASE64", ["--mode", "hex", "--extension-block", "0:40", *answers("Esc")], "data.bin", None),
+    ("bl-file", "BL_FILE", ["--mode", "hex", "--extension-block", "0:40", *answers("text:00000000")], "data.bin",
+     None),
+    ("crack", "CRACK", ["--mode", "hex", *answers(
+        "text:C:\\probe\\orig.bin", "text:orig.bin.CRK", "text:Differences between orig.bin and data.bin", "Esc")],
+     "data.bin", None),
+    # cursor patches the host program's import of WriteConsoleOutputW.
+    ("cursor", "cursor", ["--mode", "hex"], "data.bin", None),
+    ("locate", "Locate", ["--mode", "hex", "--offset", "20", *answers("2", "text:hiewbie probe")], "data.bin",
+     None),
+    ("mbytes2", "MBYTES2", ["--mode", "hex", "--extension-block", "0:40", *answers("1", "1")], "data.bin", None),
+    ("pe-split", "PE_SPLIT", ["--mode", "code", *answers("1", "Esc")], "pe.exe", None),
+    ("pe-tail", "PE_TAIL", ["--mode", "code", "--offset", "{tail}", *answers("Esc")], "pe.exe", None),
+    ("pe-time", "PE_TIME", ["--mode", "code", *answers("1", "Enter", "Esc")], "pe-time.exe", None),
+    ("pe-win9x", "PE_Win9x", ["--mode", "code", *answers("Enter", "Esc")], "pe.exe", "pe-win9x.exe"),
+    ("sector-logical", "SECTOR",
+     ["--mode", "hex", *answers("2", "text: Drive: C   Sector: 000000 NumOfSectors: 001 ")], "data.bin", None),
 ]
 
 # A record keeps this many lines of a longer window or menu, and their count.
@@ -208,10 +345,19 @@ RUNTIME_SCENARIOS = [
       *answers("2", "C:\\probe\\out\\decompressed.bin", "Enter")], "zlib.bin", "console"),
 ]
 
-PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe")
-INPUTS = ("data.bin", "pe.exe")
+PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe", "hiewbie_hem_host.pdb")
+INPUTS = ("data.bin", "pe.exe", "files.zip", "boot.iso", "probe.lib", "orig.bin")
+# Files of the container that scenarios read: name, source.
+SYSTEM_INPUTS = {"ver.dll": "%SystemRoot%\\SysWOW64\\version.dll"}
 # Inputs that a scenario changes in place; the record lists the changed bytes.
-CHANGING_INPUTS = ("pe-checksum.exe",)
+CHANGING_INPUTS = {
+    "pe-checksum.exe": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
+    "pe-time.exe": "a copy of pe.exe; pe-time sets its file time from TimeDateStamp and leaves the bytes",
+}
+# Files the modules write into the kit folder; the record keeps their text.
+TEXT_OUTPUTS = ("orig.bin.CRK", "Locate.txt", "pe.exe.PE")
+# A record keeps this many of the names a module proposes, and their count.
+SHOWN_LABELS = 200
 
 
 def with_checksum(pe: bytes) -> bytes:
@@ -222,6 +368,124 @@ def with_checksum(pe: bytes) -> bytes:
     field = header + 24 + 64
     data[field:field + 4] = (len(data) + 0x1234).to_bytes(4, "little")
     return bytes(data)
+
+
+def pe_tail(pe: bytes) -> str:
+    """A file offset in the tail of the first section whose raw size exceeds
+    its virtual size, in hexadecimal."""
+    header = int.from_bytes(pe[0x3C:0x40], "little")
+    count = int.from_bytes(pe[header + 6:header + 8], "little")
+    table = header + 24 + int.from_bytes(pe[header + 20:header + 22], "little")
+    for index in range(count):
+        virtual, _, raw_size, raw = struct.unpack_from("<IIII", pe, table + 40 * index + 8)
+        if virtual + 4 < raw_size:
+            return f"{raw + virtual + 4:X}"
+    raise SystemExit("pe.exe has no section tail")
+
+
+def with_tail(options: list[str], pe: bytes) -> list[str]:
+    return [pe_tail(pe) if option == "{tail}" else option for option in options]
+
+
+def original_for_crack() -> bytes:
+    """data.bin before three bytes changed, for CRACK to compare with."""
+    data = bytearray(range(256))
+    for offset in (0x10, 0x20, 0x30):
+        data[offset] ^= 0x5A
+    return bytes(data)
+
+
+def zip_input() -> bytes:
+    """A ZIP with one stored and one deflated file and fixed dates."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("hiewbie.txt", (2026, 1, 1, 0, 0, 0)), b"hiewbie FileWalker check\n")
+        info = zipfile.ZipInfo("lines.txt", (2026, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        archive.writestr(info, b"one line of text\n" * 32)
+    return buffer.getvalue()
+
+
+def both_endian(value: int, size: int) -> bytes:
+    return value.to_bytes(size, "little") + value.to_bytes(size, "big")
+
+
+def directory_record(extent: int, size: int, name: bytes) -> bytes:
+    body = (bytes(1) + both_endian(extent, 4) + both_endian(size, 4) + bytes(7) + bytes([2, 0, 0])
+            + both_endian(1, 2) + bytes([len(name)]) + name)
+    length = 1 + len(body)
+    return bytes([length + length % 2]) + body + bytes(length % 2)
+
+
+def iso_input() -> bytes:
+    """A 22-sector ISO 9660 image with an El Torito boot catalog in sector 20
+    and a four-sector no-emulation boot image at RBA 21."""
+    sector, sectors = 2048, 22
+    image = bytearray(sector * sectors)
+    primary = bytearray(sector)
+    primary[0:7] = b"\x01CD001\x01"
+    primary[8:40] = b"HIEWBIE".ljust(32)
+    primary[40:72] = b"HIEWBIE_ELTORITO".ljust(32)
+    primary[80:88] = both_endian(sectors, 4)
+    primary[120:124] = both_endian(1, 2)
+    primary[124:128] = both_endian(1, 2)
+    primary[128:132] = both_endian(sector, 2)
+    root = directory_record(19, sector, b"\0")
+    primary[156:156 + len(root)] = root
+    primary[881] = 1
+    image[16 * sector:17 * sector] = primary
+    boot = bytearray(sector)
+    boot[0:7] = b"\x00CD001\x01"
+    boot[7:39] = b"EL TORITO SPECIFICATION".ljust(32, b"\0")
+    boot[0x47:0x4B] = (20).to_bytes(4, "little")
+    image[17 * sector:18 * sector] = boot
+    image[18 * sector:18 * sector + 7] = b"\xffCD001\x01"
+    entries = directory_record(19, sector, b"\0") + directory_record(19, sector, b"\x01")
+    image[19 * sector:19 * sector + len(entries)] = entries
+    validation = bytearray(32)
+    validation[0] = 1
+    validation[4:28] = b"hiewbie".ljust(24, b"\0")
+    validation[30:32] = b"\x55\xaa"
+    total = sum(struct.unpack("<16H", bytes(validation)))
+    validation[28:30] = ((-total) & 0xFFFF).to_bytes(2, "little")
+    default = struct.pack("<BBHBBHI", 0x88, 0, 0, 0, 0, 4, 21) + bytes(20)
+    image[20 * sector:20 * sector + 64] = bytes(validation) + default
+    image[21 * sector:21 * sector + 18] = b"hiewbie boot image"
+    image[21 * sector + 510:21 * sector + 512] = b"\x55\xaa"
+    return bytes(image)
+
+
+def coff_object() -> bytes:
+    """An i386 COFF object: one 4-byte .text section and two external
+    function symbols, one with a name in the string table."""
+    code = b"\x31\xc0\xc3\x90"
+    raw = 20 + 40
+    long_name = b"_hiewbie_library_probe\0"
+    header = struct.pack("<HHIIIHH", 0x14C, 1, 0, raw + len(code), 2, 0, 0)
+    section = b".text\0\0\0" + struct.pack("<IIIIIIHHI", 0, 0, len(code), raw, 0, 0, 0, 0, 0x60500020)
+    short = b"_probe\0\0" + struct.pack("<IhHBB", 0, 1, 0x20, 2, 0)
+    named = struct.pack("<II", 0, 4) + struct.pack("<IhHBB", 0, 1, 0x20, 2, 0)
+    return header + section + code + short + named + struct.pack("<I", 4 + len(long_name)) + long_name
+
+
+def ar_member(name: bytes, data: bytes) -> bytes:
+    header = name.ljust(16) + b"0".ljust(12) + bytes(b" " * 12) + b"0".ljust(8)
+    header += str(len(data)).encode().ljust(10) + b"`\n"
+    return header + data + b"\n" * (len(data) % 2)
+
+
+def lib_input() -> bytes:
+    """A COFF library with both linker members and one object."""
+    names = [b"_hiewbie_library_probe", b"_probe"]
+    strings = b"".join(name + b"\0" for name in names)
+    first_size = 4 + 4 * len(names) + len(strings)
+    second_size = 12 + 2 * len(names) + len(strings)
+    offset = 8 + 60 + first_size + first_size % 2 + 60 + second_size + second_size % 2
+    first = struct.pack(">I", len(names)) + struct.pack(">I", offset) * len(names) + strings
+    second = struct.pack("<III", 1, offset, len(names)) + struct.pack("<H", 1) * len(names) + strings
+    library = b"!<arch>\n" + ar_member(b"/", first) + ar_member(b"/", second)
+    assert len(library) == offset
+    return library + ar_member(b"probe.obj/", coff_object())
 RUNTIME_INPUTS = ("zlib.bin",)
 
 # Starts the editor in a console window of its own and lists the windows of
@@ -321,7 +585,7 @@ def extract_folder(archives: Path, archive: str, prefix: str, output: Path) -> N
 
 
 def scenario_command(module: str, options: list[str], file: str, copy: str | None) -> list[str]:
-    command = ["--run-hem", MODULES[module][2].replace("/", "\\"), "--json", *options]
+    command = ["--run-hem", module_path(module), "--json", *options]
     if copy:
         command += ["--extension-copy", f"out\\{copy}"]
     return command + [file]
@@ -336,6 +600,14 @@ def kit(arguments: argparse.Namespace) -> None:
     for archive, member, path in [entry for entry in MODULES.values()] + EXTRA_FILES:
         (output / path).parent.mkdir(parents=True, exist_ok=True)
         (output / path).write_bytes(extract(arguments.archives, archive, member))
+    extract_folder(arguments.archives, *TEMPLUATOR_FOLDER, output)
+    dosprog: Path | None = arguments.dosprog
+    for name, (url, _, member, expected, path) in DOSPROG.items() if dosprog else []:
+        data = (dosprog / member).read_bytes()
+        if sha256(data) != expected:
+            raise SystemExit(f"{member} does not match the SHA-256 of the module in {url}")
+        (output / path).write_bytes(data)
+    (output / "window.ps1").write_text(WINDOW_SCRIPT.replace("\n", "\r\n"), encoding="utf-8-sig")
     runtimes: Path | None = arguments.runtimes
     if runtimes:
         (output / "rt").mkdir()
@@ -346,15 +618,23 @@ def kit(arguments: argparse.Namespace) -> None:
             (output / "rt" / name).write_bytes(data)
         extract_folder(arguments.archives, *PYHIEW_FOLDER, output)
         (output / "zlib.bin").write_bytes(ZLIB_INPUT)
-        (output / "window.ps1").write_text(WINDOW_SCRIPT.replace("\n", "\r\n"), encoding="utf-8-sig")
     release = arguments.target
     shutil.copyfile(release / "x86_64-pc-windows-msvc/release/hiewbie.exe", output / "hiewbie.exe")
     helper = release / "i686-pc-windows-msvc/release/hiewbie-hem-host.exe"
     shutil.copyfile(helper, output / "hiewbie-hem-host.exe")
+    # DSymLoad finds the helper's symbols next to pe.exe, by the name in its
+    # debug directory.
+    shutil.copyfile(helper.with_name("hiewbie_hem_host.pdb"), output / "hiewbie_hem_host.pdb")
     # A generated PE32 input: a copy of the helper built for this run.
     shutil.copyfile(helper, output / "pe.exe")
-    (output / "pe-checksum.exe").write_bytes(with_checksum((output / "pe.exe").read_bytes()))
+    pe = (output / "pe.exe").read_bytes()
+    (output / "pe-checksum.exe").write_bytes(with_checksum(pe))
+    (output / "pe-time.exe").write_bytes(pe)
     (output / "data.bin").write_bytes(bytes(range(256)))
+    (output / "orig.bin").write_bytes(original_for_crack())
+    (output / "files.zip").write_bytes(zip_input())
+    (output / "boot.iso").write_bytes(iso_input())
+    (output / "probe.lib").write_bytes(lib_input())
 
     lines = [
         "@echo off",
@@ -367,19 +647,31 @@ def kit(arguments: argparse.Namespace) -> None:
         'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v UBR >> out\\os.txt',
         "echo %PROCESSOR_ARCHITECTURE% >> out\\os.txt",
     ]
-    for name in INPUTS + CHANGING_INPUTS + PROGRAMS:
+    for name, source in SYSTEM_INPUTS.items():
+        lines.append(f"copy /y {source} {name} > nul")
+    # The files that the modules write appear in this folder.
+    lines.append("dir /b /a-d > out\\files-before.txt")
+    for name in INPUTS + tuple(SYSTEM_INPUTS) + tuple(CHANGING_INPUTS) + PROGRAMS:
         lines.append(f"certutil -hashfile {name} SHA256 > out\\before-{name}.txt")
-    for name, (_, _, path) in MODULES.items():
+    for name in CHANGING_INPUTS:
+        lines.append(f"for %%f in ({name}) do echo %%~tf > out\\time-before-{name}.txt")
+    modules = {name: entry[2] for name, entry in MODULES.items()}
+    modules.update({name: entry[4] for name, entry in DOSPROG.items()} if dosprog else {})
+    for name, path in modules.items():
         lines.append(f"certutil -hashfile {path.replace('/', chr(92))} SHA256 > out\\module-{name}.txt")
     # A runtime kit runs only the scenarios that need the runtimes.
-    for name, module, options, file, copy in [] if runtimes else SCENARIOS:
-        command = ["hiewbie.exe", *scenario_command(module, options, file, copy)]
-        lines.append(" ".join(command) + f" > out\\{name}.json 2> out\\{name}.err")
+    plain = SCENARIOS + (DOSPROG_SCENARIOS if dosprog else [])
+    for name, module, options, file, copy in [] if runtimes else plain:
+        command = ["hiewbie.exe", *scenario_command(module, with_tail(options, pe), file, copy)]
+        lines.append(cmd_line(command) + f" > out\\{name}.json 2> out\\{name}.err")
         lines.append(f"echo %errorlevel% > out\\{name}.exit")
         if copy:
-            # docker cp cannot always copy these files out of a stopped
-            # Hyper-V container; a hex dump in text survives.
+            # docker cp cannot copy these files out of a stopped Hyper-V
+            # container and stops there; a hex dump in text survives.
             lines.append(f"certutil -f -encodehex out\\{copy} out\\{copy}.hex > nul")
+            lines.append(f"del out\\{copy}")
+    for name, module, options, file, how in [] if runtimes else WINDOW_SCENARIOS:
+        lines.append(window_command(name, scenario_command(module, options, file, None)))
     if runtimes:
         for name in RUNTIMES:
             lines.append(f"certutil -hashfile rt\\{name} SHA256 > out\\runtime-{name}.txt")
@@ -393,24 +685,38 @@ def kit(arguments: argparse.Namespace) -> None:
         for name, module, options, file, how in RUNTIME_SCENARIOS:
             command = scenario_command(module, options, file, None)
             if how == "window":
-                quoted = ",".join(f"'{part}'" for part in command)
-                lines.append(
-                    "powershell -NoProfile -ExecutionPolicy Bypass -Command "
-                    f"\"& C:\\probe\\window.ps1 -Name {name} -Arguments @({quoted})\""
-                )
+                lines.append(window_command(name, command))
             else:
-                lines.append(" ".join(["hiewbie.exe", *command]) + f" > out\\{name}.json 2> out\\{name}.err")
+                lines.append(cmd_line(["hiewbie.exe", *command]) + f" > out\\{name}.json 2> out\\{name}.err")
                 lines.append(f"echo %errorlevel% > out\\{name}.exit")
         lines.append("certutil -hashfile out\\decompressed.bin SHA256 > out\\decompressed.txt")
         for name in RUNTIME_INPUTS:
             lines.append(f"certutil -hashfile {name} SHA256 > out\\after-{name}.txt")
-    for name in INPUTS:
+    for name in INPUTS + tuple(SYSTEM_INPUTS):
         lines.append(f"certutil -hashfile {name} SHA256 > out\\after-{name}.txt")
     for name in [] if runtimes else CHANGING_INPUTS:
         lines.append(f"certutil -f -encodehex {name} out\\after-{name}.hex > nul")
+        lines.append(f"for %%f in ({name}) do echo %%~tf > out\\time-after-{name}.txt")
+    lines.append("dir /b /a-d > out\\files-after.txt")
+    # certutil cannot hash an empty file; the sizes tell those apart.
+    lines.append("for %%f in (*) do echo %%~zf %%f>> out\\sizes-after.txt")
+    lines.append('for %%f in (*) do certutil -hashfile "%%f" SHA256 > "out\\written-%%f.txt"')
+    for name in TEXT_OUTPUTS:
+        lines.append(f'if exist "{name}" certutil -f -encodehex "{name}" "out\\text-{name}.hex" > nul')
     lines.append("echo done > out\\done.txt")
     (output / "run.cmd").write_bytes(("\r\n".join(lines) + "\r\n").encode())
     print(output)
+
+
+def cmd_line(parts: list[str]) -> str:
+    """A command line for run.cmd; arguments with spaces keep them in quotes."""
+    return " ".join(f'"{part}"' if " " in part else part for part in parts)
+
+
+def window_command(name: str, command: list[str]) -> str:
+    quoted = ",".join(f"'{part}'" for part in command)
+    return ("powershell -NoProfile -ExecutionPolicy Bypass -Command "
+            f"\"& C:\\probe\\window.ps1 -Name {name} -Arguments @({quoted})\"")
 
 
 def reduce(arguments: argparse.Namespace) -> None:
@@ -433,9 +739,14 @@ def reduce(arguments: argparse.Namespace) -> None:
         return bytes(data)
 
     runtime_kit = (kit_dir / "rt").is_dir()
+    dosprog = all((kit_dir / entry[4]).exists() for entry in DOSPROG.values())
     names = INPUTS + RUNTIME_INPUTS if runtime_kit else INPUTS
+    pe = (kit_dir / "pe.exe").read_bytes()
     inputs = {name: (kit_dir / name).read_bytes() for name in names}
     purpose = "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)"
+    if dosprog:
+        purpose = ("Public and dosprog HEM modules through the native 32-bit hiewbie helper "
+                   "on Windows x64 (WOW64)")
     if runtime_kit:
         purpose = ("Public HEM modules that need the Visual C++ 2010 runtime or Python 2.7, "
                    "through the native 32-bit hiewbie helper on Windows x64 (WOW64)")
@@ -466,16 +777,29 @@ def reduce(arguments: argparse.Namespace) -> None:
                 "data.bin": "bytes 00..FF",
                 "pe.exe": "PE32 copy of the helper built for this run",
                 "zlib.bin": "zlib stream of 64 copies of one test line",
+                "files.zip": "ZIP with hiewbie.txt stored and lines.txt deflated",
+                "boot.iso": "ISO 9660 image with an El Torito catalog in sector 20 and a boot image at RBA 21",
+                "probe.lib": "COFF library with both linker members and one i386 object with two symbols",
+                "orig.bin": "data.bin with bytes 10, 20 and 30 XORed with 5A",
             }[name],
             "size": len(data),
             "sha256": local,
             "unchanged": local == before == after,
         }
-    for name in [] if runtime_kit else CHANGING_INPUTS:
+    for name, source in SYSTEM_INPUTS.items():
+        before = certutil_hash(f"before-{name}.txt")
+        record["inputs"][name] = {
+            "description": f"{source} of the container",
+            "sha256": before,
+            "unchanged": before == certutil_hash(f"after-{name}.txt"),
+        }
+    for name, description in [] if runtime_kit else CHANGING_INPUTS.items():
         data = (kit_dir / name).read_bytes()
         changed = decode_hex(f"after-{name}.hex")
         record["inputs"][name] = {
-            "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
+            "description": description,
+            "file_time_before": text(f"time-before-{name}.txt").strip(),
+            "file_time_after": text(f"time-after-{name}.txt").strip(),
             "size": len(data),
             "sha256": sha256(data),
             "copied_intact": sha256(data) == certutil_hash(f"before-{name}.txt"),
@@ -493,6 +817,14 @@ def reduce(arguments: argparse.Namespace) -> None:
             "member": member,
             "sha256": certutil_hash(f"module-{name}.txt"),
         }
+    for name, (url, archive_sha256, member, expected, _) in DOSPROG.items() if dosprog else []:
+        record["modules"][name] = {
+            "archive": url,
+            "archive_sha256": archive_sha256,
+            "member": member,
+            "sha256": certutil_hash(f"module-{name}.txt"),
+            "expected_sha256": expected,
+        }
     if not runtime_kit:
         del record["runtimes"]
     for name, (url, expected, description) in RUNTIMES.items() if runtime_kit else []:
@@ -506,7 +838,9 @@ def reduce(arguments: argparse.Namespace) -> None:
         }
     scenarios = [(name, module, options, file, None, how) for name, module, options, file, how in RUNTIME_SCENARIOS]
     if not runtime_kit:
-        scenarios = [(name, module, options, file, copy, None) for name, module, options, file, copy in SCENARIOS]
+        plain = SCENARIOS + (DOSPROG_SCENARIOS if dosprog else [])
+        scenarios = [(name, module, options, file, copy, None) for name, module, options, file, copy in plain]
+        scenarios += [(name, module, options, file, None, how) for name, module, options, file, how in WINDOW_SCENARIOS]
     for name, module, options, file, copy, how in scenarios:
         stdout = text(f"{name}.json").strip()
         report = json.loads(stdout) if stdout else None
@@ -515,10 +849,14 @@ def reduce(arguments: argparse.Namespace) -> None:
             if isinstance(lines, list) and len(lines) > SHOWN_LINES:
                 exchange["text"] = lines[:SHOWN_LINES]
                 exchange["text_lines"] = len(lines)
+        labels = (report or {}).get("labels")
+        if isinstance(labels, list) and len(labels) > SHOWN_LABELS:
+            report["labels"] = labels[:SHOWN_LABELS]
+            report["labels_total"] = len(labels)
         scenario = {
             "name": name,
             "module": module,
-            "arguments": options,
+            "arguments": with_tail(options, pe),
             "input": file,
             "exit_code": int(text(f"{name}.exit").strip()),
             "stderr": text(f"{name}.err").strip(),
@@ -556,6 +894,20 @@ def reduce(arguments: argparse.Namespace) -> None:
                 ],
             }
         record["scenarios"].append(scenario)
+    if not runtime_kit:
+        before = set(text("files-before.txt").split("\n"))
+        sizes = {name: int(size) for size, name in
+                 (line.split(" ", 1) for line in text("sizes-after.txt").split("\n") if " " in line)}
+        record["written_files"] = []
+        for name in sorted(set(text("files-after.txt").split("\n")) - before - {""}):
+            size = sizes[name]
+            digest = sha256(b"") if size == 0 else certutil_hash(f"written-{name}.txt")
+            entry = {"name": name, "size": size, "sha256": digest}
+            # Windows names ignore case: PE_SPLIT announces pe.exe.PE and writes pe.exe.pe.
+            shown = [output for output in TEXT_OUTPUTS if output.lower() == name.lower()]
+            if shown:
+                entry["text"] = decode_hex(f"text-{shown[0]}.hex").decode("latin-1").replace("\r\n", "\n")
+            record["written_files"].append(entry)
     if runtime_kit:
         written = certutil_hash("decompressed.txt")
         record["decompressed"] = {
@@ -575,6 +927,7 @@ def main() -> None:
     making.add_argument("--target", type=Path, required=True)
     making.add_argument("--output", type=Path, required=True)
     making.add_argument("--runtimes", type=Path)
+    making.add_argument("--dosprog", type=Path)
     reducing = commands.add_parser("reduce")
     reducing.add_argument("--kit", type=Path, required=True)
     reducing.add_argument("--outputs", type=Path, required=True)
