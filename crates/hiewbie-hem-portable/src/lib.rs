@@ -114,6 +114,7 @@ pub enum Error {
     GuestMemory(String),
     GuestPointer { purpose: &'static str, address: u32 },
     DeniedHostOperation(&'static str),
+    Unloaded,
     SchedulerLimit(usize),
     Engine(String),
 }
@@ -139,6 +140,7 @@ impl std::fmt::Display for Error {
             Self::DeniedHostOperation(operation) => {
                 write!(formatter, "portable HEM denied host operation: {operation}")
             }
+            Self::Unloaded => write!(formatter, "portable HEM module is unloaded"),
             Self::SchedulerLimit(steps) => {
                 write!(
                     formatter,
@@ -512,6 +514,7 @@ impl Runtime {
             runtime: self,
             registration,
             call_address,
+            unloaded: false,
         })
     }
 
@@ -687,6 +690,7 @@ pub struct Loaded {
     runtime: Runtime,
     pub registration: Registration,
     call_address: u32,
+    unloaded: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -697,6 +701,9 @@ pub struct InvocationResult {
 
 impl Loaded {
     pub fn invoke(&mut self, invocation: abi::Invocation) -> Result<InvocationResult, Error> {
+        if self.unloaded {
+            return Err(Error::Unloaded);
+        }
         self.runtime
             .machine
             .write_guest_bytes(self.call_address, &invocation.bytes())
@@ -720,6 +727,26 @@ impl Loaded {
         })
     }
 
+    /// Runs the module's optional `_cdecl` unload callback exactly once.
+    ///
+    /// The runtime remains queryable for diagnostics after unloading, but it
+    /// refuses later invocations. Dropping a loaded runtime also makes one
+    /// bounded best-effort unload attempt.
+    pub fn unload(&mut self) -> Result<i32, Error> {
+        if self.unloaded {
+            return Err(Error::Unloaded);
+        }
+        self.unloaded = true;
+        if self.registration.unload == 0 {
+            return Ok(status::OK);
+        }
+        self.runtime
+            .machine
+            .start_guest_call(self.registration.unload, Vec::new())
+            .map_err(|error| Error::Lifecycle(error.to_string()))?;
+        Ok(self.runtime.drive()? as i32)
+    }
+
     #[must_use]
     pub fn denied_gateway_services(&self) -> Vec<String> {
         self.runtime.gateway.borrow().denied.clone()
@@ -728,6 +755,14 @@ impl Loaded {
     #[must_use]
     pub fn gateway_notes(&self) -> Vec<String> {
         self.runtime.gateway.borrow().notes.clone()
+    }
+}
+
+impl Drop for Loaded {
+    fn drop(&mut self) {
+        if !self.unloaded {
+            let _ = self.unload();
+        }
     }
 }
 
@@ -904,7 +939,7 @@ mod tests {
         };
         let mut loaded = Runtime::with_gateway(
             "hiewbie_hem_fixture.hem",
-            bytes,
+            bytes.clone(),
             Limits::default(),
             exchange,
         )
@@ -926,41 +961,81 @@ mod tests {
         assert!(loaded.denied_gateway_services().is_empty());
         assert!(loaded.gateway_notes().is_empty());
 
-        let record = record.borrow();
-        assert_eq!(record.requests.len(), 7);
-        assert!(matches!(record.requests[0], Request::GetData));
-        assert!(matches!(record.requests[1], Request::Menu { .. }));
+        {
+            let record = record.borrow();
+            assert_eq!(record.requests.len(), 7);
+            assert!(matches!(record.requests[0], Request::GetData));
+            assert!(matches!(record.requests[1], Request::Menu { .. }));
+            assert!(matches!(
+                record.requests[2],
+                Request::GetString { ref title, .. } if title == " Find "
+            ));
+            assert!(matches!(
+                record.requests[3],
+                Request::Find {
+                    flags: 0,
+                    offset: 0x20,
+                    ref data,
+                    mask: None,
+                } if data == b"AA"
+            ));
+            assert!(matches!(
+                record.requests[4],
+                Request::MarkBlock {
+                    start: 0x40,
+                    end: 0x41,
+                }
+            ));
+            assert!(matches!(
+                record.requests[5],
+                Request::Find { flags: 1, ref data, .. } if data.is_empty()
+            ));
+            let Request::Message { text, .. } = &record.requests[6] else {
+                panic!(
+                    "expected a completion message, got {:?}",
+                    record.requests[6]
+                );
+            };
+            assert_eq!(text, "Found 1 times, first at 00000040");
+            assert!(record.notes.is_empty());
+        }
+
+        let repeated = loaded
+            .invoke(abi::Invocation::default())
+            .expect("invoke the same initialized module a second time");
+        assert_eq!(repeated, invoked);
+        assert_eq!(record.borrow().requests.len(), 14);
+        assert_eq!(
+            loaded.unload().expect("run the unload callback"),
+            status::OK
+        );
         assert!(matches!(
-            record.requests[2],
-            Request::GetString { ref title, .. } if title == " Find "
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Unloaded)
         ));
-        assert!(matches!(
-            record.requests[3],
-            Request::Find {
-                flags: 0,
-                offset: 0x20,
-                ref data,
-                mask: None,
-            } if data == b"AA"
-        ));
-        assert!(matches!(
-            record.requests[4],
-            Request::MarkBlock {
-                start: 0x40,
-                end: 0x41,
-            }
-        ));
-        assert!(matches!(
-            record.requests[5],
-            Request::Find { flags: 1, ref data, .. } if data.is_empty()
-        ));
-        let Request::Message { text, .. } = &record.requests[6] else {
-            panic!(
-                "expected a completion message, got {:?}",
-                record.requests[6]
-            );
+        assert!(matches!(loaded.unload(), Err(Error::Unloaded)));
+
+        let successor_record = Rc::new(RefCell::new(ExchangeRecord::default()));
+        let successor_exchange = FixtureExchange {
+            record: Rc::clone(&successor_record),
         };
-        assert_eq!(text, "Found 1 times, first at 00000040");
-        assert!(record.notes.is_empty());
+        let mut successor = Runtime::with_gateway(
+            "hiewbie_hem_fixture.hem",
+            bytes,
+            Limits::default(),
+            successor_exchange,
+        )
+        .expect("create a successor portable runtime")
+        .initialize()
+        .expect("initialize a successor after unloading the first runtime");
+        let successor_result = successor
+            .invoke(abi::Invocation::default())
+            .expect("invoke the clean successor runtime");
+        assert_eq!(successor_result, invoked);
+        assert_eq!(successor_record.borrow().requests.len(), 7);
+        assert_eq!(
+            successor.unload().expect("unload the successor runtime"),
+            status::OK
+        );
     }
 }

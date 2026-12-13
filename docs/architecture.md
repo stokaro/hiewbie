@@ -88,10 +88,13 @@ and can load, register, and invoke the generated PE32 fixture on macOS arm64.
 Windows helper and the interpreter. The normal editor does not depend on the
 portable crate or retrowin32. PE32 guest addresses, callbacks, Win32 handles,
 private document views, and review tickets stay outside the portable plugin
-ABI. The current restricted interpreter profile recognizes a checked service
-and rejects it before following service-specific pointers; process supervision,
-editor transactions, frontends, notices, and the complete target matrix remain
-production work under #516 and #517.
+ABI. The current restricted interpreter translates checked service packets to
+owned requests and copies owned replies back to guest memory. Its generated
+fixture profile covers six services, repeated invocation, explicit unload, and
+a clean successor instance; the default profile denies every service. Process
+supervision, editor transactions, frontends, original-module qualification,
+notices, and the complete target matrix remain production work under #516 and
+#517.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a

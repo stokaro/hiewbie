@@ -106,13 +106,21 @@ the selected module, 64 MiB of guest memory, 10,000,000 guest instructions,
 Guest memory access and callback invocation use checked safe interfaces, and
 the crate forbids unsafe code.
 
-The gateway in this checkpoint validates the HEM packet header and rejects
-every service with `SERVICE_INVALID`. It does not invoke a module command,
+The gateway in this checkpoint uses the same checked packet translator and
+owned `Request`/`Reply` values as the native Windows helper. An explicit test
+profile lets the generated fixture complete seven calls across `GetData`,
+`Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`; the default profile
+still denies every service. The test invokes one initialized module twice,
+runs its optional `_cdecl` unload callback exactly once, rejects later calls,
+and starts a clean successor instance. The runtime keeps all guest pointers on
+its side of that boundary.
+
+This is lifecycle and gateway evidence, not an editor adapter. It does not
 produce an editor proposal, suspend for a dialog, run in a supervised child
 process, or load an original module. Consequently it changes no capability
-status and is not included in an archive. #516 owns the service bridge,
-supervision, original-module qualification, notices, and native target matrix;
-#517 owns the transaction and frontend boundary.
+status and is not included in an archive. #516 still owns supervision,
+original-module qualification, notices, and the native target matrix; #517
+owns the transaction and frontend boundary.
 
 ### Original-module results
 
@@ -219,7 +227,7 @@ imports or broaden the original-module profile.
 
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
-| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded and registered the generated fixture through production Rust code | Unicorn native passed PeEntryPointHere | Research executed; production loader checkpoint executed |
+| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, repeatedly invoked, and unloaded the generated fixture through the shared typed gateway in production Rust code | Unicorn native passed PeEntryPointHere | Research executed; production loader/lifecycle checkpoint executed |
 | Linux x86-64 | retrowin32 native passed both modules | Unicorn native passed PeEntryPointHere | Executed research |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
