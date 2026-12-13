@@ -68,9 +68,13 @@ corrects the `NEG` sign and overflow flags required by the fixture's signed
 decimal formatter. The x86 dispatcher accepts a host-selected Win32 service
 allowlist and reports unlisted services, unknown shim references, malformed
 syscall stacks, and an exhausted scheduler as stable machine errors instead of
-entering incomplete handlers or panicking. The original-module profile retains
-the measured 22-service allowlist; a separate generated-fixture profile adds
-only the 16 deterministic compiler-runtime services its regression reaches.
+entering incomplete handlers or panicking. The original-module entry point
+first verifies the selected bytes against the exact public PeEntryPointHere
+1.05 or XorBlock 1.00 inventory identity; a file name grants nothing. Each
+identity supplies its own HEM service allowlist. PeEntryPointHere admits no
+Win32 service; the XorBlock profile retains the measured 22-service allowlist.
+A separate generated fixture profile adds only the 16 deterministic
+compiler-runtime services its regression reaches.
 Guest heap exhaustion and invalid, duplicate, or oversized allocation requests
 return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation
 when it cannot reserve a replacement. A shared bulk-memory counter charges each

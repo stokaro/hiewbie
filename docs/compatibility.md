@@ -508,11 +508,14 @@ native/browser transaction and UI integration remain separately owned by
 PE32 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. Opt-in local profiles also run user-supplied PeEntryPointHere 1.05 and
-XorBlock 1.00 through exact service allow lists and a bounded guest heap; their
-accepted byte results match licensed HIEW 8.63 on the same generated input. The
-portable process also admits only the 22 Win32 services dynamically measured
-for those workflows. A separate generated-fixture profile adds only the 16
-deterministic compiler-runtime services reached by that fixture. Other services
+XorBlock 1.00 after matching the selected bytes to the exact public inventory
+identity before guest-machine creation. A matching file name grants nothing;
+each identity owns its exact HEM service allowlist and a bounded guest heap.
+Their accepted byte results match licensed HIEW 8.63 on the same generated
+input. PeEntryPointHere admits no Win32 service; XorBlock admits only the 22
+services dynamically measured for its workflows. A separate generated fixture
+profile adds only the 16 deterministic compiler-runtime services reached by
+that fixture. Other services
 and unknown shim references stop with a stable diagnostic before dispatch. The
 fork rejects malformed external PE section, import, and relocation layouts
 before mapping, and resolves its known fibers API-set alias internally without

@@ -34,15 +34,16 @@ service-specific pointers are followed. Process supervision, editor
 transactions, frontend integration, notices, and the complete target matrix
 remain production gates.
 
-The first profile is explicitly limited to PeEntryPointHere 1.05 and XorBlock
-1.00 and the HEM/Win32 services their recorded scenarios exercised. Adding a
+The first profiles are explicitly limited to PeEntryPointHere 1.05 and XorBlock
+1.00 and the HEM/Win32 services each recorded scenario exercised. PeEntryPointHere
+has no admitted Win32 import; XorBlock has the measured 22-service profile. Adding a
 module requires an identified artifact, a declared service profile, original
 module replay, transaction and failure tests, and target-specific evidence.
 Unknown services fail visibly. The adapter does not grant arbitrary files,
 network, processes, devices, console, GUI, dynamic libraries, HEM-to-HEM calls,
 managed runtimes, or scripting engines merely because a DLL requests them.
 The generated Rust fixture has a separate named Win32 profile. It adds 16
-deterministic compiler-runtime services to the 22-service original-module
+deterministic compiler-runtime services to the 22-service XorBlock
 profile; those additions do not broaden the default used for an original DLL.
 
 Defer static x86-to-Wasm translation. The pinned ARET route failed at its
@@ -139,14 +140,18 @@ The gateway in this checkpoint uses the same checked packet translator and
 owned `Request`/`Reply` values as the native Windows helper. An explicit test
 profile lets the generated fixture complete seven calls across `GetData`,
 `Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`. Two additional opt-in
-profiles let PeEntryPointHere and XorBlock reach only the services required by
-their recorded workflows, including the bounded guest heap. The process also
-restricts original-module Win32 dispatch to the 22 services reached by the
-measured XorBlock scenarios. The separate generated-fixture profile adds 16
-deterministic services reached during Rust runtime initialization. A service
-outside the selected profile, an unknown shim reference, or a machine with no
-runnable CPU produces a stable engine error before an incomplete handler can
-run. The default gateway profile still denies every HEM service.
+profiles first bind the bytes to the exact public PeEntryPointHere 1.05 or
+XorBlock 1.00 artifact recorded by the inventory, before guest-machine
+creation, and then let that artifact reach only its own declared HEM services.
+The file name does not select or widen a profile. These workflows include the
+bounded guest heap. PeEntryPointHere admits no Win32 service; XorBlock admits
+only the 22 services reached by its measured scenarios. The separate generated
+fixture profile adds 16 deterministic services reached during Rust runtime
+initialization. A service
+outside the selected profile, a module whose bytes do not match its selected
+profile, an unknown shim reference, or a machine with no runnable CPU produces
+a stable error before an incomplete handler can run. The default gateway
+profile still denies every HEM service.
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
 successor instance. The runtime keeps all guest pointers on its side of that

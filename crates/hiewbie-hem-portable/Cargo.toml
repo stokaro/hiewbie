@@ -11,6 +11,7 @@ repository.workspace = true
 hiewbie-hem.workspace = true
 chrono = "=0.4.38"
 retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "8244f1e5b046b9bb88dc209c3f29cd66837e2e32", default-features = false, features = ["x86-emu"] }
+sha2 = "=0.11.3"
 
 [lints]
 workspace = true
