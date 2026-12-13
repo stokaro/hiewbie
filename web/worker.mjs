@@ -77,11 +77,18 @@ function readLocalFile(offset, destination, length) {
     }
 }
 
+// The page compiles the editor module once and posts it as the first message.
+let receiveModule;
+const editorModule = new Promise((resolve, reject) => {
+    receiveModule = (message) => {
+        if (message.module instanceof WebAssembly.Module) resolve(message.module);
+        else reject(new Error(message.error || "Could not load the hiewbie editor module."));
+    };
+});
+
 const ready = (async () => {
     reader = new FileReaderSync();
-    const response = await fetch("./hiewbie_web.wasm");
-    if (!response.ok) throw new Error("Could not load the hiewbie editor module.");
-    const module = await WebAssembly.instantiate(await response.arrayBuffer(), {
+    const instance = await WebAssembly.instantiate(await editorModule, {
         hiewbie: {
             read_local_file: readLocalFile,
             read_edit_snapshot(id, offset, destination, length) {
@@ -97,7 +104,7 @@ const ready = (async () => {
             release_edit_snapshot(id) { void releaseSnapshot(id >>> 0); },
         },
     });
-    wasm = module.instance.exports;
+    wasm = instance.exports;
 })();
 
 function output() {
@@ -646,6 +653,10 @@ function exportRawBlock() {
 }
 
 self.onmessage = async ({ data: message }) => {
+    if (message.kind === "module") {
+        receiveModule(message);
+        return;
+    }
     try {
         await ready;
         if (exportTask) {

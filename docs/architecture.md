@@ -1051,6 +1051,9 @@ Web Worker per retained local file. The main thread keeps at most 16 selected
 document, cursor, viewport, search, analysis, and transaction state. Session
 switching changes only the rendered worker; a late frame or request response is
 associated with its originating session and cannot update the active one.
+The page fetches and compiles the editor WebAssembly module once and posts the
+compiled module to each new worker, which only instantiates it. A starting
+worker that fetched the module itself could stall in Chrome 120 (#568).
 Dirty or browser-saved switch, reload, and close transitions require an explicit
 keep, discard, or download-first decision. The download-first continuation is
 claimed only by activation of the prepared link. Reload reopens the retained

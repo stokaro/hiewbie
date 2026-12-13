@@ -38,13 +38,6 @@ async function poll(label, predicate, timeout = 15_000) {
     throw new Error(`Timed out waiting for ${label}${failure ? `: ${failure.message}` : ""}`);
 }
 
-// Replacing a retained file session starts a fresh worker and instantiates the
-// packaged WebAssembly module again. Chrome 120 can take longer than the normal
-// UI deadline to do that after the replay has churned through many fixtures.
-// Keep ordinary interaction checks strict while allowing this heavyweight
-// lifecycle boundary enough time on a loaded hosted runner.
-const FILE_SESSION_READY_TIMEOUT = 45_000;
-
 const directory = await mkdtemp(join(tmpdir(), "hiewbie-web-"));
 const downloads = join(directory, "downloads");
 
@@ -368,6 +361,8 @@ function mixedLxRangeSample() {
 const site = join(directory, "site");
 const profile = join(directory, "profile");
 const requests = [];
+// Recent responses, so a stalled file session shows what the server sent.
+const served = [];
 const assets = new Map([
     ["/", ["index.html", "text/html"]],
     ["/terminal.css", ["terminal.css", "text/css"]],
@@ -386,6 +381,11 @@ const assets = new Map([
 ]);
 const server = createServer(async (request, response) => {
     requests.push([request.method, request.url]);
+    const started = Date.now();
+    response.on("close", () => {
+        served.push([started, request.url, response.writableFinished ? "sent" : "closed early", Date.now() - started]);
+        if (served.length > 40) served.shift();
+    });
     const asset = assets.get(request.url);
     if (!asset || request.method !== "GET") {
         response.writeHead(404).end();
@@ -755,7 +755,7 @@ try {
                     document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
                     document.querySelector("#position").textContent.length > 0 &&
                     !document.querySelector("#status").textContent.includes("Opening the local file")
-                `), FILE_SESSION_READY_TIMEOUT);
+                `));
             } catch (error) {
                 // Without this state a stalled worker, a lost file choice and
                 // a failed open all look alike in the CI log.
@@ -766,7 +766,9 @@ try {
                     dialog: document.querySelector("#popup").hidden ? null
                         : document.querySelector("#dialog-title").textContent,
                 })`).catch((failure) => failure.message);
-                throw new Error(`${error.message}; page state ${state}`);
+                const recent = served.filter(([started]) => started > Date.now() - 30_000)
+                    .map(([started, url, result, duration]) => `${url} ${result} ${started - Date.now()} ms (${duration} ms)`);
+                throw new Error(`${error.message}; page state ${state}; served in the last 30 s: ${recent.join(", ") || "nothing"}`);
             }
         }
     }
@@ -3921,6 +3923,8 @@ try {
     await toggleKeyMap("Russian keyboard: off");
     await goto("b");
     await key("e", true);
+    // Text mode sends printable keys only after the edit frame arrives.
+    await poll("the second Text edit", async () => (await text("#position")).includes("EDITMODE"));
     for (const typed of "gh") await key(typed);
     await poll("the typed Latin letters", async () => (await text("#viewport")).includes("gh...."));
     await discardEdits();
@@ -9981,6 +9985,11 @@ try {
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
     console.log("PASS: Chromium requested only packaged same-origin assets and blob downloads; ordinary use required no application network service.");
+    // A fresh worker that fetched the module itself could stall in Chrome 120 (#568).
+    const sessionWorkers = requests.filter(([, url]) => url === "/worker.mjs").length;
+    assert.equal(requests.filter(([, url]) => url === "/hiewbie_web.wasm").length, 1);
+    assert(sessionWorkers > 1, `only ${sessionWorkers} file-session worker started`);
+    console.log(`PASS: Chromium fetched the editor module once and shared it with ${sessionWorkers} file-session workers.`);
     console.log("PASS: Chromium preserved Hex viewport rows and focus through nibble edits and undo/redo, and downloaded exact bytes after resize.");
     console.log("PASS: Chromium preflighted and replayed a portable macro, kept the source unchanged, and downloaded exact patched bytes.");
     console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and replayed a named edit and download above 4 GiB.");
