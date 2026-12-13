@@ -82,9 +82,11 @@ impl<S: ByteSource> Editor<S> {
             .collect()
     }
 
-    /// Keep the findings of an extension as names and comments that belong to
-    /// it, or remove them if they are there already. What the user or another
-    /// extension wrote stays as it is.
+    /// Keep the findings of an extension as names, comments and colors that
+    /// belong to it, or remove them if they are there already. What the user or
+    /// another extension wrote stays as it is. A finding without a label, which
+    /// only a HEM module's colored range is, keeps its color over its range;
+    /// other findings keep their label at their first byte.
     pub fn toggle_extension_findings(
         &mut self,
         owner: &str,
@@ -98,19 +100,20 @@ impl<S: ByteSource> Editor<S> {
         let findings = self.bind_marks(owner, revision, findings)?.marks;
         self.annotations.toggle_owned(
             owner,
-            findings.into_iter().map(
+            findings.into_iter().filter_map(
                 |ExtensionMark {
                      range,
                      label,
                      is_name,
-                     ..
+                     color,
                  }| {
-                    let value = if is_name {
-                        AnnotationValue::Name(label)
-                    } else {
-                        AnnotationValue::Comment(label)
+                    let value = match (label.is_empty(), color) {
+                        (true, Some(color)) => AnnotationValue::Color(color),
+                        (true, None) => return None,
+                        (false, _) if is_name => AnnotationValue::Name(label),
+                        (false, _) => AnnotationValue::Comment(label),
                     };
-                    (range.offset, value)
+                    Some((range, value))
                 },
             ),
         )

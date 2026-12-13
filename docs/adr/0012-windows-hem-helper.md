@@ -121,7 +121,13 @@ in the `Hem` folder plays a peer that F11 loads on request: refused, once, and
 always allowed. With `HIEWBIE_HEM_CALCLUATOR`, `HIEWBIE_HEM_SCIVIEW` and
 `HIEWBIE_HEM_HIEWLUA`, CalcLuator 1.02 runs from F11 with SciView and HiewLua
 in the folder: F11 asks for each, both load, and SciView's window then waits
-until the test stops the module.
+until the test stops the module. With `HIEWBIE_HEM_KIEWTAI`, kiewtai 0.5 parses a
+PE32 file that the test generates: its MicrosoftPe fields show in the Hex view
+in cyan and yellow, underlined, from `data1` at offset 2 to `numberOfSections` at
+0x46, with the comment `MicrosoftPe.mz.ofsPe` at 0x3C; the MZ signature it checks
+has no color. Closing the review keeps nothing, and F4 in a second run keeps the
+colors, which then show without underline. The fixture's names and colors show,
+stay after closing, are kept by F4, and go with F4 and F3 again.
 
 Public third-party modules may not be redistributed, so they are not in the
 repository or CI. The records are reference runs of hiewbie.
@@ -394,9 +400,10 @@ such a call's questions with an error.
 ## Names and colors
 
 Modules that parse a file label what they find: kiewtai comments each field and
-colors its bytes. HIEW adds such labels to its names list at once. hiewbie keeps
-them as proposals of the run and stores nothing in the annotation sidecar without
-the user, the same rule as for [extension findings](0008-wasm-plugin-runtime.md).
+colors its bytes. HIEW adds such labels to its names list at once. hiewbie shows
+them at once too, but as marks of the run, and stores nothing in the annotation
+sidecar without the user, the same rule as for
+[extension findings](0008-wasm-plugin-runtime.md).
 
 A global offset is a file offset. A local one goes through the same map as
 Local2Global, so in an executable it is a virtual address and in a raw file it is
@@ -417,8 +424,36 @@ yellow, the default highlight. The report keeps the byte the module gave.
 
 `--run-hem` loads the sidecar so that lookups see the user's names; a sidecar
 for another revision is skipped with a note. The report lists what the module
-proposes only when it returns without an error. Offering the proposals with
-keep and drop in the editor belongs to the F11 integration.
+proposes only when it returns without an error.
+
+In F11 the results of a completed run become extension marks of the owner
+`hem:` and the module's short name, bound to the revision the module saw. A
+colored range is a mark without a label and a name or comment one at its byte, so
+a view takes the color of the shortest colored mark and the label of the shortest
+labeled mark over a byte: a name inside a field does not hide the field's color.
+Marks never change the document. They go when the document changes, when another
+extension shows marks, or when F3 hides them, and only one run's marks show at a
+time. A run that fails, crashes or is stopped shows nothing.
+
+F4 keeps the results as annotations of the same owner: names and comments at
+their byte, colors over their range. They go into the sidecar with the user's
+next save, and leaving asks first, as for other unsaved annotations. F4 on the
+same results removes them; F4 on other results of the same module replaces
+them. The user's entries and those of other extensions stay: a byte with
+another name or comment keeps it, and the user's colors come before the
+module's, whatever their order. Keeping is all or nothing: a result past the
+limits, or a document that changed after the run, leaves the annotations as they
+were and says why. The owner is checked when the sidecar loads: `hem:` and 1 to
+15 printable ASCII characters, other characters of a short name becoming `_`.
+One run shows at most 16,384 names and comments and 1,024 colors, so the editor
+holds up to 17,408 marks for one extension.
+
+An edit and colors from one run work together when the results are kept first:
+F5 applies the edit as one undo step, which changes the revision, so the marks
+hide and F4 refuses afterward. Undo and Redo do not touch kept annotations.
+
+The shared core takes the colors as an `ExtensionMark` with an empty label and a
+color, so the portable HEM runtime of #517 can use the same marks and keeping.
 
 ## Data execution prevention
 
