@@ -31,7 +31,7 @@ there, not that a particular module has a replacement.
 | Append to a file | Works | The user can add the same data to the end of a file with F2 in the prompt or `--extension-append`. Native only: a browser page can only download a new file |
 | Change file times | Works | The modification time of the open file, after a question each time (`pe-time`). Not in the browser |
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
-| Open other commands of the editor | Works | 16 commands that mark or open something, such as file information, file history, macros, the calculator and the search, without a place in the file (`command-menu`). Not saving, quitting or editing |
+| Open other commands of the editor | Works | The contributed `extension.command-menu.open` entry opens 16 checked commands that mark or open something, such as file information, file history, macros, the calculator and the search, without a place in the file. Not saving, quitting or editing |
 | Search | Part | A module scans the bytes itself. A row can open the search of the editor or continue the last one, but it cannot set the pattern |
 | Read names and comments | Works | `names-to-header` |
 | Add names and comments | Works | The user keeps the findings of a run as names and comments with F4, up to 16,384 for a file (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
@@ -52,6 +52,8 @@ there, not that a particular module has a replacement.
 | Need | State | What there is, and what is not |
 | --- | --- | --- |
 | List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a manifest that does not load stays in the list with its error |
+| Contribute ordinary commands | Works | Every non-service example contributes a namespaced version 3 command to the shared native/browser command index, with checked applicability and the existing argument, result, output, protected-effect, and edit-review workflows. Browser `main` commands also appear in the ordinary Tools menu and `context` commands in the byte/instruction context menu. The native terminal collapses those placements into the searchable F1 index. A unique unreserved shortcut suggestion dispatches the same command; built-ins and explicit aliases win, while duplicate plugin suggestions remain unbound with a diagnostic (`command-menu`) |
+| Nonmodal resident views | Works | ABI 2 `byte-map`, `entropy-map`, and `same-bytes` keep host-rendered map or list views open while the native or browser editor remains usable. Context snapshots update them for the declared cursor, revision, focus, and size events. Keyboard and pointer selection, navigation, focus transfer, resize, close, cancel, unload, and stale-result cleanup are covered. Modal structured reports remain the task-specific representation for examples that do not need resident state |
 | Open for a file type | Works | F8 for files that the manifest describes by their bytes (`zip-entries`) |
 | Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
 | Ask during a run | Part | A module can end its run with a view and ask there: its rows take keys (`mz-header`), and a function key can ask for a typed value (`library-symbols`). Each answer starts the module again with what it remembers. It cannot stop in the middle of an analysis to ask |
@@ -60,9 +62,9 @@ there, not that a particular module has a replacement.
 | Actions on a row | Works | The module gets printable keys, Enter, and up to eight function keys with a label in the bar, a description and a disabled state (`mz-header`). It can use F5, F6, F7 and F9 with Shift, Ctrl and Alt; the editor keeps the others |
 | Help of the module | Works | F1 shows the text of the manifest and the function keys of the module above the keys of the editor (`block-sum`, `mz-header`) |
 | Styled text | Part | Five styles for parts of a row (`entropy-map`). No text longer than a row, and no editing |
-| Graphs and maps | Works | Rows of characters, each with an address of its own, that fill the window and are drawn again after a resize (`byte-map`). The keys or the mouse select a character, and the module learns the place with the next key. No pixels, and no event for the mouse or the focus alone |
-| Progress, early results and cancel | Works | `entropy-map` |
-| Work after each cursor move | Works | `same-bytes`, until the user stops it |
+| Graphs and maps | Works | Host-rendered rows of characters, each with an address of its own, fill a resident view and redraw after resize (`byte-map`). Keys or the mouse select a character, printable actions zoom, and Enter or double-click navigates without closing the map. No guest pixels or DOM access |
+| Progress, early results and cancel | Works | `entropy-map` reports initial progress and early rows, then keeps a resident map that recalculates after edits or resize |
+| Work after each cursor move | Works | The `same-bytes` resident list follows cursor and revision changes until the view closes; the older F3 follow route remains available for version 2 manifests |
 | Change what keys type | Works | A [key map](../examples/key-maps/README.md) changes the characters that keys type into Text and Hex. It is data, not a module, and one is on at a time. No map for commands or for dialogs |
 
 ## Limits that a module cannot cross

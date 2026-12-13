@@ -449,6 +449,12 @@ impl Annotations {
     /// Replace the names and comments of an extension with `findings`, or
     /// remove them if they are the same. A byte that has a name or comment from
     /// anyone else keeps it.
+    pub(crate) fn has_owned(&self, owner: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.owner.as_deref() == Some(owner))
+    }
+
     pub(crate) fn toggle_owned(
         &mut self,
         owner: &str,
@@ -690,6 +696,7 @@ mod tests {
             texts
         };
         let before = annotations.clone();
+        assert!(!annotations.has_owned("runs"));
 
         // A name does not block a comment, another comment does, and the first
         // of two findings at one byte wins.
@@ -703,6 +710,7 @@ mod tests {
             }
         );
         assert!(annotations.validate());
+        assert!(annotations.has_owned("runs"));
         let owned = |offset, text: &str| (offset, text.to_owned(), Some("runs".to_owned()));
         let own = |offset, text: &str| (offset, text.to_owned(), None);
         assert_eq!(
@@ -742,6 +750,7 @@ mod tests {
             }
         );
         assert_eq!(removed, before);
+        assert!(!removed.has_owned("runs"));
         // So does a run that no longer finds anything.
         let mut removed = annotations.clone();
         let outcome = keep(&mut removed, "runs", &[]).unwrap();

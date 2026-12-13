@@ -1,7 +1,8 @@
 //! Example hiewbie plugin that suggests names, plugin ABI 1.
 //!
-//! Asks for a file with the output of `nm`, or any list with a hexadecimal
-//! address and a name in each line:
+//! Contributes the `extension.nm-names.import` command. It asks for a file with
+//! the output of `nm`, or any list with a hexadecimal address and a name in
+//! each line:
 //!
 //! ```text
 //! 0000000000401000 T _start

@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "file-diff",
   "title": "Hiewbie native: Differences from a file",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "file-diff": {
-      "manifest_sha256": "65a48399f17b552c78f9cbebe553f24a25e10de05d4c1c3fa5c7a4d755610d80",
+      "manifest_sha256": "0ad21531cd6427e1984bd301c727dd67eeece3d45e0520ef1c091b7337caa3d4",
       "module_sha256": "1bca0e2ff96c9b99c4a3e19ddac1a580cdbc831c4825b6e7176eba4fe54d0012"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_formats::file_diff",
+    "sha256": "f0f12f41c6df1ed8eed2f63f0a7ed4ada9477cbd6c14197fe96756b2c451901d"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -50,7 +58,11 @@
       "visible": "Differences from a file"
     },
     {
-      "caption": "Enter: choose the second file",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: choose the second file to compare",
       "visible": "Other file"
     },
     {
@@ -77,81 +89,87 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "d6f6a3a55138c38c6d81f78d952140c27cbdab68c816e1828c668205e143c7a9"
+    "sha256": "adef716fdd39623da9509ebbde326c1bd83a4c41428014b1a49555cb5e221409"
   },
   "rendering": {
-    "frames": 10,
+    "frames": 11,
     "width": 888,
     "height": 733,
-    "duration_ms": 22000,
+    "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 1966,
-    "selected_until_ms": 1931,
+    "capture_duration_ms": 2171,
+    "selected_until_ms": 2135,
     "source_cast": "native-demo.cast",
-    "source_sha256": "d6f6a3a55138c38c6d81f78d952140c27cbdab68c816e1828c668205e143c7a9",
+    "source_sha256": "adef716fdd39623da9509ebbde326c1bd83a4c41428014b1a49555cb5e221409",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Compare two generated files at the same offsets",
-        "marker_time_ms": 492,
-        "capture_time_ms": 492,
-        "last_output_time_ms": 391
+        "marker_time_ms": 458,
+        "capture_time_ms": 458,
+        "last_output_time_ms": 357
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 492,
-        "capture_time_ms": 647,
-        "last_output_time_ms": 493
+        "marker_time_ms": 458,
+        "capture_time_ms": 619,
+        "last_output_time_ms": 459
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 647,
-        "capture_time_ms": 800,
-        "last_output_time_ms": 647
+        "marker_time_ms": 619,
+        "capture_time_ms": 773,
+        "last_output_time_ms": 619
       },
       {
         "caption": "Type file-diff.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 800,
-        "capture_time_ms": 953,
-        "last_output_time_ms": 800
+        "marker_time_ms": 773,
+        "capture_time_ms": 927,
+        "last_output_time_ms": 774
       },
       {
         "caption": "Enter: load Differences from a file",
-        "marker_time_ms": 953,
-        "capture_time_ms": 1107,
-        "last_output_time_ms": 954
+        "marker_time_ms": 927,
+        "capture_time_ms": 1087,
+        "last_output_time_ms": 928
       },
       {
-        "caption": "Enter: choose the second file",
-        "marker_time_ms": 1107,
-        "capture_time_ms": 1262,
-        "last_output_time_ms": 1108
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1087,
+        "capture_time_ms": 1249,
+        "last_output_time_ms": 1123
+      },
+      {
+        "caption": "Command index: choose the second file to compare",
+        "marker_time_ms": 1249,
+        "capture_time_ms": 1426,
+        "last_output_time_ms": 1267
       },
       {
         "caption": "Choose other-build.bin: two changed ranges",
-        "marker_time_ms": 1262,
-        "capture_time_ms": 1416,
-        "last_output_time_ms": 1262
+        "marker_time_ms": 1426,
+        "capture_time_ms": 1591,
+        "last_output_time_ms": 1427
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 1416,
-        "capture_time_ms": 1619,
-        "last_output_time_ms": 1514
+        "marker_time_ms": 1591,
+        "capture_time_ms": 1806,
+        "last_output_time_ms": 1689
       },
       {
         "caption": "F3: mark both changed ranges in the byte views",
-        "marker_time_ms": 1619,
-        "capture_time_ms": 1775,
-        "last_output_time_ms": 1620
+        "marker_time_ms": 1806,
+        "capture_time_ms": 1969,
+        "last_output_time_ms": 1807
       },
       {
         "caption": "Enter: jump to the second difference at offset 40h",
-        "marker_time_ms": 1775,
-        "capture_time_ms": 1931,
-        "last_output_time_ms": 1775
+        "marker_time_ms": 1969,
+        "capture_time_ms": 2135,
+        "last_output_time_ms": 1970
       }
     ],
-    "sha256": "48155047f57b5ff911ffacc0e0b497cae3ac296dcb0fa8fea0a0cb7511cd52bc"
+    "sha256": "173e8abcd4be0dd039dddee2afacde4d87b4aa8bfbe91ae8d21fd07ca79da96e"
   }
 }

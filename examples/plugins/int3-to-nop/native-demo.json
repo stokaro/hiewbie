@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "int3-to-nop",
   "title": "Hiewbie native: Int3 padding to NOP",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "int3-to-nop": {
-      "manifest_sha256": "e8513e3576487c575477fcb1df809ce2e9daf56ff3581553b1125ad872292b68",
+      "manifest_sha256": "46451e11955a663ccec2228f5cc872c1dd29d10cb01953660d9dd93c72cdcf5b",
       "module_sha256": "4d0c6a4f924527c03507844a8b47776aa954f45fb1b373183a4844772ccdec1f"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_basic::int3_to_nop",
+    "sha256": "6f363db71de86b3b69926d6204a072fcad58c8b358d76244dd90288ee2a207c6"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -66,7 +74,11 @@
       "visible": "Int3 padding to NOP"
     },
     {
-      "caption": "Enter: propose replacing the two CC padding runs",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: replace the marked Int3 padding runs",
       "visible": "12 bytes in 2 ranges, 00000010-0000003F"
     },
     {
@@ -74,11 +86,11 @@
       "visible": "Changes discarded; the document is unchanged"
     },
     {
-      "caption": "Esc: return to the extension catalog",
-      "visible": "proposes edits"
+      "caption": "Esc: close the findings and return to the editor",
+      "visible": null
     },
     {
-      "caption": "Enter: run the same analysis again",
+      "caption": "Command index: run the same transform again",
       "visible": "Enter applies once | F5 Allow | F8 Deny | Esc discards"
     },
     {
@@ -97,111 +109,117 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "c696adc0a2064a915817df50eb1425574b958ea6da7852da34f9f815b2b7ea17"
+    "sha256": "b452451e18765dc6827a916f8ee0f8f1e8c60875e5b6d070197d052efab2caf4"
   },
   "rendering": {
-    "frames": 15,
+    "frames": 16,
     "width": 888,
     "height": 733,
-    "duration_ms": 33000,
+    "duration_ms": 35200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2817,
-    "selected_until_ms": 2781,
+    "capture_duration_ms": 3068,
+    "selected_until_ms": 3033,
     "source_cast": "native-demo.cast",
-    "source_sha256": "c696adc0a2064a915817df50eb1425574b958ea6da7852da34f9f815b2b7ea17",
+    "source_sha256": "b452451e18765dc6827a916f8ee0f8f1e8c60875e5b6d070197d052efab2caf4",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Int3 padding to NOP: review, discard, apply, and save",
-        "marker_time_ms": 347,
-        "capture_time_ms": 347,
-        "last_output_time_ms": 246
+        "marker_time_ms": 409,
+        "capture_time_ms": 409,
+        "last_output_time_ms": 308
       },
       {
         "caption": "F5: go to file offset 8h",
-        "marker_time_ms": 347,
-        "capture_time_ms": 517,
-        "last_output_time_ms": 366
+        "marker_time_ms": 409,
+        "capture_time_ms": 561,
+        "last_output_time_ms": 410
       },
       {
         "caption": "*: start the block at 8h",
-        "marker_time_ms": 517,
-        "capture_time_ms": 668,
-        "last_output_time_ms": 517
+        "marker_time_ms": 561,
+        "capture_time_ms": 712,
+        "last_output_time_ms": 561
       },
       {
         "caption": "F5: go to file offset 3Fh",
-        "marker_time_ms": 668,
-        "capture_time_ms": 819,
-        "last_output_time_ms": 669
+        "marker_time_ms": 712,
+        "capture_time_ms": 864,
+        "last_output_time_ms": 713
       },
       {
         "caption": "*: finish the block at 3Fh (56 bytes)",
-        "marker_time_ms": 819,
-        "capture_time_ms": 971,
-        "last_output_time_ms": 820
+        "marker_time_ms": 864,
+        "capture_time_ms": 1015,
+        "last_output_time_ms": 864
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 971,
-        "capture_time_ms": 1125,
-        "last_output_time_ms": 972
+        "marker_time_ms": 1015,
+        "capture_time_ms": 1171,
+        "last_output_time_ms": 1016
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1125,
-        "capture_time_ms": 1278,
-        "last_output_time_ms": 1125
+        "marker_time_ms": 1171,
+        "capture_time_ms": 1326,
+        "last_output_time_ms": 1171
       },
       {
         "caption": "Type int3-to-nop.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1278,
-        "capture_time_ms": 1432,
-        "last_output_time_ms": 1279
+        "marker_time_ms": 1326,
+        "capture_time_ms": 1485,
+        "last_output_time_ms": 1327
       },
       {
         "caption": "Enter: load Int3 padding to NOP",
-        "marker_time_ms": 1432,
-        "capture_time_ms": 1590,
-        "last_output_time_ms": 1433
+        "marker_time_ms": 1485,
+        "capture_time_ms": 1642,
+        "last_output_time_ms": 1488
       },
       {
-        "caption": "Enter: propose replacing the two CC padding runs",
-        "marker_time_ms": 1590,
-        "capture_time_ms": 1809,
-        "last_output_time_ms": 1701
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1642,
+        "capture_time_ms": 1803,
+        "last_output_time_ms": 1678
+      },
+      {
+        "caption": "Command index: replace the marked Int3 padding runs",
+        "marker_time_ms": 1803,
+        "capture_time_ms": 2025,
+        "last_output_time_ms": 1915
       },
       {
         "caption": "Esc: discard the proposal and keep the original bytes",
-        "marker_time_ms": 1809,
-        "capture_time_ms": 1977,
-        "last_output_time_ms": 1844
+        "marker_time_ms": 2025,
+        "capture_time_ms": 2195,
+        "last_output_time_ms": 2060
       },
       {
-        "caption": "Esc: return to the extension catalog",
-        "marker_time_ms": 1977,
-        "capture_time_ms": 2143,
-        "last_output_time_ms": 2012
+        "caption": "Esc: close the findings and return to the editor",
+        "marker_time_ms": 2195,
+        "capture_time_ms": 2356,
+        "last_output_time_ms": 2231
       },
       {
-        "caption": "Enter: run the same analysis again",
-        "marker_time_ms": 2143,
-        "capture_time_ms": 2346,
-        "last_output_time_ms": 2240
+        "caption": "Command index: run the same transform again",
+        "marker_time_ms": 2356,
+        "capture_time_ms": 2589,
+        "last_output_time_ms": 2474
       },
       {
         "caption": "Enter: apply once; the twelve changed bytes remain staged",
-        "marker_time_ms": 2346,
-        "capture_time_ms": 2503,
-        "last_output_time_ms": 2346
+        "marker_time_ms": 2589,
+        "capture_time_ms": 2754,
+        "last_output_time_ms": 2589
       },
       {
         "caption": "F9: save the two replacements to the generated fixture",
-        "marker_time_ms": 2503,
-        "capture_time_ms": 2781,
-        "last_output_time_ms": 2681
+        "marker_time_ms": 2754,
+        "capture_time_ms": 3033,
+        "last_output_time_ms": 2932
       }
     ],
-    "sha256": "207ad570ccf172c48d6201f9ceee6d078533c637f51f87844924dfb2c4ca4893"
+    "sha256": "59871d558eeb393b42f357a71be9d3fb83fa4e34ea1e8a2a399dbb2eab64a9c1"
   }
 }

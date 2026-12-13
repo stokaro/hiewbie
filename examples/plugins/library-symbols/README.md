@@ -42,7 +42,9 @@ on the toolchain, associated with `demo.o`.
    **both** `library-symbols.hxe` and `library-symbols.wasm`: hold **Command**
    on macOS or **Ctrl** on Windows/Linux while clicking the two files. Then
    choose **Open**. Loading them in separate steps does not work.
-3. Open **Extensions** again and choose **Symbols of a library**.
+3. Open **Commands → Advanced commands**, select
+   `extension.library-symbols.inspect`, and click **Run**. Loading is the
+   one-time registration step; ordinary inspection uses the command index.
 4. Leave **Part of the name** empty and choose **Run** to list all available
    symbols, or enter `demo_value` to filter the sample immediately.
 5. Click a symbol row to jump to its member header. In the result view,
@@ -54,13 +56,17 @@ on the toolchain, associated with `demo.o`.
 1. Run `hiewbie libdemo.a`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
    `library-symbols.hxe` and press **Enter**; its `.wasm` must be beside it.
-3. Select **Symbols of a library** and press **Enter**. Enter a substring or
-   leave the field empty, then press **Enter** again.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.library-symbols.inspect`, and press **Enter**. Enter a substring
+   or leave the field empty, then press **Enter** again.
 4. Select a row with the arrow keys and press **Enter** to go to its member.
    **F5** changes the filter while the results are open; **F1** explains it.
 
 The cursor's starting position does not matter. Browsing and filtering leave
 the library unchanged.
+**Esc** closes the result. Invoking `extension.library-symbols.inspect` again
+opens a fresh inspection with the remembered filter; unloading the plugin
+removes the command and its open result.
 
 ## Run from the command line
 

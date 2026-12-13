@@ -5,9 +5,13 @@ use std::time::Duration;
 
 use hiewbie_core::extensions::{AnalysisManifest, EditCapability, Input, Service};
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, DocumentRevision, Editor, Error, ExtensionMark, FileOffset};
+use hiewbie_core::{
+    ByteSource, DocumentRevision, Editor, Error, ExtensionMark, FileOffset, ViewMode,
+};
 
-use crate::{Access, Analysis, DocumentInfo, Finding, Plugin, Rejection, ViewSize};
+use crate::{
+    Access, Analysis, ContextSnapshot, DocumentInfo, Finding, Plugin, Rejection, ViewSize, abi2,
+};
 
 /// An analysis started on the input its manifest asks for.
 pub struct Started {
@@ -49,6 +53,46 @@ pub struct Given {
     pub services: Vec<Plugin>,
     /// How much of a view the frontend shows now.
     pub view: ViewSize,
+    /// Full contributed command or resident-view identity for ABI 2.
+    pub invocation: String,
+    /// Exact invocation snapshot. Without one, [`start`] captures the editor
+    /// state with sequence zero and editor focus.
+    pub context: Option<ContextSnapshot>,
+}
+
+/// Capture the ABI 2 fields that are shared by native and browser frontends.
+#[must_use]
+pub fn context<S: ByteSource>(
+    editor: &Editor<S>,
+    sequence: u64,
+    focus: i64,
+    view: ViewSize,
+) -> ContextSnapshot {
+    let selection = editor.block_selection().and_then(|block| {
+        (!block.is_marking && block.range.len > 0).then(|| {
+            let start = block.range.offset.get();
+            (start, start + block.range.len - 1)
+        })
+    });
+    ContextSnapshot {
+        sequence,
+        revision: editor.document().generation(),
+        document: DocumentInfo {
+            len: editor.document().len(),
+            cursor: editor.cursor().get(),
+        },
+        selection,
+        mode: match editor.mode() {
+            ViewMode::Hex => abi2::MODE_HEX,
+            ViewMode::Text => abi2::MODE_TEXT,
+            ViewMode::Code => abi2::MODE_CODE,
+        },
+        focus,
+        view,
+        view_row: 0,
+        view_column: 0,
+        action: -1,
+    }
 }
 
 /// Find the modules for the services a manifest uses among the loaded ones.
@@ -128,13 +172,17 @@ pub fn start<S: ByteSource>(
     } else {
         String::new()
     };
+    let context = given
+        .context
+        .unwrap_or_else(|| context(editor, 0, abi2::FOCUS_EDITOR, given.view));
     let mut analysis = analysis
         .with_state(given.state)
         .with_arguments(given.arguments)
         .with_services(given.services)
         .with_names(names)
-        .with_image(image);
-    analysis.set_view(given.view);
+        .with_image(image)
+        .with_invocation(given.invocation);
+    analysis.set_context(context);
     Ok(Started {
         analysis,
         revision,

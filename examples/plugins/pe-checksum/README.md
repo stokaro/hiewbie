@@ -35,8 +35,9 @@ installation is needed.
    and `pe-checksum.wasm` in **one file chooser**, using **Command-click** on
    macOS or **Ctrl-click** on Windows/Linux. Choose **Open**; selecting them
    one at a time does not work.
-3. Open **Extensions** again and choose **PE checksum**. Leave **Action** at
-   **Show** and choose **Run**.
+3. Open **Commands → Advanced commands**, select
+   `extension.pe-checksum.inspect`, and click **Run**. Leave **Action** at
+   **Show** and choose **Run** in the plugin form.
 4. Read the stored and computed values. Click the `CheckSum` row to jump to the
    field, or use **F3 Mark in views** to color the reported locations.
 5. To correct it, run the plugin again with **Action: Correct**. If the value
@@ -49,10 +50,14 @@ installation is needed.
 ## Use in the native editor
 
 1. Run `hiewbie program.exe`.
-2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
-   `pe-checksum.hxe` and press **Enter**; keep its `.wasm` adjacent.
-3. Select **PE checksum**, press **Enter**, and use **Left/Right** to select
-   **Show** or **Correct** in **Action**. Press **Enter** to run.
+2. For one-time installation, press **F11** or **Ctrl+N**, then **F2**. Enter
+   the path to `pe-checksum.hxe` and press **Enter**; keep its `.wasm`
+   adjacent. Press **Esc** to return to the editor.
+3. Press **F1**, then **/**, type `extension.pe-checksum.inspect`, and press
+   **Enter**. Use **Left/Right** to select **Show** or **Correct** in
+   **Action**, then press **Enter** to run. The same command remains available
+   for read-only inspection; a correction still passes through the normal
+   read-only and edit-review checks.
 4. For **Correct**, review the four-byte proposal. **Enter** applies it;
    **Esc** in the review discards it. After applying, **F9** saves the file.
    Until then the change belongs to the editor's pending edit transaction.
@@ -60,6 +65,10 @@ installation is needed.
 The replacement preserves the file's length. The manifest uses
 `capability=resize` because document-input plugins submit explicit replacement
 ranges, including replacements of equal length.
+**Esc** closes an inspection result; **Esc** in the edit review discards only
+that proposal. Invoke `extension.pe-checksum.inspect` again to re-read the
+current pending bytes. Applied bytes remain in the editor transaction until F9
+saves them or undo/discard removes them, independently of the result window.
 
 ## Run from the command line
 

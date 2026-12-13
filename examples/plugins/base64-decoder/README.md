@@ -45,8 +45,11 @@ result and its position in the file.
    Use Command-click on macOS or Ctrl-click on Windows/Linux, then click **Open**.
 3. Open **Extensions → Load manifest** again and select both `base64-text.hxe`
    and `base64-text.wasm` together. Load this consumer after its decoder service.
-4. Open **Extensions** again and select **Base64 text**. The finding shows
-   `Hello, world!`; selecting it returns to the encoded bytes.
+4. Open **Commands → Advanced commands**, select
+   `extension.base64-text.inspect`, and click **Run**. The finding shows
+   `Hello, world!`; selecting it returns to the encoded bytes. Loading the two
+   modules is the one-time registration step; ordinary use goes through the
+   shared command index.
 
 Do not run **Base64 decoder** as an analyzer. Loading it makes its service
 available to Base64 text. Each load needs one manifest and its named module
@@ -54,11 +57,18 @@ together; selecting either file alone does not install that pair.
 
 ## Use in the native editor
 
-Start the editor with `hiewbie encoded.txt`. Press **F11** or **Ctrl+N**, then
-**F2**, enter the path to `base64-decoder.hxe`, and press **Enter**. Keep
-`base64-decoder.wasm` beside that manifest. Use **F2** again to load
-`base64-text.hxe`, whose module must also be beside it. Select **Base64 text**
-and press **Enter**. **Enter** on a finding jumps to its encoded bytes.
+Start the editor with `hiewbie encoded.txt`. Install the service once with
+**F11** or **Ctrl+N**, then **F2**: enter the path to `base64-decoder.hxe` and
+press **Enter**. Keep `base64-decoder.wasm` beside that manifest. Use **F2**
+again to load `base64-text.hxe`, whose module must also be beside it. Return to
+the editor with **Esc**. For ordinary use press **F1**, then **/**, type
+`extension.base64-text.inspect`, and press **Enter**. **Enter** on a finding
+jumps to its encoded bytes. The decoder deliberately has no standalone command;
+its availability enables the consumer command.
+
+The service remains available until it is unloaded. Unloading or reloading it
+through Extensions updates the consumer command immediately; an in-progress
+consumer run finishes or is canceled under the same dependency lifecycle.
 
 ## Run from the command line
 

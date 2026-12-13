@@ -1,9 +1,9 @@
 //! Example hiewbie plugin that runs a program, plugin ABI 1.
 //!
-//! Shows what `file` or `diec` (Detect It Easy) says about the open document.
-//! The manifest has their command lines in `program=` lines, and the module
-//! chooses one of them by its number. The editor runs it only when the user
-//! allows that.
+//! Contributes the `extension.file-type.identify` command. It shows what `file`
+//! or `diec` (Detect It Easy) says about the open document. The manifest has
+//! their command lines in `program=` lines, and the module chooses one of them
+//! by its number. The native editor runs it only when the user allows that.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

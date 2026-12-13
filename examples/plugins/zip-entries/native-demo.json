@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "zip-entries",
   "title": "Hiewbie native: ZIP entries",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "zip-entries": {
-      "manifest_sha256": "b2bcf15bdc444822edcd549830b2c15cdea9a6062e402326cf67b764974e3c72",
+      "manifest_sha256": "12a6f3be3c3ed6229ebe3cd0409ef64faeab19c503aaaa52c77474c18c939cf8",
       "module_sha256": "28b898bfa7c9c1df5f3c714ee97d39fbc85eab16f3fdd861862ae1ffa7450551"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_formats::zip_entries",
+    "sha256": "9751850f20301aebbe06db18ee9c4b11a0586534b20c34ca993ff50d3a983752"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -50,7 +58,11 @@
       "visible": "ZIP entries"
     },
     {
-      "caption": "Enter: list names, sizes and compression methods",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: list names, sizes, and compression methods",
       "visible": "entry-000.txt"
     },
     {
@@ -77,81 +89,87 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "65cdeb601e6944ea934063a7318ca802e868016fa8ea52c712daf4d2e6e08c21"
+    "sha256": "45d3e02136d51ef897503bf6ba0c1711fac0bdbe7424aa92dca121eaf186a52a"
   },
   "rendering": {
-    "frames": 10,
+    "frames": 11,
     "width": 888,
     "height": 733,
-    "duration_ms": 22000,
+    "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2008,
-    "selected_until_ms": 1970,
+    "capture_duration_ms": 2258,
+    "selected_until_ms": 2223,
     "source_cast": "native-demo.cast",
-    "source_sha256": "65cdeb601e6944ea934063a7318ca802e868016fa8ea52c712daf4d2e6e08c21",
+    "source_sha256": "45d3e02136d51ef897503bf6ba0c1711fac0bdbe7424aa92dca121eaf186a52a",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Browse the directory of a generated ZIP containing 400 entries",
-        "marker_time_ms": 365,
-        "capture_time_ms": 366,
-        "last_output_time_ms": 265
+        "marker_time_ms": 385,
+        "capture_time_ms": 385,
+        "last_output_time_ms": 284
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 366,
-        "capture_time_ms": 520,
-        "last_output_time_ms": 367
+        "marker_time_ms": 385,
+        "capture_time_ms": 541,
+        "last_output_time_ms": 387
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 520,
-        "capture_time_ms": 674,
-        "last_output_time_ms": 521
+        "marker_time_ms": 541,
+        "capture_time_ms": 699,
+        "last_output_time_ms": 541
       },
       {
         "caption": "Type zip-entries.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 674,
-        "capture_time_ms": 828,
-        "last_output_time_ms": 675
+        "marker_time_ms": 699,
+        "capture_time_ms": 863,
+        "last_output_time_ms": 702
       },
       {
         "caption": "Enter: load ZIP entries",
-        "marker_time_ms": 828,
-        "capture_time_ms": 983,
-        "last_output_time_ms": 829
+        "marker_time_ms": 863,
+        "capture_time_ms": 1020,
+        "last_output_time_ms": 864
       },
       {
-        "caption": "Enter: list names, sizes and compression methods",
-        "marker_time_ms": 983,
-        "capture_time_ms": 1187,
-        "last_output_time_ms": 1081
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1020,
+        "capture_time_ms": 1182,
+        "last_output_time_ms": 1056
+      },
+      {
+        "caption": "Command index: list names, sizes, and compression methods",
+        "marker_time_ms": 1182,
+        "capture_time_ms": 1421,
+        "last_output_time_ms": 1311
       },
       {
         "caption": "n: read the next page of directory entries",
-        "marker_time_ms": 1187,
-        "capture_time_ms": 1389,
-        "last_output_time_ms": 1283
+        "marker_time_ms": 1421,
+        "capture_time_ms": 1630,
+        "last_output_time_ms": 1518
       },
       {
         "caption": "p: return to the first page",
-        "marker_time_ms": 1389,
-        "capture_time_ms": 1592,
-        "last_output_time_ms": 1486
+        "marker_time_ms": 1630,
+        "capture_time_ms": 1838,
+        "last_output_time_ms": 1728
       },
       {
         "caption": "n, End: select the archive's last entry",
-        "marker_time_ms": 1592,
-        "capture_time_ms": 1795,
-        "last_output_time_ms": 1689
+        "marker_time_ms": 1838,
+        "capture_time_ms": 2054,
+        "last_output_time_ms": 1935
       },
       {
         "caption": "Enter: jump to its local ZIP header, without extracting it",
-        "marker_time_ms": 1795,
-        "capture_time_ms": 1970,
-        "last_output_time_ms": 1795
+        "marker_time_ms": 2054,
+        "capture_time_ms": 2223,
+        "last_output_time_ms": 2055
       }
     ],
-    "sha256": "4976445008e8a4a3acfc5e53e92507294494eb0f9061559213c2f40e7cb4b710"
+    "sha256": "f3e257b4efe6df482ff5a199a15acd57785d464550c3bc42a1b3aaadc5ec3897"
   }
 }

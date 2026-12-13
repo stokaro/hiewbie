@@ -31,3 +31,7 @@ for manifest in "$root"/examples/plugins/*/Cargo.toml; do
     sed "s/^sha256=.*/sha256=$digest/" "$directory/$plugin.hxe" > "$directory/$plugin.hxe.new"
     mv "$directory/$plugin.hxe.new" "$directory/$plugin.hxe"
 done
+
+if $check; then
+    python3 "$root/scripts/check_plugin_examples.py"
+fi

@@ -472,6 +472,16 @@ each capability requires independent fixtures and acceptance evidence.
 - **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
 - **EXT-008**: An unavailable adapter must not block native hiewbie extensions.
 
+[ADR 0013](adr/0013-integrated-plugin-workflows.md) defines the additive
+version 3 command and resident-view contract. The implemented profile accepts
+one ABI 1 analysis command with all manifest arguments, or ABI 2 commands,
+immutable context snapshots, subscribed updates and one nonmodal host-rendered
+resident view. Native and browser frontends keep that view usable beside the
+ordinary editor. The #503 inventory binds every example to its command or view,
+supported frontend surfaces, README, behavioral scenario and native recording
+set; the platform evidence remains scoped to the checks named by that acceptance
+record.
+
 ### Extension roadmap
 
 The Windows binary compatibility goal is to run existing HEM modules without

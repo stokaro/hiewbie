@@ -67,7 +67,9 @@ def file_diff(demo: Any) -> None:
     demo.open(path, caption="Compare two generated files at the same offsets",
               editor_options=HEX_OPTIONS)
     demo.load("file-diff")
-    demo.press(ENTER, "Enter: choose the second file", visible="Other file")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.file-diff.compare",
+                 "Command index: choose the second file to compare", visible="Other file")
     _file_argument(demo, comparison, "two changed ranges", "2 differences")
     demo.press(F3, "F3: mark both changed ranges in the byte views",
                visible="Marked 2 findings")
@@ -84,7 +86,9 @@ def file_type(demo: Any) -> None:
     demo.open(path, caption="Identify a generated text file with the real /usr/bin/file",
               editor_options=HEX_OPTIONS, env={"PATH": "/usr/bin:/bin"})
     demo.load("file-type")
-    demo.press(ENTER, "Enter: choose the installed program", visible="< file >")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.file-type.identify",
+                 "Command index: choose the installed identification program", visible="< file >")
     demo.press(ENTER, "Review the command before any program starts",
                visible="wants to run a program")
     demo.press(ENTER, "Enter: allow file --brief on a temporary document copy",
@@ -92,7 +96,7 @@ def file_type(demo: Any) -> None:
     demo.press(F1, "F1: read the plugin's program and PATH requirements",
                visible="Detect It Easy")
     demo.press(ESC, "Esc: return to the real program's result", visible="ASCII text")
-    demo.finish(expected_bytes=original, escapes=3)
+    demo.finish(expected_bytes=original, escapes=2)
 
 
 def known_file(demo: Any) -> None:
@@ -134,7 +138,9 @@ def known_file(demo: Any) -> None:
                   editor_options=HEX_OPTIONS,
                   env={"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"})
         demo.load("known-file")
-        demo.press(ENTER, "Enter: choose the hashlookup server", visible="Server")
+        demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+        demo.command("extension.known-file.lookup",
+                     "Command index: choose the hashlookup server", visible="Server")
         demo.press(RIGHT, "Right: select the local demo server at 127.0.0.1:5000",
                    visible="http://127.0.0.1:5000")
         demo.press(ENTER, "Review the hash-only request before sending it",
@@ -150,7 +156,7 @@ def known_file(demo: Any) -> None:
                    visible="The server knows this file")
         if requests != [wanted, wanted]:
             raise AssertionError(f"The refresh did not send the expected hash: {requests!r}")
-        demo.finish(expected_bytes=original, escapes=3)
+        demo.finish(expected_bytes=original, escapes=2)
     finally:
         server.shutdown()
         server.server_close()
@@ -168,7 +174,9 @@ def library_symbols(demo: Any) -> None:
     demo.open(path, caption="Browse a generated static-library symbol table",
               editor_options=HEX_OPTIONS)
     demo.load("library-symbols")
-    demo.press(ENTER, "Enter: leave the name filter empty", visible="Part of the name")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.library-symbols.inspect",
+                 "Command index: leave the initial name filter empty", visible="Part of the name")
     demo.press(ENTER, "Enter: list both symbols and their defining member", visible="2 symbols")
     demo.press(F5, "F5: filter the existing result view", visible="Enter passes it on")
     demo.press(b"SEC", "Type SEC: filtering ignores letter case", visible="SEC")
@@ -185,7 +193,9 @@ def mz_header(demo: Any) -> None:
               editor_options=HEX_OPTIONS)
     demo.press(ALT_F1, "Alt+F1: display physical file offsets")
     demo.load("mz-header")
-    demo.press(ENTER, "Enter: inspect the MZ header at file offset zero", visible="e_magic")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.mz-header.inspect",
+                 "Command index: inspect the MZ header at file offset zero", visible="e_magic")
     demo.press(b" ", "Space on DOS header: fold its fields", visible="+ DOS header")
     demo.press(F5, "F5: fold both header sections", visible="+ PE file header")
     demo.press(F6, "F6: unfold both sections", visible="e_magic")
@@ -207,7 +217,10 @@ def names_to_header(demo: Any) -> None:
     demo.press(CTRL_F10, "Ctrl+F10: save the name in the annotation sidecar",
                visible="Annotation sidecar saved")
     demo.load("names-to-header")
-    demo.press(ENTER, "Enter: turn the current name into a C header", visible="1 name as a C header")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.names-to-header.export",
+                 "Command index: turn the current Names into a C header",
+                 visible="1 name as a C header")
     demo.press(F2, "F2: choose a separate header output file", visible="Enter creates a file")
     demo.press(bracketed_paste(output.name.encode()), "Type names.h as the output filename",
                visible="names.h")
@@ -215,7 +228,7 @@ def names_to_header(demo: Any) -> None:
     saved = output.read_text(encoding="ascii")
     if "#define lookup_table 0x8 /* file offset */\n" not in saved:
         raise AssertionError(f"Unexpected exported header: {saved!r}")
-    demo.finish(expected_bytes=original, escapes=3)
+    demo.finish(expected_bytes=original, escapes=2)
 
 
 def nm_names(demo: Any) -> None:
@@ -227,7 +240,9 @@ def nm_names(demo: Any) -> None:
               editor_options=HEX_OPTIONS)
     demo.press(ALT_F1, "Alt+F1: display physical file offsets")
     demo.load("nm-names")
-    demo.press(ENTER, "Enter: choose the symbol list", visible="Output of nm")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.nm-names.import",
+                 "Command index: choose the nm symbol list", visible="Output of nm")
     _file_argument(demo, symbols, "virtual addresses for this generated PE", "run_once")
     demo.press(F4, "F4: keep both mapped symbols as Names", visible="Added 2 names")
     demo.press(DOWN + ENTER, "Enter: jump to lookup at file offset A04h", visible="[nm-names] lookup")
@@ -248,7 +263,10 @@ def pattern_list(demo: Any) -> None:
     demo.open(path, caption="Match a generated pattern list, including a ?? wildcard",
               editor_options=HEX_OPTIONS)
     demo.load("pattern-list")
-    demo.press(ENTER, "Enter: choose the text file containing named patterns", visible="Pattern file")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.pattern-list.find",
+                 "Command index: choose the text file containing named patterns",
+                 visible="Pattern file")
     _file_argument(demo, patterns, "two patterns, one with a wildcard", "2 matches of 2 patterns")
     demo.press(F3, "F3: mark both matches in the byte views", visible="Marked 2 findings")
     demo.press(DOWN + ENTER, "Enter: jump to the wildcard match at offset 40h", visible="00000040")
@@ -276,7 +294,10 @@ def pe_checksum(demo: Any) -> None:
     demo.open(path, caption="Review, apply and save a PE checksum correction",
               editor_options=HEX_OPTIONS)
     demo.load("pe-checksum")
-    demo.press(ENTER, "Enter: choose how to handle the CheckSum field", visible="< Show >")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.pe-checksum.inspect",
+                 "Command index: inspect or correct the PE CheckSum field",
+                 visible="< Show >")
     demo.press(RIGHT, "Right: choose Correct instead of Show", visible="< Correct >")
     demo.press(ENTER, "Review the exact four-byte proposal before applying it",
                visible="PE checksum proposes changes")
@@ -285,12 +306,13 @@ def pe_checksum(demo: Any) -> None:
     demo.session.expect_file(bytes(original))
     demo.press(F9, "F9: save the corrected generated file", commit_path=path)
     demo.session.expect_file(expected)
-    demo.press(F11 + DOWN + DOWN + ENTER, "Run the loaded plugin again to verify the saved checksum",
-               visible="< Correct >")
+    demo.command("extension.pe-checksum.inspect",
+                 "Command index: run the checksum command again after saving",
+                 visible="< Correct >")
     demo.press(LEFT, "Left: choose Show for verification", visible="< Show >")
     demo.press(ENTER, "Enter: verify that the stored checksum is now correct",
                visible="The checksum is correct")
-    demo.finish(expected_bytes=expected, escapes=3)
+    demo.finish(expected_bytes=expected, escapes=2)
 
 
 def pe_time(demo: Any) -> None:
@@ -301,8 +323,10 @@ def pe_time(demo: Any) -> None:
     demo.open(path, caption="Read a generated PE link time and review its optional actions",
               editor_options=HEX_OPTIONS)
     demo.load("pe-time")
-    demo.press(ENTER, "Enter: read the COFF TimeDateStamp as UTC",
-               visible="Linked 2000-02-29 12:34:56 UTC")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.pe-time.inspect",
+                 "Command index: read the COFF TimeDateStamp as UTC",
+                 visible="Linked 2000-02-29 12:34:56 UTC")
     demo.press(DOWN + DOWN + ENTER, "Review the documentation URL without opening it",
                visible="https://learn.microsoft.com/windows/win32/debug/pe-form")
     demo.press(ESC, "Esc: cancel the link request; no external page is opened",
@@ -312,7 +336,7 @@ def pe_time(demo: Any) -> None:
     demo.press(ENTER, "Enter: give the fixture its displayed link time",
                visible="now 2000-02-29 12:34:56")
     demo.session.expect_file(bytes(original), mtime_ns=linked * 1_000_000_000)
-    demo.finish(expected_bytes=bytes(original), escapes=3)
+    demo.finish(expected_bytes=bytes(original), escapes=2)
 
 
 def _png_fixture() -> bytes:
@@ -334,9 +358,10 @@ def png_chunks(demo: Any) -> None:
     demo.open(path, caption="Inspect a generated PNG with one deliberately wrong CRC",
               editor_options=HEX_OPTIONS)
     demo.load("png-chunks")
-    demo.press(ESC, "Esc: close the catalog; the PNG reader is now loaded")
-    demo.press(F8, "F8: open the reader registered for the PNG signature",
-               visible="3 chunks; 1 wrong CRC")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.png-chunks.inspect",
+                 "Command index: inspect the PNG signature, chunks, and CRCs",
+                 visible="3 chunks; 1 wrong CRC")
     demo.press(F3, "F3: color lengths, types and checked CRC fields",
                visible="Marked 9 findings")
     demo.press(DOWN + ENTER, "Enter on IDAT: inspect its bytes and colored CRC",
@@ -352,8 +377,10 @@ def section_entropy(demo: Any) -> None:
               editor_options=HEX_OPTIONS)
     demo.press(ALT_F1, "Alt+F1: display physical file offsets")
     demo.load("section-entropy")
-    demo.press(ENTER, "Enter: calculate each section's entropy",
-               visible="1 of 2 sections have more than 7.50 bits per byte")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.section-entropy.analyze",
+                 "Command index: calculate each section's entropy",
+                 visible="1 of 2 sections have more than 7.50 bits per byte")
     demo.press(F3, "F3: mark the high-entropy section; this is a heuristic",
                visible="Marked 1 finding")
     demo.press(DOWN + ENTER, "Enter: inspect the generated data at file offset A00h",
@@ -375,7 +402,9 @@ def zip_entries(demo: Any) -> None:
     demo.open(path, caption="Browse the directory of a generated ZIP containing 400 entries",
               editor_options=HEX_OPTIONS)
     demo.load("zip-entries")
-    demo.press(ENTER, "Enter: list names, sizes and compression methods", visible="entry-000.txt")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.zip-entries.browse",
+                 "Command index: list names, sizes, and compression methods", visible="entry-000.txt")
     demo.press(b"n", "n: read the next page of directory entries", visible="-400 of 400 entries")
     demo.press(b"p", "p: return to the first page", visible="entry-000.txt")
     demo.press(b"n" + END, "n, End: select the archive's last entry", visible="entry-399.txt")

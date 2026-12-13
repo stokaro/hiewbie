@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "hex-to-bytes",
   "title": "Hiewbie native: Hex text to bytes",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "hex-to-bytes": {
-      "manifest_sha256": "aa27bf4032cf048195c5bd0c3d07b8257e60277bfa80718f2d7718c6d2f85bf0",
+      "manifest_sha256": "d12c3bb59bb802c0afe3a191a29f0c8ad202648b74a21cb0bcc3fdfaeecbf2f1",
       "module_sha256": "f8b3dceb658a6260a3caff02bd9c5e19a7711a3d1797ae671e686ddc342ae2bb"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_basic::hex_to_bytes",
+    "sha256": "40af0410f92fe33943d4c89f558df2e0365e4b8f489f6d6165363ce4caf9bd8f"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -66,7 +74,11 @@
       "visible": "Hex text to bytes"
     },
     {
-      "caption": "Enter: propose replacing eleven text characters with four bytes",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: decode the marked hexadecimal text",
       "visible": "-11 +4 bytes in 1 range, 00000000-0000000A"
     },
     {
@@ -89,99 +101,105 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "590a5251694d7a2f1a036b0196480ef70850103c1de3a62dd586a4825d3986c2"
+    "sha256": "61e3ba0a6f54c3277806563c58921b74e7dd8e655901f8bce6d6f53d80e9e56a"
   },
   "rendering": {
-    "frames": 13,
+    "frames": 14,
     "width": 888,
     "height": 733,
-    "duration_ms": 28600,
+    "duration_ms": 30800,
     "hold_ms": 2200,
-    "capture_duration_ms": 2258,
-    "selected_until_ms": 2223,
+    "capture_duration_ms": 2480,
+    "selected_until_ms": 2444,
     "source_cast": "native-demo.cast",
-    "source_sha256": "590a5251694d7a2f1a036b0196480ef70850103c1de3a62dd586a4825d3986c2",
+    "source_sha256": "61e3ba0a6f54c3277806563c58921b74e7dd8e655901f8bce6d6f53d80e9e56a",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Hex text to bytes: review and save a size-changing proposal",
-        "marker_time_ms": 346,
-        "capture_time_ms": 346,
-        "last_output_time_ms": 246
+        "marker_time_ms": 380,
+        "capture_time_ms": 380,
+        "last_output_time_ms": 279
       },
       {
         "caption": "F5: go to file offset 0h",
-        "marker_time_ms": 346,
-        "capture_time_ms": 498,
-        "last_output_time_ms": 347
+        "marker_time_ms": 380,
+        "capture_time_ms": 531,
+        "last_output_time_ms": 380
       },
       {
         "caption": "*: start the block at 0h",
-        "marker_time_ms": 498,
-        "capture_time_ms": 649,
-        "last_output_time_ms": 498
+        "marker_time_ms": 531,
+        "capture_time_ms": 682,
+        "last_output_time_ms": 531
       },
       {
         "caption": "F5: go to file offset Ah",
-        "marker_time_ms": 649,
-        "capture_time_ms": 800,
-        "last_output_time_ms": 650
+        "marker_time_ms": 682,
+        "capture_time_ms": 833,
+        "last_output_time_ms": 683
       },
       {
         "caption": "*: finish the block at Ah (11 bytes)",
-        "marker_time_ms": 800,
-        "capture_time_ms": 952,
-        "last_output_time_ms": 801
+        "marker_time_ms": 833,
+        "capture_time_ms": 985,
+        "last_output_time_ms": 834
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 952,
-        "capture_time_ms": 1105,
-        "last_output_time_ms": 952
+        "marker_time_ms": 985,
+        "capture_time_ms": 1140,
+        "last_output_time_ms": 986
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1105,
-        "capture_time_ms": 1258,
-        "last_output_time_ms": 1105
+        "marker_time_ms": 1140,
+        "capture_time_ms": 1301,
+        "last_output_time_ms": 1140
       },
       {
         "caption": "Type hex-to-bytes.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1258,
-        "capture_time_ms": 1412,
-        "last_output_time_ms": 1259
+        "marker_time_ms": 1301,
+        "capture_time_ms": 1460,
+        "last_output_time_ms": 1301
       },
       {
         "caption": "Enter: load Hex text to bytes",
-        "marker_time_ms": 1412,
-        "capture_time_ms": 1566,
-        "last_output_time_ms": 1413
+        "marker_time_ms": 1460,
+        "capture_time_ms": 1615,
+        "last_output_time_ms": 1461
       },
       {
-        "caption": "Enter: propose replacing eleven text characters with four bytes",
-        "marker_time_ms": 1566,
-        "capture_time_ms": 1785,
-        "last_output_time_ms": 1674
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1615,
+        "capture_time_ms": 1777,
+        "last_output_time_ms": 1651
+      },
+      {
+        "caption": "Command index: decode the marked hexadecimal text",
+        "marker_time_ms": 1777,
+        "capture_time_ms": 2005,
+        "last_output_time_ms": 1888
       },
       {
         "caption": "Review: the file becomes seven bytes shorter; the trailing text moves",
-        "marker_time_ms": 1785,
-        "capture_time_ms": 1786,
-        "last_output_time_ms": 1674
+        "marker_time_ms": 2005,
+        "capture_time_ms": 2005,
+        "last_output_time_ms": 1888
       },
       {
         "caption": "Enter: apply once and stage the replacement",
-        "marker_time_ms": 1786,
-        "capture_time_ms": 1942,
-        "last_output_time_ms": 1787
+        "marker_time_ms": 2005,
+        "capture_time_ms": 2166,
+        "last_output_time_ms": 2006
       },
       {
         "caption": "F9: save the staged bytes, keeping the trailing text intact",
-        "marker_time_ms": 1942,
-        "capture_time_ms": 2223,
-        "last_output_time_ms": 2122
+        "marker_time_ms": 2166,
+        "capture_time_ms": 2444,
+        "last_output_time_ms": 2344
       }
     ],
-    "sha256": "b70cf24c9f3a10341390d1c9b94fe29195fb5e8dfc43595bff15f768979c0d5f"
+    "sha256": "321f986100df62228e612b19fece0dc39f6472842d357963a37e276eb26b6024"
   }
 }

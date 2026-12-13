@@ -1,10 +1,10 @@
-//! Example hiewbie plugin that draws a map, plugin ABI 1.
+//! Example hiewbie plugin that draws a resident map, plugin ABI 2.
 //!
 //! Shows the open document as rows of characters that fill the view. An `L`
 //! record gives each character a range of its own, so the arrow keys and the
-//! mouse select it, and Enter goes there. `reads=view` gives the module the
-//! size of the view and the selected column: it draws the map again after a
-//! resize, and `+` enlarges the part that the user selected.
+//! mouse select it, and Enter goes there. ABI 2 context gives the module the
+//! resident region size and selection. Context updates redraw the map while
+//! the editor remains usable, and `+` enlarges the selected part.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.
@@ -18,10 +18,9 @@ unsafe extern "C" {
     fn document_len() -> i64;
     /// Copy document bytes to `to` and return how many, at most 64 KiB.
     fn read(offset: i64, to: *mut u8, len: i32) -> i32;
-    /// Characters of a row and rows that the user sees at once.
-    fn view_columns() -> i32;
-    fn view_rows() -> i32;
-    /// The selected column of the row that an event is about.
+    /// Read one ABI 2 context field.
+    fn context(kind: i32) -> i64;
+    /// The selected column of a legacy F11 result-view event.
     fn view_column() -> i32;
 }
 
@@ -31,6 +30,12 @@ const MAX_COLUMNS: u64 = 120;
 const MAX_ROWS: u64 = 44;
 /// The bytes at the start of a part that decide its character.
 const SAMPLE: usize = 256;
+const CONTEXT_VIEW_COLUMNS: i32 = 7;
+const CONTEXT_VIEW_ROWS: i32 = 8;
+const CONTEXT_VIEW_ROW: i32 = 9;
+const CONTEXT_VIEW_COLUMN: i32 = 10;
+const CONTEXT_ACTION: i32 = 11;
+const EVENT_ACTION: i32 = 1 << 7;
 
 static mut OUTPUT: [u8; MAX_OUTPUT] = [0; MAX_OUTPUT];
 /// The part of the file that the map shows.
@@ -44,7 +49,7 @@ struct Window {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_abi() -> i32 {
-    1
+    2
 }
 
 #[unsafe(no_mangle)]
@@ -59,21 +64,48 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
     draw(Window { start: 0, len })
 }
 
-/// Zoom around the selected part. Any other key draws the same map again,
-/// and so does the event after a resize, which has the key zero.
+/// Preserve the original interactive F11 result while the integrated command
+/// opens a resident view. A resize has key zero and only redraws the map.
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_event(row: i32, key: i32) -> i32 {
-    // SAFETY: as above.
+    // SAFETY: the host calls one export at a time, on one thread.
     let (file, shown, column) = unsafe {
         (
             document_len() as u64,
             *addr_of!(SHOWN),
-            view_column() as u64,
+            view_column().max(0) as u64,
         )
     };
+    zoom(file, shown, row.max(0) as u64, column, i64::from(key))
+}
+
+/// Replace the resident view after context changes. An action update zooms
+/// around the host-owned row and column; all other updates redraw in place.
+#[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_update(events: i32) -> i32 {
+    // SAFETY: as above.
+    let (file, shown) = unsafe { (document_len() as u64, *addr_of!(SHOWN)) };
+    let shown = Window {
+        len: shown.len.min(file),
+        start: shown.start.min(file.saturating_sub(shown.len.min(file))),
+    };
+    if events & EVENT_ACTION == 0 {
+        return draw(shown);
+    }
+    // SAFETY: context is a read-only host import.
+    let (row, column, key) = unsafe {
+        (
+            context(CONTEXT_VIEW_ROW).max(0) as u64,
+            context(CONTEXT_VIEW_COLUMN).max(0) as u64,
+            context(CONTEXT_ACTION),
+        )
+    };
+    zoom(file, shown, row, column, key)
+}
+
+fn zoom(file: u64, shown: Window, row: u64, column: u64, key: i64) -> i32 {
     let map = Map::new(shown);
-    let selected =
-        shown.start + (row as u64 * map.columns + column.min(map.columns - 1)) * map.part;
+    let selected = shown.start + (row * map.columns + column.min(map.columns - 1)) * map.part;
     let len = match key as u8 {
         b'+' => shown.len.div_ceil(4).max(map.columns),
         b'-' => shown.len.saturating_mul(4),
@@ -94,8 +126,13 @@ struct Map {
 
 impl Map {
     fn new(shown: Window) -> Self {
-        // SAFETY: as above.
-        let (columns, rows) = unsafe { (view_columns(), view_rows()) };
+        // SAFETY: context is a read-only host import.
+        let (columns, rows) = unsafe {
+            (
+                context(CONTEXT_VIEW_COLUMNS),
+                context(CONTEXT_VIEW_ROWS),
+            )
+        };
         let columns = (columns as u64).clamp(1, MAX_COLUMNS);
         let rows = (rows as u64).clamp(1, MAX_ROWS);
         Self {

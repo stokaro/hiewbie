@@ -1,8 +1,9 @@
 //! Example hiewbie plugin that reads names, plugin ABI 1.
 //!
-//! Writes the user's names as a C header with one `#define` each. The manifest
-//! declares `reads=names`, which lets the module call `hiewbie.names`, and
-//! `output=text` for what it writes.
+//! Contributes the `extension.names-to-header.export` command. It writes the
+//! user's names as a C header with one `#define` each. The manifest declares
+//! `reads=names`, which lets the module call `hiewbie.names`, and `output=text`
+//! for what it writes.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

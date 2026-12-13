@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "int3-runs",
   "title": "Hiewbie native: Int3 padding runs",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "int3-runs": {
-      "manifest_sha256": "ecd6f2168f419abd0016870b3e259633e9ce6d4cb22415a16c5384a3b50dc996",
+      "manifest_sha256": "7ac403de370e211d1220f76fe6b170cf204fbef94d11289d0cca01f5dd760638",
       "module_sha256": "979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_basic::int3_runs",
+    "sha256": "8e2fafa2edb994c3e6bdc05e87feef6eb49877fce3afb4d81bf36069c4add23c"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -50,7 +58,11 @@
       "visible": "Int3 padding runs"
     },
     {
-      "caption": "Enter: find the four-byte and eight-byte CC runs",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: find the four-byte and eight-byte CC runs",
       "visible": "2 int3 runs of 4 or more bytes"
     },
     {
@@ -73,75 +85,81 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "d8695c1570cbb2d08c7fea7bf2535636d9e8231480959f9858a8443e6c414404"
+    "sha256": "5eaf4bb3f7f99c46b31932a73255d5543cc54738c73102705420169b2a643eea"
   },
   "rendering": {
-    "frames": 9,
+    "frames": 10,
     "width": 888,
     "height": 733,
-    "duration_ms": 19800,
+    "duration_ms": 22000,
     "hold_ms": 2200,
-    "capture_duration_ms": 1681,
-    "selected_until_ms": 1645,
+    "capture_duration_ms": 1911,
+    "selected_until_ms": 1875,
     "source_cast": "native-demo.cast",
-    "source_sha256": "d8695c1570cbb2d08c7fea7bf2535636d9e8231480959f9858a8443e6c414404",
+    "source_sha256": "5eaf4bb3f7f99c46b31932a73255d5543cc54738c73102705420169b2a643eea",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Int3 padding runs: find, mark, and navigate",
-        "marker_time_ms": 357,
-        "capture_time_ms": 358,
-        "last_output_time_ms": 257
+        "marker_time_ms": 383,
+        "capture_time_ms": 384,
+        "last_output_time_ms": 283
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 358,
-        "capture_time_ms": 511,
-        "last_output_time_ms": 358
+        "marker_time_ms": 384,
+        "capture_time_ms": 538,
+        "last_output_time_ms": 385
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 511,
-        "capture_time_ms": 664,
-        "last_output_time_ms": 511
+        "marker_time_ms": 538,
+        "capture_time_ms": 693,
+        "last_output_time_ms": 539
       },
       {
         "caption": "Type int3-runs.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 664,
-        "capture_time_ms": 818,
-        "last_output_time_ms": 664
+        "marker_time_ms": 693,
+        "capture_time_ms": 847,
+        "last_output_time_ms": 693
       },
       {
         "caption": "Enter: load Int3 padding runs",
-        "marker_time_ms": 818,
-        "capture_time_ms": 972,
-        "last_output_time_ms": 819
+        "marker_time_ms": 847,
+        "capture_time_ms": 1003,
+        "last_output_time_ms": 849
       },
       {
-        "caption": "Enter: find the four-byte and eight-byte CC runs",
-        "marker_time_ms": 972,
-        "capture_time_ms": 1173,
-        "last_output_time_ms": 1069
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1003,
+        "capture_time_ms": 1165,
+        "last_output_time_ms": 1039
+      },
+      {
+        "caption": "Command index: find the four-byte and eight-byte CC runs",
+        "marker_time_ms": 1165,
+        "capture_time_ms": 1378,
+        "last_output_time_ms": 1269
       },
       {
         "caption": "F3: mark both findings in Hex and Code views",
-        "marker_time_ms": 1173,
-        "capture_time_ms": 1333,
-        "last_output_time_ms": 1173
+        "marker_time_ms": 1378,
+        "capture_time_ms": 1541,
+        "last_output_time_ms": 1379
       },
       {
         "caption": "Down: select the eight-byte padding run",
-        "marker_time_ms": 1333,
-        "capture_time_ms": 1490,
-        "last_output_time_ms": 1336
+        "marker_time_ms": 1541,
+        "capture_time_ms": 1705,
+        "last_output_time_ms": 1542
       },
       {
         "caption": "Enter: follow the finding to 38h and inspect the marked bytes",
-        "marker_time_ms": 1490,
-        "capture_time_ms": 1645,
-        "last_output_time_ms": 1491
+        "marker_time_ms": 1705,
+        "capture_time_ms": 1875,
+        "last_output_time_ms": 1705
       }
     ],
-    "sha256": "1e573a5340a956e48651e0a9385ef508c9e7259581fefb68d7f1ff5d2e466a93"
+    "sha256": "2173ebf64ac45095f2cabb643863f4825f9659fc7917515c227935ae05957f3c"
   }
 }

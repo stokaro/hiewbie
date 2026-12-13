@@ -76,6 +76,8 @@ struct Guest {
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
+    /// The body of `hiewbie_update(events)`, when exported.
+    update: Option<Vec<u8>>,
 }
 
 impl Guest {
@@ -107,6 +109,7 @@ impl Guest {
             manifest_edits: None,
             start: false,
             event: None,
+            update: None,
         }
     }
 
@@ -159,14 +162,15 @@ impl Guest {
         // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32,
         // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
         // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> (),
-        // (i32, i64, i32, i32) -> i32.
-        let mut types = vec![10, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // (i32, i64, i32, i32) -> i32, (i32) -> i64.
+        let mut types = vec![11, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
         types.extend([0x60, 3, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 4, 0x7e, 0x7e, 0x7f, 0x7f, 0]);
         types.extend([0x60, 4, 0x7f, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
+        types.extend([0x60, 1, 0x7f, 1, 0x7e]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -186,6 +190,10 @@ impl Guest {
         if self.event.is_some() {
             functions.push(3);
         }
+        let update = base + functions.len() as u8;
+        if self.update.is_some() {
+            functions.push(1);
+        }
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);
         section(3, &declared, &mut module);
@@ -202,7 +210,8 @@ impl Guest {
             }
         }
         section(5, &memory, &mut module);
-        let mut exports = vec![5 + u8::from(self.event.is_some())];
+        let mut exports =
+            vec![5 + u8::from(self.event.is_some()) + u8::from(self.update.is_some())];
         name("memory", &mut exports);
         exports.extend([2, 0]);
         for (index, export) in [
@@ -221,6 +230,10 @@ impl Guest {
             name("hiewbie_event", &mut exports);
             exports.extend([0, event]);
         }
+        if self.update.is_some() {
+            name("hiewbie_update", &mut exports);
+            exports.extend([0, update]);
+        }
         section(7, &exports, &mut module);
         if self.start {
             section(8, &[base + 4], &mut module);
@@ -236,6 +249,9 @@ impl Guest {
         }
         if let Some(event) = &self.event {
             bodies.push((0, event.clone()));
+        }
+        if let Some(update) = &self.update {
+            bodies.push((0, update.clone()));
         }
         let mut code = vec![bodies.len() as u8];
         for (locals, mut instructions) in bodies {
@@ -638,8 +654,8 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
     let marker = Guest::marker;
     let cases = [
         (
-            Guest { abi: 2, ..marker() },
-            Rejection::UnsupportedVersion(2),
+            Guest { abi: 3, ..marker() },
+            Rejection::UnsupportedVersion(3),
         ),
         (
             Guest {
@@ -688,6 +704,120 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
         .err(),
         Some(Rejection::ModuleSize)
     );
+}
+
+fn integrated_manifest() -> AnalysisManifest {
+    let text = "hiewbie-extension 3\n\
+                id=abi-two\n\
+                name=ABI two fixture\n\
+                version=1.0.0\n\
+                module=abi-two.wasm\n\
+                sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\
+                input=window\n\
+                command=open:-:Open map:Open the resident map\n\
+                placement=open:index,main\n\
+                applies=open:document,idle\n\
+                view=map:open:File map:map\n\
+                subscribe=map:cursor,revision\n";
+    let Descriptor::Analysis(manifest) = Descriptor::parse(text).unwrap() else {
+        panic!("expected an analysis manifest");
+    };
+    *manifest
+}
+
+#[test]
+fn abi_two_reads_invocation_and_context_then_updates_a_resident_view() {
+    // These are wire values, not Rust enum discriminants. Keep the fixture
+    // explicit so changing a public constant fails this conformance test.
+    assert_eq!(abi2::CONTEXT_CURSOR, 2);
+    assert_eq!(abi2::CONTEXT_REVISION, 1);
+    assert_eq!(abi2::EVENT_CURSOR, 1);
+
+    let mut analyze = Vec::new();
+    analyze.extend(i32_const(1024));
+    analyze.extend(i32_const(64));
+    analyze.extend([0x10, 0, 0x1a]); // invocation(1024, 64); drop
+    analyze.extend(i32_const(1024));
+    analyze.extend([0x2d, 0, 0]); // i32.load8_u
+    analyze.extend(i32_const(i32::from(b'e')));
+    analyze.extend([0x47, 0x04, 0x40, 0x00, 0x0b]); // assert first byte is 'e'
+    analyze.extend(i32_const(2)); // CONTEXT_CURSOR, explicit guest SDK value
+    analyze.extend([0x10, 1, 0x42, 7, 0x52, 0x04, 0x40, 0x00, 0x0b]);
+    analyze.extend(i32_const(7));
+
+    let mut update = vec![0x20, 0];
+    update.extend(i32_const(1)); // EVENT_CURSOR, explicit guest SDK value
+    update.extend([0x47, 0x04, 0x40, 0x00, 0x0b]);
+    update.extend(i32_const(1)); // CONTEXT_REVISION, explicit guest SDK value
+    update.extend([0x10, 1, 0x42, 8, 0x52, 0x04, 0x40, 0x00, 0x0b]);
+    update.extend(i32_const(7));
+
+    let guest = Guest {
+        abi: INTEGRATED_ABI,
+        imports: vec![("hiewbie", "invocation", 3), ("hiewbie", "context", 10)],
+        analyze,
+        update: Some(update),
+        data: b"M ABI2\n".to_vec(),
+        ..Guest::returning(0)
+    };
+    let plugin = Plugin::load(&guest.encode(), &integrated_manifest()).unwrap();
+    assert_eq!(plugin.abi(), INTEGRATED_ABI);
+    let mut analysis = plugin
+        .start(&[0], Access::Read)
+        .unwrap()
+        .with_invocation("extension-view.abi-two.map".into());
+    analysis.set_context(ContextSnapshot {
+        sequence: 4,
+        revision: 8,
+        document: DocumentInfo { len: 1, cursor: 7 },
+        selection: Some((3, 5)),
+        mode: abi2::MODE_HEX,
+        focus: abi2::FOCUS_RESIDENT_VIEW,
+        view: ViewSize {
+            columns: 80,
+            rows: 20,
+        },
+        view_row: 2,
+        view_column: 3,
+        action: -1,
+    });
+    let report = analysis
+        .run(&AtomicBool::new(false), &mut no_document)
+        .unwrap();
+    assert_eq!(report.message.as_deref(), Some("ABI2"));
+    assert!(analysis.update(abi2::EVENT_CURSOR));
+    let report = analysis
+        .run(&AtomicBool::new(false), &mut no_document)
+        .unwrap();
+    assert_eq!(report.message.as_deref(), Some("ABI2"));
+}
+
+#[test]
+fn abi_two_declarations_and_imports_are_not_silently_run_as_abi_one() {
+    let manifest = integrated_manifest();
+    let declaration = Guest {
+        abi: ABI,
+        update: Some(i32_const(0)),
+        ..Guest::returning(0)
+    };
+    assert!(matches!(
+        Plugin::load(&declaration.encode(), &manifest),
+        Err(Rejection::Manifest(
+            "integrated commands and resident views require plugin ABI 2"
+        ))
+    ));
+
+    let import = Guest {
+        imports: vec![("hiewbie", "invocation", 3)],
+        update: Some(i32_const(0)),
+        ..Guest::returning(0)
+    };
+    assert!(matches!(
+        Plugin::load(&import.encode(), &manifest),
+        Err(Rejection::Manifest(
+            "integrated commands and resident views require plugin ABI 2"
+        ))
+    ));
 }
 
 #[test]
@@ -1243,10 +1373,13 @@ const MAP: &[u8] = include_bytes!("../../../examples/plugins/byte-map/byte-map.w
 
 #[test]
 fn the_map_example_fills_the_view_and_zooms_around_the_selected_part() {
-    let manifest = AnalysisManifest {
-        view: true,
-        ..manifest(Input::Document, false)
+    let Descriptor::Analysis(manifest) = Descriptor::parse(include_str!(
+        "../../../examples/plugins/byte-map/byte-map.hxe"
+    ))
+    .unwrap() else {
+        panic!("expected the byte-map manifest");
     };
+    let manifest = *manifest;
     let plugin = load(MAP, &manifest).unwrap();
     // 64 KiB of each kind of data.
     let mut bytes = vec![0; 0x1_0000];
@@ -1303,8 +1436,23 @@ fn the_map_example_fills_the_view_and_zooms_around_the_selected_part() {
     });
     assert_eq!(covered, len);
 
-    let mut press = |row, column, key| {
-        assert!(analysis.event(ViewEvent { row, column, key }));
+    let mut press = |row, column, key: ViewKey| {
+        let ViewKey::Char(key) = key else {
+            panic!("the byte map takes printable actions");
+        };
+        analysis.set_context(ContextSnapshot {
+            sequence: 1,
+            revision: 0,
+            document: DocumentInfo { len, cursor: 0 },
+            selection: None,
+            mode: abi2::MODE_HEX,
+            focus: abi2::FOCUS_RESIDENT_VIEW,
+            view,
+            view_row: row as u32,
+            view_column: column as u32,
+            action: i64::from(u32::from(key)),
+        });
+        assert!(analysis.update(abi2::EVENT_ACTION));
         run(&mut analysis)
     };
     // The first text: the map is a quarter as long, around that place.
@@ -1332,15 +1480,23 @@ fn the_map_example_fills_the_view_and_zooms_around_the_selected_part() {
     assert_eq!(parts(&press(0, 0, ViewKey::Char('x'))), whole);
 
     // The largest view still fits into a report.
-    analysis.set_view(ViewSize {
+    let large_view = ViewSize {
         columns: 120,
         rows: 500,
+    };
+    analysis.set_context(ContextSnapshot {
+        sequence: 2,
+        revision: 0,
+        document: DocumentInfo { len, cursor: 0 },
+        selection: None,
+        mode: abi2::MODE_HEX,
+        focus: abi2::FOCUS_RESIDENT_VIEW,
+        view: large_view,
+        view_row: 0,
+        view_column: 0,
+        action: -1,
     });
-    assert!(analysis.event(ViewEvent {
-        row: 0,
-        column: 0,
-        key: ViewKey::Resized,
-    }));
+    assert!(analysis.update(abi2::EVENT_SIZE));
     let large = run(&mut analysis);
     assert_eq!((large.view.len(), large.view[0].parts.len()), (44, 120));
 }
@@ -1947,6 +2103,16 @@ fn the_zip_example_survives_damaged_archives() {
 
 const SAME: &[u8] = include_bytes!("../../../examples/plugins/same-bytes/same-bytes.wasm");
 
+fn same_manifest() -> AnalysisManifest {
+    let Descriptor::Analysis(manifest) = Descriptor::parse(include_str!(
+        "../../../examples/plugins/same-bytes/same-bytes.hxe"
+    ))
+    .unwrap() else {
+        panic!("expected the same-bytes manifest");
+    };
+    *manifest
+}
+
 fn manifest(input: Input, edits: bool) -> AnalysisManifest {
     AnalysisManifest {
         id: "follow".into(),
@@ -1971,6 +2137,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         modified_time: false,
         actions: Vec::new(),
         arguments: Vec::new(),
+        integration: None,
         help: Vec::new(),
     }
 }
@@ -2014,9 +2181,10 @@ fn a_follower_marks_the_current_position_and_rests() {
     }
     bytes[0x300..0x304].copy_from_slice(b"WXYZ");
     bytes[0x400..0x404].copy_from_slice(b"WXYZ");
-    let plugin = load(SAME, &manifest(Input::Document, false)).unwrap();
+    let manifest = same_manifest();
+    let plugin = load(SAME, &manifest).unwrap();
     let mut editor = editor(bytes);
-    let mut follower = Follower::new(manifest(Input::Document, false)).unwrap();
+    let mut follower = Follower::new(manifest).unwrap();
     let marked = |editor: &hiewbie_core::Editor<_>, offset| {
         editor.extension_mark(hiewbie_core::FileOffset::new(offset))
     };
@@ -3815,10 +3983,13 @@ const ENTROPY: &[u8] = include_bytes!("../../../examples/plugins/entropy-map/ent
 
 #[test]
 fn the_entropy_example_maps_the_whole_file() {
-    let manifest = AnalysisManifest {
-        long: true,
-        ..manifest(Input::Document, false)
+    let Descriptor::Analysis(manifest) = Descriptor::parse(include_str!(
+        "../../../examples/plugins/entropy-map/entropy-map.hxe"
+    ))
+    .unwrap() else {
+        panic!("expected the entropy-map manifest");
     };
+    let manifest = *manifest;
     let plugin = load(ENTROPY, &manifest).unwrap();
     let map = |len: u64, byte: fn(u64) -> u8| {
         let mut texts = Vec::new();

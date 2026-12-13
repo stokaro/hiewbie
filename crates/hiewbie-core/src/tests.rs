@@ -4102,3 +4102,55 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
             .is_err()
     );
 }
+
+#[test]
+fn empty_extension_results_only_offer_cleanup_for_the_same_owner() {
+    let mut editor = Editor::new(memory(&[0x90; 16]), false);
+    let mark = crate::ExtensionMark {
+        range: crate::formats::FileRange {
+            offset: crate::FileOffset::new(2),
+            len: 2,
+        },
+        label: "pair".into(),
+        is_name: false,
+        color: None,
+    };
+    let revision = editor.document().revision().unwrap();
+
+    assert_eq!(
+        editor.extension_finding_actions("demo", false),
+        crate::ExtensionFindingActions {
+            marked: false,
+            kept: false,
+            can_mark: false,
+            can_keep: false,
+        }
+    );
+    assert!(
+        editor
+            .set_extension_marks("demo", revision.clone(), Vec::new())
+            .is_err()
+    );
+
+    editor
+        .set_extension_marks("other", revision.clone(), vec![mark.clone()])
+        .unwrap();
+    assert!(!editor.extension_finding_actions("demo", false).can_mark);
+    assert_eq!(editor.extension_marks_owner(), Some("other"));
+
+    editor
+        .toggle_extension_findings("demo", revision.clone(), vec![mark.clone()])
+        .unwrap();
+    let cleanup = editor.extension_finding_actions("demo", false);
+    assert!(!cleanup.marked && cleanup.kept);
+    assert!(!cleanup.can_mark && cleanup.can_keep);
+    editor
+        .toggle_extension_findings("demo", revision.clone(), Vec::new())
+        .unwrap();
+    assert!(!editor.extension_finding_actions("demo", false).can_keep);
+    assert!(
+        editor
+            .toggle_extension_findings("demo", revision, Vec::new())
+            .is_err()
+    );
+}

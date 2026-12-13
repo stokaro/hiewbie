@@ -45,22 +45,26 @@ Starting at offset zero produces one finding with the label `Hello, world!`.
 3. Repeat **Extensions → Load manifest** with both `base64-text.hxe` and
    `base64-text.wasm` selected together. Selecting the two files in separate
    loads does not work.
-4. Open **Extensions** again and select **Base64 text**. Select a finding to
-   jump to its encoded bytes. **F3 Mark in views** marks the findings in
-   **Hex** and **Code**; the browser's Text view does not display those marks.
-   **Esc** closes the results.
+4. Open **Commands → Advanced commands**, select
+   `extension.base64-text.inspect`, and click **Run**. Loading is the one-time
+   registration step; ordinary use goes through the shared command index.
+5. Select a finding to jump to its encoded bytes. **F3 Mark in views** marks
+   the findings in **Hex** and **Code**; the browser's Text view does not display
+   those marks. **Esc** closes the results.
 
 The decoder is a service, so select **Base64 text**, not **Base64 decoder**, to
 analyze the file. There are no argument fields for this module.
 
 ## Use in the native editor
 
-Run `hiewbie encoded.txt` and place the cursor at the start of the region to scan.
-Press **F11** or **Ctrl+N**, then **F2**, enter the path to
-`base64-decoder.hxe`, and press **Enter**. Use **F2** again to load
+Run `hiewbie encoded.txt` and place the cursor at the start of the region to
+scan. Install the service once with **F11** or **Ctrl+N**, then **F2**: enter
+the path to `base64-decoder.hxe` and press **Enter**. Use **F2** again to load
 `base64-text.hxe`. Their `.wasm` files must remain beside their manifests.
-Select **Base64 text** and press **Enter**. **Enter** on a finding jumps to it;
-**F3** marks the findings and **Esc** leaves the results.
+Return to the editor with **Esc**. For ordinary use press **F1**, then **/**,
+type `extension.base64-text.inspect`, and press **Enter**. **Enter** on a
+finding jumps to it; **F3** marks the findings and **Esc** leaves the results.
+The command is disabled with a dependency reason until the decoder is loaded.
 
 ## Run from the command line
 

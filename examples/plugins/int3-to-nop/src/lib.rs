@@ -3,7 +3,8 @@
 //! Proposes NOP (0x90) in place of each run of four or more 0xCC bytes and
 //! lists the runs. The manifest declares `capability=edit`, so the host
 //! reads the input buffer back after the call and asks the user before it
-//! stages the changed bytes.
+//! stages the changed bytes. Its version 3 manifest contributes the
+//! selection-aware command that starts this transform.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

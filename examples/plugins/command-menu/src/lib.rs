@@ -1,7 +1,8 @@
-//! Example hiewbie analysis plugin, plugin ABI 1.
+//! Example hiewbie integrated-command plugin, plugin ABI 1.
 //!
-//! A menu of commands of the editor. Each row names one command and no place
-//! in the file. The editor runs it after the view closes.
+//! Its version 3 manifest contributes the command that opens a menu of editor
+//! commands. Each row names one command and no place in the file. The editor
+//! runs it after the view closes.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

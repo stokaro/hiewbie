@@ -45,7 +45,9 @@ already allowed or denied this module's requests for the selected server.
    and `known-file.wasm` in the same file chooser**. Hold **Command** on macOS
    or **Ctrl** on Windows/Linux to select both, then open them. They cannot
    be loaded one at a time.
-3. Open **Extensions** and choose **Look up the file by its hash**.
+3. Open **Commands → Advanced commands**, select
+   `extension.known-file.lookup`, and click **Run**. Loading is the one-time
+   registration step; ordinary lookups use the shared command index.
 4. Choose **Server**, then click **Run**. Wait for hashing to finish.
 5. Review the request URL. Choose **Send** to send that request once, or
    **Esc Refuse** to send nothing.
@@ -60,7 +62,8 @@ the local server. Permission in Hiewbie alone does not override those rules.
 1. Open your file, for example `hiewbie program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `known-file.hxe`
    and press **Enter**. Keep `known-file.wasm` beside it.
-3. Select **Look up the file by its hash** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.known-file.lookup`, and press **Enter**.
 4. Choose the server with **Left/Right**, then press **Enter** to run.
 5. At the request prompt, **Enter** sends once; **Esc** refuses.
 6. Read the report. **F5** asks the server again for the same calculated hash.

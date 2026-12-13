@@ -5,6 +5,8 @@
 //! action **Correct** the module proposes four other bytes. The manifest
 //! declares `capability=resize`, because a module that reads the document
 //! itself names the range that it changes, also when the length stays.
+//! Its version 3 manifest contributes the command that opens the Show/Correct
+//! form through the ordinary command index.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

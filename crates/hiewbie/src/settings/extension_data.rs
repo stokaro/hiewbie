@@ -90,6 +90,7 @@ mod tests {
             modified_time: false,
             actions: Vec::new(),
             arguments: Vec::new(),
+            integration: None,
             help: Vec::new(),
         }
     }

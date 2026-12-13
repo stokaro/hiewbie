@@ -1,8 +1,11 @@
 # Command menu
 
-`command-menu` shows a menu of 16 existing editor commands. Choosing a row
-closes the plugin view and runs that command. It demonstrates how a plugin can
-provide navigation and tools without interpreting the open file's bytes.
+`command-menu` contributes `extension.command-menu.open` to the ordinary
+command index and suggests **Alt+Shift+G** as a direct binding. Running it shows
+a menu of 16 existing editor commands. Choosing
+a row closes the plugin view and runs that command. It demonstrates both a
+plugin-defined entry point and checked dispatch back into editor commands
+without interpreting the open file's bytes.
 
 Any file is suitable. The plugin itself does not propose byte changes; the
 command you select has its usual editor behavior and prerequisites.
@@ -32,7 +35,10 @@ checked-in module is ready to use; compilation is optional.
    and `command-menu.wasm` in the same file chooser**, then open them.
    Use **Command-click** on macOS or **Ctrl-click** on Windows/Linux.
    The files cannot be loaded separately.
-3. Open **Extensions** and choose **Command menu**.
+3. Press **Alt+Shift+G**, or open **Commands → Advanced commands**, select
+   `extension.command-menu.open`, and click **Run**. Loading through
+   Extensions is a one-time registration step; ordinary use goes through the
+   shared command index.
 4. Click **Calculator**. The plugin view closes and the editor's calculator
    opens. Close it to return to the file.
 
@@ -41,7 +47,11 @@ checked-in module is ready to use; compilation is optional.
 1. Open any file, for example `hiewbie sample.bin`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
    `command-menu.hxe` and press **Enter**. Its `.wasm` must be beside it.
-3. Select **Command menu** and press **Enter**.
+3. Return to the editor with **Esc** and press **Alt+Shift+G**. The searchable
+   fallback is **F1**, then **/**: type `extension.command-menu.open` and press
+   **Enter**. An installed manifest
+   is discovered when the command index first opens, so F11 is not required in
+   later sessions.
 4. Select **Calculator** with the arrow keys and press **Enter**.
    The calculator opens; **Esc** returns to the editor.
 

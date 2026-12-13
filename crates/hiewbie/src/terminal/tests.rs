@@ -1238,7 +1238,7 @@ fn analysis_preparation_defers_keys_and_suppresses_a_canceled_result() {
     ))));
     let mut deferred = VecDeque::new();
     let mut canceled_frames = Vec::new();
-    let result = save::prepare_cancellable_with_events(
+    let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
         move |canceled| -> Result<u8, hiewbie_core::Error> {
             blocked.recv_timeout(Duration::from_secs(5)).unwrap();
             assert!(canceled.load(std::sync::atomic::Ordering::Acquire));
@@ -1262,6 +1262,7 @@ fn analysis_preparation_defers_keys_and_suppresses_a_canceled_result() {
     )
     .unwrap();
     assert!(result.is_none(), "a late canceled result must not publish");
+    assert_eq!(canceled_by.unwrap().code, KeyCode::Esc);
     assert_eq!(canceled_frames, [true]);
     assert_eq!(deferred.pop_front().unwrap().code, KeyCode::Char('x'));
     assert_eq!(deferred.len(), save::FINISHING_INPUT_LIMIT - 1);
@@ -1280,7 +1281,7 @@ fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
         Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))),
     ]);
     let mut deferred = VecDeque::new();
-    let result = save::prepare_cancellable_with_events(
+    let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
         move |_| -> Result<u8, hiewbie_core::Error> {
             ready_tx.send(()).unwrap();
             Ok(7)
@@ -1303,6 +1304,7 @@ fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
         result.is_none(),
         "a delayed Escape must suppress publication"
     );
+    assert_eq!(canceled_by.unwrap().code, KeyCode::Esc);
     assert_eq!(deferred.len(), 1);
     assert_eq!(deferred[0].code, KeyCode::Char('x'));
 }

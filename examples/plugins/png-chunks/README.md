@@ -32,7 +32,8 @@ manifest's checksum matches the module. No build is needed to use them.
    and `png-chunks.wasm` in **one chooser**. Use **Command-click** on macOS or
    **Ctrl-click** on Windows/Linux to select both files, then choose **Open**.
    Do not load them in separate steps.
-3. Open **Extensions** again and choose **PNG chunks**.
+3. Open **Commands → Advanced commands**, select
+   `extension.png-chunks.inspect`, and choose **Run**.
 4. Read the chunk list: a normal image starts with `IHDR`, contains one or more
    `IDAT` chunks, and ends with `IEND`; other chunks may appear too.
 5. Click a row to jump to its chunk. Choose **F3 Mark in views** to highlight
@@ -47,8 +48,9 @@ the editor's built-in inspection page instead.
 1. Run `hiewbie image.png`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `png-chunks.hxe`
    and press **Enter**. Keep `png-chunks.wasm` beside it.
-3. Select **PNG chunks** and press **Enter**. On later visits with the plugin
-   loaded, **F8** opens it directly for the PNG.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.png-chunks.inspect`, and press **Enter**. On later visits with
+   the plugin loaded, **F8** also opens it directly for the PNG.
 4. Select a chunk row and press **Enter** to go to its bytes. **F3** marks the
    reported fields in the editor's views. **F1** explains the colors and limits.
 

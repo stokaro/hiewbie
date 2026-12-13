@@ -55,20 +55,25 @@ not an automatic jump to address `00401000`.
    and `dwords-in-range.wasm` in **one file-chooser selection**, using
    Command-click on macOS or Ctrl-click on Windows/Linux, then click **Open**.
    The loader does not combine files chosen in separate loads.
-3. Open **Extensions** again and select **Dwords in a range**. Fill in
-   **Lowest value** and **Highest value**, then click **Run**.
-4. Select a finding to jump to its four bytes, or use **F3 Mark in views** to
+3. Open **Commands → Advanced commands**, select
+   `extension.dwords-in-range.find`, and click **Run**. Loading through
+   Extensions is a one-time registration step; ordinary use goes through the
+   shared command index.
+4. Fill in **Lowest value** and **Highest value**, then click **Run**.
+5. Select a finding to jump to its four bytes, or use **F3 Mark in views** to
    mark the findings in **Hex** and **Code**. The browser's Text view does not
    display those marks. **Esc** closes the results.
 
 ## Use in the native editor
 
-Run `hiewbie sample.bin` and move to the desired starting offset. Press **F11**
-or **Ctrl+N**, then **F2**, enter the path to `dwords-in-range.hxe`, and press
-**Enter**. Keep `dwords-in-range.wasm` beside the manifest. Select **Dwords in a
-range** and press **Enter**. Enter the two bounds in the form and press
-**Enter** to run it. **Enter** on a finding jumps to the bytes; **F3** marks the
-findings in the document.
+Run `hiewbie sample.bin` and move to the desired starting offset. Install the
+plugin once with **F11** or **Ctrl+N**, then **F2**: enter the path to
+`dwords-in-range.hxe`, press **Enter**, and keep `dwords-in-range.wasm` beside
+it. Return to the editor with **Esc**. For ordinary use press **F1**, then
+**/**, type `extension.dwords-in-range.find`, and press **Enter**. Enter the two
+bounds in the form and press **Enter** to run it. **Enter** on a finding jumps
+to the bytes; **F3** marks the findings in the document. An installed manifest
+is discovered when the command index first opens in later sessions.
 
 ## Run from the command line
 

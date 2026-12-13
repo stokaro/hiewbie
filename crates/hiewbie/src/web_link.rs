@@ -127,18 +127,34 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let program = directory.path().join("show-link");
         let seen = directory.path().join("seen");
-        let script = |end: &str| {
+        let release = directory.path().join("release");
+        let script = |before: &str, end: &str| {
             let text = format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\" >'{}'\n{end}\n",
+                "#!/bin/sh\n{before}\nprintf '%s\\n' \"$#\" \"$@\" >'{}'\n{end}\n",
                 seen.display()
             );
             std::fs::write(&program, text).unwrap();
             let mode = std::fs::Permissions::from_mode(0o755);
             std::fs::set_permissions(&program, mode).unwrap();
         };
+        let read_seen = || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match std::fs::read_to_string(&seen) {
+                    Ok(value) => break value,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::NotFound
+                            && Instant::now() < deadline =>
+                    {
+                        thread::sleep(Duration::from_millis(20));
+                    }
+                    Err(error) => panic!("{}: {error}", seen.display()),
+                }
+            }
+        };
         let path = directory.path().to_str().unwrap();
         let url = "https://one.example/a?b=1&c=$(id);d";
-        script("exit 0");
+        script("", "exit 0");
         for browser in [program.to_str().unwrap(), "show-link", "show-link:other"] {
             let values = [
                 ("PATH", path),
@@ -146,13 +162,26 @@ mod tests {
                 ("SSH_CONNECTION", "x"),
             ];
             assert_eq!(show(url, &variables(&values)), Ok(()));
-            assert_eq!(
-                std::fs::read_to_string(&seen).unwrap(),
-                format!("1\n{url}\n")
-            );
+            assert_eq!(read_seen(), format!("1\n{url}\n"));
             std::fs::remove_file(&seen).unwrap();
         }
-        script("exit 3");
+        // A browser helper is accepted when it stays alive past PATIENCE. Its
+        // externally visible work may therefore arrive after show returns.
+        script(
+            &format!(
+                "while [ ! -e '{}' ]; do sleep 0.02; done",
+                release.display()
+            ),
+            "exit 0",
+        );
+        let values = [("PATH", path), ("BROWSER", "show-link")];
+        assert_eq!(show(url, &variables(&values)), Ok(()));
+        assert!(!seen.exists());
+        std::fs::write(&release, []).unwrap();
+        assert_eq!(read_seen(), format!("1\n{url}\n"));
+        std::fs::remove_file(&seen).unwrap();
+
+        script("", "exit 3");
         let values = [("PATH", path), ("BROWSER", "show-link")];
         let error = show(url, &variables(&values)).unwrap_err();
         assert!(error.contains("did not open it"), "{error}");

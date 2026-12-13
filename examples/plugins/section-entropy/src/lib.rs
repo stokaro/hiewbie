@@ -17,6 +17,10 @@
 //! in memory. A file without a section table still has the ranges that the loader
 //! maps. A module must skip lines it does not know.
 //!
+//! Its version 3 manifest contributes an ordinary command. If the editor has
+//! not recognized an executable image, the report explains that there are no
+//! sections to measure.
+//!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.
 

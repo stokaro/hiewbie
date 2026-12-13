@@ -1,9 +1,10 @@
 //! Example hiewbie analysis plugin, plugin ABI 1.
 //!
-//! Lists the symbols of a static library (`.a` or `.lib`) from its symbol
-//! table, with the member that defines each. A row goes to the header of the
-//! member. It reads the tables of GNU ar, of Microsoft LIB and of the BSD ar that
-//! macOS uses, and not the object files.
+//! Contributes the `extension.library-symbols.inspect` command. It lists the
+//! symbols of a static library (`.a` or `.lib`) from its symbol table, with the
+//! member that defines each. A row goes to the header of the member. It reads
+//! the tables of GNU ar, of Microsoft LIB and of the BSD ar that macOS uses,
+//! and not the object files.
 //!
 //! The manifest has an argument for a part of the name. Its `asks=` line joins
 //! that argument to F5, so the editor asks for a new text over the open view,

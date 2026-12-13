@@ -64,6 +64,18 @@ Native macro recording and playback use the same command graph. Portable
 extension manifests resolve a bounded, host-defined operation to a shared command.
 Each current command declares its stable ID, argument types, and execution
 boundary in one portable catalog. The terminal index reads that metadata.
+Version 3 analysis manifests add namespaced plugin commands to that catalog.
+The shared registry validates their declarations and applicability; native and
+browser frontends resolve the full ID again at dispatch before entering the
+existing bounded analysis runner. ABI 1 permits one command covering all
+manifest arguments and no resident view. ABI 2 adds command-specific argument
+subsets, multiple entry points, the full invocation identity, immutable editor
+and view context, subscribed replacement
+updates and host-owned resident navigation. Native and browser frontends use
+the same scheduler and report rows while owning their terminal regions or DOM
+panels respectively. The 25-example inventory and its native recordings bind
+the delivered command/view roles to the migrated manifests under
+[ADR 0013](adr/0013-integrated-plugin-workflows.md).
 The headless runner validates named requests and dispatches the same commands.
 It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.
@@ -1169,7 +1181,11 @@ See the [browser storage contract](adr/0001-document-storage.md#browser-block-st
 
 The worker publishes the portable command schema with browser availability.
 Requests from the browser command index and ordinary shortcuts converge on
-the same editor dispatcher. Fixed-length and structural editor commands use
+the same editor dispatcher. Each session also publishes the commands of its
+loaded version 3 extensions with the current disabled reason. The page merges
+them into the same index, while the worker rechecks their full namespaced ID,
+dependencies, mode, selection, access, format, and operation state before a
+run. Fixed-length and structural editor commands use
 the shared transaction. Confirmed truncation, block deletion, and block
 copy/move use browser controls; transfer validation advances through the same
 bounded core job before one edit is published. File pickers and downloads stay

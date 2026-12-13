@@ -45,8 +45,9 @@ run contains only three `CC` bytes and is ignored. The file remains unchanged.
    and `int3-runs.wasm` in **one file-chooser selection**; use Command-click
    on macOS or Ctrl-click on Windows/Linux, then click **Open**. Two separate
    selections do not work.
-3. Open **Extensions** again and select **Int3 padding runs**. There are no
-   argument fields.
+3. Open **Commands → Advanced commands**, select
+   `extension.int3-runs.find`, and click **Run**. Loading through Extensions is
+   a one-time registration step; the command has no argument fields.
 4. Select a finding to jump to its bytes. **F3 Mark in views** marks the
    findings in **Hex** and **Code**; the browser's Text view does not display
    those marks. **Esc** closes the results.
@@ -54,10 +55,12 @@ run contains only three `CC` bytes and is ignored. The file remains unchanged.
 ## Use in the native editor
 
 Run `hiewbie sample.bin` and move the cursor to the desired starting offset.
-Press **F11** or **Ctrl+N**, then **F2**, enter the path to `int3-runs.hxe`,
-and press **Enter**. Keep `int3-runs.wasm` beside the manifest. Select
-**Int3 padding runs** and press **Enter**. **Enter** on a finding jumps to it,
-**F3** marks the findings, and **Esc** leaves the results.
+Install the plugin once with **F11** or **Ctrl+N**, then **F2**: enter the path
+to `int3-runs.hxe`, press **Enter**, and keep `int3-runs.wasm` beside it. Return
+to the editor with **Esc**. For ordinary use press **F1**, then **/**, type
+`extension.int3-runs.find`, and press **Enter**. **Enter** on a finding jumps to
+it, **F3** marks the findings, and **Esc** leaves the results. An installed
+manifest is discovered when the command index first opens in later sessions.
 
 ## Run from the command line
 

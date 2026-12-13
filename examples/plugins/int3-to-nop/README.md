@@ -51,7 +51,9 @@ length `4`. The document length stays ten bytes.
    and `int3-to-nop.wasm` in **one file-chooser selection**. Use Command-click
    on macOS or Ctrl-click on Windows/Linux, then click **Open**. Do not load
    the two files in separate selections.
-3. Open **Extensions** again and select **Int3 padding to NOP**.
+3. Open **Commands → Advanced commands**, select
+   `extension.int3-to-nop.replace`, and click **Run**. The command is available
+   only for an editable document with a completed block.
 4. Review the changed ranges and byte preview. Click **Apply** to accept once,
    or **Esc Discard** to leave the document unchanged.
 5. Applied bytes are pending edits. Close the results and use **F9** to save
@@ -62,9 +64,11 @@ length `4`. The document length stays ten bytes.
 ## Use in the native editor
 
 Run `hiewbie sample.bin`, switch to Hex or Decode, and mark the first and last
-bytes of the block with `*`. Press **F11** or **Ctrl+N**, then **F2**, enter
-the path to `int3-to-nop.hxe`, and press **Enter**. Keep `int3-to-nop.wasm`
-beside the manifest. Select **Int3 padding to NOP** and press **Enter**.
+bytes of the block with `*`. For one-time installation, press **F11** or
+**Ctrl+N**, then **F2**, enter the path to `int3-to-nop.hxe`, and press
+**Enter**. Keep `int3-to-nop.wasm` beside the manifest and press **Esc** to
+return to the editor. For ordinary use, press **F1**, then **/**, type
+`extension.int3-to-nop.replace`, and press **Enter**.
 
 At the review, **Enter** applies this proposal once; **Esc** discards it.
 Applying stages one undoable edit. **F9** saves it to disk, and **Ctrl+Z**

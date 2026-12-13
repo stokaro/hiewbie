@@ -860,6 +860,40 @@ capabilities, browser execution, and the remaining extension points.
 | EXT-007 | Verified | The investigation recorded a defer decision with x64 native and x86 WOW64 loader evidence. [ADR 0011](adr/0011-portable-hem-runtime.md) accepts the narrow portable-runtime direction, retains explicit untested matrix rows, and assigns production follow-ups. A Windows HEM gateway and portable legacy adapter remain future implementation goals. |
 | EXT-008 | Implemented | [Extensions], [P], [Web test], [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md): terminal and browser load portable manifests and stage shared changes. Packaged Chromium exercises the portable extension route before and after the capability panel explicitly reports that Windows HEM DLL loading is unavailable. |
 
+The current #503 integration adds validated version 3 declarations to all 24
+non-service examples; `base64-decoder` remains a version 2 service exercised by
+`base64-text`. Both frontends place every contributed command in the shared
+index and recompute
+applicability at dispatch and reuse the existing argument, result, output,
+edit-review and cancellation paths. The current argument coverage includes no
+arguments, choices, numeric bounds, and a bounded file. Native installed
+commands are discovered without opening F11, and their top-level forms and
+results close to the editor instead of exposing the legacy catalog (#549).
+The browser additionally exposes declared `main` and `context` placements in
+its Tools and byte/instruction menus. A unique unreserved shortcut dispatches
+the same command, while built-ins, explicit aliases, and duplicate-suggestion
+diagnostics keep shortcut ownership explicit (`command-menu`).
+ABI 2 then adds invocation and
+context imports, subscribed replacement updates, and one nonmodal resident
+view owned by the host. `byte-map` and `entropy-map` fill that view from its
+current geometry; `same-bytes` follows cursor and revision changes until the
+view is closed. Wide native terminals and browsers keep the editor and view
+beside each other, while a narrow native terminal switches focusable pages.
+Rows support keyboard and pointer selection, Enter and double-click navigation,
+and printable guest actions. Plain Escape keeps its close action when it first
+cancels an unfocused resident redraw (#538), while Ctrl+C cancels the redraw
+without closing the view. The focused regressions include
+`installed_version_three_command_runs_without_opening_f11_and_unload_removes_it`,
+`version_three_command_uses_the_browser_command_index_contract`, the native
+resident-map, entropy-map, and same-bytes scenarios, and their corresponding
+browser tests. All 25 examples now have inventory-bound manifests, migrated
+workflows, README guidance, deterministic scenarios, and fresh native
+`.cast`/`.gif`/`.json` recording sets. The acceptance gate checks the complete
+inventory and every current hash, and [ADR 0013](adr/0013-integrated-plugin-workflows.md)
+is Accepted. EXT-001, EXT-003 and EXT-004 stay Partial for their broader
+capability and platform matrices; the Linux x86_64 recordings that close #503
+do not establish complete release-platform or original HEM qualification.
+
 ## TEST
 
 | Requirement | Status | Evidence and remaining difference |

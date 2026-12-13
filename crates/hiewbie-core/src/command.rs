@@ -19,8 +19,8 @@ use crate::bookmark::{
 };
 use crate::calculator::{self, CalculationError};
 use crate::extensions::{
-    AnalysisManifest, EditCapability, Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit,
-    RowCommand,
+    AnalysisManifest, EditCapability, ExtensionCommand, ExtensionCommandContext, Input,
+    MAX_EXTENSION_BYTES, Operation, ProposedEdit, RowCommand,
 };
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
@@ -131,6 +131,34 @@ use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
 pub use extension_marks::ExtensionMark;
 use extension_marks::{ExtensionMarks, MAX_EXTENSION_MARKS};
+
+/// Availability and current state of the generic finding actions for one
+/// extension result. Frontends use this shared state for buttons, keys, help,
+/// and dispatch so an empty report cannot expose a no-op action.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExtensionFindingActions {
+    /// The current visible mark layer belongs to this extension.
+    pub marked: bool,
+    /// Names or comments from an earlier run still belong to this extension.
+    pub kept: bool,
+    /// A mark action can add findings or clear this extension's prior marks.
+    pub can_mark: bool,
+    /// A keep action can add findings or remove this extension's prior entries.
+    pub can_keep: bool,
+}
+
+impl ExtensionFindingActions {
+    /// Recompute availability after an interactive result replaces its
+    /// findings. Existing owned marks and annotations remain removable.
+    #[must_use]
+    pub const fn with_findings(self, has_findings: bool) -> Self {
+        Self {
+            can_mark: has_findings || self.marked,
+            can_keep: has_findings || self.kept,
+            ..self
+        }
+    }
+}
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan};
 pub use block_import::BlockImportPlan;
@@ -3479,6 +3507,9 @@ impl<S: ByteSource> Editor<S> {
         revision: DocumentRevision,
         marks: Vec<ExtensionMark>,
     ) -> Result<(), Error> {
+        if marks.is_empty() {
+            return Err(Error::Unavailable("This report has no findings to mark"));
+        }
         self.extension_marks = Some(self.bind_marks(owner, revision, marks)?);
         Ok(())
     }
@@ -3554,6 +3585,24 @@ impl<S: ByteSource> Editor<S> {
             .map(|marks| marks.owner.as_str())
     }
 
+    /// Generic result actions for `owner`. A result without findings can only
+    /// remove state that the same extension created in an earlier run.
+    #[must_use]
+    pub fn extension_finding_actions(
+        &self,
+        owner: &str,
+        has_findings: bool,
+    ) -> ExtensionFindingActions {
+        let marked = self.extension_marks_owner() == Some(owner);
+        let kept = self.annotations.has_owned(owner);
+        ExtensionFindingActions {
+            marked,
+            kept,
+            can_mark: has_findings || marked,
+            can_keep: has_findings || kept,
+        }
+    }
+
     /// Whether a visible extension mark covers this byte. Marks are hidden
     /// during an edit and once the document has changed.
     #[must_use]
@@ -3594,6 +3643,29 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn can_run_extension(&self) -> bool {
         self.require_extension_context().is_ok()
+    }
+
+    /// Capture the shared applicability state for a contributed command.
+    /// The caller supplies frontend operation and dependency state, which the
+    /// editor cannot own. Format recognition reads only bounded signatures.
+    pub fn extension_command_context(
+        &mut self,
+        manifest: &AnalysisManifest,
+        command: &ExtensionCommand,
+        idle: bool,
+        ready: bool,
+    ) -> ExtensionCommandContext {
+        ExtensionCommandContext {
+            document: true,
+            block: self
+                .block_selection()
+                .is_some_and(|block| !block.is_marking),
+            mode: self.mode,
+            format: !command.applicability.format || manifest.recognizes(&mut self.document),
+            writable: !self.read_only,
+            idle,
+            ready,
+        }
     }
 
     /// Why an edit that this module proposes cannot be applied in the current

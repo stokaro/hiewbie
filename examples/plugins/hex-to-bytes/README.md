@@ -44,7 +44,10 @@ bytes shorter. These are raw output bytes, not another string of hex digits.
    and `hex-to-bytes.wasm` in **one file-chooser selection**. Use Command-click
    on macOS or Ctrl-click on Windows/Linux, then click **Open**. Loading them
    separately does not work.
-3. Open **Extensions** again and select **Hex text to bytes**.
+3. Open **Commands → Advanced commands**, select
+   `extension.hex-to-bytes.decode`, and click **Run**. Loading through
+   Extensions is installation; ordinary decoding uses this selection-aware
+   command.
 4. Check the proposed replacement and length change. Click **Apply** to accept
    this proposal once, or **Esc Discard** to leave the document unchanged.
 5. Applied bytes remain pending. Close the results and use **F9** to save them
@@ -55,9 +58,12 @@ bytes shorter. These are raw output bytes, not another string of hex digits.
 ## Use in the native editor
 
 Run `hiewbie hex.txt`, switch to Hex or Decode, and mark the first and last
-bytes of the text with `*`. Press **F11** or **Ctrl+N**, then **F2**, enter the
-path to `hex-to-bytes.hxe`, and press **Enter**. Keep `hex-to-bytes.wasm`
-beside it. Select **Hex text to bytes** and press **Enter**.
+bytes of the text with `*`. For one-time installation, press **F11** or
+**Ctrl+N**, then **F2**, enter the path to `hex-to-bytes.hxe`, and press
+**Enter**. Keep `hex-to-bytes.wasm` beside it and press **Esc** to return to the
+editor. For ordinary use, press **F1**, then **/**, type
+`extension.hex-to-bytes.decode`, and press **Enter**. The command is disabled
+without a completed block or when the document cannot be edited.
 
 At the review, **Enter** applies the proposal once and **Esc** discards it.
 Applying stages one undoable edit; **F9** saves the changed document to disk

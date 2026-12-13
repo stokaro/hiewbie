@@ -53,7 +53,9 @@ bytes long.
    and `pattern-list.wasm` together in one chooser**, then open them.
    Hold **Command** on macOS or **Ctrl** on Windows/Linux to select both.
    Loading them separately does not work.
-3. Open **Extensions** and choose **Patterns from a file**.
+3. Open **Commands → Advanced commands**, select
+   `extension.pattern-list.find`, and click **Run**. Loading through Extensions
+   is a one-time registration step.
 4. In **Pattern file**, choose `patterns.txt`, then click **Run**. This picker
    selects your search definitions, not another plugin file.
 5. Click a finding to jump to it, or use **F3 Mark in views** to underline
@@ -63,12 +65,20 @@ bytes long.
 ## Use it in the native editor
 
 1. Run `hiewbie --offset 0 pattern-demo.bin`.
-2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
-   `pattern-list.hxe` and press **Enter**. Its `.wasm` must be beside it.
-3. Select **Patterns from a file** and press **Enter**.
+2. Install the plugin once with **F11** or **Ctrl+N**, then **F2**. Enter the
+   path to `pattern-list.hxe` and press **Enter**. Its `.wasm` must be beside
+   it. Return to the editor with **Esc**.
+3. Press **F1**, then **/**, type `extension.pattern-list.find`, and press
+   **Enter**.
 4. Enter the path to `patterns.txt` in **Pattern file**, then press **Enter**.
 5. Select a finding and press **Enter** to jump to its bytes. **F3** marks
    the matches in the editor views.
+
+An installed manifest is discovered when the command index first opens in
+later sessions.
+**Esc** closes the result. Invoke `extension.pattern-list.find` again to choose
+another pattern list or scan from a new cursor; closing or unloading clears the
+plugin's transient marks without removing user-owned annotations.
 
 ## Limits and troubleshooting
 

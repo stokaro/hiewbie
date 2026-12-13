@@ -430,10 +430,23 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
-        self.viewport_area = frame.area();
+        let area = frame.area();
+        let layout = self
+            .extension_resident
+            .as_ref()
+            .map(|resident| super::extensions::resident_layout(area, resident.focused));
+        let (document, resident) = layout.unwrap_or((Some(area), None));
+        self.viewport_area = document.unwrap_or(area);
         self.mouse_map.begin(Rect::default());
-        self.render_document(frame);
-        self.capture_navigation_viewport();
+        if let Some(document) = document {
+            self.render_document(frame, document);
+            self.capture_navigation_viewport();
+        }
+        if let Some(resident) = resident {
+            self.render_resident_extension(frame, resident);
+        } else {
+            self.clear_resident_pointer();
+        }
         if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);
         }
@@ -602,8 +615,7 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn render_document(&mut self, frame: &mut Frame<'_>) {
-        let area = frame.area();
+    fn render_document(&mut self, frame: &mut Frame<'_>, area: Rect) {
         if area.width < 23 || area.height < 5 {
             self.clear_dialog_pointer();
         }

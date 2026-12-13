@@ -1,7 +1,18 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=same-bytes
 name=Same bytes nearby
 version=1.0.0
 module=same-bytes.wasm
-sha256=6969f61e4d1f17db6d9528ef585580a2292e4407b5085a57bb49ec1eba2c2965
+sha256=f05aba17b30d4bdc850a6ee978e4c199fdc6098b897854122bbb2756da077fbc
 input=document
+command=open:-:Same bytes nearby:Open a resident list of matching bytes
+placement=open:index,main,context
+applies=open:document,idle
+view=matches:open:Same bytes nearby:list
+subscribe=matches:cursor,revision
+help=Keeps a list of copies of the four bytes at the cursor, within
+help=32 KiB on either side. Cursor moves and document edits update
+help=the list while the ordinary editor remains usable.
+help=
+help=Enter or a double click goes to a matching range. Close the
+help=resident view to disable the tool for this document.

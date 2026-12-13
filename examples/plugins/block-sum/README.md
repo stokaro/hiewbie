@@ -49,7 +49,10 @@ The exact byte selection matters: including a line ending changes the result.
    and `block-sum.wasm` in **one file-chooser selection**; use Command-click on
    macOS or Ctrl-click on Windows/Linux, then click **Open**. Loading the two
    files separately does not work.
-3. Open **Extensions** again and select **Checksum of the block**.
+3. Open **Commands → Advanced commands**, select
+   `extension.block-sum.checksum`, and click **Run**. Loading through
+   Extensions is a one-time registration step; ordinary use goes through the
+   shared command index.
 4. Choose the algorithm in the **Checksum** list and click **Run**. The results
    show, for example, `CRC-32: CBF43926`. **F1 Help** describes the algorithms;
    **Esc** closes the results.
@@ -59,10 +62,14 @@ The catalog entry needs a completed block selection outside Text mode.
 ## Use in the native editor
 
 Run `hiewbie checksum.txt`, switch to Hex or Decode, and mark the first and last
-bytes with `*`. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
-`block-sum.hxe` and press **Enter**; `block-sum.wasm` must be beside it.
-Select **Checksum of the block** and press **Enter**. Use **Left/Right** to
-choose the checksum and **Enter** to run it. **F1** shows the module's help.
+bytes with `*`. Install the plugin once with **F11** or **Ctrl+N**, then **F2**:
+enter the path to `block-sum.hxe` and keep `block-sum.wasm` beside it. Return to
+the editor with **Esc**. For ordinary use press **F1**, then **/**, type
+`extension.block-sum.checksum`, and press **Enter**. Use **Left/Right** to
+choose the checksum and **Enter** to run it. **F1** in the checksum form shows
+the module's help. A manifest in the installed-extension directory is
+discovered when the command index first opens, so F11 is not required on later
+sessions.
 
 ## Run from the command line
 

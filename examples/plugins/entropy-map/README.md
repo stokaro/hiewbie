@@ -45,20 +45,32 @@ high entropy alone does not establish compression or encryption.
    and `entropy-map.wasm` in one chooser**, then open them. Hold **Command**
    on macOS or **Ctrl** on Windows/Linux to select both files.
    Loading them in two separate steps does not work.
-3. Open **Extensions** and choose **Entropy map**.
+3. Open **Commands → Advanced commands**, select
+   `extension.entropy-map.open`, and click **Run**. The resident map stays
+   beside the editor after the initial calculation.
 4. Watch the progress and rows appear. When the run finishes, click a row
    to jump to that part of the file.
 5. For a long run, **Esc Stop** cancels the remaining work and retains the
-   rows already calculated.
+   rows already calculated. Editing the document recalculates the resident
+   map. Click **← Editor** or press **Esc** to return focus, use the title-bar
+   toggle to focus it again, and use **×** to close it.
 
 ## Use it in the native editor
 
 1. Run `hiewbie entropy-demo.bin`.
-2. Press **F11** or **Ctrl+N**, then **F2**, enter the path to
-   `entropy-map.hxe`, and press **Enter**. Keep `entropy-map.wasm` next to it.
-3. Select **Entropy map** and press **Enter**.
-4. After the run, select a row and press **Enter** to go to its range.
-   **Esc** during analysis stops it and keeps completed rows.
+2. Install it once with **F11** or **Ctrl+N**, then **F2**: enter the path to
+   `entropy-map.hxe`, keep `entropy-map.wasm` next to it, and return with
+   **Esc**.
+3. Press **F1**, then **/**, type `extension.entropy-map.open`, and press
+   **Enter**. Installed manifests are discovered by this command index without
+   opening F11 in later sessions.
+4. Select a row and press **Enter** to go to its range. **Tab** focuses the
+   map from the editor. **Esc** during analysis stops it and keeps completed
+   rows; with the finished map focused, **Esc** returns to the editor and a
+   second **Esc** closes it. Document edits and view resizes recalculate it.
+
+At 80 columns the map is a focusable page. At 96 columns or wider it stays
+beside the byte view.
 
 ## Read the result
 

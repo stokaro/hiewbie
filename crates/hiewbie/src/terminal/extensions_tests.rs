@@ -6,6 +6,25 @@ use hiewbie_plugin::{Finding, MAX_LONG_RUN_TIME, News, Rejection, Report, ViewRo
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
 const MODULE: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.wasm");
+const BLOCK_SUM_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/block-sum/block-sum.hxe");
+const BLOCK_SUM_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/block-sum/block-sum.wasm");
+const BYTE_MAP_MANIFEST: &str = include_str!("../../../../examples/plugins/byte-map/byte-map.hxe");
+const BYTE_MAP_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/byte-map/byte-map.wasm");
+const ENTROPY_MAP_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/entropy-map/entropy-map.hxe");
+const ENTROPY_MAP_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/entropy-map/entropy-map.wasm");
+const SAME_BYTES_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/same-bytes/same-bytes.hxe");
+const SAME_BYTES_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/same-bytes/same-bytes.wasm");
+const COMMAND_MENU_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/command-menu/command-menu.hxe");
+const COMMAND_MENU_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/command-menu/command-menu.wasm");
 
 /// Copy the example plugin into a temporary directory, optionally changing
 /// the module bytes after the manifest hash was computed.
@@ -26,6 +45,302 @@ fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
     key(ui, KeyCode::F(2));
     ui.paste(manifest.to_str().unwrap());
     key(ui, KeyCode::Enter);
+}
+
+#[test]
+fn installed_version_three_command_runs_without_opening_f11_and_unload_removes_it() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("block-sum.hxe"), BLOCK_SUM_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("block-sum.wasm"), BLOCK_SUM_MODULE).unwrap();
+    let mut ui = ui(b"123456789");
+    ui.extension_directory = Some(directory.path().to_owned());
+    for offset in [0, 8] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+
+    index_command(&mut ui, "extension.block-sum.checksum");
+    assert!(
+        ui.extension_discovery.failures.is_empty(),
+        "{:?}",
+        ui.extension_discovery.failures
+    );
+    assert_eq!(ui.extensions.commands().count(), 1);
+    let form = screen(&mut ui, 80, 25);
+    assert!(
+        form.contains("Checksum of the block needs values"),
+        "{form}"
+    );
+    assert!(!form.contains("Enter runs | F2 load"), "{form}");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+
+    index_command(&mut ui, "extension.block-sum.checksum");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let result = screen(&mut ui, 80, 25);
+    assert!(result.contains("CRC-32: CBF43926"), "{result}");
+    assert!(
+        !result.contains("Mark") && !result.contains("Keep"),
+        "{result}"
+    );
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(8));
+    let unloaded = screen(&mut ui, 80, 25);
+    assert!(
+        unloaded.contains("Unloaded Checksum of the block"),
+        "{unloaded}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    index_command(&mut ui, "extension.block-sum.checksum");
+    assert!(screen(&mut ui, 80, 25).contains("No matching commands"));
+}
+
+#[test]
+fn command_menu_contributes_its_own_entry_to_the_ordinary_index() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("command-menu.hxe"),
+        COMMAND_MENU_MANIFEST,
+    )
+    .unwrap();
+    std::fs::write(
+        directory.path().join("command-menu.wasm"),
+        COMMAND_MENU_MODULE,
+    )
+    .unwrap();
+    let mut ui = ui(&[0x90; 0x40]);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.command-menu.open");
+    assert!(
+        ui.extension_discovery.failures.is_empty(),
+        "{:?}",
+        ui.extension_discovery.failures
+    );
+    assert_eq!(
+        ui.extensions
+            .commands()
+            .next()
+            .map(|command| command.id())
+            .as_deref(),
+        Some("extension.command-menu.open")
+    );
+    assert!(ui.run_pending_extension());
+    let menu = screen(&mut ui, 80, 25);
+    assert!(menu.contains("Information about this file"), "{menu}");
+    assert!(!menu.contains("Enter runs | F2 load"), "{menu}");
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(
+        ui.key(KeyEvent::new(
+            KeyCode::Char('G'),
+            KeyModifiers::ALT | KeyModifiers::SHIFT,
+        )),
+        UiAction::Continue,
+    );
+    assert!(ui.run_pending_extension());
+    let menu = screen(&mut ui, 80, 25);
+    assert!(menu.contains("Information about this file"), "{menu}");
+}
+
+#[test]
+fn duplicate_extension_shortcuts_stay_unbound_with_a_diagnostic() {
+    let directory = tempfile::tempdir().unwrap();
+    for id in ["alpha", "beta"] {
+        let manifest = COMMAND_MENU_MANIFEST
+            .replace("id=command-menu", &format!("id={id}"))
+            .replace("module=command-menu.wasm", &format!("module={id}.wasm"));
+        std::fs::write(directory.path().join(format!("{id}.hxe")), manifest).unwrap();
+        std::fs::write(
+            directory.path().join(format!("{id}.wasm")),
+            COMMAND_MENU_MODULE,
+        )
+        .unwrap();
+    }
+    let mut ui = ui(&[0x90; 0x40]);
+    ui.extension_directory = Some(directory.path().to_owned());
+    ui.discover_extensions_once();
+    assert_eq!(ui.extensions.shortcut_conflicts(), ["Alt+Shift+G"]);
+
+    assert_eq!(
+        ui.key(KeyEvent::new(
+            KeyCode::Char('G'),
+            KeyModifiers::ALT | KeyModifiers::SHIFT,
+        )),
+        UiAction::Continue,
+    );
+    assert!(ui.dialog.is_none());
+    assert_eq!(
+        ui.message,
+        "Extension shortcut conflict; use the F1 command index"
+    );
+}
+
+#[test]
+fn installed_resident_map_stays_open_while_the_native_editor_moves() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("byte-map.hxe"), BYTE_MAP_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("byte-map.wasm"), BYTE_MAP_MODULE).unwrap();
+    let mut bytes = vec![0; 0x1000];
+    bytes.extend([0xff; 0x1000]);
+    let mut ui = ui(&bytes);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.byte-map.open");
+    assert!(ui.run_pending_extension());
+    assert!(ui.dialog.is_none());
+    assert!(ui.extension_resident.as_ref().unwrap().focused);
+    let wide = screen(&mut ui, 120, 25);
+    assert!(wide.contains("File map"), "{wide}");
+    assert!(wide.contains("Esc editor"), "{wide}");
+
+    // The resident pane occupies the right third. A click selects its second
+    // row without reaching the document mouse handler; a second click opens
+    // that row and returns focus to the editor.
+    let now = Instant::now();
+    let resident_row = |kind| MouseEvent {
+        kind,
+        column: 82,
+        row: 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+        ui.mouse_at(resident_row(kind), now);
+    }
+    assert_eq!(ui.extension_resident.as_ref().unwrap().selected_row(), 1);
+    assert!(ui.extension_resident.as_ref().unwrap().focused);
+    let before_mouse_open = ui.editor.cursor();
+    for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+        ui.mouse_at(resident_row(kind), now);
+    }
+    assert_ne!(ui.editor.cursor(), before_mouse_open);
+    assert!(!ui.extension_resident.as_ref().unwrap().focused);
+    key(&mut ui, KeyCode::Tab);
+
+    // Escape returns to the ordinary editor without closing the view. A
+    // cursor move schedules one subscribed update and keeps the split view.
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.extension_resident.as_ref().unwrap().focused);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x1800)))
+        .unwrap();
+    ui.fit_extension_view(Rect::new(0, 0, 120, 25));
+    ui.schedule_resident_extension();
+    assert!(ui.run_pending_extension());
+    assert_eq!(ui.editor.cursor().get(), 0x1800);
+    assert!(screen(&mut ui, 120, 25).contains("Tab focuses this view"));
+
+    // Tab focuses the view. An action redraws it, and Enter navigates while
+    // leaving the view resident and returning focus to the editor.
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Char('+'));
+    assert!(ui.run_pending_extension());
+    let before = ui.editor.cursor();
+    key(&mut ui, KeyCode::Enter);
+    assert_ne!(ui.editor.cursor(), before);
+    assert!(ui.extension_resident.is_some());
+    assert!(!ui.extension_resident.as_ref().unwrap().focused);
+
+    // A narrow terminal switches pages instead of crushing the document.
+    let editor = screen(&mut ui, 80, 25);
+    assert!(!editor.contains("Esc editor"), "{editor}");
+    key(&mut ui, KeyCode::Tab);
+    let resident = screen(&mut ui, 80, 25);
+    assert!(
+        resident.contains("File map") && resident.contains("Esc editor"),
+        "{resident}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(!screen(&mut ui, 80, 25).contains("Esc editor"));
+    let redraw = ui.take_extension_run().unwrap();
+    ui.finish_extension_run(redraw, None, None);
+    assert!(ui.extension_resident.is_some());
+    ui.close_unfocused_resident_after_cancel(
+        true,
+        Some(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+    );
+    assert!(ui.extension_resident.is_none());
+}
+
+#[test]
+fn installed_entropy_map_recalculates_after_an_editor_change() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("entropy-map.hxe"),
+        ENTROPY_MAP_MANIFEST,
+    )
+    .unwrap();
+    std::fs::write(
+        directory.path().join("entropy-map.wasm"),
+        ENTROPY_MAP_MODULE,
+    )
+    .unwrap();
+    let mut ui = ui(&vec![0; 8 * 1024]);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.entropy-map.open");
+    assert!(ui.run_pending_extension());
+    let before = screen(&mut ui, 120, 25);
+    assert!(before.contains("Entropy map"), "{before}");
+    assert!(
+        before.contains("parts have more than 7.50 bits"),
+        "{before}"
+    );
+
+    key(&mut ui, KeyCode::Esc);
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    ui.editor.dispatch(Command::WriteByte(0x7f)).unwrap();
+    ui.fit_extension_view(Rect::new(0, 0, 120, 25));
+    ui.schedule_resident_extension();
+    assert!(ui.run_pending_extension());
+    let after = screen(&mut ui, 120, 25);
+    assert!(after.contains("Entropy map"), "{after}");
+    assert_ne!(after, before);
+}
+
+#[test]
+fn installed_same_bytes_tracks_the_cursor_until_the_view_is_closed() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("same-bytes.hxe"), SAME_BYTES_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("same-bytes.wasm"), SAME_BYTES_MODULE).unwrap();
+    let mut bytes = vec![1, 2, 3, 4];
+    bytes.extend([0xaa; 12]);
+    bytes.extend([1, 2, 3, 4]);
+    bytes.extend([0xbb; 12]);
+    bytes.extend([1, 2, 3, 4]);
+    bytes.extend([9, 8, 7, 6]);
+    let mut ui = ui(&bytes);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.same-bytes.open");
+    assert!(ui.run_pending_extension());
+    let matches = screen(&mut ui, 120, 25);
+    assert!(matches.contains("Same bytes nearby"), "{matches}");
+    assert!(matches.contains("2 copies of the 4 bytes"), "{matches}");
+    assert!(matches.contains("same as the cursor"), "{matches}");
+
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new((bytes.len() - 4) as u64)))
+        .unwrap();
+    ui.fit_extension_view(Rect::new(0, 0, 120, 25));
+    ui.schedule_resident_extension();
+    assert!(ui.run_pending_extension());
+    let unique = screen(&mut ui, 120, 25);
+    assert!(unique.contains("0 copies of the 4 bytes"), "{unique}");
+    assert!(!unique.contains("same as the cursor"), "{unique}");
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.extension_resident.is_none());
 }
 
 fn alt(ui: &mut Ui<MemorySource>, code: KeyCode) -> UiAction {
@@ -1027,6 +1342,100 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
 }
 
 #[test]
+fn empty_results_only_offer_cleanup_for_state_owned_by_the_same_extension() {
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(4)))
+        .unwrap();
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.extension_marks_owner(), Some("int3-runs"));
+    assert!(
+        ui.editor
+            .annotations()
+            .entries()
+            .iter()
+            .any(|entry| entry.owner.as_deref() == Some("int3-runs"))
+    );
+
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x3f)))
+        .unwrap();
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let empty = screen(&mut ui, 80, 25);
+    assert!(empty.contains("F3 Clear | F4 Remove"), "{empty}");
+    assert!(
+        empty.contains("3Clear") && empty.contains("4Remove"),
+        "{empty}"
+    );
+
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.extension_marks_owner(), None);
+    key(&mut ui, KeyCode::F(4));
+    assert!(
+        !ui.editor
+            .annotations()
+            .entries()
+            .iter()
+            .any(|entry| entry.owner.as_deref() == Some("int3-runs"))
+    );
+}
+
+#[test]
+fn fresh_summary_only_results_hide_mark_and_keep_and_preserve_other_owners() {
+    let mut ui = ui(b"123456789");
+    let revision = ui.editor.document().revision().unwrap();
+    let other = hiewbie_core::ExtensionMark {
+        range: FileRange {
+            offset: FileOffset::new(0),
+            len: 1,
+        },
+        label: "other".into(),
+        is_name: false,
+        color: None,
+    };
+    ui.editor
+        .set_extension_marks("other", revision.clone(), vec![other.clone()])
+        .unwrap();
+    ui.editor
+        .toggle_extension_findings("other", revision, vec![other])
+        .unwrap();
+    for offset in [0, 8] {
+        ui.editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/block-sum/block-sum.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("CRC-32: CBF43926"), "{results}");
+    for absent in ["F3 Mark", "F4 Keep", "3Mark", "4Keep"] {
+        assert!(!results.contains(absent), "{absent} appears in {results}");
+    }
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.extension_marks_owner(), Some("other"));
+    assert!(
+        ui.editor
+            .annotations()
+            .entries()
+            .iter()
+            .any(|entry| entry.owner.as_deref() == Some("other"))
+    );
+}
+
+#[test]
 fn findings_kept_with_f4_become_comments_that_f4_removes_again() {
     use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
 
@@ -1299,7 +1708,7 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
         "00000010 e_magic               5A4D  'MZ'",
         "00000012 e_cblp                0000",
         "DOS and PE file headers; Space folds a section",
-        "Enter acts on the row | Tab Findings | F3 Mark | Esc returns",
+        "Enter acts on the row | Tab Findings | F3 Mark | F4 Keep | Esc returns",
     ] {
         assert!(view.contains(expected), "{expected} missing in {view}");
     }
@@ -2510,6 +2919,7 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     let results = screen(&mut ui, 80, 25);
     assert!(results.contains("2 bytes as a C array"), "{results}");
     assert!(results.contains("F2 saves 96 bytes of text"), "{results}");
+    assert!(!results.contains("F3 Mark") && !results.contains("F4 Keep"));
 
     let save = |ui: &mut Ui<FileSource>, path: &std::path::Path| {
         ui.paste(path.to_str().unwrap());
@@ -2674,7 +3084,7 @@ fn f1_starts_with_what_the_extension_says_about_itself() {
     }
     let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/plugins/block-sum/block-sum.hxe");
-    let about = |ui: &mut Ui<MemorySource>, next: &str| {
+    let about = |ui: &mut Ui<MemorySource>, next: &str, absent: &[&str]| {
         key(ui, KeyCode::F(1));
         let help = screen(ui, 80, 50);
         for text in [
@@ -2685,6 +3095,12 @@ fn f1_starts_with_what_the_extension_says_about_itself() {
         ] {
             assert!(help.contains(text), "{help}");
         }
+        for text in absent {
+            assert!(
+                !help.contains(text),
+                "{text} unexpectedly appears in {help}"
+            );
+        }
         // The text scrolls like the other rows and runs nothing.
         key(ui, KeyCode::Down);
         key(ui, KeyCode::Char(' '));
@@ -2693,12 +3109,12 @@ fn f1_starts_with_what_the_extension_says_about_itself() {
         assert!(!screen(ui, 80, 50).contains("as in zlib"));
     };
     load(&mut ui, &example);
-    about(&mut ui, "Rescan");
+    about(&mut ui, "Rescan", &[]);
     key(&mut ui, KeyCode::Enter);
-    about(&mut ui, "[StringEdit]");
+    about(&mut ui, "[StringEdit]", &[]);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
-    about(&mut ui, "Keep");
+    about(&mut ui, "Escape", &["Mark", "Keep"]);
     key(&mut ui, KeyCode::Esc);
 
     // Neither the path field nor an operation has such a text.
@@ -3005,6 +3421,11 @@ fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
     let mut ui = ui(b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0");
     load(&mut ui, &examples.join("base64-text/base64-text.hxe"));
+    assert_eq!(
+        ui.catalog_unavailable("extension.base64-text.inspect")
+            .as_deref(),
+        Some("Load an extension that provides base64 1")
+    );
     let catalog = screen(&mut ui, 80, 25);
     assert!(catalog.contains("uses a service"), "{catalog}");
     key(&mut ui, KeyCode::Enter);
@@ -3017,6 +3438,10 @@ fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
     key(&mut ui, KeyCode::Esc);
 
     load(&mut ui, &examples.join("base64-decoder/base64-decoder.hxe"));
+    assert_eq!(
+        ui.catalog_unavailable("extension.base64-text.inspect"),
+        None
+    );
     let catalog = screen(&mut ui, 80, 25);
     assert!(catalog.contains("Serves other extensions"), "{catalog}");
     key(&mut ui, KeyCode::Enter);

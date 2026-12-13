@@ -48,7 +48,8 @@ The plugin should list those two entries with the `stored` method.
    and `zip-entries.wasm` **in the same file chooser**: hold **Command** on
    macOS or **Ctrl** on Windows/Linux while clicking the second file. Choose
    **Open**. Uploading the two files separately does not work.
-3. Open **Extensions** again and choose **ZIP entries**.
+3. Open **Commands → Advanced commands**, select
+   `extension.zip-entries.browse`, and choose **Run**.
 4. Click `hello.txt` to go to its local header, which begins with `50 4B 03 04`.
    This opens the container bytes at that entry, not its decompressed content.
 5. For a large archive, focus the plugin's result view and press lowercase
@@ -63,12 +64,16 @@ ZIP signatures. For a self-extracting archive with an executable prefix, run
 1. Run `hiewbie demo.zip`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `zip-entries.hxe`
    and press **Enter**; the `.wasm` must be beside the manifest.
-3. Select **ZIP entries** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.zip-entries.browse`, and press **Enter**.
 4. Use the arrows and **Enter** to go to an entry's local header. While the
    result view has focus, **n** and **p** change pages. **F3** marks the end
    record and the beginning of the central directory as findings.
 
 Running the viewer and navigating its results leave the archive unchanged.
+**Esc** closes the current page. Invoke `extension.zip-entries.browse` again to
+start at the first page; unloading removes the command and any open result. Page
+selection belongs to the current invocation and is not persisted as a setting.
 
 ## Run from the command line
 

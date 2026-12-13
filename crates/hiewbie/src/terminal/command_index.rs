@@ -1,8 +1,8 @@
 //! Keyboard fallback for the versioned application command schema.
 
+use hiewbie_core::extensions::{Catalog, ExtensionCommandContext, RegisteredExtensionCommand};
 use hiewbie_core::{
-    ByteSource, COMMANDS, Command, CommandInfo, ViewControl, ViewMode, command_info,
-    resolve_command,
+    ByteSource, COMMANDS, Command, CommandInfo, ViewControl, ViewMode, resolve_command,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -22,7 +22,7 @@ pub(super) struct CommandHistory {
 
 #[derive(PartialEq)]
 struct AcceptedArguments {
-    id: &'static str,
+    id: String,
     json: String,
 }
 
@@ -73,13 +73,24 @@ impl CommandIndex {
         }
     }
 
-    fn entries(&self) -> impl Iterator<Item = &'static CommandInfo> + Clone + use<> {
+    fn entries<'a>(&self, extensions: &'a Catalog) -> Vec<IndexEntry<'a>> {
         let filter = self.filter.text().to_ascii_lowercase();
-        command_info(&filter).into_iter().chain(
-            COMMANDS
-                .iter()
-                .filter(move |info| info.id != filter && info.id.contains(&filter)),
-        )
+        let mut entries: Vec<_> = COMMANDS.iter().map(IndexEntry::BuiltIn).collect();
+        entries.extend(extensions.commands().map(IndexEntry::Extension));
+        entries.sort_by(|left, right| {
+            let left_exact = left.id() == filter;
+            let right_exact = right.id() == filter;
+            right_exact
+                .cmp(&left_exact)
+                .then_with(|| left.id().cmp(&right.id()))
+        });
+        entries.retain(|entry| {
+            let id = entry.id().to_ascii_lowercase();
+            let name = entry.name().to_ascii_lowercase();
+            let description = entry.description().to_ascii_lowercase();
+            id.contains(&filter) || name.contains(&filter) || description.contains(&filter)
+        });
+        entries
     }
 
     fn active_field(&self) -> &TextField {
@@ -128,31 +139,168 @@ impl CommandIndex {
         self.error = field.edit(key).err().map(str::to_owned);
     }
 
-    fn remember(&self, history: &mut CommandHistory, id: &'static str) {
+    fn remember(&self, history: &mut CommandHistory, id: &str) {
         self.filter.remember(&mut history.filters);
         if let Some(arguments) = &self.arguments
             && !arguments.is_empty()
         {
             history.arguments.remember(AcceptedArguments {
-                id,
+                id: id.into(),
                 json: arguments.text(),
             });
         }
     }
 }
 
+#[derive(Clone, Copy)]
+enum IndexEntry<'a> {
+    BuiltIn(&'static CommandInfo),
+    Extension(RegisteredExtensionCommand<'a>),
+}
+
+impl IndexEntry<'_> {
+    fn id(self) -> String {
+        match self {
+            Self::BuiltIn(info) => info.id.into(),
+            Self::Extension(registered) => registered.id(),
+        }
+    }
+
+    fn name(&self) -> &str {
+        match *self {
+            Self::BuiltIn(info) => info.id,
+            Self::Extension(registered) => &registered.command.name,
+        }
+    }
+
+    fn description(&self) -> &str {
+        match *self {
+            Self::BuiltIn(info) => info.description,
+            Self::Extension(registered) => &registered.command.description,
+        }
+    }
+
+    fn built_in(self) -> Option<&'static CommandInfo> {
+        match self {
+            Self::BuiltIn(info) => Some(info),
+            Self::Extension(_) => None,
+        }
+    }
+}
+
+fn shortcut_matches(shortcut: &str, key: KeyEvent) -> bool {
+    let mut expected = KeyModifiers::NONE;
+    let mut parts = shortcut.split('+').peekable();
+    let mut code = None;
+    while let Some(part) = parts.next() {
+        if parts.peek().is_none() {
+            code = Some(part);
+            break;
+        }
+        expected |= match part {
+            "Shift" => KeyModifiers::SHIFT,
+            "Ctrl" => KeyModifiers::CONTROL,
+            "Alt" => KeyModifiers::ALT,
+            _ => return false,
+        };
+    }
+    if key.modifiers != expected {
+        return false;
+    }
+    match (code, key.code) {
+        (Some(text), KeyCode::Char(character)) => {
+            let mut chars = text.chars();
+            chars
+                .next()
+                .is_some_and(|expected| expected.eq_ignore_ascii_case(&character))
+                && chars.next().is_none()
+        }
+        (Some(text), KeyCode::F(slot)) => text == format!("F{slot}"),
+        _ => false,
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
-    fn catalog_unavailable(&self, id: &str) -> Option<&'static str> {
+    /// Run one unambiguous extension shortcut after built-in bindings have
+    /// had their chance. The full command ID still goes through the same
+    /// applicability and dispatch path as the searchable command index.
+    pub(super) fn extension_shortcut(&mut self, key: KeyEvent) -> Option<UiAction> {
+        let matches = self
+            .extensions
+            .commands()
+            .filter(|registered| {
+                registered
+                    .command
+                    .shortcut
+                    .as_deref()
+                    .is_some_and(|shortcut| shortcut_matches(shortcut, key))
+            })
+            .map(|registered| registered.id())
+            .collect::<Vec<_>>();
+        if matches.is_empty() {
+            return None;
+        }
+        if matches.len() != 1 {
+            self.notice("Extension shortcut conflict; use the F1 command index");
+            return Some(UiAction::Continue);
+        }
+        Some(match self.invoke_extension_command(&matches[0]) {
+            Ok(action) => action,
+            Err(error) => {
+                self.notice(error);
+                UiAction::Continue
+            }
+        })
+    }
+
+    pub(super) fn catalog_unavailable(&self, id: &str) -> Option<String> {
+        if let Some(registered) = self.extensions.command(id) {
+            if let Some(reason) =
+                self.extension_command_abi_blocker(registered.manifest, registered.command)
+            {
+                return Some(reason.into());
+            }
+            let missing = self.extensions.missing_dependency(registered.manifest);
+            let fixed_block = self
+                .editor
+                .block_selection()
+                .is_some_and(|block| !block.is_marking);
+            let context = ExtensionCommandContext {
+                document: true,
+                block: fixed_block,
+                mode: self.editor.mode(),
+                // Format recognition needs a bounded mutable document read.
+                // Commands that declare it are disabled until dispatch builds
+                // the checked context in the extension runner.
+                format: false,
+                writable: !self.editor.is_read_only(),
+                idle: !self.editor.is_editing() && self.pending_nibble.is_none(),
+                ready: true,
+            };
+            return registered
+                .command
+                .unavailable_reason(context)
+                .map(str::to_owned)
+                .or_else(|| {
+                    missing.map(|service| format!("Load an extension that provides {service}"))
+                });
+        }
         if let Ok(command) = resolve_command(id, &Map::new()) {
             match command {
                 Command::ViewControl(control) => {
-                    return self.editor.view_control_unavailable(control);
+                    return self
+                        .editor
+                        .view_control_unavailable(control)
+                        .map(str::to_owned);
                 }
                 Command::FindReferences
                 | Command::NextReference
                 | Command::OpenAssembly
                 | Command::NopInstruction => {
-                    return self.editor.analysis_command_unavailable(command);
+                    return self
+                        .editor
+                        .analysis_command_unavailable(command)
+                        .map(str::to_owned);
                 }
                 _ => {}
             }
@@ -230,6 +378,7 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => None,
         }
+        .map(str::to_owned)
     }
 
     pub(super) fn command_index_key(
@@ -272,26 +421,38 @@ impl<S: ByteSource> Ui<S> {
                     index.selected = index.selected.saturating_sub(1);
                 }
                 (KeyCode::Down, KeyModifiers::NONE, true) => {
-                    let last = index.entries().count().saturating_sub(1);
+                    let last = index.entries(&self.extensions).len().saturating_sub(1);
                     index.selected = (index.selected + 1).min(last);
                 }
                 (KeyCode::Enter, KeyModifiers::NONE, _) => {
-                    if let Some(info) = index.entries().nth(index.selected) {
-                        if let Some(reason) = self.catalog_unavailable(info.id) {
+                    if let Some(entry) =
+                        index.entries(&self.extensions).get(index.selected).copied()
+                    {
+                        let id = entry.id();
+                        if let Some(reason) = self.catalog_unavailable(&id) {
                             index.error = Some(reason.to_owned());
-                        } else if !info.arguments.is_empty() && index.arguments.is_none() {
+                        } else if entry
+                            .built_in()
+                            .is_some_and(|info| !info.arguments.is_empty())
+                            && index.arguments.is_none()
+                        {
                             index.arguments = Some(TextField::command_arguments());
-                            index.argument_choices =
-                                self.command_index_history.arguments_for(info.id);
+                            index.argument_choices = self.command_index_history.arguments_for(&id);
+                        } else if entry.built_in().is_none() {
+                            index.remember(&mut self.command_index_history, &id);
+                            match self.invoke_extension_command(&id) {
+                                Ok(action) => return action,
+                                Err(error) => index.error = Some(error),
+                            }
                         } else {
                             let result = index.arguments().and_then(|arguments| {
-                                let command = resolve_command(info.id, &arguments)
+                                let command = resolve_command(&id, &arguments)
                                     .map_err(|error| error.to_string())?;
                                 self.run_index_command(command)
                             });
                             match result {
                                 Ok(action) => {
-                                    index.remember(&mut self.command_index_history, info.id);
+                                    index.remember(&mut self.command_index_history, &id);
                                     return action;
                                 }
                                 Err(error) => index.error = Some(error),
@@ -375,8 +536,8 @@ impl<S: ByteSource> Ui<S> {
         if body.height < 4 {
             return surface.close;
         }
-        let entries = index.entries();
-        let selected = entries.clone().nth(index.selected);
+        let entries = index.entries(&self.extensions);
+        let selected = entries.get(index.selected).copied();
         let (label, field) = index
             .arguments
             .as_ref()
@@ -394,7 +555,11 @@ impl<S: ByteSource> Ui<S> {
             );
         }
         let rows = usize::from(body.height - 3);
-        if let Some(arguments) = index.arguments.as_ref().and(selected) {
+        if let Some(arguments) = index
+            .arguments
+            .as_ref()
+            .and(selected.and_then(IndexEntry::built_in))
+        {
             frame.render_widget(Paragraph::new(arguments.id).style(PANEL), row(body, 1));
             for (offset, arg) in arguments.arguments.iter().take(rows - 1).enumerate() {
                 let requirement = if arg.required { "required" } else { "optional" };
@@ -411,16 +576,17 @@ impl<S: ByteSource> Ui<S> {
             }
         } else {
             let first = (index.selected + 1).saturating_sub(rows);
-            for (visible, info) in entries.skip(first).take(rows).enumerate() {
+            for (visible, entry) in entries.iter().copied().skip(first).take(rows).enumerate() {
                 let style = if first + visible == index.selected {
                     FOCUSED_ROW
                 } else {
                     PANEL
                 };
+                let id = entry.id();
                 let detail = self
-                    .catalog_unavailable(info.id)
-                    .unwrap_or(info.description);
-                let text = format!("{:<28} {detail}", info.id);
+                    .catalog_unavailable(&id)
+                    .unwrap_or_else(|| entry.description().to_owned());
+                let text = format!("{id:<28} {detail}");
                 frame.render_widget(
                     Paragraph::new(text).style(style),
                     row(body, visible as u16 + 1),

@@ -376,6 +376,10 @@ impl<S: ByteSource> Ui<S> {
             self.mouse_map.reset_gestures();
             return self.dialog_mouse(event, now);
         }
+        if let Some(action) = self.resident_mouse(event, now) {
+            self.mouse_map.reset_gestures();
+            return Some(action);
+        }
         if viewport_drag && (self.held_modifiers - KeyModifiers::CONTROL).is_empty() {
             return self.drag_viewport(event.kind, position);
         }
@@ -722,6 +726,13 @@ impl ListPointer {
     /// Columns between the left edge of the list and the pointer.
     pub(super) fn column(&self, event: MouseEvent) -> u16 {
         event.column.saturating_sub(self.rows.x)
+    }
+
+    /// Whether an event belongs to this list even when it does not complete a
+    /// gesture. In particular, a single button release must not fall through
+    /// to the document behind an adjacent resident view.
+    pub(super) fn contains(&self, event: MouseEvent) -> bool {
+        self.rows.contains(Position::new(event.column, event.row))
     }
 
     pub(super) fn gesture(

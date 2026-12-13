@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Validate the complete example-plugin integration and recording inventory."""
+
+from __future__ import annotations
+
+import hashlib
+import inspect
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any, Callable
+
+
+ROOT = Path(__file__).resolve().parents[1]
+INVENTORY = Path("examples/plugins/inventory.json")
+HEX_64 = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+SURFACE_STATES = {
+    "available",
+    "available-view-only",
+    "service",
+    "unavailable-native-program",
+}
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def scenario_name(scenario: Callable[..., Any]) -> str:
+    return f"{scenario.__module__}::{scenario.__name__}"
+
+
+def scenario_digest(scenario: Callable[..., Any]) -> str:
+    return hashlib.sha256(inspect.getsource(scenario).encode("utf-8")).hexdigest()
+
+
+def fields(path: Path) -> tuple[int, dict[str, list[str]]]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    try:
+        schema = int(lines[0].removeprefix("hiewbie-extension "))
+    except (IndexError, ValueError) as error:
+        raise ValueError(f"{path}: invalid manifest header") from error
+    result: dict[str, list[str]] = {}
+    for line in lines[1:]:
+        if "=" in line:
+            key, value = line.split("=", 1)
+            result.setdefault(key, []).append(value)
+    return schema, result
+
+
+def expected_paths(plugin: str) -> tuple[str, list[str]]:
+    directory = f"examples/plugins/{plugin}"
+    return (
+        f"{directory}/README.md",
+        [
+            f"{directory}/native-demo.cast",
+            f"{directory}/native-demo.gif",
+            f"{directory}/native-demo.json",
+        ],
+    )
+
+
+def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
+    errors: list[str] = []
+    inventory_path = root / INVENTORY
+    try:
+        inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        return [f"{inventory_path}: {error}"]
+    if (inventory.get("schema"), inventory.get("issue")) != (1, 503):
+        errors.append("plugin inventory must be schema 1 for issue 503")
+    entries = inventory.get("plugins")
+    if not isinstance(entries, list):
+        return errors + ["plugin inventory needs a plugins list"]
+    by_id = {entry.get("id"): entry for entry in entries if isinstance(entry, dict)}
+    if len(by_id) != len(entries) or None in by_id:
+        errors.append("plugin inventory IDs must be present and unique")
+    if list(by_id) != sorted(by_id):
+        errors.append("plugin inventory must be sorted by ID")
+
+    manifests = sorted((root / "examples/plugins").glob("*/*.hxe"))
+    actual = {path.parent.name: path for path in manifests}
+    if set(by_id) != set(actual):
+        errors.append(
+            "inventory/manifests differ: "
+            f"missing={sorted(set(actual) - set(by_id))}, "
+            f"extra={sorted(set(by_id) - set(actual))}"
+        )
+    if set(scenarios) != set(actual):
+        errors.append(
+            "scenario/manifests differ: "
+            f"missing={sorted(set(actual) - set(scenarios))}, "
+            f"extra={sorted(set(scenarios) - set(actual))}"
+        )
+
+    parsed: dict[str, tuple[int, dict[str, list[str]]]] = {}
+    providers: dict[str, str] = {}
+    for plugin, manifest in actual.items():
+        try:
+            parsed[plugin] = fields(manifest)
+        except ValueError as error:
+            errors.append(str(error))
+            continue
+        _, manifest_fields = parsed[plugin]
+        for service in manifest_fields.get("provides", []):
+            name = service.split(":", 1)[0]
+            if name in providers:
+                errors.append(f"service {name} has duplicate providers")
+            providers[name] = plugin
+
+    recorder = root / "scripts/record_plugin_demos.py"
+    renderer = root / "scripts/render_plugin_demo.py"
+    producer_hashes = {
+        "recorder_sha256": digest(recorder) if recorder.is_file() else "",
+        "renderer_sha256": digest(renderer) if renderer.is_file() else "",
+    }
+    allowed_keys = {
+        "id", "role", "commands", "views", "dependencies", "demonstrated_by",
+        "surfaces", "shortcuts", "scenario", "readme", "recordings",
+    }
+    for plugin, entry in by_id.items():
+        if plugin not in actual or plugin not in parsed or plugin not in scenarios:
+            continue
+        unknown = set(entry) - allowed_keys
+        if unknown:
+            errors.append(f"{plugin}: unknown inventory keys {sorted(unknown)}")
+        schema, manifest = parsed[plugin]
+        if manifest.get("id") != [plugin]:
+            errors.append(f"{plugin}: manifest ID does not match its directory")
+        commands = [
+            f"extension.{plugin}.{line.split(':', 1)[0]}"
+            for line in manifest.get("command", [])
+        ]
+        views = [
+            f"extension-view.{plugin}.{line.split(':', 1)[0]}"
+            for line in manifest.get("view", [])
+        ]
+        role = "service" if manifest.get("input") == ["request"] else (
+            "resident" if views else "command"
+        )
+        if entry.get("role") != role:
+            errors.append(f"{plugin}: role must be {role}")
+        if entry.get("commands") != commands:
+            errors.append(f"{plugin}: command inventory does not match the manifest")
+        placements = {}
+        for line in manifest.get("placement", []):
+            local, values = line.split(":", 1)
+            placements[local] = values.split(",")
+        command_ids = [line.split(":", 1)[0] for line in manifest.get("command", [])]
+        if set(placements) != set(command_ids):
+            errors.append(f"{plugin}: every command needs one placement declaration")
+        for local, values in placements.items():
+            if not {"index", "main", "context"}.issubset(values):
+                errors.append(f"{plugin}.{local}: example command needs index, main, and context placement")
+        shortcuts = {
+            f"extension.{plugin}.{local}": chord
+            for local, chord in (
+                line.split(":", 1) for line in manifest.get("shortcut", [])
+            )
+        }
+        if entry.get("shortcuts", {}) != shortcuts:
+            errors.append(f"{plugin}: shortcut inventory does not match the manifest")
+        if entry.get("views") != views:
+            errors.append(f"{plugin}: view inventory does not match the manifest")
+        if role == "service":
+            if schema != 2 or commands or views or not entry.get("demonstrated_by"):
+                errors.append(f"{plugin}: a service needs a v2 manifest and a consumer demo")
+        elif schema != 3 or not commands:
+            errors.append(f"{plugin}: an integrated example needs a v3 command")
+        dependencies = []
+        for service in manifest.get("uses", []):
+            provider = providers.get(service.split(":", 1)[0])
+            if provider is None:
+                errors.append(f"{plugin}: no example provides {service}")
+            else:
+                dependencies.append(provider)
+        if entry.get("dependencies") != dependencies:
+            errors.append(f"{plugin}: dependency inventory does not match uses=")
+        surfaces = entry.get("surfaces")
+        if (
+            not isinstance(surfaces, dict)
+            or set(surfaces) != {"native", "browser"}
+            or any(value not in SURFACE_STATES for value in surfaces.values())
+        ):
+            errors.append(f"{plugin}: invalid native/browser surface inventory")
+
+        readme, recordings = expected_paths(plugin)
+        if entry.get("readme") != readme or entry.get("recordings") != recordings:
+            errors.append(f"{plugin}: README or recording paths are not canonical")
+        readme_path = root / readme
+        if not readme_path.is_file():
+            errors.append(f"{plugin}: README is missing")
+        else:
+            text = readme_path.read_text(encoding="utf-8")
+            for command in commands:
+                if command not in text:
+                    errors.append(f"{plugin}: README does not name {command}")
+            if "native-demo.gif" not in text or "native-demo.cast" not in text:
+                errors.append(f"{plugin}: README does not link both native recordings")
+            readme_requirements = {
+                "a browser workflow": r"^## .*browser",
+                "a native workflow": r"^## .*native",
+                "installation/loading instructions": r"F11|Ctrl\+N|Load manifest",
+                "a visible result description": r"result|report|finding|row|map|output",
+                "close/reopen/unload lifecycle": r"close|reopen|unload|reload",
+            }
+            for requirement, pattern in readme_requirements.items():
+                if not re.search(pattern, text, flags=re.IGNORECASE | re.MULTILINE):
+                    errors.append(f"{plugin}: README needs {requirement}")
+            if surfaces.get("browser") != "unavailable-native-program" and not re.search(
+                r"click|mouse|double", text, flags=re.IGNORECASE
+            ):
+                errors.append(f"{plugin}: README needs browser pointer actions")
+
+        scenario = scenarios[plugin]
+        if entry.get("scenario") != scenario_name(scenario):
+            errors.append(f"{plugin}: scenario identity does not match the recorder")
+        for relative in recordings:
+            if not (root / relative).is_file():
+                errors.append(f"{plugin}: missing {relative}")
+        metadata_path = root / recordings[2]
+        if not metadata_path.is_file():
+            continue
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            errors.append(f"{plugin}: invalid recording metadata: {error}")
+            continue
+        if metadata.get("plugin") != plugin:
+            errors.append(f"{plugin}: recording metadata names another plugin")
+        source_commit = metadata.get("source_commit")
+        if not isinstance(source_commit, str) or not COMMIT.fullmatch(source_commit):
+            errors.append(f"{plugin}: recording needs the full source commit")
+        expected_scenario = {
+            "name": scenario_name(scenario),
+            "sha256": scenario_digest(scenario),
+        }
+        if metadata.get("scenario") != expected_scenario:
+            errors.append(f"{plugin}: recording scenario is stale")
+        if metadata.get("producer") != producer_hashes:
+            errors.append(f"{plugin}: recording producer is stale")
+        modules = metadata.get("modules")
+        if not isinstance(modules, dict):
+            errors.append(f"{plugin}: recording has no module inventory")
+            continue
+        required_modules = {plugin, *dependencies}
+        demonstrated_by = entry.get("demonstrated_by")
+        if demonstrated_by:
+            required_modules.add(demonstrated_by)
+        if not required_modules.issubset(modules):
+            errors.append(f"{plugin}: recording omits its module or dependency")
+        for module in required_modules & modules.keys():
+            module_manifest = actual[module]
+            _, module_fields = parsed[module]
+            module_path = module_manifest.parent / module_fields["module"][0]
+            expected_module = {
+                "manifest_sha256": digest(module_manifest),
+                "module_sha256": digest(module_path),
+            }
+            if modules[module] != expected_module:
+                errors.append(f"{plugin}: recorded {module} bytes are stale")
+        recording = metadata.get("recording", {})
+        rendering = metadata.get("rendering", {})
+        cast_path, gif_path = root / recordings[0], root / recordings[1]
+        if cast_path.is_file() and recording.get("sha256") != digest(cast_path):
+            errors.append(f"{plugin}: cast hash does not match metadata")
+        if gif_path.is_file() and rendering.get("sha256") != digest(gif_path):
+            errors.append(f"{plugin}: GIF hash does not match metadata")
+        if cast_path.is_file() and rendering.get("source_sha256") != digest(cast_path):
+            errors.append(f"{plugin}: GIF source hash does not match the cast")
+        for value in (recording.get("sha256"), rendering.get("sha256")):
+            if not isinstance(value, str) or not HEX_64.fullmatch(value):
+                errors.append(f"{plugin}: recording hashes must be SHA-256")
+                break
+    return errors
+
+
+def scenarios() -> dict[str, Callable[..., Any]]:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from record_plugin_demos import scenarios as load_scenarios
+
+    return load_scenarios()
+
+
+def main() -> None:
+    errors = validate(ROOT, scenarios())
+    if errors:
+        raise SystemExit("Plugin example acceptance failed:\n- " + "\n- ".join(errors))
+    print("Plugin example acceptance passed: 25 manifests, READMEs, scenarios, and recording sets")
+
+
+if __name__ == "__main__":
+    main()

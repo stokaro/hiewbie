@@ -28,19 +28,32 @@ you do not need Rust to use it.
    **both `byte-map.hxe` and `byte-map.wasm` together**, then open them.
    Hold **Command** on macOS or **Ctrl** on Windows/Linux to select both.
    Loading them one at a time does not work.
-3. Open **Extensions** again and choose **Map of the file**.
+3. Open **Commands → Advanced commands**, select
+   `extension.byte-map.open`, and click **Run**. The resident **File map** stays
+   beside the editor; the Extensions panel was only the registration step.
 4. Click a map character to select its range. Press `+` to zoom in around it,
    `-` to zoom out, or `0` to return to the whole file.
-5. Press **Enter**, or double-click the character, to go to its bytes.
+5. Press **Enter**, or double-click the character, to go to its bytes. Click
+   **← Editor** or press **Esc** to return focus without closing the map. The
+   filename-bar button focuses it again; **×** closes it.
 
 ## Use it in the native editor
 
 1. Open your file, for example `hiewbie sample.bin`.
-2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `byte-map.hxe`
-   and press **Enter**. Keep `byte-map.wasm` beside the manifest.
-3. Select **Map of the file** and press **Enter**.
+2. Install the plugin once with **F11** or **Ctrl+N**, then **F2**. Enter the
+   path to `byte-map.hxe`, keep `byte-map.wasm` beside it, and return to the
+   editor with **Esc**.
+3. Press **F1**, then **/**, type `extension.byte-map.open`, and press
+   **Enter**. A manifest in the installed-extension directory is discovered
+   when this command index first opens, without opening F11.
 4. Use the arrow keys to select a character, `+`/`-` to zoom, and **Enter** to
-   go to the selected range. `0` restores the whole-file map.
+   go to the selected range. `0` restores the whole-file map. **Tab** focuses
+   the resident map from the editor. **Esc** first returns focus to the editor;
+   another **Esc** closes the unfocused map, including while its redraw is
+   being canceled.
+
+At 80 columns the editor and map are focusable pages. At 96 columns or wider
+they stay visible side by side; focus and close behavior is the same.
 
 The cursor's original position and any marked block do not restrict the map.
 Resizing the view redraws it to fit.

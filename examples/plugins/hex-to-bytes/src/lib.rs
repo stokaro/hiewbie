@@ -3,7 +3,8 @@
 //! Replaces a marked block of hexadecimal text with the bytes it spells, so
 //! the file gets shorter. The manifest declares `capability=resize`, which lets
 //! the module call `hiewbie.replace`. The host shows the change, and nothing
-//! happens before the user accepts it.
+//! happens before the user accepts it. Its version 3 manifest contributes the
+//! selection-aware command that starts this review.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

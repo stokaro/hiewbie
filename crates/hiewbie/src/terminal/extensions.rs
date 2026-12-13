@@ -14,12 +14,14 @@ use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
     Action, ActionKey, AnalysisManifest, ArgumentKind, Catalog, DOCUMENT_WORD, Decision,
     Descriptor, Entry, Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
+    ResidentView,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionFindingActions, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, LinkedPart, MAX_VIEW_ROW_CHARS, News, Plugin,
-    Rejection, Report, Request, RowEffect, RowStyle, ViewEvent, ViewKey, ViewRow, ViewSize,
+    Analysis, ContextSnapshot, Finding, FollowStep, Follower, Given, LinkedPart,
+    MAX_VIEW_ROW_CHARS, News, Plugin, Rejection, Report, Request, RowEffect, RowStyle, ViewEvent,
+    ViewKey, ViewRow, ViewSize, abi2, context as plugin_context, context_events,
 };
 use ratatui::{
     Frame, Terminal,
@@ -33,7 +35,8 @@ use ratatui::{
 use crate::clipboard::{self, Copied};
 use crate::extension_program::program_name;
 use crate::extension_run::{
-    Choice, Outside, PendingRun, Question, RunError, load_module, read_argument_file, read_manifest,
+    Choice, Outside, PendingRun, Question, ResidentRunTarget, RunError, load_module,
+    read_argument_file, read_manifest,
 };
 use crate::settings::extension_data;
 
@@ -115,45 +118,25 @@ const REQUEST_KEYS: &[Binding<ExtensionAction>] = &[
 
 const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionAction::Mark)
     .documented("Underline and label the findings until the document changes");
+const CLEAR_MARKS_KEY: Binding<ExtensionAction> = Binding::new(3, "Clear", ExtensionAction::Mark)
+    .documented("Remove this extension's marks from the views");
 const KEEP_KEY: Binding<ExtensionAction> = Binding::new(4, "Keep", ExtensionAction::Keep)
-    .documented("Add the findings to Names as names and comments; F4 again removes them");
+    .documented("Add the findings to Names as names and comments");
+const REMOVE_KEPT_KEY: Binding<ExtensionAction> = Binding::new(4, "Remove", ExtensionAction::Keep)
+    .documented("Remove this extension's earlier findings from Names");
 
 const SAVE_KEY: Binding<ExtensionAction> = Binding::new(2, "Save", ExtensionAction::Save)
     .documented("Save what the extension derived to a new file");
 
-const RESULT_KEYS: &[Binding<ExtensionAction>] =
-    &[Binding::help_key(ExtensionAction::Help), MARK_KEY, KEEP_KEY];
-
 /// The view the header command opened instead of the editor's own.
 const HEADER_KEY: Binding<ExtensionAction> = Binding::new(8, "Header", ExtensionAction::Header)
     .documented("Show the editor's own header page for this file");
-const FORMAT_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    MARK_KEY,
-    KEEP_KEY,
-    HEADER_KEY,
-];
-const FORMAT_OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    SAVE_KEY,
-    MARK_KEY,
-    KEEP_KEY,
-    HEADER_KEY,
-];
 
 /// The keys of the prompt for the path of derived output.
 const PATH_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Append", ExtensionAction::Append)
         .documented("Add the output to the end of the file, or create it"),
-];
-
-/// The keys of a report that came with derived output.
-const OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    SAVE_KEY,
-    MARK_KEY,
-    KEEP_KEY,
 ];
 
 /// Directory entries examined in one scan. A larger directory is reported
@@ -186,6 +169,9 @@ pub(super) struct ExtensionPicker {
     question: Option<Box<PendingRun>>,
     /// The header command opened this, so the results close to the view.
     format: bool,
+    /// An ordinary contributed command opened this, so its top-level form and
+    /// results close to the editor instead of exposing the F11 catalog.
+    command_origin: bool,
     /// An original HEM module that asks for its grant, runs or waits for
     /// review.
     pub(super) hem: Option<Box<super::hem::HemDialog>>,
@@ -210,6 +196,25 @@ pub(super) struct LoadedPlugin {
     arguments: Option<Vec<String>>,
 }
 
+/// A stateful nonmodal view. Its guest is kept between context updates while
+/// the ordinary editor remains available beside it.
+pub(super) struct ResidentExtension {
+    view: ResidentView,
+    results: Results,
+    context: ContextSnapshot,
+    pub(super) focused: bool,
+    pending: Option<Box<PendingRun>>,
+    stopped: Option<String>,
+    pointer: ListPointer,
+}
+
+#[cfg(test)]
+impl ResidentExtension {
+    pub(super) fn selected_row(&self) -> usize {
+        self.results.view_selected
+    }
+}
+
 /// The values a module asks for before it runs, or the one that a function key
 /// of its view asks for.
 struct ArgumentForm {
@@ -218,6 +223,10 @@ struct ArgumentForm {
     fields: Vec<TextField>,
     active: usize,
     asked_by: Option<Action>,
+    /// Full contributed command identity, or `None` for the F11 route.
+    invocation: Option<String>,
+    /// Stateful view opened by the command, if any.
+    resident: Option<ResidentView>,
 }
 
 impl ArgumentForm {
@@ -236,6 +245,8 @@ impl ArgumentForm {
                 .collect(),
             active: 0,
             asked_by: None,
+            invocation: None,
+            resident: None,
         }
     }
 
@@ -247,6 +258,19 @@ impl ArgumentForm {
             asked_by: Some(action.clone()),
             ..Self::new(&manifest.asking(action)?, std::slice::from_ref(text))
         })
+    }
+
+    fn for_command(
+        manifest: &AnalysisManifest,
+        texts: &[String],
+        invocation: String,
+        resident: Option<ResidentView>,
+    ) -> Self {
+        Self {
+            invocation: Some(invocation),
+            resident,
+            ..Self::new(manifest, texts)
+        }
     }
 
     fn texts(&self) -> Vec<String> {
@@ -387,6 +411,8 @@ struct Results {
     guest: Option<Box<Analysis>>,
     /// The keys of the manifest that do nothing in this view, and why.
     unavailable: Vec<(ActionKey, String)>,
+    /// Generic finding actions shared with the browser presentation.
+    finding_actions: ExtensionFindingActions,
 }
 
 /// A module that failed or was canceled keeps its last view.
@@ -419,6 +445,42 @@ fn view_dialog_width(area: Rect) -> u16 {
     area.width.saturating_sub(2).clamp(66, 137)
 }
 
+/// Document and resident regions. A narrow terminal shows one page at a
+/// time; Tab enters the resident page and Escape returns to the editor.
+pub(super) fn resident_layout(area: Rect, focused: bool) -> (Option<Rect>, Option<Rect>) {
+    if area.width >= 96 {
+        let resident_width = (area.width / 3).clamp(34, 60);
+        let editor_width = area.width.saturating_sub(resident_width + 1);
+        return (
+            Some(Rect {
+                width: editor_width,
+                ..area
+            }),
+            Some(Rect {
+                x: area.x + editor_width + 1,
+                width: resident_width,
+                ..area
+            }),
+        );
+    }
+    if focused {
+        (None, Some(area))
+    } else {
+        (Some(area), None)
+    }
+}
+
+fn resident_view_size(area: Rect, focused: bool) -> ViewSize {
+    let region = resident_layout(area, focused).1.unwrap_or(area);
+    ViewSize {
+        columns: region
+            .width
+            .saturating_sub(2 + ADDRESS_COLUMNS)
+            .clamp(1, MAX_VIEW_ROW_CHARS as u16),
+        rows: region.height.saturating_sub(4).max(1),
+    }
+}
+
 /// Bytes of the first change shown in the consent view.
 const PREVIEW_BYTES: usize = 8;
 
@@ -443,6 +505,9 @@ impl Results {
 
     /// Show the report of a view event and keep the guest for the next one.
     fn redraw(&mut self, report: Report, guest: Box<Analysis>) {
+        self.finding_actions = self
+            .finding_actions
+            .with_findings(!report.findings.is_empty());
         self.guest = report.interactive.then_some(guest);
         self.unavailable = report.unavailable;
         self.message = report.message;
@@ -527,6 +592,7 @@ impl Results {
             analysis,
             revision: self.revision.clone(),
             source: None,
+            resident: None,
             outside: Outside::default(),
             spent: Duration::ZERO,
             news: News::default(),
@@ -582,6 +648,53 @@ impl Results {
             .max()
             .unwrap_or(0)
     }
+
+    fn finding_action_hint(&self) -> String {
+        let mut hint = String::new();
+        if self.finding_actions.can_mark {
+            hint.push_str(if self.finding_actions.marked {
+                " | F3 Clear"
+            } else {
+                " | F3 Mark"
+            });
+        }
+        if self.finding_actions.can_keep {
+            hint.push_str(if self.finding_actions.kept {
+                " | F4 Remove"
+            } else {
+                " | F4 Keep"
+            });
+        }
+        hint
+    }
+
+    fn footer_hint(&self) -> String {
+        let derived = self.derived_summary();
+        let mut hint = if self.findings.is_empty() {
+            derived.map_or_else(String::new, |derived| format!("F2 saves {derived}"))
+        } else {
+            format!(
+                "Enter goes to {}{}{}",
+                if derived.is_some() {
+                    "it"
+                } else {
+                    "the finding"
+                },
+                if derived.is_some() { " | F2 Save" } else { "" },
+                if self.view.is_empty() {
+                    ""
+                } else {
+                    " | Tab View"
+                },
+            )
+        };
+        hint.push_str(&self.finding_action_hint());
+        if !hint.is_empty() {
+            hint.push_str(" | ");
+        }
+        hint.push_str("Esc returns");
+        hint
+    }
 }
 
 impl ExtensionPicker {
@@ -635,47 +748,64 @@ impl ExtensionPicker {
         } else {
             self.named_keys()
         };
+        let functions = self.functions();
         modal_keys::render_named(
             frame,
             area,
-            self.functions(),
+            &functions,
             &named,
             modal_keys::Bar::Compact,
             held,
         );
     }
 
-    pub(super) fn functions(&self) -> &'static [Binding<ExtensionAction>] {
+    pub(super) fn functions(&self) -> Vec<Binding<ExtensionAction>> {
         // A HEM dialog lists its own keys; the catalog's do not apply.
         if self.help.is_some() || self.hem.is_some() {
-            &[]
+            Vec::new()
         } else if let Some(path) = &self.path {
             if path.browsing_history() {
-                &[]
+                Vec::new()
             } else if self.results.is_some() {
-                PATH_KEYS
+                PATH_KEYS.to_vec()
             } else {
-                HELP_KEYS
+                HELP_KEYS.to_vec()
             }
         } else if self.form.is_some() {
-            HELP_KEYS
+            HELP_KEYS.to_vec()
         } else if self.question.is_some() {
-            REQUEST_KEYS
+            REQUEST_KEYS.to_vec()
         } else if self.effect().is_some() {
-            HELP_KEYS
+            HELP_KEYS.to_vec()
         } else if let Some(results) = &self.results {
             if results.proposal.is_some() {
-                REVIEW_KEYS
+                REVIEW_KEYS.to_vec()
             } else {
-                match (results.derived.is_some(), self.format) {
-                    (true, true) => FORMAT_OUTPUT_KEYS,
-                    (true, false) => OUTPUT_KEYS,
-                    (false, true) => FORMAT_KEYS,
-                    (false, false) => RESULT_KEYS,
+                let mut keys = vec![Binding::help_key(ExtensionAction::Help)];
+                if results.derived.is_some() {
+                    keys.push(SAVE_KEY);
                 }
+                if results.finding_actions.can_mark {
+                    keys.push(if results.finding_actions.marked {
+                        CLEAR_MARKS_KEY
+                    } else {
+                        MARK_KEY
+                    });
+                }
+                if results.finding_actions.can_keep {
+                    keys.push(if results.finding_actions.kept {
+                        REMOVE_KEPT_KEY
+                    } else {
+                        KEEP_KEY
+                    });
+                }
+                if self.format {
+                    keys.push(HEADER_KEY);
+                }
+                keys
             }
         } else {
-            LIST_KEYS
+            LIST_KEYS.to_vec()
         }
     }
 
@@ -931,8 +1061,9 @@ impl ExtensionPicker {
             let tab = if results.findings.is_empty() {
                 ""
             } else {
-                " | Tab Findings | F3 Mark"
+                " | Tab Findings"
             };
+            let finding_actions = results.finding_action_hint();
             let action = match results.view.get(results.view_selected) {
                 Some(ViewRow {
                     command: Some(command),
@@ -951,7 +1082,7 @@ impl ExtensionPicker {
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                format!("Enter {action}{save}{tab} | Esc returns"),
+                format!("Enter {action}{save}{tab}{finding_actions} | Esc returns"),
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
@@ -997,28 +1128,7 @@ impl ExtensionPicker {
                     format!("{}: {count} findings", escaped_text(&results.manifest.name))
                 }
             };
-            let footer = [
-                self.error.clone().unwrap_or(summary),
-                match results.derived_summary() {
-                    Some(derived) if results.findings.is_empty() => {
-                        format!("F2 saves {derived} | Esc returns")
-                    }
-                    derived => format!(
-                        "Enter goes to {}{}{} | F3 Mark | Esc returns",
-                        if derived.is_some() {
-                            "it"
-                        } else {
-                            "the finding"
-                        },
-                        if derived.is_some() { " | F2 Save" } else { "" },
-                        if results.view.is_empty() {
-                            ""
-                        } else {
-                            " | Tab View"
-                        },
-                    ),
-                },
-            ];
+            let footer = [self.error.clone().unwrap_or(summary), results.footer_hint()];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
                     Paragraph::new(label).style(PANEL),
@@ -1148,6 +1258,79 @@ impl ExtensionPicker {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn render_resident_extension(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let Some(resident) = &mut self.extension_resident else {
+            return;
+        };
+        frame.render_widget(
+            Block::bordered()
+                .title(format!(" {} ", escaped_text(&resident.view.name)))
+                .style(PANEL),
+            area,
+        );
+        let body = area.inner(Margin::new(1, 1));
+        if body.is_empty() {
+            resident.pointer = ListPointer::default();
+            return;
+        }
+        let summary = row(body, body.height.saturating_sub(2));
+        let footer = row(body, body.height - 1);
+        let rows = Rect {
+            height: body.height.saturating_sub(2),
+            ..body
+        };
+        resident
+            .results
+            .show_part(usize::from(rows.width.saturating_sub(ADDRESS_COLUMNS)));
+        let visible = usize::from(rows.height);
+        let first = resident
+            .results
+            .view_selected
+            .saturating_sub(visible.saturating_sub(1));
+        resident
+            .pointer
+            .frame(rows, first, resident.results.view.len(), Rect::default());
+        for (index, view_row) in resident
+            .results
+            .view
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take(visible)
+        {
+            let style = if index == resident.results.view_selected {
+                if resident.focused {
+                    FOCUSED_ROW
+                } else {
+                    ACTIVE
+                }
+            } else {
+                PANEL
+            };
+            let line = view_line(
+                resident.results.base,
+                view_row,
+                resident.results.column,
+                (index == resident.results.view_selected).then_some(resident.results.view_column),
+            );
+            frame.render_widget(
+                Paragraph::new(line).style(style),
+                row(rows, (index - first) as u16),
+            );
+        }
+        let said = resident.results.message.as_deref().map_or_else(
+            || format!("{} rows", resident.results.view.len()),
+            escaped_text,
+        );
+        frame.render_widget(Paragraph::new(said).style(PANEL), summary);
+        let hint = resident.stopped.as_deref().unwrap_or(if resident.focused {
+            "Esc editor | Enter open | printable keys act"
+        } else {
+            "Tab focuses this view"
+        });
+        frame.render_widget(Paragraph::new(hint).style(PANEL), footer);
+    }
+
     pub(super) fn extension_key(&mut self, mut picker: ExtensionPicker, key: KeyEvent) -> UiAction {
         let Some(key) = Help::route_key(&mut picker.help, key) else {
             self.dialog = Some(Dialog::Extensions(picker));
@@ -1189,7 +1372,8 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
         }
-        if let Some(Ok(action)) = modal_keys::action(picker.functions(), key) {
+        let functions = picker.functions();
+        if let Some(Ok(action)) = modal_keys::action(&functions, key) {
             match action {
                 ExtensionAction::Help => {
                     let topic = if picker.path.is_some() || picker.form.is_some() {
@@ -1198,7 +1382,7 @@ impl<S: ByteSource> Ui<S> {
                         HelpTopic::Extensions
                     };
                     let mut help = Help::new(topic)
-                        .with_bindings(picker.functions())
+                        .with_bindings(&functions)
                         .with_named_keys(picker.named_keys());
                     if let Some(manifest) = picker.described(&self.extensions) {
                         let heading = format!("{} {}", manifest.name, manifest.version);
@@ -1294,7 +1478,9 @@ impl<S: ByteSource> Ui<S> {
                 ExtensionAction::Mark => {
                     if let Some(results) = &picker.results {
                         let owner = results.manifest.id.as_str();
-                        picker.error = if self.editor.extension_marks_owner() == Some(owner) {
+                        picker.error = if !results.finding_actions.can_mark {
+                            Some("This report has no findings to mark".into())
+                        } else if results.finding_actions.marked {
                             self.editor.clear_extension_marks(Some(owner));
                             Some("Marks cleared".into())
                         } else {
@@ -1310,15 +1496,27 @@ impl<S: ByteSource> Ui<S> {
                                 Err(error) => Some(error.to_string()),
                             }
                         };
+                        if let Some(results) = &mut picker.results {
+                            results.finding_actions = self.editor.extension_finding_actions(
+                                &results.manifest.id,
+                                !results.findings.is_empty(),
+                            );
+                        }
                     }
                 }
                 ExtensionAction::Keep => {
                     if let Some(results) = &picker.results {
-                        let kept = self.editor.toggle_extension_findings(
-                            &results.manifest.id,
-                            results.revision.clone(),
-                            hiewbie_plugin::marks(results.base, &results.findings),
-                        );
+                        let kept = if results.finding_actions.can_keep {
+                            self.editor.toggle_extension_findings(
+                                &results.manifest.id,
+                                results.revision.clone(),
+                                hiewbie_plugin::marks(results.base, &results.findings),
+                            )
+                        } else {
+                            Err(hiewbie_core::Error::Unavailable(
+                                "This report has no findings to keep",
+                            ))
+                        };
                         picker.error = Some(match kept {
                             Ok(kept) => {
                                 self.annotation_visit.dirty |= kept.changed();
@@ -1326,6 +1524,12 @@ impl<S: ByteSource> Ui<S> {
                             }
                             Err(error) => error.to_string(),
                         });
+                        if let Some(results) = &mut picker.results {
+                            results.finding_actions = self.editor.extension_finding_actions(
+                                &results.manifest.id,
+                                !results.findings.is_empty(),
+                            );
+                        }
                     }
                 }
                 ExtensionAction::Unload => {
@@ -1373,9 +1577,15 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if let Some(form) = &mut picker.form {
             match (key.code, key.modifiers) {
+                (KeyCode::Esc, _) if form.invocation.is_some() => {
+                    return UiAction::Continue;
+                }
                 (KeyCode::Esc, _) => {
                     picker.form = None;
                     picker.error = None;
+                }
+                _ if is_control_char(key, 'c') && form.invocation.is_some() => {
+                    return UiAction::Continue;
                 }
                 _ if is_control_char(key, 'c') => {
                     picker.form = None;
@@ -1414,7 +1624,12 @@ impl<S: ByteSource> Ui<S> {
                         Ok(values) => {
                             let manifest = form.manifest.clone();
                             self.remember_arguments(&manifest.id, texts);
-                            match self.prepare_analysis_run(&manifest, values) {
+                            match self.prepare_integrated_run(
+                                &manifest,
+                                values,
+                                form.invocation.clone().unwrap_or_default(),
+                                form.resident.clone(),
+                            ) {
                                 Ok(run) => {
                                     picker.pending = Some(Box::new(run));
                                     picker.form = None;
@@ -1518,7 +1733,9 @@ impl<S: ByteSource> Ui<S> {
         } else if let Some(results) = &mut picker.results {
             let last = results.len().saturating_sub(1);
             match (key.code, key.modifiers) {
-                (KeyCode::Esc, _) if picker.format => return UiAction::Continue,
+                (KeyCode::Esc, _) if picker.format || picker.command_origin => {
+                    return UiAction::Continue;
+                }
                 (KeyCode::Esc, _) => {
                     picker.results = None;
                     picker.error = None;
@@ -2043,6 +2260,13 @@ impl<S: ByteSource> Ui<S> {
         self.extension_grants.revoke(id);
         self.editor.clear_extension_marks(Some(id));
         if self
+            .extension_resident
+            .as_ref()
+            .is_some_and(|resident| resident.results.manifest.id == id)
+        {
+            self.extension_resident = None;
+        }
+        if self
             .extension_follower
             .as_ref()
             .is_some_and(|follower| follower.id() == id)
@@ -2082,6 +2306,65 @@ impl<S: ByteSource> Ui<S> {
         Ok(index)
     }
 
+    /// Invoke a version 3 command through the same analysis runner as F11.
+    /// ABI 1 is intentionally limited to one command whose argument list is
+    /// the complete legacy list; ABI 2 will remove those two restrictions.
+    pub(super) fn invoke_extension_command(&mut self, id: &str) -> Result<UiAction, String> {
+        let registered = self
+            .extensions
+            .command(id)
+            .ok_or_else(|| "Extension command is no longer registered".to_owned())?;
+        let manifest = registered.manifest.clone();
+        let command = registered.command.clone();
+        if let Some(reason) = self.extension_command_abi_blocker(&manifest, &command) {
+            return Err(reason.into());
+        }
+        let missing = self.extensions.missing_dependency(&manifest);
+        let idle = self.editor.can_run_extension() && self.pending_nibble.is_none();
+        let context = self
+            .editor
+            .extension_command_context(&manifest, &command, idle, true);
+        if let Some(reason) = command.unavailable_reason(context) {
+            return Err(reason.into());
+        }
+        if let Some(service) = missing {
+            return Err(format!("Load an extension that provides {service}"));
+        }
+        let selected = (0..self.extensions.len())
+            .find(|&index| self.extensions.id(index) == Some(manifest.id.as_str()))
+            .ok_or_else(|| "Extension command owner is no longer registered".to_owned())?;
+        let resident = manifest.integration.as_ref().and_then(|integration| {
+            integration
+                .views
+                .iter()
+                .find(|view| integration.commands.get(view.command) == Some(&command))
+                .cloned()
+        });
+        let invocation = resident
+            .as_ref()
+            .map_or_else(|| id.to_owned(), |view| view.full_id(&manifest.id));
+        let mut picker = ExtensionPicker {
+            selected,
+            command_origin: true,
+            ..ExtensionPicker::default()
+        };
+        if manifest.arguments.is_empty() {
+            picker.pending = Some(Box::new(self.prepare_integrated_run(
+                &manifest,
+                Vec::new(),
+                invocation,
+                resident,
+            )?));
+        } else {
+            let texts = self.argument_texts(&manifest);
+            picker.form = Some(Box::new(ArgumentForm::for_command(
+                &manifest, &texts, invocation, resident,
+            )));
+        }
+        self.dialog = Some(Dialog::Extensions(picker));
+        Ok(UiAction::Continue)
+    }
+
     /// What the user entered last for the module, or what its manifest says.
     fn argument_texts(&self, manifest: &AnalysisManifest) -> Vec<String> {
         self.extension_plugins
@@ -2089,6 +2372,21 @@ impl<S: ByteSource> Ui<S> {
             .find(|loaded| loaded.id == manifest.id)
             .and_then(|loaded| loaded.arguments.clone())
             .unwrap_or_else(|| manifest.default_arguments())
+    }
+
+    pub(super) fn extension_command_abi_blocker(
+        &self,
+        manifest: &AnalysisManifest,
+        command: &hiewbie_core::extensions::ExtensionCommand,
+    ) -> Option<&'static str> {
+        let abi = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == manifest.id)
+            .map(|loaded| loaded.plugin.abi());
+        (abi != Some(hiewbie_plugin::INTEGRATED_ABI))
+            .then(|| manifest.legacy_command_blocker(command))
+            .flatten()
     }
 
     fn remember_arguments(&mut self, id: &str, texts: Vec<String>) {
@@ -2106,29 +2404,71 @@ impl<S: ByteSource> Ui<S> {
         manifest: &AnalysisManifest,
         arguments: Vec<Vec<u8>>,
     ) -> Result<PendingRun, String> {
+        self.prepare_analysis_run_with_invocation(manifest, arguments, String::new())
+    }
+
+    fn prepare_analysis_run_with_invocation(
+        &mut self,
+        manifest: &AnalysisManifest,
+        arguments: Vec<Vec<u8>>,
+        invocation: String,
+    ) -> Result<PendingRun, String> {
+        self.prepare_integrated_run(manifest, arguments, invocation, None)
+    }
+
+    fn prepare_integrated_run(
+        &mut self,
+        manifest: &AnalysisManifest,
+        arguments: Vec<Vec<u8>>,
+        invocation: String,
+        resident: Option<ResidentView>,
+    ) -> Result<PendingRun, String> {
         let plugin = self
             .extension_plugins
             .iter()
             .find(|loaded| loaded.id == manifest.id)
             .map(|loaded| Arc::clone(&loaded.plugin))
             .ok_or_else(|| "Extension module is no longer loaded".to_owned())?;
+        let resident = resident.map(|view| {
+            let context = plugin_context(
+                &self.editor,
+                1,
+                abi2::FOCUS_RESIDENT_VIEW,
+                self.extension_view,
+            );
+            (view, context)
+        });
         PendingRun::prepare(
             &mut self.editor,
             manifest,
             &plugin,
             self.extension_plugins.iter().map(|loaded| &*loaded.plugin),
-            arguments,
+            Given {
+                arguments,
+                view: self.extension_view,
+                invocation,
+                ..Given::default()
+            },
             self.extension_data_directory.as_deref(),
-            self.extension_view,
+            resident,
         )
     }
 
     pub(super) fn take_extension_run(&mut self) -> Option<PendingRun> {
-        let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
-            return None;
+        let dialog_run = match &mut self.dialog {
+            Some(Dialog::Extensions(picker)) => picker.pending.take(),
+            _ => None,
         };
-        let mut run = picker.pending.take()?;
-        let results = picker.results.as_ref().map(|results| &results.manifest);
+        let mut run = dialog_run.or_else(|| self.extension_resident.as_mut()?.pending.take())?;
+        let results = match &self.dialog {
+            Some(Dialog::Extensions(picker)) => {
+                picker.results.as_ref().map(|results| &results.manifest)
+            }
+            _ => self
+                .extension_resident
+                .as_ref()
+                .map(|resident| &resident.results.manifest),
+        };
         let source = run.source.as_ref().map(|source| &source.manifest);
         if let Some(manifest) = source.or(results) {
             run.outside.remember(manifest, &self.extension_grants);
@@ -2138,6 +2478,28 @@ impl<S: ByteSource> Ui<S> {
 
     /// Show what a run wants to send or start, and wait for a decision.
     pub(super) fn ask_extension_question(&mut self, run: PendingRun) {
+        if run.resident.is_some() {
+            let id = run
+                .source
+                .as_ref()
+                .map(|source| source.manifest.id.as_str())
+                .or_else(|| {
+                    self.extension_resident
+                        .as_ref()
+                        .map(|resident| resident.results.manifest.id.as_str())
+                });
+            let selected = id
+                .and_then(|id| {
+                    (0..self.extensions.len()).find(|&index| self.extensions.id(index) == Some(id))
+                })
+                .unwrap_or(0);
+            self.dialog = Some(Dialog::Extensions(ExtensionPicker {
+                selected,
+                question: Some(Box::new(run)),
+                ..ExtensionPicker::default()
+            }));
+            return;
+        }
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
             picker.clear_pointer();
             picker.error = None;
@@ -2154,10 +2516,19 @@ impl<S: ByteSource> Ui<S> {
         early: Option<Report>,
     ) {
         let kept = self.keep_extension_data(&run, result.as_ref());
-        self.show_extension_run(run, result, early);
+        if run.resident.is_some() {
+            self.show_resident_run(run, result, early);
+        } else {
+            self.show_extension_run(run, result, early);
+        }
         if let Err(error) = kept {
             match &mut self.dialog {
                 Some(Dialog::Extensions(picker)) => picker.error = Some(error),
+                _ if self.extension_resident.is_some() => {
+                    if let Some(resident) = &mut self.extension_resident {
+                        resident.stopped = Some(error);
+                    }
+                }
                 _ => self.notice(error),
             }
         }
@@ -2181,9 +2552,130 @@ impl<S: ByteSource> Ui<S> {
                 Some(results) => &results.manifest,
                 None => return Ok(()),
             },
-            _ => return Ok(()),
+            _ => match &self.extension_resident {
+                Some(resident) => &resident.results.manifest,
+                None => return Ok(()),
+            },
         };
         extension_data::write(self.extension_data_directory.as_deref(), manifest, data)
+    }
+
+    fn show_resident_run(
+        &mut self,
+        run: PendingRun,
+        result: Option<Result<Report, RunError>>,
+        early: Option<Report>,
+    ) {
+        let PendingRun {
+            analysis,
+            revision,
+            source,
+            resident: Some(target),
+            ..
+        } = run
+        else {
+            return;
+        };
+        let result = match (early, result) {
+            (Some(report), None | Some(Err(RunError::Plugin(Rejection::Canceled)))) => {
+                Some(Ok(report.incomplete()))
+            }
+            (_, result) => result,
+        };
+        let report = match result {
+            Some(Ok(report)) => report,
+            failure => {
+                let message = match failure {
+                    None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
+                        "Resident extension canceled".to_owned()
+                    }
+                    Some(Err(error)) => error.to_string(),
+                    Some(Ok(_)) => unreachable!(),
+                };
+                if target.opening {
+                    self.dialog = None;
+                    self.notice(message);
+                } else if let Some(resident) = &mut self.extension_resident {
+                    resident.results.guest = None;
+                    resident.stopped = Some(message);
+                }
+                return;
+            }
+        };
+        if report.edited.is_some() || report.derived.is_some() {
+            let message = "A resident view cannot propose an edit or derived file".to_owned();
+            if target.opening {
+                self.dialog = None;
+                self.notice(message);
+            } else if let Some(resident) = &mut self.extension_resident {
+                resident.results.guest = None;
+                resident.stopped = Some(message);
+            }
+            return;
+        }
+        if target.opening {
+            let Some(source) = source else {
+                self.dialog = None;
+                self.notice("Resident view opening lost its document source");
+                return;
+            };
+            let finding_actions = self
+                .editor
+                .extension_finding_actions(&source.manifest.id, !report.findings.is_empty());
+            self.extension_resident = Some(Box::new(ResidentExtension {
+                view: target.view,
+                results: Results {
+                    guest: Some(analysis),
+                    manifest: source.manifest,
+                    message: report.message,
+                    derived: None,
+                    base: source.base,
+                    revision,
+                    findings: report.findings,
+                    selected: 0,
+                    viewing: true,
+                    view: report.view,
+                    view_selected: 0,
+                    column: 0,
+                    view_column: 0,
+                    size: source.view,
+                    proposal: None,
+                    effect: None,
+                    unavailable: report.unavailable,
+                    finding_actions,
+                },
+                context: target.context,
+                focused: true,
+                pending: None,
+                stopped: report.problem.map(|problem| escaped_text(&problem)),
+                pointer: ListPointer::default(),
+            }));
+            self.dialog = None;
+        } else if let Some(resident) = &mut self.extension_resident
+            && resident.view.id == target.view.id
+        {
+            resident.context = target.context;
+            resident.results.revision = revision;
+            resident.results.finding_actions = resident
+                .results
+                .finding_actions
+                .with_findings(!report.findings.is_empty());
+            resident.results.guest = Some(analysis);
+            resident.results.unavailable = report.unavailable;
+            resident.results.message = report.message;
+            resident.results.findings = report.findings;
+            resident.results.view = report.view;
+            resident.results.viewing = true;
+            resident.results.view_selected = resident
+                .results
+                .view_selected
+                .min(resident.results.view.len().saturating_sub(1));
+            resident.stopped = report.problem.map(|problem| escaped_text(&problem));
+            resident.pending = None;
+            if matches!(self.dialog, Some(Dialog::Extensions(_))) {
+                self.dialog = None;
+            }
+        }
     }
 
     /// Show a finished analysis. A session decision for the module applies or
@@ -2290,6 +2782,9 @@ impl<S: ByteSource> Ui<S> {
                     }
                     _ => {}
                 }
+                let finding_actions = self
+                    .editor
+                    .extension_finding_actions(&run.manifest.id, !report.findings.is_empty());
                 Some(Box::new(Results {
                     guest: report.interactive.then_some(analysis),
                     manifest: run.manifest,
@@ -2308,6 +2803,7 @@ impl<S: ByteSource> Ui<S> {
                     proposal,
                     effect: None,
                     unavailable: report.unavailable,
+                    finding_actions,
                 }))
             }
             None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
@@ -2388,7 +2884,10 @@ impl<S: ByteSource> Ui<S> {
     /// Note how much of a view fits into the terminal. A module that asked for
     /// the size draws its open view again.
     pub(super) fn fit_extension_view(&mut self, area: Rect) {
-        self.extension_view = view_size(area);
+        self.extension_view = self.extension_resident.as_ref().map_or_else(
+            || view_size(area),
+            |resident| resident_view_size(area, resident.focused),
+        );
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog
             && picker.pending.is_none()
             && picker.question.is_none()
@@ -2400,6 +2899,288 @@ impl<S: ByteSource> Ui<S> {
         {
             results.size = self.extension_view;
             picker.pending = results.event(ViewKey::Resized).map(Box::new);
+        }
+    }
+
+    /// Coalesce subscribed editor changes into one ABI 2 update. The previous
+    /// rows stay visible while the worker runs.
+    pub(super) fn schedule_resident_extension(&mut self) {
+        let Some((old, subscriptions, focused, has_pending)) =
+            self.extension_resident.as_ref().map(|resident| {
+                (
+                    resident.context,
+                    resident.view.subscriptions.clone(),
+                    resident.focused,
+                    resident.pending.is_some(),
+                )
+            })
+        else {
+            return;
+        };
+        if has_pending {
+            return;
+        }
+        let context = plugin_context(
+            &self.editor,
+            old.sequence.saturating_add(1),
+            if focused {
+                abi2::FOCUS_RESIDENT_VIEW
+            } else {
+                abi2::FOCUS_EDITOR
+            },
+            self.extension_view,
+        );
+        let events = context_events(old, context, &subscriptions);
+        if events == 0 {
+            return;
+        }
+        let revision = match self.editor.document().revision() {
+            Ok(revision) => revision,
+            Err(error) => {
+                if let Some(resident) = &mut self.extension_resident {
+                    resident.stopped = Some(error.to_string());
+                }
+                return;
+            }
+        };
+        let Some(resident) = &mut self.extension_resident else {
+            return;
+        };
+        let Some(mut analysis) = resident.results.guest.take() else {
+            return;
+        };
+        analysis.set_context(context);
+        if !analysis.update(events) {
+            resident.results.guest = Some(analysis);
+            resident.stopped = Some("The resident view refused its context update".into());
+            return;
+        }
+        resident.pending = Some(Box::new(PendingRun {
+            analysis,
+            revision,
+            source: None,
+            resident: Some(ResidentRunTarget {
+                view: resident.view.clone(),
+                context,
+                opening: false,
+            }),
+            outside: Outside::default(),
+            spent: Duration::ZERO,
+            news: News::default(),
+        }));
+    }
+
+    fn start_resident_action(&mut self, character: char) {
+        if !character.is_ascii_graphic() {
+            return;
+        }
+        let revision = match self.editor.document().revision() {
+            Ok(revision) => revision,
+            Err(error) => {
+                self.notice(error.to_string());
+                return;
+            }
+        };
+        let Some(resident) = &mut self.extension_resident else {
+            return;
+        };
+        if resident.pending.is_some() {
+            return;
+        }
+        let Some(mut analysis) = resident.results.guest.take() else {
+            resident.stopped = Some("The resident view no longer takes actions".into());
+            return;
+        };
+        let mut context = plugin_context(
+            &self.editor,
+            resident.context.sequence.saturating_add(1),
+            abi2::FOCUS_RESIDENT_VIEW,
+            self.extension_view,
+        );
+        context.view_row = resident.results.view_selected as u32;
+        context.view_column = resident.results.selected_column() as u32;
+        context.action = i64::from(u32::from(character));
+        analysis.set_context(context);
+        if !analysis.update(abi2::EVENT_ACTION) {
+            resident.results.guest = Some(analysis);
+            resident.stopped = Some("The resident view refused its action".into());
+            return;
+        }
+        resident.pending = Some(Box::new(PendingRun {
+            analysis,
+            revision,
+            source: None,
+            resident: Some(ResidentRunTarget {
+                view: resident.view.clone(),
+                context,
+                opening: false,
+            }),
+            outside: Outside::default(),
+            spent: Duration::ZERO,
+            news: News::default(),
+        }));
+    }
+
+    /// Escape closes a hidden resident view even when it first has to cancel
+    /// that view's subscribed redraw.
+    pub(super) fn close_unfocused_resident_after_cancel(
+        &mut self,
+        eligible: bool,
+        canceled_by: Option<KeyEvent>,
+    ) {
+        let escape = canceled_by
+            .is_some_and(|key| key.code == KeyCode::Esc && key.modifiers == KeyModifiers::NONE);
+        if eligible && escape {
+            self.extension_resident = None;
+        }
+    }
+
+    /// Keys of a resident view, or Tab from the editor to focus it.
+    pub(super) fn resident_key(&mut self, key: KeyEvent) -> Option<UiAction> {
+        let focused = self.extension_resident.as_ref()?.focused;
+        if !focused {
+            if key.code == KeyCode::Tab && key.modifiers == KeyModifiers::NONE {
+                if let Some(resident) = &mut self.extension_resident {
+                    resident.focused = true;
+                }
+                self.schedule_resident_extension();
+                return Some(UiAction::Continue);
+            }
+            if key.code == KeyCode::Esc && key.modifiers == KeyModifiers::NONE {
+                self.extension_resident = None;
+                return Some(UiAction::Continue);
+            }
+            return None;
+        }
+        let mut resident = self.extension_resident.take()?;
+        let last = resident.results.view.len().saturating_sub(1);
+        match (key.code, key.modifiers) {
+            (KeyCode::Esc | KeyCode::Tab, KeyModifiers::NONE) => {
+                resident.focused = false;
+                self.extension_resident = Some(resident);
+                self.schedule_resident_extension();
+                return Some(UiAction::Continue);
+            }
+            (KeyCode::Up, KeyModifiers::NONE) => {
+                resident.results.view_selected = resident.results.view_selected.saturating_sub(1)
+            }
+            (KeyCode::Down, KeyModifiers::NONE) => {
+                resident.results.view_selected = (resident.results.view_selected + 1).min(last)
+            }
+            (KeyCode::PageUp, KeyModifiers::NONE) => {
+                resident.results.view_selected = resident.results.view_selected.saturating_sub(8)
+            }
+            (KeyCode::PageDown, KeyModifiers::NONE) => {
+                resident.results.view_selected = (resident.results.view_selected + 8).min(last)
+            }
+            (KeyCode::Home, KeyModifiers::NONE) => resident.results.view_selected = 0,
+            (KeyCode::End, KeyModifiers::NONE) => resident.results.view_selected = last,
+            (KeyCode::Left, KeyModifiers::NONE) => {
+                if !resident.results.step_part(false) {
+                    resident.results.column = resident.results.column.saturating_sub(VIEW_SCROLL);
+                }
+            }
+            (KeyCode::Right, KeyModifiers::NONE) => {
+                if !resident.results.step_part(true) {
+                    let widest = resident.results.widest_view_row();
+                    resident.results.column = (resident.results.column + VIEW_SCROLL)
+                        .min(widest.saturating_sub(1) / VIEW_SCROLL * VIEW_SCROLL);
+                }
+            }
+            (KeyCode::Enter, KeyModifiers::NONE) => {
+                let selected = resident.results.view_selected;
+                let Some(row) = resident.results.view.get(selected) else {
+                    self.extension_resident = Some(resident);
+                    return Some(UiAction::Continue);
+                };
+                let range = match resident.results.selected_part() {
+                    Some(part) => Some(resident.results.range(part.link)),
+                    None => resident.results.view_range(row),
+                };
+                let command = row.command;
+                let revision = resident.results.revision.clone();
+                resident.focused = false;
+                self.extension_resident = Some(resident);
+                return Some(match (range, command) {
+                    (_, Some(command)) => match self
+                        .editor
+                        .prepare_extension_command(&revision, range, command)
+                    {
+                        Ok(commands) => self.run_deferred_commands(commands),
+                        Err(error) => {
+                            self.notice(error.to_string());
+                            UiAction::Continue
+                        }
+                    },
+                    (Some(range), None) => {
+                        match self.dispatch_checked(Command::GotoFileTarget(range.offset)) {
+                            Ok(action) => {
+                                self.top = self.editor.cursor().get();
+                                self.hex_unaligned = false;
+                                action
+                            }
+                            Err(error) => {
+                                self.notice(error.to_string());
+                                UiAction::Continue
+                            }
+                        }
+                    }
+                    (None, None) => {
+                        self.notice("This resident row has no address");
+                        UiAction::Continue
+                    }
+                });
+            }
+            (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
+                self.extension_resident = Some(resident);
+                self.start_resident_action(character);
+                return Some(UiAction::Continue);
+            }
+            _ => {}
+        }
+        self.extension_resident = Some(resident);
+        Some(UiAction::Continue)
+    }
+
+    pub(super) fn clear_resident_pointer(&mut self) {
+        if let Some(resident) = &mut self.extension_resident {
+            resident.pointer = ListPointer::default();
+        }
+    }
+
+    pub(super) fn resident_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
+        let (gesture, column, inside) = {
+            let resident = self.extension_resident.as_mut()?;
+            let inside = resident.pointer.contains(event);
+            let column = resident.pointer.column(event);
+            (resident.pointer.gesture(event, now), column, inside)
+        };
+        let select = |resident: &mut ResidentExtension, index| {
+            resident.focused = true;
+            resident.results.view_selected = index;
+            resident.results.view_column =
+                resident.results.column + usize::from(column.saturating_sub(ADDRESS_COLUMNS));
+        };
+        match gesture {
+            Some(ListGesture::Select(index)) => {
+                let resident = self.extension_resident.as_mut()?;
+                select(resident, index);
+                Some(UiAction::Continue)
+            }
+            Some(ListGesture::Activate(index)) => {
+                select(self.extension_resident.as_mut()?, index);
+                self.resident_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+            }
+            Some(ListGesture::Scroll(forward)) => {
+                self.extension_resident.as_mut()?.focused = true;
+                self.resident_key(KeyEvent::new(
+                    if forward { KeyCode::Down } else { KeyCode::Up },
+                    KeyModifiers::NONE,
+                ))
+            }
+            Some(ListGesture::Close) => None,
+            None if inside => Some(UiAction::Continue),
+            None => None,
         }
     }
 }
@@ -2559,6 +3340,13 @@ pub(super) fn run(
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<()> {
     let started = Instant::now();
+    let close_unfocused_resident = run.resident.as_ref().is_some_and(|target| {
+        !target.opening
+            && ui
+                .extension_resident
+                .as_ref()
+                .is_some_and(|resident| !resident.focused)
+    });
     // An analysis shows the progress panel at once, a view event only when
     // the guest takes a moment.
     let shown = Cell::new(false);
@@ -2586,7 +3374,7 @@ pub(super) fn run(
         show(false)?;
     }
     let resumed = Cell::new(false);
-    let result = save::prepare_cancellable_with_events(
+    let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
         |canceled| {
             run.run(&mut ui.editor, canceled, &mut |news| {
                 let mut latest = latest.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2619,6 +3407,7 @@ pub(super) fn run(
         Some(result) => ui.finish_extension_run(run, result, latest.report),
         None => ui.finish_extension_run(run, None, latest.report),
     }
+    ui.close_unfocused_resident_after_cancel(close_unfocused_resident, canceled_by);
     Ok(())
 }
 

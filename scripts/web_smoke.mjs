@@ -3927,7 +3927,7 @@ try {
     assert.equal(await readFile(typingFixture, "utf8"), "Текст\n......\n");
     console.log("PASS: Chromium typed Russian text with a key map until it was turned off.");
 
-    // A version 2 manifest runs a hash-pinned Wasm analysis on the worker in
+    // A contributed command runs a hash-pinned Wasm analysis on the worker in
     // fuel slices, so Escape still reaches it.
     const pluginExample = fileURLToPath(new URL("../examples/plugins/int3-runs/", import.meta.url));
     const pluginDirectory = join(directory, "plugins");
@@ -3957,32 +3957,60 @@ try {
             const hash = createHash("sha256").update(await readFile(join(pluginDirectory, name))).digest("hex");
             modulesRun.set(basename(name, ".wasm"), hash);
         }
+        // A command opened from Help returns to Help when its own panel closes.
+        // Loading a module must start at the editor, or the Extensions button is
+        // deliberately inert while that restored panel owns the input focus.
+        await dismissPanels();
         await click("#extension-menu");
+        await poll("the Extensions module picker", async () =>
+            (await text("#dialog-title")) === "Extensions");
         await setFileInput('#dialog-form input[type="file"]', names.map((name) => join(pluginDirectory, name)));
+        await poll("the closed Extensions module picker", () => evaluate('document.querySelector("#popup").hidden'));
     };
+    const waitPlugin = (name) => poll(`the registered ${name}`, async () => {
+        if (!(await evaluate('document.querySelector("#popup").hidden'))) {
+            const state = await evaluate(`JSON.stringify({
+                title: document.querySelector("#dialog-title").textContent,
+                entries: [...document.querySelectorAll("#dialog-form button")]
+                    .map((button) => button.textContent),
+                status: document.querySelector("#status").textContent,
+            })`);
+            throw new Error(state);
+        }
+        await click("#extension-menu");
+        const state = await evaluate(`(() => ({
+            opened: document.querySelector("#dialog-title").textContent === "Extensions",
+            entries: [...document.querySelectorAll("#dialog-form button")]
+                .map((button) => button.textContent),
+            status: document.querySelector("#status").textContent,
+        }))()`);
+        if (state.opened) await key("Escape");
+        if (state.entries.includes(name)) return true;
+        throw new Error(JSON.stringify(state));
+    });
     const runEntry = (name) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
     await loadPlugin("int3-runs.hxe");
     await waitStatus("Select int3-runs.wasm together with the manifest.");
     await loadPlugin("int3-runs.hxe", "int3-runs.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Int3 padding runs");
+    assert.equal(await runNamed("extension.int3-runs.find"), "completed");
     await poll("the Wasm analysis findings", async () =>
         (await text("#dialog-title")) === "Extensions · Int3 padding runs");
     assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
         .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    // Both buttons and their keyboard equivalents share the same actions.
     // F3 underlines the findings in the view; the file stays clean.
-    await key("F3");
+    await clickFormButton("F3 Mark in views");
     await waitStatus("Marked 2 findings until the document changes");
     await poll("the clear-marks button", async () => (await text("#dialog-form")).includes("F3 Clear marks"));
     // F4 keeps them as comments, and F4 again takes them back.
-    await key("F4");
+    await clickFormButton("F4 Keep in Names");
     await waitStatus("Added 2 comments");
     await key("F4");
     await waitStatus("Removed 2 comments");
-    await key("F4");
+    await clickFormButton("F4 Keep in Names");
     await waitStatus("Added 2 comments");
     await evaluate('document.querySelectorAll("#dialog-form .extension-finding")[1].click()');
     await waitPosition("0000000000000038");
@@ -4000,6 +4028,20 @@ try {
     ["FO 10 · comment · [int3-runs] int3 padding", "FO 38 · comment · [int3-runs] int3 padding"]);
     await key("Escape");
     await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
+    await goto("3F");
+    assert.equal(await runNamed("extension.int3-runs.find"), "completed");
+    await poll("the empty rerun cleanup actions", async () => {
+        const dialog = await text("#dialog-form");
+        return dialog.includes("F3 Clear marks") && dialog.includes("F4 Remove from Names");
+    });
+    await key("F3");
+    await waitStatus("Marks cleared");
+    await clickFormButton("F4 Remove from Names");
+    await waitStatus("Removed 2 comments");
+    assert(!((await text("#dialog-form")).includes("F3 Mark in views")));
+    assert(!((await text("#dialog-form")).includes("F4 Keep in Names")));
+    await key("Escape");
+    await poll("the closed empty rerun", () => evaluate('document.querySelector("#popup").hidden'));
     await loadPlugin("spin.hxe", "spin.wasm");
     await waitStatus("Extension registered");
     await key("F11");
@@ -4026,8 +4068,7 @@ try {
     await selectFile("#file", peFixture);
     await loadPlugin("mz-header.hxe", "mz-header.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("MZ and PE headers");
+    assert.equal(await runNamed("extension.mz-header.inspect"), "completed");
     await poll("the extension view", async () =>
         (await text("#dialog-title")) === "Extensions · MZ and PE headers");
     const viewRows = await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > *")]
@@ -4081,9 +4122,13 @@ try {
     }
     await loadPlugin("command-menu.hxe", "command-menu.wasm");
     await waitStatus("Extension registered");
+    await cdpKey("G", "KeyG", 9);
+    await poll("the command menu from its suggested shortcut", async () =>
+        (await text("#dialog-title")) === "Extensions · Command menu");
+    await key("Escape");
+    await poll("the editor after the command shortcut", () => evaluate('document.querySelector("#popup").hidden'));
     const openCommand = async (label) => {
-        await key("F11");
-        await runEntry("Command menu");
+        assert.equal(await runNamed("extension.command-menu.open"), "completed");
         await poll("the command menu", async () =>
             (await text("#dialog-title")) === "Extensions · Command menu");
         await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
@@ -4101,7 +4146,7 @@ try {
     assert.equal(await text("#dialog-title"), "Extensions · Command menu");
     await key("Escape");
     await key("Escape");
-    console.log("PASS: Chromium opened dialogs of the editor from the rows of a Wasm module.");
+    console.log("PASS: Chromium ran a contributed plugin command through the shared command index and opened editor dialogs from its rows.");
 
     // A row with a link shows it first. The test keeps the URL instead of
     // opening a page of another server.
@@ -4114,8 +4159,7 @@ try {
     await evaluate("window.openedLinks = []; window.open = (...link) => { window.openedLinks.push(link); return null; }");
     const pressRow = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent.includes(${JSON.stringify(label)})).click()`);
-    await key("F11");
-    await runEntry("PE link time");
+    assert.equal(await runNamed("extension.pe-time.inspect"), "completed");
     await poll("the link time", async () => (await text("#dialog-title")) === "Extensions · PE link time"
         && evaluate('Boolean(document.querySelector("#dialog-form .extension-view"))'));
     const formatLink = "https://learn.microsoft.com/windows/win32/debug/pe-format";
@@ -4134,15 +4178,13 @@ try {
     await waitStatus("A browser cannot change the time of a file");
     await evaluate("delete window.open; delete window.openedLinks;");
     await key("Escape");
-    await key("Escape");
     console.log("PASS: Chromium showed the link of a Wasm module and opened it only after the answer.");
 
     // The module keeps the folded sections as private data. A File opened
     // later runs in another worker and gets them from localStorage.
     const extensionData = () => evaluate('localStorage.getItem("hiewbie.extension-data.mz-header")');
     const openHeaderView = async () => {
-        await key("F11");
-        await runEntry("MZ and PE headers");
+        assert.equal(await runNamed("extension.mz-header.inspect"), "completed");
         await poll("the extension view", async () =>
             (await text("#dialog-title")) === "Extensions · MZ and PE headers");
     };
@@ -4195,8 +4237,7 @@ try {
     await selectFile("#file", archiveFixture);
     await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("ZIP entries");
+    assert.equal(await runNamed("extension.zip-entries.browse"), "completed");
     await poll("the archive entries", async () => (await text("#dialog-title")) === "Extensions · ZIP entries");
     assert((await text("#dialog-form")).includes("1-1 of 1 entries"));
     const entryRow = `00050000 ${"0".padStart(12)}  stored     note.txt`;
@@ -4239,7 +4280,7 @@ try {
     await mode("Hex");
     await loadPlugin("png-chunks.hxe", "png-chunks.wasm");
     await waitStatus("Extension registered");
-    await key("F8");
+    assert.equal(await runNamed("extension.png-chunks.inspect"), "completed");
     await poll("the chunks of the image", async () =>
         (await text("#dialog-form")).includes("3 chunks; 1 wrong CRC"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
@@ -4290,8 +4331,49 @@ try {
     await runEntry("Stop following with Same bytes nearby");
     await waitStatus("Same bytes nearby no longer follows the cursor");
     assert.equal(await markedText(), "");
+
+    // The version 3 command opens the same analysis as a resident list beside
+    // the editor. It owns focus only while the user is in the list, follows
+    // cursor changes without a modal dialog, and remains independently
+    // closable.
+    await runNamed("extension.same-bytes.open");
+    const residentState = () => evaluate(`(() => ({
+        hidden: document.querySelector("#extension-resident").hidden,
+        toggleHidden: document.querySelector("#extension-resident-toggle").hidden,
+        title: document.querySelector("#extension-resident-title").textContent,
+        summary: document.querySelector("#extension-resident-summary").textContent,
+        rows: [...document.querySelectorAll("#extension-resident-view > button")]
+            .map((row) => row.textContent),
+        focused: document.querySelector("#editor-stage").dataset.residentFocused,
+        rowFocused: document.activeElement.matches("#extension-resident-view > button"),
+    }))()`);
+    const resident = await poll("the resident same-bytes list", async () => {
+        const state = await residentState();
+        return !state.hidden && !state.toggleHidden && state.title === "Same bytes nearby"
+            && state.focused === "true" && state.rowFocused && state.rows.length === 1 && state;
+    });
+    assert.match(resident.summary, /1 cop(?:y|ies)/);
+    assert(resident.rows[0].includes("00000040"), JSON.stringify(resident));
+    await key("Enter");
+    await poll("the resident row destination", async () =>
+        (await text("#position")).includes("00000040")
+        && (await residentState()).focused === "false");
+    await poll("the resident list after its cursor update", async () => {
+        const state = await residentState();
+        return !state.hidden && state.rows.length === 1 && state.rows[0].includes("00000018");
+    });
+    await click("#extension-resident-toggle");
+    await poll("focus returned to the resident list", async () => {
+        const state = await residentState();
+        return state.focused === "true" && state.rowFocused;
+    });
+    await click("#extension-resident-close");
+    await poll("the closed resident list", async () => {
+        const state = await residentState();
+        return state.hidden && state.toggleHidden;
+    });
     assert.deepEqual(await readFile(repeatedFixture), repeated);
-    console.log("PASS: Chromium let a Wasm module follow the cursor and removed its marks when stopped.");
+    console.log("PASS: Chromium kept legacy cursor-following marks and a focusable resident list in sync with the editor.");
 
     // What a module derives waits in the results until the user asks for it.
     const outputExample = fileURLToPath(new URL("../examples/plugins/copy-as-c/", import.meta.url));
@@ -4306,12 +4388,15 @@ try {
         await goto(offset);
         await key("*");
     }
-    // The catalog offers the entry only once the page knows about the block.
+    // The version 3 command appears in the ordinary command catalog only once
+    // the page knows about the loaded module. Its availability follows the
+    // completed block, and it reuses the established extension result flow.
     await waitStatus("Block marked");
-    await key("F11");
-    await runEntry("Block as a C array");
+    await runNamed("extension.copy-as-c.copy-as-c");
     await poll("the output results", async () =>
         (await text("#dialog-title")) === "Extensions · Block as a C array");
+    assert(!((await text("#dialog-form")).includes("F3 Mark in views")));
+    assert(!((await text("#dialog-form")).includes("F4 Keep in Names")));
     const outputControl = () => evaluate(`(() => {
         const control = document.querySelector("#dialog-form .extension-output");
         return { tag: control.tagName, text: control.textContent, name: control.download };
@@ -4353,8 +4438,7 @@ try {
     await loadPlugin("dwords-in-range.hxe", "dwords-in-range.wasm");
     await waitStatus("Extension registered");
     const openValues = async () => {
-        await key("F11");
-        await runEntry("Dwords in a range");
+        assert.equal(await runNamed("extension.dwords-in-range.find"), "completed");
         await poll("the form of the module", async () =>
             (await evaluate('document.querySelectorAll("#dialog-form label input").length')) === 2);
     };
@@ -4381,12 +4465,12 @@ try {
     await poll("the closed results", () => evaluate('document.querySelector("#popup").hidden'));
     await openValues();
     assert.deepEqual(await formValues(), ["401000", "401FFF"]);
-    // Cancel returns to the catalog.
+    // Cancel returns directly to the editor because this came from the
+    // ordinary command index, not the F11 catalog.
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((control) => control.textContent === "Cancel").click()`);
-    await poll("the catalog behind the form", async () => (await text("#dialog-title")) === "Extensions");
-    await key("Escape");
-    await poll("the closed catalog", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the closed contributed command form",
+        () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
 
@@ -4397,16 +4481,19 @@ try {
     }
     await loadPlugin("block-sum.hxe", "block-sum.wasm");
     await waitStatus("Extension registered");
+    await openApplicationMenu("Tools");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction("extension.block-sum.checksum"))})
+        .getAttribute("aria-disabled")`), "true");
+    await key("Escape");
     await runNamed("view.set-mode", '{"mode":"hex"}');
     assert.equal(await runNamed("block.select-file-range", '{"offset":8,"length":2}'), "completed",
         await text("#dialog-form"));
-    const openChoice = async (chosen) => {
-        await key("F11");
-        await runEntry("Checksum of the block");
+    const waitChoice = async (chosen) => {
         await poll("the list of the form", () => evaluate(
             `document.querySelector("#dialog-form label select")?.value === ${JSON.stringify(chosen)}`));
     };
-    await openChoice("CRC-32");
+    await runMenuAction("Tools", "extension.block-sum.checksum");
+    await waitChoice("CRC-32");
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form label option")]
         .map((item) => item.textContent)`), ["CRC-32", "CRC-16", "Adler-32", "Sum of bytes", "XOR of bytes"]);
     await evaluate(`(() => {
@@ -4415,9 +4502,19 @@ try {
     })()`);
     await poll("the result for the choice", async () =>
         (await text("#dialog-form")).includes("Sum of bytes: 00000010"));
+    const checksumResults = await text("#dialog-form");
+    assert(!checksumResults.includes("F3 Mark in views"));
+    assert(!checksumResults.includes("F4 Keep in Names"));
+    await key("F3");
+    await key("F4");
+    const unchangedChecksumResults = await text("#dialog-form");
+    assert(!unchangedChecksumResults.includes("F3 Clear marks"));
+    assert(!unchangedChecksumResults.includes("F4 Remove from Names"));
     await key("Escape");
     await poll("the closed checksum", () => evaluate('document.querySelector("#popup").hidden'));
-    await openChoice("Sum of bytes");
+    await openContext(await cellPoint(8));
+    await invokeContext("extension.block-sum.checksum");
+    await waitChoice("Sum of bytes");
     // F1 shows the help of the module, and F1 again the one of the editor.
     const formTitle = await text("#dialog-title");
     await key("F1");
@@ -4448,14 +4545,12 @@ try {
     await selectFile("#file", encodedFixture);
     await loadPlugin("base64-text.hxe", "base64-text.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Base64 text");
-    await waitStatus("Load an extension that provides base64 1");
+    assert.equal(await runNamed("extension.base64-text.inspect"), "failed");
+    assert((await text('#dialog-form [role="alert"]')).includes("base64 1"));
     await key("Escape");
     await loadPlugin("base64-decoder.hxe", "base64-decoder.wasm");
-    await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Base64 text");
+    await waitPlugin("Base64 decoder");
+    assert.equal(await runNamed("extension.base64-text.inspect"), "completed");
     await poll("the decoded text", async () =>
         (await text("#dialog-form")).includes("1 base64 texts"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
@@ -4483,8 +4578,7 @@ try {
     await waitStatus("Extension registered");
     const knownTitle = "Extensions · Look up the file by its hash";
     const askKnown = async () => {
-        await key("F11");
-        await runEntry("Look up the file by its hash");
+        assert.equal(await runNamed("extension.known-file.lookup"), "completed");
         await poll("the server field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
         await evaluate(`document.querySelector("#dialog-form select").value = ${JSON.stringify(lookupServer)}`);
         await runEntry("Run");
@@ -4580,8 +4674,7 @@ try {
     }
     await loadPlugin("file-type.hxe", "file-type.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Ask a program for the file type");
+    assert.equal(await runNamed("extension.file-type.identify"), "completed");
     await poll("the program field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
     await runEntry("Run");
     await poll("the refused program", async () =>
@@ -4651,8 +4744,7 @@ try {
     await waitStatus("Extension registered");
     const submitForm = () => evaluate('document.querySelector("#dialog-form button[type=submit]").click()');
     const openPatterns = async () => {
-        await key("F11");
-        await runEntry("Patterns from a file");
+        assert.equal(await runNamed("extension.pattern-list.find"), "completed");
         await poll("the file field", () => evaluate(
             'document.querySelector("#dialog-form label input")?.type === "file"'));
     };
@@ -4698,8 +4790,7 @@ try {
     await selectFile("#file", startFixture);
     await loadPlugin("file-diff.hxe", "file-diff.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Differences from a file");
+    assert.equal(await runNamed("extension.file-diff.compare"), "completed");
     await poll("the field for the other file", () => evaluate(
         'document.querySelector("#dialog-form label input")?.type === "file"'));
     await setFileInput("#dialog-form label input", [tooLargeFixture]);
@@ -4717,8 +4808,7 @@ try {
 
     // Text on the clipboard can stand in for a file, and a refusal starts nothing.
     await evaluate(`navigator.clipboard.stored = "\\0\\0!\\0"`);
-    await key("F11");
-    await runEntry("Differences from a file");
+    assert.equal(await runNamed("extension.file-diff.compare"), "completed");
     await poll("the field for the other file", () => evaluate(
         'document.querySelector("#dialog-form label input")?.type === "file"'));
     await evaluate(`navigator.clipboard.readText = () => Promise.reject(new DOMException("", "NotAllowedError"))`);
@@ -4751,9 +4841,10 @@ try {
     await runEntry("Map of the file");
     // The rows of the map, and whether the dialog shows them to their ends.
     const mapView = () => evaluate(`(() => {
-        const list = document.querySelector(".extension-view");
+        const list = document.querySelector("#dialog-form .extension-view");
         if (!list || document.querySelector("#dialog-title").textContent !== "Extensions · Map of the file") return null;
         const texts = [...list.children].map((row) => row.textContent.slice(9));
+        if (!texts.length) return null;
         return {
             columns: texts[0].length, rows: texts.length,
             whole: list.scrollWidth <= list.clientWidth && list.scrollHeight <= list.clientHeight,
@@ -4781,7 +4872,7 @@ try {
     const shownAddress = () => evaluate('document.activeElement.textContent.slice(0, 8)');
     const address = (column, row) => ((row * shown.columns + column) * part).toString(16).toUpperCase().padStart(8, "0");
     // The arrow keys select a character, and the module zooms in there.
-    await evaluate('document.querySelector(".extension-view > button").focus()');
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');
     for (const name of ["ArrowDown", "ArrowRight", "ArrowRight"]) await key(name);
     assert.equal(await shownAddress(), address(2, 1));
     await key("+");
@@ -4791,7 +4882,7 @@ try {
     assert.equal(await shownAddress(), address(2, 1));
     // A click selects a character, and a double click goes to its bytes.
     const cell = await evaluate(`(() => {
-        const box = document.querySelector(".extension-view").children[3].querySelector('[data-column="5"]')
+        const box = document.querySelector("#dialog-form .extension-view").children[3].querySelector('[data-column="5"]')
             .getBoundingClientRect();
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     })()`);
@@ -4802,7 +4893,7 @@ try {
     };
     await clickCell(1);
     await poll("the clicked character", async () => (await shownAddress()) === address(5, 3));
-    assert(await evaluate('document.querySelector(".extension-view .row-selected").dataset.column === "5"'));
+    assert(await evaluate('document.querySelector("#dialog-form .extension-view .row-selected").dataset.column === "5"'));
     await clickCell(1);
     await clickCell(2);
     await poll("the bytes of the character", async () =>
@@ -4826,8 +4917,7 @@ try {
     await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
     await loadPlugin("names-to-header.hxe", "names-to-header.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Names as a C header");
+    assert.equal(await runNamed("extension.names-to-header.export"), "completed");
     await poll("the header from the names", async () =>
         (await text("#dialog-title")) === "Extensions · Names as a C header"
         && (await text("#dialog-form")).includes("1 name as a C header"));
@@ -4861,8 +4951,7 @@ try {
     await loadPlugin("section-entropy.hxe", "section-entropy.wasm");
     await waitStatus("Extension registered");
     await goto("40");
-    await key("F11");
-    await runEntry("Entropy of sections");
+    assert.equal(await runNamed("extension.section-entropy.analyze"), "completed");
     await poll("the sections of the File", async () => (await text("#dialog-form"))
         .includes("0 of 1 mapped parts have more than 7.50 bits per byte in mapped.elf"));
     const sectionRow = "#dialog-form .extension-view > button";
@@ -4882,8 +4971,7 @@ try {
     await writeFile(symbolFixture, "0000000000400010 T run_once\n                 U exit\n");
     await loadPlugin("nm-names.hxe", "nm-names.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Names from nm");
+    assert.equal(await runNamed("extension.nm-names.import"), "completed");
     await poll("the field for the list", () => evaluate(
         'document.querySelector("#dialog-form label input")?.type === "file"'));
     await setFileInput("#dialog-form label input", [symbolFixture]);
@@ -4965,8 +5053,7 @@ try {
     await key("*");
     await waitStatus("Block marked");
     const reviewEdit = async () => {
-        await key("F11");
-        await runEntry("Int3 padding to NOP");
+        assert.equal(await runNamed("extension.int3-to-nop.replace"), "completed");
         await poll("the edit proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
         const review = await text("#dialog-form");
         for (const line of ["12 bytes in 2 ranges, 00000010-0000003F",
@@ -5015,8 +5102,7 @@ try {
         await key("*");
     }
     await waitStatus("Block marked");
-    await key("F11");
-    await runEntry("Hex text to bytes");
+    assert.equal(await runNamed("extension.hex-to-bytes.decode"), "completed");
     await poll("the resize proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
     const resizeReview = await text("#dialog-form");
     for (const line of ["-11 +4 bytes in 1 range, 00000000-0000000A",
@@ -5057,8 +5143,7 @@ try {
     await loadPlugin("pe-checksum.hxe", "pe-checksum.wasm");
     await waitStatus("Extension registered");
     const runChecksum = async (action) => {
-        await key("F11");
-        await runEntry("PE checksum");
+        assert.equal(await runNamed("extension.pe-checksum.inspect"), "completed");
         await poll("the action of the module", () =>
             evaluate('Boolean(document.querySelector("#dialog-form label select"))'));
         await evaluate(`document.querySelector("#dialog-form label select").value = ${JSON.stringify(action)}`);
@@ -5111,8 +5196,7 @@ try {
     await mode("Hex");
     await loadPlugin("library-symbols.hxe", "library-symbols.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Symbols of a library");
+    assert.equal(await runNamed("extension.library-symbols.inspect"), "completed");
     await poll("the form of the module", () => evaluate('Boolean(document.querySelector("#dialog-form label input"))'));
     await submitForm();
     const libraryView = async () => evaluate(`document.querySelector("#dialog-form .extension-view")?.textContent ?? ""`);

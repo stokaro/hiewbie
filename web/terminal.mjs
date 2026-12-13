@@ -10,6 +10,14 @@ const status = document.querySelector("#status");
 const keys = document.querySelector("#keys");
 const fileInput = document.querySelector("#file");
 const extensionMenu = document.querySelector("#extension-menu");
+const extensionResidentToggle = document.querySelector("#extension-resident-toggle");
+const extensionResident = document.querySelector("#extension-resident");
+const extensionResidentBack = document.querySelector("#extension-resident-back");
+const extensionResidentClose = document.querySelector("#extension-resident-close");
+const extensionResidentTitle = document.querySelector("#extension-resident-title");
+const extensionResidentSummary = document.querySelector("#extension-resident-summary");
+const extensionResidentStopped = document.querySelector("#extension-resident-stopped");
+const extensionResidentView = document.querySelector("#extension-resident-view");
 const download = document.querySelector("#download");
 const popup = document.querySelector("#popup");
 const dialogTitle = document.querySelector("#dialog-title");
@@ -53,6 +61,9 @@ let menuBar;
 let pendingContextTarget;
 let pendingEditExit;
 let physicalKeyLayer = "normal";
+let residentExtensionData;
+let residentExtensionSignature = "";
+let residentExtensionSize = "";
 
 function workspaceMode() {
     return document.body.dataset.workspaceMode === "terminal" ? "terminal" : "browser";
@@ -609,6 +620,210 @@ function renderViewport(lines, previousLines) {
     while (viewport.children.length > lines.length) viewport.lastElementChild.remove();
 }
 
+function residentPartAt(row, column) {
+    if (!row.parts?.length) return -1;
+    return Math.max(0, row.parts.findLastIndex(([start]) => start <= column));
+}
+
+function fillResidentRow(element, row) {
+    const address = document.createElement("span");
+    address.className = "resident-row-address";
+    address.textContent = `${row.offset ?? " ".repeat(8)} `;
+    element.append(address);
+    const ends = (row.parts ?? []).flatMap(([start, length]) => [start, start + length]);
+    let column = 0;
+    for (const { text, style } of row.segments?.length ? row.segments : [{ text: row.text }]) {
+        const characters = [...text];
+        const end = column + characters.length;
+        const cuts = [column, ...ends.filter((at) => at > column && at < end), end];
+        for (let cut = 1; cut < cuts.length; cut++) {
+            if (cuts[cut] === cuts[cut - 1]) continue;
+            const piece = document.createElement("span");
+            piece.textContent = characters.slice(cuts[cut - 1] - column, cuts[cut] - column).join("");
+            if (style) piece.className = `row-${style}`;
+            if (row.parts?.length) piece.dataset.column = cuts[cut - 1];
+            element.append(piece);
+        }
+        column = end;
+    }
+}
+
+function paintResidentSelection() {
+    const data = residentExtensionData;
+    if (!data) return;
+    for (const [index, element] of [...extensionResidentView.children].entries()) {
+        const row = data.view[index];
+        const selected = index === data.selected;
+        element.setAttribute("aria-selected", String(selected));
+        element.querySelector(".resident-row-address").textContent = `${row.offset ?? " ".repeat(8)} `;
+        for (const piece of element.querySelectorAll("[data-column]")) {
+            piece.classList.remove("row-selected");
+        }
+        const part = residentPartAt(row, data.column);
+        if (!selected || part < 0) continue;
+        const [start, length, offset] = row.parts[part];
+        element.querySelector(".resident-row-address").textContent = `${offset} `;
+        for (const piece of element.querySelectorAll("[data-column]")) {
+            const column = Number(piece.dataset.column);
+            piece.classList.toggle("row-selected", column >= start && column < start + length);
+        }
+    }
+}
+
+function selectResidentRow(row, column, focus = true) {
+    const data = residentExtensionData;
+    if (!data?.view.length) return;
+    data.selected = Math.min(data.view.length - 1, Math.max(0, row));
+    data.column = Math.max(0, column);
+    paintResidentSelection();
+    const entry = extensionResidentView.children[data.selected];
+    if (focus) entry?.focus({ preventScroll: true });
+    entry?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    send("extension_resident_select", { row: data.selected, column: data.column });
+}
+
+function setResidentFocus(focused) {
+    if (!residentExtensionData) return;
+    residentExtensionData.focused = focused;
+    document.querySelector("#editor-stage").dataset.residentFocused = String(focused);
+    send("extension_resident_focus", { focused });
+    if (focused) {
+        extensionResidentView.children[residentExtensionData.selected]?.focus({ preventScroll: true });
+    } else {
+        focusEditor();
+    }
+}
+
+function sendResidentViewSize() {
+    if (!residentExtensionData || extensionResident.hidden || !extensionResidentView.clientWidth
+        || !extensionResidentView.clientHeight) return;
+    const style = getComputedStyle(extensionResidentView);
+    textMeter.font = `${style.fontSize} ${style.fontFamily}`;
+    const character = textMeter.measureText("0").width;
+    const line = parseFloat(style.lineHeight);
+    if (!(character > 0 && line > 0)) return;
+    const columns = Math.max(1, Math.floor(extensionResidentView.clientWidth / character) - 10);
+    const rows = Math.max(1, Math.floor(extensionResidentView.clientHeight / line));
+    const size = `${residentExtensionData.id} ${columns} ${rows}`;
+    if (size === residentExtensionSize) return;
+    residentExtensionSize = size;
+    send("extension_resident_size", { columns, rows });
+}
+
+function renderResidentExtension(data) {
+    if (!data) {
+        residentExtensionData = undefined;
+        residentExtensionSignature = "";
+        residentExtensionSize = "";
+        extensionResident.hidden = true;
+        extensionResidentToggle.hidden = true;
+        document.querySelector("#editor-stage").removeAttribute("data-resident-focused");
+        extensionResidentView.replaceChildren();
+        return;
+    }
+    const opened = !residentExtensionData || residentExtensionData.id !== data.id;
+    const signature = JSON.stringify([data.id, data.kind, data.summary, data.stopped, data.view]);
+    const previousScroll = extensionResidentView.scrollTop;
+    residentExtensionData = data;
+    extensionResident.hidden = false;
+    extensionResidentToggle.hidden = false;
+    extensionResidentToggle.textContent = data.name;
+    extensionResidentTitle.textContent = data.name;
+    extensionResidentSummary.textContent = data.summary;
+    extensionResidentStopped.hidden = !data.stopped;
+    extensionResidentStopped.textContent = data.stopped ?? "";
+    extensionResident.dataset.kind = data.kind;
+    document.querySelector("#editor-stage").dataset.residentFocused = String(data.focused);
+    if (signature !== residentExtensionSignature) {
+        residentExtensionSignature = signature;
+        extensionResidentView.replaceChildren(...data.view.map((row, index) => {
+            const entry = document.createElement("button");
+            entry.type = "button";
+            entry.dataset.row = index;
+            fillResidentRow(entry, row);
+            entry.addEventListener("click", (event) => {
+                if (frame?.extension_run) return;
+                const piece = event.target.closest("[data-column]");
+                const column = piece ? Number(piece.dataset.column) : (residentExtensionData?.column ?? 0);
+                selectResidentRow(index, column, false);
+                if (event.detail === 2 && (row.offset || row.parts?.length)) {
+                    send("extension_resident_open", { row: index, column });
+                }
+            });
+            entry.addEventListener("focus", () => {
+                if (residentExtensionData?.selected !== index) {
+                    selectResidentRow(index, residentExtensionData?.column ?? 0, false);
+                }
+            });
+            return entry;
+        }));
+        extensionResidentView.scrollTop = opened ? 0 : previousScroll;
+    }
+    paintResidentSelection();
+    const busy = Boolean(frame?.extension_run);
+    extensionResident.setAttribute("aria-busy", String(busy));
+    if (opened && data.focused) {
+        requestAnimationFrame(() => {
+            extensionResidentView.children[data.selected]?.focus({ preventScroll: true });
+            sendResidentViewSize();
+        });
+    } else {
+        requestAnimationFrame(sendResidentViewSize);
+    }
+}
+
+extensionResidentToggle.addEventListener("click", () => setResidentFocus(true));
+extensionResidentBack.addEventListener("click", () => setResidentFocus(false));
+extensionResidentClose.addEventListener("click", () => send("extension_resident_close"));
+viewport.addEventListener("pointerdown", () => {
+    if (residentExtensionData?.focused) setResidentFocus(false);
+});
+extensionResidentView.addEventListener("keydown", (event) => {
+    if (!residentExtensionData || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (frame?.extension_run && event.key !== "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+    }
+    const data = residentExtensionData;
+    const row = data.selected;
+    const listed = data.view[row];
+    if (!listed) return;
+    if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setResidentFocus(false);
+        return;
+    }
+    const rowStep = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (rowStep && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectResidentRow(row + rowStep, data.column);
+        return;
+    }
+    const partStep = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (partStep && !event.shiftKey && listed.parts?.length) {
+        event.preventDefault();
+        event.stopPropagation();
+        const part = Math.min(listed.parts.length - 1,
+            Math.max(0, residentPartAt(listed, data.column) + partStep));
+        selectResidentRow(row, listed.parts[part][0]);
+        return;
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        send("extension_resident_open", { row, column: data.column });
+        return;
+    }
+    if (!event.shiftKey && /^[ -~]$/.test(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        send("extension_resident_action", { row, column: data.column, key: event.key });
+    }
+});
+
 function renderFrame(next, name, id, requestId) {
     contextMenu?.close();
     menuBar?.close();
@@ -647,6 +862,7 @@ function renderFrame(next, name, id, requestId) {
     renderChecksumReview(frame.checksum_review);
     renderStrings(frame.strings);
     renderExtensionResults(frame.extension_results);
+    renderResidentExtension(frame.extension_resident);
     askExtensionRequest(frame.extension_run);
     renderLogical(frame.logical);
     renderBlockTransfer(frame.block_transfer);
@@ -2306,18 +2522,27 @@ function showTextOptions() {
     };
     const detectFile = button("Detect file", () => detect(false));
     const detectSelection = button("Detect selection", () => detect(true));
+    const apply = button("Apply", null, "submit");
     detectSelection.disabled = !frame.block_marked;
     openPanel("Text presentation", [query, encodingLabel, lineFeedLabel, wrap.wrapper, tabs.wrapper,
-        detected, detectFile, detectSelection, report, button("Apply", null, "submit"), button("Esc", closePanel)]);
-    dialogForm.onsubmit = (event) => {
+        detected, detectFile, detectSelection, report, apply, button("Esc", closePanel)]);
+    const owner = dialogState;
+    dialogForm.onsubmit = async (event) => {
         event.preventDefault();
-        if (!encoding.value) return;
-        send("text_options", {
+        if (!encoding.value || apply.disabled) return;
+        apply.disabled = true;
+        const next = await send("text_options", {
             encoding: encoding.value,
             line_feed: lineFeed.value,
             wrap: wrap.field.checked,
             tabs: tabs.field.checked,
         });
+        if (dialogState !== owner || popup.hidden) return;
+        if (!next || next.request_failed) {
+            apply.disabled = false;
+            report.textContent = next?.status || "Text presentation could not be updated.";
+            return;
+        }
         closePanel();
     };
 }
@@ -3501,7 +3726,7 @@ function showExtensions() {
     if (!frame || frame.editing || frame.searching || exporting) return;
     const load = document.createElement("input");
     load.type = "file";
-    // A version 2 manifest names a .wasm module, selected with it.
+    // A version 2 or 3 manifest names a .wasm module, selected with it.
     load.multiple = true;
     load.accept = ".hxe,.wasm,text/plain,application/wasm";
     load.hidden = true;
@@ -3526,7 +3751,7 @@ function showExtensions() {
                 .decode(await file.arrayBuffer());
             if (opened !== documentVersion) return;
             const lines = input.split(/\r?\n/);
-            if (lines[0] !== "hiewbie-extension 2") {
+            if (!["hiewbie-extension 2", "hiewbie-extension 3"].includes(lines[0])) {
                 send("register_extension", { input });
                 return;
             }
@@ -3583,11 +3808,13 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
-function runExtension(extension, index, values = []) {
+function runExtension(extension, index, values = [], commandId = null) {
     if (extension.storage) {
         send("extension_data", { id: extension.storage, data: storedExtensionData(extension.storage) });
     }
-    return send("run_extension", { index, arguments: values });
+    return commandId
+        ? send("run_extension_command", { id: commandId, arguments: values })
+        : send("run_extension", { index, arguments: values });
 }
 
 // The extension that F1 is about, if its manifest has help: the one whose form
@@ -3690,7 +3917,7 @@ function askExtensionValue(data, { key, label, description, asks }, index) {
 }
 
 // Opens over the catalog, so Cancel returns there. The worker checks the text.
-function showExtensionArguments(extension, index) {
+function showExtensionArguments(extension, index, commandId = null) {
     const note = extensionNote();
     const fields = extension.arguments.map((argument) => extensionField(argument, note));
     const run = button("Run", null, "submit");
@@ -3715,7 +3942,7 @@ function showExtensionArguments(extension, index) {
             activeSession.worker.postMessage({ kind: "extension_file", file: chosen, index, argument });
             return chosen.name;
         });
-        const next = await runExtension(extension, index, values);
+        const next = await runExtension(extension, index, values, commandId);
         if (!dialogForm.contains(run)) return;
         if (next && !next.request_failed) {
             closePanelStack();
@@ -3880,6 +4107,7 @@ function renderExtensionResults(data) {
     const reviewing = Boolean(data.proposal);
     const shown = {
         ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive,
+        kept: data.kept, markAvailable: data.mark_available, keepAvailable: data.keep_available,
         live: data.live, earlier: data.earlier,
     };
     const problem = [];
@@ -4097,11 +4325,23 @@ function renderExtensionResults(data) {
         entry.dataset.extensionKey = key;
         return entry;
     });
-    const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
-        () => send("extension_mark", { ticket: data.ticket }));
-    mark.title = "Underline the findings in the views until the document changes";
-    const keep = button("F4 Keep in Names", () => send("extension_keep", { ticket: data.ticket }));
-    keep.title = "Add the findings to Names; choose again to remove them";
+    const findingActions = [];
+    if (data.mark_available) {
+        const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
+            () => send("extension_mark", { ticket: data.ticket }));
+        mark.title = data.marked
+            ? "Remove this extension's marks from the views"
+            : "Underline the findings in the views until the document changes";
+        findingActions.push(mark);
+    }
+    if (data.keep_available) {
+        const keep = button(data.kept ? "F4 Remove from Names" : "F4 Keep in Names",
+            () => send("extension_keep", { ticket: data.ticket }));
+        keep.title = data.kept
+            ? "Remove this extension's earlier findings from Names"
+            : "Add the findings to Names";
+        findingActions.push(keep);
+    }
     releaseExtensionOutput();
     extensionResultsPanel = { ...shown, output: data.output };
     const save = [];
@@ -4126,7 +4366,7 @@ function renderExtensionResults(data) {
     }
     const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...problem, ...view, ...actions, ...rows, ...save, mark, keep, ...header, ...help,
+        [summary, ...problem, ...view, ...actions, ...rows, ...save, ...findingActions, ...header, ...help,
             button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
@@ -4792,6 +5032,16 @@ function getBrowserActions() {
             ready, "Wait for the editor to become ready.", "Read the current controls and browser shortcuts."),
         action("advanced.commands", "Advanced commands", "Tools", showCommands,
             available, waiting, "Use command IDs and structured JSON arguments.", "", ["developer", "catalog", "schema"]),
+        ...(frame?.extension_commands ?? []).filter((command) => command.main).map((command) => {
+            const catalogCommand = { ...command, browser: "extension" };
+            const restriction = commandRestriction(catalogCommand);
+            const shortcut = contributedCommandShortcut(command);
+            const description = command.shortcut && !shortcut
+                ? `${command.description} Suggested shortcut ${command.shortcut} conflicts with another extension.`
+                : command.description;
+            return action(command.id, command.name, "Tools", () => runContributedCommand(command.id),
+                !restriction, restriction, description, shortcut, ["extension", "plugin"]);
+        }),
     ];
 }
 
@@ -4843,6 +5093,7 @@ function showActionPalette(group = "All") {
 
 function commandRestriction(command) {
     if (command.browser === "unsupported") return command.reason;
+    if (command.browser === "extension") return command.unavailable ?? "";
     if (command.browser === "download-copy" && !frame.editing) return "Enter edit mode first.";
     if (command.browser === "assembler" && (!frame.editing || frame.mode !== "Decode")) {
         return "The assembler requires Decode edit mode.";
@@ -4879,8 +5130,77 @@ function commandRestriction(command) {
     return "";
 }
 
+function currentCommandCatalog() {
+    const contributed = (frame?.extension_commands ?? []).map((command) => ({
+        ...command,
+        browser: "extension",
+    }));
+    return [...commandCatalog, ...contributed]
+        .sort((left, right) => left.id.localeCompare(right.id));
+}
+
+function contributedCommandShortcut(command) {
+    if (!command.shortcut) return "";
+    const owners = (frame?.extension_commands ?? [])
+        .filter((candidate) => candidate.shortcut === command.shortcut);
+    return owners.length === 1 ? command.shortcut : "";
+}
+
+function extensionShortcutMatches(shortcut, event) {
+    const parts = shortcut.split("+");
+    const code = parts.pop();
+    const modifiers = new Set(parts);
+    if (event.shiftKey !== modifiers.has("Shift")
+        || event.ctrlKey !== modifiers.has("Ctrl")
+        || event.altKey !== modifiers.has("Alt")
+        || event.metaKey) return false;
+    if (/^F(?:[1-9]|1[0-2])$/.test(code)) return event.key === code;
+    return [...code].length === 1 && event.key.toLowerCase() === code.toLowerCase();
+}
+
+function runContributedShortcut(event) {
+    // Plain typing and function keys belong to the editor. Function keys and
+    // browser/OS-reserved chords have already been handled before this call.
+    if ((!event.altKey && !event.ctrlKey) || !frame || operationBusy()) return false;
+    const commands = (frame.extension_commands ?? [])
+        .filter((command) => command.shortcut && extensionShortcutMatches(command.shortcut, event));
+    if (!commands.length) return false;
+    if (commands.length !== 1) {
+        status.textContent = "Extension shortcut conflict; use Advanced commands.";
+        return true;
+    }
+    runContributedCommand(commands[0].id);
+    return true;
+}
+
+async function runContributedCommand(id) {
+    const command = frame?.extension_commands?.find((candidate) => candidate.id === id);
+    if (!command) {
+        status.textContent = "Extension command is no longer registered.";
+        return false;
+    }
+    const restriction = commandRestriction({ ...command, browser: "extension" });
+    if (restriction) {
+        status.textContent = restriction;
+        return false;
+    }
+    const extension = frame.extensions[command.extension];
+    if (!extension) {
+        status.textContent = "Extension command is no longer registered.";
+        return false;
+    }
+    closePanelStack();
+    if (extension.arguments.length) {
+        showExtensionArguments(extension, command.extension, command.id);
+    } else {
+        await runExtension(extension, command.extension, [], command.id);
+    }
+    return true;
+}
+
 function showCommands() {
     if (!frame || frame.searching || exporting) return;
+    const commands = currentCommandCatalog();
     const selector = document.createElement("select");
     const commandLabel = document.createElement("label");
     commandLabel.append("Command", selector);
@@ -4890,7 +5210,7 @@ function showCommands() {
     placeholder.disabled = true;
     placeholder.selected = true;
     selector.append(placeholder);
-    for (const command of commandCatalog) {
+    for (const command of commands) {
         const item = document.createElement("option");
         item.value = command.id;
         item.textContent = command.id;
@@ -4920,7 +5240,7 @@ function showCommands() {
     const version = documentVersion;
 
     selector.addEventListener("change", () => {
-        selected = commandCatalog.find((command) => command.id === selector.value);
+        selected = commands.find((command) => command.id === selector.value);
         const restriction = commandRestriction(selected);
         description.textContent = selected.description;
         const describedArguments = selected.browser === "character" ? [] : selected.arguments;
@@ -4954,7 +5274,9 @@ function showCommands() {
             note.hidden = false;
             return;
         }
-        if (["editor", "annotations"].includes(selected.browser)) {
+        if (selected.browser === "extension") {
+            await runContributedCommand(selected.id);
+        } else if (["editor", "annotations"].includes(selected.browser)) {
             const command = selected;
             let args = {};
             if (!argumentsInput.wrapper.hidden) {
@@ -5390,6 +5712,20 @@ function contextActions() {
     if (frame.block_marked) {
         for (const id of ["block.copy", "block.move", "block.delete", "block.clear"]) add(id);
     } else if (!frame.editing && frame.mode !== "Text") add("block.select-all");
+    for (const command of frame.extension_commands ?? []) {
+        if (!command.context) continue;
+        const restriction = commandRestriction({ ...command, browser: "extension" });
+        actions.push({
+            id: command.id,
+            label: command.name,
+            group: "Extensions",
+            enabled: !restriction,
+            reason: restriction,
+            shortcut: "",
+            targeted: true,
+            description: command.description,
+        });
+    }
     actions.push({ id: "context.commands", label: "All commands…", group: "Tools",
         enabled: true, reason: "", shortcut: "⌘K", targeted: false });
     return actions;
@@ -5454,7 +5790,8 @@ async function executeContextAction(snapshot, id) {
             return;
         }
     }
-    executeBrowserAction(id);
+    if (id.startsWith("extension.")) await runContributedCommand(id);
+    else executeBrowserAction(id);
 }
 
 function requestContextMenu(event, { keyboard = false } = {}) {
@@ -5834,15 +6171,22 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (event.altKey) {
-        if (!popup.hidden || event.ctrlKey || event.shiftKey || !frame || operationBusy()) return;
+        if (!popup.hidden || event.ctrlKey || !frame || operationBusy()) return;
         let action;
-        if (lower === "p") action = saveScreen;
-        else if (key === "=") action = showCalculator;
-        else if (lower === "k") action = showChecksum;
-        else if (lower === "m" && !frame.editing && frame.mode === "Hex") action = () => showAnnotations("color");
-        else if (lower === "n" && !frame.editing && frame.mode === "Hex") action = () => send("named", { id: "annotations.next-color" });
-        else if (lower === "j" && frame.editing && frame.dirty) action = showPatches;
+        if (!event.shiftKey) {
+            if (lower === "p") action = saveScreen;
+            else if (key === "=") action = showCalculator;
+            else if (lower === "k") action = showChecksum;
+            else if (lower === "m" && !frame.editing && frame.mode === "Hex") action = () => showAnnotations("color");
+            else if (lower === "n" && !frame.editing && frame.mode === "Hex") action = () => send("named", { id: "annotations.next-color" });
+            else if (lower === "j" && frame.editing && frame.dirty) action = showPatches;
+        }
         if (action) { event.preventDefault(); action(); }
+        else if (!field && runContributedShortcut(event)) event.preventDefault();
+        return;
+    }
+    if (popup.hidden && !field && runContributedShortcut(event)) {
+        event.preventDefault();
         return;
     }
     let action;
@@ -5912,10 +6256,12 @@ document.addEventListener("keydown", (event) => {
             action = () => extensionRequestPanel.refuse.click();
         }
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
-        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
+        else if (extensionResultsPanel && extensionResultsPanel.markAvailable
+            && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
             action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
         }
-        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
+        else if (extensionResultsPanel && extensionResultsPanel.keepAvailable
+            && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
             action = () => send("extension_keep", { ticket: extensionResultsPanel.ticket });
         }
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F8" && !panelStack.length
@@ -6009,11 +6355,17 @@ download.addEventListener("click", () => {
     // The document stays based on the selected File. An OS download is not
     // an acknowledgment that the original file was replaced.
 });
-window.addEventListener("resize", sendExtensionViewSize);
+window.addEventListener("resize", () => {
+    sendExtensionViewSize();
+    sendResidentViewSize();
+});
 new ResizeObserver(() => {
     cancelPointerGesture();
     if (frame && !exporting) send("resize", size());
 }).observe(viewport);
+new ResizeObserver(() => {
+    sendResidentViewSize();
+}).observe(extensionResidentView);
 document.fonts.ready.then(() => {
     // The local monospace face can finish after the initial worker viewport.
     // Re-measure once so rendered columns and pointer hit geometry agree.

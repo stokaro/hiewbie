@@ -1,11 +1,16 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=byte-map
 name=Map of the file
 version=1.0.0
 module=byte-map.wasm
-sha256=7eb9cdef36f33b6d0d56d36ef0a9a73871551c79cb7755a2cc80b311c6e0013b
+sha256=3cb0dd54f7c43fa3eba94fecad2739c5e638e8b8b6f8e19147cfa2dcb5c852bd
 input=document
 reads=view
+command=open:-:File map:Open the resident byte map
+placement=open:index,main,context
+applies=open:document,idle
+view=map:open:File map:map
+subscribe=map:cursor,selection,revision,mode,focus,size
 help=Shows the file as a map that fills the window. Each character
 help=stands for a part of the file and says what its first bytes
 help=are:

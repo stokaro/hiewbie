@@ -1,9 +1,10 @@
 //! Example hiewbie plugin that calls another plugin, plugin ABI 1.
 //!
-//! Finds base64 in the bytes from the cursor and shows the text it decodes
-//! to. The decoding itself is the service `base64` version 1, which the
-//! `base64-decoder` example provides. The manifest names the service with a
-//! `uses=` line, and the host refuses to run the module without it.
+//! Contributes the `extension.base64-text.inspect` command. It finds base64 in
+//! the bytes from the cursor and shows the text it decodes to. The decoding
+//! itself is the service `base64` version 1, which the `base64-decoder` example
+//! provides. The manifest names the service with a `uses=` line, and the host
+//! disables the command until that dependency is ready.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "known-file",
   "title": "Hiewbie native: Look up the file by its hash",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "known-file": {
-      "manifest_sha256": "a3cdb97ab1cc73d5d2be503b785c7553ea37a2ac3796dd5040d12c4023392487",
+      "manifest_sha256": "b8ba962514ebbeb0c7785e46aacbef1ee479ee8434d91f97221b913ea6975771",
       "module_sha256": "785e312216a397569fd732d985ec79105026669dc9156480256370322c6b52e7"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_formats::known_file",
+    "sha256": "af1eeb414761364aa602c7fbc21a5f931272b31b41ae2570e11f7a24722ad093"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -50,7 +58,11 @@
       "visible": "Look up the file by its hash"
     },
     {
-      "caption": "Enter: choose the hashlookup server",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: choose the hashlookup server",
       "visible": "Server"
     },
     {
@@ -81,87 +93,93 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "81f3b8c8f94ef0220e64fcb3e9a5cb5b8a786ae1d5f0757b7ab1df67ed896223"
+    "sha256": "0faf6fb9f7bd7550ec67d05abcbdc137e46819ce330996a2ef9b089f0d17fa13"
   },
   "rendering": {
-    "frames": 11,
+    "frames": 12,
     "width": 888,
     "height": 733,
-    "duration_ms": 24200,
+    "duration_ms": 26400,
     "hold_ms": 2200,
-    "capture_duration_ms": 2490,
-    "selected_until_ms": 2131,
+    "capture_duration_ms": 2521,
+    "selected_until_ms": 2324,
     "source_cast": "native-demo.cast",
-    "source_sha256": "81f3b8c8f94ef0220e64fcb3e9a5cb5b8a786ae1d5f0757b7ab1df67ed896223",
+    "source_sha256": "0faf6fb9f7bd7550ec67d05abcbdc137e46819ce330996a2ef9b089f0d17fa13",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "SHA-256 lookup: local demonstration server, generated reply",
-        "marker_time_ms": 397,
-        "capture_time_ms": 398,
-        "last_output_time_ms": 296
+        "marker_time_ms": 368,
+        "capture_time_ms": 369,
+        "last_output_time_ms": 268
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 398,
-        "capture_time_ms": 551,
-        "last_output_time_ms": 398
+        "marker_time_ms": 369,
+        "capture_time_ms": 524,
+        "last_output_time_ms": 369
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 551,
-        "capture_time_ms": 704,
-        "last_output_time_ms": 551
+        "marker_time_ms": 524,
+        "capture_time_ms": 680,
+        "last_output_time_ms": 525
       },
       {
         "caption": "Type known-file.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 704,
-        "capture_time_ms": 857,
-        "last_output_time_ms": 704
+        "marker_time_ms": 680,
+        "capture_time_ms": 836,
+        "last_output_time_ms": 681
       },
       {
         "caption": "Enter: load Look up the file by its hash",
-        "marker_time_ms": 857,
-        "capture_time_ms": 1010,
-        "last_output_time_ms": 857
+        "marker_time_ms": 836,
+        "capture_time_ms": 992,
+        "last_output_time_ms": 837
       },
       {
-        "caption": "Enter: choose the hashlookup server",
-        "marker_time_ms": 1010,
-        "capture_time_ms": 1165,
-        "last_output_time_ms": 1011
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 992,
+        "capture_time_ms": 1155,
+        "last_output_time_ms": 1029
+      },
+      {
+        "caption": "Command index: choose the hashlookup server",
+        "marker_time_ms": 1155,
+        "capture_time_ms": 1325,
+        "last_output_time_ms": 1163
       },
       {
         "caption": "Right: select the local demo server at 127.0.0.1:5000",
-        "marker_time_ms": 1165,
-        "capture_time_ms": 1319,
-        "last_output_time_ms": 1166
+        "marker_time_ms": 1325,
+        "capture_time_ms": 1487,
+        "last_output_time_ms": 1326
       },
       {
         "caption": "Review the hash-only request before sending it",
-        "marker_time_ms": 1319,
-        "capture_time_ms": 1521,
-        "last_output_time_ms": 1417
+        "marker_time_ms": 1487,
+        "capture_time_ms": 1697,
+        "last_output_time_ms": 1584
       },
       {
         "caption": "Enter: send one request to the local demonstration server",
-        "marker_time_ms": 1521,
-        "capture_time_ms": 1726,
-        "last_output_time_ms": 1618
+        "marker_time_ms": 1697,
+        "capture_time_ms": 1904,
+        "last_output_time_ms": 1795
       },
       {
         "caption": "F5 Again: ask for a fresh lookup",
-        "marker_time_ms": 1726,
-        "capture_time_ms": 1928,
-        "last_output_time_ms": 1823
+        "marker_time_ms": 1904,
+        "capture_time_ms": 2115,
+        "last_output_time_ms": 2001
       },
       {
         "caption": "Enter: approve the second local request",
-        "marker_time_ms": 1928,
-        "capture_time_ms": 2131,
-        "last_output_time_ms": 2025
+        "marker_time_ms": 2115,
+        "capture_time_ms": 2324,
+        "last_output_time_ms": 2212
       }
     ],
-    "sha256": "d8631429a03c5d5db04b7b17929009306f850f60acbec1caf28009726a4f8d3a"
+    "sha256": "87996dc28d58f19b548381d66572391b4f487527231ef2352a0de2e8b9c341a8"
   }
 }

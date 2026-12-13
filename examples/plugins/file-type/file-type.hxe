@@ -1,4 +1,4 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=file-type
 name=Ask a program for the file type
 version=1.0.0
@@ -8,6 +8,9 @@ input=document
 argument=program:choice:Program:file|diec
 program=file --brief {document}
 program=diec {document}
+command=identify:program:Identify file:Ask an external program to identify the file
+placement=identify:index,main,context
+applies=identify:document,idle
 help=Runs a program that knows many file types, and shows what it
 help=says about the open file. The program gets a copy of the file
 help=with your changes that are not saved yet.

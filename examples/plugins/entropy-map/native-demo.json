@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "entropy-map",
   "title": "Hiewbie native: Entropy map",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "entropy-map": {
-      "manifest_sha256": "edfc79ee64bd22ef96626b5cb75ec553db8379cb9c7a331fb2a675d2ba752f32",
-      "module_sha256": "ff5a69a47e45769a202242ada3444df512792c4e7632199244418c55ba7fad06"
+      "manifest_sha256": "654130f87c0f14b62404f31755bc58d0e031a274284f638dd869bd2ca093371f",
+      "module_sha256": "8e7a9882089ac89d0b3daf07e732c3eff9fb0e791bffac45afb3a157e9ba9395"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_basic::entropy_map",
+    "sha256": "f0580ab73dc86ed85b02c9d47911900354183ec572a70bfa5a7256213594ba2b"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -50,7 +58,11 @@
       "visible": "Entropy map"
     },
     {
-      "caption": "Enter: read the document and draw one entropy bar per part",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: open the resident entropy map",
       "visible": "4 of 16 parts have more than 7.50 bits per byte"
     },
     {
@@ -62,86 +74,152 @@
       "visible": "8.00"
     },
     {
-      "caption": "Enter: follow the selected region to C00h",
+      "caption": "Enter: follow the selected region to C00h while the map stays open",
       "visible": "00000C00"
+    },
+    {
+      "caption": "F5: go to file offset 0h",
+      "visible": null
+    },
+    {
+      "caption": "F3, 7F: edit the first byte while the entropy map is resident",
+      "visible": "EDITMODE"
+    },
+    {
+      "caption": "F9: save the changed byte and publish a new document revision",
+      "visible": null
+    },
+    {
+      "caption": "Tab: see the resident map recalculate the first part",
+      "visible": "0.04"
+    },
+    {
+      "caption": "Esc: return focus to the editor without closing the map",
+      "visible": null
+    },
+    {
+      "caption": "Esc: close the resident entropy map",
+      "visible": null
     },
     {
       "file_bytes_verified": true,
       "length": 4096,
-      "sha256": "45161b943ad6bfeb1bd4695f57833602e53ea875418c30d29c34272798f8d6e8"
+      "sha256": "8b7ba396e99d0da2301ce0e5b0880e3bfe9e79b0a54ab16e3341893620b4adc0"
     }
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "c1fa43b99d9590c9816bd72d7b8cb6a4b198f439529e1bb9a07ad419f9669ac9"
+    "sha256": "921c070a5c92b9598628d687724332d933923a610c5808cac34e514f13cf825f"
   },
   "rendering": {
-    "frames": 9,
+    "frames": 16,
     "width": 888,
     "height": 733,
-    "duration_ms": 19800,
+    "duration_ms": 35200,
     "hold_ms": 2200,
-    "capture_duration_ms": 1708,
-    "selected_until_ms": 1672,
+    "capture_duration_ms": 3161,
+    "selected_until_ms": 3126,
     "source_cast": "native-demo.cast",
-    "source_sha256": "c1fa43b99d9590c9816bd72d7b8cb6a4b198f439529e1bb9a07ad419f9669ac9",
+    "source_sha256": "921c070a5c92b9598628d687724332d933923a610c5808cac34e514f13cf825f",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Entropy map: compare sixteen generated 256-byte parts",
-        "marker_time_ms": 360,
-        "capture_time_ms": 361,
-        "last_output_time_ms": 260
+        "marker_time_ms": 392,
+        "capture_time_ms": 392,
+        "last_output_time_ms": 291
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 361,
-        "capture_time_ms": 515,
-        "last_output_time_ms": 361
+        "marker_time_ms": 392,
+        "capture_time_ms": 553,
+        "last_output_time_ms": 393
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 515,
-        "capture_time_ms": 670,
-        "last_output_time_ms": 515
+        "marker_time_ms": 553,
+        "capture_time_ms": 713,
+        "last_output_time_ms": 554
       },
       {
         "caption": "Type entropy-map.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 670,
-        "capture_time_ms": 824,
-        "last_output_time_ms": 671
+        "marker_time_ms": 713,
+        "capture_time_ms": 868,
+        "last_output_time_ms": 713
       },
       {
         "caption": "Enter: load Entropy map",
-        "marker_time_ms": 824,
-        "capture_time_ms": 978,
-        "last_output_time_ms": 825
+        "marker_time_ms": 868,
+        "capture_time_ms": 1025,
+        "last_output_time_ms": 869
       },
       {
-        "caption": "Enter: read the document and draw one entropy bar per part",
-        "marker_time_ms": 978,
-        "capture_time_ms": 1181,
-        "last_output_time_ms": 1076
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1025,
+        "capture_time_ms": 1187,
+        "last_output_time_ms": 1061
+      },
+      {
+        "caption": "Command index: open the resident entropy map",
+        "marker_time_ms": 1187,
+        "capture_time_ms": 1413,
+        "last_output_time_ms": 1411
       },
       {
         "caption": "Down: inspect the moderate entropy of the text region",
-        "marker_time_ms": 1181,
-        "capture_time_ms": 1341,
-        "last_output_time_ms": 1182
+        "marker_time_ms": 1413,
+        "capture_time_ms": 1574,
+        "last_output_time_ms": 1413
       },
       {
         "caption": "Down: select the dense region with 8.00 bits per byte",
-        "marker_time_ms": 1341,
-        "capture_time_ms": 1511,
-        "last_output_time_ms": 1348
+        "marker_time_ms": 1574,
+        "capture_time_ms": 1739,
+        "last_output_time_ms": 1575
       },
       {
-        "caption": "Enter: follow the selected region to C00h",
-        "marker_time_ms": 1511,
-        "capture_time_ms": 1672,
-        "last_output_time_ms": 1515
+        "caption": "Enter: follow the selected region to C00h while the map stays open",
+        "marker_time_ms": 1739,
+        "capture_time_ms": 1907,
+        "last_output_time_ms": 1740
+      },
+      {
+        "caption": "F5: go to file offset 0h",
+        "marker_time_ms": 1907,
+        "capture_time_ms": 2060,
+        "last_output_time_ms": 1909
+      },
+      {
+        "caption": "F3, 7F: edit the first byte while the entropy map is resident",
+        "marker_time_ms": 2060,
+        "capture_time_ms": 2273,
+        "last_output_time_ms": 2158
+      },
+      {
+        "caption": "F9: save the changed byte and publish a new document revision",
+        "marker_time_ms": 2273,
+        "capture_time_ms": 2648,
+        "last_output_time_ms": 2547
+      },
+      {
+        "caption": "Tab: see the resident map recalculate the first part",
+        "marker_time_ms": 2648,
+        "capture_time_ms": 2813,
+        "last_output_time_ms": 2648
+      },
+      {
+        "caption": "Esc: return focus to the editor without closing the map",
+        "marker_time_ms": 2813,
+        "capture_time_ms": 2975,
+        "last_output_time_ms": 2849
+      },
+      {
+        "caption": "Esc: close the resident entropy map",
+        "marker_time_ms": 2975,
+        "capture_time_ms": 3126,
+        "last_output_time_ms": 2849
       }
     ],
-    "sha256": "79241334e8d9fcfc1fd89d49f5577d6dba6245b42a40011e2bcac59dd4de6126"
+    "sha256": "2e050036faade255fb861cdb0638da69bc052a1f8c07dada3f3af536c63a2cdd"
   }
 }

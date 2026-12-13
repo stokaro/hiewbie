@@ -14,7 +14,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
-use hiewbie_plugin::{MAX_PROGRESS_CHARS, Plugin, Report, ViewSize};
+use hiewbie_plugin::{Given, MAX_PROGRESS_CHARS, Plugin, Report, ViewSize};
 use serde::Serialize;
 
 use crate::extension_program::program_name;
@@ -250,9 +250,13 @@ pub(super) fn run(
         &manifest,
         &plugin,
         services.iter(),
-        arguments,
+        Given {
+            arguments,
+            view: ViewSize::default(),
+            ..Given::default()
+        },
         data,
-        ViewSize::default(),
+        None,
     )?;
     allow_outside(&mut run.outside, &manifest, &request.allowed, decisions)?;
     let report = run.run(editor, &AtomicBool::new(false), &mut |news| {
