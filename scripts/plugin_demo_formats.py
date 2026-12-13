@@ -248,7 +248,10 @@ def pattern_list(demo: Any) -> None:
     demo.open(path, caption="Match a generated pattern list, including a ?? wildcard",
               editor_options=HEX_OPTIONS)
     demo.load("pattern-list")
-    demo.press(ENTER, "Enter: choose the text file containing named patterns", visible="Pattern file")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.pattern-list.find",
+                 "Command index: choose the text file containing named patterns",
+                 visible="Pattern file")
     _file_argument(demo, patterns, "two patterns, one with a wildcard", "2 matches of 2 patterns")
     demo.press(F3, "F3: mark both matches in the byte views", visible="Marked 2 findings")
     demo.press(DOWN + ENTER, "Enter: jump to the wildcard match at offset 40h", visible="00000040")

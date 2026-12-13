@@ -3814,7 +3814,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "int3-runs.hxe").encode()) + b"\r",
                      "Load and verify the example module", expect_output=b"Int3")
-        session.send(b"\r", "Run the selected analysis on a worker")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.int3-runs.find\r",
+                     "Run the contributed analysis command on a worker")
         on_screen(session, "2 int3 runs of 4 or more bytes", "The findings did not appear")
         session.send(F3, "Mark the findings in the views")
         on_screen(session, "Marked 2 findings", "F3 did not mark the findings")
@@ -4099,7 +4101,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "dwords-in-range.hxe").encode()) + b"\r",
                      "Load and verify the example with values")
         on_screen(session, "has values", "The example with values did not load")
-        session.send(b"\r", "Open the form")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.dwords-in-range.find\r",
+                     "Open the form through the contributed command")
         on_screen(session, "Dwords in a range needs values", "The form did not open")
         on_screen(session, "40FFFF", "The form did not start with the manifest defaults")
         session.send(b"401000\t" + bracketed_paste(b"4Z1FFF") + b"\r", "Try a value that is not a number")
@@ -4108,7 +4112,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "1 dwords in the range", "The module did not use the entered values")
         on_screen(session, "dword 00401000", "The finding is missing")
         session.send(ESC, "Return to the catalog")
-        session.send(b"\r", "Open the form again")
+        session.send(ESC, "Return to the view")
+        session.send(F1 + b"/extension.dwords-in-range.find\r",
+                     "Open the contributed command again")
         on_screen(session, "401FFF", "The form forgot the last values")
         session.send(ESC + ESC, "Return to the view")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
@@ -4225,7 +4231,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "pattern-list.hxe").encode()) + b"\r",
                      "Load and verify the pattern example")
         on_screen(session, "has values", "The pattern example did not load")
-        session.send(b"\r", "Open the form")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.pattern-list.find\r",
+                     "Open the file argument through the contributed command")
         on_screen(session, "Enter the path of a file, at most 1 MiB", "The form does not ask for a path")
         session.send(bracketed_paste(str(directory).encode()) + b"\r", "Try a directory")
         on_screen(session, "Pattern file: ", "The directory was not refused")

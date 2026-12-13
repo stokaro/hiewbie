@@ -1,4 +1,4 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=dwords-in-range
 name=Dwords in a range
 version=1.0.0
@@ -7,3 +7,6 @@ sha256=cccf980b5b8d9accdf4e748c730ab58c8197aede0d7cfb835eaaf8a9490c1a0e
 input=window
 argument=low:number:Lowest value:400000
 argument=high:number:Highest value:40FFFF
+command=find:low,high:Find dwords in range:Find little-endian dwords between two values
+placement=find:index,main,context
+applies=find:document,idle

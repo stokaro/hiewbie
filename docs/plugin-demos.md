@@ -37,9 +37,9 @@ an output file, a permission decision, or an edit review and save.
 | Examples | Demonstrated behavior |
 | --- | --- |
 | `base64-decoder`, `base64-text` | Load both modules and decode readable text through the service. The decoder's own recording demonstrates its use by a consumer. |
-| `block-sum`, `dwords-in-range`, `pattern-list` | Choose checksum/value bounds or a pattern file; inspect known expected results. |
+| `block-sum`, `dwords-in-range`, `pattern-list` | Open the contributed command through the ordinary index, choose checksum/value bounds or a pattern file, and inspect known expected results. |
 | `byte-map`, `entropy-map`, `section-entropy` | Navigate deterministic zero, text, and uniformly distributed byte regions; zoom the byte map. Entropy is a heuristic. |
-| `int3-runs`, `same-bytes`, `file-diff` | Mark and visit findings, follow changing cursor bytes, or compare two generated inputs. |
+| `int3-runs`, `same-bytes`, `file-diff` | Open the Int3 contributed command through the ordinary index, mark and visit findings, follow changing cursor bytes, or compare two generated inputs. |
 | `copy-as-c`, `names-to-header`, `nm-names` | Export exact generated text or keep mapped names and save their sidecar. |
 | `hex-to-bytes`, `int3-to-nop`, `pe-checksum` | Open the contributed edit/repair command through the ordinary index, review a proposed change, apply it, save it, and verify exact resulting bytes. The Int3 demo also discards its first proposal. |
 | `mz-header`, `library-symbols`, `png-chunks`, `zip-entries` | Browse headers, fold sections, filter symbols, mark a deliberately wrong PNG CRC, and page through a ZIP directory. |

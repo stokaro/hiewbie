@@ -204,14 +204,18 @@ def dwords_in_range(demo):
     path = demo.write("addresses.bin", original)
     demo.open(path, caption="Dwords in a range: enter bounds and inspect matching values", editor_options=HEX)
     demo.load("dwords-in-range")
-    demo.press(b"\r", "Enter: open the lowest and highest value fields",
-               visible="Dwords in a range needs values")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.dwords-in-range.find",
+                 "Command index: open the lowest and highest value fields",
+                 visible="Dwords in a range needs values")
     demo.press(b"401000\t401FFF\r", "401000, Tab, 401FFF, Enter: find values in the first range",
                visible="1 dwords in the range")
     demo.show("The little-endian value 00401000 is at file offset 08h",
               visible="dword 00401000")
-    demo.press(ESC, "Esc: return to the catalog")
-    demo.press(b"\r", "Enter: reopen the form with its remembered values", visible="401FFF")
+    demo.press(ESC, "Esc: return from the results to the extension catalog")
+    demo.press(ESC, "Esc: return from the catalog to the editor")
+    demo.command("extension.dwords-in-range.find",
+                 "Command index: reopen the form with its remembered values", visible="401FFF")
     demo.press(b"401000\t402FFF\r", "401000, Tab, 402FFF, Enter: include the second value",
                visible="2 dwords in the range")
     demo.press(DOWN + b"\r", "Down, Enter: follow 00402000 to file offset 10h", visible="00000010")
@@ -275,8 +279,10 @@ def int3_runs(demo):
     path = demo.write("padding.bin", original)
     demo.open(path, caption="Int3 padding runs: find, mark, and navigate", editor_options=HEX)
     demo.load("int3-runs")
-    demo.press(b"\r", "Enter: find the four-byte and eight-byte CC runs",
-               visible="2 int3 runs of 4 or more bytes")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.int3-runs.find",
+                 "Command index: find the four-byte and eight-byte CC runs",
+                 visible="2 int3 runs of 4 or more bytes")
     demo.press(F3, "F3: mark both findings in Hex and Code views", visible="Marked 2 findings")
     demo.press(DOWN, "Down: select the eight-byte padding run", visible="00000038")
     demo.press(b"\r", "Enter: follow the finding to 38h and inspect the marked bytes",

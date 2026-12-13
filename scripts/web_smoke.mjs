@@ -3927,7 +3927,7 @@ try {
     assert.equal(await readFile(typingFixture, "utf8"), "Текст\n......\n");
     console.log("PASS: Chromium typed Russian text with a key map until it was turned off.");
 
-    // A version 2 manifest runs a hash-pinned Wasm analysis on the worker in
+    // A contributed command runs a hash-pinned Wasm analysis on the worker in
     // fuel slices, so Escape still reaches it.
     const pluginExample = fileURLToPath(new URL("../examples/plugins/int3-runs/", import.meta.url));
     const pluginDirectory = join(directory, "plugins");
@@ -3966,8 +3966,7 @@ try {
     await waitStatus("Select int3-runs.wasm together with the manifest.");
     await loadPlugin("int3-runs.hxe", "int3-runs.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Int3 padding runs");
+    assert.equal(await runNamed("extension.int3-runs.find"), "completed");
     await poll("the Wasm analysis findings", async () =>
         (await text("#dialog-title")) === "Extensions · Int3 padding runs");
     assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
@@ -4002,8 +4001,7 @@ try {
     await key("Escape");
     await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
     await goto("3F");
-    await key("F11");
-    await runEntry("Int3 padding runs");
+    assert.equal(await runNamed("extension.int3-runs.find"), "completed");
     await poll("the empty rerun cleanup actions", async () => {
         const dialog = await text("#dialog-form");
         return dialog.includes("F3 Clear marks") && dialog.includes("F4 Remove from Names");
@@ -4412,8 +4410,7 @@ try {
     await loadPlugin("dwords-in-range.hxe", "dwords-in-range.wasm");
     await waitStatus("Extension registered");
     const openValues = async () => {
-        await key("F11");
-        await runEntry("Dwords in a range");
+        assert.equal(await runNamed("extension.dwords-in-range.find"), "completed");
         await poll("the form of the module", async () =>
             (await evaluate('document.querySelectorAll("#dialog-form label input").length')) === 2);
     };
@@ -4718,8 +4715,7 @@ try {
     await waitStatus("Extension registered");
     const submitForm = () => evaluate('document.querySelector("#dialog-form button[type=submit]").click()');
     const openPatterns = async () => {
-        await key("F11");
-        await runEntry("Patterns from a file");
+        assert.equal(await runNamed("extension.pattern-list.find"), "completed");
         await poll("the file field", () => evaluate(
             'document.querySelector("#dialog-form label input")?.type === "file"'));
     };

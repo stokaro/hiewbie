@@ -5990,7 +5990,7 @@ mod tests {
     }
 
     #[test]
-    fn migrated_edit_examples_publish_checked_browser_commands() {
+    fn migrated_examples_publish_checked_browser_commands() {
         let cases = [
             (
                 include_str!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe"),
@@ -6011,6 +6011,29 @@ mod tests {
                 include_str!("../../../examples/plugins/pe-checksum/pe-checksum.hxe"),
                 include_bytes!("../../../examples/plugins/pe-checksum/pe-checksum.wasm").as_slice(),
                 "extension.pe-checksum.inspect",
+                1,
+                None,
+            ),
+            (
+                include_str!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe"),
+                include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.wasm")
+                    .as_slice(),
+                "extension.dwords-in-range.find",
+                2,
+                None,
+            ),
+            (
+                include_str!("../../../examples/plugins/int3-runs/int3-runs.hxe"),
+                include_bytes!("../../../examples/plugins/int3-runs/int3-runs.wasm").as_slice(),
+                "extension.int3-runs.find",
+                0,
+                None,
+            ),
+            (
+                include_str!("../../../examples/plugins/pattern-list/pattern-list.hxe"),
+                include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm")
+                    .as_slice(),
+                "extension.pattern-list.find",
                 1,
                 None,
             ),

@@ -861,9 +861,12 @@ capabilities, browser execution, and the remaining extension points.
 | EXT-008 | Implemented | [Extensions], [P], [Web test], [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md): terminal and browser load portable manifests and stage shared changes. Packaged Chromium exercises the portable extension route before and after the capability panel explicitly reports that Windows HEM DLL loading is unavailable. |
 
 The current #503 integration slices add validated version 3 declarations and
-put `block-sum` and `copy-as-c` in the shared native/browser command index.
-Both frontends recompute applicability at dispatch and reuse the existing
-argument, result, output, edit-review and cancellation paths. Native installed
+put `block-sum`, `command-menu`, `copy-as-c`, `dwords-in-range`,
+`hex-to-bytes`, `int3-runs`, `int3-to-nop`, `pattern-list`, and `pe-checksum`
+in the shared native/browser command index. Both frontends recompute
+applicability at dispatch and reuse the existing argument, result, output,
+edit-review and cancellation paths. The current argument coverage includes no
+arguments, choices, numeric bounds, and a bounded file. Native installed
 commands are discovered without opening F11. ABI 2 then adds invocation and
 context imports, subscribed replacement updates, and one nonmodal resident
 view owned by the host. `byte-map` and `entropy-map` fill that view from its

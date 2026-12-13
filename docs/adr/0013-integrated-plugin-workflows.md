@@ -247,6 +247,9 @@ uses the existing checked row-command dispatch. The `hex-to-bytes`,
 command route for resize, same-length edits, an argument form, read-only
 inspection, review, undo, and explicit save. A plain Escape also preserves its
 close action when it cancels an unfocused resident redraw (#538); Ctrl+C
-remains cancellation only. This checkpoint does not accept the ADR: multiple
+remains cancellation only. `dwords-in-range`, `int3-runs`, and `pattern-list`
+add ordinary analysis commands with no argument, two numeric arguments, and a
+bounded file argument while retaining findings, marks, navigation, remembered
+values, and validation. This checkpoint does not accept the ADR: multiple
 commands, argument subsets, the remaining example migrations, recordings and
 inventory evidence remain under #503.

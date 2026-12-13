@@ -1,4 +1,4 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=pattern-list
 name=Patterns from a file
 version=1.0.0
@@ -6,3 +6,6 @@ module=pattern-list.wasm
 sha256=83c7c51c77e18c2eafbb78f2275dd5319ad7aa43ac491b4763e7ebdd77b8b92d
 input=window
 argument=patterns:file:Pattern file:
+command=find:patterns:Find listed patterns:Find byte patterns from a selected text file
+placement=find:index,main,context
+applies=find:document,idle
