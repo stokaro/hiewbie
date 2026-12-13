@@ -361,10 +361,43 @@ module, which runs with the user's rights. "Run once" lasts for that run;
 document: the edit and the names a module proposes wait for the same review as
 in `--run-hem`, and the edit applies as one undo step.
 
-The editor serves the gateway between frames, so the screen stays responsive
-while a module works. Escape sets the key that IsKeyBreak reports; a second
+## The console while a module works
+
+In HIEW a module runs in HIEW's thread, so nothing else draws or reads keys
+while it works. Some modules depend on that: Map and Jump 1.00 opens `CONIN$`
+and `CONOUT$`, draws a map of the file with WriteConsoleOutputA and reads arrow
+keys and Enter with ReadConsoleInputA. An editor that went on drawing a running
+dialog and reading keys would paint over the map and take the keys.
+
+So while a module works and asks nothing, the editor lends it the console: it
+neither draws nor reads input, and it turns VT input off, because a module asks
+for virtual-key codes and VT input would queue escape sequences instead. The
+loan starts before the module loads, so the module cannot draw before the
+editor has stopped. When the module asks something, the editor keeps the
+module's console modes and the visible screen, takes the console back, shows
+the dialog, and restores both before it sends the answer; HIEW likewise restores
+what its dialogs covered. A wait message from MessageWaitOpen is still drawn.
+When the module ends, the editor restores its own modes and redraws.
+
+The editor cannot watch for Escape without taking keys from a module that reads
+them. It looks at the queue without reading it instead. IsKeyBreak reports an
+Escape that waits there and consumes it, as HIEW's check of the keyboard does.
+An Escape that no one reads for half a second is the editor's: the module is
+not reading keys, so the editor asks it to stop and shows the run, and a second
 Escape ends the helper. The editor sets no time limit, because a module may wait
-in a window of its own that the user is looking at. A crash, a protocol error or
+in a window of its own that the user is looking at.
+
+`windows_hem_module_has_the_console_while_it_works` checks this in ConPTY on
+Windows CI with fixture item 16, which draws on every row, reads a key from the
+console, asks through the host and checks that its drawing came back. The
+same test stops a silent module with an unread Escape and lets IsKeyBreak see
+one. Before the loan, the fixture reported its drawing lost. With Map and Jump
+from <https://www.hiew.ru/files/MapAndJump.zip> supplied in
+`HIEWBIE_HEM_MAPANDJUMP`, another test opens a 1 MiB file in code
+mode and then in hex mode, waits for the map, presses Down and Enter, and sees
+the editor at 0x10000 in the same mode: the map shows 64 blocks of 1 KiB a
+row, and block 64 starts there. For a file under 2 KiB Map and Jump shows a
+message and draws no map. A crash, a protocol error or
 a stop drops the module's writes, and the next run starts a new helper.
 
 ## Consequences

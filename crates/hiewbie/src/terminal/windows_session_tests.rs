@@ -201,3 +201,427 @@ fn windows_editor_restores_console_after_frame_input_and_replacement_failures() 
             .unwrap();
     }
 }
+
+/// A module run from F11 that has the console while it works.
+struct HemCase {
+    name: &'static str,
+    /// The module's file in the `Hem` folder; the list shows its name.
+    file: &'static str,
+    module: Vec<u8>,
+    document: Vec<u8>,
+    mode: Option<ViewMode>,
+    /// The fixture's menu item, chosen when its menu shows.
+    item: Option<usize>,
+    /// Virtual keys and characters typed once the module has the console.
+    typed: Vec<(u16, u16)>,
+    /// Text the module draws on the console before it reads keys.
+    ready: Option<&'static str>,
+    steps: Vec<Step>,
+}
+
+/// The module copied into the `Hem` folder next to the test program, removed
+/// afterwards with the folder if the test made it.
+struct HemFolder {
+    folder: std::path::PathBuf,
+    module: std::path::PathBuf,
+    created: bool,
+}
+
+impl HemFolder {
+    fn new(file: &str, bytes: &[u8]) -> Self {
+        std::env::var_os("HIEWBIE_HEM_HOST").expect("HIEWBIE_HEM_HOST names the helper");
+        let folder = super::hem::default_directory().unwrap();
+        let created = !folder.exists();
+        if created {
+            fs::create_dir(&folder).unwrap();
+        }
+        let module = folder.join(file);
+        assert!(!module.exists(), "{} is in the way", module.display());
+        fs::write(&module, bytes).unwrap();
+        Self {
+            folder,
+            module,
+            created,
+        }
+    }
+}
+
+impl Drop for HemFolder {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.module);
+        if self.created {
+            let _ = fs::remove_dir(&self.folder);
+        }
+    }
+}
+
+/// Text to wait for on the screen, then the keys to send.
+type Step = (&'static str, Vec<KeyCode>);
+
+/// The editor's screen, rebuilt from what it wrote. Ratatui moves the cursor
+/// and writes only the cells that changed, so text on the screen need not be
+/// contiguous in the output.
+struct Screen {
+    rows: Vec<Vec<char>>,
+    row: usize,
+    column: usize,
+    parsed: usize,
+}
+
+impl Screen {
+    fn new() -> Self {
+        Self {
+            rows: vec![vec![' '; 256]; 128],
+            row: 0,
+            column: 0,
+            parsed: 0,
+        }
+    }
+
+    fn feed(&mut self, output: &[u8]) {
+        let fresh = &output[self.parsed.min(output.len())..];
+        let text = match std::str::from_utf8(fresh) {
+            Ok(text) => text,
+            Err(error) => std::str::from_utf8(&fresh[..error.valid_up_to()]).unwrap(),
+        };
+        // A control sequence cut at the end is read again with the rest.
+        let complete = text.rfind('\x1b').map_or(text.len(), |at| {
+            let tail = &text[at..];
+            let ended = tail.len() > 2 && tail[2..].chars().any(|c| ('@'..='~').contains(&c));
+            if ended { text.len() } else { at }
+        });
+        let mut chars = text[..complete].chars();
+        while let Some(character) = chars.next() {
+            match character {
+                '\x1b' => {
+                    if chars.next() != Some('[') {
+                        continue;
+                    }
+                    let mut parameters = String::new();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            self.control(next, &parameters);
+                            break;
+                        }
+                        parameters.push(next);
+                    }
+                }
+                '\r' => self.column = 0,
+                '\n' => self.row += 1,
+                _ => {
+                    if let Some(cell) = self
+                        .rows
+                        .get_mut(self.row)
+                        .and_then(|row| row.get_mut(self.column))
+                    {
+                        *cell = character;
+                    }
+                    self.column += 1;
+                }
+            }
+        }
+        self.parsed += complete;
+    }
+
+    fn control(&mut self, command: char, parameters: &str) {
+        let numbers: Vec<usize> = parameters
+            .split(';')
+            .map(|number| number.parse().unwrap_or(1))
+            .collect();
+        match command {
+            'H' => {
+                self.row = numbers.first().copied().unwrap_or(1).saturating_sub(1);
+                self.column = numbers.get(1).copied().unwrap_or(1).saturating_sub(1);
+            }
+            'J' if parameters == "2" => {
+                for row in &mut self.rows {
+                    row.fill(' ');
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn shows(&self, text: &str) -> bool {
+        self.rows
+            .iter()
+            .any(|row| row.iter().collect::<String>().contains(text))
+    }
+
+    fn text(&self) -> String {
+        let lines: Vec<String> = self
+            .rows
+            .iter()
+            .map(|row| row.iter().collect::<String>().trim_end().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect();
+        lines.join("\n")
+    }
+}
+
+/// Runs the case in a real console and returns the editor's last screen.
+fn exercise_hem(case: HemCase) -> String {
+    let name = case.name;
+    let _folder = HemFolder::new(case.file, &case.module);
+    let _restore = RestoreConsole(Some(ConsoleState::capture()));
+    let expected_input = get_input_mode().unwrap();
+    let expected_output = get_output_mode().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let document = root.path().join("hem.bin");
+    fs::write(&document, &case.document).unwrap();
+    let source = FileSource::open(&document).unwrap();
+    let (mut editor, recovery) = open_document(source, false);
+    if let Some(mode) = case.mode {
+        editor.dispatch(Command::SetMode(mode)).unwrap();
+    }
+
+    // Each step waits for text on the screen and sends keys. The last of the
+    // first steps also has the typist wait for the module to get the console.
+    let listed = case.file.trim_end_matches(".hem");
+    let mut script: VecDeque<(&str, Vec<KeyCode>, bool)> = VecDeque::from([
+        ("", vec![KeyCode::F(11)], false),
+        // The HEM rows follow the built-in extensions; Down stops at the last.
+        (
+            listed,
+            [vec![KeyCode::Down; 32], vec![KeyCode::Enter]].concat(),
+            false,
+        ),
+        (
+            "Run the HEM module",
+            vec![KeyCode::F(5)],
+            case.item.is_none(),
+        ),
+    ]);
+    if let Some(item) = case.item {
+        let mut menu = vec![KeyCode::Down; item - 1];
+        menu.push(KeyCode::Enter);
+        script.push_back(("hiewbie fixture", menu, true));
+    }
+    script.extend(
+        case.steps
+            .into_iter()
+            .map(|(text, keys)| (text, keys, false)),
+    );
+    // The review and the extension list close, if open, then the editor.
+    script.push_back(("", vec![KeyCode::Esc, KeyCode::Esc], false));
+
+    let transcript = RefCell::new(Vec::new());
+    let fail_flush = Cell::new(false);
+    let mut screen = Screen::new();
+    let mut keys = VecDeque::new();
+    let mut typed = Some(case.typed);
+    let ready = case.ready;
+    let mut typist = None;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let result = run_session(
+        Some(OpenedArgument {
+            editor,
+            path: &document,
+            recovery_pending: recovery,
+            startup: FileStartup::default(),
+        }),
+        false,
+        Vec::new(),
+        crate::settings::Settings::default(),
+        Ok(Default::default()),
+        None,
+        SessionIo {
+            writer: Output {
+                stdout: io::stdout(),
+                transcript: &transcript,
+                fail_flush: &fail_flush,
+            },
+            poll: |_guard: &mut TerminalGuard, timeout: Duration| {
+                if let Some(code) = keys.pop_front() {
+                    return Ok(Some(key_event(code)));
+                }
+                screen.feed(&transcript.borrow());
+                if let Some((text, _, _)) = script.front()
+                    && (text.is_empty() || screen.shows(text))
+                {
+                    let (_, step, leave) = script.pop_front().unwrap();
+                    if leave && let Some(typed) = typed.take() {
+                        // The keys are typed once the module has the console.
+                        // A key typed while the editor reads VT input would be
+                        // queued as a VT character without its virtual key.
+                        typist = Some(std::thread::spawn(move || {
+                            let until = Instant::now() + Duration::from_secs(10);
+                            while get_input_mode().unwrap().VirtualTerminalInput
+                                && Instant::now() < until
+                            {
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            // A module may empty the queue when it starts.
+                            while let Some(text) = ready
+                                && !(0..50).any(|row| {
+                                    hiewbie_windows_input::screen_row(row)
+                                        .is_ok_and(|line| line.contains(text))
+                                })
+                            {
+                                if Instant::now() >= until {
+                                    return Err(io::Error::other(format!("{text} never showed")));
+                                }
+                                std::thread::sleep(Duration::from_millis(20));
+                            }
+                            let console = hiewbie_windows_input::ConsoleInput::open()?;
+                            for (key, unit) in typed {
+                                std::thread::sleep(Duration::from_millis(100));
+                                console.push_key(key, unit)?;
+                            }
+                            io::Result::Ok(())
+                        }));
+                    }
+                    keys.extend(step);
+                    if let Some(code) = keys.pop_front() {
+                        return Ok(Some(key_event(code)));
+                    }
+                }
+                if script.is_empty() {
+                    return Ok(Some(key_event(KeyCode::F(10))));
+                }
+                if Instant::now() >= deadline {
+                    let waiting = script.front().map_or("", |step| step.0);
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!(
+                            "{name} timed out waiting for {waiting:?}:\n{}",
+                            screen.text()
+                        ),
+                    ));
+                }
+                std::thread::sleep(timeout.min(Duration::from_millis(20)));
+                Ok(None)
+            },
+        },
+    );
+    result.unwrap();
+    if let Some(typist) = typist {
+        typist.join().unwrap().unwrap();
+    }
+    assert!(script.is_empty(), "{name} left steps");
+    assert_eq!(fs::read(&document).unwrap(), case.document, "{name}");
+    assert_eq!(get_input_mode().unwrap(), expected_input, "{name}");
+    assert_eq!(get_output_mode().unwrap(), expected_output, "{name}");
+    screen.text()
+}
+
+const VK_ESCAPE: u16 = 0x1B;
+
+#[test]
+#[ignore = "requires an attached Windows console, the HEM helper and the fixture"]
+fn windows_hem_module_has_the_console_while_it_works() {
+    let fixture = fs::read(
+        std::env::var_os("HIEWBIE_HEM_FIXTURE").expect("HIEWBIE_HEM_FIXTURE names the fixture"),
+    )
+    .unwrap();
+    let case = |name, item, typed, steps| HemCase {
+        name,
+        file: "hiewbie-console-fixture.hem",
+        module: fixture.clone(),
+        document: b"0123456789abcdef".to_vec(),
+        mode: None,
+        item: Some(item),
+        typed,
+        ready: None,
+        steps,
+    };
+    // Item 16 draws on every row, reads Q from the console, asks through the
+    // host, and checks that its drawing came back after the dialog.
+    exercise_hem(case(
+        "Draw",
+        16,
+        vec![(u16::from(b'Q'), u16::from(b'Q'))],
+        vec![
+            ("Console key: Q", vec![KeyCode::Enter]),
+            ("Console drawing kept", vec![KeyCode::Enter]),
+        ],
+    ));
+    // Item 7 sleeps without reading keys: an Escape it leaves unread asks it
+    // to stop, and a second Escape stops it.
+    exercise_hem(case(
+        "Silent",
+        7,
+        vec![(VK_ESCAPE, VK_ESCAPE)],
+        vec![
+            ("Esc again stops the module", vec![KeyCode::Esc]),
+            ("you stopped the module", vec![]),
+        ],
+    ));
+    // Item 5 shows a wait message and calls IsKeyBreak, which sees the Escape
+    // waiting in the console.
+    exercise_hem(case(
+        "KeyBreak",
+        5,
+        vec![(VK_ESCAPE, VK_ESCAPE)],
+        vec![("Stopped", vec![KeyCode::Enter])],
+    ));
+    if let Some(path) = std::env::var_os("HIEWBIE_TEST_HEM_CONSOLE_REPORT") {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .unwrap()
+            .write_all(b"passed\n")
+            .unwrap();
+    }
+}
+
+/// Map and Jump 1.00 (FSC) draws a map of the file with WriteConsoleOutputA
+/// and reads arrow keys and Enter with ReadConsoleInputA, in code mode as in
+/// hex mode; for a file under 2 KiB it shows a message instead. The repository
+/// does not carry it. The test runs when HIEWBIE_HEM_MAPANDJUMP names the
+/// module from <https://www.hiew.ru/files/MapAndJump.zip> (archive SHA-256
+/// 48ef98f36b6f61c27961e1b96849e8317849b9faba5bd185d4c3fd8231de9d7f).
+#[test]
+#[ignore = "requires an attached Windows console, the HEM helper and Map and Jump"]
+fn windows_map_and_jump_draws_its_map_and_jumps() {
+    use sha2::Digest;
+    let Some(path) = std::env::var_os("HIEWBIE_HEM_MAPANDJUMP") else {
+        return;
+    };
+    let module = fs::read(path).unwrap();
+    let digest: String = sha2::Sha256::digest(&module)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(
+        digest,
+        "72722c1b59bb6ad2a37c0315db3a9154cbbd0d0fbded7309926860de5ebe302a"
+    );
+    // Zeros, then bytes without a pattern, so that the map has two areas.
+    let mut document = vec![0u8; 1 << 20];
+    let mut state = 0x2545_F491u32;
+    for byte in &mut document[1 << 19..] {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        *byte = state as u8;
+    }
+    const VK_DOWN: u16 = 0x28;
+    const VK_RETURN: u16 = 0x0D;
+    let screen = exercise_hem(HemCase {
+        name: "MapAndJump in code mode",
+        file: "MapAndJump.hem",
+        module: module.clone(),
+        document: document.clone(),
+        mode: Some(ViewMode::Code),
+        item: None,
+        typed: vec![(VK_DOWN, 0), (VK_RETURN, 0x0D)],
+        ready: Some("Block #0: 0x00000000...0x000003FF"),
+        steps: vec![("00010000", vec![])],
+    });
+    println!("{screen}");
+    let screen = exercise_hem(HemCase {
+        name: "MapAndJump",
+        file: "MapAndJump.hem",
+        module,
+        document,
+        mode: None,
+        item: None,
+        // The map shows 64 blocks of 1 KiB a row: Down selects block 64.
+        typed: vec![(VK_DOWN, 0), (VK_RETURN, 0x0D)],
+        ready: Some("Block #0: 0x00000000...0x000003FF"),
+        steps: vec![("00010000", vec![])],
+    });
+    println!("{screen}");
+}
