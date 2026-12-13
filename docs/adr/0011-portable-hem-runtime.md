@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`e08995c9c055aaa3dcac4c5d56a23471b853e63a`. Maintaining the narrow fork
+`6c876f5f5853a796abec10159dce158af6b84ca7`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -210,9 +210,10 @@ the three recorded scenarios avoided them.
 That matrix describes the inspected upstream research revision. The maintained
 fork no longer panics in `GetOEMCP` and replaces the ASCII-only conversion path
 with bounded Windows-1252 and UTF-8 conversion. It also implements the exact
-SSE operations reached by the generated fixture. These changes have focused
-tests, but they do not qualify the other six historical panic-stub imports or
-broaden the original-module profile.
+SSE operations reached by the generated fixture, and corrects the `NEG` sign
+and overflow flags reached by its signed decimal formatter. These changes have
+focused tests, but they do not qualify the other six historical panic-stub
+imports or broaden the original-module profile.
 
 ### Host matrix
 

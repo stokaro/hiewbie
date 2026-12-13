@@ -53,13 +53,26 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`e08995c9c055aaa3dcac4c5d56a23471b853e63a`, derived from the upstream revision
+`6c876f5f5853a796abec10159dce158af6b84ca7`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 `.hem` name preservation, the x86 and SSE operations reached by invoking the
-generated fixture, bounded Windows-1252 and UTF-8 conversion, and loaded-module
-ranges for callback validation.
+generated fixture (including complete `SETcc` and 32-bit `CMOVcc`), bounded
+Windows-1252 and UTF-8 conversion, and loaded-module ranges for callback
+validation. The fork also corrects the `NEG` sign and overflow flags required
+by the fixture's signed decimal formatter.
+
+The generated DLL regression is intentionally ignored by an ordinary host
+test because its `i686-pc-windows-msvc` artifact is not present on every host.
+After building the fixture with the existing Windows CI command, run it
+explicitly rather than accepting a silent skip:
+
+```console
+HIEWBIE_PORTABLE_HEM_FIXTURE=target/i686-pc-windows-msvc/debug/hiewbie_hem_fixture.dll \
+  cargo test --locked -p hiewbie-hem-portable \
+  -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
+```
 
 The exact locked normal/build graph of the new crate has 59 unique
 package/version lines and excludes `unicorn-engine` and SDL. This is a source
