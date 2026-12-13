@@ -133,7 +133,8 @@ scenarios in licensed HIEW; other statements about what HIEW does with a module
 are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
 The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
-file, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
+file (so counts taken from it, such as references and names, change with each
+build of the helper), a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
 library and a decorated C++ name; the container's own 32-bit `version.dll`
 serves as a file with a version resource. For a module with dialogs of its own,
 the kit's `click.ps1` runs the editor in a console window and works the helper's
@@ -164,7 +165,7 @@ files kept their hashes and:
 | PeVerify 0.43 | Its window lists what it checks in the PE header, such as a zero checksum. DEP is off: the module is packed with ASPack |
 | Names PE (map) 1.30 | Asks for a map file next to the input; Esc ends it. DEP is off, as for PeVerify |
 | PE Sniffer 1.02 | Loads `PESniffer.dll` from the program folder, reads its 638 signatures from `Signs.txt` there and shows its verdict for the file. DEP is off: the DLL has its entry point in its data section |
-| WhereComesFrom 2.02 | Lists the 27,871 references it finds in the generated PE input as one menu; the record keeps the first 200 lines. DEP is off, as for PeVerify |
+| WhereComesFrom 2.02 | Lists the 28,397 references it finds in the generated PE input as one menu; the record keeps the first 200 lines. DEP is off, as for PeVerify |
 | CheckSumAdjust 1.33 | On a copy of the generated PE whose CheckSum is set, it rewrites `TimeDateStamp` in the file and asks for a reload; the report says that the file changed, and the record lists the three bytes of `TimeDateStamp` that changed |
 | LoadMapEx 1.00 | Asks for a map file, reports that it cannot load `pe.map`, and returns 0. It then makes a heap call that Windows reports as heap corruption, which the helper survives (see "Long lists and heap corruption") |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window. With a console window, it starts `"C:\probe\hiewbie.exe" /Oh=00000000 "C:\probe\data.bin"` with the `runas` verb and returns 1, and the editor ends normally. The container's account is already an administrator, so Windows asked nothing; the scenario stops the new editor. Before the helper named the editor to modules, Elevate started an elevated helper with these arguments, which exited at once |
@@ -175,7 +176,7 @@ files kept their hashes and:
 | El Torito 1.00 | On the ISO, shows the boot catalog of sector 20 and its boot entry; item 3 moves the cursor to the boot image at A800 (RBA 21) in code mode |
 | COFF Library Viewer 1.01 | Lists both symbols of the library with their member at 150; item 2 moves the cursor there in code mode |
 | VerInfoX 1.00 | Shows the version resource of `version.dll` as a resource script in a window |
-| DSymLoad 1.05 | Shows its options window. F12 loads the symbols of the PE input, a copy of the helper, from the helper's PDB next to it, and proposes 1,092 names; the record keeps the first 200. hiewbie refuses 16 more, each empty, longer than 160 bytes or with control characters |
+| DSymLoad 1.05 | Shows its options window. F12 loads the symbols of the PE input, a copy of the helper, from the helper's PDB next to it, and proposes 1,102 names; the record keeps the first 200. hiewbie refuses 20 more, each empty, longer than 160 bytes or with control characters |
 | Map and Jump 1.00 | On the 256-byte input, reports that the file is too small. Its map needs 2 KiB or more and keys from the console, which `--run-hem` does not give it; F11 does (see [The console while a module works](#the-console-while-a-module-works)) |
 | HashCalc 1.00 | In a console window, OK in its "Select Hash Algorithms" dialog takes the default algorithms, and its window shows MD2, MD4, MD5, SHA1, SHA256, SHA384, SHA512, CRC32 and CRC<T> of the block. MD5, the SHA digests and CRC32, which is CRC-32/MPEG-2, match an independent calculation. Closing the window ends the module with 0 |
 | MSVC Demangler 1.00 | In a console window, its dialog shows the decorated name at the cursor, `?probe@@YAHH@Z`, and `int __cdecl probe(int)`. Closing the dialog ends the module with 0 |
