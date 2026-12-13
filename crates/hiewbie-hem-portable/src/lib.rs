@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Seek, Write};
 use std::rc::Rc;
 
-use hiewbie_hem::abi::{self, Header, REGISTRATION_SIZE, Registration, status};
+use hiewbie_hem::abi::{self, REGISTRATION_SIZE, Registration, Service, status};
+use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
+use hiewbie_hem::wire::{Reply, Request};
 use retrowin32::host;
 use retrowin32::{GuestCall, Machine, MachineLimits, Status};
 
@@ -431,9 +433,14 @@ impl Runtime {
         if registration.hem2hem != 0 {
             validate_guest_span(&image, "Hem2Hem callback", registration.hem2hem, 1)?;
         }
+        let call_address = self
+            .machine
+            .allocate_guest_bytes(&abi::Invocation::default().bytes())
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
         Ok(Loaded {
             runtime: self,
             registration,
+            call_address,
         })
     }
 
@@ -489,30 +496,136 @@ fn machine_status(machine: &Machine) -> String {
     }
 }
 
+struct DeniedGateway<'a> {
+    call: GuestCall<'a>,
+    calls: Rc<RefCell<Vec<String>>>,
+}
+
+impl GuestMemory for DeniedGateway<'_> {
+    fn readable(&mut self, address: u32, length: usize) -> bool {
+        self.call.read(address, length).is_ok()
+    }
+
+    fn writable(&mut self, address: u32, length: usize) -> bool {
+        self.call.read(address, length).is_ok()
+    }
+
+    fn read(&mut self, address: u32, length: usize) -> Option<Vec<u8>> {
+        self.call.read(address, length).ok().map(<[u8]>::to_vec)
+    }
+
+    fn write(&mut self, address: u32, bytes: &[u8]) -> bool {
+        self.call.write(address, bytes).is_ok()
+    }
+
+    fn read_c_string(&mut self, address: u32, maximum: usize) -> Option<Vec<u8>> {
+        if address == 0 {
+            return Some(Vec::new());
+        }
+        let mut bytes = Vec::new();
+        for offset in 0..maximum {
+            let address = address.checked_add(u32::try_from(offset).ok()?)?;
+            let byte = *self.call.read(address, 1).ok()?.first()?;
+            if byte == 0 {
+                break;
+            }
+            bytes.push(byte);
+        }
+        Some(bytes)
+    }
+}
+
+impl GatewayHost for DeniedGateway<'_> {
+    fn known_handle(&mut self, handle: i32) -> bool {
+        handle == MODULE_HANDLE
+    }
+
+    fn service_allowed(&mut self, service: Service) -> bool {
+        self.calls.borrow_mut().push(service.name().into());
+        false
+    }
+
+    fn request(&mut self, _request: Request) -> Reply {
+        Reply::Status(status::SERVICE_INVALID)
+    }
+
+    fn note(&mut self, _text: String) {}
+
+    fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
+        text.as_bytes().to_vec()
+    }
+
+    fn allocate(&mut self, _bytes: u32) -> u32 {
+        0
+    }
+
+    fn release(&mut self, _pointer: u32) -> i32 {
+        status::PARAMETER_INVALID
+    }
+
+    fn reallocate(&mut self, _pointer: u32, _bytes: u32) -> u32 {
+        0
+    }
+
+    fn hem2hem_gate(&mut self, _short_name: &[u8]) -> (u32, i32) {
+        (0, status::MODULE_NOT_FOUND)
+    }
+
+    fn call_line(&mut self, _callback: u32, _index: i32, _data: u32) -> Result<u32, i32> {
+        Err(status::SERVICE_INVALID)
+    }
+}
+
 fn deny_gateway(call: GuestCall<'_>, calls: &Rc<RefCell<Vec<String>>>) -> Result<u32, String> {
     let packet = call.argument_u32(0).map_err(|error| error.to_string())?;
-    let header = call
-        .read(packet, abi::HEADER)
-        .map_err(|error| error.to_string())?;
-    let header: [u8; abi::HEADER] = header.try_into().expect("header size");
-    let header = Header::parse(&header);
-    let service = match header.check(MODULE_HANDLE) {
-        Ok((service, size)) => {
-            call.read(packet, size).map_err(|error| error.to_string())?;
-            service
-        }
-        Err(code) => return Ok(code as u32),
+    let mut host = DeniedGateway {
+        call,
+        calls: Rc::clone(calls),
     };
-    calls.borrow_mut().push(service.name().into());
-    Ok(status::SERVICE_INVALID as u32)
+    Ok(gateway::serve(&mut host, packet) as u32)
 }
 
 pub struct Loaded {
     runtime: Runtime,
     pub registration: Registration,
+    call_address: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvocationResult {
+    pub result: i32,
+    pub returned: abi::Return,
 }
 
 impl Loaded {
+    pub fn invoke(&mut self, invocation: abi::Invocation) -> Result<InvocationResult, Error> {
+        self.runtime
+            .machine
+            .write_guest_bytes(self.call_address, &invocation.bytes())
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        self.runtime
+            .machine
+            .start_guest_call(self.registration.entry, vec![self.call_address])
+            .map_err(|error| Error::Lifecycle(error.to_string()))?;
+        let result = self.runtime.drive()? as i32;
+        let bytes = self
+            .runtime
+            .machine
+            .read_guest_bytes(self.call_address, abi::CALL_SIZE)
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let bytes: [u8; abi::CALL_SIZE] = bytes
+            .try_into()
+            .map_err(|_| Error::GuestMemory("truncated invocation result".into()))?;
+        Ok(InvocationResult {
+            result,
+            returned: abi::Return::parse(&bytes),
+        })
+    }
+
     #[must_use]
     pub fn denied_gateway_services(&self) -> Vec<String> {
         self.runtime.denied_gateway.borrow().clone()
@@ -601,7 +714,7 @@ mod tests {
             return;
         };
         let bytes = std::fs::read(path).expect("read the generated HEM fixture");
-        let loaded = Runtime::new("hiewbie_hem_fixture.hem", bytes, Limits::default())
+        let mut loaded = Runtime::new("hiewbie_hem_fixture.hem", bytes, Limits::default())
             .expect("create the portable runtime")
             .initialize()
             .expect("load and register the HEM fixture");
@@ -614,5 +727,12 @@ mod tests {
         assert_ne!(loaded.registration.unload, 0);
         assert_ne!(loaded.registration.hem2hem, 0);
         assert!(loaded.denied_gateway_services().is_empty());
+
+        let invoked = loaded
+            .invoke(abi::Invocation::default())
+            .expect("invoke the registered entry point");
+        assert_eq!(invoked.result, status::SERVICE_INVALID);
+        assert_eq!(invoked.returned, abi::Return::default());
+        assert_eq!(loaded.denied_gateway_services(), ["GetData"]);
     }
 }

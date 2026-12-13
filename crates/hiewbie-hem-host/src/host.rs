@@ -1,8 +1,8 @@
 //! Loads one module, answers its gateway calls and reports to the editor.
 //!
-//! The module calls the gateway on the thread that called it. The helper
-//! keeps its state in a thread-local slot and never holds it while module
-//! code runs, so a menu callback may call the gateway again.
+//! The module may call the gateway from its entry thread, a callback, or a
+//! thread of its own. A reentrant process-wide turn keeps one request and its
+//! reply together while still allowing a callback on the owning thread.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -19,15 +19,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread::{self, ThreadId};
 
-use hiewbie_hem::abi::{
-    self, CALL_SIZE, DUAL_INPUT_MAX, FILENAME_SIZE, HEADER, Header, Invocation, Packet,
-    REGISTRATION_SIZE, Registration, Service, find, names, status,
-};
+use hiewbie_hem::abi::{self, CALL_SIZE, Invocation, REGISTRATION_SIZE, Registration, status};
+use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
 use hiewbie_hem::imports;
-use hiewbie_hem::wire::{
-    self, CHUNK, FromHelper, Keys, MAX_LINES, MAX_LIST_TEXT, MAX_TEXT, Module, Reply, Request,
-    ToHelper,
-};
+use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
 use windows_sys::Win32::Foundation::{
     FreeLibrary, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HMODULE,
 };
@@ -299,117 +294,6 @@ fn encode(text: &str, code_page: u32) -> Vec<u8> {
     encoded
 }
 
-fn shown(address: u32, what: &str, service: Service) -> Result<String, i32> {
-    match memory::c_string(address, MAX_TEXT) {
-        Some(bytes) => Ok(decode(&bytes, CP_OEMCP)),
-        None => {
-            note(format!("{}: the {what} is not readable", service.name()));
-            Err(status::PARAMETER_INVALID)
-        }
-    }
-}
-
-/// Text already in an input buffer, offered as the starting value when it
-/// is printable and terminated inside the buffer.
-fn preset(address: u32, capacity: usize, code_page: u32) -> String {
-    match memory::c_string(address, capacity) {
-        Some(bytes) if bytes.len() < capacity && bytes.iter().all(|&byte| byte >= 0x20) => {
-            decode(&bytes, code_page)
-        }
-        _ => String::new(),
-    }
-}
-
-fn lines(
-    service: Service,
-    table: u32,
-    count: i32,
-    callback: u32,
-    data: u32,
-) -> Result<Vec<String>, i32> {
-    let count = usize::try_from(count).map_err(|_| status::PARAMETER_INVALID)?;
-    if count > MAX_LINES {
-        note(format!("{}: {count} lines is too many", service.name()));
-        return Err(status::PARAMETER_INVALID);
-    }
-    let read = if table == 0 {
-        if count == 0 {
-            return Ok(Vec::new());
-        }
-        if callback == 0 {
-            return Err(status::POINTER_NULL);
-        }
-        // SAFETY: the module passed this as its line callback. It runs module
-        // code, which the user agreed to run; nothing here is borrowed.
-        let callback: LineFn = unsafe { std::mem::transmute(callback as usize) };
-        (0..count)
-            .map(|index| {
-                // SAFETY: as above; the result is checked before it is read.
-                let line = unsafe { callback(index as i32, data as usize as *mut c_void) };
-                shown(line as usize as u32, "line", service)
-            })
-            .collect::<Result<Vec<_>, _>>()?
-    } else {
-        let Some(pointers) = memory::read(table, count * 4) else {
-            note(format!(
-                "{}: the line table is not readable",
-                service.name()
-            ));
-            return Err(status::PARAMETER_INVALID);
-        };
-        pointers
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|pointer| shown(u32::from_le_bytes(*pointer), "line", service))
-            .collect::<Result<Vec<_>, _>>()?
-    };
-    let text: usize = read.iter().map(String::len).sum();
-    if text > MAX_LIST_TEXT {
-        note(format!(
-            "{}: the lines hold more than {} MiB of text",
-            service.name(),
-            MAX_LIST_TEXT >> 20
-        ));
-        return Err(status::PARAMETER_INVALID);
-    }
-    Ok(read)
-}
-
-fn keys(service: Service, pointers: Option<abi::KeyPointers>) -> Result<Keys, i32> {
-    let mut keys = Keys::default();
-    let Some(pointers) = pointers else {
-        return Ok(keys);
-    };
-    for (row, address) in keys.iter_mut().zip(pointers) {
-        if address == 0 {
-            continue;
-        }
-        let Some(text) = memory::c_string(address, 128) else {
-            note(format!(
-                "{}: function key labels are not readable",
-                service.name()
-            ));
-            return Err(status::PARAMETER_INVALID);
-        };
-        *row = abi::key_row(&text)?;
-    }
-    Ok(keys)
-}
-
-fn status_of(reply: &Reply) -> i32 {
-    match reply {
-        Reply::Status(status)
-        | Reply::Read { status, .. }
-        | Reply::Choice { status, .. }
-        | Reply::Text { status, .. }
-        | Reply::Dual { status, .. }
-        | Reply::Offset { status, .. }
-        | Reply::Name { status, .. } => *status,
-        Reply::Data { .. } => status::OK,
-    }
-}
-
 fn allocate(bytes: u32) -> u32 {
     if bytes > MAX_ALLOCATION {
         return 0;
@@ -472,561 +356,116 @@ fn reallocate(pointer: u32, bytes: u32) -> u32 {
     .unwrap_or(0)
 }
 
-/// Reads from the document into the module, in chunks the protocol carries.
-fn read_document(offset: u64, buffer: u32, bytes: u32) -> i32 {
-    let total = bytes as usize;
-    if i32::try_from(bytes).is_err() || !memory::writable(buffer, total) {
-        note("FileRead: the buffer is not writable".into());
-        return status::PARAMETER_INVALID;
+struct NativeGateway;
+
+impl GuestMemory for NativeGateway {
+    fn readable(&mut self, address: u32, length: usize) -> bool {
+        memory::readable(address, length)
     }
-    let mut done = 0;
-    while done < total {
-        let wanted = (total - done).min(CHUNK);
-        let Some(at) = offset.checked_add(done as u64) else {
-            break;
+
+    fn writable(&mut self, address: u32, length: usize) -> bool {
+        memory::writable(address, length)
+    }
+
+    fn read(&mut self, address: u32, length: usize) -> Option<Vec<u8>> {
+        memory::read(address, length)
+    }
+
+    fn write(&mut self, address: u32, bytes: &[u8]) -> bool {
+        memory::write(address, bytes)
+    }
+
+    fn read_c_string(&mut self, address: u32, maximum: usize) -> Option<Vec<u8>> {
+        memory::c_string(address, maximum)
+    }
+}
+
+impl GatewayHost for NativeGateway {
+    fn known_handle(&mut self, handle: i32) -> bool {
+        with_gate(|gate| Ok(gate.modules.iter().any(|module| module.handle == handle)))
+            .unwrap_or(false)
+    }
+
+    fn request(&mut self, request: Request) -> Reply {
+        ask(request)
+    }
+
+    fn note(&mut self, text: String) {
+        note(text);
+    }
+
+    fn decode(&mut self, bytes: &[u8], encoding: TextEncoding) -> String {
+        decode(
+            bytes,
+            match encoding {
+                TextEncoding::Ansi => CP_ACP,
+                TextEncoding::Oem => CP_OEMCP,
+            },
+        )
+    }
+
+    fn encode(&mut self, text: &str, encoding: TextEncoding) -> Vec<u8> {
+        encode(
+            text,
+            match encoding {
+                TextEncoding::Ansi => CP_ACP,
+                TextEncoding::Oem => CP_OEMCP,
+            },
+        )
+    }
+
+    fn allocate(&mut self, bytes: u32) -> u32 {
+        allocate(bytes)
+    }
+
+    fn release(&mut self, pointer: u32) -> i32 {
+        release(pointer)
+    }
+
+    fn reallocate(&mut self, pointer: u32, bytes: u32) -> u32 {
+        reallocate(pointer, bytes)
+    }
+
+    fn hem2hem_gate(&mut self, short_name: &[u8]) -> (u32, i32) {
+        let found = with_gate(|gate| {
+            Ok(gate
+                .modules
+                .iter()
+                .find(|module| abi::same_short_name(short_name, &module.short_name))
+                .map(|module| module.hem2hem))
+        })
+        .ok()
+        .flatten()
+        .or_else(|| load_wanted_peer(short_name));
+        let (gate, result) = match found {
+            Some(0) => (0, status::HEM2HEM_NULL),
+            Some(gate) => (gate, status::OK),
+            None => (0, status::MODULE_NOT_FOUND),
         };
-        let reply = ask(Request::Read {
-            offset: at,
-            length: wanted as u32,
-        });
-        let chunk = match reply {
-            Reply::Read { status, bytes } if status >= 0 => bytes,
-            other => return status_of(&other).min(status::ERROR),
+        let requested = FromHelper::GateRequested {
+            short_name: decode(short_name, CP_OEMCP),
+            result,
         };
-        let chunk = &chunk[..chunk.len().min(wanted)];
-        if !memory::write(buffer + done as u32, chunk) {
-            return status::PARAMETER_INVALID;
+        if send(&requested).is_err() {
+            std::process::exit(i32::from(PROTOCOL_FAILURE));
         }
-        done += chunk.len();
-        if chunk.len() < wanted {
-            break;
-        }
+        (gate, result)
     }
-    done as i32
-}
 
-/// Passes bytes the module writes to the editor, which stages them.
-fn write_document(offset: u64, buffer: u32, bytes: u32) -> i32 {
-    let total = bytes as usize;
-    if !memory::readable(buffer, total) {
-        note("FileWrite: the buffer is not readable".into());
-        return status::PARAMETER_INVALID;
+    fn call_line(&mut self, callback: u32, index: i32, data: u32) -> Result<u32, i32> {
+        // SAFETY: the module passed this as its line callback. It runs module
+        // code, which the user agreed to run; nothing here is borrowed.
+        let callback: LineFn = unsafe { std::mem::transmute(callback as usize) };
+        // SAFETY: as above; the shared bridge checks the returned pointer
+        // before reading it.
+        let line = unsafe { callback(index, data as usize as *mut c_void) };
+        Ok(line as usize as u32)
     }
-    let mut done = 0;
-    while done < total {
-        let length = (total - done).min(CHUNK);
-        let Some(chunk) = memory::read(buffer + done as u32, length) else {
-            return status::PARAMETER_INVALID;
-        };
-        let Some(at) = offset.checked_add(done as u64) else {
-            return status::ARGUMENT_INVALID;
-        };
-        let result = status_of(&ask(Request::Write {
-            offset: at,
-            bytes: chunk,
-        }));
-        if result < 0 {
-            return result;
-        }
-        done += length;
-    }
-    status::OK
-}
-
-/// Serves one packet. Returns the result and whether the packet changed.
-fn serve_packet(service: Service, packet: Packet, bytes: &mut [u8]) -> (i32, bool) {
-    let unchanged = |result| (result, false);
-    match packet {
-        Packet::Null => unchanged(status::OK),
-        Packet::GetData { .. } => match ask(Request::GetData) {
-            Reply::Data {
-                path,
-                length,
-                cursor,
-                block,
-            } => {
-                let state = abi::DocumentState {
-                    file: encode(&path, CP_ACP),
-                    wide_file: path.encode_utf16().collect(),
-                    length,
-                    cursor,
-                    block,
-                };
-                abi::write_document_state(bytes, &state);
-                (status::OK, true)
-            }
-            other => unchanged(status_of(&other).min(status::ERROR)),
-        },
-        Packet::Hem2HemGate { short_name } => {
-            let found = with_gate(|gate| {
-                Ok(gate
-                    .modules
-                    .iter()
-                    .find(|module| abi::same_short_name(&short_name, &module.short_name))
-                    .map(|module| module.hem2hem))
-            })
-            .ok()
-            .flatten()
-            .or_else(|| load_wanted_peer(&short_name));
-            let (gate, result) = match found {
-                Some(0) => (0, status::HEM2HEM_NULL),
-                Some(gate) => (gate, status::OK),
-                None => (0, status::MODULE_NOT_FOUND),
-            };
-            let requested = FromHelper::GateRequested {
-                short_name: decode(&short_name, CP_OEMCP),
-                result,
-            };
-            if send(&requested).is_err() {
-                std::process::exit(i32::from(PROTOCOL_FAILURE));
-            }
-            abi::write_hem2hem_gate(bytes, gate);
-            (result, true)
-        }
-        Packet::GetMemory { bytes: size } => {
-            let address = allocate(size);
-            abi::write_memory_address(bytes, service, address);
-            (
-                if address == 0 {
-                    status::ERROR
-                } else {
-                    status::OK
-                },
-                true,
-            )
-        }
-        Packet::FreeMemory { pointer } => {
-            let result = release(pointer);
-            if result == status::PARAMETER_INVALID {
-                note("FreeMemory: the block did not come from GetMemory".into());
-            }
-            unchanged(result)
-        }
-        Packet::ReallocMemory {
-            pointer,
-            bytes: size,
-        } => {
-            let address = reallocate(pointer, size);
-            abi::write_memory_address(bytes, service, address);
-            (
-                if address == 0 {
-                    status::ERROR
-                } else {
-                    status::OK
-                },
-                true,
-            )
-        }
-        Packet::OpenForWrite => unchanged(status_of(&ask(Request::OpenForWrite))),
-        Packet::Read {
-            offset,
-            buffer,
-            bytes: size,
-        } => unchanged(read_document(offset, buffer, size)),
-        Packet::Write {
-            offset,
-            buffer,
-            bytes: size,
-        } => unchanged(write_document(offset, buffer, size)),
-        Packet::Message { title, text } => {
-            let request = shown(title, "title", service).and_then(|title| {
-                Ok(Request::Message {
-                    title,
-                    text: shown(text, "message", service)?,
-                })
-            });
-            unchanged(request.map_or_else(|code| code, |request| status_of(&ask(request))))
-        }
-        Packet::Window {
-            title,
-            lines: table,
-            count,
-            width,
-            keys: pointers,
-        } => {
-            let request = (|| {
-                Ok(Request::Window {
-                    title: shown(title, "title", service)?,
-                    lines: lines(service, table, count, 0, 0)?,
-                    width,
-                    keys: Box::new(keys(service, pointers)?),
-                })
-            })();
-            choose(request, bytes)
-        }
-        Packet::Menu {
-            title,
-            lines: table,
-            count,
-            width,
-            start,
-            keys: pointers,
-            callback,
-            data,
-        } => {
-            let request = (|| {
-                Ok(Request::Menu {
-                    title: shown(title, "title", service)?,
-                    lines: lines(service, table, count, callback, data)?,
-                    width,
-                    start,
-                    keys: Box::new(keys(service, pointers)?),
-                })
-            })();
-            choose(request, bytes)
-        }
-        Packet::GetString {
-            title,
-            buffer,
-            capacity,
-        } => unchanged(input_text(service, title, buffer, capacity, CP_OEMCP)),
-        Packet::GetFilename { title, buffer } => unchanged(input_text(
-            service,
-            title,
-            buffer,
-            FILENAME_SIZE as i32,
-            CP_ACP,
-        )),
-        Packet::WaitOpen { text: 0 } => unchanged(status_of(&ask(Request::WaitOpen {
-            text: "Processing...".into(),
-        }))),
-        Packet::WaitOpen { text } => match shown(text, "message", service) {
-            Ok(text) => unchanged(status_of(&ask(Request::WaitOpen { text }))),
-            Err(code) => unchanged(code),
-        },
-        Packet::WaitClose => unchanged(status_of(&ask(Request::WaitClose))),
-        Packet::KeyBreak => unchanged(status_of(&ask(Request::KeyBreak))),
-        Packet::SetError { text } => match shown(text, "message", service) {
-            Ok(text) => unchanged(status_of(&ask(Request::SetError { text }))),
-            Err(code) => unchanged(code),
-        },
-        Packet::GetStringDual {
-            title,
-            buffer,
-            capacity,
-            length,
-            hex,
-        } => dual_input(title, buffer, capacity, length, hex, bytes),
-        Packet::MarkBlock { start, end } => {
-            unchanged(status_of(&ask(Request::MarkBlock { start, end })))
-        }
-        Packet::Names {
-            function,
-            offset,
-            local,
-            comment,
-            name,
-            capacity,
-        } => names_service(function, offset, local, comment, name, capacity, bytes),
-        Packet::GlobalToLocal { offset } => {
-            address_service(ask(Request::GlobalToLocal { offset }), service, bytes)
-        }
-        Packet::LocalToGlobal { offset } => {
-            address_service(ask(Request::LocalToGlobal { offset }), service, bytes)
-        }
-        Packet::Find {
-            flags,
-            offset,
-            data,
-            length,
-            mask,
-        } => find_service(flags, offset, data, length, mask, bytes),
-        Packet::ColorMarker {
-            offset,
-            length,
-            color,
-        } => unchanged(status_of(&ask(Request::ColorMarker {
-            offset,
-            length,
-            color,
-        }))),
-    }
-}
-
-/// Shows a window or a menu and stores the function key it was left with.
-fn choose(request: Result<Request, i32>, bytes: &mut [u8]) -> (i32, bool) {
-    let request = match request {
-        Ok(request) => request,
-        Err(code) => return (code, false),
-    };
-    match ask(request) {
-        Reply::Choice { status, key } => {
-            abi::write_function_key(bytes, key);
-            (status, true)
-        }
-        other => (status_of(&other).min(status::ERROR), false),
-    }
-}
-
-/// A one-line text input. The answer replaces the buffer, cut to fit.
-fn input_text(service: Service, title: u32, buffer: u32, capacity: i32, code_page: u32) -> i32 {
-    let Ok(capacity) = usize::try_from(capacity) else {
-        return status::PARAMETER_INVALID;
-    };
-    if capacity == 0 || capacity > MAX_TEXT || !memory::writable(buffer, capacity) {
-        note(format!(
-            "{}: the input buffer is not writable",
-            service.name()
-        ));
-        return status::PARAMETER_INVALID;
-    }
-    let title = match shown(title, "title", service) {
-        Ok(title) => title,
-        Err(code) => return code,
-    };
-    let initial = preset(buffer, capacity, code_page);
-    let request = if service == Service::GetFilename {
-        Request::GetFilename { title, initial }
-    } else {
-        Request::GetString {
-            title,
-            initial,
-            capacity: capacity as u32,
-        }
-    };
-    match ask(request) {
-        Reply::Text { status, text } => {
-            if status == status::INPUT_ENTER {
-                let mut encoded = encode(&text, code_page);
-                encoded.truncate(capacity - 1);
-                encoded.push(0);
-                if !memory::write(buffer, &encoded) {
-                    return status::PARAMETER_INVALID;
-                }
-            }
-            status
-        }
-        other => status_of(&other).min(status::ERROR),
-    }
-}
-
-/// The ASCII and hexadecimal input. Returns the number of bytes entered.
-fn dual_input(
-    title: u32,
-    buffer: u32,
-    capacity: i32,
-    length: i32,
-    hex: bool,
-    bytes: &mut [u8],
-) -> (i32, bool) {
-    let service = Service::GetStringDual;
-    let Ok(capacity) = usize::try_from(capacity) else {
-        return (status::PARAMETER_INVALID, false);
-    };
-    if capacity == 0 || capacity > DUAL_INPUT_MAX || !memory::writable(buffer, capacity) {
-        note("GetStringDual: the input buffer is not writable or longer than 20 bytes".into());
-        return (status::PARAMETER_INVALID, false);
-    }
-    let title = match shown(title, "title", service) {
-        Ok(title) => title,
-        Err(code) => return (code, false),
-    };
-    let length = usize::try_from(length).unwrap_or(0).min(capacity);
-    let initial = memory::read(buffer, length).unwrap_or_default();
-    match ask(Request::GetStringDual {
-        title,
-        initial,
-        capacity: capacity as u32,
-        hex,
-    }) {
-        Reply::Dual {
-            status,
-            bytes: entered,
-            hex,
-        } => {
-            if status > 0 {
-                let entered = &entered[..entered.len().min(capacity)];
-                if !memory::write(buffer, entered) {
-                    return (status::PARAMETER_INVALID, false);
-                }
-            }
-            abi::write_dual_line(bytes, hex);
-            (status, true)
-        }
-        other => (status_of(&other).min(status::ERROR), false),
-    }
-}
-
-fn names_service(
-    function: i32,
-    offset: u64,
-    local: bool,
-    comment: bool,
-    name: u32,
-    capacity: i32,
-    bytes: &mut [u8],
-) -> (i32, bool) {
-    let service = Service::Names;
-    let output = matches!(function, names::GET_LOCAL | names::GET_GLOBAL);
-    let capacity = usize::try_from(capacity).unwrap_or(0);
-    let input = match function {
-        names::ADD_GLOBAL | names::ADD_LOCAL | names::DELETE_NAME | names::FIND_NAME => {
-            match memory::c_string(name, MAX_TEXT) {
-                Some(text) => decode(&text, CP_OEMCP),
-                None => {
-                    note("Names: the name is not readable".into());
-                    return (status::PARAMETER_INVALID, false);
-                }
-            }
-        }
-        _ => String::new(),
-    };
-    if output && (capacity == 0 || capacity > MAX_TEXT || !memory::writable(name, capacity)) {
-        note("Names: the name buffer is not writable".into());
-        return (status::PARAMETER_INVALID, false);
-    }
-    let reply = ask(Request::Names {
-        function,
-        offset,
-        local,
-        comment,
-        name: input,
-        capacity: capacity as u32,
-    });
-    match reply {
-        Reply::Name {
-            status,
-            name: found,
-            offset: at,
-            local,
-        } => {
-            if status >= 0 && output {
-                let mut encoded = encode(&found, CP_OEMCP);
-                encoded.truncate(capacity - 1);
-                encoded.push(0);
-                if !memory::write(name, &encoded) {
-                    return (status::PARAMETER_INVALID, false);
-                }
-            }
-            if function == names::FIND_NAME {
-                abi::write_offset(bytes, service, at);
-                abi::write_name_scope(bytes, local);
-                return (status, true);
-            }
-            (status, false)
-        }
-        other => (status_of(&other), false),
-    }
-}
-
-fn address_service(reply: Reply, service: Service, bytes: &mut [u8]) -> (i32, bool) {
-    match reply {
-        Reply::Offset { status, offset } => {
-            abi::write_offset(bytes, service, offset);
-            (status, true)
-        }
-        other => {
-            abi::write_offset(bytes, service, abi::OFFSET_NOT_FOUND);
-            (status_of(&other).min(status::ERROR), true)
-        }
-    }
-}
-
-fn find_service(
-    flags: i32,
-    offset: u64,
-    data: u32,
-    length: i32,
-    mask: u32,
-    bytes: &mut [u8],
-) -> (i32, bool) {
-    let service = Service::Find;
-    let Ok(length) = usize::try_from(length) else {
-        return (status::PARAMETER_INVALID, false);
-    };
-    if length > find::MAX_PATTERN {
-        note(format!(
-            "Find: a {length}-byte pattern is longer than 512 bytes"
-        ));
-        return (status::PARAMETER_INVALID, false);
-    }
-    let next = flags & find::NEXT != 0;
-    let pattern = if next && length == 0 {
-        Vec::new()
-    } else {
-        match memory::read(data, length) {
-            Some(pattern) if !pattern.is_empty() => pattern,
-            _ => {
-                note("Find: the pattern is not readable".into());
-                return (status::PARAMETER_INVALID, false);
-            }
-        }
-    };
-    let mask = if flags & find::USE_MASK != 0 && !pattern.is_empty() {
-        match memory::read(mask, length) {
-            Some(mask) => Some(mask),
-            None => {
-                note("Find: the mask is not readable".into());
-                return (status::PARAMETER_INVALID, false);
-            }
-        }
-    } else {
-        None
-    };
-    address_service(
-        ask(Request::Find {
-            flags,
-            offset,
-            data: pattern,
-            mask,
-        }),
-        service,
-        bytes,
-    )
-}
-
-/// Services whose packet receives results.
-const fn writes_back(service: Service) -> bool {
-    matches!(
-        service,
-        Service::GetData
-            | Service::Hem2HemGate
-            | Service::GetMemory
-            | Service::ReallocMemory
-            | Service::Window
-            | Service::Menu
-            | Service::GetStringDual
-            | Service::Names
-            | Service::GlobalToLocal
-            | Service::LocalToGlobal
-            | Service::Find
-    )
 }
 
 fn serve(address: u32) -> i32 {
     let _turn = TURN.take();
-    if address == 0 {
-        return status::POINTER_NULL;
-    }
-    let Some(header) = memory::read(address, HEADER) else {
-        note("the gateway packet is not readable".into());
-        return status::PARAMETER_INVALID;
-    };
-    let mut start = [0; HEADER];
-    start.copy_from_slice(&header);
-    let known = |handle: i32| {
-        with_gate(|gate| Ok(gate.modules.iter().any(|module| module.handle == handle)))
-            .unwrap_or(false)
-    };
-    let (service, length) = match Header::parse(&start).check_with(known) {
-        Ok(checked) => checked,
-        Err(code) => return code,
-    };
-    let reachable = if writes_back(service) {
-        memory::writable(address, length)
-    } else {
-        memory::readable(address, length)
-    };
-    let Some(mut bytes) = reachable.then(|| memory::read(address, length)).flatten() else {
-        note(format!("{}: the packet is not accessible", service.name()));
-        return status::PARAMETER_INVALID;
-    };
-    let packet = Packet::parse(service, &bytes);
-    let (result, changed) = serve_packet(service, packet, &mut bytes);
-    if changed && !memory::write(address, &bytes) {
-        return status::PARAMETER_INVALID;
-    }
-    result
+    gateway::serve(&mut NativeGateway, address)
 }
 
 /// The gateway the module calls with each packet.

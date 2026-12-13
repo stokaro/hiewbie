@@ -53,12 +53,13 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`b791f836e0f637bbf401734b933e5cd16c28c170`, derived from the upstream revision
+`e08995c9c055aaa3dcac4c5d56a23471b853e63a`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
-budgets, safe DLL callback lifecycle operations, `.hem` name preservation,
-the SSE operations reached by the generated fixture, bounded Windows-1252 and
-UTF-8 conversion, and loaded-module ranges for callback validation.
+budgets, safe DLL callback lifecycle and reusable guest-packet operations,
+`.hem` name preservation, the x86 and SSE operations reached by invoking the
+generated fixture, bounded Windows-1252 and UTF-8 conversion, and loaded-module
+ranges for callback validation.
 
 The exact locked normal/build graph of the new crate has 59 unique
 package/version lines and excludes `unicorn-engine` and SDL. This is a source
