@@ -622,6 +622,78 @@ fn a_module_that_changes_the_file_on_disk_ends_with_a_reload() {
     }
 }
 
+#[test]
+fn a_module_that_writes_a_large_file_through_a_view_ends_with_a_reload() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original = b"0123456789abcdef".to_vec();
+    let (directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    // Past the 64 MiB that are hashed, so that the watch has to see it.
+    let file = directory.path().join("open.bin");
+    std::fs::write(&file, &original).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_len((64 << 20) + 4096)
+        .unwrap();
+    ui.source_path = file.clone();
+    ui.label = file.to_string_lossy().into_owned();
+    let start = |file: &std::path::Path| {
+        use std::io::Read;
+        let mut bytes = [0; 2];
+        std::fs::File::open(file)
+            .unwrap()
+            .read_exact(&mut bytes)
+            .unwrap();
+        bytes
+    };
+    let run = |ui: &mut Ui<MemorySource>, item: usize| {
+        select_first_module(ui);
+        key(ui, KeyCode::Enter);
+        if matches!(hem_dialog(ui), Some(HemDialog::Consent { .. })) {
+            alt(ui, KeyCode::F(5));
+        }
+        run_until_settled(ui);
+        for _ in 1..item {
+            key(ui, KeyCode::Down);
+        }
+        key(ui, KeyCode::Enter);
+        run_until_settled(ui);
+    };
+    // Item 14 writes A5 through a view and asks for a reload; item 19 writes
+    // through the gateway, then C3 through a view, and asks for nothing.
+    for (item, byte) in [(14, 0xA5), (19, 0xC3)] {
+        run(&mut ui, item);
+        let text = screen(&mut ui, 120, 30);
+        assert!(text.contains("changed the file on disk itself"), "{text}");
+        assert!(text.contains("Closing this reads the file again"), "{text}");
+        assert!(!text.contains("Proposed edit"), "{text}");
+        if item == 19 {
+            assert!(text.contains("its writes were dropped"), "{text}");
+        }
+        assert_eq!(start(&file), [byte, b'1']);
+        assert!(matches!(
+            key(&mut ui, KeyCode::Esc),
+            UiAction::NavigateFile(FileNavigation::Reload)
+        ));
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), original);
+    }
+    // A run that only labels leaves the file alone, and the review says so.
+    ui.editor
+        .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
+        .unwrap();
+    run(&mut ui, 8);
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 120, 30);
+    assert!(text.contains("names"), "{text}");
+    assert!(!text.contains("on disk"), "{text}");
+    assert!(!text.contains("Closing this reads"), "{text}");
+}
+
 /// A module the user supplied for a reference run, checked against the hash
 /// in `docs/evidence/hem/windows-helper-reference.json`. The repository does
 /// not carry third-party modules, so these tests run only when a variable

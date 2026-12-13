@@ -82,20 +82,45 @@ A module can also write the file itself, since it runs with the user's rights.
 PE CheckSum Adjuster opens the current file, rewrites `TimeDateStamp` through a
 mapped view so that the computed checksum matches the stored one, and returns
 `HEM_RETURN_FILERELOAD` so that the host reads the file again. Before the module
-loads, the editor records the file's length, modification time and, for files up
-to 64 MiB, its SHA-256, and compares them when the run ends. The hash is needed:
-on Windows Server 2022 the fixture's write through a mapped view left the
-modification time unchanged. When the file changed, the gateway writes are
-dropped, because they describe the bytes from before the change, and the editor
-reads the file again: F11 when the review closes, through the same path as
-Alt+F4, and `--run-hem` reports `file_changed` and writes no copy.
+loads, the editor records the file's length and modification time, and compares
+them when the run ends. Those are not enough: on Windows Server 2022 the
+fixture's write through a mapped view left the modification time unchanged. So
+the editor also records the SHA-256 of a file up to 64 MiB, which costs one read
+of the file before and one after the run.
+
+A larger file is not read. The editor holds a read oplock (level R, through
+`FSCTL_REQUEST_OPLOCK`) on its own handle during the run instead, and Windows
+breaks it when any handle writes the file or creates a writable section for it.
+In a Hyper-V isolated Windows Server 2022 container, a probe on an 80 MiB file
+found the oplock kept by reading, by a read-only mapping and by opening the file
+for writing without writing, and broken by `WriteFile` and by a write through a
+mapped view, flushed or not, while the modification time stayed the same for
+the mapped writes. The watch costs no I/O, needs no memory beyond one request,
+and never delays the writer, because a level R break needs no acknowledgement.
+It sees that a write happened, not which bytes changed: a module that maps the
+file for writing counts as having changed it. Dropping the watch cancels the
+request and waits up to five seconds for it to end; if it does not, the request
+buffers are left to the system instead of being freed.
+
+Windows may refuse the oplock, for instance on a file system without oplocks or
+while another program has the file mapped for writing. Then nothing shows
+whether the bytes of a large file changed, and the editor does not assume that
+they did not: as for a change, it drops the gateway writes, which may describe
+bytes that are no longer there, and reads the file again, and the notes say
+that the file was not watched.
+
+When the file changed, or may have, the gateway writes are dropped, and the
+editor reads the file again: F11 when the review closes, through the same path
+as Alt+F4, and `--run-hem` reports `file_changed` or `file_unverified` and
+writes no copy. Reading the file again needs no unsaved edits in the editor; with
+them, the reload refuses and the edits stay. This applies after every run, also
+one that failed, crashed or was stopped, since the module may have written the
+file before it ended.
 
 The reload flag alone is a weak signal: XorBlock and PeEntryPointHere return it
 after writing through the gateway, and XorBlock returns it when canceled too.
-Their writes are reviewed as usual, and the review shows them. Only for a file
-too large to hash, where a write through a mapped view would go unseen, does the
-flag read the file again in F11, and then only when the module wrote nothing
-through the gateway.
+Their writes are reviewed as usual, and the review shows them, since the hash or
+the watch shows that the file did not change.
 
 ## Evidence
 
@@ -111,6 +136,15 @@ handle, and without `--hem-peer` the request is "not found". The fixture also
 adds, reads, finds and deletes names and comments at file offsets and local
 addresses and colors ranges; the test checks the report and that neither the
 file nor the annotation sidecar changes, also for a read-only file.
+
+For a file above 64 MiB, `hem_cli` and the F11 tests run fixture items 14 and
+19 on a generated file with a hole after its first bytes. Item 14 writes through
+a mapped view and asks for a reload; item 19 writes through the gateway, then
+through a mapped view, and asks for nothing. Both are reported as changes, item
+19's gateway write is dropped, no copy is written, and the F11 review reads the
+file again; a run of item 8 that only reads keeps the file as unchanged. The unit
+tests in `hem_run.rs` check the watch on Windows and the outcome of each check,
+including a file that was not watched, on every platform.
 
 The F11 tests in `crates/hiewbie/src/terminal/hem_tests.rs` drive the terminal
 editor with keys. Windows CI runs them with the helper and the fixture: the

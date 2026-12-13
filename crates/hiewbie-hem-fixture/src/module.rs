@@ -203,8 +203,39 @@ fn open_document(data: &Data) -> Option<*mut c_void> {
 /// Writes A5 to the first byte of the file through a mapped view and asks
 /// the host to read the file again, as CheckSumAdjust does.
 fn change_mapped(data: &Data, call: *mut u8) -> i32 {
+    if let Err(result) = write_through_view(data, 0xA5) {
+        return result;
+    }
+    // SAFETY: the host passes a call structure of at least 140 bytes.
+    unsafe { set_return(call, RETURN_RELOAD, 0, 0) };
+    OK
+}
+
+/// Writes 3C to the second byte through the gateway, then C3 to the first
+/// byte through a mapped view, and asks for nothing. The gateway write
+/// describes the file before the direct change.
+fn change_mapped_quietly(data: &Data) -> i32 {
+    let opened = Packet::new(OPEN_FOR_WRITE, 12).call();
+    if opened < 0 {
+        return opened;
+    }
+    let byte = [0x3Cu8];
+    Packet::new(WRITE, 28)
+        .u64(12, 1)
+        .u32(20, address(byte.as_ptr()))
+        .u32(24, 1)
+        .call();
+    match write_through_view(data, 0xC3) {
+        Ok(()) => OK,
+        Err(result) => result,
+    }
+}
+
+/// Writes `byte` to the first byte of the file through a mapped view of the
+/// whole file, which leaves the modification time as it was.
+fn write_through_view(data: &Data, byte: u8) -> Result<(), i32> {
     let Some(file) = open_document(data) else {
-        return message("", "CreateFileA failed");
+        return Err(message("", "CreateFileA failed"));
     };
     // SAFETY: the handles are checked before use and closed once.
     let mapped = unsafe {
@@ -222,7 +253,7 @@ fn change_mapped(data: &Data, call: *mut u8) -> i32 {
             MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, 0)
         };
         if !view.is_null() {
-            view.cast::<u8>().write(0xA5);
+            view.cast::<u8>().write(byte);
             UnmapViewOfFile(view);
         }
         if !mapping.is_null() {
@@ -232,11 +263,9 @@ fn change_mapped(data: &Data, call: *mut u8) -> i32 {
         !view.is_null()
     };
     if !mapped {
-        return message("", "MapViewOfFile failed");
+        return Err(message("", "MapViewOfFile failed"));
     }
-    // SAFETY: the host passes a call structure of at least 140 bytes.
-    unsafe { set_return(call, RETURN_RELOAD, 0, 0) };
-    OK
+    Ok(())
 }
 
 /// Writes 5A to the first byte of the file and says nothing about it.
@@ -1013,6 +1042,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Draw on the console",
         "Read on another thread",
         "Program path",
+        "Write through the gateway and a view",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1057,6 +1087,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         16 => draw_on_console(),
         17 => read_on_thread(),
         18 => program_path(),
+        19 => change_mapped_quietly(&data),
         _ => OK,
     }
 }
