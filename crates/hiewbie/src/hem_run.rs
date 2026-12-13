@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use hiewbie_core::extensions::{Edited, ProposedEdit};
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::formats::VirtualAddress;
+use hiewbie_core::formats::{Rva, VirtualAddress};
 use hiewbie_core::{
     ByteSource, Command, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
     MAX_READ_BYTES, ViewMode,
@@ -535,33 +535,15 @@ impl Gateway {
                 Reply::Status(status::ERROR)
             }
             Request::MarkBlock { start, end } => mark_block(editor, start, end),
-            Request::GlobalToLocal { offset } => match editor.executable() {
-                Some(image) => match image.file_view_va(FileOffset::new(offset)) {
-                    Ok(address) => Reply::Offset {
-                        status: status::OK,
-                        offset: address.get(),
-                    },
-                    Err(_) => not_found(),
-                },
-                None if offset <= editor.document().len() => Reply::Offset {
-                    status: status::OK,
-                    offset,
-                },
-                None => not_found(),
+            // HIEW answers an address it cannot map with the offset -1 and
+            // a status of 0, not an error.
+            Request::GlobalToLocal { offset } => Reply::Offset {
+                status: status::OK,
+                offset: file_to_local(editor, offset).unwrap_or(abi::OFFSET_NOT_FOUND),
             },
-            Request::LocalToGlobal { offset } => match editor.executable() {
-                Some(image) => match image.va_to_file(VirtualAddress::new(offset)) {
-                    Ok(file) => Reply::Offset {
-                        status: status::OK,
-                        offset: file.get(),
-                    },
-                    Err(_) => not_found(),
-                },
-                None if offset <= editor.document().len() => Reply::Offset {
-                    status: status::OK,
-                    offset,
-                },
-                None => not_found(),
+            Request::LocalToGlobal { offset } => Reply::Offset {
+                status: status::OK,
+                offset: local_to_file(editor, offset).unwrap_or(abi::OFFSET_NOT_FOUND),
             },
             Request::Find {
                 flags,
@@ -902,13 +884,18 @@ fn differences(old: &[u8], new: &[u8]) -> Vec<std::ops::Range<usize>> {
     runs
 }
 
-/// The file offset of a local address, as LocalToGlobal answers it.
+/// The file offset of a local address, as LocalToGlobal answers it. In an
+/// executable with an image base, HIEW takes an address below the base as
+/// relative to it, so a module can pass an RVA from a PE header as it is.
 fn local_to_file<S: ByteSource>(editor: &Editor<S>, local: u64) -> Option<u64> {
     match editor.executable() {
-        Some(image) => image
-            .va_to_file(VirtualAddress::new(local))
-            .ok()
-            .map(FileOffset::get),
+        Some(image) => {
+            let address = match image.image_base {
+                Some(base) if local < base.get() => image.rva_to_va(Rva::new(local)).ok()?,
+                _ => VirtualAddress::new(local),
+            };
+            image.va_to_file(address).ok().map(FileOffset::get)
+        }
         None => (local <= editor.document().len()).then_some(local),
     }
 }
@@ -1415,6 +1402,106 @@ mod tests {
         assert_eq!(
             reply(gateway.serve(&mut read_only, Request::OpenForWrite)),
             Reply::Status(status::READ_ONLY)
+        );
+    }
+
+    /// A PE32 file: headers in 0x200 bytes, then one section of 0x200 bytes
+    /// at RVA 0x1000 with a virtual size of 0x10, image base 0x400000.
+    fn pe_file() -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x400];
+        let mut put = |at: usize, value: &[u8]| bytes[at..at + value.len()].copy_from_slice(value);
+        put(0, b"MZ");
+        put(0x3C, &0x40u32.to_le_bytes());
+        put(0x40, b"PE\0\0");
+        put(0x44, &0x014Cu16.to_le_bytes());
+        put(0x46, &1u16.to_le_bytes());
+        put(0x54, &0xE0u16.to_le_bytes());
+        put(0x56, &0x0102u16.to_le_bytes());
+        let optional = 0x58;
+        for (at, value) in [
+            (0, 0x010B),
+            (4, 0x200),
+            (16, 0x1000),
+            (20, 0x1000),
+            (28, 0x0040_0000),
+            (32, 0x1000),
+            (36, 0x200),
+            (40, 4),
+            (48, 4),
+            (56, 0x2000),
+            (60, 0x200),
+            (92, 16),
+        ] {
+            put(optional + at, &u32::to_le_bytes(value));
+        }
+        put(optional + 68, &3u16.to_le_bytes());
+        let section = optional + 0xE0;
+        put(section, b".text\0\0\0");
+        for (at, value) in [
+            (8, 0x10),
+            (12, 0x1000),
+            (16, 0x200),
+            (20, 0x200),
+            (36, 0x6000_0020),
+        ] {
+            put(section + at, &u32::to_le_bytes(value));
+        }
+        bytes
+    }
+
+    fn offset_reply(served: Served) -> (i32, u64) {
+        match reply(served) {
+            Reply::Offset { status, offset } => (status, offset),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // HIEW 8.63 answers Local2Global for an RVA as for the virtual address,
+    // and an address it cannot map with the offset -1 and status 0. PE_HINTS
+    // passes the RVA of the import directory and stops on an error.
+    #[test]
+    fn local_addresses_below_the_image_base_are_relative_to_it() {
+        let mut editor = editor(&pe_file());
+        editor.refresh_analysis();
+        assert!(editor.executable().is_some());
+        let mut gateway = Gateway::new(&mut editor, "C:\\a.exe");
+        let mut local =
+            |offset| offset_reply(gateway.serve(&mut editor, Request::LocalToGlobal { offset }));
+        assert_eq!(local(0x0040_1004), (status::OK, 0x204));
+        assert_eq!(local(0x1004), (status::OK, 0x204));
+        assert_eq!(local(0x0040_0010), (status::OK, 0x10));
+        assert_eq!(local(0x10), (status::OK, 0x10));
+        for unmapped in [0x9000, 0x0040_9000, 0x003F_F000, 0x1FFF] {
+            assert_eq!(
+                local(unmapped),
+                (status::OK, abi::OFFSET_NOT_FOUND),
+                "{unmapped:X}"
+            );
+        }
+        let mut global =
+            |offset| offset_reply(gateway.serve(&mut editor, Request::GlobalToLocal { offset }));
+        assert_eq!(global(0x204), (status::OK, 0x0040_1004));
+        assert_eq!(global(0x10), (status::OK, 0x0040_0010));
+        assert_eq!(global(0x400), (status::OK, abi::OFFSET_NOT_FOUND));
+    }
+
+    #[test]
+    fn a_raw_file_maps_local_to_global_one_to_one_within_its_length() {
+        let mut editor = editor(&[0; 0x40]);
+        let mut gateway = Gateway::new(&mut editor, "C:\\a.bin");
+        for request in [
+            Request::LocalToGlobal { offset: 0x20 },
+            Request::GlobalToLocal { offset: 0x20 },
+        ] {
+            assert_eq!(
+                offset_reply(gateway.serve(&mut editor, request)),
+                (status::OK, 0x20)
+            );
+        }
+        let beyond = Request::LocalToGlobal { offset: 0x41 };
+        assert_eq!(
+            offset_reply(gateway.serve(&mut editor, beyond)),
+            (status::OK, abi::OFFSET_NOT_FOUND)
         );
     }
 
