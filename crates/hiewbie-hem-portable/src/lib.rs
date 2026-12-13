@@ -229,6 +229,7 @@ pub enum Error {
     GuestMemory(String),
     GuestPointer { purpose: &'static str, address: u32 },
     DeniedHostOperation(&'static str),
+    Retired,
     Unloaded,
     SchedulerLimit(usize),
     Engine(String),
@@ -255,6 +256,10 @@ impl std::fmt::Display for Error {
             Self::DeniedHostOperation(operation) => {
                 write!(formatter, "portable HEM denied host operation: {operation}")
             }
+            Self::Retired => write!(
+                formatter,
+                "portable HEM module is retired after a failed guest call"
+            ),
             Self::Unloaded => write!(formatter, "portable HEM module is unloaded"),
             Self::SchedulerLimit(steps) => {
                 write!(
@@ -645,7 +650,7 @@ impl Runtime {
             runtime: self,
             registration,
             call_address,
-            unloaded: false,
+            state: LoadedState::Active,
         })
     }
 
@@ -874,7 +879,14 @@ pub struct Loaded {
     runtime: Runtime,
     pub registration: Registration,
     call_address: u32,
-    unloaded: bool,
+    state: LoadedState,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LoadedState {
+    Active,
+    Retired,
+    Unloaded,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -885,30 +897,38 @@ pub struct InvocationResult {
 
 impl Loaded {
     pub fn invoke(&mut self, invocation: abi::Invocation) -> Result<InvocationResult, Error> {
-        if self.unloaded {
-            return Err(Error::Unloaded);
+        match self.state {
+            LoadedState::Active => {}
+            LoadedState::Retired => return Err(Error::Retired),
+            LoadedState::Unloaded => return Err(Error::Unloaded),
         }
-        self.runtime
-            .machine
-            .write_guest_bytes(self.call_address, &invocation.bytes())
-            .map_err(|error| Error::GuestMemory(error.to_string()))?;
-        self.runtime
-            .machine
-            .start_guest_call(self.registration.entry, vec![self.call_address])
-            .map_err(|error| Error::Lifecycle(error.to_string()))?;
-        let result = self.runtime.drive()? as i32;
-        let bytes = self
-            .runtime
-            .machine
-            .read_guest_bytes(self.call_address, abi::CALL_SIZE)
-            .map_err(|error| Error::GuestMemory(error.to_string()))?;
-        let bytes: [u8; abi::CALL_SIZE] = bytes
-            .try_into()
-            .map_err(|_| Error::GuestMemory("truncated invocation result".into()))?;
-        Ok(InvocationResult {
-            result,
-            returned: abi::Return::parse(&bytes),
-        })
+        let result = (|| {
+            self.runtime
+                .machine
+                .write_guest_bytes(self.call_address, &invocation.bytes())
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+            self.runtime
+                .machine
+                .start_guest_call(self.registration.entry, vec![self.call_address])
+                .map_err(|error| Error::Lifecycle(error.to_string()))?;
+            let result = self.runtime.drive()? as i32;
+            let bytes = self
+                .runtime
+                .machine
+                .read_guest_bytes(self.call_address, abi::CALL_SIZE)
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+            let bytes: [u8; abi::CALL_SIZE] = bytes
+                .try_into()
+                .map_err(|_| Error::GuestMemory("truncated invocation result".into()))?;
+            Ok(InvocationResult {
+                result,
+                returned: abi::Return::parse(&bytes),
+            })
+        })();
+        if result.is_err() {
+            self.state = LoadedState::Retired;
+        }
+        result
     }
 
     /// Runs the module's optional `_cdecl` unload callback exactly once.
@@ -917,10 +937,12 @@ impl Loaded {
     /// refuses later invocations. Dropping a loaded runtime also makes one
     /// bounded best-effort unload attempt.
     pub fn unload(&mut self) -> Result<i32, Error> {
-        if self.unloaded {
-            return Err(Error::Unloaded);
+        match self.state {
+            LoadedState::Active => {}
+            LoadedState::Retired => return Err(Error::Retired),
+            LoadedState::Unloaded => return Err(Error::Unloaded),
         }
-        self.unloaded = true;
+        self.state = LoadedState::Unloaded;
         if self.registration.unload == 0 {
             return Ok(status::OK);
         }
@@ -944,7 +966,7 @@ impl Loaded {
 
 impl Drop for Loaded {
     fn drop(&mut self) {
-        if !self.unloaded {
+        if self.state == LoadedState::Active {
             let _ = self.unload();
         }
     }
@@ -1319,6 +1341,74 @@ mod tests {
             runtime.drive().unwrap_err().to_string(),
             "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
         );
+    }
+
+    #[test]
+    fn a_failed_guest_call_retires_the_instance_and_a_successor_starts_clean() {
+        fn loaded_builtin(entry: &str) -> Loaded {
+            let mut runtime = Runtime::new("kernel32.dll", Vec::new(), Limits::default()).unwrap();
+            runtime.load_image().unwrap();
+            let entry = runtime
+                .machine
+                .export_address("kernel32.dll", entry)
+                .expect("the builtin kernel32 must export the test entry");
+            let call_address = runtime
+                .machine
+                .allocate_guest_bytes(&abi::Invocation::default().bytes())
+                .unwrap();
+            Loaded {
+                runtime,
+                registration: Registration {
+                    sdk: abi::SDK_VERSION,
+                    version: (1, 0),
+                    flags: 0,
+                    entry,
+                    unload: 0,
+                    hem2hem: 0,
+                    short_name: b"test".to_vec(),
+                    name: b"test".to_vec(),
+                    about: std::array::from_fn(|_| Vec::new()),
+                },
+                call_address,
+                state: LoadedState::Active,
+            }
+        }
+
+        let mut loaded = loaded_builtin("GetACP");
+        assert_eq!(
+            loaded.invoke(abi::Invocation::default()).unwrap().result,
+            1252
+        );
+        loaded.registration.entry = loaded
+            .runtime
+            .machine
+            .export_address("kernel32.dll", "GetOEMCP")
+            .unwrap();
+        assert_eq!(
+            loaded
+                .invoke(abi::Invocation::default())
+                .unwrap_err()
+                .to_string(),
+            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        );
+        loaded.registration.entry = loaded
+            .runtime
+            .machine
+            .export_address("kernel32.dll", "GetACP")
+            .unwrap();
+        assert!(matches!(
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Retired)
+        ));
+        assert!(matches!(loaded.unload(), Err(Error::Retired)));
+        drop(loaded);
+
+        let mut successor = loaded_builtin("GetACP");
+        assert_eq!(
+            successor.invoke(abi::Invocation::default()).unwrap().result,
+            1252
+        );
+        assert_eq!(successor.unload().unwrap(), status::OK);
     }
 
     #[test]

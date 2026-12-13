@@ -96,9 +96,11 @@ a clean successor instance. Two local profiles cover the exact services used
 by PeEntryPointHere 1.05 and XorBlock 1.00, including a bounded owned gateway
 heap; the default profile denies every service. The original-module exchange is
 test-only. The process separately admits only the 22 Win32 services reached by
-the measured workflows and rejects other services before dispatch. Process
-supervision, editor transactions, frontends, notices, and the complete target
-matrix remain production work under #516 and #517.
+the measured workflows and rejects other services before dispatch. A failed
+guest call retires its instance without running more guest code, and a new
+instance starts from clean machine and gateway state. Process supervision,
+editor transactions, frontends, notices, and the complete target matrix remain
+production work under #516 and #517.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a
