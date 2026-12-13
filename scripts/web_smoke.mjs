@@ -3957,9 +3957,37 @@ try {
             const hash = createHash("sha256").update(await readFile(join(pluginDirectory, name))).digest("hex");
             modulesRun.set(basename(name, ".wasm"), hash);
         }
+        // A command opened from Help returns to Help when its own panel closes.
+        // Loading a module must start at the editor, or the Extensions button is
+        // deliberately inert while that restored panel owns the input focus.
+        await dismissPanels();
         await click("#extension-menu");
+        await poll("the Extensions module picker", async () =>
+            (await text("#dialog-title")) === "Extensions");
         await setFileInput('#dialog-form input[type="file"]', names.map((name) => join(pluginDirectory, name)));
+        await poll("the closed Extensions module picker", () => evaluate('document.querySelector("#popup").hidden'));
     };
+    const waitPlugin = (name) => poll(`the registered ${name}`, async () => {
+        if (!(await evaluate('document.querySelector("#popup").hidden'))) {
+            const state = await evaluate(`JSON.stringify({
+                title: document.querySelector("#dialog-title").textContent,
+                entries: [...document.querySelectorAll("#dialog-form button")]
+                    .map((button) => button.textContent),
+                status: document.querySelector("#status").textContent,
+            })`);
+            throw new Error(state);
+        }
+        await click("#extension-menu");
+        const state = await evaluate(`(() => ({
+            opened: document.querySelector("#dialog-title").textContent === "Extensions",
+            entries: [...document.querySelectorAll("#dialog-form button")]
+                .map((button) => button.textContent),
+            status: document.querySelector("#status").textContent,
+        }))()`);
+        if (state.opened) await key("Escape");
+        if (state.entries.includes(name)) return true;
+        throw new Error(JSON.stringify(state));
+    });
     const runEntry = (name) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
     await loadPlugin("int3-runs.hxe");
@@ -4521,7 +4549,7 @@ try {
     assert((await text('#dialog-form [role="alert"]')).includes("base64 1"));
     await key("Escape");
     await loadPlugin("base64-decoder.hxe", "base64-decoder.wasm");
-    await waitStatus("Extension registered");
+    await waitPlugin("Base64 decoder");
     assert.equal(await runNamed("extension.base64-text.inspect"), "completed");
     await poll("the decoded text", async () =>
         (await text("#dialog-form")).includes("1 base64 texts"));
