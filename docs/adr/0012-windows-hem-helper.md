@@ -257,7 +257,8 @@ of its frame and shows only the rows of a long list that the keys scroll to;
 the record counts rows that were not scrolled to apart from missing ones. No
 screen goes into the repository. `scripts/test_hem_hiew_reference.py` checks the
 key plans and the reduction, and that the record's keys are the plans of the
-reference record.
+reference record. The record names the commit of the helper record it compares;
+a later helper record is compared only when HIEW runs again.
 
 In a Hyper-V isolated container of the same image (build 20348.5499), 36 of the
 37 replayed scenarios agree with the helper's record:
