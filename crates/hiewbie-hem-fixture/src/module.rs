@@ -178,10 +178,14 @@ fn long_menu() -> i32 {
 /// Frees a pointer into the middle of a block, as a faulty module does, and
 /// reports what HeapFree returned.
 fn invalid_free() -> i32 {
+    // HeapFree reads the eight bytes before the pointer as a block header. They
+    // are zero, so every run makes the same invalid call: left as the heap had
+    // them, they could send HeapFree after a pointer that is not mapped.
+    const HEAP_ZERO_MEMORY: u32 = 8;
     // SAFETY: the process heap is valid; the block is never used.
     let freed = unsafe {
         let heap = GetProcessHeap();
-        let block = HeapAlloc(heap, 0, 64).cast::<u8>();
+        let block = HeapAlloc(heap, HEAP_ZERO_MEMORY, 64).cast::<u8>();
         if block.is_null() {
             return message("", "HeapAlloc failed");
         }
