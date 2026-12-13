@@ -74,6 +74,23 @@ HIEWBIE_PORTABLE_HEM_FIXTURE=target/i686-pc-windows-msvc/debug/hiewbie_hem_fixtu
   -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
 ```
 
+Original modules remain private, user-supplied qualification inputs. The opt-in
+test runs PeEntryPointHere 1.05 and XorBlock 1.00 through the same production
+runtime and checked gateway without recording their paths or fingerprints:
+
+```console
+HIEWBIE_PORTABLE_HEM_PE_ENTRY=/path/to/peentrypointhere.hem \
+HIEWBIE_PORTABLE_HEM_XOR_BLOCK=/path/to/xorblock.hem \
+  cargo test --locked -p hiewbie-hem-portable \
+  -- --ignored --exact tests::original_modules_match_the_restricted_gateway_scenarios
+```
+
+This local test is not a distributable fixture or a CI gate. It covers
+accepted, canceled, and read-only outcomes against an independently generated
+PE32 document. Only the two accepted byte results have also been observed in
+licensed HIEW 8.63; private runtime files, license material, and fingerprints
+stay outside the repository.
+
 The exact locked normal/build graph of the new crate has 59 unique
 package/version lines and excludes `unicorn-engine` and SDL. This is a source
 dependency of an unshipped implementation crate, not a completed distribution

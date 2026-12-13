@@ -26,10 +26,11 @@ The fork enters the workspace only through the separate
 `hiewbie-hem-portable` crate. The ordinary editor does not depend on that crate
 or on retrowin32. The crate is an implementation checkpoint, not a packaged or
 selectable feature. The checkpoint loads, registers, and invokes the generated
-PE32 fixture on macOS arm64. The native Windows helper and portable interpreter
-now share the checked SDK packet translator in `hiewbie-hem`; the restricted
-portable policy rejects each recognized service before its service-specific
-pointers are followed. Process supervision, allowed gateway services, editor
+PE32 fixture and two user-supplied original modules on macOS arm64. The native
+Windows helper and portable interpreter share the checked SDK packet translator
+in `hiewbie-hem`; each original-module test declares the exact services it
+permits. The default portable policy rejects each recognized service before its
+service-specific pointers are followed. Process supervision, editor
 transactions, frontend integration, notices, and the complete target matrix
 remain production gates.
 
@@ -80,47 +81,65 @@ The exact probe commands, source revisions, hashes, traces, and limitations are
 in the [HEM experiment](../../experiments/hem-loader/README.md). Original HIEW
 and HEM binaries are not stored in the repository or CI artifacts.
 
+A separate opt-in production-crate test uses user-supplied PeEntryPointHere
+1.05 and XorBlock 1.00 files with one independently generated 1,024-byte PE32
+document. It exercises accepted, canceled, and read-only outcomes through the
+same packet translator and owned request/reply boundary as the Windows helper.
+Under the user's authorization, licensed HIEW 8.63 ran the same original
+modules and generated accept-case input. PeEntryPointHere changed the entry RVA
+from `0x1000` to `0x1010`, and XorBlock changed `AA BB CC DD` to
+`EB FA 8D 9C` for ASCII `A`; both match the portable test exactly. The private
+runtime files, license material, local paths, and fingerprints are not retained
+in the repository. Cancellation and read-only parity with licensed HIEW remain
+unobserved; those two portable cases use independently asserted expected state.
+
 ### Route outcomes
 
 | Route | Executed evidence | Decision |
 | --- | --- | --- |
 | ARET static translation | All seven upstream fixtures failed at the shared WASI runtime. The generated HEM DLL was then accepted by the PE loader, but its exported `Hem_Load` was not recovered and the `--entry` Wasm attempt stopped before C generation | Defer |
 | Theseus static translation | Its previously translated WinAPI example printed `hello` in Chromium 159. Feeding the generated HEM DLL to `tc` stopped at the command boundary because `.dll` is not an accepted input suffix | Defer |
-| retrowin32 pure-Rust interpreter | Generated HEM ABI fixture, unchanged PeEntryPointHere and XorBlock, native hosts and Chromium worker; the maintained fork separately loads and registers the generated fixture on macOS arm64 | Selected implementation foundation; production qualification remains open |
+| retrowin32 pure-Rust interpreter | Generated HEM ABI fixture, unchanged PeEntryPointHere and XorBlock, native hosts and Chromium worker; the maintained fork separately loads, registers, invokes, and unloads the generated fixture and user-supplied original modules on macOS arm64 | Selected implementation foundation; production qualification remains open |
 | Unicorn 2.1.4 | Unchanged PeEntryPointHere on macOS arm64 and Linux x86-64 through six implemented gateway operations; an accepted run makes seven calls | Development oracle only |
 
 ### Production implementation checkpoint
 
-The first production-code checkpoint is deliberately smaller than the research
-replay. `hiewbie-hem-portable` loads the generated PE32 `.hem`, runs `DllMain`
-and `Hem_Load`, parses the SDK 0.54 registration, and verifies that the
-registration record and every returned callback lie inside the loaded module
-image. This ran in a native macOS arm64 process while the fork interpreted the
-guest x86-32 code; it used no Windows, Wine, Rosetta, or guest OS.
+The first production-code checkpoint is deliberately smaller than an editor
+adapter. `hiewbie-hem-portable` loads PE32 `.hem` files, runs `DllMain` and
+`Hem_Load`, parses the SDK 0.54 registration, and verifies that the registration
+record and every returned callback lie inside the loaded module image. The
+generated fixture and the two opt-in original modules ran in a native macOS
+arm64 process while the fork interpreted the guest x86-32 code; it used no
+Windows, Wine, Rosetta, or guest OS.
 
 The runtime exposes only an in-memory, read-only copy of the selected module.
 It denies filesystem writes and enumeration, GUI, audio, and other host
 authority through the engine host. Its current default ceilings are 16 MiB for
-the selected module, 64 MiB of guest memory, 10,000,000 guest instructions,
-16,384 host calls, 1,000,000 scheduler steps, and 64 KiB of captured stdout.
-Guest memory access and callback invocation use checked safe interfaces, and
-the crate forbids unsafe code.
+the selected module, 64 MiB of guest memory, a separate 64 KiB gateway heap,
+10,000,000 guest instructions, 16,384 host calls, 1,000,000 scheduler steps,
+and 64 KiB of captured stdout. The gateway heap is configurable only from one
+byte through 256 KiB. It zeroes new and grown storage, tracks exact allocation
+ownership, preserves a block when reallocation fails, and coalesces released
+space. Guest memory access and callback invocation use checked safe interfaces,
+and the crate forbids unsafe code.
 
 The gateway in this checkpoint uses the same checked packet translator and
 owned `Request`/`Reply` values as the native Windows helper. An explicit test
 profile lets the generated fixture complete seven calls across `GetData`,
-`Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`; the default profile
-still denies every service. The test invokes one initialized module twice,
-runs its optional `_cdecl` unload callback exactly once, rejects later calls,
-and starts a clean successor instance. The runtime keeps all guest pointers on
-its side of that boundary.
+`Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`. Two additional opt-in
+profiles let PeEntryPointHere and XorBlock reach only the services required by
+their recorded workflows, including the bounded guest heap. The default
+profile still denies every service. The lifecycle test invokes one initialized
+module twice, runs its optional `_cdecl` unload callback exactly once, rejects
+later calls, and starts a clean successor instance. The runtime keeps all guest
+pointers on its side of that boundary.
 
-This is lifecycle and gateway evidence, not an editor adapter. It does not
-produce an editor proposal, suspend for a dialog, run in a supervised child
-process, or load an original module. Consequently it changes no capability
-status and is not included in an archive. #516 still owns supervision,
-original-module qualification, notices, and the native target matrix; #517
-owns the transaction and frontend boundary.
+This is lifecycle and gateway evidence, not an editor adapter. The
+original-module exchange is test-only: it does not produce an editor proposal,
+suspend for a real dialog, or run in a supervised child process. Consequently
+it changes no shipped capability status and is not included in an archive.
+#516 still owns supervision, notices, and the native target matrix; #517 owns
+the transaction and frontend boundary.
 
 ### Original-module results
 
@@ -154,8 +173,8 @@ compatibility. Unlisted behavior is never inferred from a zero return value.
 | 0 | `Null` | Fixture rejects it with `-1` | Denied by code; not dynamically reached |
 | 1 | `GetData` | Returns bounded synthetic or shared-editor snapshot metadata with 64-bit fields | Fixture exact; both original modules reached it |
 | 2 | `GetHem2HemGate` | Fixture rejects it with `-1` | Deferred; no inter-module runtime evidence |
-| 3 | `GetMemory` | Returns one bounded 256-byte guest buffer; zero, repeated, and oversized requests fail with `-1` | Fixture-limited; XorBlock reached it |
-| 4 | `FreeMemory` | Releases only that exact buffer; foreign pointers fail with `-1` | Fixture-limited; XorBlock reached it |
+| 3 | `GetMemory` | Returns zeroed, four-byte-aligned storage from a bounded gateway heap; exhaustion and oversized requests fail with `-1` | Production-crate allocator; XorBlock reached it |
+| 4 | `FreeMemory` | Releases only an exact live allocation and coalesces adjacent space; foreign or repeated pointers fail with `-10` | Production-crate allocator; XorBlock reached it |
 | 5 | `FileOpenForWrite` | Grants staged writes or returns `-17` in the read-only case | Fixture exact; both original modules reached it |
 | 6 | `FileRead` | Copies only a checked range from the private staged document; bad ranges and pointers return `-1` | Fixture exact; both original modules reached it |
 | 7 | `FileWrite` | Updates only the private staged document and returns zero; bad range, pointer, or grant returns `-1` | Fixture exact; both original modules reached it |
@@ -169,7 +188,7 @@ compatibility. Unlisted behavior is never inferred from a zero return value.
 | 15 | `SetErrorMsg` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
 | 16 | `GetStringDual` | Native fixtures use compile-time ASCII `A` or cancellation; the browser suspends and resumes one scripted prompt | Emulated with a documented difference; XorBlock reached it |
 | 17 | `GetFilename` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
-| 18 | `ReallocMemory` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
+| 18 | `ReallocMemory` | Grows, shrinks, or moves an owned allocation, zeroes growth, preserves the old block on failure, and rejects foreign pointers with `-1` | Production-crate allocator; not dynamically reached by the two original modules |
 | 19 | `MarkBlock` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
 | 20 | `Names` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
 | 21 | `Global2Local` | Maps only the generated PE section range; outside addresses fail | One direction reached by PeEntryPointHere; generated round-trip only |
@@ -227,7 +246,7 @@ imports or broaden the original-module profile.
 
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
-| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, repeatedly invoked, and unloaded the generated fixture through the shared typed gateway in production Rust code | Unicorn native passed PeEntryPointHere | Research executed; production loader/lifecycle checkpoint executed |
+| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, invoked, and unloaded the generated fixture and locally supplied original modules through the shared typed gateway in production Rust code | Unicorn native passed PeEntryPointHere; licensed HIEW 8.63 accept-case output matched both original-module runs | Research executed; production loader/lifecycle/gateway checkpoint executed locally |
 | Linux x86-64 | retrowin32 native passed both modules | Unicorn native passed PeEntryPointHere | Executed research |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |

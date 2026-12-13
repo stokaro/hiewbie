@@ -504,12 +504,16 @@ restricted-interpreter direction under
 native/browser transaction and UI integration remain separately owned by
 [#516](https://github.com/stokaro/hiewbie/issues/516) and
 [#517](https://github.com/stokaro/hiewbie/issues/517). The separate, unshipped
-`hiewbie-hem-portable` crate now loads and registers the generated PE32 fixture
-through the selected hiewbie-owned retrowin32 fork on macOS arm64. It also
-invokes the fixture and reaches the common checked packet translator shared
-with the native Windows helper. Its restricted policy still denies every HEM
-service before service-specific pointers are followed, so this implementation
-checkpoint does not make the adapter a shipped capability. The
+`hiewbie-hem-portable` crate now loads, registers, and invokes the generated
+PE32 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
+It reaches the common checked packet translator shared with the native Windows
+helper. Opt-in local profiles also run user-supplied PeEntryPointHere 1.05 and
+XorBlock 1.00 through exact service allow lists and a bounded guest heap; their
+accepted byte results match licensed HIEW 8.63 on the same generated input. The
+default restricted policy still denies every HEM service before
+service-specific pointers are followed, and the original-module exchange is
+test-only, so this implementation checkpoint does not make the adapter a
+shipped capability. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 
