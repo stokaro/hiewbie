@@ -441,6 +441,7 @@ fn calcluator_from_f11_loads_sciview_and_hiewlua_from_the_folder() {
     let text = screen(&mut ui, 120, 30);
     assert!(text.contains("you stopped the module"), "{text}");
     assert!(!text.contains("which is not loaded"), "{text}");
+}
 
 #[test]
 fn a_module_that_changes_the_file_on_disk_ends_with_a_reload() {
