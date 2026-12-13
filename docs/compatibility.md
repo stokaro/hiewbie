@@ -503,9 +503,13 @@ restricted-interpreter direction under
 [#159](https://github.com/stokaro/hiewbie/issues/159). Production runtime and
 native/browser transaction and UI integration remain separately owned by
 [#516](https://github.com/stokaro/hiewbie/issues/516) and
-[#517](https://github.com/stokaro/hiewbie/issues/517); the decision does not
-make the adapter a shipped capability. The [compatibility ledger](compatibility-status.md#ext)
-tracks the manifest support already available and the remaining work.
+[#517](https://github.com/stokaro/hiewbie/issues/517). The separate, unshipped
+`hiewbie-hem-portable` crate now loads and registers the generated PE32 fixture
+through the selected hiewbie-owned retrowin32 fork on macOS arm64. Its gateway
+still denies every HEM service, so this implementation checkpoint does not make
+the adapter a shipped capability. The
+[compatibility ledger](compatibility-status.md#ext) tracks the manifest support
+already available and the remaining work.
 
 ## 10. Dependency candidates and licensing
 

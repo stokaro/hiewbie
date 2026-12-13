@@ -141,6 +141,15 @@ other binary member, and any file named like a
 HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
 `.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
 check to every tracked file.
+
+The separate `hiewbie-hem-portable` crate and its retrowin32 source dependency
+are not included in any package. Adding a portable HEM worker requires an
+explicit helper manifest row, process-boundary qualification, the complete
+locked target graph, file-level Apache-2.0 provenance and alteration notices,
+and the native target matrix owned by #516. The browser worker and frontend
+publication gates are separately owned by #517. A successful workspace build
+does not authorize packaging this checkpoint.
+
 `cargo xtask verify-release` checks one assembled release candidate against
 the manifest; [section 10](#10-delivery-phases-and-release-gates) describes it.
 

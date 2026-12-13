@@ -19,10 +19,17 @@ implementation choices; they are not evidence that hiewbie already implements it
 - [Official HEM documentation](https://www.hiew.ru/hem.html): extension interface
   and Windows DLL model; not a promise of portable binary ABI compatibility.
 - [retrowin32 at `7c92430`](https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded):
-  Apache-2.0 PE/x86 interpreter used only in the external portable-HEM research.
-  The checked-in experiment patch is independently reviewable; no upstream
-  source or binary is shipped. [ADR 0011](adr/0011-portable-hem-runtime.md)
-  requires a maintained, notice-complete production selection before delivery.
+  Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
+  baseline. The checked-in experiment patch is independently reviewable; no
+  upstream source or binary is shipped from the experiment.
+- [hiewbie-owned retrowin32 fork at `b791f83`](https://github.com/stokaro/retrowin32/tree/b791f836e0f637bbf401734b933e5cd16c28c170):
+  selected source foundation for the separate, unshipped
+  `hiewbie-hem-portable` crate. The fork retains the upstream Apache-2.0
+  history, records hiewbie changes as separate commits, and supplies checked
+  execution limits, safe guest-call operations, and the loader/interpreter
+  corrections reached by the generated HEM fixture. [ADR 0011](adr/0011-portable-hem-runtime.md)
+  keeps file-level provenance, notices, packaging, and platform qualification
+  as delivery gates.
 - [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4):
   GPLv2 CPU engine used only as an external development oracle. Its wrapper
   license does not replace the engine license, and it is not selected for an

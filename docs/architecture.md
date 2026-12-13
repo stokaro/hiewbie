@@ -81,12 +81,15 @@ It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.
 The [extension boundary](adr/0007-extension-boundary.md) records the shipped
 state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md)
-accepts a restricted pure-Rust interpreter direction for future implementation.
-Its PE32 guest addresses, callbacks, Win32 handles, private document view, and
-review tickets stay outside the portable plugin ABI. No legacy engine enters
-the normal editor dependency graph until the production follow-ups qualify its
-isolation, memory model, notices, and complete target
-matrix.
+accepts a restricted pure-Rust interpreter direction. The unshipped
+`hiewbie-hem-portable` crate now owns the selected retrowin32 fork dependency
+and can load and register the generated PE32 fixture on macOS arm64. The normal
+editor does not depend on either crate. Its PE32 guest addresses, callbacks,
+Win32 handles, private document view, and review tickets stay outside the
+portable plugin ABI. The current gateway denies every service; process
+supervision, the shared request/reply gateway, editor transactions, frontends,
+notices, and the complete target matrix remain production work under #516 and
+#517.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a

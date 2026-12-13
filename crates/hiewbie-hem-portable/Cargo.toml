@@ -1,0 +1,16 @@
+[package]
+name = "hiewbie-hem-portable"
+description = "Restricted portable x86 HEM runtime for hiewbie"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hiewbie-hem.workspace = true
+chrono = "=0.4.38"
+retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "b791f836e0f637bbf401734b933e5cd16c28c170", default-features = false, features = ["x86-emu"] }
+
+[lints]
+workspace = true

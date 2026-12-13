@@ -20,6 +20,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. ureq sends the [HTTP requests of extensions](#http-requests-of-extensions), and nothing else in the editor uses the network. The application depends on the local MIT-licensed `hiewbie-core`. |
 | `hiewbie-plugin` | Wasmi 2.0.6 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
+| `hiewbie-hem-portable` | An unshipped, opt-in implementation boundary for interpreted x86 PE32 HEM modules. It depends on `hiewbie-hem` and the exact hiewbie-owned retrowin32 fork revision recorded below. The ordinary editor and portable core do not depend on it. |
 | `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
 | `fuzz/replay` | Development-only portable invariant handlers and generated corpus, depending on the local core and `hiewbie-plugin`. Isolated libFuzzer and WASM adapters reuse this helper; no fuzz engine enters the application dependency graph. |
 
@@ -46,8 +47,25 @@ external tools and user-supplied original modules under
 
 Original HEM modules are neither dependencies nor redistributable fixtures.
 The probes accept user-supplied paths and retain only metadata and independently
-generated results. A production selection must first add the exact locked graph
-and notices to this inventory.
+generated results.
+
+## Selected portable HEM dependency
+
+`hiewbie-hem-portable` pins the hiewbie-owned
+[`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
+`b791f836e0f637bbf401734b933e5cd16c28c170`, derived from the upstream revision
+in the research table. The fork retains upstream history and the root
+Apache-2.0 license. Its first changes add checked guest access and execution
+budgets, safe DLL callback lifecycle operations, `.hem` name preservation,
+the SSE operations reached by the generated fixture, bounded Windows-1252 and
+UTF-8 conversion, and loaded-module ranges for callback validation.
+
+The exact locked normal/build graph of the new crate has 59 unique
+package/version lines and excludes `unicorn-engine` and SDL. This is a source
+dependency of an unshipped implementation crate, not a completed distribution
+review. File-level provenance, retained notices, an alteration statement, the
+target-specific notice inventory, packaging, and release qualification remain
+open under #516. No original HEM module is vendored or redistributed.
 
 ## Direct native dependencies
 
@@ -86,15 +104,18 @@ and [user extended attributes](https://github.com/freebsd/freebsd-src/blob/1e85e
 It uses the existing locked `libc` bindings for extended attributes and ships
 no FreeBSD source.
 
-The first-party HEM crates add no registry dependency. `hiewbie-hem` holds
-the module layouts and the helper protocol without unsafe code. The 32-bit
+`hiewbie-hem` holds the module layouts and the helper protocol without unsafe
+code and adds no registry dependency. The 32-bit
 `hiewbie-hem-host` helper uses the existing locked `windows-sys` 0.101.0
 bindings for
 [LoadLibraryExW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw),
 [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery),
 the process heap and the code page conversions. `hiewbie-hem-fixture` is an MIT
-module built only for the tests. The editor and the core keep the workspace-level
-unsafe-code prohibition. See [ADR 0012](adr/0012-windows-hem-helper.md).
+module built only for the tests. The separate `hiewbie-hem-portable` crate uses
+the selected dependency boundary above and forbids unsafe code; it is not in the
+ordinary editor graph. The editor and the core keep the workspace-level
+unsafe-code prohibition. See [ADR 0011](adr/0011-portable-hem-runtime.md) and
+[ADR 0012](adr/0012-windows-hem-helper.md).
 
 The first-party `hiewbie-windows-metadata` crate uses the existing locked
 `windows-sys` 0.101.0 bindings. It reads
