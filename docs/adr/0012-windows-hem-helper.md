@@ -167,7 +167,7 @@ files kept their hashes and:
 | COFF Library Viewer 1.01 | Lists both symbols of the library with their member at 150; item 2 moves the cursor there in code mode |
 | VerInfoX 1.00 | Shows the version resource of `version.dll` as a resource script in a window |
 | DSymLoad 1.05 | Shows its options window. F12 loads the symbols of the PE input, a copy of the helper, from the helper's PDB next to it, and proposes 1,092 names; the record keeps the first 200. hiewbie refuses 16 more, each empty, longer than 160 bytes or with control characters |
-| Map and Jump 1.00 | On the 256-byte input, reports that the file is too small. Its map needs 2 KiB or more and keys from the console, which `--run-hem` does not give it |
+| Map and Jump 1.00 | On the 256-byte input, reports that the file is too small. Its map needs 2 KiB or more and keys from the console, which `--run-hem` does not give it; F11 does (see [The console while a module works](#the-console-while-a-module-works)) |
 | HashCalc 1.00 | In a console window, opens its "Select Hash Algorithms" dialog; no one closes it in the container, and the run stops after 15 seconds |
 | MSVC Demangler 1.00 | In a console window, opens its options dialog; the run stops after 15 seconds |
 | TempLuator 1.03 | With SciView and HiewLua as peers and a console window, opens its "Select Template" dialog; the run stops after 20 seconds |
