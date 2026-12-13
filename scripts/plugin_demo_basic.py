@@ -86,13 +86,12 @@ def block_sum(demo):
     demo.command("extension.block-sum.checksum",
                  "Command index: run Checksum block on the marked bytes", visible="< CRC-32 >")
     demo.press(b"\r", "Enter: CRC-32 of 123456789 is CBF43926", visible="CRC-32: CBF43926")
-    demo.press(ESC, "Esc: return from the result to the extension catalog")
-    demo.press(ESC, "Esc: return from the catalog to the editor")
+    demo.press(ESC, "Esc: close the command result and return to the editor")
     demo.command("extension.block-sum.checksum",
                  "Command index: reopen the checksum choices", visible="< CRC-32 >")
     demo.press(RIGHT, "Right: choose CRC-16", visible="< CRC-16 >")
     demo.press(b"\r", "Enter: CRC-16 of the same block is BB3D", visible="CRC-16: BB3D")
-    demo.finish(expected_bytes=original, escapes=3)
+    demo.finish(expected_bytes=original, escapes=2)
 
 
 def byte_map(demo):
@@ -195,7 +194,7 @@ def copy_as_c(demo):
                visible=f"Saved {len(expected)} bytes to")
     if target.read_bytes() != expected:
         demo.session.fail("copy-as-c did not write the expected four-byte C array")
-    demo.finish(expected_bytes=original, escapes=3)
+    demo.finish(expected_bytes=original, escapes=2)
 
 
 def dwords_in_range(demo):
@@ -212,8 +211,7 @@ def dwords_in_range(demo):
                visible="1 dwords in the range")
     demo.show("The little-endian value 00401000 is at file offset 08h",
               visible="dword 00401000")
-    demo.press(ESC, "Esc: return from the results to the extension catalog")
-    demo.press(ESC, "Esc: return from the catalog to the editor")
+    demo.press(ESC, "Esc: close the command results and return to the editor")
     demo.command("extension.dwords-in-range.find",
                  "Command index: reopen the form with its remembered values", visible="401FFF")
     demo.press(b"401000\t402FFF\r", "401000, Tab, 402FFF, Enter: include the second value",
@@ -305,9 +303,7 @@ def int3_to_nop(demo):
     demo.press(ESC, "Esc: discard the proposal and keep the original bytes",
                visible="Changes discarded; the document is unchanged")
     demo.session.expect_file(original)
-    demo.press(ESC, "Esc: close the findings and return to the extension catalog",
-               visible="proposes edits")
-    demo.press(ESC, "Esc: close the installation catalog and return to the editor")
+    demo.press(ESC, "Esc: close the findings and return to the editor")
     demo.command("extension.int3-to-nop.replace",
                  "Command index: run the same transform again",
                  visible="Enter applies once | F5 Allow | F8 Deny | Esc discards")

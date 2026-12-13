@@ -4437,12 +4437,12 @@ try {
     await poll("the closed results", () => evaluate('document.querySelector("#popup").hidden'));
     await openValues();
     assert.deepEqual(await formValues(), ["401000", "401FFF"]);
-    // Cancel returns to the catalog.
+    // Cancel returns directly to the editor because this came from the
+    // ordinary command index, not the F11 catalog.
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((control) => control.textContent === "Cancel").click()`);
-    await poll("the catalog behind the form", async () => (await text("#dialog-title")) === "Extensions");
-    await key("Escape");
-    await poll("the closed catalog", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the closed contributed command form",
+        () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
 

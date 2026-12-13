@@ -72,6 +72,10 @@ fn installed_version_three_command_runs_without_opening_f11_and_unload_removes_i
         "{form}"
     );
     assert!(!form.contains("Enter runs | F2 load"), "{form}");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+
+    index_command(&mut ui, "extension.block-sum.checksum");
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
     let result = screen(&mut ui, 80, 25);
@@ -82,6 +86,10 @@ fn installed_version_three_command_runs_without_opening_f11_and_unload_removes_i
     );
 
     key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::F(8));
     let unloaded = screen(&mut ui, 80, 25);
     assert!(

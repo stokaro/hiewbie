@@ -297,7 +297,7 @@ def pe_checksum(demo: Any) -> None:
     demo.press(LEFT, "Left: choose Show for verification", visible="< Show >")
     demo.press(ENTER, "Enter: verify that the stored checksum is now correct",
                visible="The checksum is correct")
-    demo.finish(expected_bytes=expected, escapes=3)
+    demo.finish(expected_bytes=expected, escapes=2)
 
 
 def pe_time(demo: Any) -> None:

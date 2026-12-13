@@ -250,6 +250,8 @@ close action when it cancels an unfocused resident redraw (#538); Ctrl+C
 remains cancellation only. `dwords-in-range`, `int3-runs`, and `pattern-list`
 add ordinary analysis commands with no argument, two numeric arguments, and a
 bounded file argument while retaining findings, marks, navigation, remembered
-values, and validation. This checkpoint does not accept the ADR: multiple
+values, and validation. A contributed command's top-level form and results
+close directly to the editor; only a run opened through F11 returns to the
+legacy Extensions catalog (#549). This checkpoint does not accept the ADR: multiple
 commands, argument subsets, the remaining example migrations, recordings and
 inventory evidence remain under #503.

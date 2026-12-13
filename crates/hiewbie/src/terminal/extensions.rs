@@ -169,6 +169,9 @@ pub(super) struct ExtensionPicker {
     question: Option<Box<PendingRun>>,
     /// The header command opened this, so the results close to the view.
     format: bool,
+    /// An ordinary contributed command opened this, so its top-level form and
+    /// results close to the editor instead of exposing the F11 catalog.
+    command_origin: bool,
     /// An original HEM module that asks for its grant, runs or waits for
     /// review.
     pub(super) hem: Option<Box<super::hem::HemDialog>>,
@@ -1574,9 +1577,15 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if let Some(form) = &mut picker.form {
             match (key.code, key.modifiers) {
+                (KeyCode::Esc, _) if form.invocation.is_some() => {
+                    return UiAction::Continue;
+                }
                 (KeyCode::Esc, _) => {
                     picker.form = None;
                     picker.error = None;
+                }
+                _ if is_control_char(key, 'c') && form.invocation.is_some() => {
+                    return UiAction::Continue;
                 }
                 _ if is_control_char(key, 'c') => {
                     picker.form = None;
@@ -1724,7 +1733,9 @@ impl<S: ByteSource> Ui<S> {
         } else if let Some(results) = &mut picker.results {
             let last = results.len().saturating_sub(1);
             match (key.code, key.modifiers) {
-                (KeyCode::Esc, _) if picker.format => return UiAction::Continue,
+                (KeyCode::Esc, _) if picker.format || picker.command_origin => {
+                    return UiAction::Continue;
+                }
                 (KeyCode::Esc, _) => {
                     picker.results = None;
                     picker.error = None;
@@ -2331,6 +2342,7 @@ impl<S: ByteSource> Ui<S> {
             .map_or_else(|| id.to_owned(), |view| view.full_id(&manifest.id));
         let mut picker = ExtensionPicker {
             selected,
+            command_origin: true,
             ..ExtensionPicker::default()
         };
         if manifest.arguments.is_empty() {

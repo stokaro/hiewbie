@@ -867,7 +867,9 @@ in the shared native/browser command index. Both frontends recompute
 applicability at dispatch and reuse the existing argument, result, output,
 edit-review and cancellation paths. The current argument coverage includes no
 arguments, choices, numeric bounds, and a bounded file. Native installed
-commands are discovered without opening F11. ABI 2 then adds invocation and
+commands are discovered without opening F11, and their top-level forms and
+results close to the editor instead of exposing the legacy catalog (#549).
+ABI 2 then adds invocation and
 context imports, subscribed replacement updates, and one nonmodal resident
 view owned by the host. `byte-map` and `entropy-map` fill that view from its
 current geometry; `same-bytes` follows cursor and revision changes until the
