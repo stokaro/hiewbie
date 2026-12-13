@@ -22,7 +22,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `11ce962`](https://github.com/stokaro/retrowin32/tree/11ce9622881a316723059af8568a55903800c53c):
+- [hiewbie-owned retrowin32 fork at `fc654bd`](https://github.com/stokaro/retrowin32/tree/fc654bde7cbb14045d0f0713528bb8fb2d319262):
   selected source foundation for the separate, unshipped
   `hiewbie-hem-portable` crate. The fork retains the upstream Apache-2.0
   history, records hiewbie changes as separate commits, and supplies checked
@@ -34,7 +34,9 @@ implementation choices; they are not evidence that hiewbie already implements it
   internal fibers API-set redirect, and bounded Win32 shim dispatch that
   rejects services outside the host-selected profile before entering a handler.
   Original modules retain the measured 22-service profile; generated fixture
-  runtime services are added only by its separate named profile.
+  runtime services are added only by its separate named profile. The fork also
+  records live guest-heap allocations so exhaustion and invalid frees return
+  Win32 failure values without panicking or trusting guest header bytes.
   [ADR 0011](adr/0011-portable-hem-runtime.md)
   keeps file-level provenance, notices, packaging, and platform qualification
   as delivery gates.

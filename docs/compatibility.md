@@ -520,7 +520,9 @@ opening another file. Such a failed guest call retires its module
 instance without attempting another guest entry or unload call; a successor
 starts from clean machine and gateway state. Document reads and writes share a
 cumulative 256 MiB requested-byte ceiling, and an over-limit request stops
-before it reaches the exchange. Gateway callbacks have their own count ceiling
+before it reaches the exchange. Guest heap exhaustion and invalid frees return
+Win32 failure values without panicking, and failed reallocation preserves the
+source block. Gateway callbacks have their own count ceiling
 and depth one; excess or recursive entries stop before packet decoding. Reads
 or metadata probes outside the selected module are denied as unqualified
 dynamic dependencies. Initialization, each command execution, and teardown
