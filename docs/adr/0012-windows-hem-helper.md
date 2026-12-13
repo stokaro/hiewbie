@@ -25,11 +25,27 @@ The helper process has further benefits:
   editor. The editor reports the exception code and keeps the document. The
   helper's last-chance exception filter also reports the module and offset of
   the fault and, for an access violation, the address it read, wrote or ran.
-- The helper's standard handles go to `NUL` after it takes the protocol pipes.
-  A module that writes to the console it shares with the editor (see "Shared
-  console") changes the screen only until the editor repaints after the run.
-- A module that keeps state between calls, such as XorBlock's last mask,
-  keeps it, because one helper serves one module for the whole session.
+- The helper's standard output and error go to `NUL` after it takes the
+  protocol pipes. A module that writes to the console it shares with the editor
+  (see "Shared console") changes the screen only until the editor repaints
+  after the run. Standard input is the shared console input, as a module's is
+  in HIEW's process: Hiew Keyboard Helper (.SVD. and taviso) types the key the
+  user picks, such as Ctrl+Backspace for the file history, by writing it there
+  with `WriteConsoleInputA`. The editor reads such keys after the module
+  returns as if the user had typed them, as HIEW does. This adds no right the
+  module lacks: native code can already write the file or send keys to any
+  window. Hiew Keyboard Helper writes the key from a thread after it returns
+  (64 ms later, the .SVD. build up to a second), when HIEW reads keys again
+  with the module still loaded. The helper unloads the module after each run,
+  so after the module returns it waits up to 2 seconds for the threads that
+  the module started during the call, and only then reports the return. A
+  module without such threads loses no time. `--run-hem` then takes the keys
+  that wait in the console input and reports them as `console_keys`, so they
+  do not reach the shell. Without a console, standard input is `NUL` as well.
+- A module keeps its state for one run: the editor unloads the module and
+  ends the helper when the run ends. HIEW keeps a module loaded until it
+  exits, so a module that remembers something between calls, such as
+  XorBlock's last mask, forgets it here.
 
 The helper is not a sandbox. The module runs with the user's rights and can use
 any Windows API. The documentation says so, and the editor must ask for consent

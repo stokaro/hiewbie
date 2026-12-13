@@ -91,6 +91,11 @@ struct Report {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     file_unverified: bool,
     exchanges: Vec<Exchange>,
+    /// Key records that waited in the console input when the module ended,
+    /// such as keys a module typed for the editor. They are taken, so they
+    /// do not reach the shell. None without a console.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    console_keys: Option<Vec<KeyRow>>,
     notes: Vec<String>,
     proposed_edit: Option<EditRow>,
     /// Names and comments the module proposes, in the order it left them.
@@ -172,6 +177,47 @@ impl ModuleRow {
                 .collect(),
         }
     }
+}
+
+#[derive(Serialize)]
+struct KeyRow {
+    pressed: bool,
+    repeat: u16,
+    virtual_key: String,
+    scan_code: String,
+    character: String,
+    control: String,
+}
+
+/// The most key records a run reports.
+#[cfg(windows)]
+const MAX_KEYS: usize = 256;
+
+#[cfg(windows)]
+fn waiting_keys(notes: &mut hem_run::Notes) -> Option<Vec<KeyRow>> {
+    match hiewbie_windows_input::take_waiting_keys(MAX_KEYS) {
+        Ok(keys) => keys.map(|keys| {
+            keys.into_iter()
+                .map(|key| KeyRow {
+                    pressed: key.pressed,
+                    repeat: key.repeat,
+                    virtual_key: format!("{:02X}", key.virtual_key),
+                    scan_code: format!("{:02X}", key.scan_code),
+                    character: format!("{:04X}", key.unit),
+                    control: format!("{:04X}", key.control),
+                })
+                .collect()
+        }),
+        Err(error) => {
+            notes.push(format!("console input: {error}"));
+            None
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn waiting_keys(_notes: &mut hem_run::Notes) -> Option<Vec<KeyRow>> {
+    None
 }
 
 fn sha256(path: &Path) -> Result<String, String> {
@@ -546,6 +592,7 @@ pub(super) fn run(
             gateway.notes.push(format!("unload: {reason}"));
         }
     }
+    let console_keys = waiting_keys(&mut gateway.notes);
     let peers = std::mem::take(&mut session.peers);
     if answers.len() > 0 {
         gateway
@@ -644,6 +691,7 @@ pub(super) fn run(
         file_changed: changed,
         file_unverified: unverified,
         exchanges,
+        console_keys,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
         labels: labels
@@ -712,6 +760,16 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
     }
     for gate in &report.hem2hem {
         writeln!(output, "Hem2Hem {:?}: {}", gate.requested, gate.outcome())?;
+    }
+    for key in report.console_keys.iter().flatten() {
+        writeln!(
+            output,
+            "Console key: {} {} (character {}, control {})",
+            key.virtual_key,
+            if key.pressed { "down" } else { "up" },
+            key.character,
+            key.control
+        )?;
     }
     match report.result {
         Some(result) => writeln!(output, "Result: {result}")?,

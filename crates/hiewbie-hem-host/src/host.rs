@@ -18,6 +18,7 @@ use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread::{self, ThreadId};
+use std::time::Duration;
 
 use hiewbie_hem::abi::{
     self, CALL_SIZE, DUAL_INPUT_MAX, FILENAME_SIZE, HEADER, Header, Invocation, Packet,
@@ -29,7 +30,8 @@ use hiewbie_hem::wire::{
     ToHelper,
 };
 use windows_sys::Win32::Foundation::{
-    FreeLibrary, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HMODULE,
+    CloseHandle, FreeLibrary, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HMODULE,
+    INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Globalization::{
     CP_ACP, CP_OEMCP, MultiByteToWideChar, WideCharToMultiByte,
@@ -45,6 +47,9 @@ use windows_sys::Win32::System::Diagnostics::Debug::{
     EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
     SEM_NOOPENFILEERRORBOX, SetErrorMode, SetUnhandledExceptionFilter,
 };
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+};
 use windows_sys::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
     GetModuleFileNameW, GetModuleHandleExW, GetProcAddress, LOAD_LIBRARY_AS_DATAFILE,
@@ -54,7 +59,8 @@ use windows_sys::Win32::System::Memory::{
     GetProcessHeap, HEAP_ZERO_MEMORY, HeapAlloc, HeapFree, HeapReAlloc,
 };
 use windows_sys::Win32::System::Threading::{
-    PROCESS_DEP_ENABLE, PROCESS_DEP_NONE, SetProcessDEPPolicy,
+    GetCurrentProcessId, GetCurrentThreadId, OpenThread, PROCESS_DEP_ENABLE, PROCESS_DEP_NONE,
+    SetProcessDEPPolicy, THREAD_SYNCHRONIZE, WaitForMultipleObjects,
 };
 
 use crate::{memory, program};
@@ -1331,7 +1337,73 @@ fn load_image(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, Str
     })
 }
 
+/// How long the helper waits, after the module returns, for threads that it
+/// started during the call. HIEW keeps a module loaded and goes on, so such
+/// a thread finishes there: Hiew Keyboard Helper types its key from a thread
+/// 64 ms after it returns, and its .SVD. build later still.
+const THREADS_AFTER_RETURN: Duration = Duration::from_secs(2);
+
+/// The most threads one wait covers, as WaitForMultipleObjects allows.
+const MAX_WAITED_THREADS: usize = 64;
+
+/// The identifiers of this process's threads.
+fn own_threads() -> Vec<u32> {
+    // SAFETY: plain calls; the snapshot handle is closed below.
+    let (process, snapshot) = unsafe {
+        (
+            GetCurrentProcessId(),
+            CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0),
+        )
+    };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Vec::new();
+    }
+    let mut entry = THREADENTRY32 {
+        dwSize: size_of::<THREADENTRY32>() as u32,
+        ..THREADENTRY32::default()
+    };
+    let mut threads = Vec::new();
+    // SAFETY: the entry is writable and its size is set.
+    let mut more = unsafe { Thread32First(snapshot, &mut entry) } != 0;
+    while more {
+        if entry.th32OwnerProcessID == process {
+            threads.push(entry.th32ThreadID);
+        }
+        // SAFETY: as above.
+        more = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
+    }
+    // SAFETY: the snapshot is open and not used again.
+    unsafe { CloseHandle(snapshot) };
+    threads
+}
+
+/// Waits, up to `limit`, until the threads that started after `before` was
+/// taken have ended.
+fn wait_for_new_threads(before: &[u32], limit: Duration) {
+    // SAFETY: a plain call.
+    let me = unsafe { GetCurrentThreadId() };
+    let handles: Vec<HANDLE> = own_threads()
+        .into_iter()
+        .filter(|id| *id != me && !before.contains(id))
+        .take(MAX_WAITED_THREADS)
+        // SAFETY: a thread that has ended already gives no handle.
+        .map(|id| unsafe { OpenThread(THREAD_SYNCHRONIZE, 0, id) })
+        .filter(|handle| !handle.is_null())
+        .collect();
+    if handles.is_empty() {
+        return;
+    }
+    let milliseconds = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
+    // SAFETY: the handles are open, at most 64 of them; the call only waits.
+    unsafe { WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 1, milliseconds) };
+    for handle in handles {
+        // SAFETY: each handle was opened above and is not used again.
+        unsafe { CloseHandle(handle) };
+    }
+}
+
 fn invoke(entry: u32, call: Invocation) -> FromHelper {
+    let before = own_threads();
     let mut bytes: Box<[u8; CALL_SIZE]> = Box::new(call.bytes());
     // SAFETY: the registration named this address inside the module as its
     // cdecl entry point taking one pointer.
@@ -1339,6 +1411,9 @@ fn invoke(entry: u32, call: Invocation) -> FromHelper {
     // SAFETY: the structure has the documented size.
     let result = unsafe { entry(bytes.as_mut_ptr()) };
     let returned = abi::Return::parse(&bytes);
+    // The editor keeps the console lent until the module has returned, so
+    // the keys such a thread types wait for the editor to read them.
+    wait_for_new_threads(&before, THREADS_AFTER_RETURN);
     FromHelper::Returned {
         result,
         actions: returned.actions,
@@ -1462,8 +1537,6 @@ fn module(registration: &Registration) -> Module {
     }
 }
 
-/// Takes the protocol pipes and points the standard handles at `NUL`, so a
-/// module that prints cannot corrupt the protocol.
 /// Takes the editor's path from the variable the editor sets, and removes the
 /// variable so that programs a module starts do not inherit it.
 fn remember_editor() {
@@ -1479,6 +1552,11 @@ fn remember_editor() {
     }
 }
 
+/// Takes the protocol pipes and points standard output and error at `NUL`, so
+/// a module that prints cannot corrupt the protocol. Standard input is the
+/// console input when the helper shares the editor's console, as a module's
+/// is in HIEW's process: Hiew Keyboard Helper types keys for HIEW by writing
+/// them there. Without a console it is `NUL` too.
 fn take_standard_streams() -> io::Result<Channel> {
     // SAFETY: reads the handles the editor passed.
     let (input, output) = unsafe {
@@ -1507,9 +1585,28 @@ fn take_standard_streams() -> io::Result<Channel> {
     if sink as isize == -1 {
         return Err(io::Error::last_os_error());
     }
+    let console: Vec<u16> = "CONIN$".encode_utf16().chain(Some(0)).collect();
+    // SAFETY: the name is zero-terminated; the handle stays open for the
+    // life of the process.
+    let console_input = unsafe {
+        CreateFileW(
+            console.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            0,
+            null_mut(),
+        )
+    };
+    let standard_input = if console_input as isize == -1 {
+        sink
+    } else {
+        console_input
+    };
     // SAFETY: replaces the standard handles of this process only.
     unsafe {
-        SetStdHandle(STD_INPUT_HANDLE, sink);
+        SetStdHandle(STD_INPUT_HANDLE, standard_input);
         SetStdHandle(STD_OUTPUT_HANDLE, sink);
         SetStdHandle(STD_ERROR_HANDLE, sink);
     }

@@ -18,9 +18,10 @@ use std::{
 use windows_sys::Win32::System::Console::{
     CHAR_INFO, CONSOLE_CURSOR_INFO, CONSOLE_SCREEN_BUFFER_INFO, COORD,
     ENABLE_VIRTUAL_TERMINAL_INPUT, GetConsoleCursorInfo, GetConsoleMode,
-    GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, INPUT_RECORD, KEY_EVENT,
-    PeekConsoleInputW, ReadConsoleInputW, ReadConsoleOutputCharacterW, ReadConsoleOutputW,
-    SMALL_RECT, SetConsoleCursorInfo, SetConsoleMode, WriteConsoleOutputW,
+    GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, INPUT_RECORD, INPUT_RECORD_0,
+    KEY_EVENT, KEY_EVENT_RECORD, KEY_EVENT_RECORD_0, PeekConsoleInputW, ReadConsoleInputW,
+    ReadConsoleOutputCharacterW, ReadConsoleOutputW, SMALL_RECT, SetConsoleCursorInfo,
+    SetConsoleMode, WriteConsoleInputW, WriteConsoleOutputW,
 };
 
 use crate::state::status;
@@ -274,6 +275,109 @@ impl LentConsole {
         }
         Ok(())
     }
+}
+
+/// A key record that waited in the console input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WaitingKey {
+    pub pressed: bool,
+    pub repeat: u16,
+    pub virtual_key: u16,
+    pub scan_code: u16,
+    /// The UTF-16 unit of the key's character, or 0.
+    pub unit: u16,
+    /// The control-key state, such as `LEFT_CTRL_PRESSED`.
+    pub control: u32,
+}
+
+/// Takes up to `limit` records that wait in the console input and returns
+/// the key records among them, or `None` when the process has no console.
+/// A module that types keys for HIEW writes them there; a run without the
+/// editor's screen takes them, so they do not reach the shell afterwards.
+pub fn take_waiting_keys(limit: usize) -> io::Result<Option<Vec<WaitingKey>>> {
+    let Ok(input) = OpenOptions::new().read(true).write(true).open("CONIN$") else {
+        return Ok(None);
+    };
+    let mut count = 0;
+    // SAFETY: the count is writable; the owned file keeps the handle live.
+    status(unsafe { GetNumberOfConsoleInputEvents(input.as_raw_handle(), &mut count) })?;
+    let mut left = (count as usize).min(limit);
+    let mut keys = Vec::new();
+    let mut records = [INPUT_RECORD::default(); PEEKED];
+    while left > 0 {
+        let wanted = left.min(PEEKED);
+        let mut read = 0;
+        // SAFETY: the buffer holds at least `wanted` records, and at least
+        // that many wait, so the call does not block.
+        status(unsafe {
+            ReadConsoleInputW(
+                input.as_raw_handle(),
+                records.as_mut_ptr(),
+                wanted as u32,
+                &mut read,
+            )
+        })?;
+        let read = (read as usize).min(wanted);
+        if read == 0 {
+            break;
+        }
+        for record in &records[..read] {
+            if u32::from(record.EventType) != KEY_EVENT {
+                continue;
+            }
+            // SAFETY: a KEY_EVENT record holds a key event.
+            let key = unsafe { record.Event.KeyEvent };
+            keys.push(WaitingKey {
+                pressed: key.bKeyDown != 0,
+                repeat: key.wRepeatCount,
+                virtual_key: key.wVirtualKeyCode,
+                scan_code: key.wVirtualScanCode,
+                // SAFETY: both members of the union are 16-bit values.
+                unit: unsafe { key.uChar.UnicodeChar },
+                control: key.dwControlKeyState,
+            });
+        }
+        left -= read;
+    }
+    Ok(Some(keys))
+}
+
+/// Writes keys taken by [`take_waiting_keys`] back to the console input, in
+/// order, so that whoever reads the console next gets them as typed.
+pub fn put_back_keys(keys: &[WaitingKey]) -> io::Result<()> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let input = OpenOptions::new().read(true).write(true).open("CONIN$")?;
+    let records: Vec<INPUT_RECORD> = keys
+        .iter()
+        .map(|key| INPUT_RECORD {
+            EventType: KEY_EVENT as u16,
+            Event: INPUT_RECORD_0 {
+                KeyEvent: KEY_EVENT_RECORD {
+                    bKeyDown: i32::from(key.pressed),
+                    wRepeatCount: key.repeat,
+                    wVirtualKeyCode: key.virtual_key,
+                    wVirtualScanCode: key.scan_code,
+                    uChar: KEY_EVENT_RECORD_0 {
+                        UnicodeChar: key.unit,
+                    },
+                    dwControlKeyState: key.control,
+                },
+            },
+        })
+        .collect();
+    let mut written = 0;
+    // SAFETY: the records are initialized key events; the owned file keeps
+    // the handle live.
+    status(unsafe {
+        WriteConsoleInputW(
+            input.as_raw_handle(),
+            records.as_ptr(),
+            records.len() as u32,
+            &mut written,
+        )
+    })
 }
 
 /// The characters of one row of the active screen buffer. Tests use it to

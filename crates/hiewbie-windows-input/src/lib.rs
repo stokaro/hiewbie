@@ -11,7 +11,7 @@ pub use clipboard::{
     ClipboardError, read_clipboard_text, write_oem_clipboard_text, write_unicode_clipboard_text,
 };
 pub use control::{ConsoleControl, finish_console_session};
-pub use lend::{LentConsole, screen_row};
+pub use lend::{LentConsole, WaitingKey, put_back_keys, screen_row, take_waiting_keys};
 pub use state::ConsoleState;
 
 use std::{

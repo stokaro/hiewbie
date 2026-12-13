@@ -77,6 +77,13 @@ unsafe extern "system" {
         read: *mut u32,
     ) -> i32;
     fn ReadConsoleInputA(input: *mut c_void, records: *mut u8, length: u32, read: *mut u32) -> i32;
+    fn GetStdHandle(which: u32) -> *mut c_void;
+    fn WriteConsoleInputA(
+        input: *mut c_void,
+        records: *const u8,
+        length: u32,
+        written: *mut u32,
+    ) -> i32;
     fn GetModuleFileNameA(module: *mut c_void, buffer: *mut u8, size: u32) -> u32;
     fn GetModuleFileNameW(module: *mut c_void, buffer: *mut u16, size: u32) -> u32;
     fn GetLastError() -> u32;
@@ -114,6 +121,44 @@ fn open_console(name: &[u8]) -> Option<*mut c_void> {
         )
     };
     (handle != INVALID_HANDLE).then_some(handle)
+}
+
+const STD_INPUT_HANDLE: u32 = -10i32 as u32;
+const VK_BACK: u16 = 0x08;
+const LEFT_CTRL_PRESSED: u32 = 0x0008;
+
+/// Types Ctrl+Backspace for the host as Hiew Keyboard Helper does: writes
+/// the key's press and release to the console input that standard input
+/// names. HIEW then opens its file history.
+fn type_a_key() -> i32 {
+    let mut records = [0u8; 40];
+    for (index, pressed) in [1i32, 0].into_iter().enumerate() {
+        let record = &mut records[index * 20..index * 20 + 20];
+        record[0..2].copy_from_slice(&KEY_EVENT.to_le_bytes());
+        record[4..8].copy_from_slice(&pressed.to_le_bytes());
+        record[8..10].copy_from_slice(&1u16.to_le_bytes());
+        record[10..12].copy_from_slice(&VK_BACK.to_le_bytes());
+        record[12..14].copy_from_slice(&0x0Eu16.to_le_bytes());
+        record[14..16].copy_from_slice(&0x7Fu16.to_le_bytes());
+        record[16..20].copy_from_slice(&LEFT_CTRL_PRESSED.to_le_bytes());
+    }
+    let mut written = 0;
+    // SAFETY: the buffer holds two 20-byte input records; a handle that is
+    // not a console input makes the call fail without other effects.
+    let typed = unsafe {
+        WriteConsoleInputA(
+            GetStdHandle(STD_INPUT_HANDLE),
+            records.as_ptr(),
+            2,
+            &mut written,
+        )
+    } != 0
+        && written == 2;
+    if typed {
+        OK
+    } else {
+        message("", "No console input")
+    }
 }
 
 /// Draws on the console and waits there for a key, as Map and Jump does.
@@ -1090,6 +1135,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Program path",
         "Write through the gateway and a view",
         "Address maps",
+        "Type a key",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1136,6 +1182,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         18 => program_path(),
         19 => change_mapped_quietly(&data),
         20 => address_maps(),
+        21 => type_a_key(),
         _ => OK,
     }
 }
