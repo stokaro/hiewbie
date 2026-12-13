@@ -220,7 +220,7 @@ extension cannot hide or imitate the header of an executable. The user always re
 the raw page from the view.
 
 Opening runs the module at once. So such a manifest cannot have `argument=` lines or a
-`capability=`; the run only reads. A module that also edits can be a second manifest.
+`capability=`; the run only reads. A module that also edits can be packaged as a separate `.hxe` extension.
 
 ### Names
 

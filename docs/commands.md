@@ -3081,8 +3081,8 @@ hiewbie --run-extension int3-runs.hxe --offset 0x400 --json program.exe
 hiewbie --run-extension int3-to-nop.hxe --extension-block 400:600 program.exe
 ```
 
-The manifest, the hash check, the limits and the module's view of the file are
-the same as in the editor. A module with `input=window` starts at the position
+The embedded metadata, whole-artifact identity, limits and module's view of the
+file are the same as in the editor. A module with `input=window` starts at the position
 that `--offset`, `--entry` or `--end` selects. A module with `input=block` needs
 `--extension-block START:END`, a half-open range of hexadecimal file offsets. The
 report lists the message, the view rows and the findings with their file
