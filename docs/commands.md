@@ -3319,7 +3319,8 @@ scripts next to `hiewbie.exe` (for example `HiewLua.dll` and the `LuaScripts`
 folder). Windows looks for a module's DLLs in the module's folder, then in that
 folder, then in the system folders. When a DLL is missing, the error names it,
 for example `MSVCR100.dll` from the Visual C++ 2010 runtime (x86). pyhiew 0.30
-needs a 32-bit Python 2.7 and its `PyHiew` folder next to `hiewbie.exe`.
+needs a 32-bit Python 2.7, or Python 2.5 for its `python25` module, and its
+`PyHiew` folder next to `hiewbie.exe`.
 pyhiew 0.5.1 needs a 32-bit Python 3, such as the embeddable package from
 python.org unpacked next to `hiewbie.exe`, and its `pyhiew` folder there. Windows
 names ignore case, so the two versions need separate copies of hiewbie.

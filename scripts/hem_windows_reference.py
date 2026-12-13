@@ -108,6 +108,10 @@ RUNTIMES = {
     "python-2.7.18.msi": ("https://www.python.org/ftp/python/2.7.18/python-2.7.18.msi",
                           "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
                           "Python 2.7.18 (32-bit), for pyhiew 0.30"),
+    # python.org lists only an MD5 for 2.5.4; the download matched it.
+    "python-2.5.4.msi": ("https://www.python.org/ftp/python/2.5.4/python-2.5.4.msi",
+                         "485e325c0189ae06ea4b0675d2502f8ee82ce301bd2e5aa1b5387cd3cdf650bd",
+                         "Python 2.5.4 (32-bit), for the Python 2.5 module of pyhiew 0.30"),
     "python-3.15.3-embed-win32.zip": ("https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-win32.zip",
                                       "182d117abedca7bc2741039fef538c4048c144262ea421cff82bf3252b6db55c",
                                       "Python 3.15.3 embeddable package (32-bit), for pyhiew 0.5.1"),
@@ -117,8 +121,11 @@ RUNTIMES = {
 # pyhiew 0.30's PyHiew folder; pyhiew 0.5.1 runs from a copy of the programs in
 # py3, with Python 3 and its own folder there.
 PY3 = "py3"
-# Module name: archive, member, file in the kit.
-PY3_MODULES = {"pyhiew-0.5.1": ("pyhiew-v0.5.1.zip", "pyhiew.hem", "py3/pyhiew.hem")}
+# Modules that only a runtime kit carries: name, (archive, member, file in the kit).
+RUNTIME_MODULES = {
+    "pyhiew-python25": ("pyhiew030.zip", "python25/pyhiew.hem", "mods/pyhiew25.hem"),
+    "pyhiew-0.5.1": ("pyhiew-v0.5.1.zip", "pyhiew.hem", "py3/pyhiew.hem"),
+}
 PY3_FOLDER = ("pyhiew-v0.5.1.zip", "pyhiew/")
 # A package has no signature of its own; the file named here, after the
 # install step, carries it.
@@ -128,6 +135,8 @@ RUNTIME_INSTALL = [
     "echo %errorlevel% > out\\install-vcredist_x86.exe.txt",
     "msiexec /i C:\\probe\\rt\\python-2.7.18.msi /qn ALLUSERS=1 TARGETDIR=C:\\Python27",
     "echo %errorlevel% > out\\install-python-2.7.18.msi.txt",
+    "msiexec /i C:\\probe\\rt\\python-2.5.4.msi /qn ALLUSERS=1 TARGETDIR=C:\\Python25",
+    "echo %errorlevel% > out\\install-python-2.5.4.msi.txt",
     "tar -xf rt\\python-3.15.3-embed-win32.zip -C py3",
     "echo %errorlevel% > out\\install-python-3.15.3-embed-win32.zip.txt",
 ]
@@ -234,8 +243,8 @@ def answers(*values: str) -> list[str]:
 
 
 def module_path(name: str) -> str:
-    if name in PY3_MODULES:
-        return PY3_MODULES[name][2].replace("/", "\\")
+    if name in RUNTIME_MODULES:
+        return RUNTIME_MODULES[name][2].replace("/", "\\")
     return (MODULES[name][2] if name in MODULES else DOSPROG[name][4]).replace("/", "\\")
 
 
@@ -364,6 +373,12 @@ RUNTIME_SCENARIOS = [
     ("pyhiew-decompress", "pyhiew",
      ["--mode", "hex", "--hem-timeout", "30", "--extension-block", f"0:{len(ZLIB_INPUT):X}",
       *answers("2", "C:\\probe\\out\\decompressed.bin", "Enter")], "zlib.bin", "console"),
+    # The same scripts through pyhiew 0.30's module for Python 2.5.
+    ("pyhiew25-hello", "pyhiew-python25", ["--mode", "hex", "--hem-timeout", "30", *answers("4", "Enter")],
+     "data.bin", "console"),
+    ("pyhiew25-decompress", "pyhiew-python25",
+     ["--mode", "hex", "--hem-timeout", "30", "--extension-block", f"0:{len(ZLIB_INPUT):X}",
+      *answers("2", "C:\\probe\\out\\decompressed25.bin", "Enter")], "zlib.bin", "console"),
 ]
 # pyhiew 0.5.1 scenarios, run by py3\hiewbie.exe: name, arguments before the
 # file, input file, copy file or None. The numbers pick scripts in its script
@@ -398,8 +413,12 @@ PY3_SCENARIOS = [
     ("pyhiew3-peid", ["--mode", "hex", "--hem-timeout", "30", *answers("22", "Enter", "Enter")], "pe.exe", None),
     ("pyhiew3-entropy", ["--mode", "hex", "--hem-timeout", "30", *answers("3", "Enter")], "pe.exe", None),
 ]
-# Files that the pyhiew Decompress scripts write: file, (writer, pyhiew version).
-DECOMPRESSED_FILES = {"decompressed.bin": "pyhiew 0.30", "decompressed3.bin": "pyhiew 0.5.1"}
+# Files that the pyhiew Decompress scripts write: file, writer.
+DECOMPRESSED_FILES = {
+    "decompressed.bin": "pyhiew 0.30 on Python 2.7",
+    "decompressed25.bin": "pyhiew 0.30 on Python 2.5",
+    "decompressed3.bin": "pyhiew 0.5.1",
+}
 
 PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe", "hiewbie_hem_host.pdb")
 INPUTS = ("data.bin", "pe.exe", "files.zip", "boot.iso", "probe.lib", "orig.bin")
@@ -674,7 +693,7 @@ def kit(arguments: argparse.Namespace) -> None:
             (output / "rt" / name).write_bytes(data)
         extract_folder(arguments.archives, *PYHIEW_FOLDER, output)
         (output / PY3).mkdir()
-        for archive, member, path in PY3_MODULES.values():
+        for archive, member, path in RUNTIME_MODULES.values():
             (output / path).write_bytes(extract(arguments.archives, archive, member))
         extract_folder(arguments.archives, *PY3_FOLDER, output / PY3)
         (output / "zlib.bin").write_bytes(ZLIB_INPUT)
@@ -720,7 +739,7 @@ def kit(arguments: argparse.Namespace) -> None:
         lines.append(f"for %%f in ({name}) do echo %%~tf > out\\time-before-{name}.txt")
     modules = {name: entry[2] for name, entry in MODULES.items()}
     modules.update({name: entry[4] for name, entry in DOSPROG.items()} if dosprog else {})
-    modules.update({name: entry[2] for name, entry in PY3_MODULES.items()} if runtimes else {})
+    modules.update({name: entry[2] for name, entry in RUNTIME_MODULES.items()} if runtimes else {})
     for name, path in modules.items():
         lines.append(f"certutil -hashfile {path.replace('/', chr(92))} SHA256 > out\\module-{name}.txt")
     # A runtime kit runs only the scenarios that need the runtimes.
@@ -822,7 +841,7 @@ def reduce(arguments: argparse.Namespace) -> None:
         purpose = ("Public and dosprog HEM modules through the native 32-bit hiewbie helper "
                    "on Windows x64 (WOW64)")
     if runtime_kit:
-        purpose = ("Public HEM modules that need the Visual C++ 2010 runtime, Python 2.7 or Python 3, "
+        purpose = ("Public HEM modules that need the Visual C++ 2010 runtime, Python 2.5, 2.7 or 3, "
                    "through the native 32-bit hiewbie helper on Windows x64 (WOW64)")
     record = {
         "schema_version": 1,
@@ -899,14 +918,15 @@ def reduce(arguments: argparse.Namespace) -> None:
             "sha256": certutil_hash(f"module-{name}.txt"),
             "expected_sha256": expected,
         }
-    for name, (archive, member, _) in PY3_MODULES.items() if runtime_kit else []:
+    for name, (archive, member, path) in RUNTIME_MODULES.items() if runtime_kit else []:
         record["modules"][name] = {
             "archive": ARCHIVES[archive][0],
             "archive_sha256": ARCHIVES[archive][1],
             "member": member,
             "sha256": certutil_hash(f"module-{name}.txt"),
-            "programs_folder": PY3,
         }
+        if path.startswith(f"{PY3}/"):
+            record["modules"][name]["programs_folder"] = PY3
     if not runtime_kit:
         del record["runtimes"]
     for name, (url, expected, description) in RUNTIMES.items() if runtime_kit else []:

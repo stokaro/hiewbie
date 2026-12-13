@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "purpose": "Public HEM modules that need the Visual C++ 2010 runtime, Python 2.7 or Python 3, through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "e597287b5b3751fc09549cac8948214f2dd65e35",
+  "purpose": "Public HEM modules that need the Visual C++ 2010 runtime, Python 2.5, 2.7 or 3, through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
+  "source_commit": "e06279491d55b5c359b5ca6b765003aeb65e2864",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,16 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-rt6 (buster-home-win, Hyper-V isolation, servercore:ltsc2022)",
+    "container": "hiewbie-hem-rt7 (buster-home-win, Hyper-V isolation, servercore:ltsc2022)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "ac21910db1cd7ec08308b0e5617fd880c9b660e9420baac57516fc582ac18d48"
+        "sha256": "aeec4d442b8785b504c70f0660c93213aa16c9209e8fc3f30d6d55e2daa50f8b"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "759bf5862a84922cec92f41e65b35a71c0bc5195adfc641935bbaff88e40cdc3"
+        "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015"
       },
       "hiewbie_hem_host.pdb": {
-        "sha256": "a96c62c9f5fc946f7d27edb0f0ddcb711d42e6323a3ce3218ecd0bac3c03e807"
+        "sha256": "84c142d2755a52432ce0ba51ed23a73de7fdfa5240b2a78f9348e8e264de03f3"
       }
     }
   },
@@ -32,8 +32,8 @@
     },
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
-      "size": 317952,
-      "sha256": "759bf5862a84922cec92f41e65b35a71c0bc5195adfc641935bbaff88e40cdc3",
+      "size": 324096,
+      "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015",
       "unchanged": true
     },
     "files.zip": {
@@ -86,6 +86,14 @@
       "url": "https://www.python.org/ftp/python/2.7.18/python-2.7.18.msi",
       "sha256": "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
       "expected_sha256": "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
+      "signature": "Valid",
+      "install_exit_code": 0
+    },
+    "python-2.5.4.msi": {
+      "description": "Python 2.5.4 (32-bit), for the Python 2.5 module of pyhiew 0.30",
+      "url": "https://www.python.org/ftp/python/2.5.4/python-2.5.4.msi",
+      "sha256": "485e325c0189ae06ea4b0675d2502f8ee82ce301bd2e5aa1b5387cd3cdf650bd",
+      "expected_sha256": "485e325c0189ae06ea4b0675d2502f8ee82ce301bd2e5aa1b5387cd3cdf650bd",
       "signature": "Valid",
       "install_exit_code": 0
     },
@@ -304,6 +312,12 @@
       "member": "keyhelp.hem",
       "sha256": "afb84a43da6a499e9c6571eb8fddcd0f1b05d47153420e2a230716d7ce2d6901"
     },
+    "pyhiew-python25": {
+      "archive": "https://www.hiew.ru/files/pyhiew030.zip",
+      "archive_sha256": "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686",
+      "member": "python25/pyhiew.hem",
+      "sha256": "c8501ca22b58420bdd3e3d6fb67f2dfefe2d72fc728ede2fabf3d4047f92a57a"
+    },
     "pyhiew-0.5.1": {
       "archive": "https://github.com/0xeb/pyhiew/releases/download/v0.5.1/pyhiew-v0.5.1.zip",
       "archive_sha256": "9e515cbb584ba1a68913725c9bec0ea49eb74a1bcc4ab7d07bb41f2fdee21757",
@@ -379,7 +393,7 @@
           "message": "Showing a modal dialog box or form when the application is not running in UserInteractive mode is not a valid operation. Specify the ServiceNotification or DefaultDesktopOnly style to display a notification from a service application."
         },
         {
-          "count": 1242,
+          "count": 1266,
           "type": "System.NullReferenceException",
           "message": "Object reference not set to an instance of an object."
         }
@@ -675,6 +689,153 @@
               ""
             ],
             "answer": "C:\\probe\\out\\decompressed.bin",
+            "result": 1
+          },
+          {
+            "service": "Message",
+            "title": "Okay",
+            "text": [
+              "Decompressed successfully!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew25-hello",
+      "module": "pyhiew-python25",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "4",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\pyhiew25.hem",
+          "sha256": "c8501ca22b58420bdd3e3d6fb67f2dfefe2d72fc728ede2fabf3d4047f92a57a",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.01",
+          "sdk": "0.46",
+          "flags": "00003FDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.3.0 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "fsPlus",
+              "hello",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings",
+              "test_pyshell"
+            ],
+            "answer": "4",
+            "result": 4
+          },
+          {
+            "service": "Message",
+            "title": "Hi",
+            "text": [
+              "Hello world!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew25-decompress",
+      "module": "pyhiew-python25",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--extension-block",
+        "0:30",
+        "--hem-answer",
+        "2",
+        "--hem-answer",
+        "C:\\probe\\out\\decompressed25.bin",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "zlib.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\pyhiew25.hem",
+          "sha256": "c8501ca22b58420bdd3e3d6fb67f2dfefe2d72fc728ede2fabf3d4047f92a57a",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.01",
+          "sdk": "0.46",
+          "flags": "00003FDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.3.0 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "fsPlus",
+              "hello",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings",
+              "test_pyshell"
+            ],
+            "answer": "2",
+            "result": 2
+          },
+          {
+            "service": "GetString",
+            "title": "Enter file name:",
+            "text": [
+              ""
+            ],
+            "answer": "C:\\probe\\out\\decompressed25.bin",
             "result": 1
           },
           {
@@ -2181,7 +2342,12 @@
   "dynamic_win32_trace": null,
   "decompressed": [
     {
-      "file": "out\\decompressed.bin, written by the Decompress script of pyhiew 0.30",
+      "file": "out\\decompressed.bin, written by the Decompress script of pyhiew 0.30 on Python 2.7",
+      "sha256": "2e445949ffdc5836d9f97f9b92171c770dade9f38cee1c4432eacb5859ffbc22",
+      "matches_the_compressed_text": true
+    },
+    {
+      "file": "out\\decompressed25.bin, written by the Decompress script of pyhiew 0.30 on Python 2.5",
       "sha256": "2e445949ffdc5836d9f97f9b92171c770dade9f38cee1c4432eacb5859ffbc22",
       "matches_the_compressed_text": true
     },
