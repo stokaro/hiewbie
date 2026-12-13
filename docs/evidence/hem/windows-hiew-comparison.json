@@ -3,7 +3,7 @@
   "purpose": "HEM reference scenarios replayed in licensed HIEW 8.63 and compared with the hiewbie helper",
   "reproduction": "scripts/hem_hiew_reference.py",
   "helper_record": "docs/evidence/hem/windows-helper-reference.json",
-  "helper_source_commit": "82a9f4db92d16e873975ef9165e3bfecc3c0fc5f",
+  "helper_source_commit": "f376731af345a05f0a8206fd48366a2d82d4cdd8",
   "reference": {
     "product": "HIEW 8.63, registered",
     "host": "Windows Server 2022 (build 20348), Hyper-V isolated container of mcr.microsoft.com/windows/servercore:ltsc2022",
@@ -196,7 +196,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "e0d485126e316695c4c5bc2e749ece51597d2ecf29a17fb112dde2f64415bfd5",
+        "sha256": "cf35eb492ea8138cd3467aedb0fe7098abaddd701f2ca6b1818f2ddb10fbaac8",
         "changed": true,
         "same_as_helper": true
       },
@@ -227,7 +227,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -259,7 +259,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "e0d485126e316695c4c5bc2e749ece51597d2ecf29a17fb112dde2f64415bfd5",
+        "sha256": "cf35eb492ea8138cd3467aedb0fe7098abaddd701f2ca6b1818f2ddb10fbaac8",
         "changed": true,
         "same_as_helper": false
       },
@@ -298,7 +298,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "1d80904b53b1044133e72b1929ed44446ef00ab995f9b9fb8240b856ed164bf4",
+        "sha256": "573d4b4b2c9ba6943abc510df8c430e2231572acd0d41d43b3cc5caa8b812a53",
         "changed": true,
         "same_as_helper": true
       },
@@ -393,10 +393,8 @@
         {
           "service": "Message",
           "lines": 2,
-          "shown": 1,
-          "missing": [
-            "Hiew 8.63, SDK 0.54"
-          ]
+          "shown": 2,
+          "missing": []
         },
         {
           "service": "Menu",
@@ -470,7 +468,7 @@
         "hiew": "0",
         "same": true
       },
-      "agrees": false
+      "agrees": true
     },
     {
       "name": "sample1-sample2",
@@ -570,7 +568,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -621,7 +619,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -807,7 +805,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -866,7 +864,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -895,7 +893,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -924,7 +922,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -954,7 +952,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -984,7 +982,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -1020,7 +1018,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "05969c0cac19ea7f7350a554fc4836a56a1c08add7eca82cf015567b4e6ba369",
+        "sha256": "369c745f639b7ad95e1ef0492be4ea20d08f66852ec0aa8856ace7572c1b7cc3",
         "changed": true,
         "same_as_helper": true
       },
@@ -1538,7 +1536,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -1567,22 +1565,22 @@
         {
           "name": "pe.exe.pe",
           "size": 1633,
-          "sha256": "5b17e852fb8f468997584141ed4542b2a34f7520d772b406ad9d67e4943d5eb6",
-          "sha256_as_helper": "5b17e852fb8f468997584141ed4542b2a34f7520d772b406ad9d67e4943d5eb6",
+          "sha256": "9d32e7064b62659921058f001b5833796d905f99245b1c25e18177db87c0bb9d",
+          "sha256_as_helper": "9d32e7064b62659921058f001b5833796d905f99245b1c25e18177db87c0bb9d",
           "same_as_helper": true
         },
         {
           "name": "section0.bin",
           "size": 259584,
-          "sha256": "d2d457f9c37b8c01611728baea4f1f993eae12c664fad69c45992afd6fb8e884",
-          "sha256_as_helper": "d2d457f9c37b8c01611728baea4f1f993eae12c664fad69c45992afd6fb8e884",
+          "sha256": "272faf90f4a824e8b79cc195bfcd5099a16fd0465dde6c78f61568c560388936",
+          "sha256_as_helper": "272faf90f4a824e8b79cc195bfcd5099a16fd0465dde6c78f61568c560388936",
           "same_as_helper": true
         },
         {
           "name": "section1.bin",
           "size": 54784,
-          "sha256": "ed08a2dea7375081e9786dd27581e34b119dfefd63bb660832ccbd1c99da69fd",
-          "sha256_as_helper": "ed08a2dea7375081e9786dd27581e34b119dfefd63bb660832ccbd1c99da69fd",
+          "sha256": "2a261fb3bb76f5d700d060b8bbddc52c7bf190cabf952d6b039c1e3dcf32115e",
+          "sha256_as_helper": "2a261fb3bb76f5d700d060b8bbddc52c7bf190cabf952d6b039c1e3dcf32115e",
           "same_as_helper": true
         },
         {
@@ -1634,7 +1632,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
@@ -1679,7 +1677,7 @@
       ],
       "hiew_status": "ok",
       "input_after": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
         "changed": false,
         "same_as_helper": true
       },
