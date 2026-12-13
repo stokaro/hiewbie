@@ -136,7 +136,9 @@ handler can run. The default gateway profile still denies every HEM service.
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
 successor instance. The runtime keeps all guest pointers on its side of that
-boundary.
+boundary. A failed guest call retires that instance: later entry and unload
+calls are rejected without re-entering the guest, while a separately created
+successor starts with fresh machine and gateway state.
 
 This is lifecycle and gateway evidence, not an editor adapter. The
 original-module exchange is test-only: it does not produce an editor proposal,

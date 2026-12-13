@@ -512,10 +512,12 @@ XorBlock 1.00 through exact service allow lists and a bounded guest heap; their
 accepted byte results match licensed HIEW 8.63 on the same generated input. The
 portable process also admits only the 22 Win32 services dynamically measured
 for those workflows; other services and unknown shim references stop with a
-stable diagnostic before dispatch. The default restricted policy still denies
-every HEM service before service-specific pointers are followed, and the
-original-module exchange is test-only, so this implementation checkpoint does
-not make the adapter a shipped capability. The
+stable diagnostic before dispatch. Such a failed guest call retires its module
+instance without attempting another guest entry or unload call; a successor
+starts from clean machine and gateway state. The default restricted policy
+still denies every HEM service before service-specific pointers are followed,
+and the original-module exchange is test-only, so this implementation
+checkpoint does not make the adapter a shipped capability. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 
