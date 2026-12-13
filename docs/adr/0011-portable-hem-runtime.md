@@ -152,6 +152,19 @@ outside the selected profile, a module whose bytes do not match its selected
 profile, an unknown shim reference, or a machine with no runnable CPU produces
 a stable error before an incomplete handler can run. The default gateway
 profile still denies every HEM service.
+
+The separate `hiewbie-hem-portable-host` binary now owns the interpreter in a
+child process and speaks the same framed `FromHelper`/`ToHelper` protocol as
+the native Windows helper. It emits only owned requests and blocks the guest
+until the parent sends the corresponding typed reply. A default regression
+proves that an unqualified artifact produces `LoadFailed` without echoing its
+bytes or observed fingerprint. An opt-in process regression runs the exact
+XorBlock 1.00 artifact through load, one prompt, document reads and writes,
+return, and unload; the existing headless editor also completed that workflow
+through this child and produced the expected 16-byte XOR proposal. Ending the
+child owns and discards all interpreter state, giving the parent a boundary on
+which to enforce execution and prompt deadlines.
+
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
 successor instance. The runtime keeps all guest pointers on its side of that
@@ -164,12 +177,12 @@ instance, and leaves a clean successor able to complete the operation. A
 separate one-call profile stops XorBlock's next gateway entry before packet
 decoding and likewise publishes no bytes.
 
-This is lifecycle and gateway evidence, not an editor adapter. The
-original-module exchange is test-only: it does not produce an editor proposal,
-suspend for a real dialog, or run in a supervised child process. Consequently
-it changes no shipped capability status and is not included in an archive.
-#516 still owns supervision, notices, and the native target matrix; #517 owns
-the transaction and frontend boundary.
+This is lifecycle, process-boundary, and gateway evidence, not a shipped editor
+adapter. The helper is not selected by normal startup, included in an archive,
+or governed by a parent execution or prompt deadline yet. Its headless run used
+scripted answers rather than a real dialog. #516 still owns those supervisor
+deadlines, notices, packaging, and the native target matrix; #517 owns the
+transaction and frontend boundary.
 
 ### Original-module results
 

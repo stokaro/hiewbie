@@ -97,6 +97,20 @@ pub enum OriginalModule {
 }
 
 impl OriginalModule {
+    const ALL: [Self; 2] = [Self::PeEntryPointHere105, Self::XorBlock100];
+
+    /// Returns the qualified profile for these exact public module bytes.
+    ///
+    /// The observed digest is deliberately not returned or included in an
+    /// error. A caller can use the profile name for a stable diagnostic.
+    #[must_use]
+    pub fn identify(module: &[u8]) -> Option<Self> {
+        let digest = Sha256::digest(module);
+        Self::ALL
+            .into_iter()
+            .find(|profile| digest[..] == profile.digest()[..])
+    }
+
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {

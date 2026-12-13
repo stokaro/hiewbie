@@ -142,8 +142,9 @@ HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
 `.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
 check to every tracked file.
 
-The separate `hiewbie-hem-portable` crate and its retrowin32 source dependency
-are not included in any package. Adding a portable HEM worker requires an
+The separate `hiewbie-hem-portable` crate, its
+`hiewbie-hem-portable-host` child binary, and its retrowin32 source dependency
+are not included in any package. Shipping that portable HEM worker requires an
 explicit helper manifest row, process-boundary qualification, the complete
 locked target graph, file-level Apache-2.0 provenance and alteration notices,
 and the native target matrix owned by #516. The browser worker and frontend
