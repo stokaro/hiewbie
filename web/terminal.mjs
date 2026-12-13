@@ -144,6 +144,28 @@ function retryEditor() {
     updateWorkbench();
 }
 
+// The page fetches and compiles the editor module once and posts the compiled
+// module to each file-session worker. A worker that fetched the module itself
+// could stall in Chrome 120: the browser stopped reading the response part way,
+// so the session never became ready (#568).
+let editorModule;
+
+function loadEditorModule() {
+    if (!editorModule) {
+        const loading = (async () => {
+            const response = await fetch("./hiewbie_web.wasm");
+            if (!response.ok) throw new Error("Could not load the hiewbie editor module.");
+            return WebAssembly.compile(await response.arrayBuffer());
+        })();
+        editorModule = loading;
+        // Retry after a failed load fetches the module again.
+        loading.catch(() => {
+            if (editorModule === loading) editorModule = undefined;
+        });
+    }
+    return editorModule;
+}
+
 function createSession(file = null, startupMode = "text") {
     const session = {
         id: nextSessionId++, file, frame: null, frameId: 0, ready: false, error: null,
@@ -155,6 +177,10 @@ function createSession(file = null, startupMode = "text") {
     };
     session.worker.addEventListener("message", ({ data }) => handleWorkerMessage(session, data));
     session.worker.addEventListener("error", () => handleWorkerError(session));
+    loadEditorModule().then(
+        (module) => session.worker.postMessage({ kind: "module", module }),
+        (error) => session.worker.postMessage({ kind: "module", error: String(error.message ?? error) }),
+    );
     sessions.push(session);
     return session;
 }
