@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public and dosprog HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "8d610355a7d39da1642167837eea64d5583c22d5",
+  "source_commit": "01e753a5db38fc8a9c5c3c1641d592f72bffc3c7",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,10 +10,10 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-ref4 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
+    "container": "hiewbie-hem-ref5 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "e7d53eec1aa4a1d9a4534206b5acec644ea76e60a05a05164f0221623098d441"
+        "sha256": "2dc242b9abe9eb74c176321295173a2c08cd093cfe558da8c939c148b18997b4"
       },
       "hiewbie-hem-host.exe": {
         "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015"
@@ -73,8 +73,8 @@
     },
     "pe-checksum.exe": {
       "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
-      "file_time_before": "12/13/2026 08:29 AM",
-      "file_time_after": "12/13/2026 08:29 AM",
+      "file_time_before": "12/13/2026 09:00 AM",
+      "file_time_after": "12/13/2026 09:00 AM",
       "size": 324096,
       "sha256": "8e63f25529979b93ddc1f943d3cf2da01cb67eadf8f90ae5f3032c7a0e9001bf",
       "copied_intact": true,
@@ -99,7 +99,7 @@
     },
     "pe-time.exe": {
       "description": "a copy of pe.exe; pe-time sets its file time from TimeDateStamp and leaves the bytes",
-      "file_time_before": "12/13/2026 08:29 AM",
+      "file_time_before": "12/13/2026 09:00 AM",
       "file_time_after": "12/13/2026 07:06 AM",
       "size": 324096,
       "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015",
