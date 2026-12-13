@@ -9,6 +9,8 @@
 mod host;
 #[cfg(all(windows, target_arch = "x86"))]
 mod memory;
+#[cfg(all(windows, target_arch = "x86"))]
+mod program;
 
 use std::process::ExitCode;
 

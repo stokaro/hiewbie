@@ -57,7 +57,7 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_DEP_ENABLE, PROCESS_DEP_NONE, SetProcessDEPPolicy,
 };
 
-use crate::memory;
+use crate::{memory, program};
 
 type LoadFn = unsafe extern "C" fn(*mut u8) -> i32;
 type EntryFn = unsafe extern "C" fn(*mut u8) -> i32;
@@ -1263,6 +1263,7 @@ fn load_image(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, Str
     let Some((first, end)) = image_range(library) else {
         return Err((status::LOAD_DLL, "The module image has no PE header".into()));
     };
+    program::redirect(first, end);
     // SAFETY: the name is zero-terminated and the library is loaded.
     let Some(export) = (unsafe { GetProcAddress(library, c"Hem_Load".as_ptr().cast()) }) else {
         return Err((
@@ -1463,6 +1464,21 @@ fn module(registration: &Registration) -> Module {
 
 /// Takes the protocol pipes and points the standard handles at `NUL`, so a
 /// module that prints cannot corrupt the protocol.
+/// Takes the editor's path from the variable the editor sets, and removes the
+/// variable so that programs a module starts do not inherit it.
+fn remember_editor() {
+    let Some(path) = std::env::var_os(wire::EDITOR_VARIABLE) else {
+        return;
+    };
+    // SAFETY: the helper has started no thread yet.
+    unsafe { std::env::remove_var(wire::EDITOR_VARIABLE) };
+    let wide: Vec<u16> = path.encode_wide().collect();
+    let ansi = encode(&path.to_string_lossy(), CP_ACP);
+    if !wide.is_empty() {
+        program::set_editor(wide, ansi);
+    }
+}
+
 fn take_standard_streams() -> io::Result<Channel> {
     // SAFETY: reads the handles the editor passed.
     let (input, output) = unsafe {
@@ -1573,6 +1589,7 @@ pub fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let peers: Vec<_> = arguments.collect();
+    remember_editor();
     if peers.len() > MAX_PEERS {
         eprintln!("hiewbie-hem-host loads at most {MAX_PEERS} peers");
         return ExitCode::from(2);

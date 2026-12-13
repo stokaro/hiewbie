@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public and dosprog HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "01e753a5db38fc8a9c5c3c1641d592f72bffc3c7",
+  "source_commit": "82a9f4db92d16e873975ef9165e3bfecc3c0fc5f",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,16 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-ref5 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
+    "container": "hiewbie-hem-ref6 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "2dc242b9abe9eb74c176321295173a2c08cd093cfe558da8c939c148b18997b4"
+        "sha256": "64b2699b23c82eeeb34361f8240b6338d95ee6c18f0ff1c1f7babff2c09b8c11"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015"
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d"
       },
       "hiewbie_hem_host.pdb": {
-        "sha256": "84c142d2755a52432ce0ba51ed23a73de7fdfa5240b2a78f9348e8e264de03f3"
+        "sha256": "06b79791ed145e223139205d5aa78c5a0f1df92c40192d78c8538c67804a2fef"
       }
     }
   },
@@ -32,8 +32,8 @@
     },
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
-      "size": 324096,
-      "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015",
+      "size": 331776,
+      "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
       "unchanged": true
     },
     "files.zip": {
@@ -73,38 +73,33 @@
     },
     "pe-checksum.exe": {
       "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
-      "file_time_before": "12/13/2026 09:00 AM",
-      "file_time_after": "12/13/2026 09:00 AM",
-      "size": 324096,
-      "sha256": "8e63f25529979b93ddc1f943d3cf2da01cb67eadf8f90ae5f3032c7a0e9001bf",
+      "file_time_before": "12/13/2026 09:52 AM",
+      "file_time_after": "12/13/2026 09:52 AM",
+      "size": 331776,
+      "sha256": "42538fdca8b71fd6deb7cef5e80be0dfa5f9be6f3d0625585de035fa7d39cf3e",
       "copied_intact": true,
-      "after_sha256": "3fabe647e4f4a32479dfa95485d7126c0b8484e625862638c7c5f8a8d835a1b4",
+      "after_sha256": "05969c0cac19ea7f7350a554fc4836a56a1c08add7eca82cf015567b4e6ba369",
       "changed": [
         {
           "offset": "80",
-          "before": "F1",
-          "after": "F0"
+          "before": "F7",
+          "after": "46"
         },
         {
           "offset": "81",
-          "before": "35",
-          "after": "67"
-        },
-        {
-          "offset": "82",
-          "before": "1E",
-          "after": "1D"
+          "before": "5B",
+          "after": "12"
         }
       ]
     },
     "pe-time.exe": {
       "description": "a copy of pe.exe; pe-time sets its file time from TimeDateStamp and leaves the bytes",
-      "file_time_before": "12/13/2026 09:00 AM",
-      "file_time_after": "12/13/2026 07:06 AM",
-      "size": 324096,
-      "sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015",
+      "file_time_before": "12/13/2026 09:52 AM",
+      "file_time_after": "12/13/2026 09:48 AM",
+      "size": 331776,
+      "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
       "copied_intact": true,
-      "after_sha256": "a13190e7f9303ea9423b68f5d1ef3d2112f53284e12190bc1486e0428ef2e015",
+      "after_sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
       "changed": []
     }
   },
@@ -649,17 +644,17 @@
         }
       },
       "copy": {
-        "size": 324096,
-        "sha256": "5c799424ac0790e8aa970a9b5598683de9ac9b4e3038a790177196e351e02be2",
+        "size": 331776,
+        "sha256": "e0d485126e316695c4c5bc2e749ece51597d2ecf29a17fb112dde2f64415bfd5",
         "changed": [
           {
             "offset": "A0",
-            "before": "92",
+            "before": "D2",
             "after": "00"
           },
           {
             "offset": "A1",
-            "before": "CC",
+            "before": "E4",
             "after": "11"
           },
           {
@@ -1996,7 +1991,7 @@
           },
           {
             "kind": "comment",
-            "offset": "3E200",
+            "offset": "3FA00",
             "text": "MicrosoftPe._m_pe.sections[1]._m_body"
           },
           {
@@ -2051,7 +2046,7 @@
           },
           {
             "kind": "comment",
-            "offset": "4B400",
+            "offset": "4D000",
             "text": "MicrosoftPe._m_pe.sections[2]._m_body"
           },
           {
@@ -2106,7 +2101,7 @@
           },
           {
             "kind": "comment",
-            "offset": "4BE00",
+            "offset": "4DA00",
             "text": "MicrosoftPe._m_pe.sections[3]._m_body"
           },
           {
@@ -2161,7 +2156,7 @@
           },
           {
             "kind": "comment",
-            "offset": "4C000",
+            "offset": "4DC00",
             "text": "MicrosoftPe._m_pe.sections[4]._m_body"
           },
           {
@@ -2216,7 +2211,7 @@
           },
           {
             "kind": "comment",
-            "offset": "4C200",
+            "offset": "4DE00",
             "text": "MicrosoftPe._m_pe.sections[5]._m_body"
           }
         ],
@@ -2703,7 +2698,7 @@
           },
           {
             "offset": "400",
-            "length": "3DE00",
+            "length": "3F600",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2768,8 +2763,8 @@
             "color": "yellow"
           },
           {
-            "offset": "3E200",
-            "length": "D200",
+            "offset": "3FA00",
+            "length": "D600",
             "attribute": "9F",
             "color": "cyan"
           },
@@ -2834,7 +2829,7 @@
             "color": "cyan"
           },
           {
-            "offset": "4B400",
+            "offset": "4D000",
             "length": "A00",
             "attribute": "F9",
             "color": "yellow"
@@ -2900,7 +2895,7 @@
             "color": "yellow"
           },
           {
-            "offset": "4BE00",
+            "offset": "4DA00",
             "length": "200",
             "attribute": "9F",
             "color": "cyan"
@@ -2966,7 +2961,7 @@
             "color": "cyan"
           },
           {
-            "offset": "4C000",
+            "offset": "4DC00",
             "length": "200",
             "attribute": "F9",
             "color": "yellow"
@@ -3032,8 +3027,8 @@
             "color": "yellow"
           },
           {
-            "offset": "4C200",
-            "length": "3000",
+            "offset": "4DE00",
+            "length": "3200",
             "attribute": "9F",
             "color": "cyan"
           }
@@ -3221,7 +3216,7 @@
             "service": "Window",
             "title": "",
             "text": [
-              "HDR: Checksum is zero (0005D235)"
+              "HDR: Checksum is zero (00056BE5)"
             ],
             "answer": "",
             "result": 0
@@ -3309,102 +3304,100 @@
         "exchanges": [
           {
             "service": "Menu",
-            "title": " Total references: 28157 ",
+            "title": " Total references: 28397 ",
             "text": [
-              "00400000 <- 0041A2DA: dw      -107226",
-              "00400000 <- 0042FD97: cmp     -195991",
-              "00400000 <- 0042FD98: add     -195992",
-              "00400000 <- 0042FDA4: cmp     -196004",
-              "00400000 <- 0042FDA5: mov     -196005",
-              "00400000 <- 0042FDC0: or      -196032",
-              "00400000 <- 0042FDC1: mov     -196033",
-              "00400000 <- 00439C5A: push    -236634",
-              "00400000 <- 00439C6D: or      -236653",
-              "00400000 <- 00439C6E: sub     -236654",
-              "00400000 <- 00439C74: push    -236660",
-              "00400000 <- 004426A2: dw      -272034",
-              "00400000 <- 00443C1E: dw      -277534",
-              "00400000 <- 00446FDC: dw      -290780",
-              "00400000 <- 0044701E: dw      -290846",
-              "00400000 <- 00447066: dw      -290918",
-              "00400000 <- 004470B2: dw      -290994",
-              "00400000 <- 0044A66A: dw      -304746",
-              "00400000 <- 0045110F: dw      -332047",
-              "00400002 <- 004526BA: dw      -337592",
-              "00400003 <- 00452DBE: dw      -339387",
-              "0040000D <- 0043B186: dw      -242041",
-              "00400018 <- 0042FDB6: cmp     -195998",
-              "0040003C <- 0042FD9F: mov     -195939",
-              "00400041 <- 0044AA7A: dw      -305721",
-              "00400041 <- 0044AA9A: dw      -305753",
-              "00400042 <- 0044B38E: dw      -308044",
-              "00400042 <- 0044B39E: dw      -308060",
-              "00400042 <- 0044B3BE: dw      -308092",
-              "00400042 <- 0044B3CE: dw      -308108",
-              "00400042 <- 0044B3EE: dw      -308140",
-              "00400042 <- 0044B86E: dw      -309292",
-              "00400042 <- 0044B87E: dw      -309308",
-              "00400043 <- 0044BF36: dw      -311027",
-              "00400044 <- 00442192: dw      -270670",
-              "00400044 <- 004421BA: dw      -270710",
-              "00400044 <- 0044223A: dw      -270838",
-              "00400044 <- 004422C2: dw      -270974",
-              "00400044 <- 004422FA: dw      -271030",
-              "00400044 <- 0044230A: dw      -271046",
-              "00400044 <- 0044241E: dw      -271322",
-              "00400044 <- 0044242E: dw      -271338",
-              "00400044 <- 0044243E: dw      -271354",
-              "00400044 <- 0044244E: dw      -271370",
-              "00400044 <- 0044245E: dw      -271386",
-              "00400044 <- 004424C2: dw      -271486",
-              "00400044 <- 0044251E: dw      -271578",
-              "00400044 <- 0044252E: dw      -271594",
-              "00400044 <- 0044253E: dw      -271610",
-              "00400044 <- 0044254E: dw      -271626",
-              "00400044 <- 0044255E: dw      -271642",
-              "00400044 <- 00444CD6: dw      -281746",
-              "00400044 <- 00445892: dw      -284750",
-              "00400044 <- 0044A32E: dw      -303850",
-              "00400044 <- 0044A72A: dw      -304870",
-              "00400044 <- 0044AA6A: dw      -305702",
-              "00400044 <- 0044AFBA: dw      -307062",
-              "00400044 <- 0044B36E: dw      -308010",
-              "00400044 <- 0044B55A: dw      -308502",
-              "00400044 <- 0044B84E: dw      -309258",
-              "00400044 <- 0044B902: dw      -309438",
-              "004000FA <- 0043AF49: dw      -241231",
-              "004000FA <- 0043B014: dw      -241434",
-              "004000FB <- 004074F0: sbb     -29685",
-              "00400100 <- 00445227: dw      -282919",
-              "00400A00 <- 0044522F: dw      -280623",
+              "00400000 <- 0041B5FA: dw      -112122",
+              "00400000 <- 004315D7: cmp     -202199",
+              "00400000 <- 004315D8: add     -202200",
+              "00400000 <- 004315E4: cmp     -202212",
+              "00400000 <- 004315E5: mov     -202213",
+              "00400000 <- 00431600: or      -202240",
+              "00400000 <- 00431601: mov     -202241",
+              "00400000 <- 0043B49A: push    -242842",
+              "00400000 <- 0043B4AD: or      -242861",
+              "00400000 <- 0043B4AE: sub     -242862",
+              "00400000 <- 0043B4B4: push    -242868",
+              "00400000 <- 0044494A: dw      -280906",
+              "00400000 <- 00445EBE: dw      -286398",
+              "00400000 <- 0044927C: dw      -299644",
+              "00400000 <- 004492BE: dw      -299710",
+              "00400000 <- 00449306: dw      -299782",
+              "00400000 <- 00449352: dw      -299858",
+              "00400000 <- 0045310F: dw      -340239",
+              "00400000 <- 00453202: dw      -340482",
+              "00400004 <- 004552B2: dw      -348846",
+              "0040000D <- 0043C9C6: dw      -248249",
+              "00400018 <- 004315F6: cmp     -202206",
+              "0040003C <- 004315DF: mov     -202147",
+              "00400041 <- 0044CDB6: dw      -314741",
+              "00400041 <- 0044CDD6: dw      -314773",
+              "00400042 <- 0044D7A2: dw      -317280",
+              "00400042 <- 0044D7B2: dw      -317296",
+              "00400042 <- 0044D7D2: dw      -317328",
+              "00400042 <- 0044D7E2: dw      -317344",
+              "00400042 <- 0044D802: dw      -317376",
+              "00400042 <- 0044DC82: dw      -318528",
+              "00400042 <- 0044DC92: dw      -318544",
+              "00400043 <- 0044E346: dw      -320259",
+              "00400044 <- 0044443A: dw      -279542",
+              "00400044 <- 00444462: dw      -279582",
+              "00400044 <- 004444E2: dw      -279710",
+              "00400044 <- 0044456A: dw      -279846",
+              "00400044 <- 004445A2: dw      -279902",
+              "00400044 <- 004445B2: dw      -279918",
+              "00400044 <- 004446C6: dw      -280194",
+              "00400044 <- 004446D6: dw      -280210",
+              "00400044 <- 004446E6: dw      -280226",
+              "00400044 <- 004446F6: dw      -280242",
+              "00400044 <- 00444706: dw      -280258",
+              "00400044 <- 0044476A: dw      -280358",
+              "00400044 <- 004447C6: dw      -280450",
+              "00400044 <- 004447D6: dw      -280466",
+              "00400044 <- 004447E6: dw      -280482",
+              "00400044 <- 004447F6: dw      -280498",
+              "00400044 <- 00444806: dw      -280514",
+              "00400044 <- 00446F76: dw      -290610",
+              "00400044 <- 00447B32: dw      -293614",
+              "00400044 <- 0044C616: dw      -312786",
+              "00400044 <- 0044CA66: dw      -313890",
+              "00400044 <- 0044CDA6: dw      -314722",
+              "00400044 <- 0044D206: dw      -315842",
+              "00400044 <- 0044D266: dw      -315938",
+              "00400044 <- 0044D3CE: dw      -316298",
+              "00400044 <- 0044D782: dw      -317246",
+              "00400044 <- 0044D96E: dw      -317738",
+              "00400044 <- 0044DC62: dw      -318494",
+              "00400044 <- 0044DD16: dw      -318674",
+              "004000FA <- 0043C789: dw      -247439",
+              "004000FA <- 0043C854: dw      -247642",
+              "004000FB <- 004078E0: sbb     -30693",
+              "00400100 <- 004474C7: dw      -291783",
+              "00400A00 <- 004474CF: dw      -289487",
               "00400CBE <- 00402B38: call    -7802",
-              "00400DB1 <- 004464EB: dw      -284474",
-              "00400FAB <- 00401011: jz      -102",
-              "00400FDB <- 00401041: jz      -102",
+              "00400DB1 <- 0044878B: dw      -293338",
               "00401000 <- 004010FC: call    -252",
-              "00401000 <- 00416147: call    -86343",
-              "00401000 <- 00416314: call    -86804",
-              "00401000 <- 0041D62C: call    -116268",
-              "00401000 <- 004276CB: call    -157387",
-              "00401000 <- 0042780B: call    -157707",
+              "00401000 <- 00416D07: call    -89351",
+              "00401000 <- 00416ED4: call    -89812",
+              "00401000 <- 0041EE6C: call    -122476",
+              "00401000 <- 00428F0B: call    -163595",
+              "00401000 <- 0042904B: call    -163915",
               "0040100B <- 0040100D: jbe     -2",
               "0040100F <- 0040100A: jc      +5",
               "00401028 <- 00401002: jz      +38",
               "0040102C <- 00401006: jl      +38",
-              "00401030 <- 0043F1A8: dw      -254328",
-              "00401030 <- 00442F1C: dw      -270060",
-              "00401030 <- 0044310C: dw      -270556",
-              "00401030 <- 00443AE8: dw      -273080",
-              "00401030 <- 00444524: dw      -275700",
-              "00401030 <- 00444534: dw      -275716",
-              "00401030 <- 00444544: dw      -275732",
+              "00401030 <- 004411A8: dw      -262520",
+              "00401030 <- 004451BC: dw      -278924",
+              "00401030 <- 004453AC: dw      -279420",
+              "00401030 <- 00445D88: dw      -281944",
+              "00401030 <- 004467C4: dw      -284564",
+              "00401030 <- 004467D4: dw      -284580",
+              "00401030 <- 004467E4: dw      -284596",
               "00401043 <- 0040103D: jo      +6",
               "0040104F <- 0040103A: jz      +21",
-              "00401056 <- 004010BC: jz      -102",
-              "00401060 <- 00405ADF: dw      -19071",
-              "00401060 <- 00405B55: call    -19189",
-              "00401060 <- 00422D64: dw      -138500",
-              "00401060 <- 00422E0F: call    -138671",
+              "00401060 <- 00405ECF: dw      -20079",
+              "00401060 <- 00405F45: call    -20197",
+              "00401060 <- 004245A4: dw      -144708",
+              "00401060 <- 0042464F: call    -144879",
               "004010A5 <- 00401094: jz      +17",
               "004010A8 <- 0040109E: jnz     +10",
               "004010B2 <- 004010AC: js      +6",
@@ -3413,18 +3406,16 @@
               "004010BA <- 004010B5: jc      +5",
               "004010BC <- 004010B2: js      +10",
               "004010CA <- 004010AF: jz      +27",
-              "004010E0 <- 0044A1A8: dw      -299208",
-              "004010F2 <- 00401158: jz      -102",
+              "004010E0 <- 0044C490: dw      -308144",
               "00401102 <- 004010F8: jc      +10",
               "00401104 <- 004010F2: jz      +18",
-              "00401110 <- 00405AE6: dw      -18902",
-              "00401110 <- 00422D6B: dw      -138331",
-              "00401123 <- 00401189: jz      -102",
+              "00401110 <- 00405ED6: dw      -19910",
+              "00401110 <- 004245AB: dw      -144539",
               "00401167 <- 0040115D: jnz     +10",
-              "00401180 <- 0044A1D4: dw      -299092",
+              "00401180 <- 0044C4BC: dw      -308028",
               "00401198 <- 0040118E: jnz     +10",
               "0040119B <- 00401210: jnp     -117",
-              "004011A0 <- 0042BB66: call    -174534",
+              "004011A0 <- 0042D3A6: call    -180742",
               "004011BC <- 004011AA: jge     +18",
               "004011D1 <- 004011FF: jge     -46",
               "00401202 <- 004011DC: jl      +38",
@@ -3462,25 +3453,24 @@
               "00401387 <- 004013B9: jge     -50",
               "0040138C <- 004013C2: jge     -54",
               "00401390 <- 004012F4: ja      +156",
-              "004013AB <- 00401411: jz      -102",
               "004013CF <- 004013FD: jge     -46",
               "004013D0 <- 004011D2: jz      +510",
               "004013E3 <- 0040140D: jnz     -42",
               "004013E5 <- 0040122E: jz      +439",
               "004013E5 <- 0040138E: jmps    +87",
-              "004013EC <- 00401452: jz      -102",
               "004013F9 <- 0040124F: ja      +426",
               "004013F9 <- 00401258: jz      +417",
               "004013F9 <- 0040126F: jc      +394",
+              "0040140C <- 00401437: loop    -43",
               "0040141A <- 00401448: jge     -46",
               "0040141F <- 004013F7: jmps    +40",
               "0040141F <- 0040140A: jz      +21",
               "00401424 <- 0040144E: jnz     -42",
               "00401433 <- 004011F1: jz      +578",
-              "00401440 <- 0044A200: dw      -298432",
+              "00401440 <- 0044C4E8: dw      -307368",
               "00401460 <- 0040144B: jz      +21",
-              "00401470 <- 0040A931: call    -38081",
-              "00401470 <- 0041AA54: call    -103908",
+              "00401470 <- 0040AD21: call    -39089",
+              "00401470 <- 0041BD74: call    -108804",
               "00401479 <- 004014AB: jge     -50",
               "0040147F <- 004014F4: loopne  -117",
               "00401487 <- 004014C5: jge     -62",
@@ -3497,6 +3487,7 @@
               "00401525 <- 00401596: loopne  -113",
               "00401533 <- 004015AC: loopne  -121",
               "00401536 <- 0040166D: jmp     -311",
+              "00401543 <- 0040153E: ja      +5",
               "00401544 <- 004014CE: loopne  +118",
               "00401547 <- 00401534: jz      +19",
               "00401557 <- 0040168E: jmp     -311",
@@ -3510,11 +3501,15 @@
               "00401597 <- 0040157E: jmps    +25",
               "004015A7 <- 0040161A: loopne  -115",
               "004015B7 <- 004015D9: jnz     -34",
-              "004015C4 <- 0040161E: jmps    -90"
+              "004015C4 <- 0040161E: jmps    -90",
+              "004015D1 <- 004015FF: jge     -46",
+              "004015D3 <- 004015CE: jbe     +5",
+              "004015D4 <- 004015C2: jz      +18",
+              "004015D5 <- 004015F7: jnz     -34"
             ],
             "answer": "",
             "result": 0,
-            "text_lines": 28157
+            "text_lines": 28397
           }
         ],
         "notes": [
@@ -4342,1229 +4337,1229 @@
           }
         ],
         "notes": [
-          "Names: refused a name at 39D8C: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 3769F: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 30454: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 304A5: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 33091: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 30C21: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 30C71: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 30CD2: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 32469: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 30BD9: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 23B40: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 22620: empty, longer than 160 bytes or with control characters (2 times)",
-          "Names: refused a name at 226A0: empty, longer than 160 bytes or with control characters (2 times)",
-          "Names: refused a name at 23B60: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 222D0: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 3D580: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 3D5C5: empty, longer than 160 bytes or with control characters",
-          "Names: refused a name at 22530: empty, longer than 160 bytes or with control characters"
+          "Names: refused a name at 3B5CC: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 38EDF: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 31C94: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 31CE5: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 348D1: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 32461: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 324B1: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 32512: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 33CA9: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 32419: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 25380: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 23E60: empty, longer than 160 bytes or with control characters (2 times)",
+          "Names: refused a name at 23EE0: empty, longer than 160 bytes or with control characters (2 times)",
+          "Names: refused a name at 253A0: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 23B10: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 3EEE0: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 3EF25: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 23D70: empty, longer than 160 bytes or with control characters"
         ],
         "proposed_edit": null,
         "labels": [
           {
             "kind": "name",
-            "offset": "3030C",
-            "local": "430F0C",
+            "offset": "31B4C",
+            "local": "43274C",
             "text": "<lambda_275893d493268fdec8709772e3fcec0e>::operator()"
           },
           {
             "kind": "name",
-            "offset": "301A3",
-            "local": "430DA3",
+            "offset": "319E3",
+            "local": "4325E3",
             "text": "<lambda_4e60a939b0d047cfe11ddc22648dfba9>::operator()"
           },
           {
             "kind": "name",
-            "offset": "31C05",
-            "local": "432805",
+            "offset": "33445",
+            "local": "434045",
             "text": "<lambda_62bb7ecb46d0a77b591a051c43eb5ad1>::<helper_func_cdecl>"
           },
           {
             "kind": "name",
-            "offset": "3237D",
-            "local": "432F7D",
+            "offset": "33BBD",
+            "local": "4347BD",
             "text": "<lambda_ad1ced32f4ac17aa236e5ef05d6b3b7c>::operator()"
           },
           {
             "kind": "name",
-            "offset": "3B45B",
-            "local": "43C05B",
+            "offset": "3CC9B",
+            "local": "43D89B",
             "text": "_87except"
           },
           {
             "kind": "name",
-            "offset": "4BB84",
-            "local": "44D784",
+            "offset": "4D784",
+            "local": "44F784",
             "text": "__abort_behavior"
           },
           {
             "kind": "name",
-            "offset": "331BE",
-            "local": "433DBE",
+            "offset": "349FE",
+            "local": "4355FE",
             "text": "__acrt_add_locale_ref"
           },
           {
             "kind": "name",
-            "offset": "2FB1E",
-            "local": "43071E",
+            "offset": "3135E",
+            "local": "431F5E",
             "text": "__acrt_allocate_buffer_for_argv"
           },
           {
             "kind": "name",
-            "offset": "31482",
-            "local": "432082",
+            "offset": "32CC2",
+            "local": "4338C2",
             "text": "__acrt_call_reportfault"
           },
           {
             "kind": "name",
-            "offset": "37225",
-            "local": "437E25",
+            "offset": "38A65",
+            "local": "439665",
             "text": "__acrt_CompareStringA"
           },
           {
             "kind": "name",
-            "offset": "3105F",
-            "local": "431C5F",
+            "offset": "3289F",
+            "local": "43349F",
             "text": "__acrt_CompareStringEx"
           },
           {
             "kind": "name",
-            "offset": "4BAB8",
-            "local": "44D6B8",
-            "text": "__acrt_current_multibyte_data_44D6B8"
+            "offset": "4D6B8",
+            "local": "44F6B8",
+            "text": "__acrt_current_multibyte_data_44F6B8"
           },
           {
             "kind": "name",
-            "offset": "33672",
-            "local": "434272",
+            "offset": "34EB2",
+            "local": "435AB2",
             "text": "__acrt_DownlevelLocaleNameToLCID"
           },
           {
             "kind": "name",
-            "offset": "31695",
-            "local": "432295",
+            "offset": "32ED5",
+            "local": "433AD5",
             "text": "__acrt_errno_from_os_error"
           },
           {
             "kind": "name",
-            "offset": "31672",
-            "local": "432272",
+            "offset": "32EB2",
+            "local": "433AB2",
             "text": "__acrt_errno_map_os_error"
           },
           {
             "kind": "name",
-            "offset": "438B0",
-            "local": "4446B0",
-            "text": "__acrt_exception_action_table_4446B0"
+            "offset": "45350",
+            "local": "446950",
+            "text": "__acrt_exception_action_table_446950"
           },
           {
             "kind": "name",
-            "offset": "32C22",
-            "local": "433822",
+            "offset": "34462",
+            "local": "435062",
             "text": "__acrt_execute_initializers"
           },
           {
             "kind": "name",
-            "offset": "32CA5",
-            "local": "4338A5",
+            "offset": "344E5",
+            "local": "4350E5",
             "text": "__acrt_execute_uninitializers"
           },
           {
             "kind": "name",
-            "offset": "3176F",
-            "local": "43236F",
+            "offset": "32FAF",
+            "local": "433BAF",
             "text": "__acrt_expand_narrow_argv_wildcards"
           },
           {
             "kind": "name",
-            "offset": "30EA8",
-            "local": "431AA8",
+            "offset": "326E8",
+            "local": "4332E8",
             "text": "__acrt_FlsAlloc"
           },
           {
             "kind": "name",
-            "offset": "30EFE",
-            "local": "431AFE",
+            "offset": "3273E",
+            "local": "43333E",
             "text": "__acrt_FlsFree"
           },
           {
             "kind": "name",
-            "offset": "30F54",
-            "local": "431B54",
+            "offset": "32794",
+            "local": "433394",
             "text": "__acrt_FlsGetValue"
           },
           {
             "kind": "name",
-            "offset": "4B510",
-            "local": "44D110",
+            "offset": "4D130",
+            "local": "44F130",
             "text": "__acrt_flsindex"
           },
           {
             "kind": "name",
-            "offset": "30FAA",
-            "local": "431BAA",
+            "offset": "327EA",
+            "local": "4333EA",
             "text": "__acrt_FlsSetValue"
           },
           {
             "kind": "name",
-            "offset": "332BC",
-            "local": "433EBC",
+            "offset": "34AFC",
+            "local": "4356FC",
             "text": "__acrt_free_locale"
           },
           {
             "kind": "name",
-            "offset": "32DD7",
-            "local": "4339D7",
+            "offset": "34617",
+            "local": "435217",
             "text": "__acrt_get_sigabrt_handler"
           },
           {
             "kind": "name",
-            "offset": "308A2",
-            "local": "4314A2",
+            "offset": "320E2",
+            "local": "432CE2",
             "text": "__acrt_getptd"
           },
           {
             "kind": "name",
-            "offset": "30926",
-            "local": "431526",
+            "offset": "32166",
+            "local": "432D66",
             "text": "__acrt_getptd_noexit"
           },
           {
             "kind": "name",
-            "offset": "33E22",
-            "local": "434A22",
+            "offset": "35662",
+            "local": "436262",
             "text": "__acrt_GetStringTypeA"
           },
           {
             "kind": "name",
-            "offset": "33114",
-            "local": "433D14",
+            "offset": "34954",
+            "local": "435554",
             "text": "__acrt_has_user_matherr"
           },
           {
             "kind": "name",
-            "offset": "4BAC0",
-            "local": "44D6C0",
-            "text": "__acrt_initial_locale_data_44D6C0"
+            "offset": "4D6C0",
+            "local": "44F6C0",
+            "text": "__acrt_initial_locale_data_44F6C0"
           },
           {
             "kind": "name",
-            "offset": "4BB78",
-            "local": "44D778",
-            "text": "__acrt_initial_locale_pointers_44D778"
+            "offset": "4D778",
+            "local": "44F778",
+            "text": "__acrt_initial_locale_pointers_44F778"
           },
           {
             "kind": "name",
-            "offset": "4B898",
-            "local": "44D498",
-            "text": "__acrt_initial_multibyte_data_44D498"
+            "offset": "4D498",
+            "local": "44F498",
+            "text": "__acrt_initial_multibyte_data_44F498"
           },
           {
             "kind": "name",
-            "offset": "305EA",
-            "local": "4311EA",
+            "offset": "31E2A",
+            "local": "432A2A",
             "text": "__acrt_initialize"
           },
           {
             "kind": "name",
-            "offset": "32529",
-            "local": "433129",
+            "offset": "33D69",
+            "local": "434969",
             "text": "__acrt_initialize_command_line"
           },
           {
             "kind": "name",
-            "offset": "32A19",
-            "local": "433619",
+            "offset": "34259",
+            "local": "434E59",
             "text": "__acrt_initialize_heap"
           },
           {
             "kind": "name",
-            "offset": "315BD",
-            "local": "4321BD",
+            "offset": "32DFD",
+            "local": "4339FD",
             "text": "__acrt_initialize_invalid_parameter_handler"
           },
           {
             "kind": "name",
-            "offset": "30E08",
-            "local": "431A08",
+            "offset": "32648",
+            "local": "433248",
             "text": "__acrt_initialize_locks"
           },
           {
             "kind": "name",
-            "offset": "32A34",
-            "local": "433634",
+            "offset": "34274",
+            "local": "434E74",
             "text": "__acrt_initialize_lowio"
           },
           {
             "kind": "name",
-            "offset": "31D40",
-            "local": "432940",
+            "offset": "33580",
+            "local": "434180",
             "text": "__acrt_initialize_multibyte"
           },
           {
             "kind": "name",
-            "offset": "32D36",
-            "local": "433936",
+            "offset": "34576",
+            "local": "435176",
             "text": "__acrt_initialize_new_handler"
           },
           {
             "kind": "name",
-            "offset": "3085C",
-            "local": "43145C",
+            "offset": "3209C",
+            "local": "432C9C",
             "text": "__acrt_initialize_ptd"
           },
           {
             "kind": "name",
-            "offset": "32D9C",
-            "local": "43399C",
+            "offset": "345DC",
+            "local": "4351DC",
             "text": "__acrt_initialize_signal_handlers"
           },
           {
             "kind": "name",
-            "offset": "3A5C3",
-            "local": "43B1C3",
+            "offset": "3BE03",
+            "local": "43CA03",
             "text": "__acrt_initialize_sse2"
           },
           {
             "kind": "name",
-            "offset": "3470E",
-            "local": "43530E",
+            "offset": "35F4E",
+            "local": "436B4E",
             "text": "__acrt_initialize_stdio"
           },
           {
             "kind": "name",
-            "offset": "2F8CA",
-            "local": "4304CA",
+            "offset": "3110A",
+            "local": "431D0A",
             "text": "__acrt_initialize_thread_local_exit_callback"
           },
           {
             "kind": "name",
-            "offset": "33100",
-            "local": "433D00",
+            "offset": "34940",
+            "local": "435540",
             "text": "__acrt_initialize_user_matherr"
           },
           {
             "kind": "name",
-            "offset": "31003",
-            "local": "431C03",
+            "offset": "32843",
+            "local": "433443",
             "text": "__acrt_initialize_winapi_thunks"
           },
           {
             "kind": "name",
-            "offset": "310D3",
-            "local": "431CD3",
+            "offset": "32913",
+            "local": "433513",
             "text": "__acrt_InitializeCriticalSectionEx"
           },
           {
             "kind": "name",
-            "offset": "43950",
-            "local": "444750",
+            "offset": "453F0",
+            "local": "4469F0",
             "text": "__acrt_initializers"
           },
           {
             "kind": "name",
-            "offset": "3312D",
-            "local": "433D2D",
+            "offset": "3496D",
+            "local": "43556D",
             "text": "__acrt_invoke_user_matherr"
           },
           {
             "kind": "name",
-            "offset": "31219",
-            "local": "431E19",
+            "offset": "32A59",
+            "local": "433659",
             "text": "__acrt_is_packaged_app"
           },
           {
             "kind": "name",
-            "offset": "33F3F",
-            "local": "434B3F",
+            "offset": "3577F",
+            "local": "43637F",
             "text": "__acrt_LCMapStringA"
           },
           {
             "kind": "name",
-            "offset": "33F8A",
-            "local": "434B8A",
+            "offset": "357CA",
+            "local": "4363CA",
             "text": "__acrt_LCMapStringA_stat"
           },
           {
             "kind": "name",
-            "offset": "31135",
-            "local": "431D35",
+            "offset": "32975",
+            "local": "433575",
             "text": "__acrt_LCMapStringEx"
           },
           {
             "kind": "name",
-            "offset": "4BC48",
-            "local": "44D848",
-            "text": "__acrt_lconv_c_44D848"
+            "offset": "4D848",
+            "local": "44F848",
+            "text": "__acrt_lconv_c_44F848"
           },
           {
             "kind": "name",
-            "offset": "4BC40",
-            "local": "44D840",
+            "offset": "4D840",
+            "local": "44F840",
             "text": "__acrt_lconv_static_decimal"
           },
           {
             "kind": "name",
-            "offset": "4BC44",
-            "local": "44D844",
+            "offset": "4D844",
+            "local": "44F844",
             "text": "__acrt_lconv_static_W_decimal"
           },
           {
             "kind": "name",
-            "offset": "33406",
-            "local": "434006",
+            "offset": "34C46",
+            "local": "435846",
             "text": "__acrt_locale_add_lc_time_reference"
           },
           {
             "kind": "name",
-            "offset": "33458",
-            "local": "434058",
+            "offset": "34C98",
+            "local": "435898",
             "text": "__acrt_locale_free_lc_time_if_unreferenced"
           },
           {
             "kind": "name",
-            "offset": "34A52",
-            "local": "435652",
+            "offset": "36292",
+            "local": "436E92",
             "text": "__acrt_locale_free_monetary"
           },
           {
             "kind": "name",
-            "offset": "34B50",
-            "local": "435750",
+            "offset": "36390",
+            "local": "436F90",
             "text": "__acrt_locale_free_numeric"
           },
           {
             "kind": "name",
-            "offset": "34BB9",
-            "local": "4357B9",
+            "offset": "363F9",
+            "local": "436FF9",
             "text": "__acrt_locale_free_time"
           },
           {
             "kind": "name",
-            "offset": "3342F",
-            "local": "43402F",
+            "offset": "34C6F",
+            "local": "43586F",
             "text": "__acrt_locale_release_lc_time_reference"
           },
           {
             "kind": "name",
-            "offset": "4878C",
-            "local": "44958C",
+            "offset": "4A238",
+            "local": "44B838",
             "text": "__acrt_locale_terminator"
           },
           {
             "kind": "name",
-            "offset": "311BD",
-            "local": "431DBD",
+            "offset": "329FD",
+            "local": "4335FD",
             "text": "__acrt_LocaleNameToLCID"
           },
           {
             "kind": "name",
-            "offset": "30E7A",
-            "local": "431A7A",
+            "offset": "326BA",
+            "local": "4332BA",
             "text": "__acrt_lock"
           },
           {
             "kind": "name",
-            "offset": "3042C",
-            "local": "43102C",
+            "offset": "31C6C",
+            "local": "43286C",
             "text": "__acrt_lock_and_call<<lambda_275893d493268fdec8709772e3fcec0e> >"
           },
           {
             "kind": "name",
-            "offset": "302E4",
-            "local": "430EE4",
+            "offset": "31B24",
+            "local": "432724",
             "text": "__acrt_lock_and_call<<lambda_4e60a939b0d047cfe11ddc22648dfba9> >"
           },
           {
             "kind": "name",
-            "offset": "30B89",
-            "local": "431789",
+            "offset": "323C9",
+            "local": "432FC9",
             "text": "__acrt_lock_and_call<<lambda_6250bd4b2a391816dd638c3bf72b0bcb> >"
           },
           {
             "kind": "name",
-            "offset": "32441",
-            "local": "433041",
+            "offset": "33C81",
+            "local": "434881",
             "text": "__acrt_lock_and_call<<lambda_ad1ced32f4ac17aa236e5ef05d6b3b7c> >"
           },
           {
             "kind": "name",
-            "offset": "30AB8",
-            "local": "4316B8",
+            "offset": "322F8",
+            "local": "432EF8",
             "text": "__acrt_lock_and_call<<lambda_b2ea41f6bbb362cd97d94c6828d90b61> >"
           },
           {
             "kind": "name",
-            "offset": "30BB1",
-            "local": "4317B1",
+            "offset": "323F1",
+            "local": "432FF1",
             "text": "__acrt_lock_and_call<<lambda_be2b3da3f62db62e9dad5dc70221a656> >"
           },
           {
             "kind": "name",
-            "offset": "30A90",
-            "local": "431690",
+            "offset": "322D0",
+            "local": "432ED0",
             "text": "__acrt_lock_and_call<<lambda_e69574bed617af4e071282c136b37893> >"
           },
           {
             "kind": "name",
-            "offset": "33069",
-            "local": "433C69",
+            "offset": "348A9",
+            "local": "4354A9",
             "text": "__acrt_lock_and_call<<lambda_ec61778202f4f5fc7e7711acc23c3bca> >"
           },
           {
             "kind": "name",
-            "offset": "45BF0",
-            "local": "4469F0",
+            "offset": "47690",
+            "local": "448C90",
             "text": "__acrt_log10_table_cb"
           },
           {
             "kind": "name",
-            "offset": "457E0",
-            "local": "4465E0",
+            "offset": "47280",
+            "local": "448880",
             "text": "__acrt_log10_table_t"
           },
           {
             "kind": "name",
-            "offset": "34559",
-            "local": "435159",
+            "offset": "35D99",
+            "local": "436999",
             "text": "__acrt_lowio_create_handle_array"
           },
           {
             "kind": "name",
-            "offset": "345D3",
-            "local": "4351D3",
+            "offset": "35E13",
+            "local": "436A13",
             "text": "__acrt_lowio_destroy_handle_array"
           },
           {
             "kind": "name",
-            "offset": "34608",
-            "local": "435208",
+            "offset": "35E48",
+            "local": "436A48",
             "text": "__acrt_lowio_ensure_fh_exists"
           },
           {
             "kind": "name",
-            "offset": "346A0",
-            "local": "4352A0",
+            "offset": "35EE0",
+            "local": "436AE0",
             "text": "__acrt_lowio_lock_fh"
           },
           {
             "kind": "name",
-            "offset": "39D64",
-            "local": "43A964",
+            "offset": "3B5A4",
+            "local": "43C1A4",
             "text": "__acrt_lowio_lock_fh_and_call<<lambda_2fe9b910cf3cbf4a0ab98a02ba45b3ec> >"
           },
           {
             "kind": "name",
-            "offset": "37677",
-            "local": "438277",
+            "offset": "38EB7",
+            "local": "439AB7",
             "text": "__acrt_lowio_lock_fh_and_call<<lambda_6978c1fb23f02e42e1d9e99668cc68aa> >"
           },
           {
             "kind": "name",
-            "offset": "346C3",
-            "local": "4352C3",
+            "offset": "35F03",
+            "local": "436B03",
             "text": "__acrt_lowio_unlock_fh"
           },
           {
             "kind": "name",
-            "offset": "48770",
-            "local": "449570",
+            "offset": "4A21C",
+            "local": "44B81C",
             "text": "__acrt_multibyte_initializer"
           },
           {
             "kind": "name",
-            "offset": "3323B",
-            "local": "433E3B",
+            "offset": "34A7B",
+            "local": "43567B",
             "text": "__acrt_release_locale_ref"
           },
           {
             "kind": "name",
-            "offset": "341A7",
-            "local": "434DA7",
+            "offset": "359E7",
+            "local": "4365E7",
             "text": "__acrt_set_locale_changed"
           },
           {
             "kind": "name",
-            "offset": "43944",
-            "local": "444744",
-            "text": "__acrt_signal_action_first_fpe_index_444744"
+            "offset": "453E4",
+            "local": "4469E4",
+            "text": "__acrt_signal_action_first_fpe_index_4469E4"
           },
           {
             "kind": "name",
-            "offset": "43948",
-            "local": "444748",
-            "text": "__acrt_signal_action_fpe_count_444748"
+            "offset": "453E8",
+            "local": "4469E8",
+            "text": "__acrt_signal_action_fpe_count_4469E8"
           },
           {
             "kind": "name",
-            "offset": "43940",
-            "local": "444740",
-            "text": "__acrt_signal_action_table_count_444740"
+            "offset": "453E0",
+            "local": "4469E0",
+            "text": "__acrt_signal_action_table_count_4469E0"
           },
           {
             "kind": "name",
-            "offset": "34914",
-            "local": "435514",
+            "offset": "36154",
+            "local": "436D54",
             "text": "__acrt_stdio_flush_nolock"
           },
           {
             "kind": "name",
-            "offset": "375CA",
-            "local": "4381CA",
+            "offset": "38E0A",
+            "local": "439A0A",
             "text": "__acrt_stdio_free_buffer_nolock"
           },
           {
             "kind": "name",
-            "offset": "39E0E",
-            "local": "43AA0E",
+            "offset": "3B64E",
+            "local": "43C24E",
             "text": "__acrt_stdio_free_stream"
           },
           {
             "kind": "name",
-            "offset": "48774",
-            "local": "449574",
+            "offset": "4A220",
+            "local": "44B820",
             "text": "__acrt_stdio_initializer"
           },
           {
             "kind": "name",
-            "offset": "48794",
-            "local": "449594",
+            "offset": "4A240",
+            "local": "44B840",
             "text": "__acrt_stdio_terminator"
           },
           {
             "kind": "name",
-            "offset": "48778",
-            "local": "449578",
+            "offset": "4A224",
+            "local": "44B824",
             "text": "__acrt_tran_sse2_initializer"
           },
           {
             "kind": "name",
-            "offset": "305FC",
-            "local": "4311FC",
+            "offset": "31E3C",
+            "local": "432A3C",
             "text": "__acrt_uninitialize"
           },
           {
             "kind": "name",
-            "offset": "32A2A",
-            "local": "43362A",
+            "offset": "3426A",
+            "local": "434E6A",
             "text": "__acrt_uninitialize_heap"
           },
           {
             "kind": "name",
-            "offset": "34214",
-            "local": "434E14",
+            "offset": "35A54",
+            "local": "436654",
             "text": "__acrt_uninitialize_locale"
           },
           {
             "kind": "name",
-            "offset": "30E49",
-            "local": "431A49",
+            "offset": "32689",
+            "local": "433289",
             "text": "__acrt_uninitialize_locks"
           },
           {
             "kind": "name",
-            "offset": "32A8A",
-            "local": "43368A",
+            "offset": "342CA",
+            "local": "434ECA",
             "text": "__acrt_uninitialize_lowio"
           },
           {
             "kind": "name",
-            "offset": "30888",
-            "local": "431488",
+            "offset": "320C8",
+            "local": "432CC8",
             "text": "__acrt_uninitialize_ptd"
           },
           {
             "kind": "name",
-            "offset": "347D6",
-            "local": "4353D6",
+            "offset": "36016",
+            "local": "436C16",
             "text": "__acrt_uninitialize_stdio"
           },
           {
             "kind": "name",
-            "offset": "31029",
-            "local": "431C29",
+            "offset": "32869",
+            "local": "433469",
             "text": "__acrt_uninitialize_winapi_thunks"
           },
           {
             "kind": "name",
-            "offset": "30E91",
-            "local": "431A91",
+            "offset": "326D1",
+            "local": "4332D1",
             "text": "__acrt_unlock"
           },
           {
             "kind": "name",
-            "offset": "34266",
-            "local": "434E66",
+            "offset": "35AA6",
+            "local": "4366A6",
             "text": "__acrt_update_locale_info"
           },
           {
             "kind": "name",
-            "offset": "34293",
-            "local": "434E93",
+            "offset": "35AD3",
+            "local": "4366D3",
             "text": "__acrt_update_multibyte_info"
           },
           {
             "kind": "name",
-            "offset": "33488",
-            "local": "434088",
+            "offset": "34CC8",
+            "local": "4358C8",
             "text": "__acrt_update_thread_locale_data"
           },
           {
             "kind": "name",
-            "offset": "31C9E",
-            "local": "43289E",
+            "offset": "334DE",
+            "local": "4340DE",
             "text": "__acrt_update_thread_multibyte_data"
           },
           {
             "kind": "name",
-            "offset": "4BB80",
-            "local": "44D780",
-            "text": "__acrt_wide_c_locale_string_44D780"
+            "offset": "4D780",
+            "local": "44F780",
+            "text": "__acrt_wide_c_locale_string_44F780"
           },
           {
             "kind": "name",
-            "offset": "351F7",
-            "local": "435DF7",
+            "offset": "36A37",
+            "local": "437637",
             "text": "__AdjustPointer"
           },
           {
             "kind": "name",
-            "offset": "39430",
-            "local": "43A030",
+            "offset": "3AC70",
+            "local": "43B870",
             "text": "__ascii_strnicmp"
           },
           {
             "kind": "name",
-            "offset": "48754",
-            "local": "449554",
+            "offset": "4A200",
+            "local": "44B800",
             "text": "__castguard_check_failure_os_handled_fptr"
           },
           {
             "kind": "name",
-            "offset": "2F9DB",
-            "local": "4305DB",
+            "offset": "3121B",
+            "local": "431E1B",
             "text": "__crt_fast_encode_pointer<void *>"
           },
           {
             "kind": "name",
-            "offset": "2FE25",
-            "local": "430A25",
+            "offset": "31665",
+            "local": "432265",
             "text": "__crt_state_management::dual_state_global<void (__cdecl*)(wchar_t const *,wchar_t const *,wchar_t const *,unsigned int,unsigned int)>::initialize"
           },
           {
             "kind": "name",
-            "offset": "2FF06",
-            "local": "430B06",
+            "offset": "31746",
+            "local": "432346",
             "text": "__crt_state_management::dual_state_global<wchar_t * *>::uninitialize<void (__cdecl&)(wchar_t * * &)>"
           },
           {
             "kind": "name",
-            "offset": "351E5",
-            "local": "435DE5",
+            "offset": "36A25",
+            "local": "437625",
             "text": "__current_exception"
           },
           {
             "kind": "name",
-            "offset": "351EE",
-            "local": "435DEE",
+            "offset": "36A2E",
+            "local": "43762E",
             "text": "__current_exception_context"
           },
           {
             "kind": "name",
-            "offset": "35004",
-            "local": "435C04",
+            "offset": "36844",
+            "local": "437444",
             "text": "__CxxFrameHandler3"
           },
           {
             "kind": "name",
-            "offset": "48790",
-            "local": "449590",
+            "offset": "4A23C",
+            "local": "44B83C",
             "text": "__dcrt_console_output_terminator"
           },
           {
             "kind": "name",
-            "offset": "3259C",
-            "local": "43319C",
+            "offset": "33DDC",
+            "local": "4349DC",
             "text": "__dcrt_get_narrow_environment_from_os"
           },
           {
             "kind": "name",
-            "offset": "2FE56",
-            "local": "430A56",
+            "offset": "31696",
+            "local": "432296",
             "text": "__dcrt_get_or_create_narrow_environment_nolock"
           },
           {
             "kind": "name",
-            "offset": "4BCC0",
-            "local": "44D8C0",
-            "text": "__dcrt_lowio_console_output_handle_44D8C0"
+            "offset": "4D8C0",
+            "local": "44F8C0",
+            "text": "__dcrt_lowio_console_output_handle_44F8C0"
           },
           {
             "kind": "name",
-            "offset": "39E49",
-            "local": "43AA49",
+            "offset": "3B689",
+            "local": "43C289",
             "text": "__dcrt_lowio_initialize_console_output"
           },
           {
             "kind": "name",
-            "offset": "32656",
-            "local": "433256",
+            "offset": "33E96",
+            "local": "434A96",
             "text": "__dcrt_set_variable_in_narrow_environment_nolock"
           },
           {
             "kind": "name",
-            "offset": "39E68",
-            "local": "43AA68",
+            "offset": "3B6A8",
+            "local": "43C2A8",
             "text": "__dcrt_terminate_console_output"
           },
           {
             "kind": "name",
-            "offset": "2FE5B",
-            "local": "430A5B",
+            "offset": "3169B",
+            "local": "43229B",
             "text": "__dcrt_uninitialize_environments_nolock"
           },
           {
             "kind": "name",
-            "offset": "3510A",
-            "local": "435D0A",
+            "offset": "3694A",
+            "local": "43754A",
             "text": "__DestructExceptionObject"
           },
           {
             "kind": "name",
-            "offset": "3165F",
-            "local": "43225F",
+            "offset": "32E9F",
+            "local": "433A9F",
             "text": "__doserrno"
           },
           {
             "kind": "name",
-            "offset": "38EEC",
-            "local": "439AEC",
+            "offset": "3A72C",
+            "local": "43B32C",
             "text": "__except_validate_context_record"
           },
           {
             "kind": "name",
-            "offset": "32DEE",
-            "local": "4339EE",
+            "offset": "3462E",
+            "local": "43522E",
             "text": "__fpecode"
           },
           {
             "kind": "name",
-            "offset": "381C0",
-            "local": "438DC0",
+            "offset": "39A00",
+            "local": "43A600",
             "text": "__FrameHandler3::FrameUnwindToEmptyState"
           },
           {
             "kind": "name",
-            "offset": "380D2",
-            "local": "438CD2",
+            "offset": "39912",
+            "local": "43A512",
             "text": "__FrameHandler3::FrameUnwindToState"
           },
           {
             "kind": "name",
-            "offset": "399C2",
-            "local": "43A5C2",
+            "offset": "3B202",
+            "local": "43BE02",
             "text": "__FrameHandler3::GetCurrentState"
           },
           {
             "kind": "name",
-            "offset": "381D8",
-            "local": "438DD8",
+            "offset": "39A18",
+            "local": "43A618",
             "text": "__FrameHandler3::getESTypes"
           },
           {
             "kind": "name",
-            "offset": "34D46",
-            "local": "435946",
+            "offset": "36586",
+            "local": "437186",
             "text": "__FrameHandler3::GetRangeOfTrysToCheck"
           },
           {
             "kind": "name",
-            "offset": "399DF",
-            "local": "43A5DF",
+            "offset": "3B21F",
+            "local": "43BE1F",
             "text": "__FrameHandler3::SetState"
           },
           {
             "kind": "name",
-            "offset": "3521C",
-            "local": "435E1C",
+            "offset": "36A5C",
+            "local": "43765C",
             "text": "__FrameUnwindFilter"
           },
           {
             "kind": "name",
-            "offset": "36FBE",
-            "local": "437BBE",
+            "offset": "387FE",
+            "local": "4393FE",
             "text": "__from_strstr_to_strchr"
           },
           {
             "kind": "name",
-            "offset": "4BB90",
-            "local": "44D790",
-            "text": "__globallocalestatus_44D790"
+            "offset": "4D790",
+            "local": "44F790",
+            "text": "__globallocalestatus_44F790"
           },
           {
             "kind": "name",
-            "offset": "48750",
-            "local": "449550",
+            "offset": "4A1FC",
+            "local": "44B7FC",
             "text": "__guard_check_icall_fptr"
           },
           {
             "kind": "name",
-            "offset": "3A518",
-            "local": "43B118",
+            "offset": "3BD58",
+            "local": "43C958",
             "text": "__hw_cw_sse2"
           },
           {
             "kind": "name",
-            "offset": "38842",
-            "local": "439442",
+            "offset": "3A082",
+            "local": "43AC82",
             "text": "__InternalCxxFrameHandler<__FrameHandler3>"
           },
           {
             "kind": "name",
-            "offset": "385D1",
-            "local": "4391D1",
+            "offset": "39E11",
+            "local": "43AA11",
             "text": "__InternalCxxFrameHandlerWrapper<__FrameHandler3>"
           },
           {
             "kind": "name",
-            "offset": "2F3B7",
-            "local": "42FFB7",
+            "offset": "30BF7",
+            "local": "4317F7",
             "text": "__isa_available_init"
           },
           {
             "kind": "name",
-            "offset": "4B500",
-            "local": "44D100",
+            "offset": "4D120",
+            "local": "44F120",
             "text": "__isa_enabled"
           },
           {
             "kind": "name",
-            "offset": "4B4F8",
-            "local": "44D0F8",
+            "offset": "4D118",
+            "local": "44F118",
             "text": "__isa_inverted"
           },
           {
             "kind": "name",
-            "offset": "43BD8",
-            "local": "4449D8",
-            "text": "__lc_time_c_4449D8"
+            "offset": "45678",
+            "local": "446C78",
+            "text": "__lc_time_c_446C78"
           },
           {
             "kind": "name",
-            "offset": "3AE53",
-            "local": "43BA53",
+            "offset": "3C693",
+            "local": "43D293",
             "text": "__libm_error_support"
           },
           {
             "kind": "name",
-            "offset": "39E8A",
-            "local": "43AA8A",
+            "offset": "3B6CA",
+            "local": "43C2CA",
             "text": "__local_stdio_printf_options"
           },
           {
             "kind": "name",
-            "offset": "3C217",
-            "local": "43CE17",
+            "offset": "3DA57",
+            "local": "43E657",
             "text": "__local_stdio_scanf_options"
           },
           {
             "kind": "name",
-            "offset": "44E88",
-            "local": "445C88",
-            "text": "__newclmap_445C88"
+            "offset": "46928",
+            "local": "447F28",
+            "text": "__newclmap_447F28"
           },
           {
             "kind": "name",
-            "offset": "44B88",
-            "local": "445988",
-            "text": "__newctype_445988"
+            "offset": "46628",
+            "local": "447C28",
+            "text": "__newctype_447C28"
           },
           {
             "kind": "name",
-            "offset": "45008",
-            "local": "445E08",
-            "text": "__newcumap_445E08"
+            "offset": "46AA8",
+            "local": "4480A8",
+            "text": "__newcumap_4480A8"
           },
           {
             "kind": "name",
-            "offset": "3251D",
-            "local": "43311D",
+            "offset": "33D5D",
+            "local": "43495D",
             "text": "__p___argc"
           },
           {
             "kind": "name",
-            "offset": "32523",
-            "local": "433123",
+            "offset": "33D63",
+            "local": "434963",
             "text": "__p___argv"
           },
           {
             "kind": "name",
-            "offset": "3C28D",
-            "local": "43CE8D",
+            "offset": "3DACD",
+            "local": "43E6CD",
             "text": "__p__commode"
           },
           {
             "kind": "name",
-            "offset": "34822",
-            "local": "435422",
+            "offset": "36062",
+            "local": "436C62",
             "text": "__pctype_func"
           },
           {
             "kind": "name",
-            "offset": "3364A",
-            "local": "43424A",
+            "offset": "34E8A",
+            "local": "435A8A",
             "text": "__raise_securityfailure"
           },
           {
             "kind": "name",
-            "offset": "3354F",
-            "local": "43414F",
+            "offset": "34D8F",
+            "local": "43598F",
             "text": "__report_gsfailure"
           },
           {
             "kind": "name",
-            "offset": "4B5A0",
-            "local": "44D1A0",
+            "offset": "4D1A0",
+            "local": "44F1A0",
             "text": "__rgcode_page_info"
           },
           {
             "kind": "name",
-            "offset": "4B598",
-            "local": "44D198",
+            "offset": "4D198",
+            "local": "44F198",
             "text": "__rgctypeflag"
           },
           {
             "kind": "name",
-            "offset": "49370",
-            "local": "44A170",
+            "offset": "4AE58",
+            "local": "44C458",
             "text": "__rtc_iaa"
           },
           {
             "kind": "name",
-            "offset": "49374",
-            "local": "44A174",
+            "offset": "4AE5C",
+            "local": "44C45C",
             "text": "__rtc_izz"
           },
           {
             "kind": "name",
-            "offset": "49378",
-            "local": "44A178",
+            "offset": "4AE60",
+            "local": "44C460",
             "text": "__rtc_taa"
           },
           {
             "kind": "name",
-            "offset": "4937C",
-            "local": "44A17C",
+            "offset": "4AE64",
+            "local": "44C464",
             "text": "__rtc_tzz"
           },
           {
             "kind": "name",
-            "offset": "485B1",
-            "local": "4493B1",
+            "offset": "4A051",
+            "local": "44B651",
             "text": "__safe_se_handler_table"
           },
           {
             "kind": "name",
-            "offset": "2F215",
-            "local": "42FE15",
+            "offset": "30A55",
+            "local": "431655",
             "text": "__scrt_acquire_startup_lock"
           },
           {
             "kind": "name",
-            "offset": "4BDF0",
-            "local": "44D9F0",
+            "offset": "4D9F0",
+            "local": "44F9F0",
             "text": "__scrt_current_native_startup_state"
           },
           {
             "kind": "name",
-            "offset": "4BCE4",
-            "local": "44D8E4",
+            "offset": "4D8E4",
+            "local": "44F8E4",
             "text": "__scrt_default_matherr"
           },
           {
             "kind": "name",
-            "offset": "3067B",
-            "local": "43127B",
+            "offset": "31EBB",
+            "local": "432ABB",
             "text": "__scrt_fastfail"
           },
           {
             "kind": "name",
-            "offset": "3C22F",
-            "local": "43CE2F",
+            "offset": "3DA6F",
+            "local": "43E66F",
             "text": "__scrt_get_dyn_tls_dtor_callback"
           },
           {
             "kind": "name",
-            "offset": "3C229",
-            "local": "43CE29",
+            "offset": "3DA69",
+            "local": "43E669",
             "text": "__scrt_get_dyn_tls_init_callback"
           },
           {
             "kind": "name",
-            "offset": "2F264",
-            "local": "42FE64",
+            "offset": "30AA4",
+            "local": "4316A4",
             "text": "__scrt_initialize_crt"
           },
           {
             "kind": "name",
-            "offset": "3C1FA",
-            "local": "43CDFA",
+            "offset": "3DA3A",
+            "local": "43E63A",
             "text": "__scrt_initialize_default_local_stdio_options"
           },
           {
             "kind": "name",
-            "offset": "3066A",
-            "local": "43126A",
+            "offset": "31EAA",
+            "local": "432AAA",
             "text": "__scrt_initialize_mta"
           },
           {
             "kind": "name",
-            "offset": "2F2C5",
-            "local": "42FEC5",
+            "offset": "30B05",
+            "local": "431705",
             "text": "__scrt_initialize_onexit_tables"
           },
           {
             "kind": "name",
-            "offset": "3C1EE",
-            "local": "43CDEE",
+            "offset": "3DA2E",
+            "local": "43E62E",
             "text": "__scrt_initialize_type_info"
           },
           {
             "kind": "name",
-            "offset": "30625",
-            "local": "431225",
+            "offset": "31E65",
+            "local": "432A65",
             "text": "__scrt_is_managed_app"
           },
           {
             "kind": "name",
-            "offset": "2F17E",
-            "local": "42FD7E",
+            "offset": "309BE",
+            "local": "4315BE",
             "text": "__scrt_is_nonwritable_in_current_image"
           },
           {
             "kind": "name",
-            "offset": "3060E",
-            "local": "43120E",
+            "offset": "31E4E",
+            "local": "432A4E",
             "text": "__scrt_is_ucrt_dll_in_use"
           },
           {
             "kind": "name",
-            "offset": "3C21D",
-            "local": "43CE1D",
+            "offset": "3DA5D",
+            "local": "43E65D",
             "text": "__scrt_is_user_matherr_present"
           },
           {
             "kind": "name",
-            "offset": "4B4F0",
-            "local": "44D0F0",
+            "offset": "4D110",
+            "local": "44F110",
             "text": "__scrt_native_dllmain_reason"
           },
           {
             "kind": "name",
-            "offset": "4BDF4",
-            "local": "44D9F4",
+            "offset": "4D9F4",
+            "local": "44F9F4",
             "text": "__scrt_native_startup_lock"
           },
           {
             "kind": "name",
-            "offset": "2F247",
-            "local": "42FE47",
+            "offset": "30A87",
+            "local": "431687",
             "text": "__scrt_release_startup_lock"
           },
           {
             "kind": "name",
-            "offset": "3066F",
-            "local": "43126F",
+            "offset": "31EAF",
+            "local": "432AAF",
             "text": "__scrt_set_unhandled_exception_filter"
           },
           {
             "kind": "name",
-            "offset": "30790",
-            "local": "431390",
+            "offset": "31FD0",
+            "local": "432BD0",
             "text": "__scrt_unhandled_exception_filter"
           },
           {
             "kind": "name",
-            "offset": "2F29D",
-            "local": "42FE9D",
+            "offset": "30ADD",
+            "local": "4316DD",
             "text": "__scrt_uninitialize_crt"
           },
           {
             "kind": "name",
-            "offset": "30D1D",
-            "local": "43191D",
+            "offset": "3255D",
+            "local": "43315D",
             "text": "__security_check_cookie"
           },
           {
             "kind": "name",
-            "offset": "4B540",
-            "local": "44D140",
-            "text": "__security_cookie_44D140"
+            "offset": "4D140",
+            "local": "44F140",
+            "text": "__security_cookie_44F140"
           },
           {
             "kind": "name",
-            "offset": "4B580",
-            "local": "44D180",
+            "offset": "4D180",
+            "local": "44F180",
             "text": "__security_cookie_complement"
           },
           {
             "kind": "name",
-            "offset": "3C113",
-            "local": "43CD13",
+            "offset": "3D953",
+            "local": "43E553",
             "text": "__security_init_cookie"
           },
           {
             "kind": "name",
-            "offset": "30840",
-            "local": "431440",
+            "offset": "32080",
+            "local": "432C80",
             "text": "__SEH_epilog4"
           },
           {
             "kind": "name",
-            "offset": "31430",
-            "local": "432030",
+            "offset": "32C70",
+            "local": "433870",
             "text": "__SEH_epilog4_GS"
           },
           {
             "kind": "name",
-            "offset": "307F0",
-            "local": "4313F0",
+            "offset": "32030",
+            "local": "432C30",
             "text": "__SEH_prolog4"
           },
           {
             "kind": "name",
-            "offset": "313E0",
-            "local": "431FE0",
+            "offset": "32C20",
+            "local": "433820",
             "text": "__SEH_prolog4_GS"
           },
           {
             "kind": "name",
-            "offset": "3B250",
-            "local": "43BE50",
+            "offset": "3CA90",
+            "local": "43D690",
             "text": "__set_fpsr_sse2"
           },
           {
             "kind": "name",
-            "offset": "330EB",
-            "local": "433CEB",
+            "offset": "3492B",
+            "local": "43552B",
             "text": "__setusermatherr"
           },
           {
             "kind": "name",
-            "offset": "399ED",
-            "local": "43A5ED",
+            "offset": "3B22D",
+            "local": "43BE2D",
             "text": "__std_exception_copy"
           },
           {
             "kind": "name",
-            "offset": "39A50",
-            "local": "43A650",
+            "offset": "3B290",
+            "local": "43BE90",
             "text": "__std_exception_destroy"
           }
         ],
-        "labels_total": 1096
+        "labels_total": 1102
       }
     },
     {
@@ -6021,7 +6016,7 @@
         "--mode",
         "code",
         "--offset",
-        "3E010",
+        "3F970",
         "--hem-answer",
         "Esc"
       ],
@@ -6053,7 +6048,7 @@
             "service": "GetString",
             "title": " Bad... ",
             "text": [
-              " MZ+3E010: Tail of section #1 (\".text\") "
+              " MZ+3F970: Tail of section #1 (\".text\") "
             ],
             "answer": "Esc",
             "result": 0
@@ -6204,8 +6199,8 @@
         }
       },
       "copy": {
-        "size": 324096,
-        "sha256": "cec1350e522cf5fb3ade67b5619b8bc1b92b7574ca9bdb8ae46f131f75ce4649",
+        "size": 331776,
+        "sha256": "1d80904b53b1044133e72b1929ed44446ef00ab995f9b9fb8240b856ed164bf4",
         "changed": [
           {
             "offset": "B8",
@@ -6590,6 +6585,52 @@
         "printed 6*7, the file size and the cursor offset": true,
         "returned the offset hiew.setoffset gave": true
       }
+    },
+    {
+      "name": "elevate-console",
+      "module": "Elevate",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\Elevate.hem",
+          "sha256": "eae30a071192de53e2499ac6a1b9b94127a9d53dbce9e9560383a726243bbfda",
+          "name": "Elevate",
+          "short_name": "Elevate",
+          "version": "1.03",
+          "sdk": "0.50",
+          "flags": "0000FFDF",
+          "about": [
+            "Elevates current Hiew process",
+            "Requires Administrator (UAC)",
+            "(c) 2006-2016 by Jupiter"
+          ]
+        },
+        "result": 1,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "a console window of the editor's own, as on a desktop",
+      "dialog_steps": [
+        "started hiewbie.exe: \"C:\\probe\\hiewbie.exe\" /Oh=00000000 \"C:\\probe\\data.bin\"",
+        "started hiewbie-hem-host.exe: none"
+      ],
+      "checks": {
+        "started the editor at the mode and offset": true,
+        "started no helper": true,
+        "returned what ShellExecuteEx returned": true
+      }
     }
   ],
   "dynamic_win32_trace": null,
@@ -6629,28 +6670,28 @@
     {
       "name": "pe.exe.pe",
       "size": 1633,
-      "sha256": "d9e33b14c31d4201bad50d0b8cca4b314481292babbd37da259f5f9eebc0abae",
-      "text": "PEHeader\n\tcpuType 0x14c\n\tnumSections 0x6\n\tdateStamp 0x6b1e35f1\n\tsymbolTable 0x0\n\tnumSymbols 0x0\n\toptionalHeaderSize 0xe0\n\tflags 0x122\n\tdosStub dosstub.bin\n\nNTOptionalHeader\n\tmagic 0x10b\n\tlinkerMajor 0xe\n\tlinkerMinor 0x0\n\tcodeSize 0x3de00\n\tinitDataSize 0x11000\n\tuninitDataSize 0x0\n\tentryPoint 0x3cc92\n\tcodeBase 0x1000\n\tdataBase 0x0\n\timageBase 0x400000\n\tsectionAlign 0x1000\n\tfileAlign 0x200\n\tosMajor 0x5\n\tosMinor 0x1\n\timageMajor 0x0\n\timageMinor 0x0\n\tsubsystemMajor 0x5\n\tsubsystemMinor 0x1\n\treserved 0x0\n\timageSize 0x54000\n\theadersSize 0x400\n\tchecksum 0x0\n\tsubsystem 0x3\n\tdllFlags 0x8040\n\tstackReserveSize 0x100000\n\tstackCommitSize 0x1000\n\theapReserveSize 0x100000\n\theapCommitSize 0x1000\n\tloaderFlags 0x0\n\tnumDataDirectories 0x10\n\nDataDirectories\n\t;RVA\t\tSize\n\t0x0\t\t0x0\t\t; Export\n\t0x495a4\t\t0x64\t\t; Import\n\t0x0\t\t0x0\t\t; Resource\n\t0x0\t\t0x0\t\t; Exception\n\t0x0\t\t0x0\t\t; Security\n\t0x51000\t\t0x2ec8\t\t; BaseReloc\n\t0x49368\t\t0x1c\t\t; Debug\n\t0x0\t\t0x0\t\t; Copyright\n\t0x0\t\t0x0\t\t; GlobalPtr\n\t0x46fc8\t\t0x18\t\t; TlsData\n\t0x46f08\t\t0xc0\t\t; LoadConfig\n\t0x0\t\t0x0\t\t; BoundImport\n\t0x497b8\t\t0x1b0\t\t; IAT\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\nSections\n\t;Name\tVSize\tRVA\tSize\tOffset\tRel\tLines\t#Rel\t#Line\tFlags\t\tFilename\n\t.text\t0x3dc0c\t0x1000\t0x3de00\t0x400\t0x0\t0x0\t0x0\t0x0\t0x60000020\tsection0.bin\n\t.rdata\t0xd06c\t0x3f000\t0xd200\t0x3e200\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection1.bin\n\t.data\t0x13d4\t0x4d000\t0xa00\t0x4b400\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection2.bin\n\t.gfids\t0x8c\t0x4f000\t0x200\t0x4be00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection3.bin\n\t.tls\t0x52\t0x50000\t0x200\t0x4c000\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection4.bin\n\t.reloc\t0x2ec8\t0x51000\t0x3000\t0x4c200\t0x0\t0x0\t0x0\t0x0\t0x42000040\tsection5.bin\n"
+      "sha256": "5b17e852fb8f468997584141ed4542b2a34f7520d772b406ad9d67e4943d5eb6",
+      "text": "PEHeader\n\tcpuType 0x14c\n\tnumSections 0x6\n\tdateStamp 0x6b1e5bf7\n\tsymbolTable 0x0\n\tnumSymbols 0x0\n\toptionalHeaderSize 0xe0\n\tflags 0x122\n\tdosStub dosstub.bin\n\nNTOptionalHeader\n\tmagic 0x10b\n\tlinkerMajor 0xe\n\tlinkerMinor 0x0\n\tcodeSize 0x3f600\n\tinitDataSize 0x11600\n\tuninitDataSize 0x0\n\tentryPoint 0x3e4d2\n\tcodeBase 0x1000\n\tdataBase 0x0\n\timageBase 0x400000\n\tsectionAlign 0x1000\n\tfileAlign 0x200\n\tosMajor 0x5\n\tosMinor 0x1\n\timageMajor 0x0\n\timageMinor 0x0\n\tsubsystemMajor 0x5\n\tsubsystemMinor 0x1\n\treserved 0x0\n\timageSize 0x57000\n\theadersSize 0x400\n\tchecksum 0x0\n\tsubsystem 0x3\n\tdllFlags 0x8040\n\tstackReserveSize 0x100000\n\tstackCommitSize 0x1000\n\theapReserveSize 0x100000\n\theapCommitSize 0x1000\n\tloaderFlags 0x0\n\tnumDataDirectories 0x10\n\nDataDirectories\n\t;RVA\t\tSize\n\t0x0\t\t0x0\t\t; Export\n\t0x4b850\t\t0x64\t\t; Import\n\t0x0\t\t0x0\t\t; Resource\n\t0x0\t\t0x0\t\t; Exception\n\t0x0\t\t0x0\t\t; Security\n\t0x53000\t\t0x301c\t\t; BaseReloc\n\t0x4b608\t\t0x1c\t\t; Debug\n\t0x0\t\t0x0\t\t; Copyright\n\t0x0\t\t0x0\t\t; GlobalPtr\n\t0x49268\t\t0x18\t\t; TlsData\n\t0x491a8\t\t0xc0\t\t; LoadConfig\n\t0x0\t\t0x0\t\t; BoundImport\n\t0x4ba6c\t\t0x1b8\t\t; IAT\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\nSections\n\t;Name\tVSize\tRVA\tSize\tOffset\tRel\tLines\t#Rel\t#Line\tFlags\t\tFilename\n\t.text\t0x3f56c\t0x1000\t0x3f600\t0x400\t0x0\t0x0\t0x0\t0x0\t0x60000020\tsection0.bin\n\t.rdata\t0xd47c\t0x41000\t0xd600\t0x3fa00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection1.bin\n\t.data\t0x13d4\t0x4f000\t0xa00\t0x4d000\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection2.bin\n\t.gfids\t0x8c\t0x51000\t0x200\t0x4da00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection3.bin\n\t.tls\t0x52\t0x52000\t0x200\t0x4dc00\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection4.bin\n\t.reloc\t0x301c\t0x53000\t0x3200\t0x4de00\t0x0\t0x0\t0x0\t0x0\t0x42000040\tsection5.bin\n"
     },
     {
       "name": "section0.bin",
-      "size": 253440,
-      "sha256": "61ba8a8a22fe5a02d6d708754915323a0a397584cd95eb069eeeab7d27374a13"
+      "size": 259584,
+      "sha256": "d2d457f9c37b8c01611728baea4f1f993eae12c664fad69c45992afd6fb8e884"
     },
     {
       "name": "section1.bin",
-      "size": 53760,
-      "sha256": "89548bc6fa3744999bc295c282941eb8bc5a68069b99a9b71a120d68363cd807"
+      "size": 54784,
+      "sha256": "ed08a2dea7375081e9786dd27581e34b119dfefd63bb660832ccbd1c99da69fd"
     },
     {
       "name": "section2.bin",
       "size": 2560,
-      "sha256": "f3cf6f5171ccd0626da856799f4c0abe018fb5fefd7fe44e7225fcaedd19f8b8"
+      "sha256": "6ffb50c5054f044a8f797206c23e202474f92f18f23b91df9ed17daf2d1c19ea"
     },
     {
       "name": "section3.bin",
       "size": 512,
-      "sha256": "bdc7a2b435bdd8badb68ae844f987d4692b55e0f9be5e5ded55ead993e686140"
+      "sha256": "700ac1e751503ce3f2b979f92d02d20982383aee775cd46d73c4ea8f40e41475"
     },
     {
       "name": "section4.bin",
@@ -6659,8 +6700,8 @@
     },
     {
       "name": "section5.bin",
-      "size": 12288,
-      "sha256": "2f8db335ae535d6cab6996d217a089b642f7f4175ec78c61ccc5ff0434176d9a"
+      "size": 12800,
+      "sha256": "80e02ea5b2b8ccc1a3586450e6f3922b2f6a652e5d34f88b6f77ce896d11d3dd"
     }
   ]
 }

@@ -3426,8 +3426,10 @@ hiewbie --run-hem Hem/CalcLuator.hem --hem-peer Hem/SciView.hem --hem-peer Hem/H
 ```
 
 A module that only serves other modules, such as SciView, cannot run on its own.
-Modules that restart HIEW itself, such as Elevate, do not work, because the helper
-is not HIEW.
+A module that asks for the path of its program, with `GetModuleFileName`, gets the
+path of `hiewbie.exe`, as a module in HIEW gets HIEW's. Elevate uses it to start
+`hiewbie.exe` again as administrator, with HIEW's `/O` option for the current mode
+and offset; Windows asks for consent first, and the running editor stays open.
 
 A module can name and comment bytes and color ranges through the Names and
 ColorMarker services, as kiewtai does for each field it parses. In HIEW they go
