@@ -242,8 +242,11 @@ bounded replacement updates. `byte-map`, `entropy-map`, and `same-bytes`
 exercise map, size, cursor and revision subscriptions without plugin-specific
 frontend branches. `command-menu` contributes
 `extension.command-menu.open` through the same shared command index and then
-uses the existing checked row-command dispatch. A plain Escape also preserves
-its close action when it cancels an unfocused resident redraw (#538); Ctrl+C
+uses the existing checked row-command dispatch. The `hex-to-bytes`,
+`int3-to-nop`, and `pe-checksum` migrations additionally prove the shared
+command route for resize, same-length edits, an argument form, read-only
+inspection, review, undo, and explicit save. A plain Escape also preserves its
+close action when it cancels an unfocused resident redraw (#538); Ctrl+C
 remains cancellation only. This checkpoint does not accept the ADR: multiple
-commands, argument subsets, all-example migration, recordings and inventory
-evidence remain under #503.
+commands, argument subsets, the remaining example migrations, recordings and
+inventory evidence remain under #503.

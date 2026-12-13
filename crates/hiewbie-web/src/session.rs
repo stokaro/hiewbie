@@ -5989,6 +5989,46 @@ mod tests {
         assert_eq!(frame.extension_results.unwrap().summary, "CRC-32: CBF43926");
     }
 
+    #[test]
+    fn migrated_edit_examples_publish_checked_browser_commands() {
+        let cases = [
+            (
+                include_str!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe"),
+                include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.wasm")
+                    .as_slice(),
+                "extension.hex-to-bytes.decode",
+                0,
+                Some("Mark a block first"),
+            ),
+            (
+                include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe"),
+                include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm").as_slice(),
+                "extension.int3-to-nop.replace",
+                0,
+                Some("Mark a block first"),
+            ),
+            (
+                include_str!("../../../examples/plugins/pe-checksum/pe-checksum.hxe"),
+                include_bytes!("../../../examples/plugins/pe-checksum/pe-checksum.wasm").as_slice(),
+                "extension.pe-checksum.inspect",
+                1,
+                None,
+            ),
+        ];
+
+        for (manifest, module, id, arguments, unavailable) in cases {
+            let mut session = Session::new(MemorySource::new(vec![0x90; 0x100]));
+            session.register_analysis_extension(manifest.as_bytes(), module);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{}: {}", id, frame.status);
+            assert_eq!(frame.extension_commands.len(), 1, "{id}");
+            let command = &frame.extension_commands[0];
+            assert_eq!(command.id, id);
+            assert_eq!(command.arguments.len(), arguments, "{id}");
+            assert_eq!(command.unavailable.as_deref(), unavailable, "{id}");
+        }
+    }
+
     fn analysis_index(session: &mut Session<MemorySource>) -> usize {
         let frame = session.frame();
         let index = frame

@@ -41,7 +41,7 @@ an output file, a permission decision, or an edit review and save.
 | `byte-map`, `entropy-map`, `section-entropy` | Navigate deterministic zero, text, and uniformly distributed byte regions; zoom the byte map. Entropy is a heuristic. |
 | `int3-runs`, `same-bytes`, `file-diff` | Mark and visit findings, follow changing cursor bytes, or compare two generated inputs. |
 | `copy-as-c`, `names-to-header`, `nm-names` | Export exact generated text or keep mapped names and save their sidecar. |
-| `hex-to-bytes`, `int3-to-nop`, `pe-checksum` | Review a proposed change, apply it, save it, and verify exact resulting bytes. The Int3 demo also discards its first proposal. |
+| `hex-to-bytes`, `int3-to-nop`, `pe-checksum` | Open the contributed edit/repair command through the ordinary index, review a proposed change, apply it, save it, and verify exact resulting bytes. The Int3 demo also discards its first proposal. |
 | `mz-header`, `library-symbols`, `png-chunks`, `zip-entries` | Browse headers, fold sections, filter symbols, mark a deliberately wrong PNG CRC, and page through a ZIP directory. |
 | `command-menu` | Open the contributed command through the ordinary index, calculate `1+2*3`, collect generated strings, and jump to a string from editor tools opened through plugin rows. |
 | `known-file` | Approve a real HTTP request to a local demonstration server with a generated reply, then repeat it. No public hashlookup result is represented. |

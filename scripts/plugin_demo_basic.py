@@ -256,8 +256,10 @@ def hex_to_bytes(demo):
     demo.open(path, caption="Hex text to bytes: review and save a size-changing proposal", editor_options=HEX)
     demo.mark(0, 0x0A)
     demo.load("hex-to-bytes")
-    demo.press(b"\r", "Enter: propose replacing eleven text characters with four bytes",
-               visible="-11 +4 bytes in 1 range, 00000000-0000000A")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.hex-to-bytes.decode",
+                 "Command index: decode the marked hexadecimal text",
+                 visible="-11 +4 bytes in 1 range, 00000000-0000000A")
     demo.show("Review: the file becomes seven bytes shorter; the trailing text moves",
               visible="The file gets 7 bytes shorter; what follows moves")
     demo.session.expect_file(original)
@@ -290,14 +292,19 @@ def int3_to_nop(demo):
     demo.open(path, caption="Int3 padding to NOP: review, discard, apply, and save", editor_options=HEX)
     demo.mark(8, 0x3F)
     demo.load("int3-to-nop")
-    demo.press(b"\r", "Enter: propose replacing the two CC padding runs",
-               visible="12 bytes in 2 ranges, 00000010-0000003F")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.int3-to-nop.replace",
+                 "Command index: replace the marked Int3 padding runs",
+                 visible="12 bytes in 2 ranges, 00000010-0000003F")
     demo.press(ESC, "Esc: discard the proposal and keep the original bytes",
                visible="Changes discarded; the document is unchanged")
     demo.session.expect_file(original)
-    demo.press(ESC, "Esc: return to the extension catalog", visible="proposes edits")
-    demo.press(b"\r", "Enter: run the same analysis again",
-               visible="Enter applies once | F5 Allow | F8 Deny | Esc discards")
+    demo.press(ESC, "Esc: close the findings and return to the extension catalog",
+               visible="proposes edits")
+    demo.press(ESC, "Esc: close the installation catalog and return to the editor")
+    demo.command("extension.int3-to-nop.replace",
+                 "Command index: run the same transform again",
+                 visible="Enter applies once | F5 Allow | F8 Deny | Esc discards")
     demo.press(b"\r", "Enter: apply once; the twelve changed bytes remain staged",
                visible="Staged 12 changed bytes")
     demo.session.expect_file(original)

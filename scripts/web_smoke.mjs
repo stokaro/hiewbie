@@ -5033,8 +5033,7 @@ try {
     await key("*");
     await waitStatus("Block marked");
     const reviewEdit = async () => {
-        await key("F11");
-        await runEntry("Int3 padding to NOP");
+        assert.equal(await runNamed("extension.int3-to-nop.replace"), "completed");
         await poll("the edit proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
         const review = await text("#dialog-form");
         for (const line of ["12 bytes in 2 ranges, 00000010-0000003F",
@@ -5083,8 +5082,7 @@ try {
         await key("*");
     }
     await waitStatus("Block marked");
-    await key("F11");
-    await runEntry("Hex text to bytes");
+    assert.equal(await runNamed("extension.hex-to-bytes.decode"), "completed");
     await poll("the resize proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
     const resizeReview = await text("#dialog-form");
     for (const line of ["-11 +4 bytes in 1 range, 00000000-0000000A",
@@ -5125,8 +5123,7 @@ try {
     await loadPlugin("pe-checksum.hxe", "pe-checksum.wasm");
     await waitStatus("Extension registered");
     const runChecksum = async (action) => {
-        await key("F11");
-        await runEntry("PE checksum");
+        assert.equal(await runNamed("extension.pe-checksum.inspect"), "completed");
         await poll("the action of the module", () =>
             evaluate('Boolean(document.querySelector("#dialog-form label select"))'));
         await evaluate(`document.querySelector("#dialog-form label select").value = ${JSON.stringify(action)}`);

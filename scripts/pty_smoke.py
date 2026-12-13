@@ -4438,16 +4438,20 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F11 + F2, "Open the manifest path", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "int3-to-nop.hxe").encode()) + b"\r",
                      "Load the edit example", expect_output=b"NOP")
-        session.send(b"\r", "Run the edit example on the marked block")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.int3-to-nop.replace\r",
+                     "Run the contributed transform on the marked block")
         on_screen(session, "Int3 padding to NOP proposes changes", "The proposal was not shown")
         on_screen(session, "12 bytes in 2 ranges, 00000010-0000003F", "The proposal summary is wrong")
         session.send(ESC, "Discard the proposal")
         on_screen(session, "Changes discarded; the document is unchanged",
                   "Discarding did not keep the findings")
         session.expect_file(bytes(source), mtime_ns=mtime_ns)
-        session.send(ESC, "Return to the catalog")
-        on_screen(session, "proposes edits", "The catalog did not return")
-        session.send(b"\r", "Run the edit example again")
+        session.send(ESC, "Close the findings and return to the extension catalog")
+        on_screen(session, "proposes edits", "The extension catalog did not return")
+        session.send(ESC, "Close the installation catalog and return to the editor")
+        session.send(F1 + b"/extension.int3-to-nop.replace\r",
+                     "Run the contributed transform again")
         on_screen(session, "Enter applies once | F5 Allow | F8 Deny | Esc discards", "The second proposal was not shown")
         session.send(b"\r", "Apply the proposal")
         on_screen(session, "Staged 12 changed bytes", "The proposal was not staged")
@@ -4467,7 +4471,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(hex_example / "hex-to-bytes.hxe").encode()) + b"\r",
                      "Load the resize example")
         on_screen(session, "proposes edits, can resize", "The catalog did not name the capability")
-        session.send(b"\r", "Run the resize example on the marked block")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.hex-to-bytes.decode\r",
+                     "Run the contributed decoder on the marked block")
         on_screen(session, "-11 +4 bytes in 1 range, 00000000-0000000A", "The proposal summary is wrong")
         on_screen(session, "The file gets 7 bytes shorter; what follows moves",
                   "The review did not say that bytes move")

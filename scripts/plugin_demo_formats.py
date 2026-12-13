@@ -276,7 +276,10 @@ def pe_checksum(demo: Any) -> None:
     demo.open(path, caption="Review, apply and save a PE checksum correction",
               editor_options=HEX_OPTIONS)
     demo.load("pe-checksum")
-    demo.press(ENTER, "Enter: choose how to handle the CheckSum field", visible="< Show >")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.pe-checksum.inspect",
+                 "Command index: inspect or correct the PE CheckSum field",
+                 visible="< Show >")
     demo.press(RIGHT, "Right: choose Correct instead of Show", visible="< Correct >")
     demo.press(ENTER, "Review the exact four-byte proposal before applying it",
                visible="PE checksum proposes changes")
@@ -285,8 +288,9 @@ def pe_checksum(demo: Any) -> None:
     demo.session.expect_file(bytes(original))
     demo.press(F9, "F9: save the corrected generated file", commit_path=path)
     demo.session.expect_file(expected)
-    demo.press(F11 + DOWN + DOWN + ENTER, "Run the loaded plugin again to verify the saved checksum",
-               visible="< Correct >")
+    demo.command("extension.pe-checksum.inspect",
+                 "Command index: run the checksum command again after saving",
+                 visible="< Correct >")
     demo.press(LEFT, "Left: choose Show for verification", visible="< Show >")
     demo.press(ENTER, "Enter: verify that the stored checksum is now correct",
                visible="The checksum is correct")
