@@ -504,15 +504,18 @@ impl<S: ByteSource> Session<S> {
         commands
             .into_iter()
             .map(|(extension, manifest, command, abi)| {
-                let ready = self.extensions.dependencies_ready(&manifest);
+                let missing = self.extensions.missing_dependency(&manifest);
                 let context = self
                     .editor
-                    .extension_command_context(&manifest, &command, idle, ready);
+                    .extension_command_context(&manifest, &command, idle, true);
                 let unavailable = (abi != Some(hiewbie_plugin::INTEGRATED_ABI))
                     .then(|| manifest.legacy_command_blocker(&command))
                     .flatten()
                     .or_else(|| command.unavailable_reason(context))
-                    .map(str::to_owned);
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        missing.map(|service| format!("Load an extension that provides {service}"))
+                    });
                 let arguments = command
                     .arguments
                     .iter()
@@ -563,16 +566,21 @@ impl<S: ByteSource> Session<S> {
         {
             return Err(Error::Analysis(reason.into()));
         }
-        let ready = self.extensions.dependencies_ready(&manifest);
+        let missing = self.extensions.missing_dependency(&manifest);
         let idle = self.editor.can_run_extension()
             && self.extension_run.is_none()
             && self.replay.is_none()
             && self.text_index.is_none();
         let context = self
             .editor
-            .extension_command_context(&manifest, &command, idle, ready);
+            .extension_command_context(&manifest, &command, idle, true);
         if let Some(reason) = command.unavailable_reason(context) {
             return Err(Error::Analysis(reason.into()));
+        }
+        if let Some(service) = missing {
+            return Err(Error::Analysis(format!(
+                "Load an extension that provides {service}"
+            )));
         }
         let resident = manifest.integration.as_ref().and_then(|integration| {
             integration

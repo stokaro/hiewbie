@@ -7491,6 +7491,10 @@ mod tests {
             include_bytes!("../../../examples/plugins/base64-text/base64-text.wasm"),
         );
         let client = session.frame().extensions.len() - 1;
+        assert_eq!(
+            session.frame().extension_commands[0].unavailable.as_deref(),
+            Some("Load an extension that provides base64 1")
+        );
         let run = |session: &mut Session<MemorySource>, index| {
             session.request(Request::RunExtension {
                 index,
@@ -7509,6 +7513,7 @@ mod tests {
             include_str!("../../../examples/plugins/base64-decoder/base64-decoder.hxe").as_bytes(),
             include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.wasm"),
         );
+        assert_eq!(session.frame().extension_commands[0].unavailable, None);
         run(&mut session, client + 1);
         assert!(session.frame().status.contains("only works for other"));
         run(&mut session, client);

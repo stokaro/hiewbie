@@ -253,13 +253,14 @@ impl<S: ByteSource> Ui<S> {
         })
     }
 
-    fn catalog_unavailable(&self, id: &str) -> Option<&'static str> {
+    pub(super) fn catalog_unavailable(&self, id: &str) -> Option<String> {
         if let Some(registered) = self.extensions.command(id) {
             if let Some(reason) =
                 self.extension_command_abi_blocker(registered.manifest, registered.command)
             {
-                return Some(reason);
+                return Some(reason.into());
             }
+            let missing = self.extensions.missing_dependency(registered.manifest);
             let fixed_block = self
                 .editor
                 .block_selection()
@@ -274,20 +275,32 @@ impl<S: ByteSource> Ui<S> {
                 format: false,
                 writable: !self.editor.is_read_only(),
                 idle: !self.editor.is_editing() && self.pending_nibble.is_none(),
-                ready: self.extensions.dependencies_ready(registered.manifest),
+                ready: true,
             };
-            return registered.command.unavailable_reason(context);
+            return registered
+                .command
+                .unavailable_reason(context)
+                .map(str::to_owned)
+                .or_else(|| {
+                    missing.map(|service| format!("Load an extension that provides {service}"))
+                });
         }
         if let Ok(command) = resolve_command(id, &Map::new()) {
             match command {
                 Command::ViewControl(control) => {
-                    return self.editor.view_control_unavailable(control);
+                    return self
+                        .editor
+                        .view_control_unavailable(control)
+                        .map(str::to_owned);
                 }
                 Command::FindReferences
                 | Command::NextReference
                 | Command::OpenAssembly
                 | Command::NopInstruction => {
-                    return self.editor.analysis_command_unavailable(command);
+                    return self
+                        .editor
+                        .analysis_command_unavailable(command)
+                        .map(str::to_owned);
                 }
                 _ => {}
             }
@@ -365,6 +378,7 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => None,
         }
+        .map(str::to_owned)
     }
 
     pub(super) fn command_index_key(
@@ -571,7 +585,7 @@ impl<S: ByteSource> Ui<S> {
                 let id = entry.id();
                 let detail = self
                     .catalog_unavailable(&id)
-                    .unwrap_or_else(|| entry.description());
+                    .unwrap_or_else(|| entry.description().to_owned());
                 let text = format!("{id:<28} {detail}");
                 frame.render_widget(
                     Paragraph::new(text).style(style),

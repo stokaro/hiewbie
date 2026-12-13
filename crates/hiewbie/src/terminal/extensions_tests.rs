@@ -3421,6 +3421,11 @@ fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
     let mut ui = ui(b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0");
     load(&mut ui, &examples.join("base64-text/base64-text.hxe"));
+    assert_eq!(
+        ui.catalog_unavailable("extension.base64-text.inspect")
+            .as_deref(),
+        Some("Load an extension that provides base64 1")
+    );
     let catalog = screen(&mut ui, 80, 25);
     assert!(catalog.contains("uses a service"), "{catalog}");
     key(&mut ui, KeyCode::Enter);
@@ -3433,6 +3438,10 @@ fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
     key(&mut ui, KeyCode::Esc);
 
     load(&mut ui, &examples.join("base64-decoder/base64-decoder.hxe"));
+    assert_eq!(
+        ui.catalog_unavailable("extension.base64-text.inspect"),
+        None
+    );
     let catalog = screen(&mut ui, 80, 25);
     assert!(catalog.contains("Serves other extensions"), "{catalog}");
     key(&mut ui, KeyCode::Enter);

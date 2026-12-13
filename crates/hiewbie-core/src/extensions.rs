@@ -2425,10 +2425,16 @@ impl Catalog {
     /// Whether every service this manifest uses has an exact loaded provider.
     #[must_use]
     pub fn dependencies_ready(&self, manifest: &AnalysisManifest) -> bool {
-        manifest.uses.iter().all(|required| {
-            self.local.iter().any(|descriptor| {
+        self.missing_dependency(manifest).is_none()
+    }
+
+    /// The first exact service contract this manifest still needs.
+    #[must_use]
+    pub fn missing_dependency<'a>(&self, manifest: &'a AnalysisManifest) -> Option<&'a Service> {
+        manifest.uses.iter().find(|required| {
+            !self.local.iter().any(|descriptor| {
                 matches!(descriptor, Descriptor::Analysis(provider)
-                    if provider.provides.as_ref() == Some(required))
+                    if provider.provides.as_ref() == Some(*required))
             })
         })
     }
@@ -3892,6 +3898,36 @@ mod tests {
         let client = parse(&(analysis(&[]) + "uses=base64:1\nuses=crc:65535\n")).unwrap();
         assert_eq!(client.uses, [service("base64", 1), service("crc", 65535)]);
         assert_eq!(client.traits(), " · uses a service");
+        let mut catalog = Catalog::default();
+        let client_contract = client.clone();
+        catalog.register_analysis(client.clone()).unwrap();
+        assert_eq!(
+            catalog.missing_dependency(&client_contract),
+            client_contract.uses.first()
+        );
+        let base64_provider = analysis(&[
+            ("id", "base64-provider"),
+            ("name", "Base64 provider"),
+            ("module", "base64-provider.wasm"),
+            ("input", "request"),
+        ]);
+        catalog
+            .register_analysis(parse(&(base64_provider + "provides=base64:1\n")).unwrap())
+            .unwrap();
+        assert_eq!(
+            catalog.missing_dependency(&client_contract),
+            client_contract.uses.get(1)
+        );
+        let crc_provider = analysis(&[
+            ("id", "crc-provider"),
+            ("name", "CRC provider"),
+            ("module", "crc-provider.wasm"),
+            ("input", "request"),
+        ]);
+        catalog
+            .register_analysis(parse(&(crc_provider + "provides=crc:65535\n")).unwrap())
+            .unwrap();
+        assert!(catalog.dependencies_ready(&client_contract));
         for invalid in [
             request.clone(),
             request.clone() + "provides=base64\n",

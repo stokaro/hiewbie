@@ -2319,13 +2319,16 @@ impl<S: ByteSource> Ui<S> {
         if let Some(reason) = self.extension_command_abi_blocker(&manifest, &command) {
             return Err(reason.into());
         }
-        let ready = self.extensions.dependencies_ready(&manifest);
+        let missing = self.extensions.missing_dependency(&manifest);
         let idle = self.editor.can_run_extension() && self.pending_nibble.is_none();
         let context = self
             .editor
-            .extension_command_context(&manifest, &command, idle, ready);
+            .extension_command_context(&manifest, &command, idle, true);
         if let Some(reason) = command.unavailable_reason(context) {
             return Err(reason.into());
+        }
+        if let Some(service) = missing {
+            return Err(format!("Load an extension that provides {service}"));
         }
         let selected = (0..self.extensions.len())
             .find(|&index| self.extensions.id(index) == Some(manifest.id.as_str()))
