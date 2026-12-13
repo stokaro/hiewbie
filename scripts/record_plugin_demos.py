@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 from typing import Any
 
-from pty_smoke import ESC, F2, F5, F11, PtySession, bracketed_paste, sanitized_events, write_recording
+from pty_smoke import ESC, F1, F2, F5, F11, PtySession, bracketed_paste, sanitized_events, write_recording
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,7 +123,17 @@ class Demo:
         self.goto(last)
         self.press(b"*", f"*: finish the block at {last:X}h ({last - first + 1} bytes)")
 
-    def finish(self, expected_bytes: bytes | None = None, escapes: int = 3) -> None:
+    def command(self, command: str, caption: str, visible: str | None = None) -> None:
+        """Run one contributed command through the ordinary command index."""
+        self.press(F1 + b"/" + command.encode() + b"\r", caption, visible=visible)
+
+    def finish(
+        self,
+        expected_bytes: bytes | None = None,
+        escapes: int = 3,
+        *,
+        exit_key: bytes = ESC,
+    ) -> None:
         assert self.session is not None and self.path is not None and self.original is not None
         if escapes < 1:
             raise ValueError("An exit sequence must include the final Escape")
@@ -131,7 +141,8 @@ class Demo:
         self.session.expect_file(expected)
         self.session.event("m", "[end]")
         for index in range(escapes):
-            self.session.send(ESC, "Exit editor" if index == escapes - 1 else "Close the remaining dialog",
+            key = exit_key if index == escapes - 1 else ESC
+            self.session.send(key, "Exit editor" if index == escapes - 1 else "Close the remaining dialog",
                               expect_exit=index == escapes - 1)
         self.session.finish()
         self.session.expect_file(expected)

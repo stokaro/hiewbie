@@ -4306,8 +4306,49 @@ try {
     await runEntry("Stop following with Same bytes nearby");
     await waitStatus("Same bytes nearby no longer follows the cursor");
     assert.equal(await markedText(), "");
+
+    // The version 3 command opens the same analysis as a resident list beside
+    // the editor. It owns focus only while the user is in the list, follows
+    // cursor changes without a modal dialog, and remains independently
+    // closable.
+    await runNamed("extension.same-bytes.open");
+    const residentState = () => evaluate(`(() => ({
+        hidden: document.querySelector("#extension-resident").hidden,
+        toggleHidden: document.querySelector("#extension-resident-toggle").hidden,
+        title: document.querySelector("#extension-resident-title").textContent,
+        summary: document.querySelector("#extension-resident-summary").textContent,
+        rows: [...document.querySelectorAll("#extension-resident-view > button")]
+            .map((row) => row.textContent),
+        focused: document.querySelector("#editor-stage").dataset.residentFocused,
+        rowFocused: document.activeElement.matches("#extension-resident-view > button"),
+    }))()`);
+    const resident = await poll("the resident same-bytes list", async () => {
+        const state = await residentState();
+        return !state.hidden && !state.toggleHidden && state.title === "Same bytes nearby"
+            && state.focused === "true" && state.rowFocused && state.rows.length === 1 && state;
+    });
+    assert.match(resident.summary, /1 cop(?:y|ies)/);
+    assert(resident.rows[0].includes("00000040"), JSON.stringify(resident));
+    await key("Enter");
+    await poll("the resident row destination", async () =>
+        (await text("#position")).includes("00000040")
+        && (await residentState()).focused === "false");
+    await poll("the resident list after its cursor update", async () => {
+        const state = await residentState();
+        return !state.hidden && state.rows.length === 1 && state.rows[0].includes("00000018");
+    });
+    await click("#extension-resident-toggle");
+    await poll("focus returned to the resident list", async () => {
+        const state = await residentState();
+        return state.focused === "true" && state.rowFocused;
+    });
+    await click("#extension-resident-close");
+    await poll("the closed resident list", async () => {
+        const state = await residentState();
+        return state.hidden && state.toggleHidden;
+    });
     assert.deepEqual(await readFile(repeatedFixture), repeated);
-    console.log("PASS: Chromium let a Wasm module follow the cursor and removed its marks when stopped.");
+    console.log("PASS: Chromium kept legacy cursor-following marks and a focusable resident list in sync with the editor.");
 
     // What a module derives waits in the results until the user asks for it.
     const outputExample = fileURLToPath(new URL("../examples/plugins/copy-as-c/", import.meta.url));
@@ -4778,9 +4819,10 @@ try {
     await runEntry("Map of the file");
     // The rows of the map, and whether the dialog shows them to their ends.
     const mapView = () => evaluate(`(() => {
-        const list = document.querySelector(".extension-view");
+        const list = document.querySelector("#dialog-form .extension-view");
         if (!list || document.querySelector("#dialog-title").textContent !== "Extensions · Map of the file") return null;
         const texts = [...list.children].map((row) => row.textContent.slice(9));
+        if (!texts.length) return null;
         return {
             columns: texts[0].length, rows: texts.length,
             whole: list.scrollWidth <= list.clientWidth && list.scrollHeight <= list.clientHeight,
@@ -4808,7 +4850,7 @@ try {
     const shownAddress = () => evaluate('document.activeElement.textContent.slice(0, 8)');
     const address = (column, row) => ((row * shown.columns + column) * part).toString(16).toUpperCase().padStart(8, "0");
     // The arrow keys select a character, and the module zooms in there.
-    await evaluate('document.querySelector(".extension-view > button").focus()');
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');
     for (const name of ["ArrowDown", "ArrowRight", "ArrowRight"]) await key(name);
     assert.equal(await shownAddress(), address(2, 1));
     await key("+");
@@ -4818,7 +4860,7 @@ try {
     assert.equal(await shownAddress(), address(2, 1));
     // A click selects a character, and a double click goes to its bytes.
     const cell = await evaluate(`(() => {
-        const box = document.querySelector(".extension-view").children[3].querySelector('[data-column="5"]')
+        const box = document.querySelector("#dialog-form .extension-view").children[3].querySelector('[data-column="5"]')
             .getBoundingClientRect();
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     })()`);
@@ -4829,7 +4871,7 @@ try {
     };
     await clickCell(1);
     await poll("the clicked character", async () => (await shownAddress()) === address(5, 3));
-    assert(await evaluate('document.querySelector(".extension-view .row-selected").dataset.column === "5"'));
+    assert(await evaluate('document.querySelector("#dialog-form .extension-view .row-selected").dataset.column === "5"'));
     await clickCell(1);
     await clickCell(2);
     await poll("the bytes of the character", async () =>

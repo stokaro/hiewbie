@@ -52,8 +52,10 @@ it in the exported text if necessary.
    `copy-as-c.wasm` in **one file-chooser selection**; use Command-click on macOS
    or Ctrl-click on Windows/Linux, then click **Open**. Do not load them in
    separate selections.
-3. Open **Extensions** again and select **Block as a C array**. It has no
-   argument form.
+3. Open **Commands → Advanced commands**, select
+   `extension.copy-as-c.copy-as-c`, and click **Run**. It has no argument form.
+   Extensions is the one-time registration route; the shared command index is
+   the everyday route.
 4. Click **F2 Save … bytes of text** to prepare the output, then click the
    **Download …** link that replaces that button. The suggested name is the
    input filename followed by `.txt`; you can rename the download to `.h`.
@@ -65,10 +67,13 @@ which exports the document itself. Close the results with **Esc**.
 ## Use in the native editor
 
 Run `hiewbie sample.bin`, switch to Hex or Decode, and mark the block with `*`
-at its first and last bytes. Press **F11** or **Ctrl+N**, then **F2**, enter the
-path to `copy-as-c.hxe`, and press **Enter**. Keep `copy-as-c.wasm` beside it.
-Select **Block as a C array** and press **Enter**. In the results, **F2 Save**
-asks where to write the generated text. Enter a destination such as `data.h`.
+at its first and last bytes. Install the plugin once with **F11** or
+**Ctrl+N**, then **F2**: enter the path to `copy-as-c.hxe` and keep
+`copy-as-c.wasm` beside it. Return to the editor with **Esc**. For ordinary use
+press **F1**, then **/**, type `extension.copy-as-c.copy-as-c`, and press
+**Enter**. In the results, **F2 Save** asks where to write the generated text.
+Enter a destination such as `data.h`. Installed manifests are discovered by
+the command index without opening F11 in later sessions.
 
 ## Run from the command line
 

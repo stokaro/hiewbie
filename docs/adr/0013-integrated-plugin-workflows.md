@@ -240,6 +240,8 @@ The current implementation checkpoint proves slices 1 through 3 in native and
 browser regressions. ABI 2 supplies invocation and context imports plus bounded
 replacement updates. `byte-map`, `entropy-map`, and `same-bytes` exercise map,
 size, cursor and revision subscriptions without plugin-specific frontend
-branches. This checkpoint does not accept the ADR: multiple commands, argument
-subsets, the contributed `command-menu` path, all-example migration, recordings
-and inventory evidence remain under #503.
+branches. A plain Escape also preserves its close action when it cancels an
+unfocused resident redraw (#538); Ctrl+C remains cancellation only. This
+checkpoint does not accept the ADR: multiple commands, argument subsets, the
+contributed `command-menu` path, all-example migration, recordings and
+inventory evidence remain under #503.

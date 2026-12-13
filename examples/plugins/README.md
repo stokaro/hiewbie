@@ -1,10 +1,14 @@
 # Example analysis plugins
 
-These modules use plugin ABI 1, described in
+Most modules use plugin ABI 1 and version 2 manifests, described in
 [ADR 0008](../../docs/adr/0008-wasm-plugin-runtime.md#production-analysis-abi).
-Each directory holds the Rust source, the built `.wasm` module, and the
-version 2 manifest that names it. [Extension coverage](../../docs/extension-coverage.md)
-says what a module can do and what it still cannot.
+The first integrated workflows use version 3 manifests: `block-sum` and
+`copy-as-c` contribute ordinary commands, while `byte-map`, `entropy-map`, and
+`same-bytes` use plugin ABI 2 for resident views. Their contract is specified
+by [ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each
+directory holds the Rust source, built `.wasm` module, and manifest.
+[Extension coverage](../../docs/extension-coverage.md) says what a module can
+do and what it still cannot.
 
 **Open a plugin's README below for its own download links, suitable input,
 step-by-step native and browser instructions, and command-line examples.** The
@@ -18,12 +22,12 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | --- | --- | --- |
 | [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
 | [base64-text](base64-text) | 64 KiB from the cursor | Base64 text and what it decodes to, with the service of `base64-decoder`; its manifest has a `uses=` line |
-| [block-sum](block-sum) | The marked block | The checksum that you choose in the form: CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes; its manifest has an `argument=` line with a `choice` |
-| [byte-map](byte-map) | The whole file | A map of the file that fills the window: zeros, text, other data and dense data, such as compressed bytes. Each character goes to its own part of the file, because the module writes `L` records. `+` and `-` zoom at the selected character. Its manifest declares `reads=view`, so it knows the size of the view and draws it again after a resize |
+| [block-sum](block-sum) | The marked block | The `extension.block-sum.checksum` command opens a choice of CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes |
+| [byte-map](byte-map) | The whole file | The `extension.byte-map.open` command opens a resident map: zeros, text, other data and dense data, such as compressed bytes. Each character goes to its own part of the file. `+` and `-` zoom at the selected character, and the ABI 2 size subscription redraws after a resize |
 | [command-menu](command-menu) | 64 KiB from the cursor | Nothing about the file: a menu of commands of the editor. Each row names one in a `C - -` record, and the editor runs it after the view closes |
-| [copy-as-c](copy-as-c) | The marked block | The block as a C array in text that you can save to a file; its manifest declares `output=text` |
+| [copy-as-c](copy-as-c) | The marked block | The `extension.copy-as-c.copy-as-c` command produces the block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | 32-bit values between two numbers that you enter before the run, for example the addresses that point into one section; its manifest has two `argument=` lines |
-| [entropy-map](entropy-map) | The whole file | The entropy of up to 128 equal parts of the file as bars, so that packed or encrypted data stands out, also by its color; each row goes to its part. Its manifest declares `run=long`, and it says how many MiB it has read and shows each part when it is done |
+| [entropy-map](entropy-map) | The whole file | The `extension.entropy-map.open` command opens a resident entropy map whose rows recalculate after document edits or resize. Its initial `run=long` invocation reports progress and early rows |
 | [file-diff](file-diff) | The whole file | Where the file differs from another one that you name before the run, with the bytes on both sides; F3 marks the places. The other file can have 64 MiB; its manifest has an `argument=` line of the kind `large-file`, and it reads both files in parts |
 | [hex-to-bytes](hex-to-bytes) | The marked block | Hexadecimal text, and proposes the bytes it spells in its place, which makes the file shorter; its manifest declares `capability=resize` |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
@@ -38,7 +42,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | [pe-checksum](pe-checksum) | The whole file | Whether the checksum in the header of a PE file is correct, with the field as a row and as a finding in a color. In the form you choose whether the module only shows it or proposes the four correct bytes. Its manifest has an `argument=` line with a `choice` and `capability=resize` |
 | [pe-time](pe-time) | The whole file | When the linker wrote a PE file. One row gives the file this time as its modification time, another one opens the description of the field in the web browser; the editor asks before both. Its manifest has a `link=` line and `writes=modified-time` |
 | [png-chunks](png-chunks) | The whole file | The chunks of a PNG image with their size, and whether the CRC is correct. Each row goes to its chunk, and F3 shows the length, the type and the CRC of each in a color of its own; it uses `K` records. Its manifest has a `format=` line, so F8 opens it |
-| [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
+| [same-bytes](same-bytes) | The whole file | The `extension.same-bytes.open` command keeps a resident list of copies of the four bytes at the cursor within 32 KiB on either side, updating after cursor moves and document edits |
 | [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and high-entropy sections also appear as findings. High entropy alone does not establish compression or encryption. The editor gives it the sections, because its manifest declares `reads=image` |
 | [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads archive metadata without decompressing or extracting entries. Its manifest has two `format=` lines, so F8 opens it for an archive |
 
@@ -87,6 +91,13 @@ For automatic discovery, see the
 The catalog accepts up to 16 local extensions, in addition to its two bundled
 entries. Install a selection of examples that fits this limit.
 
+After registration, a version 3 contribution uses the ordinary command index:
+press **F1**, then **/**, type its `extension.<plugin>.<command>` ID, and press
+**Enter**. `block-sum`, `copy-as-c`, `byte-map`, `entropy-map`, and
+`same-bytes` document their exact IDs and workflows. F11 remains the load,
+reload, unload, and explicit-run route; it is not required for everyday command
+dispatch.
+
 ### Browser
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and use **Open local
@@ -101,6 +112,12 @@ entries. Install a selection of examples that fits this limit.
 4. Reopen **Extensions** and choose the plugin's display name, for example
    **MZ and PE headers**. Fill any requested values and click **Run** if a form
    appears. Click a result row to navigate to its bytes.
+
+For a version 3 contribution, registration is followed by **Commands →
+Advanced commands**. Select the stable `extension.<plugin>.<command>` ID and
+click **Run**. Resident views stay beside the editor; **← Editor** or Escape
+returns focus, the filename-bar toggle focuses the view again, and **×** closes
+it.
 
 Load one plugin pair per chooser operation. To use
 [Base64 text](base64-text/README.md), load its
@@ -159,9 +176,10 @@ load `zip-entries/zip-entries.hxe` and run **ZIP entries**. The cursor position
 does not matter. Once it is loaded, or installed in the extension directory, F8 opens it
 for a file that starts with a ZIP signature.
 
-To see an extension follow the cursor, load `same-bytes/same-bytes.hxe`, press F3
-on **Same bytes nearby**, and close the catalog. Move over a pointer or a constant
-in Hex, and its copies nearby are underlined. F3 in the catalog stops it.
+To keep a matching-byte tool open, load `same-bytes/same-bytes.hxe` and run
+`extension.same-bytes.open` from the command index. Move over a pointer or
+constant in Hex or Decode: the resident list updates and stays available while
+the editor has focus. Close the resident view to disable it for that document.
 
 To try the edit example, mark a block in Hex or Decode with `*` at both ends,
 load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
@@ -184,9 +202,10 @@ To use your names outside the editor, add some with Shift+F12 in Hex, load
 `names-to-header/names-to-header.hxe` and run **Names as a C header**. F2 saves the
 header. From the command line the module gets the names you saved with Ctrl+F10.
 
-To find packed or encrypted parts of a file, load `entropy-map/entropy-map.hxe` and run
-**Entropy map**. A large file takes a while. Each part appears when it is done; Escape
-stops the run and keeps the parts so far.
+To find packed or encrypted parts of a file, load
+`entropy-map/entropy-map.hxe` and run `extension.entropy-map.open`. A large file
+takes a while. Each part appears when it is done; Escape stops the run and
+keeps the parts so far. The resident map recalculates after edits.
 
 To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
 **Entropy of sections**.

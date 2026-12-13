@@ -871,7 +871,9 @@ current geometry; `same-bytes` follows cursor and revision changes until the
 view is closed. Wide native terminals and browsers keep the editor and view
 beside each other, while a narrow native terminal switches focusable pages.
 Rows support keyboard and pointer selection, Enter and double-click navigation,
-and printable guest actions. The focused regressions include
+and printable guest actions. Plain Escape keeps its close action when it first
+cancels an unfocused resident redraw (#538), while Ctrl+C cancels the redraw
+without closing the view. The focused regressions include
 `installed_version_three_command_runs_without_opening_f11_and_unload_removes_it`,
 `version_three_command_uses_the_browser_command_index_contract`, the native
 resident-map, entropy-map, and same-bytes scenarios, and their corresponding

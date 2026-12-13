@@ -3005,10 +3005,25 @@ are discovered when the index first opens, without opening F11. The index shows
 the current reason when the command needs a block, mode, writable document, file
 format, idle editor, or loaded service. Dispatch checks those conditions again
 and then uses the same argument form, result view, output, edit review, and
-cancellation path as an explicit F11 run. The initial profile supports one
-command that takes all manifest arguments and has no resident view. ABI 2 and
-nonmodal resident views are specified in
-[ADR 0013](adr/0013-integrated-plugin-workflows.md) and remain under #503.
+cancellation path as an explicit F11 run. The implemented one-shot profile
+supports one command that takes all manifest arguments; `block-sum` and
+`copy-as-c` exercise it. In the native editor press F1, then `/`, type the
+command ID, and press Enter. In the browser choose **Commands → Advanced
+commands**, select the ID, and choose **Run**.
+
+ABI 2 adds invocation and context imports plus bounded replacement updates for
+a host-rendered resident view. `byte-map`, `entropy-map`, and `same-bytes` open
+resident map or list views through their namespaced commands. At 80 columns the
+native editor and view are focusable pages; at 96 columns or wider they are
+shown side by side. Tab focuses the view from the editor. Escape returns focus
+to the editor; another plain Escape closes the unfocused view, even when it
+first has to cancel a subscribed redraw. Ctrl+C cancels the redraw without
+closing the view. In the browser **← Editor** returns focus, the title-bar
+toggle focuses the view, and **×** closes it. Both frontends support arrow and
+pointer selection, Enter and double-click navigation, resize updates, and the
+subscriptions declared by the manifest. The complete contract and the
+remaining all-example migration are specified in
+[ADR 0013](adr/0013-integrated-plugin-workflows.md) under #503.
 
 ### Extensions on the command line
 
