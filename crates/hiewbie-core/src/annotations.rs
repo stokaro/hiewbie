@@ -194,8 +194,9 @@ pub struct Annotation {
     pub id: u64,
     pub anchor: AnnotationAnchor,
     pub value: AnnotationValue,
-    /// The extension a name or comment came from. Any change by the user
-    /// clears it, and the entry is then the user's own.
+    /// The extension a name, comment or color came from: the ID of a portable
+    /// extension, or `hem:` and the short name of a HEM module. Any change by
+    /// the user clears it, and the entry is then the user's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
 }
@@ -206,12 +207,18 @@ pub enum KeptFindings {
     Added {
         names: usize,
         comments: usize,
+        /// Colored ranges, which only modules that color bytes keep.
+        colors: usize,
         /// Findings whose first byte has another name or comment already.
         skipped: usize,
     },
     /// The same entries were there, or none of the earlier ones apply, so
     /// they were removed.
-    Removed { names: usize, comments: usize },
+    Removed {
+        names: usize,
+        comments: usize,
+        colors: usize,
+    },
 }
 
 impl KeptFindings {
@@ -223,6 +230,7 @@ impl KeptFindings {
             Self::Added {
                 names: 0,
                 comments: 0,
+                colors: 0,
                 ..
             }
         )
@@ -231,14 +239,23 @@ impl KeptFindings {
     /// What to tell the user.
     #[must_use]
     pub fn summary(self) -> String {
-        let entries = |names, comments| {
-            let count = |count, kind| {
-                let plural = if count == 1 { "" } else { "s" };
+        let entries = |names, comments, colors| {
+            let count = |count, kind: &str, plural: &str| {
+                let plural = if count == 1 { "" } else { plural };
                 (count != 0).then(|| format!("{count} {kind}{plural}"))
             };
-            let parts = [count(names, "name"), count(comments, "comment")];
+            let parts = [
+                count(names, "name", "s"),
+                count(comments, "comment", "s"),
+                count(colors, "colored range", "s"),
+            ];
             let parts: Vec<_> = parts.into_iter().flatten().collect();
-            parts.join(" and ")
+            match parts.as_slice() {
+                [.., last] if parts.len() > 1 => {
+                    format!("{} and {last}", parts[..parts.len() - 1].join(", "))
+                }
+                _ => parts.join(""),
+            }
         };
         match self {
             Self::Added { skipped: 0, .. } if !self.changed() => "No findings to keep".into(),
@@ -248,19 +265,37 @@ impl KeptFindings {
             Self::Added {
                 names,
                 comments,
+                colors,
                 skipped,
             } => {
                 let skipped = match skipped {
                     0 => String::new(),
                     _ => format!("; {skipped} already there"),
                 };
-                format!("Added {}{skipped}", entries(names, comments))
+                format!("Added {}{skipped}", entries(names, comments, colors))
             }
-            Self::Removed { names, comments } => {
-                format!("Removed {}", entries(names, comments))
+            Self::Removed {
+                names,
+                comments,
+                colors,
+            } => {
+                format!("Removed {}", entries(names, comments, colors))
             }
         }
     }
+}
+
+/// The longest short name a HEM module registers, without its terminating NUL.
+const MAX_HEM_SHORT_NAME: usize = 15;
+
+/// Whether an owner names a portable extension by its ID or a HEM module by
+/// `hem:` and its short name in printable ASCII.
+fn valid_owner(owner: &str) -> bool {
+    crate::extensions::valid_id(owner)
+        || owner.strip_prefix("hem:").is_some_and(|name| {
+            (1..=MAX_HEM_SHORT_NAME).contains(&name.len())
+                && name.bytes().all(|byte| (0x20..0x7F).contains(&byte))
+        })
 }
 
 /// The annotations of a file, in the order of their IDs.
@@ -274,12 +309,14 @@ pub struct Annotations {
 
 impl From<Vec<Annotation>> for Annotations {
     fn from(entries: Vec<Annotation>) -> Self {
-        let colors = entries
+        // The user's colors come last, so that they show over an extension's.
+        let (mut colors, users): (Vec<_>, Vec<_>) = entries
             .iter()
             .enumerate()
             .filter(|(_, entry)| entry.value.text().is_none())
-            .map(|(index, _)| index)
-            .collect();
+            .partition(|(_, entry)| entry.owner.is_some());
+        colors.extend(users);
+        let colors = colors.into_iter().map(|(index, _)| index).collect();
         Self { entries, colors }
     }
 }
@@ -327,9 +364,7 @@ impl Annotations {
                         AnnotationDomain::Slice => anchor.slice.is_some(),
                         AnnotationDomain::Virtual => true,
                     }
-                    && entry.owner.as_deref().is_none_or(|owner| {
-                        entry.value.text().is_some() && crate::extensions::valid_id(owner)
-                    })
+                    && entry.owner.as_deref().is_none_or(valid_owner)
                     && entry
                         .value
                         .text()
@@ -446,19 +481,21 @@ impl Annotations {
             .ok_or(Error::Unavailable("Annotation IDs exhausted"))
     }
 
-    /// Replace the names and comments of an extension with `findings`, or
-    /// remove them if they are the same. A byte that has a name or comment from
-    /// anyone else keeps it.
     pub(crate) fn has_owned(&self, owner: &str) -> bool {
         self.entries
             .iter()
             .any(|entry| entry.owner.as_deref() == Some(owner))
     }
 
+    /// Replace the names, comments and colors of an extension with
+    /// `findings`, or remove them if they are the same. A name or comment
+    /// belongs to the first byte of its range; a byte that has a name or
+    /// comment from anyone else keeps it. A color covers its whole range, and
+    /// where the user's color covers the same bytes, the user's shows.
     pub(crate) fn toggle_owned(
         &mut self,
         owner: &str,
-        findings: impl Iterator<Item = (FileOffset, AnnotationValue)>,
+        findings: impl Iterator<Item = (FileRange, AnnotationValue)>,
     ) -> Result<KeptFindings, Error> {
         let mut kept: Vec<_> = self
             .entries
@@ -473,19 +510,43 @@ impl Annotations {
             .map(|entry| (entry.anchor.offset, is_name(&entry.value)))
             .collect();
         let (first, mut skipped) = (kept.len(), 0);
+        let mut colors = kept
+            .iter()
+            .filter(|entry| entry.value.text().is_none())
+            .count();
+        let mut colored = BTreeSet::new();
         let mut id = self.next_id()?;
-        for (offset, value) in findings {
-            if !taken.insert((offset.get(), is_name(&value))) {
-                skipped += 1;
-                continue;
-            }
+        for (range, value) in findings {
+            let place = if matches!(value, AnnotationValue::Color(_)) {
+                // The same range twice in one run keeps its first color.
+                if !colored.insert((range.offset.get(), range.len)) {
+                    skipped += 1;
+                    continue;
+                }
+                if colors == MAX_COLOR_MARKS {
+                    return Err(Error::LimitExceeded {
+                        resource: "color marks",
+                        limit: MAX_COLOR_MARKS,
+                    });
+                }
+                colors += 1;
+                range
+            } else {
+                if !taken.insert((range.offset.get(), is_name(&value))) {
+                    skipped += 1;
+                    continue;
+                }
+                FileRange {
+                    offset: range.offset,
+                    len: 1,
+                }
+            };
             if kept.len() == MAX_ANNOTATIONS {
                 return Err(too_many());
             }
-            let point = FileRange { offset, len: 1 };
             kept.push(Annotation {
                 id,
-                anchor: AnnotationAnchor::at(point, AnnotationDomain::File, None)?,
+                anchor: AnnotationAnchor::at(place, AnnotationDomain::File, None)?,
                 value: match value {
                     AnnotationValue::Name(text) => AnnotationValue::Name(shortened(text)),
                     AnnotationValue::Comment(text) => AnnotationValue::Comment(shortened(text)),
@@ -509,18 +570,26 @@ impl Annotations {
             .map(|entry| (entry.anchor, &entry.value))
             .eq(earlier.iter().copied());
         let count = |values: &mut dyn Iterator<Item = &AnnotationValue>| {
-            let (names, comments): (Vec<_>, Vec<_>) = values.partition(|value| is_name(value));
-            (names.len(), comments.len())
+            values.fold((0, 0, 0), |(names, comments, colors), value| match value {
+                AnnotationValue::Name(_) => (names + 1, comments, colors),
+                AnnotationValue::Comment(_) => (names, comments + 1, colors),
+                AnnotationValue::Color(_) => (names, comments, colors + 1),
+            })
         };
         let result = if !earlier.is_empty() && (same || added.is_empty()) {
-            let (names, comments) = count(&mut earlier.iter().map(|(_, value)| *value));
-            KeptFindings::Removed { names, comments }
+            let (names, comments, colors) = count(&mut earlier.iter().map(|(_, value)| *value));
+            KeptFindings::Removed {
+                names,
+                comments,
+                colors,
+            }
         } else {
-            let (names, comments) = count(&mut added.iter().map(|entry| &entry.value));
+            let (names, comments, colors) = count(&mut added.iter().map(|entry| &entry.value));
             kept.extend(added);
             KeptFindings::Added {
                 names,
                 comments,
+                colors,
                 skipped,
             }
         };
@@ -678,9 +747,10 @@ mod tests {
                 .iter()
                 .map(|&(offset, text)| (FileOffset::new(offset), text.to_owned()))
                 .collect();
-            let comments = findings
-                .into_iter()
-                .map(|(offset, text)| (offset, AnnotationValue::Comment(text)));
+            let comments = findings.into_iter().map(|(offset, text)| {
+                let point = FileRange { offset, len: 1 };
+                (point, AnnotationValue::Comment(text))
+            });
             annotations.toggle_owned(owner, comments)
         };
         let texts = |annotations: &Annotations| -> Vec<(u64, String, Option<String>)> {
@@ -706,6 +776,7 @@ mod tests {
             KeptFindings::Added {
                 names: 0,
                 comments: 2,
+                colors: 0,
                 skipped: 2
             }
         );
@@ -729,6 +800,7 @@ mod tests {
             KeptFindings::Added {
                 names: 0,
                 comments: 2,
+                colors: 0,
                 skipped: 0
             }
         );
@@ -737,6 +809,7 @@ mod tests {
             KeptFindings::Added {
                 names: 0,
                 comments: 0,
+                colors: 0,
                 skipped: 1
             }
         );
@@ -746,7 +819,8 @@ mod tests {
             keep(&mut removed, "runs", &[(3, "a"), (8, "c")]).unwrap(),
             KeptFindings::Removed {
                 names: 0,
-                comments: 2
+                comments: 2,
+                colors: 0,
             }
         );
         assert_eq!(removed, before);
@@ -758,7 +832,8 @@ mod tests {
             outcome,
             KeptFindings::Removed {
                 names: 0,
-                comments: 2
+                comments: 2,
+                colors: 0,
             }
         );
         assert_eq!(removed, before);
@@ -796,7 +871,10 @@ mod tests {
     fn names_of_an_extension_do_not_replace_a_name_of_the_user() {
         let mut annotations = Annotations::from(vec![name(5, "mine".into())]);
         let before = annotations.clone();
-        let at = |offset| FileOffset::new(offset);
+        let at = |offset| FileRange {
+            offset: FileOffset::new(offset),
+            len: 1,
+        };
         let name = |text: &str| AnnotationValue::Name(text.into());
         let findings = [
             (at(2), name("start")),
@@ -838,12 +916,28 @@ mod tests {
         let outcome = annotations.toggle_owned("map", taken).unwrap();
         assert_eq!(outcome.summary(), "Nothing added; 1 already there");
         assert!(!outcome.changed());
-        // A color has no owner.
+        // A color can have an owner too, and a HEM module owns by its short name.
         let mut entries = Vec::from(annotations);
         entries[0].value = AnnotationValue::Color(MarkColor::Cyan);
         assert!(Annotations::from(entries.clone()).validate());
         entries[0].owner = Some("map".into());
-        assert!(!Annotations::from(entries).validate());
+        assert!(Annotations::from(entries.clone()).validate());
+        for (owner, valid) in [
+            ("hem:Xor block", true),
+            ("hem:kiewtai", true),
+            ("hem:", false),
+            ("hem:fifteen chars!!", true),
+            ("hem:sixteen chars!!!", false),
+            ("hem:tab\there", false),
+            ("Not an ID", false),
+        ] {
+            entries[0].owner = Some(owner.into());
+            assert_eq!(
+                Annotations::from(entries.clone()).validate(),
+                valid,
+                "{owner}"
+            );
+        }
     }
 
     #[test]
@@ -913,7 +1007,11 @@ mod tests {
         let findings = |count: u64| {
             (0..count).map(|offset| {
                 let text = "\u{10348}".repeat(64);
-                (FileOffset::new(offset), AnnotationValue::Comment(text))
+                let point = FileRange {
+                    offset: FileOffset::new(offset),
+                    len: 1,
+                };
+                (point, AnnotationValue::Comment(text))
             })
         };
         assert!(annotations.toggle_owned("runs", findings(2)).is_err());

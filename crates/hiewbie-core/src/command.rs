@@ -3608,7 +3608,7 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn extension_mark(&self, offset: FileOffset) -> bool {
         self.visible_extension_marks()
-            .any(|marks| marks.at(offset).is_some())
+            .any(|marks| marks.at(offset).is_some() || marks.colored_at(offset).is_some())
     }
 
     /// The extension's ID and label for the visible mark on this byte. Where
@@ -3620,10 +3620,12 @@ impl<S: ByteSource> Editor<S> {
         Some((owner, &mark.label))
     }
 
-    /// The color of the mark that gives this byte its label.
+    /// The color of the shortest colored mark over this byte. A label of its
+    /// own, without a color, does not hide the color of a range around it.
     #[must_use]
     pub fn extension_color(&self, offset: FileOffset) -> Option<MarkColor> {
-        self.closest_mark(offset)?.1.color
+        self.visible_extension_marks()
+            .find_map(|marks| marks.colored_at(offset)?.color)
     }
 
     fn closest_mark(&self, offset: FileOffset) -> Option<(&str, &ExtensionMark)> {
