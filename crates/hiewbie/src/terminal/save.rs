@@ -535,6 +535,8 @@ pub(super) fn prepare_cancellable_with_events<T: Send, E: From<io::Error> + Send
     Ok(prepare_cancellable_with_cancel_event(prepare, next_event, redraw, deferred_keys)?.0)
 }
 
+type CancellablePreparation<T, E> = (Option<Result<T, E>>, Option<KeyEvent>);
+
 /// Like [`prepare_cancellable_with_events`], while retaining the key that
 /// requested cancellation so the caller can honor its surrounding UI action.
 pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> + Send>(
@@ -542,7 +544,7 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
     next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut redraw: impl FnMut(bool) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
-) -> io::Result<(Option<Result<T, E>>, Option<KeyEvent>)> {
+) -> io::Result<CancellablePreparation<T, E>> {
     const FINISHING_CANCEL_GRACE: Duration = Duration::from_millis(40);
     let canceled = AtomicBool::new(false);
     let mut canceled_by = None;
