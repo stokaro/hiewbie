@@ -83,7 +83,8 @@ The [extension boundary](adr/0007-extension-boundary.md) records the shipped
 state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md)
 accepts a restricted pure-Rust interpreter direction. The unshipped
 `hiewbie-hem-portable` crate now owns the selected retrowin32 fork dependency
-and can load, register, and invoke the generated PE32 fixture on macOS arm64.
+and can load, register, and invoke the generated PE32 fixture and opt-in
+user-supplied original modules on macOS arm64.
 `hiewbie-hem` owns one checked packet-to-request gateway used by both the native
 Windows helper and the interpreter. The normal editor does not depend on the
 portable crate or retrowin32. PE32 guest addresses, callbacks, Win32 handles,
@@ -91,10 +92,11 @@ private document views, and review tickets stay outside the portable plugin
 ABI. The current restricted interpreter translates checked service packets to
 owned requests and copies owned replies back to guest memory. Its generated
 fixture profile covers six services, repeated invocation, explicit unload, and
-a clean successor instance; the default profile denies every service. Process
-supervision, editor transactions, frontends, original-module qualification,
-notices, and the complete target matrix remain production work under #516 and
-#517.
+a clean successor instance. Two local profiles cover the exact services used
+by PeEntryPointHere 1.05 and XorBlock 1.00, including a bounded owned gateway
+heap; the default profile denies every service. The original-module exchange is
+test-only. Process supervision, editor transactions, frontends, notices, and
+the complete target matrix remain production work under #516 and #517.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a

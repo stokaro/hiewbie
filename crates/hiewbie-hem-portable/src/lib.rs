@@ -19,11 +19,13 @@ use retrowin32::{GuestCall, Machine, MachineLimits, Status};
 
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
+const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     pub module_bytes: usize,
     pub memory_bytes: usize,
+    pub gateway_heap_bytes: usize,
     pub instructions: usize,
     pub host_calls: usize,
     pub scheduler_steps: usize,
@@ -34,6 +36,7 @@ impl Default for Limits {
         Self {
             module_bytes: 16 << 20,
             memory_bytes: 64 << 20,
+            gateway_heap_bytes: 64 << 10,
             instructions: 10_000_000,
             host_calls: 16_384,
             scheduler_steps: 1_000_000,
@@ -84,14 +87,16 @@ impl GatewayExchange for RejectAll {
 
 struct GatewayState {
     exchange: Box<dyn GatewayExchange>,
+    heap: GuestHeap,
     denied: Vec<String>,
     notes: Vec<String>,
 }
 
 impl GatewayState {
-    fn new(exchange: Box<dyn GatewayExchange>) -> Self {
+    fn new(exchange: Box<dyn GatewayExchange>, heap: GuestHeap) -> Self {
         Self {
             exchange,
+            heap,
             denied: Vec::new(),
             notes: Vec::new(),
         }
@@ -100,6 +105,92 @@ impl GatewayState {
     fn note(&mut self, text: String) {
         self.notes.push(text.clone());
         self.exchange.note(text);
+    }
+}
+
+#[derive(Debug)]
+struct GuestHeap {
+    free: BTreeMap<u32, u32>,
+    live: BTreeMap<u32, u32>,
+}
+
+impl GuestHeap {
+    fn new(address: u32, bytes: u32) -> Self {
+        Self {
+            free: BTreeMap::from([(address, bytes)]),
+            live: BTreeMap::new(),
+        }
+    }
+
+    fn aligned(bytes: u32) -> Option<u32> {
+        bytes.max(1).checked_add(3).map(|size| size & !3)
+    }
+
+    fn allocate(&mut self, bytes: u32) -> Option<(u32, u32)> {
+        let bytes = Self::aligned(bytes)?;
+        let (&address, &available) = self.free.iter().find(|(_, size)| **size >= bytes)?;
+        let next = address.checked_add(bytes)?;
+        self.free.remove(&address);
+        if available > bytes {
+            self.free.insert(next, available - bytes);
+        }
+        self.live.insert(address, bytes);
+        Some((address, bytes))
+    }
+
+    fn release(&mut self, address: u32) -> Option<u32> {
+        let bytes = self.live.remove(&address)?;
+        self.insert_free(address, bytes);
+        Some(bytes)
+    }
+
+    fn live_bytes(&self, address: u32) -> Option<u32> {
+        self.live.get(&address).copied()
+    }
+
+    fn resize_in_place(&mut self, address: u32, requested: u32) -> Option<(u32, u32)> {
+        let old = self.live_bytes(address)?;
+        let new = Self::aligned(requested)?;
+        if new == old {
+            return Some((old, new));
+        }
+        if new < old {
+            let remainder = address.checked_add(new)?;
+            self.live.insert(address, new);
+            self.insert_free(remainder, old - new);
+            return Some((old, new));
+        }
+
+        let end = address.checked_add(old)?;
+        let available = self.free.get(&end).copied()?;
+        let growth = new - old;
+        if available < growth {
+            return None;
+        }
+        let remainder = end.checked_add(growth)?;
+        self.free.remove(&end);
+        if available > growth {
+            self.free.insert(remainder, available - growth);
+        }
+        self.live.insert(address, new);
+        Some((old, new))
+    }
+
+    fn insert_free(&mut self, mut address: u32, mut bytes: u32) {
+        if let Some((&previous, &previous_bytes)) = self.free.range(..address).next_back()
+            && previous.checked_add(previous_bytes) == Some(address)
+        {
+            self.free.remove(&previous);
+            address = previous;
+            bytes = bytes.saturating_add(previous_bytes);
+        }
+        if let Some((&next, &next_bytes)) = self.free.range(address..).next()
+            && address.checked_add(bytes) == Some(next)
+        {
+            self.free.remove(&next);
+            bytes = bytes.saturating_add(next_bytes);
+        }
+        self.free.insert(address, bytes);
     }
 }
 
@@ -418,6 +509,12 @@ impl Runtime {
                 limits.module_bytes
             )));
         }
+        if limits.gateway_heap_bytes == 0 || limits.gateway_heap_bytes > MAX_GATEWAY_HEAP_BYTES {
+            return Err(Error::Create(format!(
+                "gateway heap is {} bytes; supported range is 1..={MAX_GATEWAY_HEAP_BYTES}",
+                limits.gateway_heap_bytes
+            )));
+        }
         let module_name = module_name
             .rsplit(['/', '\\'])
             .next()
@@ -438,7 +535,16 @@ impl Runtime {
         machine
             .prepare_process(format!("C:\\hiewbie\\{module_name}"))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
-        let gateway = Rc::new(RefCell::new(GatewayState::new(Box::new(exchange))));
+        let heap_bytes = vec![0; limits.gateway_heap_bytes];
+        let heap_address = machine
+            .allocate_guest_bytes(&heap_bytes)
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let heap_length = u32::try_from(limits.gateway_heap_bytes)
+            .map_err(|_| Error::Create("gateway heap size does not fit the guest ABI".into()))?;
+        let gateway = Rc::new(RefCell::new(GatewayState::new(
+            Box::new(exchange),
+            GuestHeap::new(heap_address, heap_length),
+        )));
         Ok(Self {
             module_name,
             machine,
@@ -616,14 +722,7 @@ impl GatewayHost for PortableGateway<'_> {
 
     fn service_allowed(&mut self, service: Service) -> bool {
         let mut state = self.state.borrow_mut();
-        let implemented = !matches!(
-            service,
-            Service::Null
-                | Service::Hem2HemGate
-                | Service::GetMemory
-                | Service::FreeMemory
-                | Service::ReallocMemory
-        );
+        let implemented = !matches!(service, Service::Null | Service::Hem2HemGate);
         if implemented && state.exchange.service_allowed(service) {
             return true;
         }
@@ -651,16 +750,76 @@ impl GatewayHost for PortableGateway<'_> {
         self.state.borrow_mut().exchange.encode(text, encoding)
     }
 
-    fn allocate(&mut self, _bytes: u32) -> u32 {
-        0
+    fn allocate(&mut self, bytes: u32) -> u32 {
+        let allocation = self.state.borrow_mut().heap.allocate(bytes);
+        let Some((address, allocated)) = allocation else {
+            return 0;
+        };
+        let Ok(length) = usize::try_from(allocated) else {
+            self.state.borrow_mut().heap.release(address);
+            return 0;
+        };
+        if self.call.write(address, &vec![0; length]).is_err() {
+            self.state.borrow_mut().heap.release(address);
+            return 0;
+        }
+        address
     }
 
-    fn release(&mut self, _pointer: u32) -> i32 {
-        status::PARAMETER_INVALID
+    fn release(&mut self, pointer: u32) -> i32 {
+        if self.state.borrow_mut().heap.release(pointer).is_some() {
+            status::OK
+        } else {
+            status::PARAMETER_INVALID
+        }
     }
 
-    fn reallocate(&mut self, _pointer: u32, _bytes: u32) -> u32 {
-        0
+    fn reallocate(&mut self, pointer: u32, bytes: u32) -> u32 {
+        if pointer == 0 {
+            return self.allocate(bytes);
+        }
+        let Some(old_bytes) = self.state.borrow().heap.live_bytes(pointer) else {
+            return 0;
+        };
+        if let Some((old, new)) = self.state.borrow_mut().heap.resize_in_place(pointer, bytes) {
+            if new > old {
+                let Some(start) = pointer.checked_add(old) else {
+                    return 0;
+                };
+                let Ok(length) = usize::try_from(new - old) else {
+                    return 0;
+                };
+                if self.call.write(start, &vec![0; length]).is_err() {
+                    let restored = self.state.borrow_mut().heap.resize_in_place(pointer, old);
+                    debug_assert_eq!(restored, Some((new, old)));
+                    return 0;
+                }
+            }
+            return pointer;
+        }
+
+        let replacement = self.allocate(bytes);
+        if replacement == 0 {
+            return 0;
+        }
+        let copy = old_bytes.min(GuestHeap::aligned(bytes).unwrap_or(0));
+        let Ok(length) = usize::try_from(copy) else {
+            self.release(replacement);
+            return 0;
+        };
+        let Ok(contents) = self.call.read(pointer, length).map(<[u8]>::to_vec) else {
+            self.release(replacement);
+            return 0;
+        };
+        if self.call.write(replacement, &contents).is_err() {
+            self.release(replacement);
+            return 0;
+        }
+        if self.release(pointer) != status::OK {
+            self.release(replacement);
+            return 0;
+        }
+        replacement
     }
 
     fn hem2hem_gate(&mut self, _short_name: &[u8]) -> (u32, i32) {
@@ -781,6 +940,26 @@ mod tests {
         record: Rc<RefCell<ExchangeRecord>>,
     }
 
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum OriginalPolicy {
+        Accept,
+        Cancel,
+        ReadOnly,
+    }
+
+    struct OriginalRecord {
+        document: Vec<u8>,
+        requests: Vec<Request>,
+        notes: Vec<String>,
+        writable: bool,
+        policy: OriginalPolicy,
+        xor: bool,
+    }
+
+    struct OriginalExchange {
+        record: Rc<RefCell<OriginalRecord>>,
+    }
+
     impl GatewayExchange for FixtureExchange {
         fn service_allowed(&mut self, service: Service) -> bool {
             matches!(
@@ -833,6 +1012,213 @@ mod tests {
         fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
             text.as_bytes().to_vec()
         }
+    }
+
+    impl GatewayExchange for OriginalExchange {
+        fn service_allowed(&mut self, service: Service) -> bool {
+            let xor = self.record.borrow().xor;
+            if xor {
+                matches!(
+                    service,
+                    Service::GetData
+                        | Service::GetMemory
+                        | Service::FreeMemory
+                        | Service::OpenForWrite
+                        | Service::Read
+                        | Service::Write
+                        | Service::WaitOpen
+                        | Service::WaitClose
+                        | Service::KeyBreak
+                        | Service::GetStringDual
+                )
+            } else {
+                matches!(
+                    service,
+                    Service::GetData
+                        | Service::OpenForWrite
+                        | Service::Read
+                        | Service::Write
+                        | Service::Message
+                        | Service::GlobalToLocal
+                )
+            }
+        }
+
+        fn request(&mut self, request: Request) -> Reply {
+            let mut record = self.record.borrow_mut();
+            record.requests.push(request.clone());
+            match request {
+                Request::GetData => Reply::Data {
+                    path: "fixture.exe".into(),
+                    length: record.document.len() as u64,
+                    cursor: 0x210,
+                    block: record.xor.then_some((0x210, 0x213)),
+                },
+                Request::OpenForWrite if record.policy == OriginalPolicy::ReadOnly => {
+                    Reply::Status(status::READ_ONLY)
+                }
+                Request::OpenForWrite => {
+                    record.writable = true;
+                    Reply::Status(status::OK)
+                }
+                Request::Read { offset, length } => {
+                    let start = usize::try_from(offset).unwrap_or(usize::MAX);
+                    let length = usize::try_from(length).unwrap_or(usize::MAX);
+                    let bytes = start
+                        .checked_add(length)
+                        .and_then(|end| record.document.get(start..end))
+                        .map(<[u8]>::to_vec);
+                    match bytes {
+                        Some(bytes) => Reply::Read {
+                            status: bytes.len() as i32,
+                            bytes,
+                        },
+                        None => Reply::Status(status::ERROR),
+                    }
+                }
+                Request::Write { offset, bytes } if record.writable => {
+                    let start = usize::try_from(offset).unwrap_or(usize::MAX);
+                    let target = start
+                        .checked_add(bytes.len())
+                        .and_then(|end| record.document.get_mut(start..end));
+                    match target {
+                        Some(target) => {
+                            target.copy_from_slice(&bytes);
+                            Reply::Status(status::OK)
+                        }
+                        None => Reply::Status(status::ERROR),
+                    }
+                }
+                Request::Write { .. } => Reply::Status(status::READ_ONLY),
+                Request::Message { .. } => {
+                    Reply::Status(if record.policy == OriginalPolicy::Cancel {
+                        i32::from(b'N')
+                    } else {
+                        i32::from(b'Y')
+                    })
+                }
+                Request::GetStringDual { initial, hex, .. }
+                    if record.policy == OriginalPolicy::Cancel =>
+                {
+                    Reply::Dual {
+                        status: status::INPUT_ESC,
+                        bytes: initial,
+                        hex,
+                    }
+                }
+                Request::GetStringDual { .. } => Reply::Dual {
+                    status: 1,
+                    bytes: vec![b'A'],
+                    hex: false,
+                },
+                Request::WaitOpen { .. } | Request::WaitClose | Request::KeyBreak => {
+                    Reply::Status(status::OK)
+                }
+                Request::GlobalToLocal { offset } if (0x200..0x400).contains(&offset) => {
+                    Reply::Offset {
+                        status: status::OK,
+                        offset: 0x401000 + offset - 0x200,
+                    }
+                }
+                Request::GlobalToLocal { .. } => Reply::Offset {
+                    status: status::ERROR,
+                    offset: abi::OFFSET_NOT_FOUND,
+                },
+                _ => Reply::Status(status::SERVICE_INVALID),
+            }
+        }
+
+        fn note(&mut self, text: String) {
+            self.record.borrow_mut().notes.push(text);
+        }
+
+        fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+
+        fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
+            text.as_bytes().to_vec()
+        }
+    }
+
+    fn original_document() -> Vec<u8> {
+        let mut bytes = vec![0; 1024];
+        let mut field = |offset: usize, value: u32, width: usize| {
+            bytes[offset..offset + width].copy_from_slice(&value.to_le_bytes()[..width]);
+        };
+        field(0, 0x5A4D, 2);
+        field(0x3C, 0x80, 4);
+        field(0x80, 0x4550, 4);
+        field(0x84, 0x14C, 2);
+        field(0x86, 1, 2);
+        field(0x94, 0xE0, 2);
+        field(0x96, 0x0102, 2);
+        field(0x98, 0x10B, 2);
+        field(0x9C, 0x200, 4);
+        field(0xA8, 0x1000, 4);
+        field(0xAC, 0x1000, 4);
+        field(0xB4, 0x400000, 4);
+        field(0xB8, 0x1000, 4);
+        field(0xBC, 0x200, 4);
+        field(0xC0, 4, 2);
+        field(0xC8, 4, 2);
+        field(0xD0, 0x2000, 4);
+        field(0xD4, 0x200, 4);
+        field(0xDC, 3, 2);
+        field(0xE0, 0x100000, 4);
+        field(0xE4, 0x1000, 4);
+        field(0xE8, 0x100000, 4);
+        field(0xEC, 0x1000, 4);
+        field(0xF4, 16, 4);
+        field(0x178, 0x7865742E, 4);
+        field(0x17C, 0x74, 1);
+        field(0x180, 0x200, 4);
+        field(0x184, 0x1000, 4);
+        field(0x188, 0x200, 4);
+        field(0x18C, 0x200, 4);
+        field(0x19C, 0x60000020, 4);
+        field(0x200, 0xC3, 1);
+        field(0x210, 0xDDCCBBAA, 4);
+        bytes
+    }
+
+    fn run_original_module(
+        module_name: &str,
+        module: &[u8],
+        xor: bool,
+        policy: OriginalPolicy,
+    ) -> (InvocationResult, Rc<RefCell<OriginalRecord>>, Loaded) {
+        let record = Rc::new(RefCell::new(OriginalRecord {
+            document: original_document(),
+            requests: Vec::new(),
+            notes: Vec::new(),
+            writable: false,
+            policy,
+            xor,
+        }));
+        let exchange = OriginalExchange {
+            record: Rc::clone(&record),
+        };
+        let mut loaded =
+            Runtime::with_gateway(module_name, module.to_vec(), Limits::default(), exchange)
+                .expect("create an original-module runtime")
+                .initialize()
+                .expect("load and register an original HEM module");
+        let flags = if xor {
+            abi::flag::HEX | abi::flag::PE | abi::flag::MARKED_BLOCK
+        } else {
+            abi::flag::CODE | abi::flag::PE
+        };
+        assert!(abi::active(loaded.registration.flags, flags));
+        let result = loaded
+            .invoke(abi::Invocation {
+                flags,
+                columns: 80,
+                rows: 25,
+                file_hash: 1,
+            })
+            .expect("invoke an original HEM module");
+        (result, record, loaded)
     }
 
     #[test]
@@ -904,6 +1290,50 @@ mod tests {
             error.to_string(),
             "cannot create portable HEM runtime: module is 3 bytes; limit is 2"
         );
+    }
+
+    #[test]
+    fn gateway_heap_tracks_ownership_reuses_space_and_coalesces_blocks() {
+        let mut heap = GuestHeap::new(0x1000, 0x20);
+        assert_eq!(heap.allocate(3), Some((0x1000, 4)));
+        assert_eq!(heap.allocate(5), Some((0x1004, 8)));
+        assert_eq!(heap.live_bytes(0x1000), Some(4));
+        assert_eq!(heap.release(0x1000), Some(4));
+        assert_eq!(heap.release(0x1000), None);
+        assert_eq!(heap.allocate(4), Some((0x1000, 4)));
+        assert_eq!(heap.release(0x1004), Some(8));
+        assert_eq!(heap.release(0x1000), Some(4));
+        assert_eq!(heap.free, BTreeMap::from([(0x1000, 0x20)]));
+        assert!(heap.live.is_empty());
+    }
+
+    #[test]
+    fn gateway_heap_grows_shrinks_and_moves_without_losing_the_old_block() {
+        let mut heap = GuestHeap::new(0x2000, 0x20);
+        let (first, _) = heap.allocate(4).unwrap();
+        assert_eq!(heap.resize_in_place(first, 9), Some((4, 12)));
+        assert_eq!(heap.live_bytes(first), Some(12));
+        assert_eq!(heap.resize_in_place(first, 3), Some((12, 4)));
+        assert_eq!(heap.live_bytes(first), Some(4));
+
+        let (second, _) = heap.allocate(4).unwrap();
+        let (_third, _) = heap.allocate(0x18).unwrap();
+        assert_eq!(heap.resize_in_place(second, 8), None);
+        assert_eq!(heap.live_bytes(second), Some(4));
+    }
+
+    #[test]
+    fn gateway_heap_limit_is_checked_before_machine_creation() {
+        for gateway_heap_bytes in [0, MAX_GATEWAY_HEAP_BYTES + 1] {
+            let limits = Limits {
+                gateway_heap_bytes,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid gateway heap must fail");
+            assert!(error.to_string().contains("gateway heap is"), "{error}");
+        }
     }
 
     #[test]
@@ -1037,5 +1467,81 @@ mod tests {
             successor.unload().expect("unload the successor runtime"),
             status::OK
         );
+    }
+
+    #[test]
+    #[ignore = "requires original HEM modules named by HIEWBIE_PORTABLE_HEM_PE_ENTRY and HIEWBIE_PORTABLE_HEM_XOR_BLOCK"]
+    fn original_modules_match_the_restricted_gateway_scenarios() {
+        let pe = std::fs::read(
+            std::env::var_os("HIEWBIE_PORTABLE_HEM_PE_ENTRY")
+                .expect("HIEWBIE_PORTABLE_HEM_PE_ENTRY must name PeEntryPointHere.hem"),
+        )
+        .expect("read PeEntryPointHere.hem");
+        let xor = std::fs::read(
+            std::env::var_os("HIEWBIE_PORTABLE_HEM_XOR_BLOCK")
+                .expect("HIEWBIE_PORTABLE_HEM_XOR_BLOCK must name XorBlock.hem"),
+        )
+        .expect("read XorBlock.hem");
+
+        for policy in [
+            OriginalPolicy::Accept,
+            OriginalPolicy::Cancel,
+            OriginalPolicy::ReadOnly,
+        ] {
+            let (result, record, loaded) =
+                run_original_module("peentrypointhere.hem", &pe, false, policy);
+            let record = record.borrow();
+            assert!(loaded.denied_gateway_services().is_empty());
+            assert!(record.notes.is_empty(), "{:?}", record.notes);
+            match policy {
+                OriginalPolicy::Accept => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned.actions, abi::action::RELOAD);
+                    let mut expected = original_document();
+                    expected[0xA8] = 0x10;
+                    assert_eq!(record.document, expected);
+                }
+                OriginalPolicy::Cancel => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned, abi::Return::default());
+                    assert_eq!(record.document, original_document());
+                }
+                OriginalPolicy::ReadOnly => {
+                    assert_eq!(result.result, 302);
+                    assert_eq!(result.returned, abi::Return::default());
+                    assert_eq!(record.document, original_document());
+                }
+            }
+        }
+
+        for policy in [
+            OriginalPolicy::Accept,
+            OriginalPolicy::Cancel,
+            OriginalPolicy::ReadOnly,
+        ] {
+            let (result, record, loaded) = run_original_module("xorblock.hem", &xor, true, policy);
+            let record = record.borrow();
+            assert!(loaded.denied_gateway_services().is_empty());
+            assert!(record.notes.is_empty(), "{:?}", record.notes);
+            match policy {
+                OriginalPolicy::Accept => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned.actions, abi::action::RELOAD);
+                    let mut expected = original_document();
+                    expected[0x210..0x214].copy_from_slice(&[0xEB, 0xFA, 0x8D, 0x9C]);
+                    assert_eq!(record.document, expected);
+                }
+                OriginalPolicy::Cancel => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned.actions, abi::action::RELOAD);
+                    assert_eq!(record.document, original_document());
+                }
+                OriginalPolicy::ReadOnly => {
+                    assert_eq!(result.result, status::READ_ONLY);
+                    assert_eq!(result.returned, abi::Return::default());
+                    assert_eq!(record.document, original_document());
+                }
+            }
+        }
     }
 }
