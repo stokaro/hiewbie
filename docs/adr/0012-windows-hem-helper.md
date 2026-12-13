@@ -152,8 +152,8 @@ grant, the menu, byte input, the review, the edit as one undo step, and a stop
 followed by a new run. Two more tests run a module the user supplies, named in
 `HIEWBIE_HEM_XORBLOCK` or `HIEWBIE_HEM_PEENTRY` and checked against the hash in
 the reference record. In the reference container, XorBlock 1.00 changed the
-marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed the same three
-header bytes as with `--run-hem`, both from F11. A renamed copy of the fixture
+marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed three header
+bytes of a copy of the helper, both from F11. A renamed copy of the fixture
 in the `Hem` folder plays a peer that F11 loads on request: refused, once, and
 always allowed. With `HIEWBIE_HEM_CALCLUATOR`, `HIEWBIE_HEM_SCIVIEW` and
 `HIEWBIE_HEM_HIEWLUA`, CalcLuator 1.02 runs from F11 with SciView and HiewLua
@@ -172,9 +172,9 @@ repository or CI. The records are reference runs of hiewbie.
 scenarios in licensed HIEW; other statements about what HIEW does with a module
 are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
-The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
-file (so counts taken from it, such as references and names, change with each
-build of the helper), a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
+The kit generates its inputs: bytes 00..FF, a small PE32 program with fixed
+bytes (an entry point that calls a function, two imports, relocations and a
+checksum field), a copy of the helper with its PDB for DSymLoad, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
 library and a decorated C++ name; the container's own 32-bit `version.dll`
 serves as a file with a version resource. For a module with dialogs of its own,
 the kit's `click.ps1` runs the editor in a console window and works the helper's
@@ -192,12 +192,12 @@ files kept their hashes and:
 | Module | Result |
 | --- | --- |
 | XorBlock 1.00 | XORs the marked block with the entered mask; the copy holds the expected bytes |
-| PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); three header bytes change. Read-only files show its own message |
+| PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); one header byte changes. Read-only files show its own message |
 | SDK Sample1 and Sample3 | Menu with function keys, window, text input, wait loop, return offset; Sample3's sum matches an independent calculation |
 | SDK Sample1 with Sample2 as a peer | Item 4 receives Sample2's gate, and Sample2 shows its own message through its own handle. Without the peer, the request is "not found" |
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
 | CopyAs 2.00 | Its menu of the block in six notations appears |
-| kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses: 162 calls to each service leave 137 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 136 colored ranges, because later fields at the same offset replace earlier ones. Its alternating white and light-blue backgrounds become yellow and cyan marks |
+| kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses. It leaves 115 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 114 colored ranges; a later field at the same offset replaces an earlier one. Its alternating white and light-blue backgrounds become yellow and cyan marks |
 | SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
 | CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers and a console window, it receives both gates and shows its help in a SciView window. There `print(6*7, hiew.filesizelo, hiew.offsetlo)` and F5 print `42 256 0`, the editor's file size and cursor offset; `hiew.setoffset(64)` and `hiew.exit()` end the module with result 0 and the cursor offset 40 |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks. With the runtime, see below |
@@ -205,7 +205,7 @@ files kept their hashes and:
 | PeVerify 0.43 | Its window lists what it checks in the PE header, such as a zero checksum. DEP is off: the module is packed with ASPack |
 | Names PE (map) 1.30 | Asks for a map file next to the input; Esc ends it. DEP is off, as for PeVerify |
 | PE Sniffer 1.02 | Loads `PESniffer.dll` from the program folder, reads its 638 signatures from `Signs.txt` there and shows its verdict for the file. DEP is off: the DLL has its entry point in its data section |
-| WhereComesFrom 2.02 | Lists the 28,397 references it finds in the generated PE input as one menu; the record keeps the first 200 lines. DEP is off, as for PeVerify |
+| WhereComesFrom 2.02 | Lists the 14 references it finds in the generated PE input as one menu, among them both calls to the function at 401040 and the import thunks. DEP is off, as for PeVerify |
 | CheckSumAdjust 1.33 | On a copy of the generated PE whose CheckSum is set, it rewrites `TimeDateStamp` in the file and asks for a reload; the report says that the file changed, and the record lists the three bytes of `TimeDateStamp` that changed |
 | LoadMapEx 1.00 | Asks for a map file, reports that it cannot load `pe.map`, and returns 0. It then makes a heap call that Windows reports as heap corruption, which the helper survives (see "Long lists and heap corruption") |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window. With a console window, it starts `"C:\probe\hiewbie.exe" /Oh=00000000 "C:\probe\data.bin"` with the `runas` verb and returns 1, and the editor ends normally. The container's account is already an administrator, so Windows asked nothing; the scenario stops the new editor. Before the helper named the editor to modules, Elevate started an elevated helper with these arguments, which exited at once |
@@ -216,7 +216,7 @@ files kept their hashes and:
 | El Torito 1.00 | On the ISO, shows the boot catalog of sector 20 and its boot entry; item 3 moves the cursor to the boot image at A800 (RBA 21) in code mode |
 | COFF Library Viewer 1.01 | Lists both symbols of the library with their member at 150; item 2 moves the cursor there in code mode |
 | VerInfoX 1.00 | Shows the version resource of `version.dll` as a resource script in a window |
-| DSymLoad 1.05 | Shows its options window. F12 loads the symbols of the PE input, a copy of the helper, from the helper's PDB next to it, and proposes 1,102 names; the record keeps the first 200. hiewbie refuses 20 more, each empty, longer than 160 bytes or with control characters |
+| DSymLoad 1.05 | Shows its options window. F12 loads the symbols of `symbols.exe`, a copy of the helper, from the helper's PDB next to it, and proposes 1,102 names; the record keeps the first 200. hiewbie refuses 18 more, each empty, longer than 160 bytes or with control characters |
 | Map and Jump 1.00 | On the 256-byte input, reports that the file is too small. Its map needs 2 KiB or more and keys from the console, which `--run-hem` does not give it; F11 does (see [The console while a module works](#the-console-while-a-module-works)) |
 | HashCalc 1.00 | In a console window, OK in its "Select Hash Algorithms" dialog takes the default algorithms, and its window shows MD2, MD4, MD5, SHA1, SHA256, SHA384, SHA512, CRC32 and CRC<T> of the block. MD5, the SHA digests and CRC32, which is CRC-32/MPEG-2, match an independent calculation. Closing the window ends the module with 0 |
 | MSVC Demangler 1.00 | In a console window, its dialog shows the decorated name at the cursor, `?probe@@YAHH@Z`, and `int __cdecl probe(int)`. Closing the dialog ends the module with 0 |
@@ -238,11 +238,11 @@ downloaded.
 | CURSOR 2.00 | Returns -1 with "Unsupported version of HIEW32.EXE". From its code: it replaces WriteConsoleOutputW in the import table of the program that loaded it, so it needs HIEW's own process |
 | Locate | Item 2 asks for a comment and adds the file name, the cursor offset and the comment to `Locate.txt` |
 | MBYTES2 1.00 | Byte, then C, copies the block as C source to the clipboard |
-| PE_SPLIT 1.00 | "split" writes the DOS stub, each section and a text map `pe.exe.pe` next to the input |
+| PE_SPLIT 1.00 | "split" writes the DOS stub, the four sections and a text map `pe.exe.pe` next to the input |
 | PE_TAIL 1.00 | At an offset past the virtual size of `.text`, reports the tail of section 1 |
 | PE_TIME 1.00 | "FileTime as LinkTime" sets the file time of its input to its TimeDateStamp. The bytes stay; the report says that the file changed on disk |
-| PE_Win9x 1.00 | Proposes OS version 1.0 and subsystem version 4.0 in place of 5.1, four header bytes, and says "OSver/OSsub is set to 1/4" |
-| SECTOR 1.00 | Windows refuses raw reads of a volume in a container, so LogicalDrive C leaves an empty output file and a result of -1 |
+| PE_Win9x 1.00 | Proposes OS version 1.0 and subsystem version 4.0 in place of 6.0, two header bytes, and says "OSver/OSsub is set to 1/4" |
+| SECTOR 1.00 | Not supported: it reads sectors of a disk, which needs administrator rights and raw disk access. In a container LogicalDrive C leaves an empty output file and a result of -1 |
 
 [The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
 same script with `--runtimes`, in a fresh container of the same image. The kit
@@ -306,7 +306,7 @@ In a Hyper-V isolated container of the same image (build 20348.5499), 36 of the
 | What was compared | Scenarios |
 | --- | --- |
 | The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's three header bytes; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
-| The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, six sections and `pe.exe.pe` |
+| The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, four sections and `pe.exe.pe` |
 | The same cursor offset after the module | Sample3's end of block, FileWalker at 42, El Torito at A800 and the COFF library viewer at 150 |
 | Every line of the module's texts that HIEW's frames show | All 36, among them the versions in Sample1's first item, Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
 

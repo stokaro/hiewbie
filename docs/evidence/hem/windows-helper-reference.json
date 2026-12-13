@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public and dosprog HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "f376731af345a05f0a8206fd48366a2d82d4cdd8",
+  "source_commit": "7700e4a440e7c4f265292c571822cf715df6bc9d",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,16 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-ref7 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
+    "container": "hiewbie-hem-ref11 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation, no network)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "ca5e7ebb1363e3a6ec63e5bb73e25bfa77e6f8fa411c3d2030ed35e073c016b4"
+        "sha256": "0edd56b77b3790e8468f9b89c8a7978f90d93d8ffda42f6d8f933975c01ee1ff"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52"
+        "sha256": "5d54d231322dba29d77a9aaf0c6054737e4593634f04e552d21580884631f411"
       },
       "hiewbie_hem_host.pdb": {
-        "sha256": "15baf598accd36f8f1df971926a5d8597a399ee85e091771136eb2877b17bf02"
+        "sha256": "123522fe84a16ef7f977957046ccb1fb2c4f302d4e023d860dae349bbad0c3c0"
       }
     }
   },
@@ -31,9 +31,15 @@
       "unchanged": true
     },
     "pe.exe": {
-      "description": "PE32 copy of the helper built for this run",
+      "description": "generated PE32 console program with imports, relocations and a tail in .text",
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "unchanged": true
+    },
+    "symbols.exe": {
+      "description": "PE32 copy of the helper built for this run, with its PDB next to it",
       "size": 331776,
-      "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
+      "sha256": "5d54d231322dba29d77a9aaf0c6054737e4593634f04e552d21580884631f411",
       "unchanged": true
     },
     "files.zip": {
@@ -73,38 +79,38 @@
     },
     "pe-checksum.exe": {
       "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
-      "file_time_before": "12/13/2026 11:04 AM",
-      "file_time_after": "12/13/2026 11:04 AM",
-      "size": 331776,
-      "sha256": "33c8d9f305b0fd9b4f5ee6b42232642a9ab8d4a7ffda9c42533b273941fca1c9",
+      "file_time_before": "12/13/2026 01:09 PM",
+      "file_time_after": "12/13/2026 01:09 PM",
+      "size": 3584,
+      "sha256": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f",
       "copied_intact": true,
-      "after_sha256": "369c745f639b7ad95e1ef0492be4ea20d08f66852ec0aa8856ace7572c1b7cc3",
+      "after_sha256": "cd2a1b1c78352f7da6ab73e836ef5deb8c2aa0401e798e28389f254e17f67a62",
       "changed": [
         {
-          "offset": "80",
-          "before": "AA",
-          "after": "F1"
+          "offset": "88",
+          "before": "00",
+          "after": "ED"
         },
         {
-          "offset": "81",
-          "before": "6D",
-          "after": "DC"
+          "offset": "89",
+          "before": "10",
+          "after": "8F"
         },
         {
-          "offset": "82",
-          "before": "1E",
-          "after": "1D"
+          "offset": "8A",
+          "before": "5E",
+          "after": "5D"
         }
       ]
     },
     "pe-time.exe": {
       "description": "a copy of pe.exe; pe-time sets its file time from TimeDateStamp and leaves the bytes",
-      "file_time_before": "12/13/2026 11:04 AM",
-      "file_time_after": "12/13/2026 11:04 AM",
-      "size": 331776,
-      "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
+      "file_time_before": "12/13/2026 01:09 PM",
+      "file_time_after": "09/13/2020 01:26 PM",
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
       "copied_intact": true,
-      "after_sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
+      "after_sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
       "changed": []
     }
   },
@@ -642,30 +648,20 @@
           "Data execution prevention is off for this run: PeEntryPointHere.hem is not marked compatible with it"
         ],
         "proposed_edit": {
-          "summary": "-3 +3 bytes in 1 range, 000000A0-000000A2",
+          "summary": "-1 +1 bytes in 1 range, 000000A9-000000A9",
           "ranges": 1,
-          "changed_bytes": "3",
+          "changed_bytes": "1",
           "copied": true
         }
       },
       "copy": {
-        "size": 331776,
-        "sha256": "cf35eb492ea8138cd3467aedb0fe7098abaddd701f2ca6b1818f2ddb10fbaac8",
+        "size": 3584,
+        "sha256": "3810114827cf61c32a0aa81c3a14bf959c6c99e21ed36aaa4e6584ad2c48101e",
         "changed": [
           {
-            "offset": "A0",
-            "before": "D2",
-            "after": "00"
-          },
-          {
-            "offset": "A1",
-            "before": "E4",
+            "offset": "A9",
+            "before": "10",
             "after": "11"
-          },
-          {
-            "offset": "A2",
-            "before": "03",
-            "after": "00"
           }
         ]
       }
@@ -1182,7 +1178,7 @@
             "service": "Message",
             "title": "",
             "text": [
-              "Sum is 0000062E/1582"
+              "Sum is 000004C1/1217"
             ],
             "answer": "Enter",
             "result": 13
@@ -1546,42 +1542,42 @@
           },
           {
             "kind": "comment",
-            "offset": "78",
+            "offset": "80",
             "text": "MicrosoftPe._m_pe.peSignature"
           },
           {
             "kind": "comment",
-            "offset": "7C",
+            "offset": "84",
             "text": "MicrosoftPe._m_pe.coffHdr.machine"
           },
           {
             "kind": "comment",
-            "offset": "7E",
+            "offset": "86",
             "text": "MicrosoftPe._m_pe.coffHdr.numberOfSections"
           },
           {
             "kind": "comment",
-            "offset": "80",
+            "offset": "88",
             "text": "MicrosoftPe._m_pe.coffHdr.timeDateStamp"
           },
           {
             "kind": "comment",
-            "offset": "84",
+            "offset": "8C",
             "text": "MicrosoftPe._m_pe.coffHdr.pointerToSymbolTable"
           },
           {
             "kind": "comment",
-            "offset": "88",
+            "offset": "90",
             "text": "MicrosoftPe._m_pe.coffHdr.numberOfSymbols"
           },
           {
             "kind": "comment",
-            "offset": "8C",
+            "offset": "94",
             "text": "MicrosoftPe._m_pe.coffHdr.sizeOfOptionalHeader"
           },
           {
             "kind": "comment",
-            "offset": "8E",
+            "offset": "96",
             "text": "MicrosoftPe._m_pe.coffHdr.characteristics"
           },
           {
@@ -1591,352 +1587,352 @@
           },
           {
             "kind": "comment",
-            "offset": "90",
+            "offset": "98",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.format"
           },
           {
             "kind": "comment",
-            "offset": "92",
+            "offset": "9A",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.majorLinkerVersion"
           },
           {
             "kind": "comment",
-            "offset": "93",
+            "offset": "9B",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.minorLinkerVersion"
           },
           {
             "kind": "comment",
-            "offset": "94",
+            "offset": "9C",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.sizeOfCode"
           },
           {
             "kind": "comment",
-            "offset": "98",
+            "offset": "A0",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.sizeOfInitializedData"
           },
           {
             "kind": "comment",
-            "offset": "9C",
+            "offset": "A4",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.sizeOfUninitializedData"
           },
           {
             "kind": "comment",
-            "offset": "A0",
+            "offset": "A8",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.addressOfEntryPoint"
           },
           {
             "kind": "comment",
-            "offset": "A4",
+            "offset": "AC",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.baseOfCode"
           },
           {
             "kind": "comment",
-            "offset": "A8",
+            "offset": "B0",
             "text": "MicrosoftPe._m_pe.optionalHdr.std.baseOfData"
           },
           {
             "kind": "comment",
-            "offset": "AC",
+            "offset": "B4",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.imageBase32"
           },
           {
             "kind": "comment",
-            "offset": "B0",
+            "offset": "B8",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.sectionAlignment"
           },
           {
             "kind": "comment",
-            "offset": "B4",
+            "offset": "BC",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.fileAlignment"
           },
           {
             "kind": "comment",
-            "offset": "B8",
+            "offset": "C0",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.majorOperatingSystemVersion"
           },
           {
             "kind": "comment",
-            "offset": "BA",
+            "offset": "C2",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.minorOperatingSystemVersion"
           },
           {
             "kind": "comment",
-            "offset": "BC",
+            "offset": "C4",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.majorImageVersion"
           },
           {
             "kind": "comment",
-            "offset": "BE",
+            "offset": "C6",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.minorImageVersion"
           },
           {
             "kind": "comment",
-            "offset": "C0",
+            "offset": "C8",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.majorSubsystemVersion"
           },
           {
             "kind": "comment",
-            "offset": "C2",
+            "offset": "CA",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.minorSubsystemVersion"
           },
           {
             "kind": "comment",
-            "offset": "C4",
+            "offset": "CC",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.win32VersionValue"
           },
           {
             "kind": "comment",
-            "offset": "C8",
+            "offset": "D0",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfImage"
           },
           {
             "kind": "comment",
-            "offset": "CC",
+            "offset": "D4",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfHeaders"
           },
           {
             "kind": "comment",
-            "offset": "D0",
+            "offset": "D8",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.checkSum"
           },
           {
             "kind": "comment",
-            "offset": "D4",
+            "offset": "DC",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.subsystem"
           },
           {
             "kind": "comment",
-            "offset": "D6",
+            "offset": "DE",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.dllCharacteristics"
           },
           {
             "kind": "comment",
-            "offset": "D8",
+            "offset": "E0",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfStackReserve32"
           },
           {
             "kind": "comment",
-            "offset": "DC",
+            "offset": "E4",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfStackCommit32"
           },
           {
             "kind": "comment",
-            "offset": "E0",
+            "offset": "E8",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfHeapReserve32"
           },
           {
             "kind": "comment",
-            "offset": "E4",
+            "offset": "EC",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.sizeOfHeapCommit32"
           },
           {
             "kind": "comment",
-            "offset": "E8",
+            "offset": "F0",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.loaderFlags"
           },
           {
             "kind": "comment",
-            "offset": "EC",
+            "offset": "F4",
             "text": "MicrosoftPe._m_pe.optionalHdr.windows.numberOfRvaAndSizes"
           },
           {
             "kind": "comment",
-            "offset": "F0",
+            "offset": "F8",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exportTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "F4",
+            "offset": "FC",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exportTable.size"
           },
           {
             "kind": "comment",
-            "offset": "F8",
+            "offset": "100",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.importTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "FC",
+            "offset": "104",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.importTable.size"
           },
           {
             "kind": "comment",
-            "offset": "100",
+            "offset": "108",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.resourceTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "104",
+            "offset": "10C",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.resourceTable.size"
           },
           {
             "kind": "comment",
-            "offset": "108",
+            "offset": "110",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exceptionTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "10C",
+            "offset": "114",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.exceptionTable.size"
           },
           {
             "kind": "comment",
-            "offset": "110",
+            "offset": "118",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.certificateTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "114",
+            "offset": "11C",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.certificateTable.size"
           },
           {
             "kind": "comment",
-            "offset": "118",
+            "offset": "120",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.baseRelocationTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "11C",
+            "offset": "124",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.baseRelocationTable.size"
           },
           {
             "kind": "comment",
-            "offset": "120",
+            "offset": "128",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.debug.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "124",
+            "offset": "12C",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.debug.size"
           },
           {
             "kind": "comment",
-            "offset": "128",
+            "offset": "130",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.architecture.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "12C",
+            "offset": "134",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.architecture.size"
           },
           {
             "kind": "comment",
-            "offset": "130",
+            "offset": "138",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.globalPtr.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "134",
+            "offset": "13C",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.globalPtr.size"
           },
           {
             "kind": "comment",
-            "offset": "138",
+            "offset": "140",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.tlsTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "13C",
+            "offset": "144",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.tlsTable.size"
           },
           {
             "kind": "comment",
-            "offset": "140",
+            "offset": "148",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.loadConfigTable.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "144",
+            "offset": "14C",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.loadConfigTable.size"
           },
           {
             "kind": "comment",
-            "offset": "148",
+            "offset": "150",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.boundImport.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "14C",
+            "offset": "154",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.boundImport.size"
           },
           {
             "kind": "comment",
-            "offset": "150",
+            "offset": "158",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.iat.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "154",
+            "offset": "15C",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.iat.size"
           },
           {
             "kind": "comment",
-            "offset": "158",
+            "offset": "160",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.delayImportDescriptor.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "15C",
+            "offset": "164",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.delayImportDescriptor.size"
           },
           {
             "kind": "comment",
-            "offset": "160",
+            "offset": "168",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.clrRuntimeHeader.virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "164",
+            "offset": "16C",
             "text": "MicrosoftPe._m_pe.optionalHdr.dataDirs.clrRuntimeHeader.size"
           },
           {
             "kind": "comment",
-            "offset": "170",
+            "offset": "178",
             "text": "MicrosoftPe._m_pe.sections[0].name"
           },
           {
             "kind": "comment",
-            "offset": "178",
+            "offset": "180",
             "text": "MicrosoftPe._m_pe.sections[0].virtualSize"
           },
           {
             "kind": "comment",
-            "offset": "17C",
+            "offset": "184",
             "text": "MicrosoftPe._m_pe.sections[0].virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "180",
+            "offset": "188",
             "text": "MicrosoftPe._m_pe.sections[0].sizeOfRawData"
           },
           {
             "kind": "comment",
-            "offset": "184",
+            "offset": "18C",
             "text": "MicrosoftPe._m_pe.sections[0].pointerToRawData"
           },
           {
             "kind": "comment",
-            "offset": "188",
+            "offset": "190",
             "text": "MicrosoftPe._m_pe.sections[0].pointerToRelocations"
           },
           {
             "kind": "comment",
-            "offset": "18C",
+            "offset": "194",
             "text": "MicrosoftPe._m_pe.sections[0].pointerToLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "190",
+            "offset": "198",
             "text": "MicrosoftPe._m_pe.sections[0].numberOfRelocations"
           },
           {
             "kind": "comment",
-            "offset": "192",
+            "offset": "19A",
             "text": "MicrosoftPe._m_pe.sections[0].numberOfLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "194",
+            "offset": "19C",
             "text": "MicrosoftPe._m_pe.sections[0].characteristics"
           },
           {
@@ -1946,278 +1942,168 @@
           },
           {
             "kind": "comment",
-            "offset": "198",
+            "offset": "1A0",
             "text": "MicrosoftPe._m_pe.sections[1].name"
           },
           {
             "kind": "comment",
-            "offset": "1A0",
+            "offset": "1A8",
             "text": "MicrosoftPe._m_pe.sections[1].virtualSize"
           },
           {
             "kind": "comment",
-            "offset": "1A4",
+            "offset": "1AC",
             "text": "MicrosoftPe._m_pe.sections[1].virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "1A8",
+            "offset": "1B0",
             "text": "MicrosoftPe._m_pe.sections[1].sizeOfRawData"
           },
           {
             "kind": "comment",
-            "offset": "1AC",
+            "offset": "1B4",
             "text": "MicrosoftPe._m_pe.sections[1].pointerToRawData"
           },
           {
             "kind": "comment",
-            "offset": "1B0",
+            "offset": "1B8",
             "text": "MicrosoftPe._m_pe.sections[1].pointerToRelocations"
           },
           {
             "kind": "comment",
-            "offset": "1B4",
+            "offset": "1BC",
             "text": "MicrosoftPe._m_pe.sections[1].pointerToLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "1B8",
+            "offset": "1C0",
             "text": "MicrosoftPe._m_pe.sections[1].numberOfRelocations"
           },
           {
             "kind": "comment",
-            "offset": "1BA",
+            "offset": "1C2",
             "text": "MicrosoftPe._m_pe.sections[1].numberOfLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "1BC",
+            "offset": "1C4",
             "text": "MicrosoftPe._m_pe.sections[1].characteristics"
           },
           {
             "kind": "comment",
-            "offset": "3FA00",
+            "offset": "800",
             "text": "MicrosoftPe._m_pe.sections[1]._m_body"
           },
           {
             "kind": "comment",
-            "offset": "1C0",
+            "offset": "1C8",
             "text": "MicrosoftPe._m_pe.sections[2].name"
           },
           {
             "kind": "comment",
-            "offset": "1C8",
+            "offset": "1D0",
             "text": "MicrosoftPe._m_pe.sections[2].virtualSize"
           },
           {
             "kind": "comment",
-            "offset": "1CC",
+            "offset": "1D4",
             "text": "MicrosoftPe._m_pe.sections[2].virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "1D0",
+            "offset": "1D8",
             "text": "MicrosoftPe._m_pe.sections[2].sizeOfRawData"
           },
           {
             "kind": "comment",
-            "offset": "1D4",
+            "offset": "1DC",
             "text": "MicrosoftPe._m_pe.sections[2].pointerToRawData"
           },
           {
             "kind": "comment",
-            "offset": "1D8",
+            "offset": "1E0",
             "text": "MicrosoftPe._m_pe.sections[2].pointerToRelocations"
           },
           {
             "kind": "comment",
-            "offset": "1DC",
+            "offset": "1E4",
             "text": "MicrosoftPe._m_pe.sections[2].pointerToLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "1E0",
+            "offset": "1E8",
             "text": "MicrosoftPe._m_pe.sections[2].numberOfRelocations"
           },
           {
             "kind": "comment",
-            "offset": "1E2",
+            "offset": "1EA",
             "text": "MicrosoftPe._m_pe.sections[2].numberOfLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "1E4",
+            "offset": "1EC",
             "text": "MicrosoftPe._m_pe.sections[2].characteristics"
           },
           {
             "kind": "comment",
-            "offset": "4D000",
+            "offset": "A00",
             "text": "MicrosoftPe._m_pe.sections[2]._m_body"
           },
           {
             "kind": "comment",
-            "offset": "1E8",
+            "offset": "1F0",
             "text": "MicrosoftPe._m_pe.sections[3].name"
           },
           {
             "kind": "comment",
-            "offset": "1F0",
+            "offset": "1F8",
             "text": "MicrosoftPe._m_pe.sections[3].virtualSize"
           },
           {
             "kind": "comment",
-            "offset": "1F4",
+            "offset": "1FC",
             "text": "MicrosoftPe._m_pe.sections[3].virtualAddress"
           },
           {
             "kind": "comment",
-            "offset": "1F8",
+            "offset": "200",
             "text": "MicrosoftPe._m_pe.sections[3].sizeOfRawData"
           },
           {
             "kind": "comment",
-            "offset": "1FC",
+            "offset": "204",
             "text": "MicrosoftPe._m_pe.sections[3].pointerToRawData"
           },
           {
             "kind": "comment",
-            "offset": "200",
+            "offset": "208",
             "text": "MicrosoftPe._m_pe.sections[3].pointerToRelocations"
           },
           {
             "kind": "comment",
-            "offset": "204",
+            "offset": "20C",
             "text": "MicrosoftPe._m_pe.sections[3].pointerToLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "208",
+            "offset": "210",
             "text": "MicrosoftPe._m_pe.sections[3].numberOfRelocations"
           },
           {
             "kind": "comment",
-            "offset": "20A",
+            "offset": "212",
             "text": "MicrosoftPe._m_pe.sections[3].numberOfLinenumbers"
           },
           {
             "kind": "comment",
-            "offset": "20C",
+            "offset": "214",
             "text": "MicrosoftPe._m_pe.sections[3].characteristics"
           },
           {
             "kind": "comment",
-            "offset": "4DA00",
+            "offset": "C00",
             "text": "MicrosoftPe._m_pe.sections[3]._m_body"
-          },
-          {
-            "kind": "comment",
-            "offset": "210",
-            "text": "MicrosoftPe._m_pe.sections[4].name"
-          },
-          {
-            "kind": "comment",
-            "offset": "218",
-            "text": "MicrosoftPe._m_pe.sections[4].virtualSize"
-          },
-          {
-            "kind": "comment",
-            "offset": "21C",
-            "text": "MicrosoftPe._m_pe.sections[4].virtualAddress"
-          },
-          {
-            "kind": "comment",
-            "offset": "220",
-            "text": "MicrosoftPe._m_pe.sections[4].sizeOfRawData"
-          },
-          {
-            "kind": "comment",
-            "offset": "224",
-            "text": "MicrosoftPe._m_pe.sections[4].pointerToRawData"
-          },
-          {
-            "kind": "comment",
-            "offset": "228",
-            "text": "MicrosoftPe._m_pe.sections[4].pointerToRelocations"
-          },
-          {
-            "kind": "comment",
-            "offset": "22C",
-            "text": "MicrosoftPe._m_pe.sections[4].pointerToLinenumbers"
-          },
-          {
-            "kind": "comment",
-            "offset": "230",
-            "text": "MicrosoftPe._m_pe.sections[4].numberOfRelocations"
-          },
-          {
-            "kind": "comment",
-            "offset": "232",
-            "text": "MicrosoftPe._m_pe.sections[4].numberOfLinenumbers"
-          },
-          {
-            "kind": "comment",
-            "offset": "234",
-            "text": "MicrosoftPe._m_pe.sections[4].characteristics"
-          },
-          {
-            "kind": "comment",
-            "offset": "4DC00",
-            "text": "MicrosoftPe._m_pe.sections[4]._m_body"
-          },
-          {
-            "kind": "comment",
-            "offset": "238",
-            "text": "MicrosoftPe._m_pe.sections[5].name"
-          },
-          {
-            "kind": "comment",
-            "offset": "240",
-            "text": "MicrosoftPe._m_pe.sections[5].virtualSize"
-          },
-          {
-            "kind": "comment",
-            "offset": "244",
-            "text": "MicrosoftPe._m_pe.sections[5].virtualAddress"
-          },
-          {
-            "kind": "comment",
-            "offset": "248",
-            "text": "MicrosoftPe._m_pe.sections[5].sizeOfRawData"
-          },
-          {
-            "kind": "comment",
-            "offset": "24C",
-            "text": "MicrosoftPe._m_pe.sections[5].pointerToRawData"
-          },
-          {
-            "kind": "comment",
-            "offset": "250",
-            "text": "MicrosoftPe._m_pe.sections[5].pointerToRelocations"
-          },
-          {
-            "kind": "comment",
-            "offset": "254",
-            "text": "MicrosoftPe._m_pe.sections[5].pointerToLinenumbers"
-          },
-          {
-            "kind": "comment",
-            "offset": "258",
-            "text": "MicrosoftPe._m_pe.sections[5].numberOfRelocations"
-          },
-          {
-            "kind": "comment",
-            "offset": "25A",
-            "text": "MicrosoftPe._m_pe.sections[5].numberOfLinenumbers"
-          },
-          {
-            "kind": "comment",
-            "offset": "25C",
-            "text": "MicrosoftPe._m_pe.sections[5].characteristics"
-          },
-          {
-            "kind": "comment",
-            "offset": "4DE00",
-            "text": "MicrosoftPe._m_pe.sections[5]._m_body"
           }
         ],
         "colors": [
@@ -2234,24 +2120,6 @@
             "color": "yellow"
           },
           {
-            "offset": "78",
-            "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "7C",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "7E",
-            "length": "2",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
             "offset": "80",
             "length": "4",
             "attribute": "9F",
@@ -2259,7 +2127,13 @@
           },
           {
             "offset": "84",
-            "length": "4",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "86",
+            "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2271,43 +2145,43 @@
           },
           {
             "offset": "8C",
-            "length": "2",
+            "length": "4",
             "attribute": "F9",
             "color": "yellow"
-          },
-          {
-            "offset": "8E",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
           },
           {
             "offset": "90",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "92",
-            "length": "1",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "93",
-            "length": "1",
+            "length": "4",
             "attribute": "9F",
             "color": "cyan"
           },
           {
             "offset": "94",
-            "length": "4",
+            "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
           {
+            "offset": "96",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
             "offset": "98",
-            "length": "4",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "9A",
+            "length": "1",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "9B",
+            "length": "1",
             "attribute": "9F",
             "color": "cyan"
           },
@@ -2355,25 +2229,13 @@
           },
           {
             "offset": "B8",
-            "length": "2",
+            "length": "4",
             "attribute": "9F",
             "color": "cyan"
-          },
-          {
-            "offset": "BA",
-            "length": "2",
-            "attribute": "F9",
-            "color": "yellow"
           },
           {
             "offset": "BC",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "BE",
-            "length": "2",
+            "length": "4",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2391,13 +2253,25 @@
           },
           {
             "offset": "C4",
-            "length": "4",
+            "length": "2",
             "attribute": "9F",
             "color": "cyan"
           },
           {
+            "offset": "C6",
+            "length": "2",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
             "offset": "C8",
-            "length": "4",
+            "length": "2",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "CA",
+            "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2415,25 +2289,25 @@
           },
           {
             "offset": "D4",
-            "length": "2",
+            "length": "4",
             "attribute": "9F",
             "color": "cyan"
-          },
-          {
-            "offset": "D6",
-            "length": "2",
-            "attribute": "F9",
-            "color": "yellow"
           },
           {
             "offset": "D8",
             "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "DC",
+            "length": "2",
             "attribute": "9F",
             "color": "cyan"
           },
           {
-            "offset": "DC",
-            "length": "4",
+            "offset": "DE",
+            "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2464,14 +2338,14 @@
           {
             "offset": "F0",
             "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
+            "attribute": "9F",
+            "color": "cyan"
           },
           {
             "offset": "F4",
             "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
+            "attribute": "F9",
+            "color": "yellow"
           },
           {
             "offset": "F8",
@@ -2642,20 +2516,20 @@
             "color": "cyan"
           },
           {
-            "offset": "170",
-            "length": "8",
+            "offset": "168",
+            "length": "4",
             "attribute": "F9",
             "color": "yellow"
           },
           {
-            "offset": "178",
+            "offset": "16C",
             "length": "4",
             "attribute": "9F",
             "color": "cyan"
           },
           {
-            "offset": "17C",
-            "length": "4",
+            "offset": "178",
+            "length": "8",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2685,43 +2559,43 @@
           },
           {
             "offset": "190",
+            "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "194",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "198",
             "length": "2",
             "attribute": "9F",
             "color": "cyan"
           },
           {
-            "offset": "192",
+            "offset": "19A",
             "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
           {
-            "offset": "194",
+            "offset": "19C",
             "length": "4",
             "attribute": "9F",
             "color": "cyan"
           },
           {
             "offset": "400",
-            "length": "3F600",
+            "length": "400",
             "attribute": "F9",
             "color": "yellow"
-          },
-          {
-            "offset": "198",
-            "length": "8",
-            "attribute": "9F",
-            "color": "cyan"
           },
           {
             "offset": "1A0",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "1A4",
-            "length": "4",
+            "length": "8",
             "attribute": "9F",
             "color": "cyan"
           },
@@ -2751,43 +2625,43 @@
           },
           {
             "offset": "1B8",
-            "length": "2",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "1BA",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "1BC",
             "length": "4",
             "attribute": "F9",
             "color": "yellow"
           },
           {
-            "offset": "3FA00",
-            "length": "D600",
+            "offset": "1BC",
+            "length": "4",
             "attribute": "9F",
             "color": "cyan"
           },
           {
             "offset": "1C0",
-            "length": "8",
+            "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
           {
-            "offset": "1C8",
-            "length": "4",
+            "offset": "1C2",
+            "length": "2",
             "attribute": "9F",
             "color": "cyan"
           },
           {
-            "offset": "1CC",
+            "offset": "1C4",
             "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "800",
+            "length": "200",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "1C8",
+            "length": "8",
             "attribute": "F9",
             "color": "yellow"
           },
@@ -2817,43 +2691,43 @@
           },
           {
             "offset": "1E0",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "1E2",
-            "length": "2",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "1E4",
             "length": "4",
             "attribute": "9F",
             "color": "cyan"
           },
           {
-            "offset": "4D000",
-            "length": "A00",
+            "offset": "1E4",
+            "length": "4",
             "attribute": "F9",
             "color": "yellow"
           },
           {
             "offset": "1E8",
-            "length": "8",
+            "length": "2",
             "attribute": "9F",
             "color": "cyan"
           },
           {
-            "offset": "1F0",
-            "length": "4",
+            "offset": "1EA",
+            "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
           {
-            "offset": "1F4",
+            "offset": "1EC",
             "length": "4",
+            "attribute": "9F",
+            "color": "cyan"
+          },
+          {
+            "offset": "A00",
+            "length": "200",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "1F0",
+            "length": "8",
             "attribute": "9F",
             "color": "cyan"
           },
@@ -2883,157 +2757,37 @@
           },
           {
             "offset": "208",
-            "length": "2",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "20A",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "20C",
             "length": "4",
             "attribute": "F9",
             "color": "yellow"
           },
           {
-            "offset": "4DA00",
-            "length": "200",
+            "offset": "20C",
+            "length": "4",
             "attribute": "9F",
             "color": "cyan"
           },
           {
             "offset": "210",
-            "length": "8",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "218",
-            "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "21C",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "220",
-            "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "224",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "228",
-            "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "22C",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "230",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "232",
             "length": "2",
             "attribute": "F9",
             "color": "yellow"
           },
           {
-            "offset": "234",
-            "length": "4",
+            "offset": "212",
+            "length": "2",
             "attribute": "9F",
             "color": "cyan"
           },
           {
-            "offset": "4DC00",
+            "offset": "214",
+            "length": "4",
+            "attribute": "F9",
+            "color": "yellow"
+          },
+          {
+            "offset": "C00",
             "length": "200",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "238",
-            "length": "8",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "240",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "244",
-            "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "248",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "24C",
-            "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "250",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "254",
-            "length": "4",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "258",
-            "length": "2",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "25A",
-            "length": "2",
-            "attribute": "9F",
-            "color": "cyan"
-          },
-          {
-            "offset": "25C",
-            "length": "4",
-            "attribute": "F9",
-            "color": "yellow"
-          },
-          {
-            "offset": "4DE00",
-            "length": "3200",
             "attribute": "9F",
             "color": "cyan"
           }
@@ -3221,7 +2975,7 @@
             "service": "Window",
             "title": "",
             "text": [
-              "HDR: Checksum is zero (0005B2ED)"
+              "HDR: Checksum is zero (0000A047)"
             ],
             "answer": "",
             "result": 0
@@ -3309,212 +3063,25 @@
         "exchanges": [
           {
             "service": "Menu",
-            "title": " Total references: 28397 ",
+            "title": " Total references: 14 ",
             "text": [
-              "00400000 <- 0041B5FA: dw      -112122",
-              "00400000 <- 004315D7: cmp     -202199",
-              "00400000 <- 004315D8: add     -202200",
-              "00400000 <- 004315E4: cmp     -202212",
-              "00400000 <- 004315E5: mov     -202213",
-              "00400000 <- 00431600: or      -202240",
-              "00400000 <- 00431601: mov     -202241",
-              "00400000 <- 0043B49A: push    -242842",
-              "00400000 <- 0043B4AD: or      -242861",
-              "00400000 <- 0043B4AE: sub     -242862",
-              "00400000 <- 0043B4B4: push    -242868",
-              "00400000 <- 0044494A: dw      -280906",
-              "00400000 <- 00445EBE: dw      -286398",
-              "00400000 <- 0044927C: dw      -299644",
-              "00400000 <- 004492BE: dw      -299710",
-              "00400000 <- 00449306: dw      -299782",
-              "00400000 <- 00449352: dw      -299858",
-              "00400000 <- 0045310F: dw      -340239",
-              "00400000 <- 00453202: dw      -340482",
-              "00400004 <- 004552B2: dw      -348846",
-              "0040000D <- 0043C9C6: dw      -248249",
-              "00400018 <- 004315F6: cmp     -202206",
-              "0040003C <- 004315DF: mov     -202147",
-              "00400041 <- 0044CDB6: dw      -314741",
-              "00400041 <- 0044CDD6: dw      -314773",
-              "00400042 <- 0044D7A2: dw      -317280",
-              "00400042 <- 0044D7B2: dw      -317296",
-              "00400042 <- 0044D7D2: dw      -317328",
-              "00400042 <- 0044D7E2: dw      -317344",
-              "00400042 <- 0044D802: dw      -317376",
-              "00400042 <- 0044DC82: dw      -318528",
-              "00400042 <- 0044DC92: dw      -318544",
-              "00400043 <- 0044E346: dw      -320259",
-              "00400044 <- 0044443A: dw      -279542",
-              "00400044 <- 00444462: dw      -279582",
-              "00400044 <- 004444E2: dw      -279710",
-              "00400044 <- 0044456A: dw      -279846",
-              "00400044 <- 004445A2: dw      -279902",
-              "00400044 <- 004445B2: dw      -279918",
-              "00400044 <- 004446C6: dw      -280194",
-              "00400044 <- 004446D6: dw      -280210",
-              "00400044 <- 004446E6: dw      -280226",
-              "00400044 <- 004446F6: dw      -280242",
-              "00400044 <- 00444706: dw      -280258",
-              "00400044 <- 0044476A: dw      -280358",
-              "00400044 <- 004447C6: dw      -280450",
-              "00400044 <- 004447D6: dw      -280466",
-              "00400044 <- 004447E6: dw      -280482",
-              "00400044 <- 004447F6: dw      -280498",
-              "00400044 <- 00444806: dw      -280514",
-              "00400044 <- 00446F76: dw      -290610",
-              "00400044 <- 00447B32: dw      -293614",
-              "00400044 <- 0044C616: dw      -312786",
-              "00400044 <- 0044CA66: dw      -313890",
-              "00400044 <- 0044CDA6: dw      -314722",
-              "00400044 <- 0044D206: dw      -315842",
-              "00400044 <- 0044D266: dw      -315938",
-              "00400044 <- 0044D3CE: dw      -316298",
-              "00400044 <- 0044D782: dw      -317246",
-              "00400044 <- 0044D96E: dw      -317738",
-              "00400044 <- 0044DC62: dw      -318494",
-              "00400044 <- 0044DD16: dw      -318674",
-              "004000FA <- 0043C789: dw      -247439",
-              "004000FA <- 0043C854: dw      -247642",
-              "004000FB <- 004078E0: sbb     -30693",
-              "00400100 <- 004474C7: dw      -291783",
-              "00400A00 <- 004474CF: dw      -289487",
-              "00400CBE <- 00402B38: call    -7802",
-              "00400DB1 <- 0044878B: dw      -293338",
-              "00401000 <- 004010FC: call    -252",
-              "00401000 <- 00416D07: call    -89351",
-              "00401000 <- 00416ED4: call    -89812",
-              "00401000 <- 0041EE6C: call    -122476",
-              "00401000 <- 00428F0B: call    -163595",
-              "00401000 <- 0042904B: call    -163915",
-              "0040100B <- 0040100D: jbe     -2",
-              "0040100F <- 0040100A: jc      +5",
-              "00401028 <- 00401002: jz      +38",
-              "0040102C <- 00401006: jl      +38",
-              "00401030 <- 004411A8: dw      -262520",
-              "00401030 <- 004451BC: dw      -278924",
-              "00401030 <- 004453AC: dw      -279420",
-              "00401030 <- 00445D88: dw      -281944",
-              "00401030 <- 004467C4: dw      -284564",
-              "00401030 <- 004467D4: dw      -284580",
-              "00401030 <- 004467E4: dw      -284596",
-              "00401043 <- 0040103D: jo      +6",
-              "0040104F <- 0040103A: jz      +21",
-              "00401060 <- 00405ECF: dw      -20079",
-              "00401060 <- 00405F45: call    -20197",
-              "00401060 <- 004245A4: dw      -144708",
-              "00401060 <- 0042464F: call    -144879",
-              "004010A5 <- 00401094: jz      +17",
-              "004010A8 <- 0040109E: jnz     +10",
-              "004010B2 <- 004010AC: js      +6",
-              "004010B3 <- 004010A9: jnz     +10",
-              "004010B6 <- 004010B8: jbe     -2",
-              "004010BA <- 004010B5: jc      +5",
-              "004010BC <- 004010B2: js      +10",
-              "004010CA <- 004010AF: jz      +27",
-              "004010E0 <- 0044C490: dw      -308144",
-              "00401102 <- 004010F8: jc      +10",
-              "00401104 <- 004010F2: jz      +18",
-              "00401110 <- 00405ED6: dw      -19910",
-              "00401110 <- 004245AB: dw      -144539",
-              "00401167 <- 0040115D: jnz     +10",
-              "00401180 <- 0044C4BC: dw      -308028",
-              "00401198 <- 0040118E: jnz     +10",
-              "0040119B <- 00401210: jnp     -117",
-              "004011A0 <- 0042D3A6: call    -180742",
-              "004011BC <- 004011AA: jge     +18",
-              "004011D1 <- 004011FF: jge     -46",
-              "00401202 <- 004011DC: jl      +38",
-              "00401220 <- 004012FE: jnz     -222",
-              "00401220 <- 004013C5: jnz     -421",
-              "00401234 <- 00401214: jmps    +32",
-              "00401234 <- 00401388: jnz     -340",
-              "00401279 <- 00401278: loope   +1",
-              "00401292 <- 00401286: loopne  +12",
-              "00401293 <- 00401308: loopne  -117",
-              "004012A0 <- 00401247: jnz     +89",
-              "004012C0 <- 004012A8: jnc     +24",
-              "004012C5 <- 004012FB: jge     -54",
-              "004012D5 <- 0040134B: loopne  -118",
-              "004012D7 <- 004012C5: jnc     +18",
-              "004012D9 <- 0040128F: jmps    +74",
-              "004012ED <- 004012B6: jmps    +55",
-              "004012ED <- 004012D5: jmps    +24",
-              "00401304 <- 004013CB: jmp     -199",
-              "00401317 <- 0040130F: jmps    +8",
-              "00401326 <- 00401348: jnz     -34",
-              "00401328 <- 0040135A: jge     -50",
-              "00401330 <- 00401319: jnc     +23",
-              "0040133B <- 0040135D: jge     -34",
-              "00401344 <- 004013B7: loopne  -115",
-              "00401347 <- 00401379: jge     -50",
-              "0040134D <- 0040130C: loope   +65",
-              "00401359 <- 00401343: ja      +22",
-              "0040135E <- 00401395: loopne  -55",
-              "00401372 <- 00401331: jecxz   +65",
-              "00401372 <- 004013A4: jge     -50",
-              "0040137D <- 00401328: jmps    +85",
-              "0040137D <- 00401357: jmps    +38",
-              "00401382 <- 0040137F: loopne  +3",
-              "00401387 <- 004013B9: jge     -50",
-              "0040138C <- 004013C2: jge     -54",
-              "00401390 <- 004012F4: ja      +156",
-              "004013CF <- 004013FD: jge     -46",
-              "004013D0 <- 004011D2: jz      +510",
-              "004013E3 <- 0040140D: jnz     -42",
-              "004013E5 <- 0040122E: jz      +439",
-              "004013E5 <- 0040138E: jmps    +87",
-              "004013F9 <- 0040124F: ja      +426",
-              "004013F9 <- 00401258: jz      +417",
-              "004013F9 <- 0040126F: jc      +394",
-              "0040140C <- 00401437: loop    -43",
-              "0040141A <- 00401448: jge     -46",
-              "0040141F <- 004013F7: jmps    +40",
-              "0040141F <- 0040140A: jz      +21",
-              "00401424 <- 0040144E: jnz     -42",
-              "00401433 <- 004011F1: jz      +578",
-              "00401440 <- 0044C4E8: dw      -307368",
-              "00401460 <- 0040144B: jz      +21",
-              "00401470 <- 0040AD21: call    -39089",
-              "00401470 <- 0041BD74: call    -108804",
-              "00401479 <- 004014AB: jge     -50",
-              "0040147F <- 004014F4: loopne  -117",
-              "00401487 <- 004014C5: jge     -62",
-              "004014A0 <- 0040148E: jge     +18",
-              "004014C8 <- 00401543: loopne  -123",
-              "004014F4 <- 0040151E: jge     -42",
-              "004014FB <- 004014BF: jz      +60",
-              "004014FB <- 00401521: jnz     -38",
-              "004014FD <- 004014D7: jl      +38",
-              "004014FF <- 00401574: loopne  -117",
-              "00401502 <- 004014C8: jz      +58",
-              "00401516 <- 004014CF: jz      +71",
-              "0040151B <- 004014F9: jmps    +34",
-              "00401525 <- 00401596: loopne  -113",
-              "00401533 <- 004015AC: loopne  -121",
-              "00401536 <- 0040166D: jmp     -311",
-              "00401543 <- 0040153E: ja      +5",
-              "00401544 <- 004014CE: loopne  +118",
-              "00401547 <- 00401534: jz      +19",
-              "00401557 <- 0040168E: jmp     -311",
-              "00401570 <- 00401592: jnz     -34",
-              "00401577 <- 00401595: jnz     -30",
-              "0040157A <- 004015B8: jge     -62",
-              "00401580 <- 004015E5: ja      -101",
-              "00401580 <- 004015F9: jmps    -121",
-              "0040158D <- 004015AB: jnz     -30",
-              "00401594 <- 004015DB: jz      -71",
-              "00401597 <- 0040157E: jmps    +25",
-              "004015A7 <- 0040161A: loopne  -115",
-              "004015B7 <- 004015D9: jnz     -34",
-              "004015C4 <- 0040161E: jmps    -90",
-              "004015D1 <- 004015FF: jge     -46",
-              "004015D3 <- 004015CE: jbe     +5",
-              "004015D4 <- 004015C2: jz      +18",
-              "004015D5 <- 004015F7: jnz     -34"
+              "00401013 <- 00401011: jmps    +2",
+              "00401040 <- 00401015: call    +43",
+              "00401040 <- 0040110E: call    -206",
+              "00401040 <- 0040300C: dw      -8140",
+              "0040104A <- 0040104B: jnz     -1",
+              "0040104D <- 00401048: jz      +5",
+              "00401100 <- 00401010: call    +240",
+              "00401100 <- 00403008: dw      -7944",
+              "00402000 <- 0040101C: call    +4068",
+              "00402004 <- 00401005: call    +4095",
+              "00403000 <- 0040100A: add     +8182",
+              "00403000 <- 0040100B: mov     +8181",
+              "00403004 <- 00401040: mov     +8132",
+              "0040300C <- 00401108: call    +7940"
             ],
             "answer": "",
-            "result": 0,
-            "text_lines": 28397
+            "result": 0
           }
         ],
         "notes": [
@@ -3588,8 +3155,8 @@
         "Enter"
       ],
       "input": "pe.exe",
-      "exit_code": 1,
-      "stderr": "hiewbie: the module crashed (exception C0000005 at ntdll.dll+8D497, reading 00000037)",
+      "exit_code": 0,
+      "stderr": "",
       "report": {
         "schema_version": 2,
         "module": {
@@ -3606,8 +3173,7 @@
             "\u2558\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2567\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255b"
           ]
         },
-        "result": null,
-        "error": "the module crashed (exception C0000005 at ntdll.dll+8D497, reading 00000037)",
+        "result": 0,
         "set_offset": null,
         "set_mode": null,
         "exchanges": [
@@ -4305,7 +3871,7 @@
         "--hem-answer",
         "F12"
       ],
-      "input": "pe.exe",
+      "input": "symbols.exe",
       "exit_code": 0,
       "stderr": "",
       "report": {
@@ -6022,7 +5588,7 @@
         "--mode",
         "code",
         "--offset",
-        "3F970",
+        "704",
         "--hem-answer",
         "Esc"
       ],
@@ -6054,7 +5620,7 @@
             "service": "GetString",
             "title": " Bad... ",
             "text": [
-              " MZ+3F970: Tail of section #1 (\".text\") "
+              " MZ+704: Tail of section #1 (\".text\") "
             ],
             "answer": "Esc",
             "result": 0
@@ -6198,35 +5764,25 @@
           "Data execution prevention is off for this run: PE_WIN9X.hem is not marked compatible with it"
         ],
         "proposed_edit": {
-          "summary": "-11 +11 bytes in 1 range, 000000B8-000000C2",
+          "summary": "-9 +9 bytes in 1 range, 000000C0-000000C8",
           "ranges": 1,
-          "changed_bytes": "11",
+          "changed_bytes": "9",
           "copied": true
         }
       },
       "copy": {
-        "size": 331776,
-        "sha256": "573d4b4b2c9ba6943abc510df8c430e2231572acd0d41d43b3cc5caa8b812a53",
+        "size": 3584,
+        "sha256": "e9eae16ee663245845d9f93dc1ce643af6b52b97cd456b839a025f10ce3f653c",
         "changed": [
           {
-            "offset": "B8",
-            "before": "05",
+            "offset": "C0",
+            "before": "06",
             "after": "01"
           },
           {
-            "offset": "BA",
-            "before": "01",
-            "after": "00"
-          },
-          {
-            "offset": "C0",
-            "before": "05",
+            "offset": "C8",
+            "before": "06",
             "after": "04"
-          },
-          {
-            "offset": "C2",
-            "before": "01",
-            "after": "00"
           }
         ]
       }
@@ -6664,8 +6220,8 @@
     },
     {
       "name": "dosstub.bin",
-      "size": 120,
-      "sha256": "bbec96f83a7ebfe16114934dab38b796ae296bfcc8ff6c8bc97511f872dec86d"
+      "size": 128,
+      "sha256": "4a69dfa284b60be80f266013c58d93bff84486f51a83b910e7baf2c133fed229"
     },
     {
       "name": "orig.bin.CRK",
@@ -6675,39 +6231,29 @@
     },
     {
       "name": "pe.exe.pe",
-      "size": 1633,
-      "sha256": "9d32e7064b62659921058f001b5833796d905f99245b1c25e18177db87c0bb9d",
-      "text": "PEHeader\n\tcpuType 0x14c\n\tnumSections 0x6\n\tdateStamp 0x6b1e6daa\n\tsymbolTable 0x0\n\tnumSymbols 0x0\n\toptionalHeaderSize 0xe0\n\tflags 0x122\n\tdosStub dosstub.bin\n\nNTOptionalHeader\n\tmagic 0x10b\n\tlinkerMajor 0xe\n\tlinkerMinor 0x0\n\tcodeSize 0x3f600\n\tinitDataSize 0x11600\n\tuninitDataSize 0x0\n\tentryPoint 0x3e4d2\n\tcodeBase 0x1000\n\tdataBase 0x0\n\timageBase 0x400000\n\tsectionAlign 0x1000\n\tfileAlign 0x200\n\tosMajor 0x5\n\tosMinor 0x1\n\timageMajor 0x0\n\timageMinor 0x0\n\tsubsystemMajor 0x5\n\tsubsystemMinor 0x1\n\treserved 0x0\n\timageSize 0x57000\n\theadersSize 0x400\n\tchecksum 0x0\n\tsubsystem 0x3\n\tdllFlags 0x8040\n\tstackReserveSize 0x100000\n\tstackCommitSize 0x1000\n\theapReserveSize 0x100000\n\theapCommitSize 0x1000\n\tloaderFlags 0x0\n\tnumDataDirectories 0x10\n\nDataDirectories\n\t;RVA\t\tSize\n\t0x0\t\t0x0\t\t; Export\n\t0x4b850\t\t0x64\t\t; Import\n\t0x0\t\t0x0\t\t; Resource\n\t0x0\t\t0x0\t\t; Exception\n\t0x0\t\t0x0\t\t; Security\n\t0x53000\t\t0x301c\t\t; BaseReloc\n\t0x4b608\t\t0x1c\t\t; Debug\n\t0x0\t\t0x0\t\t; Copyright\n\t0x0\t\t0x0\t\t; GlobalPtr\n\t0x49268\t\t0x18\t\t; TlsData\n\t0x491a8\t\t0xc0\t\t; LoadConfig\n\t0x0\t\t0x0\t\t; BoundImport\n\t0x4ba6c\t\t0x1b8\t\t; IAT\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\nSections\n\t;Name\tVSize\tRVA\tSize\tOffset\tRel\tLines\t#Rel\t#Line\tFlags\t\tFilename\n\t.text\t0x3f56c\t0x1000\t0x3f600\t0x400\t0x0\t0x0\t0x0\t0x0\t0x60000020\tsection0.bin\n\t.rdata\t0xd47c\t0x41000\t0xd600\t0x3fa00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection1.bin\n\t.data\t0x13d4\t0x4f000\t0xa00\t0x4d000\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection2.bin\n\t.gfids\t0x8c\t0x51000\t0x200\t0x4da00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection3.bin\n\t.tls\t0x52\t0x52000\t0x200\t0x4dc00\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection4.bin\n\t.reloc\t0x301c\t0x53000\t0x3200\t0x4de00\t0x0\t0x0\t0x0\t0x0\t0x42000040\tsection5.bin\n"
+      "size": 1439,
+      "sha256": "5124c416b90faa10ee03270396fd6945c064c411035756d4875d94f0401d51af",
+      "text": "PEHeader\n\tcpuType 0x14c\n\tnumSections 0x4\n\tdateStamp 0x5f5e1000\n\tsymbolTable 0x0\n\tnumSymbols 0x0\n\toptionalHeaderSize 0xe0\n\tflags 0x102\n\tdosStub dosstub.bin\n\nNTOptionalHeader\n\tmagic 0x10b\n\tlinkerMajor 0xe\n\tlinkerMinor 0x0\n\tcodeSize 0x400\n\tinitDataSize 0x400\n\tuninitDataSize 0x0\n\tentryPoint 0x1000\n\tcodeBase 0x1000\n\tdataBase 0x2000\n\timageBase 0x400000\n\tsectionAlign 0x1000\n\tfileAlign 0x200\n\tosMajor 0x6\n\tosMinor 0x0\n\timageMajor 0x0\n\timageMinor 0x0\n\tsubsystemMajor 0x6\n\tsubsystemMinor 0x0\n\treserved 0x0\n\timageSize 0x5000\n\theadersSize 0x400\n\tchecksum 0x0\n\tsubsystem 0x3\n\tdllFlags 0x8140\n\tstackReserveSize 0x100000\n\tstackCommitSize 0x1000\n\theapReserveSize 0x100000\n\theapCommitSize 0x1000\n\tloaderFlags 0x0\n\tnumDataDirectories 0x10\n\nDataDirectories\n\t;RVA\t\tSize\n\t0x0\t\t0x0\t\t; Export\n\t0x2010\t\t0x28\t\t; Import\n\t0x0\t\t0x0\t\t; Resource\n\t0x0\t\t0x0\t\t; Exception\n\t0x0\t\t0x0\t\t; Security\n\t0x4000\t\t0x20\t\t; BaseReloc\n\t0x0\t\t0x0\t\t; Debug\n\t0x0\t\t0x0\t\t; Copyright\n\t0x0\t\t0x0\t\t; GlobalPtr\n\t0x0\t\t0x0\t\t; TlsData\n\t0x0\t\t0x0\t\t; LoadConfig\n\t0x0\t\t0x0\t\t; BoundImport\n\t0x2000\t\t0xc\t\t; IAT\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\nSections\n\t;Name\tVSize\tRVA\tSize\tOffset\tRel\tLines\t#Rel\t#Line\tFlags\t\tFilename\n\t.text\t0x300\t0x1000\t0x400\t0x400\t0x0\t0x0\t0x0\t0x0\t0x60000020\tsection0.bin\n\t.rdata\t0x8f\t0x2000\t0x200\t0x800\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection1.bin\n\t.data\t0x30\t0x3000\t0x200\t0xa00\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection2.bin\n\t.reloc\t0x20\t0x4000\t0x200\t0xc00\t0x0\t0x0\t0x0\t0x0\t0x42000040\tsection3.bin\n"
     },
     {
       "name": "section0.bin",
-      "size": 259584,
-      "sha256": "272faf90f4a824e8b79cc195bfcd5099a16fd0465dde6c78f61568c560388936"
+      "size": 1024,
+      "sha256": "b37c40ec0b6d5228ba527e9829605c59917398452fbb17a47dcd4f36dba2ad98"
     },
     {
       "name": "section1.bin",
-      "size": 54784,
-      "sha256": "2a261fb3bb76f5d700d060b8bbddc52c7bf190cabf952d6b039c1e3dcf32115e"
+      "size": 512,
+      "sha256": "c5f0df291e242788da489fda3c4d37b4236c49c1764dcbcc1af0e7dcdc983395"
     },
     {
       "name": "section2.bin",
-      "size": 2560,
-      "sha256": "6ffb50c5054f044a8f797206c23e202474f92f18f23b91df9ed17daf2d1c19ea"
+      "size": 512,
+      "sha256": "011f36542ebfdc1a5668148fd7fdefd6a27b86c95acc3c0618641aaa993162bc"
     },
     {
       "name": "section3.bin",
       "size": 512,
-      "sha256": "700ac1e751503ce3f2b979f92d02d20982383aee775cd46d73c4ea8f40e41475"
-    },
-    {
-      "name": "section4.bin",
-      "size": 512,
-      "sha256": "c9c6150b2eef58b8fad1111c2adcd4620845c359d839a9fe3d1f4b84983283fd"
-    },
-    {
-      "name": "section5.bin",
-      "size": 12800,
-      "sha256": "80e02ea5b2b8ccc1a3586450e6f3922b2f6a652e5d34f88b6f77ce896d11d3dd"
+      "sha256": "171c88b746c138fbb15dafea9ab9ae27ebce85a51ced6b6bd9a449faaf89d846"
     }
   ]
 }
