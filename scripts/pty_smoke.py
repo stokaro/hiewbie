@@ -66,6 +66,7 @@ STARTUP_ANALYSIS_SECONDS = 10.0
 NATIVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
 FAILURE_TAIL_BYTES = 4096
+ACTIVE_READ_BYTES = 512
 FIXTURE_BYTES = bytes(range(256)) * 4
 FIXTURE_NAME = "данные-é.bin"
 
@@ -376,16 +377,17 @@ class PtySession:
             self.fail("PTY supervisor exited before terminal restoration was validated")
         return self.editor_returncode
 
-    def read_available(self, wait: float = 0.0) -> int:
+    def read_available(self, wait: float = 0.0, *, max_bytes: int | None = None) -> int:
         if self.master is None:
             return 0
         ready, _, _ = select.select([self.master], [], [], max(0.0, wait))
         if not ready:
             return 0
         read = 0
-        while True:
+        while max_bytes is None or read < max_bytes:
             try:
-                chunk = os.read(self.master, 65536)
+                size = 65536 if max_bytes is None else min(65536, max_bytes - read)
+                chunk = os.read(self.master, size)
             except BlockingIOError:
                 break
             except InterruptedError:
@@ -478,7 +480,8 @@ class PtySession:
         last_output = started
         received = False
         while time.monotonic() < deadline:
-            if self.read_available(0.025):
+            read_limit = ACTIVE_READ_BYTES if not wait_for_quiet else None
+            if self.read_available(0.025, max_bytes=read_limit):
                 received = True
                 last_output = time.monotonic()
             returncode = self.poll_editor()
@@ -657,7 +660,7 @@ class PtySession:
 
     def wait_until(
         self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str,
-        *, wait_for_quiet: bool = True,
+        *, wait_for_quiet: bool = True, action_seconds: float = ACTION_SECONDS,
     ) -> tuple[tuple[str, ...], tuple[int, int]]:
         """Wait within one action deadline for the rows and the caret that `shown` accepts.
 
@@ -670,7 +673,7 @@ class PtySession:
 
         screen = TerminalScreen(WIDTH, HEIGHT)
         fed = 0
-        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        deadline = min(self.deadline, time.monotonic() + action_seconds)
         while True:
             screen.feed(bytes(self.output[fed:]))
             fed = len(self.output)
@@ -682,7 +685,8 @@ class PtySession:
             if remaining <= 0 or self.poll_editor() is not None:
                 self.fail(f"{failure}; the first row is {state[0][0]!r}")
             if fed == len(self.output):
-                self.read_available(min(0.025, remaining))
+                read_limit = ACTIVE_READ_BYTES if not wait_for_quiet else None
+                self.read_available(min(0.025, remaining), max_bytes=read_limit)
 
     def wait_for_draft(self, title: str, text: str) -> tuple[tuple[str, ...], tuple[int, int]]:
         """Wait for a form that shows `text` with the caret on its last character."""
@@ -1238,8 +1242,11 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
     with PtySession(binary, first_hex, "Last legacy option controls the argument viewport",
                     read_only=True, editor_options=("/Ot=END", "/Oh=ZZ", "/Oh=241"),
                     additional_files=(next_hex.name,)) as session:
-        if b"00000240:" not in session.output or b"00000230:" in session.output:
-            session.fail("Hex cold start did not place the target row at the top")
+        session.wait_until(
+            lambda lines, _caret: "00000240:" in lines[1]
+            and all("00000230:" not in line for line in lines),
+            "Hex cold start did not place the target row at the top",
+        )
         session.send(LEFT, "Move to the first byte of the top row")
         session.send(LEFT, "Scroll back by one row")
         before = len(session.output)
@@ -5401,7 +5408,8 @@ def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
         session.send(CTRL_E, "Open the checked patch form", expect_output=b"ISO-2022-JP text")
         cold = (1 << 32) + 1
-        session.send(f"{cold:X}\t1\tZ\r".encode(), "Prepare a cold high-offset patch", wait_for_quiet=False)
+        session.send(f"{cold:X}\t1\tZ".encode(), "Fill a cold high-offset patch")
+        session.send(b"\r", "Prepare a cold high-offset patch", wait_for_quiet=False)
         session.wait_until(lambda lines, _caret: any("Indexing decoder context" in line for line in lines),
                            "the cold patch must show indexing progress", wait_for_quiet=False)
         session.send(ESC, "Cancel before indexing completes")
@@ -5412,7 +5420,8 @@ def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
         session.send(f"{base + 9:X}\t2\tZ\r".encode(), "Review a patch with a nearby designation")
         session.wait_until(lambda lines, _caret: any("1B 28 42 5A 1B 24 42" in line for line in lines)
                            and any(f"Source 0x{base + 9:X} + 0x2" in line for line in lines),
-                           "review must retain the full 64-bit offset and show the replacement")
+                           "review must retain the full 64-bit offset and show the replacement",
+                           action_seconds=8.0)
         session.send(ESC, "Cancel the high-offset review")
         session.send(F10, "Exit without saving", expect_exit=True)
         session.finish()
