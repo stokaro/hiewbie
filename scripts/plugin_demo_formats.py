@@ -96,7 +96,7 @@ def file_type(demo: Any) -> None:
     demo.press(F1, "F1: read the plugin's program and PATH requirements",
                visible="Detect It Easy")
     demo.press(ESC, "Esc: return to the real program's result", visible="ASCII text")
-    demo.finish(expected_bytes=original, escapes=3)
+    demo.finish(expected_bytes=original, escapes=2)
 
 
 def known_file(demo: Any) -> None:
