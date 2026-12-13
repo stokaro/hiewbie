@@ -3419,7 +3419,15 @@ started during the call have ended too, or after 2 seconds, since HIEW goes on
 with the module loaded: Hiew Keyboard Helper types its key from such a thread.
 Keys the module typed into the console input are then taken from it and listed
 (`console_keys` in JSON), so they do not reach the shell; any other key that
-waits there then is taken as well. `--json` prints the same as a schema version 2 object.
+waits there then is taken as well. A module that replaced console functions in
+the imports of the program, as CURSOR and KBD_CYR do in HIEW's, has them listed
+(`hooks`). For `WriteConsoleOutputW` the run passes a probe screen of 80 by 25
+cells, light gray on blue (17h) with the cursor attribute 71h at row 3, columns
+10 and 11, through the module, and lists the runs of cells it changed
+(`screen_changes`, with the row, the first and last column, the new attribute
+and any new text). The probe goes to a console screen buffer that is never
+shown. In the editor such a module stays loaded and every screen passes through
+it; see ADR 0012. `--json` prints the same as a schema version 2 object.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.

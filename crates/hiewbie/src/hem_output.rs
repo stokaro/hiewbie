@@ -96,6 +96,16 @@ struct Report {
     /// do not reach the shell. None without a console.
     #[serde(skip_serializing_if = "Option::is_none")]
     console_keys: Option<Vec<KeyRow>>,
+    /// The console functions the module replaced in the imports of the
+    /// helper's program, as CURSOR and KBD_CYR do in HIEW's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hooks: Vec<&'static str>,
+    /// For a module that replaced `WriteConsoleOutputW`: what it changed
+    /// on a probe screen of 80 by 25 cells, light gray on blue (17h) with
+    /// two cursor cells (71h) at row 3, columns 10 and 11. The probe goes to
+    /// a console screen buffer that is never shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screen_changes: Option<Vec<crate::hem_screen::Change>>,
     notes: Vec<String>,
     proposed_edit: Option<EditRow>,
     /// Names and comments the module proposes, in the order it left them.
@@ -566,12 +576,14 @@ pub(super) fn run(
                 actions,
                 offset,
                 mode,
+                hooks,
             }) => {
                 break Some(Returned {
                     result,
                     actions,
                     offset,
                     mode,
+                    hooks,
                 });
             }
             Event::Message(other) => {
@@ -583,6 +595,17 @@ pub(super) fn run(
             }
         }
     };
+    let hooks = returned.map_or(0, |returned| returned.hooks);
+    let screen_changes = (hooks & hiewbie_hem::wire::HOOK_WRITE_OUTPUT_W != 0).then(|| {
+        use crate::hem_screen::{PROBE_COLUMNS, PROBE_ROWS, changes, probe};
+        match session.screen(PROBE_COLUMNS, PROBE_ROWS, true, probe()) {
+            Ok(after) => changes(&probe(), &after, PROBE_COLUMNS),
+            Err(reason) => {
+                gateway.notes.push(format!("probe screen: {reason}"));
+                Vec::new()
+            }
+        }
+    });
     if returned.is_some() {
         let unloaded = session.unload();
         for note in std::mem::take(&mut session.unload_notes) {
@@ -692,6 +715,8 @@ pub(super) fn run(
         file_unverified: unverified,
         exchanges,
         console_keys,
+        hooks: hiewbie_hem::wire::hook_names(hooks),
+        screen_changes,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
         labels: labels
@@ -769,6 +794,23 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
             if key.pressed { "down" } else { "up" },
             key.character,
             key.control
+        )?;
+    }
+    for hook in &report.hooks {
+        writeln!(output, "Hooked: {hook}")?;
+    }
+    for change in report.screen_changes.iter().flatten() {
+        writeln!(
+            output,
+            "Screen change: row {}, columns {}-{}, attribute {:02X}{}",
+            change.row,
+            change.first,
+            change.last,
+            change.attribute,
+            change
+                .text
+                .as_ref()
+                .map_or_else(String::new, |text| format!(", text {text:?}"))
         )?;
     }
     match report.result {

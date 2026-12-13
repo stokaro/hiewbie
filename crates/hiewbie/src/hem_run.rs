@@ -38,6 +38,9 @@ const LOAD_TIME: Duration = Duration::from_secs(20);
 /// How long a module may take to unload before the helper is stopped.
 const UNLOAD_TIME: Duration = Duration::from_secs(5);
 
+/// How long a module's `WriteConsoleOutputW` may take for one screen.
+const SCREEN_TIME: Duration = Duration::from_secs(2);
+
 /// The most bytes one invocation may write before the module gets an error.
 pub(crate) const MAX_STAGED_BYTES: u64 = 256 << 20;
 
@@ -312,6 +315,44 @@ impl Session {
                 Some(Event::Message(_)) => {}
                 Some(Event::Ended(reason)) => return Err(reason),
                 None => return Err("the module did not unload in 5 seconds".into()),
+            }
+        }
+    }
+
+    /// Writes a screen through the module's `WriteConsoleOutputW`, as HIEW
+    /// writes its screens through its import, and returns the cells as the
+    /// module left them. Runs between invocations, when the module is
+    /// resident and nothing else talks to the helper.
+    pub(crate) fn screen(
+        &mut self,
+        columns: u16,
+        rows: u16,
+        hidden: bool,
+        cells: Vec<u32>,
+    ) -> Result<Vec<u32>, String> {
+        self.send(&ToHelper::Screen {
+            columns,
+            rows,
+            hidden,
+            cells,
+        })
+        .map_err(|error| format!("cannot reach the helper: {error}"))?;
+        let deadline = Instant::now() + SCREEN_TIME;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.next(left) {
+                Some(Event::Message(FromHelper::Screen { cells })) if cells.is_empty() => {
+                    return Err("the module's console output failed".into());
+                }
+                Some(Event::Message(FromHelper::Screen { cells })) => return Ok(cells),
+                Some(Event::Message(FromHelper::Note(note))) => self.unload_notes.push(note),
+                Some(Event::Message(FromHelper::Request(_))) => {
+                    // No invocation is under way.
+                    let _ = self.reply(Reply::Status(status::ERROR));
+                }
+                Some(Event::Message(_)) => {}
+                Some(Event::Ended(reason)) => return Err(reason),
+                None => return Err("the module did not write the screen in 2 seconds".into()),
             }
         }
     }
@@ -946,6 +987,8 @@ pub(crate) struct Returned {
     pub(crate) actions: u32,
     pub(crate) offset: u64,
     pub(crate) mode: u8,
+    /// The console functions the module hooked in the helper's imports.
+    pub(crate) hooks: u32,
 }
 
 impl Returned {
@@ -1620,6 +1663,7 @@ mod tests {
             actions: action::SET_OFFSET | action::SET_MODE,
             offset: 0x40,
             mode: action::MODE_CODE,
+            hooks: 0,
         };
         assert_eq!(returned.offset(), Some(FileOffset::new(0x40)));
         assert_eq!(returned.mode(), Some(ViewMode::Code));

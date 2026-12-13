@@ -63,7 +63,7 @@ use windows_sys::Win32::System::Threading::{
     SetProcessDEPPolicy, THREAD_SYNCHRONIZE, WaitForMultipleObjects,
 };
 
-use crate::{memory, program};
+use crate::{console_hooks, memory, program};
 
 type LoadFn = unsafe extern "C" fn(*mut u8) -> i32;
 type EntryFn = unsafe extern "C" fn(*mut u8) -> i32;
@@ -1419,6 +1419,7 @@ fn invoke(entry: u32, call: Invocation) -> FromHelper {
         actions: returned.actions,
         offset: returned.offset,
         mode: returned.mode,
+        hooks: console_hooks::hooks(),
     }
 }
 
@@ -1731,6 +1732,12 @@ pub fn main() -> ExitCode {
     if let Some(note) = data_execution(&images) {
         let _ = send(&FromHelper::Note(note));
     }
+    // Before loading: KBD_CYR replaces its slot from DllMain.
+    if let Err(reason) = console_hooks::install() {
+        let _ = send(&FromHelper::Note(format!(
+            "modules that change HIEW's console imports find none: {reason}"
+        )));
+    }
     let loaded = match load(&path, MODULE_HANDLE, false) {
         Ok(loaded) => loaded,
         Err((status, detail)) => {
@@ -1772,6 +1779,20 @@ pub fn main() -> ExitCode {
             Some(ToHelper::Invoke(call)) => {
                 let returned = invoke(loaded.registration.entry, call);
                 if send(&returned).is_err() {
+                    return ExitCode::from(PROTOCOL_FAILURE);
+                }
+            }
+            Some(ToHelper::Screen {
+                columns,
+                rows,
+                hidden,
+                mut cells,
+            }) => {
+                let written = console_hooks::write_screen(columns, rows, hidden, &mut cells);
+                let screen = FromHelper::Screen {
+                    cells: if written { cells } else { Vec::new() },
+                };
+                if send(&screen).is_err() {
                     return ExitCode::from(PROTOCOL_FAILURE);
                 }
             }
