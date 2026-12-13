@@ -932,7 +932,11 @@ mod tests {
             ("Not an ID", false),
         ] {
             entries[0].owner = Some(owner.into());
-            assert_eq!(Annotations::from(entries.clone()).validate(), valid, "{owner}");
+            assert_eq!(
+                Annotations::from(entries.clone()).validate(),
+                valid,
+                "{owner}"
+            );
         }
     }
 

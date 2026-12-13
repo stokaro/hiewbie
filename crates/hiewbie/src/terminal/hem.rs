@@ -1165,7 +1165,13 @@ enum After {
 fn owner(short_name: &str) -> String {
     let name: String = short_name
         .chars()
-        .map(|char| if (' '..='~').contains(&char) { char } else { '_' })
+        .map(|char| {
+            if (' '..='~').contains(&char) {
+                char
+            } else {
+                '_'
+            }
+        })
         .take(15)
         .collect();
     if name.is_empty() {
@@ -1637,9 +1643,7 @@ mod tests {
         assert_eq!(editor.annotation_color(at(0x40)), None);
 
         // A color of the user's own shows over the module's once it is kept.
-        editor
-            .dispatch(Command::GotoFileTarget(at(0x42)))
-            .unwrap();
+        editor.dispatch(Command::GotoFileTarget(at(0x42))).unwrap();
         editor
             .dispatch(Command::SetAnnotationColor(MarkColor::Green))
             .unwrap();

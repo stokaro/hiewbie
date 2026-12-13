@@ -14,6 +14,8 @@ pub(super) const MAX_EXTENSION_MARKS: usize = MAX_ANNOTATIONS + MAX_COLOR_MARKS;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExtensionMark {
     pub range: FileRange,
+    /// What the extension says about the range. A HEM module's colored range
+    /// has no label, only a color.
     pub label: String,
     /// The label is a name for the first byte and not a remark about the range.
     pub is_name: bool,
