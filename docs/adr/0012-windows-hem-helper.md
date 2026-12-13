@@ -172,6 +172,11 @@ repository or CI. The records are reference runs of hiewbie.
 scenarios in licensed HIEW; other statements about what HIEW does with a module
 are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
+The [HEM corpus](../hem-corpus.md) pins the same archives for the dosprog
+modules and the GitHub releases they share, with 25 variants in all.
+The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
+file (so counts taken from it, such as references and names, change with each
+build of the helper), a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
 The kit generates its inputs: bytes 00..FF, a small PE32 program with fixed
 bytes (an entry point that calls a function, two imports, relocations and a
 checksum field), a copy of the helper with its PDB for DSymLoad, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
