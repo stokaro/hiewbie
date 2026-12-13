@@ -292,6 +292,16 @@ standards. The editor keeps byte values authoritative across rendering and
 editing. [IBM PC display glyph mapping](https://www.unicode.org/Public/MAPPINGS/VENDORS/MISC/IBMGRAPH.TXT)
 and [Microsoft CP437 mapping](https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/PC/CP437.TXT).
 
+## HEM corpus extraction tool
+
+The offline HEM corpus preparation described in [hem-corpus.md](hem-corpus.md)
+uses ArcForge's `arcforge-cli` only to extract the pinned RAR 2.0 archives.
+Revision [`4e613aa0eeb97e415788cbb81ccbdaa89e76f446`](https://github.com/stokaro/arcforge/tree/4e613aa0eeb97e415788cbb81ccbdaa89e76f446)
+was reviewed on **2026-12-13**. ArcForge is MIT-licensed. hiewbie copies no
+ArcForge source, does not link to it, and does not include it in release
+archives. The corpus script verifies every archive before extraction and every
+resulting path, size and SHA-256 against its committed manifest.
+
 ### LX page expansion
 
 The independently implemented LX decoder uses the iteration record layout in
