@@ -535,9 +535,14 @@ dynamic dependencies. Initialization, each command execution, and teardown
 have independent scheduler ceilings with phase-specific diagnostics;
 initialization shares its ceiling across DLL loading and `Hem_Load`. The
 default restricted policy still denies every HEM
-service before service-specific pointers are followed, and the original-module
-exchange is test-only, so this implementation checkpoint does not make the
-adapter a shipped capability. The
+service before service-specific pointers are followed. The unshipped
+`hiewbie-hem-portable-host` child speaks the same owned request/reply protocol
+as the native helper; an opt-in XorBlock process regression covers load, one
+prompt, reads, writes, return, and unload, and a headless editor run produced
+the expected 16-byte proposal through that process. The editor does not select
+or package this helper, and no parent execution or prompt deadline is enforced
+yet, so this implementation checkpoint does not make the adapter a shipped
+capability. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 

@@ -98,8 +98,10 @@ fixture profile covers six services, repeated invocation, explicit unload, and
 a clean successor instance. The two identity-bound profiles cover the exact
 services used by PeEntryPointHere 1.05 and XorBlock 1.00, including a bounded
 owned gateway heap; the default profile denies every service. The
-original-module exchange is test-only. The process separately admits only the
-22 Win32 services reached by the measured XorBlock workflows, while
+`hiewbie-hem-portable-host` binary keeps the interpreter and module globals in
+one child process and uses the native helper's owned request/reply wire
+protocol; normal editor startup does not select or package it yet. The process
+separately admits only the 22 Win32 services reached by the measured XorBlock workflows, while
 PeEntryPointHere admits none; a separate fixture profile adds only
 its 16 deterministic compiler-runtime services. Other services are rejected
 before dispatch. External PE structure is validated before mapping, and the

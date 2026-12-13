@@ -103,6 +103,16 @@ HIEWBIE_PORTABLE_HEM_XOR_BLOCK=/path/to/xorblock.hem \
   -- --ignored --exact tests::original_modules_match_the_restricted_gateway_scenarios
 ```
 
+The portable helper process uses the native helper's framed protocol without
+putting guest pointers on the wire. The same public XorBlock input qualifies
+that process boundary separately:
+
+```console
+HIEWBIE_PORTABLE_HEM_XOR_BLOCK=/path/to/xorblock.hem \
+  cargo test --locked -p hiewbie-hem-portable --test portable_host \
+  qualified_host_runs_xor_block_through_the_process_protocol -- --ignored --exact
+```
+
 This local test is not a distributable fixture or a CI gate. It covers
 accepted, canceled, and read-only outcomes against an independently generated
 PE32 document. It also forces XorBlock past a three-byte cumulative I/O limit,
