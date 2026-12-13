@@ -435,6 +435,7 @@ try {
         "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
         // Keep full disassembly fixtures visible within the workbench chrome;
         // the compact viewport regression below supplies its own dimensions.
+        ...(process.env.HIEWBIE_SMOKE_EXTRA_ARGS ? process.env.HIEWBIE_SMOKE_EXTRA_ARGS.split(" ") : []),
         "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank",
     ], { stdio: ["ignore", "ignore", "pipe"] });
     browser.on("error", (error) => { stderr = error.message; });
@@ -792,16 +793,31 @@ try {
                     targetInfos.filter((info) => info.type !== "page").map((info) => [info.type, info.url, info.attached])))
                     .catch((failure) => failure.message);
                 console.log(`DIAG now ${Date.now()}`);
+                const pageFetches = await evaluate(`(async () => {
+                    const probeFetch = (url, init) => Promise.race([
+                                fetch(url, init).then(async (response) => [url, init?.cache ?? "default", response.status, (await response.arrayBuffer()).byteLength]),
+                                new Promise((resolve) => setTimeout(() => resolve([url, init?.cache ?? "default", "timeout"]), 10000)),
+                            ]).catch((error) => [url, String(error)]);
+                    return JSON.stringify([await probeFetch("./build-info.json"), await probeFetch("./hiewbie_web.wasm", { cache: "no-store" }),
+                        await probeFetch("./hiewbie_web.wasm")]);
+                })()`).catch((failure) => failure.message);
+                console.log(`DIAG page fetches ${pageFetches}`);
                 try {
                     await cdp("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
                     await delay(500);
                     console.log(`DIAG attached ${JSON.stringify(attachedWorkers.map((entry) => [entry.targetInfo.type, entry.targetInfo.url, entry.waitingForDebugger]))}`);
                     for (const { sessionId, targetInfo: info } of attachedWorkers.slice(-4)) {
-                        const reply = await cdp("Runtime.evaluate", { returnByValue: true, expression: `JSON.stringify({
-                            now: Math.round(performance.now()), origin: Math.round(performance.timeOrigin),
-                            resources: performance.getEntriesByType("resource").map((entry) =>
-                                [entry.name.split("/").pop(), Math.round(entry.startTime), Math.round(entry.responseEnd), entry.transferSize]),
-                        })` }, sessionId).catch((failure) => ({ failure: failure.message }));
+                        const reply = await cdp("Runtime.evaluate", { returnByValue: true, awaitPromise: true, expression: `(async () => {
+                            const probeFetch = (url, init) => Promise.race([
+                                fetch(url, init).then(async (response) => [url, init?.cache ?? "default", response.status, (await response.arrayBuffer()).byteLength]),
+                                new Promise((resolve) => setTimeout(() => resolve([url, init?.cache ?? "default", "timeout"]), 10000)),
+                            ]).catch((error) => [url, String(error)]);
+                            const before = performance.getEntriesByType("resource").map((entry) =>
+                                [entry.name.split("/").pop(), Math.round(entry.startTime), Math.round(entry.responseEnd), entry.transferSize]);
+                            const fetches = [await probeFetch("./build-info.json"), await probeFetch("./hiewbie_web.wasm", { cache: "no-store" }),
+                                await probeFetch("./hiewbie_web.wasm")];
+                            return JSON.stringify({ now: Math.round(performance.now()), origin: Math.round(performance.timeOrigin), before, fetches });
+                        })()` }, sessionId).catch((failure) => ({ failure: failure.message }));
                         console.log(`DIAG worker ${info.targetId} ${JSON.stringify(reply.result?.value ?? reply)}`);
                     }
                 } catch (failure) {

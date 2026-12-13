@@ -49,17 +49,24 @@ jobs:
           unzip -q "$RUNNER_TEMP/chrome-120/chrome-linux64.zip" -d "$RUNNER_TEMP/chrome-120"
       - name: Replay four times
         run: |
+          set +e
+          failed=0
           for i in 1 2 3 4; do
             start=$(date +%s)
-            LANG=C.UTF-8 LC_ALL=C.UTF-8 node scripts/web_smoke.mjs dist/hiewbie-web.zip \
+            HIEWBIE_SMOKE_EXTRA_ARGS="--log-net-log=$PWD/dist/netlog-$i.json --net-log-capture-mode=Default" \
+              LANG=C.UTF-8 LC_ALL=C.UTF-8 node scripts/web_smoke.mjs dist/hiewbie-web.zip \
               "$RUNNER_TEMP/chrome-120/chrome-linux64/chrome" "dist/shot-$i.png" --no-sandbox \
               > "dist/replay-$i.log" 2>&1
             code=$?
             echo "replay $i exit=$code seconds=$(( $(date +%s) - start ))"
-            grep -E '^DIAG|^Error' "dist/replay-$i.log" | cut -c1-6000 || true
+            grep -E '^DIAG|^Error' "dist/replay-$i.log" | cut -c1-6000
+            if [ "$code" = 0 ]; then rm -f "dist/netlog-$i.json"; else failed=1; gzip "dist/netlog-$i.json"; fi
           done
+          exit $failed
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: probe-logs-${{ matrix.shard }}
-          path: dist/replay-*.log
+          path: |
+            dist/replay-*.log
+            dist/netlog-*.json.gz
