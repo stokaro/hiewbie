@@ -47,6 +47,41 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "TlsSetValue",
     "WideCharToMultiByte",
 ];
+const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
+    "GetCommandLineW",
+    "GetCurrentProcessId",
+    "GetLastError",
+    "GetProcessHeap",
+    "GetProcAddress",
+    "GetSystemTimeAsFileTime",
+    "GetStartupInfoW",
+    "HeapReAlloc",
+    "InitializeCriticalSectionEx",
+    "InitializeSListHead",
+    "IsProcessorFeaturePresent",
+    "IsValidCodePage",
+    "LoadLibraryExW",
+    "QueryPerformanceCounter",
+    "SetLastError",
+    "TlsGetValue",
+];
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Win32Profile {
+    /// Calls reached by the qualified PeEntryPointHere and XorBlock workflows.
+    RecordedOriginalModules,
+    /// Additional deterministic runtime initialization used by our generated fixture.
+    GeneratedFixture,
+}
+
+impl Win32Profile {
+    fn additional_services(self) -> &'static [&'static str] {
+        match self {
+            Self::RecordedOriginalModules => &[],
+            Self::GeneratedFixture => GENERATED_FIXTURE_WIN32_SERVICES,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
@@ -332,7 +367,7 @@ pub enum Error {
         purpose: &'static str,
         address: u32,
     },
-    DeniedHostOperation(&'static str),
+    DeniedHostOperation(String),
     GatewayIoLimit {
         used: u64,
         requested: u64,
@@ -409,8 +444,17 @@ impl std::error::Error for Error {}
 #[derive(Default)]
 struct HostState {
     exit: Cell<Option<u32>>,
-    denied: Cell<Option<&'static str>>,
+    denied: RefCell<Option<String>>,
     stdout: RefCell<Vec<u8>>,
+}
+
+impl HostState {
+    fn deny(&self, operation: impl Into<String>) {
+        let mut denied = self.denied.borrow_mut();
+        if denied.is_none() {
+            *denied = Some(operation.into());
+        }
+    }
 }
 
 struct RestrictedHost {
@@ -430,10 +474,8 @@ impl RestrictedHost {
         String::from_utf8_lossy(path.file_name().unwrap_or(path.as_bytes())).to_ascii_lowercase()
     }
 
-    fn deny(&self, operation: &'static str) {
-        if self.state.denied.get().is_none() {
-            self.state.denied.set(Some(operation));
-        }
+    fn deny(&self, operation: impl Into<String>) {
+        self.state.deny(operation);
     }
 }
 
@@ -504,7 +546,10 @@ impl host::FileSystem for RestrictedHost {
             return Err(host::ERROR::ACCESS_DENIED);
         }
         let Some(bytes) = self.files.get(&Self::file_name(path)) else {
-            self.deny("filesystem read outside selected module");
+            self.deny(format!(
+                "filesystem read outside selected module: {}",
+                String::from_utf8_lossy(path.as_bytes())
+            ));
             return Err(host::ERROR::FILE_NOT_FOUND);
         };
         Ok(Box::new(MemoryFile(Cursor::new(bytes.clone()))))
@@ -512,7 +557,10 @@ impl host::FileSystem for RestrictedHost {
 
     fn stat(&self, path: &host::WindowsPath) -> Result<host::Stat, host::ERROR> {
         let Some(bytes) = self.files.get(&Self::file_name(path)) else {
-            self.deny("filesystem metadata outside selected module");
+            self.deny(format!(
+                "filesystem metadata outside selected module: {}",
+                String::from_utf8_lossy(path.as_bytes())
+            ));
             return Err(host::ERROR::FILE_NOT_FOUND);
         };
         Ok(file_stat(bytes.len()))
@@ -543,15 +591,15 @@ struct DeniedWindow(Rc<HostState>);
 
 impl host::Window for DeniedWindow {
     fn set_title(&self, _title: &str) {
-        self.0.denied.set(Some("GUI window"));
+        self.0.deny("GUI window");
     }
 
     fn set_size(&self, _width: u32, _height: u32) {
-        self.0.denied.set(Some("GUI window"));
+        self.0.deny("GUI window");
     }
 
     fn fullscreen(&self) {
-        self.0.denied.set(Some("GUI window"));
+        self.0.deny("GUI window");
     }
 }
 
@@ -559,11 +607,11 @@ struct DeniedSurface(Rc<HostState>);
 
 impl host::Surface for DeniedSurface {
     fn write_pixels(&self, _pixels: &[u8]) {
-        self.0.denied.set(Some("GUI surface"));
+        self.0.deny("GUI surface");
     }
 
     fn show(&self) {
-        self.0.denied.set(Some("GUI surface"));
+        self.0.deny("GUI surface");
     }
 
     fn bit_blt(
@@ -572,7 +620,7 @@ impl host::Surface for DeniedSurface {
         _source: &dyn host::Surface,
         _source_rect: &retrowin32::RECT,
     ) {
-        self.0.denied.set(Some("GUI surface"));
+        self.0.deny("GUI surface");
     }
 }
 
@@ -580,11 +628,11 @@ struct DeniedAudio(Rc<HostState>);
 
 impl host::Audio for DeniedAudio {
     fn write(&mut self, _buffer: &[u8]) {
-        self.0.denied.set(Some("audio"));
+        self.0.deny("audio");
     }
 
     fn pos(&mut self) -> usize {
-        self.0.denied.set(Some("audio"));
+        self.0.deny("audio");
         0
     }
 }
@@ -658,13 +706,35 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new(module_name: &str, module: Vec<u8>, limits: Limits) -> Result<Self, Error> {
-        Self::with_gateway(module_name, module, limits, RejectAll)
+        Self::with_gateway_profile(
+            module_name,
+            module,
+            limits,
+            Win32Profile::RecordedOriginalModules,
+            RejectAll,
+        )
     }
 
     pub fn with_gateway(
         module_name: &str,
         module: Vec<u8>,
         limits: Limits,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        Self::with_gateway_profile(
+            module_name,
+            module,
+            limits,
+            Win32Profile::RecordedOriginalModules,
+            exchange,
+        )
+    }
+
+    pub fn with_gateway_profile(
+        module_name: &str,
+        module: Vec<u8>,
+        limits: Limits,
+        win32_profile: Win32Profile,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
         if module.len() > limits.module_bytes {
@@ -720,7 +790,12 @@ impl Runtime {
             },
         )
         .map_err(|error| Error::Create(error.to_string()))?;
-        machine.restrict_shims(ALLOWED_WIN32_SERVICES.iter().copied());
+        machine.restrict_shims(
+            ALLOWED_WIN32_SERVICES
+                .iter()
+                .copied()
+                .chain(win32_profile.additional_services().iter().copied()),
+        );
         machine
             .prepare_process(format!("C:\\hiewbie\\{module_name}"))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
@@ -856,7 +931,7 @@ impl Runtime {
     ) -> Result<(u32, usize), Error> {
         for used in 1..=available {
             if !self.machine.run() {
-                if let Some(operation) = self.host.denied.get() {
+                if let Some(operation) = self.host.denied.borrow().clone() {
                     return Err(Error::DeniedHostOperation(operation));
                 }
                 if let Some(failure) = self.gateway.borrow().call_failure {
@@ -1540,8 +1615,8 @@ mod tests {
             .is_err()
         );
         assert_eq!(
-            state.denied.get(),
-            Some("filesystem read outside selected module")
+            state.denied.borrow().as_deref(),
+            Some("filesystem read outside selected module: another.hem")
         );
 
         let state = Rc::new(HostState::default());
@@ -1552,14 +1627,14 @@ mod tests {
             host.open(host::WindowsPath::new("probe.hem"), write)
                 .is_err()
         );
-        assert_eq!(state.denied.get(), Some("filesystem write"));
+        assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
 
         let state = Rc::new(HostState::default());
         let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Rc::clone(&state));
         assert!(host.stat(host::WindowsPath::new("another.hem")).is_err());
         assert_eq!(
-            state.denied.get(),
-            Some("filesystem metadata outside selected module")
+            state.denied.borrow().as_deref(),
+            Some("filesystem metadata outside selected module: another.hem")
         );
     }
 
@@ -1569,7 +1644,7 @@ mod tests {
             Runtime::new("retrowin32_test.dll", Vec::new(), Limits::default()).unwrap();
         let module = runtime.load_image().unwrap();
         assert_ne!(module, 0);
-        assert!(runtime.host.denied.get().is_none());
+        assert!(runtime.host.denied.borrow().is_none());
         assert!(
             runtime
                 .machine
@@ -1875,10 +1950,16 @@ mod tests {
         let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
             .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
         let bytes = std::fs::read(path).expect("read the generated HEM fixture");
-        let mut loaded = Runtime::new("hiewbie_hem_fixture.hem", bytes.clone(), Limits::default())
-            .expect("create the portable runtime")
-            .initialize()
-            .expect("load and register the HEM fixture");
+        let mut loaded = Runtime::with_gateway_profile(
+            "hiewbie_hem_fixture.hem",
+            bytes.clone(),
+            Limits::default(),
+            Win32Profile::GeneratedFixture,
+            RejectAll,
+        )
+        .expect("create the portable runtime")
+        .initialize()
+        .expect("load and register the HEM fixture");
 
         assert_eq!(loaded.registration.sdk, abi::SDK_VERSION);
         assert_eq!(loaded.registration.version, (1, 0));
@@ -1900,10 +1981,11 @@ mod tests {
         let exchange = FixtureExchange {
             record: Rc::clone(&record),
         };
-        let mut loaded = Runtime::with_gateway(
+        let mut loaded = Runtime::with_gateway_profile(
             "hiewbie_hem_fixture.hem",
             bytes.clone(),
             Limits::default(),
+            Win32Profile::GeneratedFixture,
             exchange,
         )
         .expect("create a portable runtime with a typed gateway")
@@ -1982,10 +2064,11 @@ mod tests {
         let successor_exchange = FixtureExchange {
             record: Rc::clone(&successor_record),
         };
-        let mut successor = Runtime::with_gateway(
+        let mut successor = Runtime::with_gateway_profile(
             "hiewbie_hem_fixture.hem",
             bytes,
             Limits::default(),
+            Win32Profile::GeneratedFixture,
             successor_exchange,
         )
         .expect("create a successor portable runtime")
