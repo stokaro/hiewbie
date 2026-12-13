@@ -103,9 +103,9 @@ package_dir=${package_dir%.tar.gz}
 tar -xzf "$archive" -C "$guest/probe" --strip-components=1 --no-same-owner "$package_dir/hiewbie"
 test -x "$guest/probe/hiewbie"
 install -m 755 build/linux/init "$guest/init"
-install -m 644 scripts/{linux_guest_smoke,pty_smoke,patch_verify,terminal_screen}.py "$guest/probe/"
+install -m 644 scripts/{linux_guest_smoke,pty_smoke,patch_verify,terminal_screen,hxe}.py "$guest/probe/"
 mkdir "$guest/probe/extensions"
-install -m 644 examples/plugins/*/*.{hxe,wasm} "$guest/probe/extensions/"
+install -m 644 examples/plugins/*/*.hxe "$guest/probe/extensions/"
 install -m 644 build/extension-check.{sh,txt} "$guest/probe/"
 digest=$(sha256sum "$binary")
 printf '%s %s\n' "$version" "${digest%% *}" > "$guest/probe/identity"

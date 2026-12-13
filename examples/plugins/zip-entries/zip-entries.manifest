@@ -1,0 +1,11 @@
+hiewbie-extension 4
+kind=plugin
+id=zip-entries
+name=ZIP entries
+version=1.0.0
+input=document
+format=0:504B0304
+format=0:504B0506
+command=browse:-:ZIP entries:Browse the ZIP central directory
+placement=browse:index,main,context
+applies=browse:document,idle

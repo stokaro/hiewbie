@@ -204,7 +204,7 @@ jobs:
             editor=$PWD/target/release/hiewbie.exe
           fi
           modules=$(mktemp -d)
-          cp examples/plugins/*/*.hxe examples/plugins/*/*.wasm "$modules"
+          cp examples/plugins/*/*.hxe "$modules"
           sh build/extension-check.sh "$editor" "$modules" build/extension-check.txt
       - name: Patch and reopen a disposable macOS disk image
         id: macos_device

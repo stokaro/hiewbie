@@ -19,19 +19,16 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [pe-time.hxe](pe-time.hxe) and [pe-time.wasm](pe-time.wasm) using
-**Download raw file** on their GitHub pages. Keep the exact filenames together
-and download both from the same revision, because the manifest checks the
-module's checksum. The module is ready to run without compiling it.
+Download [pe-time.hxe](pe-time.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Use in the browser
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and your PE file.
    The default ELF example is not suitable.
-2. Choose **Extensions → Load manifest**. Select **both `pe-time.hxe` and
-   `pe-time.wasm` in the same file chooser**; hold **Command** on macOS or
-   **Ctrl** on Windows/Linux while selecting the second file. Choose **Open**.
-   Loading them in separate steps does not work.
+2. Choose **Extensions → Load extension** and select `pe-time.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.pe-time.inspect`, and choose **Run**.
 4. Read the **Linked … UTC** row. Click it to go to the four-byte timestamp.
@@ -46,7 +43,7 @@ not change the PE contents or the file's metadata.
 
 1. Run `hiewbie program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `pe-time.hxe`
-   and press **Enter**. Its `pe-time.wasm` must be in the same directory.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.pe-time.inspect`, and press **Enter**.
 4. Select **Linked … UTC** and press **Enter** to jump to the field.
@@ -70,8 +67,8 @@ hiewbie --run-extension examples/plugins/pe-time/pe-time.hxe \
 ```
 
 This prints the date and available view actions. It does not activate the
-modification-time or external-link rows. Adjust the manifest path if you
-downloaded the plugin pair elsewhere.
+modification-time or external-link rows. Adjust the extension path if you
+downloaded the plugin file elsewhere.
 
 ## Interpreting the result
 

@@ -18,11 +18,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [file-diff.hxe](file-diff.hxe) and [file-diff.wasm](file-diff.wasm)
-using **Download raw file** on each GitHub file page. Keep both in one
-directory with their exact filenames and download them from the same
-revision, because the manifest checks the module's SHA-256. The module is
-already compiled; no Rust installation is needed.
+Download [file-diff.hxe](file-diff.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Try two small files
 
@@ -40,10 +38,8 @@ the other file (`C` versus `X`).
 ## Use it in the browser
 
 1. Open `before.bin` in [online.hiewbie.com](https://online.hiewbie.com/).
-2. Choose **Extensions → Load manifest** and select **both `file-diff.hxe`
-   and `file-diff.wasm` together in the same chooser**. Hold **Command** on
-   macOS or **Ctrl** on Windows/Linux, select both, and open them.
-   Loading the plugin files one at a time does not work.
+2. Choose **Extensions → Load extension** and select `file-diff.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.file-diff.compare`, and click **Run**. Loading is the one-time
    registration step; ordinary comparisons use the shared command index.
@@ -58,7 +54,7 @@ the other file (`C` versus `X`).
 
 1. Run `hiewbie before.bin`.
 2. Press **F11** or **Ctrl+N**, then **F2**, enter the path to `file-diff.hxe`,
-   and press **Enter**. Leave `file-diff.wasm` beside the manifest.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.file-diff.compare`, and press **Enter**.
 4. Enter the path to `after.bin` in **Other file**, then press **Enter**.

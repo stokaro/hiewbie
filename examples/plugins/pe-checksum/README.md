@@ -21,20 +21,16 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [pe-checksum.hxe](pe-checksum.hxe) and
-[pe-checksum.wasm](pe-checksum.wasm) with GitHub's **Download raw file** button.
-Keep the two original filenames in the same directory, from the same revision,
-so the manifest checksum matches. The module is already built; no Rust
-installation is needed.
+Download [pe-checksum.hxe](pe-checksum.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Use in the browser
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and your PE file.
    The cursor position does not matter.
-2. Choose **Extensions → Load manifest**. Select **both** `pe-checksum.hxe`
-   and `pe-checksum.wasm` in **one file chooser**, using **Command-click** on
-   macOS or **Ctrl-click** on Windows/Linux. Choose **Open**; selecting them
-   one at a time does not work.
+2. Choose **Extensions → Load extension** and select `pe-checksum.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.pe-checksum.inspect`, and click **Run**. Leave **Action** at
    **Show** and choose **Run** in the plugin form.
@@ -51,8 +47,8 @@ installation is needed.
 
 1. Run `hiewbie program.exe`.
 2. For one-time installation, press **F11** or **Ctrl+N**, then **F2**. Enter
-   the path to `pe-checksum.hxe` and press **Enter**; keep its `.wasm`
-   adjacent. Press **Esc** to return to the editor.
+   the path to `pe-checksum.hxe` and press **Enter**. Press **Esc** to return
+   to the editor.
 3. Press **F1**, then **/**, type `extension.pe-checksum.inspect`, and press
    **Enter**. Use **Left/Right** to select **Show** or **Correct** in
    **Action**, then press **Enter** to run. The same command remains available
@@ -81,7 +77,7 @@ hiewbie --run-extension examples/plugins/pe-checksum/pe-checksum.hxe \
 
 `action=Correct` prints a proposal. It does not overwrite the source.
 Writing a proposed copy with `--extension-copy` additionally requires a saved
-edit permission for this exact module; use the interactive review above for a
+edit permission for this exact .hxe artifact; use the interactive review above for a
 first correction. See [edit extensions](../../../docs/commands.md#edit-extensions)
 for the permission and copy workflow.
 

@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Decision, Grants, MAX_MANIFEST_BYTES, ResidentView, file_too_large,
+    AnalysisManifest, Decision, Grants, MAX_ARTIFACT_BYTES, ResidentView, file_too_large,
 };
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
 use hiewbie_plugin::{
-    Analysis, Answer, ContextSnapshot, Exchanged, Given, MAX_MODULE_BYTES, Network, News, Plugin,
-    Reader, Rejection, Report, Request, ViewSize, Wanted,
+    Analysis, Answer, ContextSnapshot, Exchanged, Given, Network, News, Plugin, Reader, Rejection,
+    Report, Request, ViewSize, Wanted,
 };
 
 use crate::clipboard;
@@ -23,19 +23,29 @@ use crate::extension_program::Programs;
 use crate::settings::extension_data;
 use crate::terminal::escaped_text;
 
-pub(crate) fn read_manifest(path: &Path) -> Result<String, String> {
+/// Read one extension artifact. Parsing, identity and execution all use these
+/// same bytes; neither a manifest nor a neighboring module is read separately.
+pub(crate) fn read_artifact(path: &Path) -> Result<Vec<u8>, String> {
+    if !path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("hxe"))
+    {
+        return Err("Select a binary .hxe extension file".into());
+    }
     let source =
-        FileSource::open(path).map_err(|error| escaped_text(&format!("Manifest: {error}")))?;
-    if source.len() > MAX_MANIFEST_BYTES as u64 {
+        FileSource::open(path).map_err(|error| escaped_text(&format!("Extension: {error}")))?;
+    if source.len() > MAX_ARTIFACT_BYTES as u64 {
         return Err(format!(
-            "Extension manifests are limited to {MAX_MANIFEST_BYTES} bytes"
+            "Extension files are limited to {MAX_ARTIFACT_BYTES} bytes"
         ));
     }
-    let mut input = vec![0; source.len() as usize];
-    Document::new(source)
-        .read_at(FileOffset::new(0), &mut input)
-        .map_err(|error| escaped_text(&format!("Manifest: {error}")))?;
-    String::from_utf8(input).map_err(|_| "Extension manifest must be UTF-8".into())
+    let len = source.len();
+    let bytes = read_whole(source).map_err(|error| format!("Extension: {error}"))?;
+    if bytes.len() as u64 != len {
+        return Err("Extension file changed while it was read".into());
+    }
+    Ok(bytes)
 }
 
 /// The bytes of a file the user named for an argument, or the text on the
@@ -77,38 +87,9 @@ fn read_whole(source: FileSource) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Load the module a manifest names from the manifest's own directory, and
-/// check its hash before any of its code is compiled.
-pub(crate) fn load_module(
-    manifest_path: &Path,
-    manifest: &AnalysisManifest,
-) -> Result<Plugin, String> {
-    let path = manifest_path
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join(&manifest.module);
-    let module = read_module(&path)?;
-    manifest
-        .verify(&module)
-        .map_err(|error| error.to_string())?;
-    Plugin::load(&module, manifest).map_err(|rejection| format!("Extension module: {rejection}"))
-}
-
-fn read_module(path: &Path) -> Result<Vec<u8>, String> {
-    let source =
-        FileSource::open(path).map_err(|error| escaped_text(&format!("Module: {error}")))?;
-    if source.len() > MAX_MODULE_BYTES as u64 {
-        return Err(format!(
-            "Extension modules are limited to {} KiB",
-            MAX_MODULE_BYTES / 1024
-        ));
-    }
-    let len = source.len();
-    let module = read_whole(source).map_err(|error| format!("Module: {error}"))?;
-    if module.len() as u64 != len {
-        return Err("Extension module changed while it was read".into());
-    }
-    Ok(module)
+/// Compile the same bytes from which the manifest and identity were read.
+pub(crate) fn load_module(artifact: &[u8], manifest: &AnalysisManifest) -> Result<Plugin, String> {
+    Plugin::load(artifact, manifest).map_err(|rejection| format!("Extension: {rejection}"))
 }
 
 /// What the user wants for a question about a request or a program.

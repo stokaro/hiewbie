@@ -51,8 +51,8 @@ there, not that a particular module has a replacement.
 
 | Need | State | What there is, and what is not |
 | --- | --- | --- |
-| List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a manifest that does not load stays in the list with its error |
-| Contribute ordinary commands | Works | Every non-service example contributes a namespaced version 3 command to the shared native/browser command index, with checked applicability and the existing argument, result, output, protected-effect, and edit-review workflows. Browser `main` commands also appear in the ordinary Tools menu and `context` commands in the byte/instruction context menu. The native terminal collapses those placements into the searchable F1 index. A unique unreserved shortcut suggestion dispatches the same command; built-ins and explicit aliases win, while duplicate plugin suggestions remain unbound with a diagnostic (`command-menu`) |
+| List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a single `.hxe` that does not load stays in the list with its error |
+| Contribute ordinary commands | Works | Every non-service example contributes a namespaced schema 4 command to the shared native/browser command index, with checked applicability and the existing argument, result, output, protected-effect, and edit-review workflows. Browser `main` commands also appear in the ordinary Tools menu and `context` commands in the byte/instruction context menu. The native terminal collapses those placements into the searchable F1 index. A unique unreserved shortcut suggestion dispatches the same command; built-ins and explicit aliases win, while duplicate plugin suggestions remain unbound with a diagnostic (`command-menu`) |
 | Nonmodal resident views | Works | ABI 2 `byte-map`, `entropy-map`, and `same-bytes` keep host-rendered map or list views open while the native or browser editor remains usable. Context snapshots update them for the declared cursor, revision, focus, and size events. Keyboard and pointer selection, navigation, focus transfer, resize, close, cancel, unload, and stale-result cleanup are covered. Modal structured reports remain the task-specific representation for examples that do not need resident state |
 | Open for a file type | Works | F8 for files that the manifest describes by their bytes (`zip-entries`) |
 | Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
@@ -64,7 +64,7 @@ there, not that a particular module has a replacement.
 | Styled text | Part | Five styles for parts of a row (`entropy-map`). No text longer than a row, and no editing |
 | Graphs and maps | Works | Host-rendered rows of characters, each with an address of its own, fill a resident view and redraw after resize (`byte-map`). Keys or the mouse select a character, printable actions zoom, and Enter or double-click navigates without closing the map. No guest pixels or DOM access |
 | Progress, early results and cancel | Works | `entropy-map` reports initial progress and early rows, then keeps a resident map that recalculates after edits or resize |
-| Work after each cursor move | Works | The `same-bytes` resident list follows cursor and revision changes until the view closes; the older F3 follow route remains available for version 2 manifests |
+| Work after each cursor move | Works | The `same-bytes` resident list follows cursor and revision changes until the view closes; the older F3 follow route remains available for compatible schema 4 plugin declarations |
 | Change what keys type | Works | A [key map](../examples/key-maps/README.md) changes the characters that keys type into Text and Hex. It is data, not a module, and one is on at a time. No map for commands or for dialogs |
 
 ## Limits that a module cannot cross

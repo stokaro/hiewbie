@@ -1,5 +1,10 @@
 # Extension interface acceptance
 
+The packaging descriptions below predate the binary HXE replacement. See the
+[single-file HXE acceptance](single-file-hxe.md) for the new format, current
+artifact identities and separately identified execution evidence. Historical
+platform results below are not requalified by that packaging change.
+
 This is the evidence for issue [#83](https://github.com/stokaro/hiewbie/issues/83): finding,
 running and using extensions from F11 in the terminal and in the browser. It covers
 hiewbie's own WebAssembly modules. Nothing here says that an original HEM file runs; see

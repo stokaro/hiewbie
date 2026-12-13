@@ -15,11 +15,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [entropy-map.hxe](entropy-map.hxe) and
-[entropy-map.wasm](entropy-map.wasm). Use **Download raw file** on each GitHub
-file page, keep both files together with their original names, and take both
-from the same revision. The `.hxe` manifest contains the module's SHA-256;
-the `.wasm` is already built, so Rust is not needed to run it.
+Download [entropy-map.hxe](entropy-map.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Try a known input
 
@@ -41,10 +39,8 @@ high entropy alone does not establish compression or encryption.
 
 1. Open `entropy-demo.bin` or another file in
    [online.hiewbie.com](https://online.hiewbie.com/).
-2. Choose **Extensions → Load manifest**. Select **both `entropy-map.hxe`
-   and `entropy-map.wasm` in one chooser**, then open them. Hold **Command**
-   on macOS or **Ctrl** on Windows/Linux to select both files.
-   Loading them in two separate steps does not work.
+2. Choose **Extensions → Load extension** and select `entropy-map.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.entropy-map.open`, and click **Run**. The resident map stays
    beside the editor after the initial calculation.
@@ -59,10 +55,10 @@ high entropy alone does not establish compression or encryption.
 
 1. Run `hiewbie entropy-demo.bin`.
 2. Install it once with **F11** or **Ctrl+N**, then **F2**: enter the path to
-   `entropy-map.hxe`, keep `entropy-map.wasm` next to it, and return with
+   `entropy-map.hxe`, press **Enter**, and return with
    **Esc**.
 3. Press **F1**, then **/**, type `extension.entropy-map.open`, and press
-   **Enter**. Installed manifests are discovered by this command index without
+   **Enter**. Installed extensions are discovered by this command index without
    opening F11 in later sessions.
 4. Select a row and press **Enter** to go to its range. **Tab** focuses the
    map from the editor. **Esc** during analysis stops it and keeps completed

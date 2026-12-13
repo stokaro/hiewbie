@@ -15,19 +15,15 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download both [byte-map.hxe](byte-map.hxe) and [byte-map.wasm](byte-map.wasm).
-On each GitHub file page, use **Download raw file**. Keep the two files in one
-directory with these exact names and take both from the same revision. The
-manifest records the module's filename and SHA-256. The module is already built;
-you do not need Rust to use it.
+Download [byte-map.hxe](byte-map.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Use it in the browser
 
 1. Open a file in [online.hiewbie.com](https://online.hiewbie.com/).
-2. Choose **Extensions → Load manifest**. In the file chooser, select
-   **both `byte-map.hxe` and `byte-map.wasm` together**, then open them.
-   Hold **Command** on macOS or **Ctrl** on Windows/Linux to select both.
-   Loading them one at a time does not work.
+2. Choose **Extensions → Load extension** and select `byte-map.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.byte-map.open`, and click **Run**. The resident **File map** stays
    beside the editor; the Extensions panel was only the registration step.
@@ -41,10 +37,10 @@ you do not need Rust to use it.
 
 1. Open your file, for example `hiewbie sample.bin`.
 2. Install the plugin once with **F11** or **Ctrl+N**, then **F2**. Enter the
-   path to `byte-map.hxe`, keep `byte-map.wasm` beside it, and return to the
+   path to `byte-map.hxe`, press **Enter**, and return to the
    editor with **Esc**.
 3. Press **F1**, then **/**, type `extension.byte-map.open`, and press
-   **Enter**. A manifest in the installed-extension directory is discovered
+   **Enter**. An extension in the installed-extension directory is discovered
    when this command index first opens, without opening F11.
 4. Use the arrow keys to select a character, `+`/`-` to zoom, and **Enter** to
    go to the selected range. `0` restores the whole-file map. **Tab** focuses

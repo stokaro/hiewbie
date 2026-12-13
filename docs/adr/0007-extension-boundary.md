@@ -1,5 +1,10 @@
 # 0007. Portable manifests and the Windows HEM ABI
 
+> Packaging update: [ADR 0014](0014-single-file-hxe.md) supersedes this record's
+> schema-version compatibility clauses. Current loaders accept only schema 4
+> embedded in a single `.hxe`. Operations, key maps, commands, views and plugin
+> ABI 1/2 retain their behavior. The old schema 1–3 files are no longer accepted.
+
 > **Current state:** the defer decision below is historical.
 > [ADR 0012](0012-windows-hem-helper.md) records the adapter that shipped later:
 > the Windows x64 build hosts original x86 HEM DLLs in a separate 32-bit helper

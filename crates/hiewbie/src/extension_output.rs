@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 use hiewbie::file::{self, FileSource, SaveError, SaveJob};
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Decision, Descriptor, Grants, Input, Permission, ProposedEdit,
+    AnalysisManifest, Artifact, Decision, Descriptor, Grants, Input, Permission, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
@@ -41,7 +41,7 @@ pub(super) struct Request {
     /// Argument IDs with the text given for them. The others keep the
     /// defaults of the manifest.
     pub(super) arguments: Vec<(String, String)>,
-    /// Manifests of the modules that provide the services it uses.
+    /// Extension files that provide the services it uses.
     pub(super) services: Vec<PathBuf>,
     /// Servers and programs of the manifest that it can use in this run.
     pub(super) allowed: Vec<String>,
@@ -59,13 +59,14 @@ fn show_progress(text: &str) {
 }
 
 fn load_service(path: &Path) -> Result<Plugin, String> {
-    let text = extension_run::read_manifest(path)?;
-    match Descriptor::parse(&text).map_err(|error| error.to_string())? {
+    let bytes = extension_run::read_artifact(path)?;
+    let artifact = Artifact::parse(&bytes).map_err(|error| error.to_string())?;
+    match artifact.descriptor {
         Descriptor::Analysis(manifest) if manifest.provides.is_some() => {
-            extension_run::load_module(path, &manifest)
+            extension_run::load_module(&bytes, &manifest)
         }
         _ => Err(format!(
-            "--extension-service needs a manifest with a provides= line; {} has none",
+            "--extension-service needs a .hxe service with a provides= declaration; {} has none",
             escaped_text(&path.to_string_lossy())
         )),
     }
@@ -203,12 +204,13 @@ pub(super) fn run(
     data: Option<&Path>,
     output: &mut impl Write,
 ) -> Result<(), String> {
-    let text = extension_run::read_manifest(&request.manifest)?;
-    let manifest = match Descriptor::parse(&text).map_err(|error| error.to_string())? {
+    let bytes = extension_run::read_artifact(&request.manifest)?;
+    let artifact = Artifact::parse(&bytes).map_err(|error| error.to_string())?;
+    let manifest = match artifact.descriptor {
         Descriptor::Analysis(manifest) => manifest,
         Descriptor::Operation(_) | Descriptor::Keys(_) => {
             return Err(
-                "this manifest names no module; --run-extension runs WebAssembly modules".into(),
+                "this .hxe contains data only; --run-extension runs executable plugins".into(),
             );
         }
     };
@@ -237,14 +239,14 @@ pub(super) fn run(
     if manifest.names {
         load_names(editor)?;
     }
-    let plugin = extension_run::load_module(&request.manifest, &manifest)?;
+    let plugin = extension_run::load_module(&bytes, &manifest)?;
     let services = request
         .services
         .iter()
         .map(|path| load_service(path))
         .collect::<Result<Vec<_>, _>>()?;
     hiewbie_plugin::services(&manifest, services.iter())
-        .map_err(|error| format!("{error}; give its manifest with --extension-service"))?;
+        .map_err(|error| format!("{error}; give its .hxe file with --extension-service"))?;
     let mut run = PendingRun::prepare(
         editor,
         &manifest,

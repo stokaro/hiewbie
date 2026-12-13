@@ -21,10 +21,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin and a test archive
 
-Download [zip-entries.hxe](zip-entries.hxe) and
-[zip-entries.wasm](zip-entries.wasm) using GitHub's **Download raw file** button.
-Save both in one directory with their exact filenames, from the same revision,
-so the manifest checksum matches. The module is prebuilt; Rust is optional.
+Download [zip-entries.hxe](zip-entries.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 Use an existing ZIP, or create a small one with Python 3's standard library:
 
@@ -44,10 +43,8 @@ The plugin should list those two entries with the `stored` method.
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and open `demo.zip`
    or your own archive. The cursor position does not matter.
-2. Choose **Extensions → Load manifest**. Select **both** `zip-entries.hxe`
-   and `zip-entries.wasm` **in the same file chooser**: hold **Command** on
-   macOS or **Ctrl** on Windows/Linux while clicking the second file. Choose
-   **Open**. Uploading the two files separately does not work.
+2. Choose **Extensions → Load extension** and select `zip-entries.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.zip-entries.browse`, and choose **Run**.
 4. Click `hello.txt` to go to its local header, which begins with `50 4B 03 04`.
@@ -63,7 +60,7 @@ ZIP signatures. For a self-extracting archive with an executable prefix, run
 
 1. Run `hiewbie demo.zip`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `zip-entries.hxe`
-   and press **Enter**; the `.wasm` must be beside the manifest.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.zip-entries.browse`, and press **Enter**.
 4. Use the arrows and **Enter** to go to an entry's local header. While the
@@ -86,7 +83,7 @@ hiewbie --run-extension examples/plugins/zip-entries/zip-entries.hxe \
 
 This prints the first page of entries and the directory/end-record findings.
 Use the interactive view for subsequent pages; this example has no CLI page
-argument. Adjust the manifest path for a pair downloaded elsewhere.
+argument. Adjust the extension path for a file downloaded elsewhere.
 
 ## Limits and troubleshooting
 

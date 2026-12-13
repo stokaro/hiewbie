@@ -1,0 +1,11 @@
+hiewbie-extension 4
+kind=key-map
+id=russian-keys
+name=Russian keyboard
+map=`qwertyuiop[] ёйцукенгшщзхъ
+map=asdfghjkl;' фывапролджэ
+map=zxcvbnm,./ ячсмитьбю.
+map=~QWERTYUIOP{} ЁЙЦУКЕНГШЩЗХЪ
+map=ASDFGHJKL:" ФЫВАПРОЛДЖЭ
+map=ZXCVBNM<>? ЯЧСМИТЬБЮ,
+map=@#$^& "№;:?

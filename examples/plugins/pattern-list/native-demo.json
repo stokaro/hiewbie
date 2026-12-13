@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "pattern-list",
   "title": "Hiewbie native: Patterns from a file",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "pattern-list": {
-      "manifest_sha256": "1e724863c8abdfd88d31dab5ef136c4de407af9070cec77153c33a60d37c42e7",
-      "module_sha256": "83c7c51c77e18c2eafbb78f2275dd5319ad7aa43ac491b4763e7ebdd77b8b92d"
+      "artifact_sha256": "bd47e800abe118f508ca562a2e0ce182fbe4ea2fd8f575cde7c0a745235eccfd"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "f62c312a78179e7c328b3af8340e59b6885cf4ec61268ebc5f0535b2bb524222"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type pattern-list.hxe; keep its Wasm module beside it",
+      "caption": "Type pattern-list.hxe; this file contains code and metadata",
       "visible": "pattern-list.hxe"
     },
     {
@@ -89,7 +88,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "f659e6940b0658c8ffc3b01b78f8d9c24948dd2530f05bd9653bff5c7f7ed095"
+    "sha256": "4dc0851090121e4f1d8a2a5743067408abc2aa32d5bef2d14d7d898fcc387270"
   },
   "rendering": {
     "frames": 11,
@@ -97,79 +96,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2089,
-    "selected_until_ms": 2054,
+    "capture_duration_ms": 2236,
+    "selected_until_ms": 2200,
     "source_cast": "native-demo.cast",
-    "source_sha256": "f659e6940b0658c8ffc3b01b78f8d9c24948dd2530f05bd9653bff5c7f7ed095",
+    "source_sha256": "4dc0851090121e4f1d8a2a5743067408abc2aa32d5bef2d14d7d898fcc387270",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Match a generated pattern list, including a ?? wildcard",
-        "marker_time_ms": 384,
-        "capture_time_ms": 385,
-        "last_output_time_ms": 284
+        "marker_time_ms": 520,
+        "capture_time_ms": 521,
+        "last_output_time_ms": 418
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 385,
-        "capture_time_ms": 539,
-        "last_output_time_ms": 386
+        "marker_time_ms": 521,
+        "capture_time_ms": 676,
+        "last_output_time_ms": 521
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 539,
-        "capture_time_ms": 693,
-        "last_output_time_ms": 540
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 676,
+        "capture_time_ms": 835,
+        "last_output_time_ms": 677
       },
       {
-        "caption": "Type pattern-list.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 693,
-        "capture_time_ms": 848,
-        "last_output_time_ms": 693
+        "caption": "Type pattern-list.hxe; this file contains code and metadata",
+        "marker_time_ms": 835,
+        "capture_time_ms": 990,
+        "last_output_time_ms": 836
       },
       {
         "caption": "Enter: load Patterns from a file",
-        "marker_time_ms": 848,
-        "capture_time_ms": 1003,
-        "last_output_time_ms": 848
+        "marker_time_ms": 990,
+        "capture_time_ms": 1150,
+        "last_output_time_ms": 991
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1003,
-        "capture_time_ms": 1164,
-        "last_output_time_ms": 1038
+        "marker_time_ms": 1150,
+        "capture_time_ms": 1313,
+        "last_output_time_ms": 1186
       },
       {
         "caption": "Command index: choose the text file containing named patterns",
-        "marker_time_ms": 1164,
-        "capture_time_ms": 1341,
-        "last_output_time_ms": 1177
+        "marker_time_ms": 1313,
+        "capture_time_ms": 1486,
+        "last_output_time_ms": 1326
       },
       {
         "caption": "Choose patterns.txt: two patterns, one with a wildcard",
-        "marker_time_ms": 1341,
-        "capture_time_ms": 1503,
-        "last_output_time_ms": 1342
+        "marker_time_ms": 1486,
+        "capture_time_ms": 1647,
+        "last_output_time_ms": 1487
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 1503,
-        "capture_time_ms": 1710,
-        "last_output_time_ms": 1600
+        "marker_time_ms": 1647,
+        "capture_time_ms": 1858,
+        "last_output_time_ms": 1745
       },
       {
         "caption": "F3: mark both matches in the byte views",
-        "marker_time_ms": 1710,
-        "capture_time_ms": 1890,
-        "last_output_time_ms": 1711
+        "marker_time_ms": 1858,
+        "capture_time_ms": 2034,
+        "last_output_time_ms": 1860
       },
       {
         "caption": "Enter: jump to the wildcard match at offset 40h",
-        "marker_time_ms": 1890,
-        "capture_time_ms": 2054,
-        "last_output_time_ms": 1891
+        "marker_time_ms": 2034,
+        "capture_time_ms": 2200,
+        "last_output_time_ms": 2038
       }
     ],
-    "sha256": "39bc605e6c50c754ba67bbd5dddd21f87e214ded91dab67209516cd9e5b036d1"
+    "sha256": "80b46a84414872d3674c8e304885f389b4edc14305f869c4911216e8f0c8d764"
   }
 }

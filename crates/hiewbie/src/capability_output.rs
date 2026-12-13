@@ -300,20 +300,14 @@ mod tests {
     }
 
     #[test]
-    fn the_portable_entry_names_every_manifest_version_and_abi_the_editor_accepts() {
-        use hiewbie_core::extensions::Descriptor;
+    fn the_portable_entry_describes_binary_artifacts_and_supported_abis() {
         let text = limitations("extensions.portable");
-        for version in 1..=9 {
-            // A header alone is refused, but only an unknown version is
-            // refused for its version.
-            let accepted = match Descriptor::parse(&format!("hiewbie-extension {version}\n")) {
-                Ok(_) => true,
-                Err(error) => !error.to_string().contains("unsupported version"),
-            };
-            assert_eq!(
-                text.contains(&format!("Version {version} manifests")),
-                accepted,
-                "version {version}: {text}"
+        assert!(text.contains(".hxe"), "{text}");
+        assert!(text.contains("hiewbie.manifest"), "{text}");
+        for version in 1..=3 {
+            assert!(
+                !text.contains(&format!("Version {version} manifests")),
+                "{text}"
             );
         }
         for abi in 1..=9 {

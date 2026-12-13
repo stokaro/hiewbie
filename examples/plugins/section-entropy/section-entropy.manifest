@@ -1,0 +1,11 @@
+hiewbie-extension 4
+kind=plugin
+id=section-entropy
+name=Entropy of sections
+version=1.0.0
+input=document
+reads=image
+run=long
+command=analyze:-:Section entropy:Measure entropy of executable sections
+placement=analyze:index,main,context
+applies=analyze:document,idle

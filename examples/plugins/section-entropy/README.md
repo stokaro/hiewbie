@@ -21,20 +21,16 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [section-entropy.hxe](section-entropy.hxe) and
-[section-entropy.wasm](section-entropy.wasm) using **Download raw file** on
-each GitHub file page. Keep both in the same directory with their original
-names and download them from the same revision. The manifest checks the
-module's SHA-256. The checked-in `.wasm` is ready to use without Rust.
+Download [section-entropy.hxe](section-entropy.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Use it in the browser
 
 1. Open an executable in [online.hiewbie.com](https://online.hiewbie.com/).
    The built-in ELF sample is also a suitable starting point.
-2. Choose **Extensions → Load manifest**. Select **both
-   `section-entropy.hxe` and `section-entropy.wasm` in the same file chooser**,
-   then open them. Hold **Command** on macOS or **Ctrl** on Windows/Linux
-   to select both. The files cannot be loaded separately.
+2. Choose **Extensions → Load extension** and select `section-entropy.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.section-entropy.analyze`, and choose **Run**.
 4. Wait for the sections to appear. Once analysis finishes, click a row to
@@ -48,7 +44,7 @@ module's SHA-256. The checked-in `.wasm` is ready to use without Rust.
 
 1. Open an executable, for example `hiewbie program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
-   `section-entropy.hxe` and press **Enter**. Keep its `.wasm` beside it.
+   `section-entropy.hxe` and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.section-entropy.analyze`, and press **Enter**.
 4. Select a section with file bytes and press **Enter** to jump to it.

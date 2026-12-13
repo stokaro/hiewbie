@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "hex-to-bytes",
   "title": "Hiewbie native: Hex text to bytes",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "hex-to-bytes": {
-      "manifest_sha256": "d12c3bb59bb802c0afe3a191a29f0c8ad202648b74a21cb0bcc3fdfaeecbf2f1",
-      "module_sha256": "f8b3dceb658a6260a3caff02bd9c5e19a7711a3d1797ae671e686ddc342ae2bb"
+      "artifact_sha256": "3b6cb116badf1282570ba3eaaf13c0ed45b472fd15574acdb358a8ceb0aa45a8"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "40af0410f92fe33943d4c89f558df2e0365e4b8f489f6d6165363ce4caf9bd8f"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -62,11 +61,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type hex-to-bytes.hxe; keep its Wasm module beside it",
+      "caption": "Type hex-to-bytes.hxe; this file contains code and metadata",
       "visible": "hex-to-bytes.hxe"
     },
     {
@@ -101,7 +100,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "61e3ba0a6f54c3277806563c58921b74e7dd8e655901f8bce6d6f53d80e9e56a"
+    "sha256": "06db6a11ec7f044f4c38e07762867f6d1e806886a1f1125262279af259ede79a"
   },
   "rendering": {
     "frames": 14,
@@ -109,97 +108,97 @@
     "height": 733,
     "duration_ms": 30800,
     "hold_ms": 2200,
-    "capture_duration_ms": 2480,
-    "selected_until_ms": 2444,
+    "capture_duration_ms": 4592,
+    "selected_until_ms": 4556,
     "source_cast": "native-demo.cast",
-    "source_sha256": "61e3ba0a6f54c3277806563c58921b74e7dd8e655901f8bce6d6f53d80e9e56a",
+    "source_sha256": "06db6a11ec7f044f4c38e07762867f6d1e806886a1f1125262279af259ede79a",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Hex text to bytes: review and save a size-changing proposal",
-        "marker_time_ms": 380,
-        "capture_time_ms": 380,
-        "last_output_time_ms": 279
+        "marker_time_ms": 2181,
+        "capture_time_ms": 2181,
+        "last_output_time_ms": 2078
       },
       {
         "caption": "F5: go to file offset 0h",
-        "marker_time_ms": 380,
-        "capture_time_ms": 531,
-        "last_output_time_ms": 380
+        "marker_time_ms": 2181,
+        "capture_time_ms": 2346,
+        "last_output_time_ms": 2182
       },
       {
         "caption": "*: start the block at 0h",
-        "marker_time_ms": 531,
-        "capture_time_ms": 682,
-        "last_output_time_ms": 531
+        "marker_time_ms": 2346,
+        "capture_time_ms": 2498,
+        "last_output_time_ms": 2351
       },
       {
         "caption": "F5: go to file offset Ah",
-        "marker_time_ms": 682,
-        "capture_time_ms": 833,
-        "last_output_time_ms": 683
+        "marker_time_ms": 2498,
+        "capture_time_ms": 2663,
+        "last_output_time_ms": 2527
       },
       {
         "caption": "*: finish the block at Ah (11 bytes)",
-        "marker_time_ms": 833,
-        "capture_time_ms": 985,
-        "last_output_time_ms": 834
+        "marker_time_ms": 2663,
+        "capture_time_ms": 2858,
+        "last_output_time_ms": 2723
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 985,
-        "capture_time_ms": 1140,
-        "last_output_time_ms": 986
+        "marker_time_ms": 2858,
+        "capture_time_ms": 3118,
+        "last_output_time_ms": 3015
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1140,
-        "capture_time_ms": 1301,
-        "last_output_time_ms": 1140
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 3118,
+        "capture_time_ms": 3326,
+        "last_output_time_ms": 3225
       },
       {
-        "caption": "Type hex-to-bytes.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1301,
-        "capture_time_ms": 1460,
-        "last_output_time_ms": 1301
+        "caption": "Type hex-to-bytes.hxe; this file contains code and metadata",
+        "marker_time_ms": 3326,
+        "capture_time_ms": 3504,
+        "last_output_time_ms": 3400
       },
       {
         "caption": "Enter: load Hex text to bytes",
-        "marker_time_ms": 1460,
-        "capture_time_ms": 1615,
-        "last_output_time_ms": 1461
+        "marker_time_ms": 3504,
+        "capture_time_ms": 3684,
+        "last_output_time_ms": 3526
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1615,
-        "capture_time_ms": 1777,
-        "last_output_time_ms": 1651
+        "marker_time_ms": 3684,
+        "capture_time_ms": 3849,
+        "last_output_time_ms": 3722
       },
       {
         "caption": "Command index: decode the marked hexadecimal text",
-        "marker_time_ms": 1777,
-        "capture_time_ms": 2005,
-        "last_output_time_ms": 1888
+        "marker_time_ms": 3849,
+        "capture_time_ms": 4106,
+        "last_output_time_ms": 3967
       },
       {
         "caption": "Review: the file becomes seven bytes shorter; the trailing text moves",
-        "marker_time_ms": 2005,
-        "capture_time_ms": 2005,
-        "last_output_time_ms": 1888
+        "marker_time_ms": 4106,
+        "capture_time_ms": 4107,
+        "last_output_time_ms": 3967
       },
       {
         "caption": "Enter: apply once and stage the replacement",
-        "marker_time_ms": 2005,
-        "capture_time_ms": 2166,
-        "last_output_time_ms": 2006
+        "marker_time_ms": 4107,
+        "capture_time_ms": 4271,
+        "last_output_time_ms": 4109
       },
       {
         "caption": "F9: save the staged bytes, keeping the trailing text intact",
-        "marker_time_ms": 2166,
-        "capture_time_ms": 2444,
-        "last_output_time_ms": 2344
+        "marker_time_ms": 4271,
+        "capture_time_ms": 4556,
+        "last_output_time_ms": 4454
       }
     ],
-    "sha256": "321f986100df62228e612b19fece0dc39f6472842d357963a37e276eb26b6024"
+    "sha256": "eb02e36353932dc8a7343a867626b258226a85aaeb1ba088feb4b219053e51dc"
   }
 }

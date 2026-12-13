@@ -16,11 +16,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the files
 
-Download [int3-runs.hxe](int3-runs.hxe) and [int3-runs.wasm](int3-runs.wasm).
-On GitHub, open each file and use **Download raw file**. Keep both filenames
-unchanged and download the pair from the same repository revision. The manifest
-names the module and verifies its SHA-256. Keep the two files in one directory.
-The Wasm module is prebuilt; Rust is not needed to use it.
+Download [int3-runs.hxe](int3-runs.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Example
 
@@ -41,10 +39,8 @@ run contains only three `CC` bytes and is ignored. The file remains unchanged.
 
 1. Open a file in [Hiewbie online](https://online.hiewbie.com/) and put the
    cursor at the start of the region to inspect.
-2. Choose **Extensions → Load manifest**. Select **both** `int3-runs.hxe`
-   and `int3-runs.wasm` in **one file-chooser selection**; use Command-click
-   on macOS or Ctrl-click on Windows/Linux, then click **Open**. Two separate
-   selections do not work.
+2. Choose **Extensions → Load extension** and select `int3-runs.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.int3-runs.find`, and click **Run**. Loading through Extensions is
    a one-time registration step; the command has no argument fields.
@@ -56,11 +52,11 @@ run contains only three `CC` bytes and is ignored. The file remains unchanged.
 
 Run `hiewbie sample.bin` and move the cursor to the desired starting offset.
 Install the plugin once with **F11** or **Ctrl+N**, then **F2**: enter the path
-to `int3-runs.hxe`, press **Enter**, and keep `int3-runs.wasm` beside it. Return
-to the editor with **Esc**. For ordinary use press **F1**, then **/**, type
+to `int3-runs.hxe` and press **Enter**. Return to the editor with **Esc**.
+For ordinary use press **F1**, then **/**, type
 `extension.int3-runs.find`, and press **Enter**. **Enter** on a finding jumps to
 it, **F3** marks the findings, and **Esc** leaves the results. An installed
-manifest is discovered when the command index first opens in later sessions.
+extension is discovered when the command index first opens in later sessions.
 
 ## Run from the command line
 

@@ -9,27 +9,22 @@ terminal and additional reading time between actions.
 Each recording names the full application source commit and hashes the exact
 scenario function, recorder, and renderer in its per-plugin JSON record. The
 [machine-readable inventory](../examples/plugins/inventory.json) binds all 25
-manifest IDs to roles, commands/views, surfaces, scenario identities, READMEs,
+embedded extension IDs to roles, commands/views, surfaces, scenario identities, READMEs,
 and recording assets. `scripts/check_plugin_examples.py` compares that inventory
-with the current manifests and bytes, so a missing example, stale scenario,
+with the current HXE metadata and bytes, so a missing example, stale scenario,
 module, cast, GIF, or producer fails the acceptance gate. Every recorded binary
 is a native Linux x86_64 build made with the pinned Rust 1.100.1 toolchain. The
-records also identify its SHA-256, the host, generated input, loaded modules,
+records also identify its SHA-256, the host, generated input, loaded artifacts (each with one `artifact_sha256`),
 screen checks, recording hash, and GIF timing. This is native Linux PTY evidence;
 it does not qualify physical keyboards, terminal applications, macOS, Windows,
 or the complete release matrix.
 
-The current published set records source commit
-`3729872df2a6e69b7ef5d0dc3b04fc222b03447e`. Its native binary was built with
-Rust 1.100.1 in the repository's pinned
-`ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb`
-builder. An exact-source rebuild produced the recorded binary SHA-256
-`872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b`.
-The PTY scenarios and renderer ran in
-`python:3.13.11-slim-bookworm@sha256:20080e807bfc404f8450b185cf0fc95d553462673598549613735f70a5b4d5d0`
-with the pinned Python dependencies below and `file` 5.44. Separating the
-oldest-glibc build image from the documentation runtime does not change the
-executable bytes under test.
+The current published set's exact source commit, binary digest and host are
+recorded in each `native-demo.json`. Regenerate all recordings after changing
+an artifact or the producer scripts; do not relabel an old capture. Whole-HXE
+hashes include embedded metadata, and the acceptance gate compares them with
+the installed file. The `.manifest` sources and intermediate `.wasm` outputs
+are not needed in a demonstration's isolated install directory.
 
 ## Files beside each plugin
 
@@ -37,7 +32,7 @@ executable bytes under test.
 | --- | --- |
 | `native-demo.gif` | Readable animation embedded in the plugin's README. |
 | `native-demo.cast` | Original asciicast v2 terminal output and action markers, including session teardown. |
-| `native-demo.json` | Build/input/module identities, completed checks, and rendering metadata. |
+| `native-demo.json` | Build/input/artifact identities, completed checks, and rendering metadata. |
 
 The renderer feeds only recorded terminal output to `pyte`. Action captions do
 not replace or edit terminal text. An explicit `[end]` marker separates the
@@ -47,7 +42,7 @@ retained in the metadata.
 
 ## What the recordings demonstrate
 
-Every recording shows one-time loading from the manifest, then returns to the
+Every recording shows one-time loading from a single `.hxe` artifact, then returns to the
 editor and runs the migrated everyday workflow through the ordinary command
 index. The service-only Base64 decoder is instead demonstrated through its
 consumer command. Scenarios then exercise the useful result: navigation, an
@@ -94,7 +89,7 @@ python3 -m venv .venv-plugin-demos
 ```
 
 The command records and renders all 25 examples into their own directories.
-It fails if a plugin lacks a scenario, a manifest hash is wrong, an expected
+It fails if a plugin lacks a scenario, an artifact or embedded manifest is invalid, an expected
 screen is absent, a file check fails, or the terminal session cannot finish
 cleanly. Then run `python3 scripts/check_plugin_examples.py` to validate the
 complete inventory and all current hashes. Review the animations at README

@@ -1,43 +1,40 @@
 use super::extensions::{render_run, view_size};
 use super::*;
 use crate::extension_run::{PendingRun, RunError};
-use hiewbie_core::extensions::{BUNDLED, Decision, RowCommand};
+use hiewbie_core::extensions::{Artifact, BUNDLED, Decision, RowCommand, pack};
 use hiewbie_plugin::{Finding, MAX_LONG_RUN_TIME, News, Rejection, Report, ViewRow};
 
-const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
-const MODULE: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.wasm");
-const BLOCK_SUM_MANIFEST: &str =
-    include_str!("../../../../examples/plugins/block-sum/block-sum.hxe");
-const BLOCK_SUM_MODULE: &[u8] =
-    include_bytes!("../../../../examples/plugins/block-sum/block-sum.wasm");
-const BYTE_MAP_MANIFEST: &str = include_str!("../../../../examples/plugins/byte-map/byte-map.hxe");
-const BYTE_MAP_MODULE: &[u8] =
-    include_bytes!("../../../../examples/plugins/byte-map/byte-map.wasm");
-const ENTROPY_MAP_MANIFEST: &str =
-    include_str!("../../../../examples/plugins/entropy-map/entropy-map.hxe");
-const ENTROPY_MAP_MODULE: &[u8] =
-    include_bytes!("../../../../examples/plugins/entropy-map/entropy-map.wasm");
-const SAME_BYTES_MANIFEST: &str =
-    include_str!("../../../../examples/plugins/same-bytes/same-bytes.hxe");
-const SAME_BYTES_MODULE: &[u8] =
-    include_bytes!("../../../../examples/plugins/same-bytes/same-bytes.wasm");
+const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.manifest");
+const ARTIFACT: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
+const BLOCK_SUM_ARTIFACT: &[u8] =
+    include_bytes!("../../../../examples/plugins/block-sum/block-sum.hxe");
+const BYTE_MAP_ARTIFACT: &[u8] =
+    include_bytes!("../../../../examples/plugins/byte-map/byte-map.hxe");
+const ENTROPY_MAP_ARTIFACT: &[u8] =
+    include_bytes!("../../../../examples/plugins/entropy-map/entropy-map.hxe");
+const SAME_BYTES_ARTIFACT: &[u8] =
+    include_bytes!("../../../../examples/plugins/same-bytes/same-bytes.hxe");
 const COMMAND_MENU_MANIFEST: &str =
-    include_str!("../../../../examples/plugins/command-menu/command-menu.hxe");
-const COMMAND_MENU_MODULE: &[u8] =
-    include_bytes!("../../../../examples/plugins/command-menu/command-menu.wasm");
+    include_str!("../../../../examples/plugins/command-menu/command-menu.manifest");
+const COMMAND_MENU_ARTIFACT: &[u8] =
+    include_bytes!("../../../../examples/plugins/command-menu/command-menu.hxe");
 
-/// Copy the example plugin into a temporary directory, optionally changing
-/// the module bytes after the manifest hash was computed.
+/// Rebuild an example artifact after changing only its metadata.
+fn repack(manifest: &str, artifact: &[u8]) -> Vec<u8> {
+    let module = Artifact::parse(artifact).unwrap().module_bytes();
+    pack(manifest, Some(&module)).unwrap()
+}
+
+/// Copy one example artifact, optionally corrupting its Wasm header.
 fn example(tamper: bool) -> (tempfile::TempDir, std::path::PathBuf) {
     let directory = tempfile::tempdir().unwrap();
-    let manifest = directory.path().join("int3-runs.hxe");
-    std::fs::write(&manifest, MANIFEST).unwrap();
-    let mut module = MODULE.to_vec();
+    let path = directory.path().join("int3-runs.hxe");
+    let mut bytes = ARTIFACT.to_vec();
     if tamper {
-        *module.last_mut().unwrap() ^= 1;
+        bytes[0] ^= 1;
     }
-    std::fs::write(directory.path().join("int3-runs.wasm"), module).unwrap();
-    (directory, manifest)
+    std::fs::write(&path, bytes).unwrap();
+    (directory, path)
 }
 
 fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
@@ -48,10 +45,9 @@ fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
 }
 
 #[test]
-fn installed_version_three_command_runs_without_opening_f11_and_unload_removes_it() {
+fn installed_single_file_command_runs_without_opening_f11_and_unload_removes_it() {
     let directory = tempfile::tempdir().unwrap();
-    std::fs::write(directory.path().join("block-sum.hxe"), BLOCK_SUM_MANIFEST).unwrap();
-    std::fs::write(directory.path().join("block-sum.wasm"), BLOCK_SUM_MODULE).unwrap();
+    std::fs::write(directory.path().join("block-sum.hxe"), BLOCK_SUM_ARTIFACT).unwrap();
     let mut ui = ui(b"123456789");
     ui.extension_directory = Some(directory.path().to_owned());
     for offset in [0, 8] {
@@ -106,12 +102,7 @@ fn command_menu_contributes_its_own_entry_to_the_ordinary_index() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(
         directory.path().join("command-menu.hxe"),
-        COMMAND_MENU_MANIFEST,
-    )
-    .unwrap();
-    std::fs::write(
-        directory.path().join("command-menu.wasm"),
-        COMMAND_MENU_MODULE,
+        COMMAND_MENU_ARTIFACT,
     )
     .unwrap();
     let mut ui = ui(&[0x90; 0x40]);
@@ -154,13 +145,10 @@ fn command_menu_contributes_its_own_entry_to_the_ordinary_index() {
 fn duplicate_extension_shortcuts_stay_unbound_with_a_diagnostic() {
     let directory = tempfile::tempdir().unwrap();
     for id in ["alpha", "beta"] {
-        let manifest = COMMAND_MENU_MANIFEST
-            .replace("id=command-menu", &format!("id={id}"))
-            .replace("module=command-menu.wasm", &format!("module={id}.wasm"));
-        std::fs::write(directory.path().join(format!("{id}.hxe")), manifest).unwrap();
+        let manifest = COMMAND_MENU_MANIFEST.replace("id=command-menu", &format!("id={id}"));
         std::fs::write(
-            directory.path().join(format!("{id}.wasm")),
-            COMMAND_MENU_MODULE,
+            directory.path().join(format!("{id}.hxe")),
+            repack(&manifest, COMMAND_MENU_ARTIFACT),
         )
         .unwrap();
     }
@@ -188,8 +176,7 @@ fn installed_resident_map_stays_open_while_the_native_editor_moves() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
 
     let directory = tempfile::tempdir().unwrap();
-    std::fs::write(directory.path().join("byte-map.hxe"), BYTE_MAP_MANIFEST).unwrap();
-    std::fs::write(directory.path().join("byte-map.wasm"), BYTE_MAP_MODULE).unwrap();
+    std::fs::write(directory.path().join("byte-map.hxe"), BYTE_MAP_ARTIFACT).unwrap();
     let mut bytes = vec![0; 0x1000];
     bytes.extend([0xff; 0x1000]);
     let mut ui = ui(&bytes);
@@ -276,12 +263,7 @@ fn installed_entropy_map_recalculates_after_an_editor_change() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(
         directory.path().join("entropy-map.hxe"),
-        ENTROPY_MAP_MANIFEST,
-    )
-    .unwrap();
-    std::fs::write(
-        directory.path().join("entropy-map.wasm"),
-        ENTROPY_MAP_MODULE,
+        ENTROPY_MAP_ARTIFACT,
     )
     .unwrap();
     let mut ui = ui(&vec![0; 8 * 1024]);
@@ -310,8 +292,7 @@ fn installed_entropy_map_recalculates_after_an_editor_change() {
 #[test]
 fn installed_same_bytes_tracks_the_cursor_until_the_view_is_closed() {
     let directory = tempfile::tempdir().unwrap();
-    std::fs::write(directory.path().join("same-bytes.hxe"), SAME_BYTES_MANIFEST).unwrap();
-    std::fs::write(directory.path().join("same-bytes.wasm"), SAME_BYTES_MODULE).unwrap();
+    std::fs::write(directory.path().join("same-bytes.hxe"), SAME_BYTES_ARTIFACT).unwrap();
     let mut bytes = vec![1, 2, 3, 4];
     bytes.extend([0xaa; 12]);
     bytes.extend([1, 2, 3, 4]);
@@ -413,21 +394,65 @@ fn an_analysis_extension_lists_findings_and_goes_to_the_selected_one() {
 }
 
 #[test]
-fn a_module_that_does_not_match_its_manifest_is_not_registered() {
+fn a_malformed_extension_is_not_registered_and_a_missing_file_is_reported() {
     let (_directory, manifest) = example(true);
     let mut ui = ui(&sample());
     load(&mut ui, &manifest);
     let error = screen(&mut ui, 80, 25);
-    assert!(
-        error.contains("does not match the manifest SHA-256"),
-        "{error}"
-    );
+    assert_eq!(ui.extensions.len(), BUNDLED.len(), "{error}");
+    assert!(ui.extension_plugins.is_empty());
+    assert!(!ui.editor.document().is_dirty());
     key(&mut ui, KeyCode::Esc);
     assert!(!screen(&mut ui, 80, 25).contains("Int3 padding runs"));
 
-    std::fs::remove_file(manifest.with_file_name("int3-runs.wasm")).unwrap();
+    std::fs::remove_file(&manifest).unwrap();
     load(&mut ui, &manifest);
-    assert!(screen(&mut ui, 80, 25).contains("Module:"));
+    assert!(screen(&mut ui, 80, 25).contains("Extension:"));
+}
+
+#[test]
+fn discovery_does_not_execute_the_abi_and_the_run_uses_the_loaded_snapshot() {
+    // Hand-encoded inert fixture: one bounded memory, the required exports,
+    // a trapping hiewbie_abi, and three functions that only return zero.
+    // Merely discovering its name and command must not call any export.
+    let module = b"\0asm\x01\0\0\0\
+        \x01\x0a\x02\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\
+        \x03\x05\x04\0\x01\x01\0\
+        \x05\x04\x01\x01\x01\x01\
+        \x07\x4b\x05\x06memory\x02\0\x0bhiewbie_abi\0\0\
+        \x0dhiewbie_input\0\x01\x0fhiewbie_analyze\0\x02\
+        \x0ehiewbie_output\0\x03\
+        \x0a\x14\x04\x03\0\0\x0b\x04\0\x41\0\x0b\
+        \x04\0\x41\0\x0b\x04\0\x41\0\x0b";
+    let manifest = "hiewbie-extension 4\nkind=plugin\nid=deferred-probe\n\
+        name=Deferred ABI probe\nversion=1\ninput=window\n\
+        command=run:-:Run the deferred probe:Check the ABI during an actual run\n\
+        placement=run:index\napplies=run:document,idle\n";
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("only.hxe");
+    std::fs::write(&path, pack(manifest, Some(module)).unwrap()).unwrap();
+    let original = sample();
+    let mut ui = ui(&original);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    key(&mut ui, KeyCode::F(11));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("Deferred ABI probe"), "{catalog}");
+    assert!(ui.extension_discovery.failures.is_empty(), "{catalog}");
+    assert_eq!(ui.extensions.len(), BUNDLED.len() + 1);
+    assert_eq!(ui.extensions.commands().count(), 1);
+    assert_eq!(ui.extension_plugins.len(), 1);
+
+    // Running after removal must use the exact bytes already prepared at load,
+    // and fail at the ABI call rather than trying to reopen the path.
+    std::fs::remove_file(path).unwrap();
+    key(&mut ui, KeyCode::Esc);
+    index_command(&mut ui, "extension.deferred-probe.run");
+    assert!(ui.run_pending_extension());
+    let result = screen(&mut ui, 80, 25);
+    assert!(result.contains("module trapped"), "{result}");
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
@@ -547,7 +572,7 @@ fn a_block_input_extension_needs_a_finished_block() {
     let text = MANIFEST
         .replace("id=int3-runs", "id=int3-block")
         .replace("input=window", "input=block");
-    std::fs::write(&manifest, text).unwrap();
+    std::fs::write(&manifest, repack(&text, ARTIFACT)).unwrap();
     let mut ui = ui(&sample());
     load(&mut ui, &manifest);
     key(&mut ui, KeyCode::Down);
@@ -671,11 +696,10 @@ fn the_extension_catalog_footer_stays_outside_the_selectable_list() {
 fn the_extension_directory_loads_in_name_order_and_rescans() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path();
-    std::fs::write(path.join("int3-runs.wasm"), MODULE).unwrap();
-    std::fs::write(path.join("b-int3.hxe"), MANIFEST).unwrap();
+    std::fs::write(path.join("b-int3.hxe"), ARTIFACT).unwrap();
     std::fs::write(
         path.join("a-invert.HXE"),
-        "hiewbie-extension 1\nid=local-invert\nname=Local invert\noperation=invert-block\n",
+        pack("hiewbie-extension 4\nkind=operation\nid=local-invert\nname=Local invert\noperation=invert-block\n", None).unwrap(),
     )
     .unwrap();
     std::fs::write(path.join("c-broken.hxe"), "not a manifest\n").unwrap();
@@ -708,9 +732,9 @@ fn the_extension_directory_loads_in_name_order_and_rescans() {
     // The failure row explains itself and cannot be unloaded.
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("c-broken.hxe: Extension manifest"));
+    assert!(screen(&mut ui, 80, 25).contains("c-broken.hxe:"));
     key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 80, 25).contains("Fix the manifest, then press F5 to rescan"));
+    assert!(screen(&mut ui, 80, 25).contains("Fix the extension, then press F5 to rescan"));
 
     key(&mut ui, KeyCode::Up);
     key(&mut ui, KeyCode::F(8));
@@ -733,7 +757,7 @@ fn the_extension_directory_loads_in_name_order_and_rescans() {
     let manual = elsewhere.path().join("manual.hxe");
     std::fs::write(
         &manual,
-        "hiewbie-extension 1\nid=manual\nname=Manual invert\noperation=invert-block\n",
+        pack("hiewbie-extension 4\nkind=operation\nid=manual\nname=Manual invert\noperation=invert-block\n", None).unwrap(),
     )
     .unwrap();
     key(&mut ui, KeyCode::F(2));
@@ -741,7 +765,11 @@ fn the_extension_directory_loads_in_name_order_and_rescans() {
     key(&mut ui, KeyCode::Enter);
     std::fs::write(
         path.join("c-broken.hxe"),
-        "hiewbie-extension 1\nid=manual\nname=Clash\noperation=invert-block\n",
+        pack(
+            "hiewbie-extension 4\nkind=operation\nid=manual\nname=Clash\noperation=invert-block\n",
+            None,
+        )
+        .unwrap(),
     )
     .unwrap();
     key(&mut ui, KeyCode::F(5));
@@ -784,17 +812,14 @@ fn a_missing_extension_directory_is_quiet_and_an_unreadable_one_is_reported() {
     );
 }
 
-const EDIT_MANIFEST: &str =
-    include_str!("../../../../examples/plugins/int3-to-nop/int3-to-nop.hxe");
-const EDIT_MODULE: &[u8] =
-    include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.wasm");
+const EDIT_ARTIFACT: &[u8] =
+    include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.hxe");
 
 /// Load the edit example, mark 0x08..=0x3F, and run it.
 fn propose(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("int3-to-nop.hxe");
-    std::fs::write(&manifest, EDIT_MANIFEST).unwrap();
-    std::fs::write(directory.path().join("int3-to-nop.wasm"), EDIT_MODULE).unwrap();
+    std::fs::write(&manifest, EDIT_ARTIFACT).unwrap();
     ui.dispatch(Command::Goto(FileOffset::new(8)));
     key(ui, KeyCode::Char('*'));
     ui.dispatch(Command::Goto(FileOffset::new(0x3f)));
@@ -1523,7 +1548,7 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].id, "int3-to-nop");
     assert_eq!(saved[0].decision, Decision::Allow);
-    // Only the ID, the module hash and the decision are stored; no paths.
+    // Only the ID, the artifact hash and the decision are stored; no paths.
     assert!(!std::fs::read_to_string(&grants).unwrap().contains(".hxe"));
 
     // A new editor restores it: the proposal applies without a review.
@@ -1650,8 +1675,8 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     );
 }
 
-const MZ_MANIFEST: &str = include_str!("../../../../examples/plugins/mz-header/mz-header.hxe");
-const MZ_MODULE: &[u8] = include_bytes!("../../../../examples/plugins/mz-header/mz-header.wasm");
+const MZ_MANIFEST: &str = include_str!("../../../../examples/plugins/mz-header/mz-header.manifest");
+const MZ_ARTIFACT: &[u8] = include_bytes!("../../../../examples/plugins/mz-header/mz-header.hxe");
 
 /// A DOS header at 0x10 whose `e_lfanew` points to an AMD64 PE header.
 fn pe_sample() -> Vec<u8> {
@@ -1675,8 +1700,7 @@ fn pe_sample_with_program() -> Vec<u8> {
 fn load_mz_header(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("mz-header.hxe");
-    std::fs::write(&manifest, MZ_MANIFEST).unwrap();
-    std::fs::write(directory.path().join("mz-header.wasm"), MZ_MODULE).unwrap();
+    std::fs::write(&manifest, MZ_ARTIFACT).unwrap();
     load(ui, &manifest);
     directory
 }
@@ -1855,7 +1879,7 @@ fn a_key_map_changes_typed_text_until_it_is_turned_off_or_unloaded() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(
         directory.path().join("russian-keys.hxe"),
-        include_str!("../../../../examples/key-maps/russian-keys.hxe"),
+        include_bytes!("../../../../examples/key-maps/russian-keys.hxe"),
     )
     .unwrap();
     let mut ui = ui(&[b'.'; 0x20]);
@@ -2354,19 +2378,11 @@ fn zip_sample(names: &[&str]) -> Vec<u8> {
 fn a_document_module_reads_the_whole_file_with_its_pending_edits() {
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("zip-entries.hxe");
-    let files: [(&str, &[u8]); 2] = [
-        (
-            "zip-entries.hxe",
-            include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe"),
-        ),
-        (
-            "zip-entries.wasm",
-            include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.wasm"),
-        ),
-    ];
-    for (name, bytes) in files {
-        std::fs::write(directory.path().join(name), bytes).unwrap();
-    }
+    std::fs::write(
+        &manifest,
+        include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe"),
+    )
+    .unwrap();
     let names: Vec<_> = (0..300).map(|index| format!("entry-{index:03}")).collect();
     let names: Vec<_> = names.iter().map(String::as_str).collect();
     let mut sample = zip_sample(&names);
@@ -2468,12 +2484,14 @@ fn the_header_command_opens_the_extension_that_names_the_format() {
     assert!(other.run_pending_extension());
     // The editor's own header comes first.
     let directory = tempfile::tempdir().unwrap();
-    let manifest = std::fs::read_to_string(&example).unwrap();
-    let manifest = manifest.replace("format=0:504B0304", "format=0:4D5A");
-    std::fs::write(directory.path().join("zip-entries.hxe"), manifest).unwrap();
-    std::fs::copy(
-        example.with_extension("wasm"),
-        directory.path().join("zip-entries.wasm"),
+    let artifact = std::fs::read(&example).unwrap();
+    let metadata = Artifact::parse(&artifact).unwrap();
+    let manifest = metadata
+        .manifest()
+        .replace("format=0:504B0304", "format=0:4D5A");
+    std::fs::write(
+        directory.path().join("zip-entries.hxe"),
+        repack(&manifest, &artifact),
     )
     .unwrap();
     let mut header = vec![0; 0x200];
@@ -3204,9 +3222,8 @@ fn a_choice_changes_with_the_arrows_and_takes_no_text() {
 fn every_label_and_error_of_a_value_fits_the_dialog() {
     for kind in ["text", "hex", "number", "file"] {
         let manifest = format!(
-            "hiewbie-extension 2\nid=a\nname=A\nversion=1\nmodule=a.wasm\nsha256={}\n\
+            "hiewbie-extension 4\nkind=plugin\nid=a\nname=A\nversion=1\n\
              input=window\nargument=a:{kind}:{}:\n",
-            "0".repeat(64),
             "L".repeat(24),
         );
         let Ok(hiewbie_core::extensions::Descriptor::Analysis(manifest)) =
@@ -3494,10 +3511,10 @@ fn known_file(origin: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         .join("../../examples/plugins/known-file/known-file.hxe");
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("known-file.hxe");
-    let text = std::fs::read_to_string(&example).unwrap();
-    std::fs::write(&manifest, text.replace("http://127.0.0.1:5000", origin)).unwrap();
-    let module = example.with_extension("wasm");
-    std::fs::copy(module, directory.path().join("known-file.wasm")).unwrap();
+    let artifact = std::fs::read(&example).unwrap();
+    let metadata = Artifact::parse(&artifact).unwrap();
+    let text = metadata.manifest().replace("http://127.0.0.1:5000", origin);
+    std::fs::write(&manifest, repack(&text, &artifact)).unwrap();
     (directory, manifest)
 }
 
@@ -3595,14 +3612,14 @@ fn sorting() -> (tempfile::TempDir, std::path::PathBuf) {
         .join("../../examples/plugins/file-type/file-type.hxe");
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("file-type.hxe");
-    let text = std::fs::read_to_string(&example).unwrap();
-    let text = text
+    let artifact = std::fs::read(&example).unwrap();
+    let metadata = Artifact::parse(&artifact).unwrap();
+    let text = metadata
+        .manifest()
         .replace("program=file --brief {document}", "program=sort {document}")
         .replace("program=diec {document}", "program=hiewbie-no-such-program");
     assert!(text.contains("=sort {") && text.contains("=hiewbie-no"));
-    std::fs::write(&manifest, text).unwrap();
-    let module = example.with_extension("wasm");
-    std::fs::copy(module, directory.path().join("file-type.wasm")).unwrap();
+    std::fs::write(&manifest, repack(&text, &artifact)).unwrap();
     (directory, manifest)
 }
 

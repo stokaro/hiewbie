@@ -72,13 +72,13 @@ Options:
       --search-by-byte   Try each byte instead of decoded instruction starts
       --search-range START:END  Restrict the search to a half-open file range
       --search-limit N  Print up to N instruction matches (1–64, decimal)
-      --run-extension MANIFEST  Run a WebAssembly extension and print its report
+      --run-extension FILE.hxe  Run a binary extension and print its report
       --extension-block START:END  Select the block a module with input=block analyzes
       --extension-copy OUTPUT  Write the proposed edit to a new file, if a saved decision allows it
       --extension-output OUTPUT  Write what the extension derives to a new file
       --extension-append OUTPUT  Add it to the end of the file, or create the file
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
-      --extension-service MANIFEST   Load a service the extension uses (repeatable)
+      --extension-service FILE.hxe   Load a service the extension uses (repeatable)
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
       --run-hem MODULE  Run an original 32-bit HEM module on Windows and print its report;
                         it runs as native code with your rights, outside any sandbox
@@ -425,7 +425,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     let manifest = args
                         .next()
                         .filter(|path| !path.is_empty())
-                        .ok_or("--run-extension requires a manifest path")?;
+                        .ok_or("--run-extension requires a .hxe extension path")?;
                     let request = Box::new(extension_output::Request {
                         manifest: manifest.into(),
                         block: None,
@@ -540,7 +540,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     let path = args
                         .next()
                         .filter(|path| !path.is_empty())
-                        .ok_or("--extension-service requires a manifest path")?;
+                        .ok_or("--extension-service requires a .hxe extension path")?;
                     extension_services.push(PathBuf::from(path));
                     continue;
                 }

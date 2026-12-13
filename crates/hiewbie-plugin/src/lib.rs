@@ -129,7 +129,7 @@ pub mod abi2 {
     pub const EVENT_UNLOADED: u32 = 1 << 9;
     pub const EVENT_ALL: u32 = (1 << 10) - 1;
 }
-pub const MAX_MODULE_BYTES: usize = 1024 * 1024;
+pub const MAX_MODULE_BYTES: usize = hiewbie_core::extensions::MAX_MODULE_BYTES;
 pub const MAX_MEMORY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024;
 /// The most bytes of a report.
@@ -160,9 +160,8 @@ pub const MAX_VIEW_ROWS: usize = 4096;
 pub const MAX_VIEW_ROW_CHARS: usize = 120;
 /// Fuel for one analysis call, including instantiation and the ABI probes.
 pub const MAX_FUEL: u64 = 200_000_000;
-/// Fuel for the instantiation and ABI check when a module is loaded. Loading
-/// runs on the caller's thread without a clock, so this small budget is its
-/// only bound.
+/// Maximum fuel for instantiation and the ABI probe at the start of an
+/// invocation. Catalog discovery compiles the module without running this probe.
 pub const LOAD_FUEL: u64 = 10_000_000;
 /// The analysis deadline, checked between fuel slices.
 pub const MAX_RUN_TIME: Duration = Duration::from_secs(10);
@@ -179,6 +178,7 @@ pub const FUEL_SLICE: u64 = 1_000_000;
 pub enum Rejection {
     ModuleSize,
     InvalidModule,
+    Artifact(String),
     Import {
         module: String,
         name: String,
@@ -217,6 +217,7 @@ impl fmt::Display for Rejection {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ModuleSize => write!(formatter, "module exceeds the {} KiB limit", MAX_MODULE_BYTES / 1024),
+            Self::Artifact(reason) => formatter.write_str(reason),
             Self::InvalidModule => formatter.write_str(
                 "expected a valid Core Wasm module with supported features and no start function",
             ),
@@ -691,6 +692,7 @@ pub struct Plugin {
     engine: Engine,
     module: Module,
     abi: i32,
+    abi_contract: AbiContract,
     input: Input,
     output: Option<OutputKind>,
     resizes: bool,
@@ -705,6 +707,35 @@ pub struct Plugin {
     rights: Rights,
     fuel: u64,
     run_time: Duration,
+}
+
+/// Conditions checked only after a real invocation reports its guest ABI.
+#[derive(Clone, Copy)]
+struct AbiContract {
+    needs_two: bool,
+    integrated: bool,
+    imports_two: bool,
+}
+
+impl AbiContract {
+    fn check(self, abi: i32) -> Result<(), Rejection> {
+        if self.needs_two && abi != INTEGRATED_ABI {
+            return Err(Rejection::Manifest(
+                "integrated commands and resident views require plugin ABI 2",
+            ));
+        }
+        if abi == INTEGRATED_ABI && !self.integrated {
+            return Err(Rejection::Manifest(
+                "plugin ABI 2 needs contributed command declarations",
+            ));
+        }
+        if self.imports_two && abi != INTEGRATED_ABI {
+            return Err(Rejection::Manifest(
+                "hiewbie.invocation and hiewbie.context require plugin ABI 2",
+            ));
+        }
+        Ok(())
+    }
 }
 
 struct Exports {
@@ -726,6 +757,7 @@ pub struct Analysis {
     exports: Exports,
     input: Vec<u8>,
     abi: i32,
+    abi_contract: AbiContract,
     /// Full contributed command or resident-view identity in ABI 2.
     invocation: String,
     /// Bytes the ranges of a report must stay inside.
@@ -908,13 +940,90 @@ enum Phase {
     Failed,
 }
 
+fn check_exports(module: &Module, input: Input) -> Result<(), Rejection> {
+    let signature =
+        |name: &str, params: &[ValType], results: &[ValType], required: bool| match module
+            .exports()
+            .find(|export| export.name() == name)
+        {
+            Some(export) => match export.ty() {
+                wasmi::ExternType::Func(ty) if ty.params() == params && ty.results() == results => {
+                    Ok(())
+                }
+                _ => Err(Rejection::InvalidExports),
+            },
+            None if !required => Ok(()),
+            None => Err(Rejection::InvalidExports),
+        };
+    signature("hiewbie_abi", &[], &[ValType::I32], true)?;
+    signature(
+        "hiewbie_input",
+        &[ValType::I32],
+        &[ValType::I32],
+        input != Input::Document,
+    )?;
+    signature("hiewbie_analyze", &[ValType::I32], &[ValType::I32], true)?;
+    signature("hiewbie_output", &[], &[ValType::I32], true)?;
+    signature(
+        "hiewbie_event",
+        &[ValType::I32, ValType::I32],
+        &[ValType::I32],
+        false,
+    )?;
+    signature("hiewbie_update", &[ValType::I32], &[ValType::I32], false)?;
+    match module.exports().find(|export| export.name() == "memory") {
+        Some(export) => match export.ty() {
+            wasmi::ExternType::Memory(memory)
+                if memory.minimum() <= MAX_MEMORY_BYTES as u64 / 65536 =>
+            {
+                Ok(())
+            }
+            wasmi::ExternType::Memory(_) => Err(Rejection::MemoryLimit),
+            _ => Err(Rejection::InvalidExports),
+        },
+        None => Err(Rejection::InvalidExports),
+    }
+}
+
 impl Plugin {
-    /// Validate the module, its ABI and what its manifest declares, without
-    /// giving it any bytes.
+    /// Prepare one complete `.hxe` artifact without instantiating or executing
+    /// guest code. The first real invocation checks the guest-reported ABI.
     pub fn load(bytes: &[u8], manifest: &AnalysisManifest) -> Result<Self, Rejection> {
+        if bytes.len() > hiewbie_core::extensions::MAX_ARTIFACT_BYTES {
+            return Err(Rejection::ModuleSize);
+        }
+        let artifact = hiewbie_core::extensions::Artifact::parse(bytes)
+            .map_err(|error| Rejection::Artifact(error.to_string()))?;
+        match &artifact.descriptor {
+            hiewbie_core::extensions::Descriptor::Analysis(found) if found.as_ref() == manifest => {
+            }
+            _ => {
+                return Err(Rejection::Manifest(
+                    "artifact declarations or identity do not match",
+                ));
+            }
+        }
+        Self::prepare_validated(bytes, manifest)
+    }
+
+    /// Explicit execution used by the hand-encoded runtime fixtures. Installed
+    /// artifacts only enter through `load`, which never performs this probe.
+    #[cfg(test)]
+    fn load_validated(bytes: &[u8], manifest: &AnalysisManifest) -> Result<Self, Rejection> {
         if bytes.len() > MAX_MODULE_BYTES {
             return Err(Rejection::ModuleSize);
         }
+        let mut plugin = Self::prepare_validated(bytes, manifest)?;
+        let empty = DocumentInfo { len: 0, cursor: 0 };
+        let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL)?;
+        while matches!(probe.phase, Phase::Version) {
+            probe.advance(Duration::ZERO, &mut no_document)?;
+        }
+        plugin.abi = probe.abi;
+        Ok(plugin)
+    }
+
+    fn prepare_validated(bytes: &[u8], manifest: &AnalysisManifest) -> Result<Self, Rejection> {
         let mut config = Config::default();
         config
             .consume_fuel(true)
@@ -1148,10 +1257,39 @@ impl Plugin {
         let has_update = module
             .exports()
             .any(|export| export.name() == "hiewbie_update");
-        let mut plugin = Self {
+        let needs_abi2 = manifest.integration.as_ref().is_some_and(|integration| {
+            integration.commands.len() > 1
+                || !integration.views.is_empty()
+                || integration.commands.iter().any(|command| {
+                    command.arguments.len() != manifest.arguments.len()
+                        || !command
+                            .arguments
+                            .iter()
+                            .copied()
+                            .eq(0..manifest.arguments.len())
+                })
+        });
+        let resident = manifest
+            .integration
+            .as_ref()
+            .is_some_and(|integration| !integration.views.is_empty());
+        if resident != has_update {
+            return Err(Rejection::Manifest(if resident {
+                "a resident view needs a module that exports hiewbie_update"
+            } else {
+                "hiewbie_update needs a resident view declaration"
+            }));
+        }
+        check_exports(&module, manifest.input)?;
+        Ok(Self {
             engine,
             module,
             abi: 0,
+            abi_contract: AbiContract {
+                needs_two: needs_abi2,
+                integrated: manifest.integration.is_some(),
+                imports_two: imports_abi2,
+            },
             input: manifest.input,
             output: manifest.output,
             resizes,
@@ -1174,52 +1312,7 @@ impl Plugin {
             } else {
                 MAX_RUN_TIME
             },
-        };
-        let empty = DocumentInfo { len: 0, cursor: 0 };
-        let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL)?;
-        while matches!(probe.phase, Phase::Version) {
-            probe.advance(Duration::ZERO, &mut no_document)?;
-        }
-        plugin.abi = probe.abi;
-        let needs_abi2 = manifest.integration.as_ref().is_some_and(|integration| {
-            integration.commands.len() > 1
-                || !integration.views.is_empty()
-                || integration.commands.iter().any(|command| {
-                    command.arguments.len() != manifest.arguments.len()
-                        || !command
-                            .arguments
-                            .iter()
-                            .copied()
-                            .eq(0..manifest.arguments.len())
-                })
-        });
-        if needs_abi2 && plugin.abi != INTEGRATED_ABI {
-            return Err(Rejection::Manifest(
-                "integrated commands and resident views require plugin ABI 2",
-            ));
-        }
-        if plugin.abi == INTEGRATED_ABI && manifest.integration.is_none() {
-            return Err(Rejection::Manifest(
-                "plugin ABI 2 needs a hiewbie-extension 3 manifest",
-            ));
-        }
-        if imports_abi2 && plugin.abi != INTEGRATED_ABI {
-            return Err(Rejection::Manifest(
-                "hiewbie.invocation and hiewbie.context require plugin ABI 2",
-            ));
-        }
-        let resident = manifest
-            .integration
-            .as_ref()
-            .is_some_and(|integration| !integration.views.is_empty());
-        if resident != has_update {
-            return Err(Rejection::Manifest(if resident {
-                "a resident view needs a module that exports hiewbie_update"
-            } else {
-                "hiewbie_update needs a resident view declaration"
-            }));
-        }
-        Ok(plugin)
+        })
     }
 
     /// Start analyzing one byte range. Offsets in the report are relative
@@ -1249,10 +1342,11 @@ impl Plugin {
         self.provides.as_ref()
     }
 
-    /// The ABI version reported by the validated module.
+    /// The ABI if explicitly probed, or `None` for a prepared artifact. Catalog
+    /// discovery does not run the version function; each invocation validates it.
     #[must_use]
-    pub const fn abi(&self) -> i32 {
-        self.abi
+    pub const fn abi(&self) -> Option<i32> {
+        if self.abi == 0 { None } else { Some(self.abi) }
     }
 
     /// Run a whole analysis on this thread. Another thread may set
@@ -1367,6 +1461,7 @@ impl Plugin {
             exports,
             input,
             abi: self.abi,
+            abi_contract: self.abi_contract,
             invocation: String::new(),
             input_at: 0,
             access,
@@ -1625,7 +1720,12 @@ impl Analysis {
             Some(Pending::OutOfFuel(call)) => call.required_fuel(),
             _ => 0,
         };
-        let left = self.budget.saturating_sub(self.used);
+        let budget = if matches!(self.phase, Phase::Version) {
+            self.budget.min(LOAD_FUEL)
+        } else {
+            self.budget
+        };
+        let left = budget.saturating_sub(self.used);
         if left == 0 || needed > left {
             return Err(Rejection::Fuel);
         }
@@ -1674,6 +1774,11 @@ impl Analysis {
                 Ok(None)
             }
             TypedResumableCall::HostTrap(call) => {
+                if matches!(self.phase, Phase::Version) {
+                    return Err(Rejection::Manifest(
+                        "hiewbie_abi must return without host calls",
+                    ));
+                }
                 let Some(request) = call.host_error().downcast_ref::<HostCall>().copied() else {
                     return Err(Rejection::Trap);
                 };
@@ -2247,6 +2352,7 @@ impl Analysis {
         let pointer = || usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
         self.phase = match self.phase {
             Phase::Version if matches!(value, ABI | INTEGRATED_ABI) => {
+                self.abi_contract.check(value)?;
                 self.abi = value;
                 if self.exports.input.is_none() {
                     Phase::Analyze

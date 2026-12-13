@@ -20,21 +20,17 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [names-to-header.hxe](names-to-header.hxe) and
-[names-to-header.wasm](names-to-header.wasm) using **Download raw file** on the
-GitHub file pages. Keep the original filenames in one directory and download
-both from the same revision, so the manifest checksum matches. The Wasm file is
-prebuilt; you do not need Rust to use it.
+Download [names-to-header.hxe](names-to-header.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Use in the browser
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and a file to annotate.
    In Hex or Decode, select a byte and choose **Navigate → Names and annotations
    → Add name**. For a first example, name file offset `0` `file_start`.
-2. Choose **Extensions → Load manifest** and select **both**
-   `names-to-header.hxe` and `names-to-header.wasm` in **one file chooser**.
-   Hold **Command** on macOS or **Ctrl** on Windows/Linux to select the second
-   file, then choose **Open**. Separate uploads do not work.
+2. Choose **Extensions → Load extension** and select `names-to-header.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.names-to-header.export`, and click **Run**. Loading is the
    one-time registration step; ordinary exports use the command index.
@@ -50,7 +46,7 @@ another session, use **Export sidecar** in **Names and annotations** as well.
 1. Run `hiewbie data.bin`. In Hex, go to the desired byte and press
    **Shift+F12** to add a name such as `file_start`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
-   `names-to-header.hxe` and press **Enter**; keep the `.wasm` beside it.
+   `names-to-header.hxe` and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.names-to-header.export`, and press **Enter**.
 4. Press **F2** in the results and choose a new output file such as `names.h`.
@@ -79,8 +75,8 @@ hiewbie --run-extension examples/plugins/names-to-header/names-to-header.hxe \
 ```
 
 `names.h` must be a new output path. `--extension-append names.h` is available
-when you deliberately want to append instead. Adjust the manifest path for a
-downloaded plugin pair.
+when you deliberately want to append instead. Adjust the extension path for a
+downloaded plugin file.
 
 ## Limits and troubleshooting
 

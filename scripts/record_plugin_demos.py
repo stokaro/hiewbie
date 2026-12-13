@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record each example plugin through the real native editor's Unix PTY.
 
-Each scenario generates its own input, loads the checked-in manifest/module,
+Each scenario generates its own input, loads the checked-in single HXE artifact,
 sends real keys, and checks screens and resulting files. The asciicast retains
 actual PTY output and timings. GIFs replay that output with reading-time holds;
 captions are outside the terminal. See docs/plugin-demos.md.
@@ -19,6 +19,8 @@ import shutil
 import subprocess
 import tempfile
 from typing import Any
+
+from hxe import fields
 
 from pty_smoke import ESC, F1, F2, F5, F11, PtySession, bracketed_paste, sanitized_events, write_recording
 
@@ -101,19 +103,15 @@ class Demo:
     def load(self, plugin: str, catalog_open: bool = False) -> None:
         directory = ROOT / "examples/plugins" / plugin
         manifest_path = directory / f"{plugin}.hxe"
-        manifest = dict(line.split("=", 1) for line in manifest_path.read_text().splitlines() if "=" in line)
-        module_path = directory / manifest["module"]
-        if sha256(module_path) != manifest["sha256"]:
-            raise RuntimeError(f"Manifest/module hash mismatch for {plugin}")
-        for path in (manifest_path, module_path):
-            shutil.copyfile(path, self.directory / path.name)
-        self.modules[plugin] = {"manifest_sha256": sha256(manifest_path), "module_sha256": sha256(module_path)}
+        _, manifest = fields(manifest_path)
+        shutil.copyfile(manifest_path, self.directory / manifest_path.name)
+        self.modules[plugin] = {"artifact_sha256": sha256(manifest_path)}
         if not catalog_open:
             self.press(F11, "F11: open the Extensions catalog", visible="Extensions")
-        self.press(F2, "F2: choose the plugin manifest", visible="Path:")
+        self.press(F2, "F2: choose the HXE extension", visible="Path:")
         self.press(bracketed_paste(manifest_path.name.encode()),
-                   f"Type {manifest_path.name}; keep its Wasm module beside it", visible=manifest_path.name)
-        self.press(b"\r", f"Enter: load {manifest['name']}", visible=manifest["name"])
+                   f"Type {manifest_path.name}; this file contains code and metadata", visible=manifest_path.name)
+        self.press(b"\r", f"Enter: load {manifest['name'][0]}", visible=manifest["name"][0])
 
     def goto(self, offset: int) -> None:
         self.press(F5 + f"{offset:X}\r".encode(), f"F5: go to file offset {offset:X}h")
@@ -181,10 +179,8 @@ def record(plugin: str, scenario: Any, binary: Path, output: Path, *, source_com
             directory = output / plugin
             directory.mkdir(parents=True, exist_ok=True)
             cast_path = directory / "native-demo.cast"
-            manifest = dict(line.split("=", 1) for line in
-                            (ROOT / "examples/plugins" / plugin / f"{plugin}.hxe").read_text().splitlines()
-                            if "=" in line)
-            title = f"Hiewbie native: {manifest['name']}"
+            _, manifest = fields(ROOT / "examples/plugins" / plugin / f"{plugin}.hxe")
+            title = f"Hiewbie native: {manifest['name'][0]}"
             write_recording(cast_path, demo.events, title=title, filename=demo.path.name)
             info: dict[str, Any] = {
                 "schema_version": 1,

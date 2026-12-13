@@ -3752,45 +3752,19 @@ function showExtensions() {
     if (!frame || frame.editing || frame.searching || exporting) return;
     const load = document.createElement("input");
     load.type = "file";
-    // A version 2 or 3 manifest names a .wasm module, selected with it.
-    load.multiple = true;
-    load.accept = ".hxe,.wasm,text/plain,application/wasm";
+    load.accept = ".hxe";
     load.hidden = true;
-    load.addEventListener("change", async () => {
-        const files = [...load.files];
-        const file = files.find((item) => !item.name.toLowerCase().endsWith(".wasm"));
-        if (!files.length) return;
+    load.addEventListener("change", () => {
+        const [file] = load.files;
+        if (!file) return;
         closePanel();
-        if (!file) {
-            status.textContent = "Select the extension manifest (.hxe) with its module.";
+        if (!file.name.toLowerCase().endsWith(".hxe")) {
+            status.textContent = "Choose one extension file (.hxe).";
             return;
         }
-        if (file.size > 4096) {
-            status.textContent = "Extension manifests are limited to 4096 bytes.";
-            return;
-        }
-        // A slow read must not register a manifest in a different document.
-        const opened = documentVersion;
-        try {
-            // Preserve a BOM so the same manifest grammar applies on both frontends.
-            const input = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
-                .decode(await file.arrayBuffer());
-            if (opened !== documentVersion) return;
-            const lines = input.split(/\r?\n/);
-            if (!["hiewbie-extension 2", "hiewbie-extension 3"].includes(lines[0])) {
-                send("register_extension", { input });
-                return;
-            }
-            const name = lines.find((line) => line.startsWith("module="))?.slice("module=".length);
-            const module = files.find((item) => item.name === name);
-            if (!module) {
-                status.textContent = `Select ${name || "the module"} together with the manifest.`;
-                return;
-            }
-            worker.postMessage({ kind: "extension_load", manifest: file, module });
-        } catch {
-            if (opened === documentVersion) status.textContent = "Cannot read the UTF-8 extension manifest.";
-        }
+        // The current worker owns the read, validation and registration. The
+        // file's MIME type does not determine whether its bytes are an HXE.
+        worker.postMessage({ kind: "extension_load", file });
     });
     const blockNeeded = frame.extensions.some((entry) => entry.block);
     const note = document.createElement("div");
@@ -3830,7 +3804,7 @@ function showExtensions() {
             : "Remove what the extension keeps in this browser";
         return [entry, forget];
     });
-    openPanel("Extensions", [...entries, button("Load manifest", () => load.click()), load, note,
+    openPanel("Extensions", [...entries, button("Load extension (.hxe)", () => load.click()), load, note,
         button("Esc", closePanel)]);
 }
 
@@ -5380,7 +5354,7 @@ function showNativeCapabilities() {
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
         ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],
-        ["Portable extensions", "Limited", "Data-only manifests run built-in operations. Version 2 and 3 manifests run hash-pinned WebAssembly modules with findings, views, formats, commands, and resident views. The browser runs no other programs."],
+        ["Portable extensions", "Limited", "Load one .hxe file for a built-in operation, key map, or WebAssembly plugin with findings, views, formats, commands, and resident views. The browser runs no other programs."],
         ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
         ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. The native Windows x64 build runs them through its 32-bit helper; a portable HEM runtime is not available yet."],
     ]) {

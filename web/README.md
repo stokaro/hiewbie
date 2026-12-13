@@ -440,15 +440,23 @@ contract](../docs/build-and-release.md#hosted-development-editor).
 
 The Hem button opens the portable extension catalog. Mark a block in Hex or
 Decode by pressing `*` at both endpoints. The bundled entries can jump to its
-first byte or stage the bitwise complement of up to 64 KiB. The manifest
-picker loads local descriptors into the current document session. A
+first byte or stage the bitwise complement of up to 64 KiB. **Load extension
+(.hxe)** loads one local extension into the current document session. A
 transformation shares the worker's edit transaction and patched-copy export.
-[Manifest format and limits](../docs/commands.md#portable-extensions)
+[Extension format and limits](../docs/commands.md#portable-extensions)
 
-A version 2 manifest names a WebAssembly analysis module; select the two
-files together. The worker checks the module's SHA-256 and runs the same
-Wasmi runtime as the native editor, one fuel slice at a time, so Escape
-cancels it. Choosing a finding jumps to it with a return position, and
+Each `.hxe` file contains its WebAssembly bytes and embedded metadata. The
+picker accepts the file independently of its MIME type; renaming an extension
+does not change its identity. The worker validates the complete binary and
+computes its SHA-256, which binds saved decisions to the code and metadata.
+The module is limited to 1 MiB, with up to 4 KiB of embedded metadata and the
+Wasm section framing added to that limit.
+Registering a plugin in the catalog does not execute its guest code;
+its ABI is checked when the plugin is run.
+Plugin extensions run in the same Wasmi runtime as the native editor, one fuel
+slice at a time, so Escape cancels them. Data-only operations and key maps do
+not start a plugin instance. Text descriptors and bare `.wasm` files are not
+installable extensions. Choosing a finding jumps to it with a return position, and
 **F3 Mark in views** underlines the findings in Hex and Code until the
 document changes. The
 analysis reads at most 64 KiB. A module whose manifest declares

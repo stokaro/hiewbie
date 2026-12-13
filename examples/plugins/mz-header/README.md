@@ -19,21 +19,17 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [mz-header.hxe](mz-header.hxe) and [mz-header.wasm](mz-header.wasm).
-On each GitHub file page, choose **Download raw file**. Keep both in the same
-directory with their exact names and take them from the same revision: the
-manifest checks the module's SHA-256. These files are ready to use; compilation
-is optional.
+Download [mz-header.hxe](mz-header.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Use in the browser
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and open your DOS or
    Windows executable. Go to offset `0`, where the first bytes should be
    `4D 5A` (`MZ`).
-2. Choose **Extensions → Load manifest**.
-3. Select **both `mz-header.hxe` and `mz-header.wasm` in that one file chooser**.
-   On macOS, hold **Command** while clicking the second file; on Windows/Linux,
-   hold **Ctrl**. Then choose **Open**. Do not load one file and then the other.
+2. Choose **Extensions → Load extension**.
+3. Select `mz-header.hxe` and choose **Open**.
 4. Open **Commands → Advanced commands**, select
    `extension.mz-header.inspect`, and choose **Run**.
 5. Click a field such as `e_lfanew` to jump to it. Click a section title to fold
@@ -44,7 +40,7 @@ is optional.
 
 1. Run `hiewbie --offset 0 program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `mz-header.hxe`
-   and press **Enter**. The loader finds the adjacent `mz-header.wasm`.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.mz-header.inspect`, and press **Enter**.
 4. Use the arrow keys to select a field and **Enter** to jump to it. **Space**
@@ -71,7 +67,7 @@ hiewbie --run-extension examples/plugins/mz-header/mz-header.hxe \
 ```
 
 This prints the header rows and signature findings without opening the editor.
-Replace the manifest path if you saved the two plugin files elsewhere.
+Replace the extension path if you saved the plugin file elsewhere.
 
 ## What to expect
 

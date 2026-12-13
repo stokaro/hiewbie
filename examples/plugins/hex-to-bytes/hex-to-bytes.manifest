@@ -1,0 +1,10 @@
+hiewbie-extension 4
+kind=plugin
+id=hex-to-bytes
+name=Hex text to bytes
+version=1.0.0
+input=block
+command=decode:-:Decode hex text:Replace the marked hexadecimal text with its bytes
+placement=decode:index,main,context
+applies=decode:document,block,writable,idle
+capability=resize

@@ -1,0 +1,10 @@
+hiewbie-extension 4
+kind=plugin
+id=int3-to-nop
+name=Int3 padding to NOP
+version=1.0.0
+input=block
+command=replace:-:Replace Int3 padding:Replace marked Int3 padding runs with NOP bytes
+placement=replace:index,main,context
+applies=replace:document,block,writable,idle
+capability=edit
