@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "block-sum",
   "title": "Hiewbie native: Checksum of the block",
-  "source_commit": "0a0b3802c6d6b51a07afca90b4349ae1efbea2c4",
-  "binary_sha256": "54d11a952eccbcb4a9c1659db318d854f995835b55c95019ed45479be04ceef1",
+  "source_commit": "65e56072",
+  "binary_sha256": "353da3515c2e7d95acb5ee7e1f99d3faf4b453f3eb8709af22f8bf4ddb744151",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -78,11 +78,7 @@
       "visible": "CRC-32: CBF43926"
     },
     {
-      "caption": "Esc: return from the result to the extension catalog",
-      "visible": null
-    },
-    {
-      "caption": "Esc: return from the catalog to the editor",
+      "caption": "Esc: close the command result and return to the editor",
       "visible": null
     },
     {
@@ -105,123 +101,117 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "684737de7f4fc5879dcf750a7e2c7ef8e607f7775c2c0e501a44f3dd62f5f42e"
+    "sha256": "912f448e5353d001006bef51c3b77d38d3954cf09a6023366b3eeae9795b1be7"
   },
   "rendering": {
-    "frames": 17,
+    "frames": 16,
     "width": 888,
     "height": 733,
-    "duration_ms": 37400,
+    "duration_ms": 35200,
     "hold_ms": 2200,
-    "capture_duration_ms": 3614,
-    "selected_until_ms": 3255,
+    "capture_duration_ms": 3003,
+    "selected_until_ms": 2806,
     "source_cast": "native-demo.cast",
-    "source_sha256": "684737de7f4fc5879dcf750a7e2c7ef8e607f7775c2c0e501a44f3dd62f5f42e",
+    "source_sha256": "912f448e5353d001006bef51c3b77d38d3954cf09a6023366b3eeae9795b1be7",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Checksum of the block: compare CRC-32 and CRC-16",
-        "marker_time_ms": 486,
-        "capture_time_ms": 486,
-        "last_output_time_ms": 385
+        "marker_time_ms": 333,
+        "capture_time_ms": 333,
+        "last_output_time_ms": 233
       },
       {
         "caption": "F5: go to file offset 0h",
-        "marker_time_ms": 486,
-        "capture_time_ms": 638,
-        "last_output_time_ms": 487
+        "marker_time_ms": 333,
+        "capture_time_ms": 484,
+        "last_output_time_ms": 334
       },
       {
         "caption": "*: start the block at 0h",
-        "marker_time_ms": 638,
-        "capture_time_ms": 790,
-        "last_output_time_ms": 639
+        "marker_time_ms": 484,
+        "capture_time_ms": 636,
+        "last_output_time_ms": 485
       },
       {
         "caption": "F5: go to file offset 8h",
-        "marker_time_ms": 790,
-        "capture_time_ms": 944,
-        "last_output_time_ms": 793
+        "marker_time_ms": 636,
+        "capture_time_ms": 787,
+        "last_output_time_ms": 637
       },
       {
         "caption": "*: finish the block at 8h (9 bytes)",
-        "marker_time_ms": 944,
-        "capture_time_ms": 1097,
-        "last_output_time_ms": 944
+        "marker_time_ms": 787,
+        "capture_time_ms": 940,
+        "last_output_time_ms": 788
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 1097,
-        "capture_time_ms": 1257,
-        "last_output_time_ms": 1098
+        "marker_time_ms": 940,
+        "capture_time_ms": 1096,
+        "last_output_time_ms": 940
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1257,
-        "capture_time_ms": 1417,
-        "last_output_time_ms": 1258
+        "marker_time_ms": 1096,
+        "capture_time_ms": 1249,
+        "last_output_time_ms": 1096
       },
       {
         "caption": "Type block-sum.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1417,
-        "capture_time_ms": 1581,
-        "last_output_time_ms": 1418
+        "marker_time_ms": 1249,
+        "capture_time_ms": 1403,
+        "last_output_time_ms": 1249
       },
       {
         "caption": "Enter: load Checksum of the block",
-        "marker_time_ms": 1581,
-        "capture_time_ms": 1740,
-        "last_output_time_ms": 1583
+        "marker_time_ms": 1403,
+        "capture_time_ms": 1558,
+        "last_output_time_ms": 1404
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1740,
-        "capture_time_ms": 1903,
-        "last_output_time_ms": 1778
+        "marker_time_ms": 1558,
+        "capture_time_ms": 1719,
+        "last_output_time_ms": 1593
       },
       {
         "caption": "Command index: run Checksum block on the marked bytes",
-        "marker_time_ms": 1903,
-        "capture_time_ms": 2089,
-        "last_output_time_ms": 1923
+        "marker_time_ms": 1719,
+        "capture_time_ms": 1884,
+        "last_output_time_ms": 1727
       },
       {
         "caption": "Enter: CRC-32 of 123456789 is CBF43926",
-        "marker_time_ms": 2089,
-        "capture_time_ms": 2313,
-        "last_output_time_ms": 2186
+        "marker_time_ms": 1884,
+        "capture_time_ms": 2097,
+        "last_output_time_ms": 1981
       },
       {
-        "caption": "Esc: return from the result to the extension catalog",
-        "marker_time_ms": 2313,
-        "capture_time_ms": 2475,
-        "last_output_time_ms": 2349
-      },
-      {
-        "caption": "Esc: return from the catalog to the editor",
-        "marker_time_ms": 2475,
-        "capture_time_ms": 2638,
-        "last_output_time_ms": 2512
+        "caption": "Esc: close the command result and return to the editor",
+        "marker_time_ms": 2097,
+        "capture_time_ms": 2258,
+        "last_output_time_ms": 2133
       },
       {
         "caption": "Command index: reopen the checksum choices",
-        "marker_time_ms": 2638,
-        "capture_time_ms": 2828,
-        "last_output_time_ms": 2663
+        "marker_time_ms": 2258,
+        "capture_time_ms": 2434,
+        "last_output_time_ms": 2273
       },
       {
         "caption": "Right: choose CRC-16",
-        "marker_time_ms": 2828,
-        "capture_time_ms": 3011,
-        "last_output_time_ms": 2829
+        "marker_time_ms": 2434,
+        "capture_time_ms": 2597,
+        "last_output_time_ms": 2435
       },
       {
         "caption": "Enter: CRC-16 of the same block is BB3D",
-        "marker_time_ms": 3011,
-        "capture_time_ms": 3255,
-        "last_output_time_ms": 3110
+        "marker_time_ms": 2597,
+        "capture_time_ms": 2806,
+        "last_output_time_ms": 2694
       }
     ],
-    "sha256": "07c82594562be11ee4f76322fdf89f420fcd9f9ea533400c8b75b520e458feb0"
+    "sha256": "ab726f0b7c82438252c0190aa91a053092e2b448ccd579cf12dda6873e1f9557"
   }
 }

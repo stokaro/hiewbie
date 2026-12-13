@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "pe-checksum",
   "title": "Hiewbie native: PE checksum",
-  "source_commit": "97e501dc2b046765f1014b7987b4835f09fab88e",
-  "binary_sha256": "ed703f9fe38cbb5845e36854fdc606896d28e9877a02f4d57abe91c113af4331",
+  "source_commit": "65e56072",
+  "binary_sha256": "353da3515c2e7d95acb5ee7e1f99d3faf4b453f3eb8709af22f8bf4ddb744151",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -93,7 +93,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "488a3a2002237d6a8bdfd596d1ec5925db70270ec74a847e7828e0fdacd1b413"
+    "sha256": "5f0aee43b7ea14d661e67c2d8f53d92272c3b1f35ab72223bfd1d6ed48644180"
   },
   "rendering": {
     "frames": 14,
@@ -101,95 +101,95 @@
     "height": 733,
     "duration_ms": 30800,
     "hold_ms": 2200,
-    "capture_duration_ms": 3069,
-    "selected_until_ms": 2710,
+    "capture_duration_ms": 2952,
+    "selected_until_ms": 2756,
     "source_cast": "native-demo.cast",
-    "source_sha256": "488a3a2002237d6a8bdfd596d1ec5925db70270ec74a847e7828e0fdacd1b413",
+    "source_sha256": "5f0aee43b7ea14d661e67c2d8f53d92272c3b1f35ab72223bfd1d6ed48644180",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Review, apply and save a PE checksum correction",
-        "marker_time_ms": 394,
-        "capture_time_ms": 396,
-        "last_output_time_ms": 294
+        "marker_time_ms": 355,
+        "capture_time_ms": 356,
+        "last_output_time_ms": 254
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 396,
-        "capture_time_ms": 551,
-        "last_output_time_ms": 397
+        "marker_time_ms": 356,
+        "capture_time_ms": 510,
+        "last_output_time_ms": 356
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 551,
-        "capture_time_ms": 705,
-        "last_output_time_ms": 552
+        "marker_time_ms": 510,
+        "capture_time_ms": 664,
+        "last_output_time_ms": 511
       },
       {
         "caption": "Type pe-checksum.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 705,
-        "capture_time_ms": 860,
-        "last_output_time_ms": 706
+        "marker_time_ms": 664,
+        "capture_time_ms": 820,
+        "last_output_time_ms": 665
       },
       {
         "caption": "Enter: load PE checksum",
-        "marker_time_ms": 860,
-        "capture_time_ms": 1014,
-        "last_output_time_ms": 861
+        "marker_time_ms": 820,
+        "capture_time_ms": 977,
+        "last_output_time_ms": 821
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1014,
-        "capture_time_ms": 1176,
-        "last_output_time_ms": 1050
+        "marker_time_ms": 977,
+        "capture_time_ms": 1138,
+        "last_output_time_ms": 1013
       },
       {
         "caption": "Command index: inspect or correct the PE CheckSum field",
-        "marker_time_ms": 1176,
-        "capture_time_ms": 1348,
-        "last_output_time_ms": 1191
+        "marker_time_ms": 1138,
+        "capture_time_ms": 1308,
+        "last_output_time_ms": 1151
       },
       {
         "caption": "Right: choose Correct instead of Show",
-        "marker_time_ms": 1348,
-        "capture_time_ms": 1506,
-        "last_output_time_ms": 1349
+        "marker_time_ms": 1308,
+        "capture_time_ms": 1467,
+        "last_output_time_ms": 1309
       },
       {
         "caption": "Review the exact four-byte proposal before applying it",
-        "marker_time_ms": 1506,
-        "capture_time_ms": 1714,
-        "last_output_time_ms": 1604
+        "marker_time_ms": 1467,
+        "capture_time_ms": 1674,
+        "last_output_time_ms": 1564
       },
       {
         "caption": "Enter: apply the correction once as a pending edit",
-        "marker_time_ms": 1714,
-        "capture_time_ms": 1874,
-        "last_output_time_ms": 1714
+        "marker_time_ms": 1674,
+        "capture_time_ms": 1835,
+        "last_output_time_ms": 1675
       },
       {
         "caption": "F9: save the corrected generated file",
-        "marker_time_ms": 1874,
-        "capture_time_ms": 2153,
-        "last_output_time_ms": 2053
+        "marker_time_ms": 1835,
+        "capture_time_ms": 2179,
+        "last_output_time_ms": 2078
       },
       {
         "caption": "Command index: run the checksum command again after saving",
-        "marker_time_ms": 2153,
-        "capture_time_ms": 2329,
-        "last_output_time_ms": 2166
+        "marker_time_ms": 2179,
+        "capture_time_ms": 2365,
+        "last_output_time_ms": 2202
       },
       {
         "caption": "Left: choose Show for verification",
-        "marker_time_ms": 2329,
-        "capture_time_ms": 2493,
-        "last_output_time_ms": 2329
+        "marker_time_ms": 2365,
+        "capture_time_ms": 2541,
+        "last_output_time_ms": 2366
       },
       {
         "caption": "Enter: verify that the stored checksum is now correct",
-        "marker_time_ms": 2493,
-        "capture_time_ms": 2710,
-        "last_output_time_ms": 2591
+        "marker_time_ms": 2541,
+        "capture_time_ms": 2756,
+        "last_output_time_ms": 2639
       }
     ],
     "sha256": "6de9d35ea0949d1a8c13a69672f66a555fed0a1e14656b797fe4c19f80f1dce6"
