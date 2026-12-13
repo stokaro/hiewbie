@@ -10,6 +10,7 @@ import pathlib
 import platform
 import re
 import subprocess
+import sys
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -19,6 +20,9 @@ from build_online import REQUIRED
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCHEMA = 1
+# How much of a failed replay's log the job log shows. The replay prints the
+# failing step, its page state and the browser's last output at the end.
+LOG_TAIL_LINES = 80
 REPLAY_MARKERS = {
     "portable_workflow": (
         "PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned "
@@ -141,6 +145,15 @@ def version_numbers(value: str) -> tuple[int, ...]:
     return tuple(int(part) for part in value.split("."))
 
 
+def print_log_tail(log: pathlib.Path, output: str) -> None:
+    """Show the end of a failed replay, so the job log names the cause."""
+    lines = output.splitlines()[-LOG_TAIL_LINES:]
+    print(f"Last {len(lines)} lines of {log.name}:", file=sys.stderr)
+    for line in lines:
+        print(f"  {line}", file=sys.stderr)
+    sys.stderr.flush()
+
+
 def write_json(path: pathlib.Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     staged = path.with_name(path.name + ".tmp")
@@ -216,15 +229,26 @@ def qualify(options: argparse.Namespace) -> dict:
             command.append("--no-sandbox")
         environment = dict(os.environ)
         environment.update({"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
-        replay = subprocess.run(
-            command,
-            cwd=ROOT,
-            env=environment,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            timeout=options.timeout,
-        )
+        try:
+            replay = subprocess.run(
+                command,
+                cwd=ROOT,
+                env=environment,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=options.timeout,
+            )
+        except subprocess.TimeoutExpired as error:
+            output = error.stdout or ""
+            if isinstance(output, bytes):
+                output = output.decode("utf-8", "replace")
+            log.write_text(output)
+            report["result"].update({"log": log.name, "log_sha256": digest(log)})
+            print_log_tail(log, output)
+            raise RuntimeError(
+                f"Packaged replay did not finish in {options.timeout} seconds"
+            ) from error
         log.write_text(replay.stdout)
         checks = {
             name: marker in replay.stdout for name, marker in REPLAY_MARKERS.items()
@@ -239,6 +263,7 @@ def qualify(options: argparse.Namespace) -> dict:
             }
         )
         if replay.returncode or not all(checks.values()):
+            print_log_tail(log, replay.stdout)
             missing = [name for name, passed in checks.items() if not passed]
             raise RuntimeError(
                 f"Packaged replay exited {replay.returncode}; missing checks: {missing}"

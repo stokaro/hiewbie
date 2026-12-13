@@ -607,6 +607,89 @@ fn a_module_may_call_the_gateway_from_a_thread_of_its_own() {
     );
 }
 
+/// A PE32 file with the section layout of the HEM reference kit's pe.exe:
+/// .text at RVA 1000 (file 400, virtual size 300) and .rdata at RVA 2000
+/// (file 800, virtual size 100), image base 400000.
+fn two_section_pe(directory: &Path) -> PathBuf {
+    let mut bytes = vec![0u8; 0xA00];
+    let mut put = |at: usize, value: &[u8]| bytes[at..at + value.len()].copy_from_slice(value);
+    put(0, b"MZ");
+    put(0x3C, &0x80u32.to_le_bytes());
+    put(0x80, b"PE\0\0");
+    put(0x84, &0x014Cu16.to_le_bytes());
+    put(0x86, &2u16.to_le_bytes());
+    put(0x94, &0xE0u16.to_le_bytes());
+    put(0x96, &0x0102u16.to_le_bytes());
+    let optional = 0x98;
+    for (at, value) in [
+        (0, 0x010B),
+        (4, 0x400),
+        (16, 0x1000),
+        (20, 0x1000),
+        (28, 0x0040_0000),
+        (32, 0x1000),
+        (36, 0x200),
+        (40, 6),
+        (48, 6),
+        (56, 0x3000),
+        (60, 0x400),
+        (92, 16),
+    ] {
+        put(optional + at, &u32::to_le_bytes(value));
+    }
+    put(optional + 68, &3u16.to_le_bytes());
+    let sections = optional + 0xE0;
+    for (index, (name, virtual_size, address, size, offset, flags)) in [
+        (b".text\0\0\0", 0x300, 0x1000, 0x400, 0x400, 0x6000_0020u32),
+        (b".rdata\0\0", 0x100, 0x2000, 0x200, 0x800, 0x4000_0040),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = sections + 40 * index;
+        put(at, name);
+        for (field, value) in [
+            (8, virtual_size),
+            (12, address),
+            (16, size),
+            (20, offset),
+            (36, flags),
+        ] {
+            put(at + field, &u32::to_le_bytes(value));
+        }
+    }
+    let path = directory.join("two.exe");
+    std::fs::write(&path, &bytes).unwrap();
+    path
+}
+
+#[test]
+fn local_to_global_takes_an_address_below_the_image_base_as_relative() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let file = two_section_pe(directory.path());
+    // Item 20 shows Local2Global and Global2Local for fixed values, each as
+    // value>answer/status. HIEW 8.63 gave the same answers for the kit's
+    // pe.exe, where DFF is still in the file.
+    let answers = ["--mode", "code", "--hem-answer", "20"];
+    let output = report(&run(&host, &module, &answers, &file));
+    let shown: Vec<&str> = output["exchanges"].as_array().unwrap()[1..]
+        .iter()
+        .map(|exchange| exchange["text"][0].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "2010>810/0 402010>810/0 1100>500/0 401100>500/0 10>10/0 400010>10/0",
+            "9000>-1/0 409000>-1/0 3FF000>-1/0 1FFF>-1/0 5000>-1/0",
+            "500>401100/0 410>401010/0 10>400010/0 DFF>-1/0 E00>-1/0 10000>-1/0",
+        ],
+        "{output}"
+    );
+}
+
 #[test]
 fn a_module_sees_the_editor_as_its_program() {
     let Some((host, module)) = fixture() else {

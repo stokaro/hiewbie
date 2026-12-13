@@ -197,6 +197,17 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(checks[1][:2], ("the clipboard holds the block as C bytes", True))
         self.assertIsNone(run.check_mbytes2(outcome(meta={"clipboard": text}))[1][1])
 
+    def test_typed_keys_come_from_the_report_or_from_the_console(self):
+        reported = {"result": 0, "console_keys": [{"pressed": True, "virtual_key": "08", "control": "0008"}]}
+        self.assertTrue(run.check_keys(outcome(report=reported))[1][1])
+        self.assertFalse(run.check_keys(outcome(report={**reported, "console_keys": []}))[1][1])
+        console = {"capabilities": {"console_input": True}}
+        left = {"keys": ["vk=08 down=1 ctrl=0008"]}
+        self.assertTrue(run.check_keys(outcome(meta=left, environment=console))[1][1])
+        self.assertFalse(run.check_keys(outcome(meta={"keys": ["vk=08 down=1 ctrl=0000"]},
+                                                environment=console))[1][1])
+        self.assertIsNone(run.check_keys(outcome(meta=left))[1][1])
+
     def test_the_file_time_must_be_the_link_time(self):
         good = {"input_after": {"sha256": hashlib.sha256(run.PE).hexdigest(), "modified_utc": "2020-09-13T12:26:40Z"}}
         self.assertTrue(all(passed for _, passed, _ in run.check_pe_time(outcome(meta=good))))

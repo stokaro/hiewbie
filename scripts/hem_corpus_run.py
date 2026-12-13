@@ -430,13 +430,35 @@ def check_locate(outcome: Outcome) -> list[Check]:
                                  text.strip().splitlines()[-1] if text.strip() else "no Locate.txt")]
 
 
-def check_keys(outcome: Outcome) -> list[Check]:
+def typed_keys(outcome: Outcome) -> list[tuple[bool, int, int]] | None:
+    """The key records the module typed, as (pressed, virtual key, control state).
+
+    hiewbie takes them from the console when the module ends and reports them
+    (`console_keys`, #592); an older build leaves them, and the runner reads
+    them after the run. None when neither can be observed.
+    """
+    report = outcome.report or {}
+    if report.get("console_keys") is not None:
+        return [(key["pressed"], int(key["virtual_key"], 16), int(key["control"], 16))
+                for key in report["console_keys"]]
     if not outcome.environment.get("capabilities", {}).get("console_input"):
+        return None
+    found = []
+    for key in outcome.meta.get("keys") or []:
+        match = re.match(r"vk=([0-9A-F]+) down=(\d) ctrl=([0-9A-F]+)", key)
+        if match:
+            found.append((match.group(2) == "1", int(match.group(1), 16), int(match.group(3), 16)))
+    return found
+
+
+def check_keys(outcome: Outcome) -> list[Check]:
+    keys = typed_keys(outcome)
+    if keys is None:
         return [result_ok(outcome), ("Ctrl+Backspace reaches the editor's console", None,
                                      "not observable: this backend has no console input to read back")]
-    keys = outcome.meta.get("keys") or []
-    found = any(re.search(r"vk=08 down=1 ctrl=\w*", key) and int(key.split("ctrl=")[1], 16) & 0x000C for key in keys)
-    return [result_ok(outcome), ("Ctrl+Backspace reaches the editor's console", found, f"keys {keys}")]
+    found = any(pressed and key == 0x08 and control & 0x000C for pressed, key, control in keys)
+    shown = [f"{key:02X}{' down' if pressed else ' up'} {control:04X}" for pressed, key, control in keys]
+    return [result_ok(outcome), ("Ctrl+Backspace reaches the editor's console", found, f"keys {shown}")]
 
 
 def check_menu_offered(outcome: Outcome) -> list[Check]:
@@ -528,12 +550,12 @@ CAUSES = {
         "interface",
         "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its "
         "standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
-        True, [592], lambda outcome: not (outcome.meta.get("keys") or [])),
+        True, [592], lambda outcome: not typed_keys(outcome)),
     "taviso-hiewkey": Cause(
         "interface",
         "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its "
         "standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
-        True, [592], lambda outcome: not (outcome.meta.get("keys") or [])),
+        True, [592], lambda outcome: not typed_keys(outcome)),
 }
 
 EXCLUDED_NOTE = "excluded from support: SECTOR reads disk sectors, which needs raw disk access"

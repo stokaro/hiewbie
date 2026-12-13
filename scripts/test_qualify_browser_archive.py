@@ -2,6 +2,8 @@
 """Regression checks for exact browser-candidate qualification records."""
 
 import argparse
+import contextlib
+import io
 import json
 import pathlib
 import tempfile
@@ -97,26 +99,56 @@ class BrowserCandidateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             qualifier.version_numbers("latest")
 
-    def test_failed_result_is_written_before_exit(self):
-        self.package()
-        output = self.root / "result.json"
-        options = argparse.Namespace(
+    def options(self, browser, node=pathlib.Path("node")):
+        return argparse.Namespace(
             archive=self.archive,
-            browser=self.root / "missing-browser",
-            output=output,
+            browser=browser,
+            output=self.root / "result.json",
             screenshot=self.root / "shot.png",
             log=None,
-            node=pathlib.Path("node"),
+            node=node,
             expected_family="Google Chrome",
             expected_version="120.0.6099.109",
             minimum_version="120.0.6099.109",
             disable_browser_sandbox=False,
             require_channel="release-candidate",
-            timeout=1,
+            timeout=30,
         )
+
+    def executable(self, name, script):
+        path = self.root / name
+        path.write_text("#!/bin/sh\n" + script)
+        path.chmod(0o755)
+        return path
+
+    def test_failed_replay_prints_the_end_of_its_log(self):
+        self.package()
+        browser = self.executable("chrome", "echo 'Google Chrome for Testing 120.0.6099.109'\n")
+        node = self.executable("node", (
+            'if [ "$1" = --version ]; then echo v24.0.0; exit 0; fi\n'
+            'i=0; while [ $i -lt 200 ]; do echo "replay line $i"; i=$((i+1)); done\n'
+            'echo "Error: Timed out waiting for the ready fixture.bin editor session"\n'
+            "exit 1\n"
+        ))
+        options = self.options(browser, node)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaisesRegex(RuntimeError, "exited 1"):
+            qualifier.qualify(options)
+        shown = stderr.getvalue()
+        self.assertIn("Last 80 lines of result.log:", shown)
+        self.assertIn("  Error: Timed out waiting for the ready fixture.bin editor session", shown)
+        self.assertIn("replay line 199", shown)
+        self.assertNotIn("replay line 120\n", shown)
+        report = json.loads(options.output.read_text())
+        self.assertEqual(report["result"]["status"], "failed")
+        self.assertEqual(report["result"]["log"], "result.log")
+
+    def test_failed_result_is_written_before_exit(self):
+        self.package()
+        options = self.options(self.root / "missing-browser")
         with self.assertRaises(FileNotFoundError):
             qualifier.qualify(options)
-        report = json.loads(output.read_text())
+        report = json.loads(options.output.read_text())
         self.assertEqual(report["result"]["status"], "failed")
         self.assertIn("missing-browser", report["result"]["error"])
 
