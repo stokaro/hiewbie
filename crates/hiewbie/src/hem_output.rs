@@ -83,10 +83,13 @@ struct Report {
     /// The module asked the host to read the file again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     reload: bool,
-    /// The file's length or modification time changed during the run: the
-    /// module changed the file itself.
+    /// The file changed on disk during the run: the module changed it itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     file_changed: bool,
+    /// The file is too large to hash, and Windows did not watch it for
+    /// writes: the module may have changed it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    file_unverified: bool,
     exchanges: Vec<Exchange>,
     notes: Vec<String>,
     proposed_edit: Option<EditRow>,
@@ -562,16 +565,16 @@ pub(super) fn run(
     } else {
         (Vec::new(), Vec::new())
     };
-    let changed = stamp.as_ref().is_some_and(|stamp| stamp.changed(file));
-    if changed {
-        gateway.notes.push(hem_run::CHANGED_ON_DISK);
+    let check = stamp
+        .as_ref()
+        .map_or(hem_run::FileCheck::Unchanged, |stamp| stamp.check(file));
+    let changed = check == hem_run::FileCheck::Changed;
+    let unverified = check == hem_run::FileCheck::Unknown;
+    let on_disk = check.outcome(gateway.wrote());
+    for note in on_disk.notes {
+        gateway.notes.push(note);
     }
-    let proposal = if changed {
-        if gateway.wrote() {
-            gateway
-                .notes
-                .push("its writes were dropped, because they describe the file before that change");
-        }
+    let proposal = if on_disk.stale {
         None
     } else if completed {
         gateway.proposal(editor)?
@@ -639,6 +642,7 @@ pub(super) fn run(
             }),
         reload: returned.is_some_and(|returned| returned.reload()),
         file_changed: changed,
+        file_unverified: unverified,
         exchanges,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
@@ -675,6 +679,9 @@ pub(super) fn run(
         _ if returned.is_none() => Err(ended.unwrap_or_else(|| stopped(request.quiet))),
         _ if changed && request.copy.is_some() => {
             Err("the module changed the file itself; no copy written".into())
+        }
+        _ if unverified && request.copy.is_some() => {
+            Err("the module may have changed the file itself; no copy written".into())
         }
         _ if unchanged => Err("the module proposed no change; no copy written".into()),
         _ => Ok(()),
@@ -724,6 +731,12 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
     }
     if report.file_changed {
         writeln!(output, "File: changed on disk by the module")?;
+    }
+    if report.file_unverified {
+        writeln!(
+            output,
+            "File: not watched; the module may have changed it on disk"
+        )?;
     }
     for label in &report.labels {
         writeln!(
