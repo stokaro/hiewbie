@@ -645,6 +645,32 @@ function exportRawBlock() {
     postMessage({ kind: "raw_block_download", blob, name: source.name + ".block.bin" });
 }
 
+async function releaseSession() {
+    clearTimeout(operationTimer);
+    operationTimer = undefined;
+    clearTimeout(followTimer);
+    followTimer = undefined;
+    extensionRequest?.controller.abort();
+    extensionRequest = undefined;
+    await releaseAllSnapshots();
+    source = undefined;
+    pointerFrame = undefined;
+    acceptedHexEditStart = undefined;
+    sessionModified = false;
+    macroActive = false;
+    checksumActive = false;
+    extensionActive = false;
+    extensionClock = undefined;
+    stringsActive = false;
+    logicalActive = false;
+    blockTransferActive = false;
+    cryptActive = false;
+    blockFillActive = false;
+    blockImportReview = undefined;
+    exportTask = undefined;
+    cache.clear();
+}
+
 self.onmessage = async ({ data: message }) => {
     try {
         await ready;
@@ -801,17 +827,15 @@ self.onmessage = async ({ data: message }) => {
         case "raw_block":
             exportRawBlock();
             break;
+        case "close":
+            await releaseSession();
+            postMessage({ kind: "closed" });
+            break;
         case "dispose":
-            clearTimeout(operationTimer);
-            operationTimer = undefined;
-            clearTimeout(followTimer);
-            followTimer = undefined;
-            extensionRequest?.controller.abort();
             try {
-                await releaseAllSnapshots();
+                await releaseSession();
             } finally {
                 postMessage({ kind: "disposed" });
-                self.close();
             }
             break;
         case "screen": {

@@ -150,7 +150,7 @@ function createSession(file = null, startupMode = "text") {
         startupMode,
         callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
         pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
-        disposeTimer: undefined,
+        disposeTimer: undefined, closing: false,
         worker: new Worker("./worker.mjs", { type: "module" }),
     };
     session.worker.addEventListener("message", ({ data }) => handleWorkerMessage(session, data));
@@ -367,6 +367,10 @@ function exportSessionCopy(session) {
 function openFiles(files, discard = false, startupMode = "text") {
     files = [...files];
     if (!files.length) return;
+    if (activeSession?.closing) {
+        status.textContent = "Wait for the current local file to close.";
+        return;
+    }
     const retained = sessions.filter((session) => session.file).length;
     if (files.length > MAX_SESSIONS - retained) {
         status.textContent = `The browser retains at most ${MAX_SESSIONS} files. Close one first.`;
@@ -402,7 +406,7 @@ fileInput.addEventListener("change", () => {
 });
 
 function chooseFile() {
-    if (ready && !exporting && !frame?.replaying) {
+    if (ready && !activeSession?.closing && !exporting && !frame?.replaying) {
         pendingEditExit = null;
         fileInput.click();
     }
@@ -496,16 +500,39 @@ function reloadSession() {
 
 function closeSession() {
     const session = activeSession;
-    if (!session?.file || exporting) return;
+    if (!session?.file || exporting || session.closing) return;
     const close = () => {
         const index = sessions.indexOf(session);
+        const reusable = !sessions.some((candidate) => candidate !== session && !candidate.file);
         const closingWorker = session.worker;
-        closingWorker.postMessage({ kind: "dispose" });
+        if (reusable) {
+            // Keep one initialized worker after its File, snapshots, and cached
+            // pages have been released. Chrome 120 can stop making progress
+            // while repeatedly compiling the same Wasm module in short-lived
+            // workers, even though their scripts and module bytes were fetched.
+            session.closing = true;
+            session.ready = false;
+            closingWorker.postMessage({ kind: "close" });
+            status.textContent = "Closing the local file…";
+            updateKeys();
+            updateWorkbench();
+        } else {
+            closingWorker.postMessage({ kind: "dispose" });
+        }
         // The worker acknowledges after releasing origin-private snapshots.
         // Keep a deadline for a stuck worker, but clear it as soon as cleanup
         // completes so this closure does not retain a closed worker and its
         // WebAssembly memory during rapid file-session churn.
-        session.disposeTimer = setTimeout(() => closingWorker.terminate(), 2500);
+        session.disposeTimer = setTimeout(() => {
+            closingWorker.terminate();
+            if (!reusable || !session.closing) return;
+            session.closing = false;
+            sessions.splice(sessions.indexOf(session), 1);
+            const next = sessions.filter((candidate) => candidate.file).at(Math.max(0, index - 1))
+                ?? sessions.find((candidate) => !candidate.file) ?? createSession();
+            activateSession(next);
+        }, 2500);
+        if (reusable) return;
         sessions.splice(index, 1);
         const next = sessions.filter((candidate) => candidate.file).at(Math.max(0, index - 1))
             ?? sessions[0] ?? createSession();
@@ -891,6 +918,37 @@ function renderFrame(next, name, id, requestId) {
 
 function handleWorkerMessage(session, data) {
     switch (data.kind) {
+    case "closed": {
+        if (!session.closing) break;
+        clearTimeout(session.disposeTimer);
+        session.disposeTimer = undefined;
+        session.closing = false;
+        session.file = null;
+        session.frame = null;
+        session.frameId = 0;
+        session.searchDraft = null;
+        session.exporting = false;
+        session.exportCanceled = false;
+        session.pendingDownload = null;
+        session.analysisRecordSelection = null;
+        session.resourceStringSelection = null;
+        session.extensionDecisionsRestored = false;
+        session.hexEditStart = undefined;
+        for (const resolve of session.callbacks.values()) resolve(null);
+        session.callbacks.clear();
+        session.ready = true;
+        session.error = null;
+        const index = sessions.indexOf(session);
+        const next = sessions.filter((candidate) => candidate.file).at(Math.max(0, index - 1))
+            ?? session;
+        activateSession(next);
+        if (next === session) {
+            status.textContent = emptyStatus();
+            updateKeys();
+            terminal.focus();
+        }
+        break;
+    }
     case "disposed":
         clearTimeout(session.disposeTimer);
         session.disposeTimer = undefined;

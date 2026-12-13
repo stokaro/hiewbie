@@ -728,14 +728,19 @@ try {
         await cdp("DOM.setFileInputFiles", { nodeId, files: paths });
     }
     async function selectFile(selector, path) {
+        let workerCountBeforeClose;
         if (selector === "#file") {
             const current = await evaluate(`({
                 name: document.querySelector("#filename").textContent,
                 position: document.querySelector("#position").textContent,
+                sessions: document.querySelectorAll("#session-list .session-entry").length,
             })`);
             if (current.name !== "hiewbie" && current.position) {
                 assert(!current.position.includes("EDITMODE *"),
                     `fixture transition would discard dirty session ${current.name}`);
+                if (current.sessions === 1) {
+                    workerCountBeforeClose = await evaluate("globalThis.workerProbeForTest().created");
+                }
                 await evaluate('[...document.querySelectorAll("#keys button")][8].click()');
                 await poll("the File sessions panel", async () =>
                     (await text("#dialog-title")) === "File sessions");
@@ -766,7 +771,13 @@ try {
                     dialog: document.querySelector("#popup").hidden ? null
                         : document.querySelector("#dialog-title").textContent,
                 })`).catch((failure) => failure.message);
-                throw new Error(`${error.message}; page state ${state}`);
+                const probe = await evaluate("JSON.stringify(globalThis.workerProbeForTest())")
+                    .catch((failure) => failure.message);
+                throw new Error(`${error.message}; page state ${state}; worker trace ${probe}`);
+            }
+            if (workerCountBeforeClose !== undefined) {
+                assert.equal(await evaluate("globalThis.workerProbeForTest().created"), workerCountBeforeClose,
+                    "closing the sole file session must reuse an initialized worker");
             }
         }
     }
@@ -788,6 +799,40 @@ try {
     }
     await cdp("Page.enable");
     await cdp("Network.enable");
+    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+        const NativeWorker = globalThis.Worker;
+        const workers = [];
+        const fileChanges = [];
+        let created = 0;
+        globalThis.Worker = new Proxy(NativeWorker, {
+            construct(target, args, newTarget) {
+                const worker = Reflect.construct(target, args, newTarget);
+                const entry = { id: ++created, url: String(args[0]), messages: [] };
+                workers.push(entry);
+                if (workers.length > 16) workers.shift();
+                worker.addEventListener("message", ({ data }) => {
+                    if (entry.messages.length < 16) entry.messages.push(String(data?.kind));
+                });
+                worker.addEventListener("error", (event) => {
+                    entry.error = String(event.message ?? "worker error");
+                });
+                worker.addEventListener("messageerror", () => { entry.messageerror = true; });
+                const terminate = worker.terminate;
+                worker.terminate = function() {
+                    entry.terminated = true;
+                    return Reflect.apply(terminate, this, []);
+                };
+                return worker;
+            },
+        });
+        document.addEventListener("change", (event) => {
+            if (event.target?.type !== "file") return;
+            fileChanges.push({ input: event.target.id || "file",
+                files: [...event.target.files].map((file) => file.name) });
+            if (fileChanges.length > 16) fileChanges.shift();
+        }, true);
+        globalThis.workerProbeForTest = () => ({ created, workers, fileChanges });
+    })()` });
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
     await cdp("Page.navigate", { url: base });
     await poll("the editor's initial status", () => evaluate(
