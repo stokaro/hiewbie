@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "base64-text",
   "title": "Hiewbie native: Base64 text",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -28,9 +28,17 @@
       "module_sha256": "578a300903bda470ad49d929164ce4be42eb54b864fb0042969ca0d110333982"
     },
     "base64-text": {
-      "manifest_sha256": "f5dd52a124802408d660e6a0f053486bb1fb98f829890dda303806b3230cefe6",
+      "manifest_sha256": "f68adb616ceae80aa1bafc1e355355a82bbcf1217f97734e036668f7dc2a6880",
       "module_sha256": "04b622c73bb158139487bad94a28f349461f9b986f9102ca2892d6ed0b09d3ab"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_basic::base64_text",
+    "sha256": "6dd4e3b7bd8d0a12bd1cd63e666d33c2c4d2f78d91b979f67e632640d5cdb35e"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -66,7 +74,11 @@
       "visible": "Base64 text"
     },
     {
-      "caption": "Enter: decode candidates through the base64 service",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: decode candidates through the base64 service",
       "visible": "3 base64 texts"
     },
     {
@@ -89,93 +101,99 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "4a061a8c76464b5514c4771bed744e22763be63d30cb6d91a57efdcdb2c21b24"
+    "sha256": "feef4cf5acdd6794fc147984db232a8d26db4073d6b1700fb0a2d3d4818a8f7f"
   },
   "rendering": {
-    "frames": 12,
+    "frames": 13,
     "width": 888,
     "height": 733,
-    "duration_ms": 26400,
+    "duration_ms": 28600,
     "hold_ms": 2200,
-    "capture_duration_ms": 2238,
-    "selected_until_ms": 2202,
+    "capture_duration_ms": 2511,
+    "selected_until_ms": 2475,
     "source_cast": "native-demo.cast",
-    "source_sha256": "4a061a8c76464b5514c4771bed744e22763be63d30cb6d91a57efdcdb2c21b24",
+    "source_sha256": "feef4cf5acdd6794fc147984db232a8d26db4073d6b1700fb0a2d3d4818a8f7f",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Base64 text: find readable strings inside raw bytes",
-        "marker_time_ms": 464,
-        "capture_time_ms": 465,
-        "last_output_time_ms": 363
+        "marker_time_ms": 393,
+        "capture_time_ms": 394,
+        "last_output_time_ms": 292
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 465,
-        "capture_time_ms": 618,
-        "last_output_time_ms": 465
+        "marker_time_ms": 394,
+        "capture_time_ms": 547,
+        "last_output_time_ms": 394
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 618,
-        "capture_time_ms": 772,
-        "last_output_time_ms": 619
+        "marker_time_ms": 547,
+        "capture_time_ms": 701,
+        "last_output_time_ms": 548
       },
       {
         "caption": "Type base64-decoder.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 772,
-        "capture_time_ms": 925,
-        "last_output_time_ms": 772
+        "marker_time_ms": 701,
+        "capture_time_ms": 859,
+        "last_output_time_ms": 702
       },
       {
         "caption": "Enter: load Base64 decoder",
-        "marker_time_ms": 925,
-        "capture_time_ms": 1080,
-        "last_output_time_ms": 926
+        "marker_time_ms": 859,
+        "capture_time_ms": 1015,
+        "last_output_time_ms": 861
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1080,
-        "capture_time_ms": 1234,
-        "last_output_time_ms": 1080
+        "marker_time_ms": 1015,
+        "capture_time_ms": 1169,
+        "last_output_time_ms": 1016
       },
       {
         "caption": "Type base64-text.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1234,
-        "capture_time_ms": 1387,
-        "last_output_time_ms": 1234
+        "marker_time_ms": 1169,
+        "capture_time_ms": 1327,
+        "last_output_time_ms": 1170
       },
       {
         "caption": "Enter: load Base64 text",
-        "marker_time_ms": 1387,
-        "capture_time_ms": 1542,
-        "last_output_time_ms": 1388
+        "marker_time_ms": 1327,
+        "capture_time_ms": 1492,
+        "last_output_time_ms": 1328
       },
       {
-        "caption": "Enter: decode candidates through the base64 service",
-        "marker_time_ms": 1542,
-        "capture_time_ms": 1729,
-        "last_output_time_ms": 1639
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1492,
+        "capture_time_ms": 1653,
+        "last_output_time_ms": 1528
+      },
+      {
+        "caption": "Command index: decode candidates through the base64 service",
+        "marker_time_ms": 1653,
+        "capture_time_ms": 1907,
+        "last_output_time_ms": 1773
       },
       {
         "caption": "F3: mark all three encoded ranges in the document",
-        "marker_time_ms": 1729,
-        "capture_time_ms": 1890,
-        "last_output_time_ms": 1735
+        "marker_time_ms": 1907,
+        "capture_time_ms": 2095,
+        "last_output_time_ms": 1910
       },
       {
         "caption": "Down: select Native plugin example",
-        "marker_time_ms": 1890,
-        "capture_time_ms": 2046,
-        "last_output_time_ms": 1891
+        "marker_time_ms": 2095,
+        "capture_time_ms": 2285,
+        "last_output_time_ms": 2097
       },
       {
         "caption": "Enter: follow the second string to 50h",
-        "marker_time_ms": 2046,
-        "capture_time_ms": 2202,
-        "last_output_time_ms": 2046
+        "marker_time_ms": 2285,
+        "capture_time_ms": 2475,
+        "last_output_time_ms": 2285
       }
     ],
-    "sha256": "1600ace467fe7ab306b3e386d79ec008da71126b74b3a8f070664acd92630b47"
+    "sha256": "e9ad87cd9172e24a429a880b925cfef495562ca2be97fcdc65ba3edc4345d82e"
   }
 }

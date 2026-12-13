@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "int3-to-nop",
   "title": "Hiewbie native: Int3 padding to NOP",
-  "source_commit": "65e56072",
-  "binary_sha256": "353da3515c2e7d95acb5ee7e1f99d3faf4b453f3eb8709af22f8bf4ddb744151",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -27,6 +27,14 @@
       "manifest_sha256": "46451e11955a663ccec2228f5cc872c1dd29d10cb01953660d9dd93c72cdcf5b",
       "module_sha256": "4d0c6a4f924527c03507844a8b47776aa954f45fb1b373183a4844772ccdec1f"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_basic::int3_to_nop",
+    "sha256": "6f363db71de86b3b69926d6204a072fcad58c8b358d76244dd90288ee2a207c6"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -101,7 +109,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "43577dd9af08f5c82072c554633d250ea6ae3947eaccff0145c12dfe20c6b426"
+    "sha256": "b452451e18765dc6827a916f8ee0f8f1e8c60875e5b6d070197d052efab2caf4"
   },
   "rendering": {
     "frames": 16,
@@ -109,109 +117,109 @@
     "height": 733,
     "duration_ms": 35200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2992,
-    "selected_until_ms": 2957,
+    "capture_duration_ms": 3068,
+    "selected_until_ms": 3033,
     "source_cast": "native-demo.cast",
-    "source_sha256": "43577dd9af08f5c82072c554633d250ea6ae3947eaccff0145c12dfe20c6b426",
+    "source_sha256": "b452451e18765dc6827a916f8ee0f8f1e8c60875e5b6d070197d052efab2caf4",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Int3 padding to NOP: review, discard, apply, and save",
-        "marker_time_ms": 340,
-        "capture_time_ms": 340,
-        "last_output_time_ms": 240
+        "marker_time_ms": 409,
+        "capture_time_ms": 409,
+        "last_output_time_ms": 308
       },
       {
         "caption": "F5: go to file offset 8h",
-        "marker_time_ms": 340,
-        "capture_time_ms": 492,
-        "last_output_time_ms": 341
+        "marker_time_ms": 409,
+        "capture_time_ms": 561,
+        "last_output_time_ms": 410
       },
       {
         "caption": "*: start the block at 8h",
-        "marker_time_ms": 492,
-        "capture_time_ms": 643,
-        "last_output_time_ms": 493
+        "marker_time_ms": 561,
+        "capture_time_ms": 712,
+        "last_output_time_ms": 561
       },
       {
         "caption": "F5: go to file offset 3Fh",
-        "marker_time_ms": 643,
-        "capture_time_ms": 795,
-        "last_output_time_ms": 645
+        "marker_time_ms": 712,
+        "capture_time_ms": 864,
+        "last_output_time_ms": 713
       },
       {
         "caption": "*: finish the block at 3Fh (56 bytes)",
-        "marker_time_ms": 795,
-        "capture_time_ms": 949,
-        "last_output_time_ms": 796
+        "marker_time_ms": 864,
+        "capture_time_ms": 1015,
+        "last_output_time_ms": 864
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 949,
-        "capture_time_ms": 1102,
-        "last_output_time_ms": 949
+        "marker_time_ms": 1015,
+        "capture_time_ms": 1171,
+        "last_output_time_ms": 1016
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1102,
-        "capture_time_ms": 1257,
-        "last_output_time_ms": 1103
+        "marker_time_ms": 1171,
+        "capture_time_ms": 1326,
+        "last_output_time_ms": 1171
       },
       {
         "caption": "Type int3-to-nop.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1257,
-        "capture_time_ms": 1412,
-        "last_output_time_ms": 1258
+        "marker_time_ms": 1326,
+        "capture_time_ms": 1485,
+        "last_output_time_ms": 1327
       },
       {
         "caption": "Enter: load Int3 padding to NOP",
-        "marker_time_ms": 1412,
-        "capture_time_ms": 1567,
-        "last_output_time_ms": 1413
+        "marker_time_ms": 1485,
+        "capture_time_ms": 1642,
+        "last_output_time_ms": 1488
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1567,
-        "capture_time_ms": 1728,
-        "last_output_time_ms": 1602
+        "marker_time_ms": 1642,
+        "capture_time_ms": 1803,
+        "last_output_time_ms": 1678
       },
       {
         "caption": "Command index: replace the marked Int3 padding runs",
-        "marker_time_ms": 1728,
-        "capture_time_ms": 1943,
-        "last_output_time_ms": 1834
+        "marker_time_ms": 1803,
+        "capture_time_ms": 2025,
+        "last_output_time_ms": 1915
       },
       {
         "caption": "Esc: discard the proposal and keep the original bytes",
-        "marker_time_ms": 1943,
-        "capture_time_ms": 2119,
-        "last_output_time_ms": 1979
+        "marker_time_ms": 2025,
+        "capture_time_ms": 2195,
+        "last_output_time_ms": 2060
       },
       {
         "caption": "Esc: close the findings and return to the editor",
-        "marker_time_ms": 2119,
-        "capture_time_ms": 2281,
-        "last_output_time_ms": 2155
+        "marker_time_ms": 2195,
+        "capture_time_ms": 2356,
+        "last_output_time_ms": 2231
       },
       {
         "caption": "Command index: run the same transform again",
-        "marker_time_ms": 2281,
-        "capture_time_ms": 2510,
-        "last_output_time_ms": 2388
+        "marker_time_ms": 2356,
+        "capture_time_ms": 2589,
+        "last_output_time_ms": 2474
       },
       {
         "caption": "Enter: apply once; the twelve changed bytes remain staged",
-        "marker_time_ms": 2510,
-        "capture_time_ms": 2678,
-        "last_output_time_ms": 2511
+        "marker_time_ms": 2589,
+        "capture_time_ms": 2754,
+        "last_output_time_ms": 2589
       },
       {
         "caption": "F9: save the two replacements to the generated fixture",
-        "marker_time_ms": 2678,
-        "capture_time_ms": 2957,
-        "last_output_time_ms": 2856
+        "marker_time_ms": 2754,
+        "capture_time_ms": 3033,
+        "last_output_time_ms": 2932
       }
     ],
-    "sha256": "d361fb73fd7bca460c7ab2964ef8366771e0a95cef1ce7f8f2ed1b799056fb14"
+    "sha256": "59871d558eeb393b42f357a71be9d3fb83fa4e34ea1e8a2a399dbb2eab64a9c1"
   }
 }

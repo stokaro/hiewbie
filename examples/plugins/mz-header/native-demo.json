@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "mz-header",
   "title": "Hiewbie native: MZ and PE headers",
-  "source_commit": "37c89963",
-  "binary_sha256": "353da3515c2e7d95acb5ee7e1f99d3faf4b453f3eb8709af22f8bf4ddb744151",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -27,6 +27,14 @@
       "manifest_sha256": "a63f81d712e72bbf56bbfec4b5e7bd31e7039c83c5b8607a83f5b2752260009d",
       "module_sha256": "d6940d182a185504ee2a273dd7a91db534703a2d385c3aa393beb64b0f9963dd"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_formats::mz_header",
+    "sha256": "78c7eb9f12c39bcbf4ddec26a5a13f53f833ffab61730694fff7a63374321dba"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -93,7 +101,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "fd9545f7d05abfe9b797d90a5b9a892186f9c7ed12accd9ee95acda1b106d6b7"
+    "sha256": "9ac00f7a752834a469151c2d1877a452d36ebe9ba501807b09fa0cf80e7b9296"
   },
   "rendering": {
     "frames": 14,
@@ -101,97 +109,97 @@
     "height": 733,
     "duration_ms": 30800,
     "hold_ms": 2200,
-    "capture_duration_ms": 2659,
-    "selected_until_ms": 2623,
+    "capture_duration_ms": 2809,
+    "selected_until_ms": 2772,
     "source_cast": "native-demo.cast",
-    "source_sha256": "fd9545f7d05abfe9b797d90a5b9a892186f9c7ed12accd9ee95acda1b106d6b7",
+    "source_sha256": "9ac00f7a752834a469151c2d1877a452d36ebe9ba501807b09fa0cf80e7b9296",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Inspect generated DOS, PE and COFF header fields",
-        "marker_time_ms": 350,
-        "capture_time_ms": 350,
-        "last_output_time_ms": 249
+        "marker_time_ms": 370,
+        "capture_time_ms": 370,
+        "last_output_time_ms": 270
       },
       {
         "caption": "Alt+F1: display physical file offsets",
-        "marker_time_ms": 350,
-        "capture_time_ms": 503,
-        "last_output_time_ms": 351
+        "marker_time_ms": 370,
+        "capture_time_ms": 522,
+        "last_output_time_ms": 371
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 503,
-        "capture_time_ms": 661,
-        "last_output_time_ms": 503
+        "marker_time_ms": 522,
+        "capture_time_ms": 682,
+        "last_output_time_ms": 523
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 661,
-        "capture_time_ms": 815,
-        "last_output_time_ms": 661
+        "marker_time_ms": 682,
+        "capture_time_ms": 837,
+        "last_output_time_ms": 682
       },
       {
         "caption": "Type mz-header.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 815,
-        "capture_time_ms": 972,
-        "last_output_time_ms": 815
+        "marker_time_ms": 837,
+        "capture_time_ms": 991,
+        "last_output_time_ms": 837
       },
       {
         "caption": "Enter: load MZ and PE headers",
-        "marker_time_ms": 972,
-        "capture_time_ms": 1128,
-        "last_output_time_ms": 973
+        "marker_time_ms": 991,
+        "capture_time_ms": 1146,
+        "last_output_time_ms": 992
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1128,
-        "capture_time_ms": 1289,
-        "last_output_time_ms": 1163
+        "marker_time_ms": 1146,
+        "capture_time_ms": 1308,
+        "last_output_time_ms": 1182
       },
       {
         "caption": "Command index: inspect the MZ header at file offset zero",
-        "marker_time_ms": 1289,
-        "capture_time_ms": 1511,
-        "last_output_time_ms": 1402
+        "marker_time_ms": 1308,
+        "capture_time_ms": 1546,
+        "last_output_time_ms": 1423
       },
       {
         "caption": "Space on DOS header: fold its fields",
-        "marker_time_ms": 1511,
-        "capture_time_ms": 1719,
-        "last_output_time_ms": 1610
+        "marker_time_ms": 1546,
+        "capture_time_ms": 1767,
+        "last_output_time_ms": 1649
       },
       {
         "caption": "F5: fold both header sections",
-        "marker_time_ms": 1719,
-        "capture_time_ms": 1928,
-        "last_output_time_ms": 1818
+        "marker_time_ms": 1767,
+        "capture_time_ms": 1986,
+        "last_output_time_ms": 1865
       },
       {
         "caption": "F6: unfold both sections",
-        "marker_time_ms": 1928,
-        "capture_time_ms": 2136,
-        "last_output_time_ms": 2026
+        "marker_time_ms": 1986,
+        "capture_time_ms": 2200,
+        "last_output_time_ms": 2085
       },
       {
         "caption": "Tab: inspect the two signature findings",
-        "marker_time_ms": 2136,
-        "capture_time_ms": 2298,
-        "last_output_time_ms": 2137
+        "marker_time_ms": 2200,
+        "capture_time_ms": 2399,
+        "last_output_time_ms": 2202
       },
       {
         "caption": "F3: mark MZ and PE signatures in the editor",
-        "marker_time_ms": 2298,
-        "capture_time_ms": 2460,
-        "last_output_time_ms": 2299
+        "marker_time_ms": 2399,
+        "capture_time_ms": 2588,
+        "last_output_time_ms": 2400
       },
       {
         "caption": "Enter: jump to the PE signature at offset 80h",
-        "marker_time_ms": 2460,
-        "capture_time_ms": 2623,
-        "last_output_time_ms": 2461
+        "marker_time_ms": 2588,
+        "capture_time_ms": 2772,
+        "last_output_time_ms": 2589
       }
     ],
-    "sha256": "44e811db51bf9e7de0517fac622235a6ccafe3415352428ac3586d4cd5a2603c"
+    "sha256": "63b9a14c5b11f016296d12e4fd3e03d667d5c2d06fbbb9f0655e06eee8c6b42b"
   }
 }

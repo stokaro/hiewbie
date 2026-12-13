@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "pe-time",
   "title": "Hiewbie native: PE link time",
-  "source_commit": "37c89963",
-  "binary_sha256": "353da3515c2e7d95acb5ee7e1f99d3faf4b453f3eb8709af22f8bf4ddb744151",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -27,6 +27,14 @@
       "manifest_sha256": "20f183fd7611827745f0854d1a06f35d7b17ad38d8388db801798e5710ca7c00",
       "module_sha256": "2c6b527a95f288593bab8a1e6aaec5fab276fe56c4269facf72ad70f3b861181"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_formats::pe_time",
+    "sha256": "e2682c4a12569f6b8b2ad84f0f554df1b80cb240a1010afd6138220a13f0f5e2"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -81,7 +89,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "2de3bae9247504766936234d6175f336ac06a324ef38044fe8f21a3dc2b2b729"
+    "sha256": "7b76e296bf1723522c53e00642114e39e2189834f421cd5fba6b18ffc026a3b3"
   },
   "rendering": {
     "frames": 11,
@@ -89,79 +97,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2198,
-    "selected_until_ms": 2001,
+    "capture_duration_ms": 2256,
+    "selected_until_ms": 2058,
     "source_cast": "native-demo.cast",
-    "source_sha256": "2de3bae9247504766936234d6175f336ac06a324ef38044fe8f21a3dc2b2b729",
+    "source_sha256": "7b76e296bf1723522c53e00642114e39e2189834f421cd5fba6b18ffc026a3b3",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Read a generated PE link time and review its optional actions",
-        "marker_time_ms": 341,
-        "capture_time_ms": 343,
-        "last_output_time_ms": 241
+        "marker_time_ms": 376,
+        "capture_time_ms": 376,
+        "last_output_time_ms": 275
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 343,
-        "capture_time_ms": 497,
-        "last_output_time_ms": 343
+        "marker_time_ms": 376,
+        "capture_time_ms": 531,
+        "last_output_time_ms": 377
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 497,
-        "capture_time_ms": 651,
-        "last_output_time_ms": 498
+        "marker_time_ms": 531,
+        "capture_time_ms": 685,
+        "last_output_time_ms": 531
       },
       {
         "caption": "Type pe-time.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 651,
-        "capture_time_ms": 807,
-        "last_output_time_ms": 652
+        "marker_time_ms": 685,
+        "capture_time_ms": 842,
+        "last_output_time_ms": 686
       },
       {
         "caption": "Enter: load PE link time",
-        "marker_time_ms": 807,
-        "capture_time_ms": 962,
-        "last_output_time_ms": 808
+        "marker_time_ms": 842,
+        "capture_time_ms": 1002,
+        "last_output_time_ms": 844
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 962,
-        "capture_time_ms": 1124,
-        "last_output_time_ms": 998
+        "marker_time_ms": 1002,
+        "capture_time_ms": 1163,
+        "last_output_time_ms": 1037
       },
       {
         "caption": "Command index: read the COFF TimeDateStamp as UTC",
-        "marker_time_ms": 1124,
-        "capture_time_ms": 1342,
-        "last_output_time_ms": 1232
+        "marker_time_ms": 1163,
+        "capture_time_ms": 1382,
+        "last_output_time_ms": 1273
       },
       {
         "caption": "Review the documentation URL without opening it",
-        "marker_time_ms": 1342,
-        "capture_time_ms": 1507,
-        "last_output_time_ms": 1343
+        "marker_time_ms": 1382,
+        "capture_time_ms": 1545,
+        "last_output_time_ms": 1383
       },
       {
         "caption": "Esc: cancel the link request; no external page is opened",
-        "marker_time_ms": 1507,
-        "capture_time_ms": 1677,
-        "last_output_time_ms": 1543
+        "marker_time_ms": 1545,
+        "capture_time_ms": 1717,
+        "last_output_time_ms": 1581
       },
       {
         "caption": "Review the modification-time change for this generated file",
-        "marker_time_ms": 1677,
-        "capture_time_ms": 1839,
-        "last_output_time_ms": 1678
+        "marker_time_ms": 1717,
+        "capture_time_ms": 1879,
+        "last_output_time_ms": 1718
       },
       {
         "caption": "Enter: give the fixture its displayed link time",
-        "marker_time_ms": 1839,
-        "capture_time_ms": 2001,
-        "last_output_time_ms": 1840
+        "marker_time_ms": 1879,
+        "capture_time_ms": 2058,
+        "last_output_time_ms": 1881
       }
     ],
-    "sha256": "ae57ac898ee89716859c2e7e92e6e6881e6e0b01d48e6d2cf64f8c5e0e6ff7ae"
+    "sha256": "bc7205d580a35d77a8ee066b709eaeae04cdf2e03411fb00d21f3d120e12390c"
   }
 }

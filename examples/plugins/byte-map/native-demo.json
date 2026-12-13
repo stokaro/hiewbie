@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "byte-map",
   "title": "Hiewbie native: Map of the file",
-  "source_commit": "0a0b3802c6d6b51a07afca90b4349ae1efbea2c4",
-  "binary_sha256": "54d11a952eccbcb4a9c1659db318d854f995835b55c95019ed45479be04ceef1",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -27,6 +27,14 @@
       "manifest_sha256": "e9b373aac9a350819f6a0e973243251a059b7f7943289f97959313ecbc0364a6",
       "module_sha256": "3cb0dd54f7c43fa3eba94fecad2739c5e638e8b8b6f8e19147cfa2dcb5c852bd"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_basic::byte_map",
+    "sha256": "46d0403a393236c4102ee91ccaebe7ed355dd6ff37ee6146856b8d962c33936b"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -105,7 +113,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "d5813511a51bb3c5ac110342773f00fbb9d72251865642858e1f882980ebea50"
+    "sha256": "00db11ba717e1aee5ca2c89e11d9f8f4a1693333d2f65f355635546f4963ca20"
   },
   "rendering": {
     "frames": 17,
@@ -113,113 +121,113 @@
     "height": 733,
     "duration_ms": 37400,
     "hold_ms": 2200,
-    "capture_duration_ms": 4224,
-    "selected_until_ms": 4223,
+    "capture_duration_ms": 3597,
+    "selected_until_ms": 3596,
     "source_cast": "native-demo.cast",
-    "source_sha256": "d5813511a51bb3c5ac110342773f00fbb9d72251865642858e1f882980ebea50",
+    "source_sha256": "00db11ba717e1aee5ca2c89e11d9f8f4a1693333d2f65f355635546f4963ca20",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Byte map: zeros, FF bytes, printable text, and dense data",
-        "marker_time_ms": 452,
-        "capture_time_ms": 456,
-        "last_output_time_ms": 352
+        "marker_time_ms": 400,
+        "capture_time_ms": 401,
+        "last_output_time_ms": 300
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 456,
-        "capture_time_ms": 616,
-        "last_output_time_ms": 457
+        "marker_time_ms": 401,
+        "capture_time_ms": 558,
+        "last_output_time_ms": 402
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 616,
-        "capture_time_ms": 779,
-        "last_output_time_ms": 618
+        "marker_time_ms": 558,
+        "capture_time_ms": 713,
+        "last_output_time_ms": 559
       },
       {
         "caption": "Type byte-map.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 779,
-        "capture_time_ms": 939,
-        "last_output_time_ms": 782
+        "marker_time_ms": 713,
+        "capture_time_ms": 869,
+        "last_output_time_ms": 714
       },
       {
         "caption": "Enter: load Map of the file",
-        "marker_time_ms": 939,
-        "capture_time_ms": 1104,
-        "last_output_time_ms": 940
+        "marker_time_ms": 869,
+        "capture_time_ms": 1025,
+        "last_output_time_ms": 870
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1104,
-        "capture_time_ms": 1266,
-        "last_output_time_ms": 1140
+        "marker_time_ms": 1025,
+        "capture_time_ms": 1186,
+        "last_output_time_ms": 1061
       },
       {
         "caption": "Command index: open the resident File map",
-        "marker_time_ms": 1266,
-        "capture_time_ms": 1698,
-        "last_output_time_ms": 1695
+        "marker_time_ms": 1186,
+        "capture_time_ms": 1487,
+        "last_output_time_ms": 1486
       },
       {
         "caption": "Arrows: select a character in the text region",
-        "marker_time_ms": 1698,
-        "capture_time_ms": 1888,
-        "last_output_time_ms": 1706
+        "marker_time_ms": 1487,
+        "capture_time_ms": 1654,
+        "last_output_time_ms": 1490
       },
       {
         "caption": "+: zoom around the selected region",
-        "marker_time_ms": 1888,
-        "capture_time_ms": 2190,
-        "last_output_time_ms": 2066
+        "marker_time_ms": 1654,
+        "capture_time_ms": 1928,
+        "last_output_time_ms": 1816
       },
       {
         "caption": "0: restore the map of the whole file",
-        "marker_time_ms": 2190,
-        "capture_time_ms": 2534,
-        "last_output_time_ms": 2400
+        "marker_time_ms": 1928,
+        "capture_time_ms": 2185,
+        "last_output_time_ms": 2073
       },
       {
         "caption": "Enter: jump to the bytes while the map remains open",
-        "marker_time_ms": 2534,
-        "capture_time_ms": 2928,
-        "last_output_time_ms": 2745
+        "marker_time_ms": 2185,
+        "capture_time_ms": 2463,
+        "last_output_time_ms": 2332
       },
       {
         "caption": "F5: go to file offset 0h",
-        "marker_time_ms": 2928,
-        "capture_time_ms": 3083,
-        "last_output_time_ms": 2931
+        "marker_time_ms": 2463,
+        "capture_time_ms": 2615,
+        "last_output_time_ms": 2464
       },
       {
         "caption": "Tab: return focus to the resident map after editor navigation",
-        "marker_time_ms": 3083,
-        "capture_time_ms": 3319,
-        "last_output_time_ms": 3166
+        "marker_time_ms": 2615,
+        "capture_time_ms": 2811,
+        "last_output_time_ms": 2696
       },
       {
         "caption": "Esc: return focus to the editor without closing the map",
-        "marker_time_ms": 3319,
-        "capture_time_ms": 3610,
-        "last_output_time_ms": 3436
+        "marker_time_ms": 2811,
+        "capture_time_ms": 3068,
+        "last_output_time_ms": 2927
       },
       {
         "caption": "Esc: close the resident map and its in-flight redraw",
-        "marker_time_ms": 3610,
-        "capture_time_ms": 3773,
-        "last_output_time_ms": 3647
+        "marker_time_ms": 3068,
+        "capture_time_ms": 3230,
+        "last_output_time_ms": 3104
       },
       {
         "caption": "F1: wait for cancellation to finish and prove the editor owns input",
-        "marker_time_ms": 3773,
-        "capture_time_ms": 3990,
-        "last_output_time_ms": 3774
+        "marker_time_ms": 3230,
+        "capture_time_ms": 3408,
+        "last_output_time_ms": 3231
       },
       {
         "caption": "Esc: close Help after the resident has gone",
-        "marker_time_ms": 3990,
-        "capture_time_ms": 4223,
-        "last_output_time_ms": 4028
+        "marker_time_ms": 3408,
+        "capture_time_ms": 3596,
+        "last_output_time_ms": 3445
       }
     ],
     "sha256": "e1058d308ae6304336e89d9725d847e9c748c9a11dfd24d6a3656babc023cc74"

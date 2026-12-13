@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "nm-names",
   "title": "Hiewbie native: Names from nm",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,9 +24,17 @@
   },
   "modules": {
     "nm-names": {
-      "manifest_sha256": "881b7e96c849865d7f4ffcf0458d673980d8e37cfc0b568f3ddf349352048a16",
+      "manifest_sha256": "8b3c3052615384caef9778ee6dbfa785cb37fbd5f3c664d1385503d902d692cb",
       "module_sha256": "3218746fdcc480ba4b37166496fbe1cbeba20d1a5171ed94b6ba5d032516b8cd"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_formats::nm_names",
+    "sha256": "eebc1ec6b777ba33d68facafd35d8453432b16e3b44d7840404fc1728f169ce4"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -54,7 +62,11 @@
       "visible": "Names from nm"
     },
     {
-      "caption": "Enter: choose the symbol list",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: choose the nm symbol list",
       "visible": "Output of nm"
     },
     {
@@ -85,93 +97,99 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "4e1a71dea59e95dcaedbd85b49b20d4e011fe802553bd153d3406b6f629515a9"
+    "sha256": "6690a3692f2eeda4fb3854d4c2acbd25bba29719db2e4af0e09ee1558d1bdfe8"
   },
   "rendering": {
-    "frames": 12,
+    "frames": 13,
     "width": 888,
     "height": 733,
-    "duration_ms": 26400,
+    "duration_ms": 28600,
     "hold_ms": 2200,
-    "capture_duration_ms": 2231,
-    "selected_until_ms": 2195,
+    "capture_duration_ms": 2484,
+    "selected_until_ms": 2448,
     "source_cast": "native-demo.cast",
-    "source_sha256": "4e1a71dea59e95dcaedbd85b49b20d4e011fe802553bd153d3406b6f629515a9",
+    "source_sha256": "6690a3692f2eeda4fb3854d4c2acbd25bba29719db2e4af0e09ee1558d1bdfe8",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Import a generated nm-style symbol list into Names",
-        "marker_time_ms": 360,
-        "capture_time_ms": 360,
-        "last_output_time_ms": 259
+        "marker_time_ms": 415,
+        "capture_time_ms": 415,
+        "last_output_time_ms": 314
       },
       {
         "caption": "Alt+F1: display physical file offsets",
-        "marker_time_ms": 360,
-        "capture_time_ms": 511,
-        "last_output_time_ms": 360
+        "marker_time_ms": 415,
+        "capture_time_ms": 567,
+        "last_output_time_ms": 415
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 511,
-        "capture_time_ms": 683,
-        "last_output_time_ms": 512
+        "marker_time_ms": 567,
+        "capture_time_ms": 721,
+        "last_output_time_ms": 567
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 683,
-        "capture_time_ms": 848,
-        "last_output_time_ms": 694
+        "marker_time_ms": 721,
+        "capture_time_ms": 876,
+        "last_output_time_ms": 721
       },
       {
         "caption": "Type nm-names.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 848,
-        "capture_time_ms": 1002,
-        "last_output_time_ms": 849
+        "marker_time_ms": 876,
+        "capture_time_ms": 1032,
+        "last_output_time_ms": 877
       },
       {
         "caption": "Enter: load Names from nm",
-        "marker_time_ms": 1002,
-        "capture_time_ms": 1159,
-        "last_output_time_ms": 1005
+        "marker_time_ms": 1032,
+        "capture_time_ms": 1187,
+        "last_output_time_ms": 1033
       },
       {
-        "caption": "Enter: choose the symbol list",
-        "marker_time_ms": 1159,
-        "capture_time_ms": 1317,
-        "last_output_time_ms": 1160
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1187,
+        "capture_time_ms": 1348,
+        "last_output_time_ms": 1223
+      },
+      {
+        "caption": "Command index: choose the nm symbol list",
+        "marker_time_ms": 1348,
+        "capture_time_ms": 1519,
+        "last_output_time_ms": 1361
       },
       {
         "caption": "Choose symbols.txt: virtual addresses for this generated PE",
-        "marker_time_ms": 1317,
-        "capture_time_ms": 1472,
-        "last_output_time_ms": 1318
+        "marker_time_ms": 1519,
+        "capture_time_ms": 1681,
+        "last_output_time_ms": 1520
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 1472,
-        "capture_time_ms": 1675,
-        "last_output_time_ms": 1570
+        "marker_time_ms": 1681,
+        "capture_time_ms": 1897,
+        "last_output_time_ms": 1778
       },
       {
         "caption": "F4: keep both mapped symbols as Names",
-        "marker_time_ms": 1675,
-        "capture_time_ms": 1831,
-        "last_output_time_ms": 1676
+        "marker_time_ms": 1897,
+        "capture_time_ms": 2062,
+        "last_output_time_ms": 1898
       },
       {
         "caption": "Enter: jump to lookup at file offset A04h",
-        "marker_time_ms": 1831,
-        "capture_time_ms": 1990,
-        "last_output_time_ms": 1832
+        "marker_time_ms": 2062,
+        "capture_time_ms": 2225,
+        "last_output_time_ms": 2063
       },
       {
         "caption": "Ctrl+F10: save the imported names in the sidecar",
-        "marker_time_ms": 1990,
-        "capture_time_ms": 2195,
-        "last_output_time_ms": 2087
+        "marker_time_ms": 2225,
+        "capture_time_ms": 2448,
+        "last_output_time_ms": 2329
       }
     ],
-    "sha256": "98f8d0186f9dd31c096b7fe55bc98b92c31b3f727f5b038a131f6c2859e10991"
+    "sha256": "9c6afa83b93ffe3ff6dfb78e4252d451b349eb16dff0d7b8807dcf4a87fc4a0b"
   }
 }

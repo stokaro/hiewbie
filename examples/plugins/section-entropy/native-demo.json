@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "section-entropy",
   "title": "Hiewbie native: Entropy of sections",
-  "source_commit": "37c89963",
-  "binary_sha256": "353da3515c2e7d95acb5ee7e1f99d3faf4b453f3eb8709af22f8bf4ddb744151",
+  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
+  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -27,6 +27,14 @@
       "manifest_sha256": "8e4da6cc3dad2e47b0c0581c07bf350a9f6b3801b97bfae1a0c245fd41c11d63",
       "module_sha256": "da5ef7b2682b64ca366c754e0e4163befa4d93ed072ac491189dfa2bfcd95e3b"
     }
+  },
+  "scenario": {
+    "name": "plugin_demo_formats::section_entropy",
+    "sha256": "8c14e2266285c34c7c84947e7bce1ddef53bc7d63d21706d93cb3b06e7492fa5"
+  },
+  "producer": {
+    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
     {
@@ -77,7 +85,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "c0cb04fcfe7f0c42d20bdd779cf8032fdce212a894a91c7eade5fc6f4ab9ea78"
+    "sha256": "42a1271a61579e01c1c2fcf5215e33d60b66e98e6b80c8870cba309ada9a264d"
   },
   "rendering": {
     "frames": 10,
@@ -85,73 +93,73 @@
     "height": 733,
     "duration_ms": 22000,
     "hold_ms": 2200,
-    "capture_duration_ms": 1902,
-    "selected_until_ms": 1866,
+    "capture_duration_ms": 1911,
+    "selected_until_ms": 1875,
     "source_cast": "native-demo.cast",
-    "source_sha256": "c0cb04fcfe7f0c42d20bdd779cf8032fdce212a894a91c7eade5fc6f4ab9ea78",
+    "source_sha256": "42a1271a61579e01c1c2fcf5215e33d60b66e98e6b80c8870cba309ada9a264d",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Compare constant and uniformly distributed bytes in two generated PE sections",
-        "marker_time_ms": 365,
-        "capture_time_ms": 365,
-        "last_output_time_ms": 264
+        "marker_time_ms": 381,
+        "capture_time_ms": 381,
+        "last_output_time_ms": 279
       },
       {
         "caption": "Alt+F1: display physical file offsets",
-        "marker_time_ms": 365,
-        "capture_time_ms": 517,
-        "last_output_time_ms": 365
+        "marker_time_ms": 381,
+        "capture_time_ms": 533,
+        "last_output_time_ms": 381
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 517,
-        "capture_time_ms": 677,
-        "last_output_time_ms": 518
+        "marker_time_ms": 533,
+        "capture_time_ms": 688,
+        "last_output_time_ms": 533
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 677,
-        "capture_time_ms": 838,
-        "last_output_time_ms": 678
+        "marker_time_ms": 688,
+        "capture_time_ms": 843,
+        "last_output_time_ms": 689
       },
       {
         "caption": "Type section-entropy.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 838,
-        "capture_time_ms": 999,
-        "last_output_time_ms": 838
+        "marker_time_ms": 843,
+        "capture_time_ms": 998,
+        "last_output_time_ms": 843
       },
       {
         "caption": "Enter: load Entropy of sections",
-        "marker_time_ms": 999,
-        "capture_time_ms": 1161,
-        "last_output_time_ms": 1000
+        "marker_time_ms": 998,
+        "capture_time_ms": 1156,
+        "last_output_time_ms": 999
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1161,
-        "capture_time_ms": 1322,
-        "last_output_time_ms": 1196
+        "marker_time_ms": 1156,
+        "capture_time_ms": 1319,
+        "last_output_time_ms": 1194
       },
       {
         "caption": "Command index: calculate each section's entropy",
-        "marker_time_ms": 1322,
-        "capture_time_ms": 1545,
-        "last_output_time_ms": 1435
+        "marker_time_ms": 1319,
+        "capture_time_ms": 1544,
+        "last_output_time_ms": 1431
       },
       {
         "caption": "F3: mark the high-entropy section; this is a heuristic",
-        "marker_time_ms": 1545,
-        "capture_time_ms": 1705,
+        "marker_time_ms": 1544,
+        "capture_time_ms": 1709,
         "last_output_time_ms": 1545
       },
       {
         "caption": "Enter: inspect the generated data at file offset A00h",
-        "marker_time_ms": 1705,
-        "capture_time_ms": 1866,
-        "last_output_time_ms": 1706
+        "marker_time_ms": 1709,
+        "capture_time_ms": 1875,
+        "last_output_time_ms": 1710
       }
     ],
-    "sha256": "0b3133cefe223dee842fe73971a9ed9a0e8d1c6785500d96e11c777539a1daf9"
+    "sha256": "82c38dfc90c83b6ff6553bb3d55ccd4e06361c5a536f1c7080d2944079a0cde2"
   }
 }
