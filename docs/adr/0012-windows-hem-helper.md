@@ -39,7 +39,10 @@ before it runs a module for the first time.
 
 The `hiewbie-hem` crate holds independent definitions of the SDK 0.54 layouts:
 the host information, the module registration, the call structure, every
-gateway packet, the function-key rows and the status codes. The same crate
+gateway packet, the function-key rows and the status codes. The host
+information tells modules HIEW 8.63 and SDK 0.52, the versions HIEW 8.63
+reports; a module built for 0.54 still gets the wide file name in its larger
+`HiewGate_GetData` packet. The same crate
 defines the protocol between the helper and the editor. The helper copies
 packet fields after it checks that the memory is readable or writable. It
 copies strings with a length limit, converts the OEM and ANSI code pages, and
@@ -255,7 +258,7 @@ screen goes into the repository. `scripts/test_hem_hiew_reference.py` checks the
 key plans and the reduction, and that the record's keys are the plans of the
 reference record.
 
-In a Hyper-V isolated container of the same image (build 20348.5499), 35 of the
+In a Hyper-V isolated container of the same image (build 20348.5499), 36 of the
 37 replayed scenarios agree with the helper's record:
 
 | What was compared | Scenarios |
@@ -263,18 +266,20 @@ In a Hyper-V isolated container of the same image (build 20348.5499), 35 of the
 | The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's three header bytes; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
 | The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, six sections and `pe.exe.pe` |
 | The same cursor offset after the module | Sample3's end of block, FileWalker at 42, El Torito at A800 and the COFF library viewer at 150 |
-| Every line of the module's texts that HIEW's frames show | All 35, among them Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
+| Every line of the module's texts that HIEW's frames show | All 36, among them the versions in Sample1's first item, Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
 
-Two scenarios do not:
+The first comparison found one difference: Sample1's first item showed "Hiew
+8.63, SDK 0.52" in HIEW and "Hiew 8.63, SDK 0.54" with the helper, which offered
+modules the SDK version of the header it was written from; the SDK ties 0.54 to
+HIEW 8.86. Since [#570](https://github.com/stokaro/hiewbie/issues/570) the
+helper reports 0.52, and the record compares the helper record made after that
+change.
 
-- Sample1's first item shows "Hiew 8.63, SDK 0.52" in HIEW and "Hiew 8.63, SDK
-  0.54" with the helper. The helper offers modules the SDK version of the
-  header it was written from, which the SDK ties to HIEW 8.86;
-  [#570](https://github.com/stokaro/hiewbie/issues/570) makes it report 0.52.
-- HIEW 8.63 has no read-only session to compare with `--read-only`. With the
-  file's read-only attribute set, HIEW wrote PeEntryPointHere's three bytes into
-  the file as it does without the attribute and showed no message; the helper
-  refuses the write, and the module reports "File is read-only".
+One scenario cannot be compared. HIEW 8.63 has no read-only session like
+`--read-only`. With the file's read-only attribute set, HIEW wrote
+PeEntryPointHere's three bytes into the file as it does without the attribute
+and showed no message; the helper refuses the write, and the module reports
+"File is read-only".
 
 For the Hem2Hem pair both modules share one folder. F11 lists only Sample1:
 Sample2 has no entry point of its own, and hiewbie refuses to run it alone for

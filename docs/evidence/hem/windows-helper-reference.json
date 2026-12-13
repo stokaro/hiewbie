@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public and dosprog HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "82a9f4db92d16e873975ef9165e3bfecc3c0fc5f",
+  "source_commit": "076eeeabe4a92ed84fe6c5229bbee1ef69610568",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,16 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-ref6 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
+    "container": "hiewbie-hem-ref7 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "64b2699b23c82eeeb34361f8240b6338d95ee6c18f0ff1c1f7babff2c09b8c11"
+        "sha256": "ca5e7ebb1363e3a6ec63e5bb73e25bfa77e6f8fa411c3d2030ed35e073c016b4"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d"
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52"
       },
       "hiewbie_hem_host.pdb": {
-        "sha256": "06b79791ed145e223139205d5aa78c5a0f1df92c40192d78c8538c67804a2fef"
+        "sha256": "15baf598accd36f8f1df971926a5d8597a399ee85e091771136eb2877b17bf02"
       }
     }
   },
@@ -33,7 +33,7 @@
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
       "size": 331776,
-      "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+      "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
       "unchanged": true
     },
     "files.zip": {
@@ -73,33 +73,38 @@
     },
     "pe-checksum.exe": {
       "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
-      "file_time_before": "12/13/2026 09:52 AM",
-      "file_time_after": "12/13/2026 09:52 AM",
+      "file_time_before": "12/13/2026 11:04 AM",
+      "file_time_after": "12/13/2026 11:04 AM",
       "size": 331776,
-      "sha256": "42538fdca8b71fd6deb7cef5e80be0dfa5f9be6f3d0625585de035fa7d39cf3e",
+      "sha256": "33c8d9f305b0fd9b4f5ee6b42232642a9ab8d4a7ffda9c42533b273941fca1c9",
       "copied_intact": true,
-      "after_sha256": "05969c0cac19ea7f7350a554fc4836a56a1c08add7eca82cf015567b4e6ba369",
+      "after_sha256": "369c745f639b7ad95e1ef0492be4ea20d08f66852ec0aa8856ace7572c1b7cc3",
       "changed": [
         {
           "offset": "80",
-          "before": "F7",
-          "after": "46"
+          "before": "AA",
+          "after": "F1"
         },
         {
           "offset": "81",
-          "before": "5B",
-          "after": "12"
+          "before": "6D",
+          "after": "DC"
+        },
+        {
+          "offset": "82",
+          "before": "1E",
+          "after": "1D"
         }
       ]
     },
     "pe-time.exe": {
       "description": "a copy of pe.exe; pe-time sets its file time from TimeDateStamp and leaves the bytes",
-      "file_time_before": "12/13/2026 09:52 AM",
-      "file_time_after": "12/13/2026 09:48 AM",
+      "file_time_before": "12/13/2026 11:04 AM",
+      "file_time_after": "12/13/2026 11:04 AM",
       "size": 331776,
-      "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+      "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
       "copied_intact": true,
-      "after_sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+      "after_sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
       "changed": []
     }
   },
@@ -645,7 +650,7 @@
       },
       "copy": {
         "size": 331776,
-        "sha256": "e0d485126e316695c4c5bc2e749ece51597d2ecf29a17fb112dde2f64415bfd5",
+        "sha256": "cf35eb492ea8138cd3467aedb0fe7098abaddd701f2ca6b1818f2ddb10fbaac8",
         "changed": [
           {
             "offset": "A0",
@@ -857,7 +862,7 @@
             "service": "Message",
             "title": " HEM NUMBER ONE ",
             "text": [
-              "Hiew 8.63, SDK 0.54"
+              "Hiew 8.63, SDK 0.52"
             ],
             "answer": "Enter",
             "result": 13
@@ -3216,7 +3221,7 @@
             "service": "Window",
             "title": "",
             "text": [
-              "HDR: Checksum is zero (00056BE5)"
+              "HDR: Checksum is zero (0005B2ED)"
             ],
             "answer": "",
             "result": 0
@@ -3583,8 +3588,8 @@
         "Enter"
       ],
       "input": "pe.exe",
-      "exit_code": 0,
-      "stderr": "",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module crashed (exception C0000005 at ntdll.dll+8D497, reading 00000037)",
       "report": {
         "schema_version": 2,
         "module": {
@@ -3601,7 +3606,8 @@
             "\u2558\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2567\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255b"
           ]
         },
-        "result": 0,
+        "result": null,
+        "error": "the module crashed (exception C0000005 at ntdll.dll+8D497, reading 00000037)",
         "set_offset": null,
         "set_mode": null,
         "exchanges": [
@@ -6200,7 +6206,7 @@
       },
       "copy": {
         "size": 331776,
-        "sha256": "1d80904b53b1044133e72b1929ed44446ef00ab995f9b9fb8240b856ed164bf4",
+        "sha256": "573d4b4b2c9ba6943abc510df8c430e2231572acd0d41d43b3cc5caa8b812a53",
         "changed": [
           {
             "offset": "B8",
@@ -6670,18 +6676,18 @@
     {
       "name": "pe.exe.pe",
       "size": 1633,
-      "sha256": "5b17e852fb8f468997584141ed4542b2a34f7520d772b406ad9d67e4943d5eb6",
-      "text": "PEHeader\n\tcpuType 0x14c\n\tnumSections 0x6\n\tdateStamp 0x6b1e5bf7\n\tsymbolTable 0x0\n\tnumSymbols 0x0\n\toptionalHeaderSize 0xe0\n\tflags 0x122\n\tdosStub dosstub.bin\n\nNTOptionalHeader\n\tmagic 0x10b\n\tlinkerMajor 0xe\n\tlinkerMinor 0x0\n\tcodeSize 0x3f600\n\tinitDataSize 0x11600\n\tuninitDataSize 0x0\n\tentryPoint 0x3e4d2\n\tcodeBase 0x1000\n\tdataBase 0x0\n\timageBase 0x400000\n\tsectionAlign 0x1000\n\tfileAlign 0x200\n\tosMajor 0x5\n\tosMinor 0x1\n\timageMajor 0x0\n\timageMinor 0x0\n\tsubsystemMajor 0x5\n\tsubsystemMinor 0x1\n\treserved 0x0\n\timageSize 0x57000\n\theadersSize 0x400\n\tchecksum 0x0\n\tsubsystem 0x3\n\tdllFlags 0x8040\n\tstackReserveSize 0x100000\n\tstackCommitSize 0x1000\n\theapReserveSize 0x100000\n\theapCommitSize 0x1000\n\tloaderFlags 0x0\n\tnumDataDirectories 0x10\n\nDataDirectories\n\t;RVA\t\tSize\n\t0x0\t\t0x0\t\t; Export\n\t0x4b850\t\t0x64\t\t; Import\n\t0x0\t\t0x0\t\t; Resource\n\t0x0\t\t0x0\t\t; Exception\n\t0x0\t\t0x0\t\t; Security\n\t0x53000\t\t0x301c\t\t; BaseReloc\n\t0x4b608\t\t0x1c\t\t; Debug\n\t0x0\t\t0x0\t\t; Copyright\n\t0x0\t\t0x0\t\t; GlobalPtr\n\t0x49268\t\t0x18\t\t; TlsData\n\t0x491a8\t\t0xc0\t\t; LoadConfig\n\t0x0\t\t0x0\t\t; BoundImport\n\t0x4ba6c\t\t0x1b8\t\t; IAT\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\nSections\n\t;Name\tVSize\tRVA\tSize\tOffset\tRel\tLines\t#Rel\t#Line\tFlags\t\tFilename\n\t.text\t0x3f56c\t0x1000\t0x3f600\t0x400\t0x0\t0x0\t0x0\t0x0\t0x60000020\tsection0.bin\n\t.rdata\t0xd47c\t0x41000\t0xd600\t0x3fa00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection1.bin\n\t.data\t0x13d4\t0x4f000\t0xa00\t0x4d000\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection2.bin\n\t.gfids\t0x8c\t0x51000\t0x200\t0x4da00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection3.bin\n\t.tls\t0x52\t0x52000\t0x200\t0x4dc00\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection4.bin\n\t.reloc\t0x301c\t0x53000\t0x3200\t0x4de00\t0x0\t0x0\t0x0\t0x0\t0x42000040\tsection5.bin\n"
+      "sha256": "9d32e7064b62659921058f001b5833796d905f99245b1c25e18177db87c0bb9d",
+      "text": "PEHeader\n\tcpuType 0x14c\n\tnumSections 0x6\n\tdateStamp 0x6b1e6daa\n\tsymbolTable 0x0\n\tnumSymbols 0x0\n\toptionalHeaderSize 0xe0\n\tflags 0x122\n\tdosStub dosstub.bin\n\nNTOptionalHeader\n\tmagic 0x10b\n\tlinkerMajor 0xe\n\tlinkerMinor 0x0\n\tcodeSize 0x3f600\n\tinitDataSize 0x11600\n\tuninitDataSize 0x0\n\tentryPoint 0x3e4d2\n\tcodeBase 0x1000\n\tdataBase 0x0\n\timageBase 0x400000\n\tsectionAlign 0x1000\n\tfileAlign 0x200\n\tosMajor 0x5\n\tosMinor 0x1\n\timageMajor 0x0\n\timageMinor 0x0\n\tsubsystemMajor 0x5\n\tsubsystemMinor 0x1\n\treserved 0x0\n\timageSize 0x57000\n\theadersSize 0x400\n\tchecksum 0x0\n\tsubsystem 0x3\n\tdllFlags 0x8040\n\tstackReserveSize 0x100000\n\tstackCommitSize 0x1000\n\theapReserveSize 0x100000\n\theapCommitSize 0x1000\n\tloaderFlags 0x0\n\tnumDataDirectories 0x10\n\nDataDirectories\n\t;RVA\t\tSize\n\t0x0\t\t0x0\t\t; Export\n\t0x4b850\t\t0x64\t\t; Import\n\t0x0\t\t0x0\t\t; Resource\n\t0x0\t\t0x0\t\t; Exception\n\t0x0\t\t0x0\t\t; Security\n\t0x53000\t\t0x301c\t\t; BaseReloc\n\t0x4b608\t\t0x1c\t\t; Debug\n\t0x0\t\t0x0\t\t; Copyright\n\t0x0\t\t0x0\t\t; GlobalPtr\n\t0x49268\t\t0x18\t\t; TlsData\n\t0x491a8\t\t0xc0\t\t; LoadConfig\n\t0x0\t\t0x0\t\t; BoundImport\n\t0x4ba6c\t\t0x1b8\t\t; IAT\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\nSections\n\t;Name\tVSize\tRVA\tSize\tOffset\tRel\tLines\t#Rel\t#Line\tFlags\t\tFilename\n\t.text\t0x3f56c\t0x1000\t0x3f600\t0x400\t0x0\t0x0\t0x0\t0x0\t0x60000020\tsection0.bin\n\t.rdata\t0xd47c\t0x41000\t0xd600\t0x3fa00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection1.bin\n\t.data\t0x13d4\t0x4f000\t0xa00\t0x4d000\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection2.bin\n\t.gfids\t0x8c\t0x51000\t0x200\t0x4da00\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection3.bin\n\t.tls\t0x52\t0x52000\t0x200\t0x4dc00\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection4.bin\n\t.reloc\t0x301c\t0x53000\t0x3200\t0x4de00\t0x0\t0x0\t0x0\t0x0\t0x42000040\tsection5.bin\n"
     },
     {
       "name": "section0.bin",
       "size": 259584,
-      "sha256": "d2d457f9c37b8c01611728baea4f1f993eae12c664fad69c45992afd6fb8e884"
+      "sha256": "272faf90f4a824e8b79cc195bfcd5099a16fd0465dde6c78f61568c560388936"
     },
     {
       "name": "section1.bin",
       "size": 54784,
-      "sha256": "ed08a2dea7375081e9786dd27581e34b119dfefd63bb660832ccbd1c99da69fd"
+      "sha256": "2a261fb3bb76f5d700d060b8bbddc52c7bf190cabf952d6b039c1e3dcf32115e"
     },
     {
       "name": "section2.bin",

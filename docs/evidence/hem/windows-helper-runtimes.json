@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules that need the Visual C++ 2010 runtime, Python 2.5, 2.7 or 3, through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "82a9f4db92d16e873975ef9165e3bfecc3c0fc5f",
+  "source_commit": "076eeeabe4a92ed84fe6c5229bbee1ef69610568",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,16 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-rt8 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
+    "container": "hiewbie-hem-rt9 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "64b2699b23c82eeeb34361f8240b6338d95ee6c18f0ff1c1f7babff2c09b8c11"
+        "sha256": "ca5e7ebb1363e3a6ec63e5bb73e25bfa77e6f8fa411c3d2030ed35e073c016b4"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d"
+        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52"
       },
       "hiewbie_hem_host.pdb": {
-        "sha256": "06b79791ed145e223139205d5aa78c5a0f1df92c40192d78c8538c67804a2fef"
+        "sha256": "15baf598accd36f8f1df971926a5d8597a399ee85e091771136eb2877b17bf02"
       }
     }
   },
@@ -33,7 +33,7 @@
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
       "size": 331776,
-      "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+      "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
       "unchanged": true
     },
     "files.zip": {
@@ -399,7 +399,7 @@
           "message": "Showing a modal dialog box or form when the application is not running in UserInteractive mode is not a valid operation. Specify the ServiceNotification or DefaultDesktopOnly style to display a notification from a service application."
         },
         {
-          "count": 1185,
+          "count": 929,
           "type": "System.NullReferenceException",
           "message": "Object reference not set to an instance of an object."
         }
@@ -1259,7 +1259,7 @@
             "title": "Version Info",
             "text": [
               "Hiew: 8.63",
-              "SDK: 0.54",
+              "SDK: 0.52",
               "PyHiew: 0.5.1"
             ],
             "answer": "Enter",
