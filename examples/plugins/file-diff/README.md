@@ -44,7 +44,9 @@ the other file (`C` versus `X`).
    and `file-diff.wasm` together in the same chooser**. Hold **Command** on
    macOS or **Ctrl** on Windows/Linux, select both, and open them.
    Loading the plugin files one at a time does not work.
-3. Open **Extensions** and choose **Differences from a file**.
+3. Open **Commands → Advanced commands**, select
+   `extension.file-diff.compare`, and click **Run**. Loading is the one-time
+   registration step; ordinary comparisons use the shared command index.
 4. In the **Other file** field, choose `after.bin`, then click **Run**.
    This is a separate file picker for the comparison input, after the plugin
    has been loaded.
@@ -57,7 +59,8 @@ the other file (`C` versus `X`).
 1. Run `hiewbie before.bin`.
 2. Press **F11** or **Ctrl+N**, then **F2**, enter the path to `file-diff.hxe`,
    and press **Enter**. Leave `file-diff.wasm` beside the manifest.
-3. Select **Differences from a file** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.file-diff.compare`, and press **Enter**.
 4. Enter the path to `after.bin` in **Other file**, then press **Enter**.
 5. Select a row and press **Enter** to jump to the difference. **F3** marks
    the reported differences in the editor views.

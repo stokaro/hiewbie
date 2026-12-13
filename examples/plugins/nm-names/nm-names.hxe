@@ -1,4 +1,4 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=nm-names
 name=Names from nm
 version=1.0.0
@@ -7,6 +7,9 @@ sha256=3218746fdcc480ba4b37166496fbe1cbeba20d1a5171ed94b6ba5d032516b8cd
 input=document
 reads=image
 argument=list:file:Output of nm:
+command=import:list:Import Names from nm:Map an nm symbol list into document Names
+placement=import:index,main,context
+applies=import:document,idle
 help=Adds the names of a symbol list to the open file.
 help=
 help=The list is the output of nm, or any text with an address and

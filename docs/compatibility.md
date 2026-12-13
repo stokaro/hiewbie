@@ -477,8 +477,10 @@ version 3 command and resident-view contract. The implemented profile accepts
 one ABI 1 analysis command with all manifest arguments, or ABI 2 commands,
 immutable context snapshots, subscribed updates and one nonmodal host-rendered
 resident view. Native and browser frontends keep that view usable beside the
-ordinary editor. Migrating and qualifying every example named by #503 remains
-required before the integration epic is complete.
+ordinary editor. The #503 inventory binds every example to its command or view,
+supported frontend surfaces, README, behavioral scenario and native recording
+set; the platform evidence remains scoped to the checks named by that acceptance
+record.
 
 ### Extension roadmap
 

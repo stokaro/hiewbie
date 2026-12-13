@@ -3005,11 +3005,24 @@ are discovered when the index first opens, without opening F11. The index shows
 the current reason when the command needs a block, mode, writable document, file
 format, idle editor, or loaded service. Dispatch checks those conditions again
 and then uses the same argument form, result view, output, edit review, and
-cancellation path as an explicit F11 run. The implemented one-shot profile
-supports one command that takes all manifest arguments; `block-sum` and
-`copy-as-c` exercise it. In the native editor press F1, then `/`, type the
-command ID, and press Enter. In the browser choose **Commands → Advanced
-commands**, select the ID, and choose **Run**.
+cancellation path as an explicit F11 run. All command examples use this route,
+including commands with choices, numeric bounds, files, service dependencies,
+protected native effects, outputs, and reviewed edits. In the native editor
+press F1, then `/`, type the command ID, and press Enter. The compact terminal
+has no separate application or pointer-context menu, so its searchable index is
+the keyboard surface for every placement. In the browser choose **Commands →
+Advanced commands**, use a command declared for `main` from the ordinary
+**Tools** menu, or use a command declared for `context` from the byte or
+instruction context menu.
+
+A manifest may suggest a shortcut without taking ownership away from the
+editor. Built-in bindings and explicit user aliases run first. A unique
+unreserved suggestion dispatches the same namespaced command; two loaded
+plugins suggesting the same chord remain unbound and report the conflict. The
+`command-menu` example demonstrates **Alt+Shift+G** and the command-index
+fallback with the same `extension.command-menu.open` identity. Browsers keep
+operating-system and browser-reserved chords and always retain the menu and
+Advanced commands fallback.
 
 ABI 2 adds invocation and context imports plus bounded replacement updates for
 a host-rendered resident view. `byte-map`, `entropy-map`, and `same-bytes` open
@@ -3021,8 +3034,8 @@ first has to cancel a subscribed redraw. Ctrl+C cancels the redraw without
 closing the view. In the browser **← Editor** returns focus, the title-bar
 toggle focuses the view, and **×** closes it. Both frontends support arrow and
 pointer selection, Enter and double-click navigation, resize updates, and the
-subscriptions declared by the manifest. The complete contract and the
-remaining all-example migration are specified in
+subscriptions declared by the manifest. The complete contract and all-example
+migration are specified in
 [ADR 0013](adr/0013-integrated-plugin-workflows.md) under #503.
 
 ### Extensions on the command line

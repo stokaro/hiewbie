@@ -43,8 +43,10 @@ def base64_decoder(demo):
     demo.show("The decoder serves other extensions; it has no analysis of its own",
               visible="Serves other extensions")
     demo.load("base64-text", catalog_open=True)
-    demo.press(b"\r", "Enter: run Base64 text, which calls the loaded decoder",
-               visible="Hello, world!")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.base64-text.inspect",
+                 "Command index: inspect text through the loaded decoder service",
+                 visible="Hello, world!")
     demo.show("The consumer received decoded text from the base64 version 1 service",
               visible="1 base64 texts")
     demo.press(b"\r", "Enter: jump to the encoded bytes at 10h", visible="00000010")
@@ -66,8 +68,10 @@ def base64_text(demo):
     demo.open(path, caption="Base64 text: find readable strings inside raw bytes", editor_options=HEX)
     demo.load("base64-decoder")
     demo.load("base64-text", catalog_open=True)
-    demo.press(b"\r", "Enter: decode candidates through the base64 service",
-               visible="3 base64 texts")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.base64-text.inspect",
+                 "Command index: decode candidates through the base64 service",
+                 visible="3 base64 texts")
     demo.press(F3, "F3: mark all three encoded ranges in the document",
                visible="Marked 3 findings")
     demo.press(DOWN, "Down: select Native plugin example", visible="Native plugin example")
@@ -147,9 +151,9 @@ def command_menu(demo):
     demo.open(path, caption="Command menu: contribute a command to the editor", editor_options=HEX)
     demo.load("command-menu")
     demo.press(ESC, "Esc: finish one-time installation and return to the editor")
-    demo.command(
-        "extension.command-menu.open",
-        "Command index: open the plugin's editor command menu",
+    demo.press(
+        b"\x1bG",
+        "Alt+Shift+G: open the plugin command through its suggested binding",
         visible="Information about this file",
     )
     demo.press(DOWN * 16, "Down: select the Calculator command",
@@ -159,7 +163,7 @@ def command_menu(demo):
     demo.press(ESC, "Esc: return to the document")
     demo.command(
         "extension.command-menu.open",
-        "Command index: reopen the contributed command",
+        "Command index: reopen the same contributed command by its stable ID",
         visible="Information about this file",
     )
     demo.press(DOWN * 17, "Down: select the Strings command",

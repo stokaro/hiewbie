@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    ActionKey, AnalysisManifest, Decision, Descriptor, Entry, Input, Permission, ProposedEdit,
-    ResidentView, RowCommand, SavedDecision,
+    ActionKey, AnalysisManifest, CommandPlacement, Decision, Descriptor, Entry, Input, Permission,
+    ProposedEdit, ResidentView, RowCommand, SavedDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -176,6 +176,14 @@ pub(super) struct ExtensionCommandFrame {
     pub(super) description: String,
     pub(super) extension: usize,
     pub(super) arguments: Vec<ExtensionCommandArgumentFrame>,
+    /// Optional terminal-independent chord suggested by the manifest. A
+    /// frontend binds it only when its own commands and other plugins do not
+    /// already own that chord.
+    pub(super) shortcut: Option<String>,
+    /// Show the command in the ordinary browser application menu.
+    pub(super) main: bool,
+    /// Show the command in the byte/instruction context menu.
+    pub(super) context: bool,
     /// Present when the current snapshot or the implemented ABI cannot run
     /// the command. Dispatch recomputes this value before starting the guest.
     pub(super) unavailable: Option<String>,
@@ -522,6 +530,9 @@ impl<S: ByteSource> Session<S> {
                     description: command.description,
                     extension,
                     arguments,
+                    shortcut: command.shortcut,
+                    main: command.placements.contains(&CommandPlacement::Main),
+                    context: command.placements.contains(&CommandPlacement::Context),
                     unavailable,
                 }
             })

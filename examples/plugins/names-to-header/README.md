@@ -35,7 +35,9 @@ prebuilt; you do not need Rust to use it.
    `names-to-header.hxe` and `names-to-header.wasm` in **one file chooser**.
    Hold **Command** on macOS or **Ctrl** on Windows/Linux to select the second
    file, then choose **Open**. Separate uploads do not work.
-3. Open **Extensions** again and choose **Names as a C header**.
+3. Open **Commands → Advanced commands**, select
+   `extension.names-to-header.export`, and click **Run**. Loading is the
+   one-time registration step; ordinary exports use the command index.
 4. Choose **F2 Save … bytes of text** to prepare the output, then click the
    resulting **Download …** link. **Copy** puts the text on the clipboard
    instead, if the browser allows it.
@@ -49,7 +51,8 @@ another session, use **Export sidecar** in **Names and annotations** as well.
    **Shift+F12** to add a name such as `file_start`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
    `names-to-header.hxe` and press **Enter**; keep the `.wasm` beside it.
-3. Select **Names as a C header** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.names-to-header.export`, and press **Enter**.
 4. Press **F2** in the results and choose a new output file such as `names.h`.
    The inspected file is unchanged.
 

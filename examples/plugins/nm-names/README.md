@@ -50,7 +50,9 @@ An undefined symbol such as `printf` above has no address and is ignored.
    `nm-names.wasm` together in the same chooser**. Hold **Command** on macOS or
    **Ctrl** on Windows/Linux to select both, then choose **Open**. Do not load
    the two files separately.
-3. Open **Extensions** again and choose **Names from nm**.
+3. Open **Commands → Advanced commands**, select
+   `extension.nm-names.import`, and click **Run**. Loading is the one-time
+   registration step; ordinary imports use the shared command index.
 4. In the **Output of nm** file field, select `symbols.txt`, then choose
    **Run**. This second picker is for the symbol list, not the plugin pair.
 5. Review the proposed names. Click a finding to jump to it, or choose
@@ -63,8 +65,9 @@ An undefined symbol such as `printf` above has no address and is ignored.
 1. Run `hiewbie program`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `nm-names.hxe`
    and press **Enter**; `nm-names.wasm` must be beside the manifest.
-3. Select **Names from nm**, press **Enter**, enter the path to `symbols.txt`
-   in **Output of nm**, then press **Enter** to run.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.nm-names.import`, and press **Enter**. Enter the path to
+   `symbols.txt` in **Output of nm**, then press **Enter** to run.
 4. Review the findings and press **F4** to keep them in Names. Existing names
    stay. **Ctrl+F10** saves the annotations in the sidecar for later sessions.
 

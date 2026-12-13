@@ -4094,6 +4094,11 @@ try {
     }
     await loadPlugin("command-menu.hxe", "command-menu.wasm");
     await waitStatus("Extension registered");
+    await cdpKey("G", "KeyG", 9);
+    await poll("the command menu from its suggested shortcut", async () =>
+        (await text("#dialog-title")) === "Extensions · Command menu");
+    await key("Escape");
+    await poll("the editor after the command shortcut", () => evaluate('document.querySelector("#popup").hidden'));
     const openCommand = async (label) => {
         assert.equal(await runNamed("extension.command-menu.open"), "completed");
         await poll("the command menu", async () =>
@@ -4448,16 +4453,19 @@ try {
     }
     await loadPlugin("block-sum.hxe", "block-sum.wasm");
     await waitStatus("Extension registered");
+    await openApplicationMenu("Tools");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction("extension.block-sum.checksum"))})
+        .getAttribute("aria-disabled")`), "true");
+    await key("Escape");
     await runNamed("view.set-mode", '{"mode":"hex"}');
     assert.equal(await runNamed("block.select-file-range", '{"offset":8,"length":2}'), "completed",
         await text("#dialog-form"));
-    const openChoice = async (chosen) => {
-        await key("F11");
-        await runEntry("Checksum of the block");
+    const waitChoice = async (chosen) => {
         await poll("the list of the form", () => evaluate(
             `document.querySelector("#dialog-form label select")?.value === ${JSON.stringify(chosen)}`));
     };
-    await openChoice("CRC-32");
+    await runMenuAction("Tools", "extension.block-sum.checksum");
+    await waitChoice("CRC-32");
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form label option")]
         .map((item) => item.textContent)`), ["CRC-32", "CRC-16", "Adler-32", "Sum of bytes", "XOR of bytes"]);
     await evaluate(`(() => {
@@ -4476,7 +4484,9 @@ try {
     assert(!unchangedChecksumResults.includes("F4 Remove from Names"));
     await key("Escape");
     await poll("the closed checksum", () => evaluate('document.querySelector("#popup").hidden'));
-    await openChoice("Sum of bytes");
+    await openContext(await cellPoint(8));
+    await invokeContext("extension.block-sum.checksum");
+    await waitChoice("Sum of bytes");
     // F1 shows the help of the module, and F1 again the one of the editor.
     const formTitle = await text("#dialog-title");
     await key("F1");
@@ -4507,14 +4517,12 @@ try {
     await selectFile("#file", encodedFixture);
     await loadPlugin("base64-text.hxe", "base64-text.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Base64 text");
-    await waitStatus("Load an extension that provides base64 1");
+    assert.equal(await runNamed("extension.base64-text.inspect"), "failed");
+    assert((await text('#dialog-form [role="alert"]')).includes("base64 1"));
     await key("Escape");
     await loadPlugin("base64-decoder.hxe", "base64-decoder.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Base64 text");
+    assert.equal(await runNamed("extension.base64-text.inspect"), "completed");
     await poll("the decoded text", async () =>
         (await text("#dialog-form")).includes("1 base64 texts"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
@@ -4542,8 +4550,7 @@ try {
     await waitStatus("Extension registered");
     const knownTitle = "Extensions · Look up the file by its hash";
     const askKnown = async () => {
-        await key("F11");
-        await runEntry("Look up the file by its hash");
+        assert.equal(await runNamed("extension.known-file.lookup"), "completed");
         await poll("the server field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
         await evaluate(`document.querySelector("#dialog-form select").value = ${JSON.stringify(lookupServer)}`);
         await runEntry("Run");
@@ -4639,8 +4646,7 @@ try {
     }
     await loadPlugin("file-type.hxe", "file-type.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Ask a program for the file type");
+    assert.equal(await runNamed("extension.file-type.identify"), "completed");
     await poll("the program field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
     await runEntry("Run");
     await poll("the refused program", async () =>
@@ -4756,8 +4762,7 @@ try {
     await selectFile("#file", startFixture);
     await loadPlugin("file-diff.hxe", "file-diff.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Differences from a file");
+    assert.equal(await runNamed("extension.file-diff.compare"), "completed");
     await poll("the field for the other file", () => evaluate(
         'document.querySelector("#dialog-form label input")?.type === "file"'));
     await setFileInput("#dialog-form label input", [tooLargeFixture]);
@@ -4775,8 +4780,7 @@ try {
 
     // Text on the clipboard can stand in for a file, and a refusal starts nothing.
     await evaluate(`navigator.clipboard.stored = "\\0\\0!\\0"`);
-    await key("F11");
-    await runEntry("Differences from a file");
+    assert.equal(await runNamed("extension.file-diff.compare"), "completed");
     await poll("the field for the other file", () => evaluate(
         'document.querySelector("#dialog-form label input")?.type === "file"'));
     await evaluate(`navigator.clipboard.readText = () => Promise.reject(new DOMException("", "NotAllowedError"))`);
@@ -4885,8 +4889,7 @@ try {
     await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
     await loadPlugin("names-to-header.hxe", "names-to-header.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Names as a C header");
+    assert.equal(await runNamed("extension.names-to-header.export"), "completed");
     await poll("the header from the names", async () =>
         (await text("#dialog-title")) === "Extensions · Names as a C header"
         && (await text("#dialog-form")).includes("1 name as a C header"));
@@ -4940,8 +4943,7 @@ try {
     await writeFile(symbolFixture, "0000000000400010 T run_once\n                 U exit\n");
     await loadPlugin("nm-names.hxe", "nm-names.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Names from nm");
+    assert.equal(await runNamed("extension.nm-names.import"), "completed");
     await poll("the field for the list", () => evaluate(
         'document.querySelector("#dialog-form label input")?.type === "file"'));
     await setFileInput("#dialog-form label input", [symbolFixture]);
@@ -5166,8 +5168,7 @@ try {
     await mode("Hex");
     await loadPlugin("library-symbols.hxe", "library-symbols.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("Symbols of a library");
+    assert.equal(await runNamed("extension.library-symbols.inspect"), "completed");
     await poll("the form of the module", () => evaluate('Boolean(document.querySelector("#dialog-form label input"))'));
     await submitForm();
     const libraryView = async () => evaluate(`document.querySelector("#dialog-form .extension-view")?.textContent ?? ""`);

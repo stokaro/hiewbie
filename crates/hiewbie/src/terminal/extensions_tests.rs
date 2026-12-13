@@ -135,6 +135,52 @@ fn command_menu_contributes_its_own_entry_to_the_ordinary_index() {
     let menu = screen(&mut ui, 80, 25);
     assert!(menu.contains("Information about this file"), "{menu}");
     assert!(!menu.contains("Enter runs | F2 load"), "{menu}");
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(
+        ui.key(KeyEvent::new(
+            KeyCode::Char('G'),
+            KeyModifiers::ALT | KeyModifiers::SHIFT,
+        )),
+        UiAction::Continue,
+    );
+    assert!(ui.run_pending_extension());
+    let menu = screen(&mut ui, 80, 25);
+    assert!(menu.contains("Information about this file"), "{menu}");
+}
+
+#[test]
+fn duplicate_extension_shortcuts_stay_unbound_with_a_diagnostic() {
+    let directory = tempfile::tempdir().unwrap();
+    for id in ["alpha", "beta"] {
+        let manifest = COMMAND_MENU_MANIFEST
+            .replace("id=command-menu", &format!("id={id}"))
+            .replace("module=command-menu.wasm", &format!("module={id}.wasm"));
+        std::fs::write(directory.path().join(format!("{id}.hxe")), manifest).unwrap();
+        std::fs::write(
+            directory.path().join(format!("{id}.wasm")),
+            COMMAND_MENU_MODULE,
+        )
+        .unwrap();
+    }
+    let mut ui = ui(&[0x90; 0x40]);
+    ui.extension_directory = Some(directory.path().to_owned());
+    ui.discover_extensions_once();
+    assert_eq!(ui.extensions.shortcut_conflicts(), ["Alt+Shift+G"]);
+
+    assert_eq!(
+        ui.key(KeyEvent::new(
+            KeyCode::Char('G'),
+            KeyModifiers::ALT | KeyModifiers::SHIFT,
+        )),
+        UiAction::Continue,
+    );
+    assert!(ui.dialog.is_none());
+    assert_eq!(
+        ui.message,
+        "Extension shortcut conflict; use the F1 command index"
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=file-diff
 name=Differences from a file
 version=1.0.0
@@ -7,6 +7,9 @@ sha256=1bca0e2ff96c9b99c4a3e19ddac1a580cdbc831c4825b6e7176eba4fe54d0012
 input=document
 run=long
 argument=other:large-file:Other file:
+command=compare:other:Compare with file:Compare the document with another file
+placement=compare:index,main,context
+applies=compare:document,idle
 help=Compares the open file with another one, byte by byte at the
 help=same offset. It does not look for moved or inserted bytes.
 help=

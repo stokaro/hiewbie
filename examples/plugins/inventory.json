@@ -1,0 +1,283 @@
+{
+  "schema": 1,
+  "issue": 503,
+  "plugins": [
+    {
+      "id": "base64-decoder",
+      "role": "service",
+      "commands": [],
+      "views": [],
+      "dependencies": [],
+      "demonstrated_by": "base64-text",
+      "surfaces": {"native": "service", "browser": "service"},
+      "scenario": "plugin_demo_basic::base64_decoder",
+      "readme": "examples/plugins/base64-decoder/README.md",
+      "recordings": ["examples/plugins/base64-decoder/native-demo.cast", "examples/plugins/base64-decoder/native-demo.gif", "examples/plugins/base64-decoder/native-demo.json"]
+    },
+    {
+      "id": "base64-text",
+      "role": "command",
+      "commands": ["extension.base64-text.inspect"],
+      "views": [],
+      "dependencies": ["base64-decoder"],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::base64_text",
+      "readme": "examples/plugins/base64-text/README.md",
+      "recordings": ["examples/plugins/base64-text/native-demo.cast", "examples/plugins/base64-text/native-demo.gif", "examples/plugins/base64-text/native-demo.json"]
+    },
+    {
+      "id": "block-sum",
+      "role": "command",
+      "commands": ["extension.block-sum.checksum"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::block_sum",
+      "readme": "examples/plugins/block-sum/README.md",
+      "recordings": ["examples/plugins/block-sum/native-demo.cast", "examples/plugins/block-sum/native-demo.gif", "examples/plugins/block-sum/native-demo.json"]
+    },
+    {
+      "id": "byte-map",
+      "role": "resident",
+      "commands": ["extension.byte-map.open"],
+      "views": ["extension-view.byte-map.map"],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::byte_map",
+      "readme": "examples/plugins/byte-map/README.md",
+      "recordings": ["examples/plugins/byte-map/native-demo.cast", "examples/plugins/byte-map/native-demo.gif", "examples/plugins/byte-map/native-demo.json"]
+    },
+    {
+      "id": "command-menu",
+      "role": "command",
+      "commands": ["extension.command-menu.open"],
+      "shortcuts": {"extension.command-menu.open": "Alt+Shift+G"},
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::command_menu",
+      "readme": "examples/plugins/command-menu/README.md",
+      "recordings": ["examples/plugins/command-menu/native-demo.cast", "examples/plugins/command-menu/native-demo.gif", "examples/plugins/command-menu/native-demo.json"]
+    },
+    {
+      "id": "copy-as-c",
+      "role": "command",
+      "commands": ["extension.copy-as-c.copy-as-c"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::copy_as_c",
+      "readme": "examples/plugins/copy-as-c/README.md",
+      "recordings": ["examples/plugins/copy-as-c/native-demo.cast", "examples/plugins/copy-as-c/native-demo.gif", "examples/plugins/copy-as-c/native-demo.json"]
+    },
+    {
+      "id": "dwords-in-range",
+      "role": "command",
+      "commands": ["extension.dwords-in-range.find"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::dwords_in_range",
+      "readme": "examples/plugins/dwords-in-range/README.md",
+      "recordings": ["examples/plugins/dwords-in-range/native-demo.cast", "examples/plugins/dwords-in-range/native-demo.gif", "examples/plugins/dwords-in-range/native-demo.json"]
+    },
+    {
+      "id": "entropy-map",
+      "role": "resident",
+      "commands": ["extension.entropy-map.open"],
+      "views": ["extension-view.entropy-map.map"],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::entropy_map",
+      "readme": "examples/plugins/entropy-map/README.md",
+      "recordings": ["examples/plugins/entropy-map/native-demo.cast", "examples/plugins/entropy-map/native-demo.gif", "examples/plugins/entropy-map/native-demo.json"]
+    },
+    {
+      "id": "file-diff",
+      "role": "command",
+      "commands": ["extension.file-diff.compare"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::file_diff",
+      "readme": "examples/plugins/file-diff/README.md",
+      "recordings": ["examples/plugins/file-diff/native-demo.cast", "examples/plugins/file-diff/native-demo.gif", "examples/plugins/file-diff/native-demo.json"]
+    },
+    {
+      "id": "file-type",
+      "role": "command",
+      "commands": ["extension.file-type.identify"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "unavailable-native-program"},
+      "scenario": "plugin_demo_formats::file_type",
+      "readme": "examples/plugins/file-type/README.md",
+      "recordings": ["examples/plugins/file-type/native-demo.cast", "examples/plugins/file-type/native-demo.gif", "examples/plugins/file-type/native-demo.json"]
+    },
+    {
+      "id": "hex-to-bytes",
+      "role": "command",
+      "commands": ["extension.hex-to-bytes.decode"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::hex_to_bytes",
+      "readme": "examples/plugins/hex-to-bytes/README.md",
+      "recordings": ["examples/plugins/hex-to-bytes/native-demo.cast", "examples/plugins/hex-to-bytes/native-demo.gif", "examples/plugins/hex-to-bytes/native-demo.json"]
+    },
+    {
+      "id": "int3-runs",
+      "role": "command",
+      "commands": ["extension.int3-runs.find"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::int3_runs",
+      "readme": "examples/plugins/int3-runs/README.md",
+      "recordings": ["examples/plugins/int3-runs/native-demo.cast", "examples/plugins/int3-runs/native-demo.gif", "examples/plugins/int3-runs/native-demo.json"]
+    },
+    {
+      "id": "int3-to-nop",
+      "role": "command",
+      "commands": ["extension.int3-to-nop.replace"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::int3_to_nop",
+      "readme": "examples/plugins/int3-to-nop/README.md",
+      "recordings": ["examples/plugins/int3-to-nop/native-demo.cast", "examples/plugins/int3-to-nop/native-demo.gif", "examples/plugins/int3-to-nop/native-demo.json"]
+    },
+    {
+      "id": "known-file",
+      "role": "command",
+      "commands": ["extension.known-file.lookup"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::known_file",
+      "readme": "examples/plugins/known-file/README.md",
+      "recordings": ["examples/plugins/known-file/native-demo.cast", "examples/plugins/known-file/native-demo.gif", "examples/plugins/known-file/native-demo.json"]
+    },
+    {
+      "id": "library-symbols",
+      "role": "command",
+      "commands": ["extension.library-symbols.inspect"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::library_symbols",
+      "readme": "examples/plugins/library-symbols/README.md",
+      "recordings": ["examples/plugins/library-symbols/native-demo.cast", "examples/plugins/library-symbols/native-demo.gif", "examples/plugins/library-symbols/native-demo.json"]
+    },
+    {
+      "id": "mz-header",
+      "role": "command",
+      "commands": ["extension.mz-header.inspect"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::mz_header",
+      "readme": "examples/plugins/mz-header/README.md",
+      "recordings": ["examples/plugins/mz-header/native-demo.cast", "examples/plugins/mz-header/native-demo.gif", "examples/plugins/mz-header/native-demo.json"]
+    },
+    {
+      "id": "names-to-header",
+      "role": "command",
+      "commands": ["extension.names-to-header.export"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::names_to_header",
+      "readme": "examples/plugins/names-to-header/README.md",
+      "recordings": ["examples/plugins/names-to-header/native-demo.cast", "examples/plugins/names-to-header/native-demo.gif", "examples/plugins/names-to-header/native-demo.json"]
+    },
+    {
+      "id": "nm-names",
+      "role": "command",
+      "commands": ["extension.nm-names.import"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::nm_names",
+      "readme": "examples/plugins/nm-names/README.md",
+      "recordings": ["examples/plugins/nm-names/native-demo.cast", "examples/plugins/nm-names/native-demo.gif", "examples/plugins/nm-names/native-demo.json"]
+    },
+    {
+      "id": "pattern-list",
+      "role": "command",
+      "commands": ["extension.pattern-list.find"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::pattern_list",
+      "readme": "examples/plugins/pattern-list/README.md",
+      "recordings": ["examples/plugins/pattern-list/native-demo.cast", "examples/plugins/pattern-list/native-demo.gif", "examples/plugins/pattern-list/native-demo.json"]
+    },
+    {
+      "id": "pe-checksum",
+      "role": "command",
+      "commands": ["extension.pe-checksum.inspect"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::pe_checksum",
+      "readme": "examples/plugins/pe-checksum/README.md",
+      "recordings": ["examples/plugins/pe-checksum/native-demo.cast", "examples/plugins/pe-checksum/native-demo.gif", "examples/plugins/pe-checksum/native-demo.json"]
+    },
+    {
+      "id": "pe-time",
+      "role": "command",
+      "commands": ["extension.pe-time.inspect"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available-view-only"},
+      "scenario": "plugin_demo_formats::pe_time",
+      "readme": "examples/plugins/pe-time/README.md",
+      "recordings": ["examples/plugins/pe-time/native-demo.cast", "examples/plugins/pe-time/native-demo.gif", "examples/plugins/pe-time/native-demo.json"]
+    },
+    {
+      "id": "png-chunks",
+      "role": "command",
+      "commands": ["extension.png-chunks.inspect"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::png_chunks",
+      "readme": "examples/plugins/png-chunks/README.md",
+      "recordings": ["examples/plugins/png-chunks/native-demo.cast", "examples/plugins/png-chunks/native-demo.gif", "examples/plugins/png-chunks/native-demo.json"]
+    },
+    {
+      "id": "same-bytes",
+      "role": "resident",
+      "commands": ["extension.same-bytes.open"],
+      "views": ["extension-view.same-bytes.matches"],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_basic::same_bytes",
+      "readme": "examples/plugins/same-bytes/README.md",
+      "recordings": ["examples/plugins/same-bytes/native-demo.cast", "examples/plugins/same-bytes/native-demo.gif", "examples/plugins/same-bytes/native-demo.json"]
+    },
+    {
+      "id": "section-entropy",
+      "role": "command",
+      "commands": ["extension.section-entropy.analyze"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::section_entropy",
+      "readme": "examples/plugins/section-entropy/README.md",
+      "recordings": ["examples/plugins/section-entropy/native-demo.cast", "examples/plugins/section-entropy/native-demo.gif", "examples/plugins/section-entropy/native-demo.json"]
+    },
+    {
+      "id": "zip-entries",
+      "role": "command",
+      "commands": ["extension.zip-entries.browse"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::zip_entries",
+      "readme": "examples/plugins/zip-entries/README.md",
+      "recordings": ["examples/plugins/zip-entries/native-demo.cast", "examples/plugins/zip-entries/native-demo.gif", "examples/plugins/zip-entries/native-demo.json"]
+    }
+  ]
+}

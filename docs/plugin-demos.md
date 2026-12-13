@@ -6,13 +6,16 @@ in an 80-by-25 Unix PTY, sends keys, and checks the resulting terminal screens
 and files. The GIF replays the captured terminal cells with captions below the
 terminal and additional reading time between actions.
 
-Each recording names the exact application source commit in its per-plugin JSON
-record. The current set is being refreshed in integration slices under #503, so
-the records can name different commits until all 25 examples have been recorded
-again from the final integrated revision. Every recorded binary is a native
-Linux x86_64 build made with the pinned Rust 1.100.1 toolchain. The records also
-identify its SHA-256, the host, generated input, loaded modules, screen checks,
-recording hash, and GIF timing. This is native Linux PTY evidence; it does not
+Each recording names the full application source commit and hashes the exact
+scenario function, recorder, and renderer in its per-plugin JSON record. The
+[machine-readable inventory](../examples/plugins/inventory.json) binds all 25
+manifest IDs to roles, commands/views, surfaces, scenario identities, READMEs,
+and recording assets. `scripts/check_plugin_examples.py` compares that inventory
+with the current manifests and bytes, so a missing example, stale scenario,
+module, cast, GIF, or producer fails the acceptance gate. Every recorded binary
+is a native Linux x86_64 build made with the pinned Rust 1.100.1 toolchain. The
+records also identify its SHA-256, the host, generated input, loaded modules,
+screen checks, recording hash, and GIF timing. This is native Linux PTY evidence; it does not
 qualify physical keyboards, terminal applications, macOS, Windows, or the
 complete release matrix.
 
@@ -32,10 +35,12 @@ retained in the metadata.
 
 ## What the recordings demonstrate
 
-Every recording shows loading the plugin from its manifest, including the
-typed filename, and running it on a suitable generated file. Scenarios then
-exercise the plugin's useful result: navigation, an argument choice, a filter,
-an output file, a permission decision, or an edit review and save.
+Every recording shows one-time loading from the manifest, then returns to the
+editor and runs the migrated everyday workflow through the ordinary command
+index. The service-only Base64 decoder is instead demonstrated through its
+consumer command. Scenarios then exercise the useful result: navigation, an
+argument choice, a filter, an output file, a permission decision, or an edit
+review and save.
 
 | Examples | Demonstrated behavior |
 | --- | --- |
@@ -79,9 +84,10 @@ python3 -m venv .venv-plugin-demos
 The command records and renders all 25 examples into their own directories.
 It fails if a plugin lacks a scenario, a manifest hash is wrong, an expected
 screen is absent, a file check fails, or the terminal session cannot finish
-cleanly. Review the animations at README width before committing them. The
-recordings describe existing application behavior; this task does not change
-the plugin ABI or frontend semantics.
+cleanly. Then run `python3 scripts/check_plugin_examples.py` to validate the
+complete inventory and all current hashes. Review the animations at README
+width before committing them. The recordings describe existing application
+behavior; this task does not change the plugin ABI or frontend semantics.
 
 By default, the binary's source commit is the checkout's `HEAD`. If using a
 binary built from another revision, pass its actual `--source-commit SHA`.

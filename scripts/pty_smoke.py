@@ -4166,9 +4166,11 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
             on_screen(session, marker, f"{name} did not load")
             if name == "base64-decoder":
                 session.send(ESC, "Close the catalog")
-        session.send(b"\r", "Find base64 with the service")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.base64-text.inspect\r",
+                     "Find base64 through the contributed command")
         on_screen(session, "http://example.com/", "The decoded text did not appear")
-        session.send(ESC + ESC, "Return to the view")
+        session.send(ESC, "Return to the view")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
@@ -4261,12 +4263,14 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "file-diff.hxe").encode()) + b"\r",
                      "Load and verify the comparison example")
         on_screen(session, "has values", "The comparison example did not load")
-        session.send(b"\r", "Open the form")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.file-diff.compare\r",
+                     "Open the comparison through the contributed command")
         on_screen(session, "Enter the path of a file, at most 64 MiB", "The form does not name the limit")
         session.send(bracketed_paste(str(other).encode()) + b"\r", "Name the file")
         on_screen(session, "1 difference; the other file has 2097152 more bytes",
                   "The module did not compare the files")
-        session.send(ESC + ESC, "Return to the view")
+        session.send(ESC, "Return to the view")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -4340,7 +4344,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "names-to-header.hxe").encode()) + b"\r",
                      "Load and verify the names example")
         on_screen(session, "reads names, has output", "The catalog does not say that the module reads names")
-        session.send(b"\r", "Run the module")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.names-to-header.export\r",
+                     "Export the names through the contributed command")
         on_screen(session, "1 name as a C header", "The module did not get the name")
         session.send(F2 + bracketed_paste(str(names_path).encode()) + b"\r", "Save the header")
         on_screen(session, "Saved ", "The header was not saved")
@@ -4348,7 +4354,6 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         if not saved_names.endswith("*/\n#define lookup_table 0x8 /* file offset */\n"):
             raise AssertionError(f"The header is wrong: {saved_names!r}")
         session.send(ESC, "Close the results")
-        session.send(ESC, "Close the catalog")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -4392,7 +4397,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "nm-names.hxe").encode()) + b"\r",
                      "Load and verify the naming example")
         on_screen(session, "reads sections, has values", "The naming example did not load")
-        session.send(b"\r", "Open the form")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.nm-names.import\r",
+                     "Import names through the contributed command")
         on_screen(session, "Output of nm", "The form does not ask for the list")
         session.send(bracketed_paste(str(symbols).encode()) + b"\r", "Name the list")
         on_screen(session, "00000210     1  run_once · name", "The results do not list the name")
@@ -7429,11 +7436,13 @@ def clipboard(binary: Path, directory: Path) -> None:
         session.send(ESC + F2 + bracketed_paste(str(directory / "file-diff.hxe").encode()) + b"\r",
                      "Load the example with a file argument")
         shows("has values")
-        session.send(b"\r", "Open the form")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.file-diff.compare\r",
+                     "Open the comparison through the contributed command")
         shows("at most 64 MiB")
         session.send(b"*\r", "Compare with the clipboard")
         shows("1 difference;")
-        session.send(ESC + ESC, "Return to the view")
+        session.send(ESC, "Return to the view")
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -7481,7 +7490,7 @@ def extension_requests(binary: Path, directory: Path) -> None:
         # Nothing listens there. A server on this computer needs no proxy.
         "ALL_PROXY": "http://127.0.0.1:1",
     }
-    run, question = "Look up the file by its hash", "wants to send a request"
+    question = "wants to send a request"
     try:
         for number in range(2):
             with PtySession(binary, path, f"Extension requests {number + 1}", editor_environment=environment) as session:
@@ -7490,12 +7499,19 @@ def extension_requests(binary: Path, directory: Path) -> None:
 
                 session.send(F11 + F2 + bracketed_paste(str(manifest).encode()) + b"\r", "Load the example")
                 shows("sends requests")
+                session.send(ESC, "Finish one-time installation")
+
+                def open_command() -> None:
+                    session.send(F1 + b"/extension.known-file.lookup\r",
+                                 "Open the lookup through the contributed command")
+
                 if number:
                     # The decision was saved, so there is no question.
-                    session.send(b"\r\r", "Run the example again")
+                    open_command()
+                    session.send(b"\r", "Run the example again")
                     shows("The server knows this file")
                 else:
-                    session.send(b"\r", "Open the form")
+                    open_command()
                     shows(origin)
                     session.send(b"\r", "Run the example")
                     shows(question)
@@ -7504,22 +7520,23 @@ def extension_requests(binary: Path, directory: Path) -> None:
                         session.fail(f"the editor sent a request without a decision: {requests}")
                     session.send(ESC, "Refuse the request")
                     shows(f"requests to {origin} are refused")
-                    session.send(ESC, "Return to the catalog")
-                    shows(run)
+                    session.send(ESC, "Return to the editor")
                     answers.clear()
-                    session.send(b"\r\r", "Run the example again")
+                    open_command()
+                    session.send(b"\r", "Run the example again")
                     shows(question)
                     session.send(b"\r", "Send one request to a silent server")
                     session.wait_until(lambda _rows, _caret: len(requests) == 1, "the server got no request")
                     session.send(ESC, "Cancel the run")
                     shows("Extension canceled")
                     answers.set()
-                    session.send(b"\r\r", "Run the example a third time")
+                    open_command()
+                    session.send(b"\r", "Run the example a third time")
                     shows(question)
                     session.send(b"\x1b[15;3~", "Always allow this server")
                     shows("The server knows this file")
                     shows("abc.txt")
-                session.send(ESC + ESC, "Return to the view")
+                session.send(ESC, "Return to the view")
                 session.expect_file(original, mtime_ns=mtime_ns)
                 session.send(ESC, "Exit from view", expect_exit=True)
                 session.finish()
@@ -7598,7 +7615,7 @@ def extension_commands(binary: Path, directory: Path) -> None:
         session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
         shows("Command menu")
         session.send(ESC, "Finish one-time installation")
-        menu()
+        session.send(b"\x1bG", "Run the contributed command through Alt+Shift+G")
         choose(1, "shows information about the file")
         shows("File size     64 bytes")
         session.send(ESC, "Return to the editor")
@@ -7651,7 +7668,9 @@ def extension_key_value(binary: Path, directory: Path) -> None:
 
         session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
         shows("Symbols of a library")
-        session.send(b"\r", "Open the form")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.library-symbols.inspect\r",
+                     "Inspect the library through the contributed command")
         shows("Symbols of a library needs values")
         session.send(b"\r", "Run the example without a filter")
         shows("2 symbols")
@@ -7762,7 +7781,7 @@ def extension_programs(binary: Path, directory: Path) -> None:
         "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
         "PATH": f"{programs}:{os.environ['PATH']}",
     }
-    run, question = "Ask a program for the file type", "wants to run a program"
+    question = "wants to run a program"
     install(f"sleep 60 & echo $! $$ > '{started}.part'; mv '{started}.part' '{started}'; wait")
     for number in range(2):
         with PtySession(binary, path, f"Extension programs {number + 1}", editor_environment=environment) as session:
@@ -7771,29 +7790,32 @@ def extension_programs(binary: Path, directory: Path) -> None:
 
             def run_once(script: str, marker: str) -> None:
                 install(script)
-                session.send(b"\r\r", "Run the example")
+                session.send(F1 + b"/extension.file-type.identify\r\r",
+                             "Run the example through the contributed command")
                 shows(question)
                 session.send(b"\r", "Run the program once")
                 shows(marker)
-                session.send(ESC, "Return to the catalog")
-                shows(run)
+                session.send(ESC, "Return to the editor")
 
             session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
             # The row has no room for both at the end.
             shows("a program is allowed" if number else "runs programs")
+            session.send(ESC, "Finish one-time installation")
             if number:
                 # The decision was saved for the program as it was.
-                session.send(b"\r\r", "Run the example again")
+                session.send(F1 + b"/extension.file-type.identify\r\r",
+                             "Run the example again through the contributed command")
                 shows("file says this about the file")
-                session.send(ESC, "Return to the catalog")
-                shows(run)
+                session.send(ESC, "Return to the editor")
                 install("echo another program")
-                session.send(b"\r\r", "Run the example with a changed program")
+                session.send(F1 + b"/extension.file-type.identify\r\r",
+                             "Run the example with a changed program")
                 shows(question)
                 session.send(ESC, "Refuse the changed program")
                 shows("file may not run")
             else:
-                session.send(b"\r\r", "Run the example")
+                session.send(F1 + b"/extension.file-type.identify\r\r",
+                             "Run the example through the contributed command")
                 shows(question)
                 shows("  file --brief {document}")
                 shows("Enter runs it once")
@@ -7815,7 +7837,8 @@ def extension_programs(binary: Path, directory: Path) -> None:
                 run_once("read answer </dev/tty; echo $answer", "file wants to use the terminal")
                 run_once("echo; echo bad option >&2; exit 2", "file ended with 2: bad option")
                 install('sort "$2"; echo complaint >&2')
-                session.send(b"\r\r", "Run the example with a program that answers")
+                session.send(F1 + b"/extension.file-type.identify\r\r",
+                             "Run the example with a program that answers")
                 shows(question)
                 session.send(b"\x1b[15;3~", "Always allow this program")
                 rows, _ = session.wait_until(
@@ -7824,7 +7847,7 @@ def extension_programs(binary: Path, directory: Path) -> None:
                 # The program got the file and put its lines in order.
                 if [word for word in words if word in ("one", "two")] != ["one", "two"]:
                     session.fail(f"the program did not get the file: {words}")
-            session.send(ESC + ESC, "Return to the view")
+            session.send(ESC, "Return to the view")
             session.expect_file(original, mtime_ns=mtime_ns)
             session.send(ESC, "Exit from view", expect_exit=True)
             session.finish()

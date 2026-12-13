@@ -1,4 +1,4 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=library-symbols
 name=Symbols of a library
 version=1.0.0
@@ -8,6 +8,9 @@ input=document
 argument=filter:text:Part of the name:
 key=F5:Filter:Show the names that contain a text
 asks=F5:filter
+command=inspect:filter:Library symbols:Inspect and filter symbols in a static library
+placement=inspect:index,main,context
+applies=inspect:document,idle
 help=Lists the symbols of a static library, .a or .lib, and the
 help=member that defines each. Enter on a row goes to the member.
 help=

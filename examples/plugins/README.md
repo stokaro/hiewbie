@@ -1,11 +1,12 @@
 # Example analysis plugins
 
-Most modules use plugin ABI 1 and version 2 manifests, described in
-[ADR 0008](../../docs/adr/0008-wasm-plugin-runtime.md#production-analysis-abi).
-The first integrated workflows use version 3 manifests: `block-sum`,
-`copy-as-c`, `command-menu`, `hex-to-bytes`, `int3-to-nop`, and `pe-checksum`
-contribute ordinary commands, while `byte-map`, `entropy-map`, and `same-bytes`
-use plugin ABI 2 for resident views. Their contract is specified by
+Most modules use plugin ABI 1, described in
+[ADR 0008](../../docs/adr/0008-wasm-plugin-runtime.md#production-analysis-abi),
+behind version 3 manifests that contribute ordinary editor commands. `byte-map`,
+`entropy-map`, and `same-bytes` use plugin ABI 2 for resident views. The pure
+`base64-decoder` service retains a version 2 manifest because it has no
+standalone user action; its migrated consumer contributes the command. The
+integrated contract is specified by
 [ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each
 directory holds the Rust source, built `.wasm` module, and manifest.
 [Extension coverage](../../docs/extension-coverage.md) says what a module can
@@ -22,23 +23,23 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | Plugin | Input | Reports |
 | --- | --- | --- |
 | [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
-| [base64-text](base64-text) | 64 KiB from the cursor | Base64 text and what it decodes to, with the service of `base64-decoder`; its manifest has a `uses=` line |
+| [base64-text](base64-text) | 64 KiB from the cursor | The `extension.base64-text.inspect` command lists Base64 text and what it decodes to, with the service of `base64-decoder`; `ready` applicability disables it until that dependency is loaded |
 | [block-sum](block-sum) | The marked block | The `extension.block-sum.checksum` command opens a choice of CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes |
 | [byte-map](byte-map) | The whole file | The `extension.byte-map.open` command opens a resident map: zeros, text, other data and dense data, such as compressed bytes. Each character goes to its own part of the file. `+` and `-` zoom at the selected character, and the ABI 2 size subscription redraws after a resize |
 | [command-menu](command-menu) | 64 KiB from the cursor | The `extension.command-menu.open` command opens a menu of editor commands. Each row names one in a `C - -` record, and the editor runs it after the view closes |
 | [copy-as-c](copy-as-c) | The marked block | The `extension.copy-as-c.copy-as-c` command produces the block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | The `extension.dwords-in-range.find` command finds 32-bit values between two entered bounds, for example addresses that point into one section; its manifest has two `argument=` lines |
 | [entropy-map](entropy-map) | The whole file | The `extension.entropy-map.open` command opens a resident entropy map whose rows recalculate after document edits or resize. Its initial `run=long` invocation reports progress and early rows |
-| [file-diff](file-diff) | The whole file | Where the file differs from another one that you name before the run, with the bytes on both sides; F3 marks the places. The other file can have 64 MiB; its manifest has an `argument=` line of the kind `large-file`, and it reads both files in parts |
+| [file-diff](file-diff) | The whole file | The `extension.file-diff.compare` command compares another selected file at the same offsets, with navigable differences and F3 marks. The other file can have 64 MiB; its manifest has a `large-file` argument and reads both files in parts |
 | [hex-to-bytes](hex-to-bytes) | The marked block | The `extension.hex-to-bytes.decode` command proposes the bytes spelled by hexadecimal text in place of the block, making the file shorter; its manifest declares `capability=resize` |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | The `extension.int3-runs.find` command reports runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The `extension.int3-to-nop.replace` command proposes 0x90 (NOP) in place of Int3 padding runs; its manifest declares `capability=edit` |
-| [known-file](known-file) | The whole file | Whether a hashlookup server knows the SHA-256 of the file, with the name, size and source that it has for it. The editor shows the request and sends it only after you allow it. You choose between the public server of CIRCL and one of your own on this computer; its manifest names both in `http=` lines. F5 asks again |
-| [file-type](file-type) | The whole file | What `file` or `diec`, the command line program of Detect It Easy, says about the file. The editor shows the command from a `program=` line of the manifest and runs it only after you allow it. The program gets a copy of the file with your changes. Not in the browser |
-| [library-symbols](library-symbols) | The whole file | The symbols of a static library, `.a` or `.lib`, with the member that defines each; a row goes to the member. F5 asks for a part of the name over the view and shows only the symbols that contain it: an `asks=` line of its manifest joins the key to its `argument=` line |
+| [known-file](known-file) | The whole file | The `extension.known-file.lookup` command asks whether a hashlookup server knows the SHA-256 of the file. The editor shows the request and sends it only after consent; F5 repeats the lookup |
+| [file-type](file-type) | The whole file | The native `extension.file-type.identify` command asks `file` or Detect It Easy's `diec` to identify a temporary copy with pending changes. The editor shows the declared command before consent; browsers cannot start the tool |
+| [library-symbols](library-symbols) | The whole file | The `extension.library-symbols.inspect` command lists symbols of a static library and their defining members. Its initial argument and F5 both filter the stable result view without changing the library |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, F5 and F6, from `key=` lines of the manifest, fold and unfold both, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
-| [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
-| [nm-names](nm-names) | The whole file | Names for the addresses in the output of `nm`, or in any list with a hexadecimal address and a name in each line. It translates the addresses with `reads=image` and reports each name with an `N` record; F4 keeps them in Names |
+| [names-to-header](names-to-header) | The whole file | The `extension.names-to-header.export` command produces current Names as exact C `#define` text for copy or save; its manifest declares `reads=names` and `output=text` |
+| [nm-names](nm-names) | The whole file | The `extension.nm-names.import` command maps addresses from selected `nm` output with `reads=image`; F4 explicitly keeps non-colliding suggestions in Names |
 | [pattern-list](pattern-list) | 64 KiB from the cursor | The `extension.pattern-list.find` command reports byte patterns from a selected text file, one `name: 55 8B ?? 5D` in each line; its manifest has a `file` argument |
 | [pe-checksum](pe-checksum) | The whole file | The `extension.pe-checksum.inspect` command shows whether the PE header checksum is correct or proposes the four correct bytes. Its form has a choice argument and the manifest declares `capability=resize` |
 | [pe-time](pe-time) | The whole file | When the linker wrote a PE file. One row gives the file this time as its modification time, another one opens the description of the field in the web browser; the editor asks before both. Its manifest has a `link=` line and `writes=modified-time` |
@@ -70,12 +71,13 @@ the plugin through **Extensions**. For example, `program.exe` is the input and
 
 ### Native terminal
 
-Press F11 or Ctrl+N in the native editor, press F2, enter the path of
-`int3-runs/int3-runs.hxe`, and press Enter. Select **Int3 padding runs** and
-press Enter. Enter on a finding jumps to it. This path is relative to
-`examples/plugins/`; from the repository root, use
-`examples/plugins/int3-runs/int3-runs.hxe`. The editor reads the adjacent
-`int3-runs.wasm` automatically.
+Install an example once with F11 or Ctrl+N, F2, and its manifest path. For
+`int3-runs`, use `examples/plugins/int3-runs/int3-runs.hxe`; the editor reads
+the adjacent `.wasm` automatically. Return to the editor, press **F1**, then
+**/**, enter `extension.int3-runs.find`, and press Enter. Enter on a finding
+jumps to it. Later sessions discover installed native contributions when the
+normal command index first opens; F11 is still the management and explicit-run
+route.
 
 To try the view example, open a PE or DOS executable with the cursor on its
 `MZ` signature, load `mz-header/mz-header.hxe`, and run **MZ and PE
@@ -110,13 +112,11 @@ dispatch.
    `mz-header.hxe` **and** `mz-header.wasm`. Hold **Command (⌘)** while clicking
    on macOS, or **Ctrl** on Windows/Linux, then click **Open**. Loading them in
    two separate attempts does not work.
-4. Reopen **Extensions** and choose the plugin's display name, for example
-   **MZ and PE headers**. Fill any requested values and click **Run** if a form
-   appears. Click a result row to navigate to its bytes.
+4. Open **Commands → Advanced commands**. Select the stable
+   `extension.<plugin>.<command>` ID and click **Run**; fill requested values
+   when its task form appears. A result row navigates to its bytes.
 
-For a version 3 contribution, registration is followed by **Commands →
-Advanced commands**. Select the stable `extension.<plugin>.<command>` ID and
-click **Run**. Resident views stay beside the editor; **← Editor** or Escape
+Resident views stay beside the editor; **← Editor** or Escape
 returns focus, the filename-bar toggle focuses the view again, and **×** closes
 it.
 

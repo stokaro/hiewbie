@@ -188,7 +188,71 @@ impl IndexEntry<'_> {
     }
 }
 
+fn shortcut_matches(shortcut: &str, key: KeyEvent) -> bool {
+    let mut expected = KeyModifiers::NONE;
+    let mut parts = shortcut.split('+').peekable();
+    let mut code = None;
+    while let Some(part) = parts.next() {
+        if parts.peek().is_none() {
+            code = Some(part);
+            break;
+        }
+        expected |= match part {
+            "Shift" => KeyModifiers::SHIFT,
+            "Ctrl" => KeyModifiers::CONTROL,
+            "Alt" => KeyModifiers::ALT,
+            _ => return false,
+        };
+    }
+    if key.modifiers != expected {
+        return false;
+    }
+    match (code, key.code) {
+        (Some(text), KeyCode::Char(character)) => {
+            let mut chars = text.chars();
+            chars
+                .next()
+                .is_some_and(|expected| expected.eq_ignore_ascii_case(&character))
+                && chars.next().is_none()
+        }
+        (Some(text), KeyCode::F(slot)) => text == format!("F{slot}"),
+        _ => false,
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
+    /// Run one unambiguous extension shortcut after built-in bindings have
+    /// had their chance. The full command ID still goes through the same
+    /// applicability and dispatch path as the searchable command index.
+    pub(super) fn extension_shortcut(&mut self, key: KeyEvent) -> Option<UiAction> {
+        let matches = self
+            .extensions
+            .commands()
+            .filter(|registered| {
+                registered
+                    .command
+                    .shortcut
+                    .as_deref()
+                    .is_some_and(|shortcut| shortcut_matches(shortcut, key))
+            })
+            .map(|registered| registered.id())
+            .collect::<Vec<_>>();
+        if matches.is_empty() {
+            return None;
+        }
+        if matches.len() != 1 {
+            self.notice("Extension shortcut conflict; use the F1 command index");
+            return Some(UiAction::Continue);
+        }
+        Some(match self.invoke_extension_command(&matches[0]) {
+            Ok(action) => action,
+            Err(error) => {
+                self.notice(error);
+                UiAction::Continue
+            }
+        })
+    }
+
     fn catalog_unavailable(&self, id: &str) -> Option<&'static str> {
         if let Some(registered) = self.extensions.command(id) {
             if let Some(reason) =

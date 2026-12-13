@@ -236,8 +236,8 @@ These slices validate the contract but do not close #503. Acceptance still
 requires migration, documentation, fresh native recordings and automated
 inventory evidence for every example named by that issue.
 
-The current implementation checkpoint proves all four initial slices in native
-and browser regressions. ABI 2 supplies invocation and context imports plus
+The implementation proves all four initial slices in native and browser
+regressions. ABI 2 supplies invocation and context imports plus
 bounded replacement updates. `byte-map`, `entropy-map`, and `same-bytes`
 exercise map, size, cursor and revision subscriptions without plugin-specific
 frontend branches. `command-menu` contributes
@@ -256,6 +256,13 @@ legacy Extensions catalog (#549). `mz-header`, `pe-time`, `png-chunks`,
 `section-entropy`, and `zip-entries` then put structured views, private state,
 protected row actions, format readers, image metadata, paging, and long-running
 analysis behind the same ordinary command route while retaining F8 recognition
-where declared. This checkpoint does not accept the ADR: multiple commands,
-argument subsets, the remaining example migrations, recordings and inventory
-evidence remain under #503.
+where declared. `base64-text`, `file-diff`, `file-type`, `known-file`,
+`library-symbols`, `names-to-header`, and `nm-names` complete the one-shot
+migrations; `base64-decoder` deliberately remains a service reached through its
+consumer. Browser `main` and `context` placements now reach the Tools and
+byte/instruction menus instead of being parsed-only metadata. `command-menu`
+additionally proves one suggested shortcut and the duplicate-suggestion
+diagnostic without bypassing the shared dispatch. The machine-readable
+25-example inventory and regenerated native recording sets are the final
+acceptance evidence for #503; this ADR remains Proposed until that evidence and
+the required frontend checks pass.

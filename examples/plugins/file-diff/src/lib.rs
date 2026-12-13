@@ -1,9 +1,10 @@
 //! Example hiewbie plugin that uses a large second file, plugin ABI 1.
 //!
-//! Compares the open document with a file that the user names. A
-//! `large-file` argument can have 64 MiB, four times the memory of a module,
-//! so the module reads it in parts with `hiewbie.read_argument`. Each
-//! difference is a row and a finding; F3 colors them in the views.
+//! Contributes the `extension.file-diff.compare` command, which compares the
+//! open document with a file that the user names. A `large-file` argument can
+//! have 64 MiB, four times the memory of a module, so the module reads it in
+//! parts with `hiewbie.read_argument`. Each difference is a row and a finding;
+//! F3 colors them in the views.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

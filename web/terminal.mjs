@@ -5032,6 +5032,16 @@ function getBrowserActions() {
             ready, "Wait for the editor to become ready.", "Read the current controls and browser shortcuts."),
         action("advanced.commands", "Advanced commands", "Tools", showCommands,
             available, waiting, "Use command IDs and structured JSON arguments.", "", ["developer", "catalog", "schema"]),
+        ...(frame?.extension_commands ?? []).filter((command) => command.main).map((command) => {
+            const catalogCommand = { ...command, browser: "extension" };
+            const restriction = commandRestriction(catalogCommand);
+            const shortcut = contributedCommandShortcut(command);
+            const description = command.shortcut && !shortcut
+                ? `${command.description} Suggested shortcut ${command.shortcut} conflicts with another extension.`
+                : command.description;
+            return action(command.id, command.name, "Tools", () => runContributedCommand(command.id),
+                !restriction, restriction, description, shortcut, ["extension", "plugin"]);
+        }),
     ];
 }
 
@@ -5129,6 +5139,65 @@ function currentCommandCatalog() {
         .sort((left, right) => left.id.localeCompare(right.id));
 }
 
+function contributedCommandShortcut(command) {
+    if (!command.shortcut) return "";
+    const owners = (frame?.extension_commands ?? [])
+        .filter((candidate) => candidate.shortcut === command.shortcut);
+    return owners.length === 1 ? command.shortcut : "";
+}
+
+function extensionShortcutMatches(shortcut, event) {
+    const parts = shortcut.split("+");
+    const code = parts.pop();
+    const modifiers = new Set(parts);
+    if (event.shiftKey !== modifiers.has("Shift")
+        || event.ctrlKey !== modifiers.has("Ctrl")
+        || event.altKey !== modifiers.has("Alt")
+        || event.metaKey) return false;
+    if (/^F(?:[1-9]|1[0-2])$/.test(code)) return event.key === code;
+    return [...code].length === 1 && event.key.toLowerCase() === code.toLowerCase();
+}
+
+function runContributedShortcut(event) {
+    // Plain typing and function keys belong to the editor. Function keys and
+    // browser/OS-reserved chords have already been handled before this call.
+    if ((!event.altKey && !event.ctrlKey) || !frame || operationBusy()) return false;
+    const commands = (frame.extension_commands ?? [])
+        .filter((command) => command.shortcut && extensionShortcutMatches(command.shortcut, event));
+    if (!commands.length) return false;
+    if (commands.length !== 1) {
+        status.textContent = "Extension shortcut conflict; use Advanced commands.";
+        return true;
+    }
+    runContributedCommand(commands[0].id);
+    return true;
+}
+
+async function runContributedCommand(id) {
+    const command = frame?.extension_commands?.find((candidate) => candidate.id === id);
+    if (!command) {
+        status.textContent = "Extension command is no longer registered.";
+        return false;
+    }
+    const restriction = commandRestriction({ ...command, browser: "extension" });
+    if (restriction) {
+        status.textContent = restriction;
+        return false;
+    }
+    const extension = frame.extensions[command.extension];
+    if (!extension) {
+        status.textContent = "Extension command is no longer registered.";
+        return false;
+    }
+    closePanelStack();
+    if (extension.arguments.length) {
+        showExtensionArguments(extension, command.extension, command.id);
+    } else {
+        await runExtension(extension, command.extension, [], command.id);
+    }
+    return true;
+}
+
 function showCommands() {
     if (!frame || frame.searching || exporting) return;
     const commands = currentCommandCatalog();
@@ -5206,18 +5275,7 @@ function showCommands() {
             return;
         }
         if (selected.browser === "extension") {
-            const extension = frame.extensions[selected.extension];
-            if (!extension) {
-                note.textContent = "Extension command is no longer registered.";
-                note.hidden = false;
-                return;
-            }
-            closePanelStack();
-            if (extension.arguments.length) {
-                showExtensionArguments(extension, selected.extension, selected.id);
-            } else {
-                await runExtension(extension, selected.extension, [], selected.id);
-            }
+            await runContributedCommand(selected.id);
         } else if (["editor", "annotations"].includes(selected.browser)) {
             const command = selected;
             let args = {};
@@ -5654,6 +5712,20 @@ function contextActions() {
     if (frame.block_marked) {
         for (const id of ["block.copy", "block.move", "block.delete", "block.clear"]) add(id);
     } else if (!frame.editing && frame.mode !== "Text") add("block.select-all");
+    for (const command of frame.extension_commands ?? []) {
+        if (!command.context) continue;
+        const restriction = commandRestriction({ ...command, browser: "extension" });
+        actions.push({
+            id: command.id,
+            label: command.name,
+            group: "Extensions",
+            enabled: !restriction,
+            reason: restriction,
+            shortcut: "",
+            targeted: true,
+            description: command.description,
+        });
+    }
     actions.push({ id: "context.commands", label: "All commands…", group: "Tools",
         enabled: true, reason: "", shortcut: "⌘K", targeted: false });
     return actions;
@@ -5718,7 +5790,8 @@ async function executeContextAction(snapshot, id) {
             return;
         }
     }
-    executeBrowserAction(id);
+    if (id.startsWith("extension.")) await runContributedCommand(id);
+    else executeBrowserAction(id);
 }
 
 function requestContextMenu(event, { keyboard = false } = {}) {
@@ -6098,15 +6171,22 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (event.altKey) {
-        if (!popup.hidden || event.ctrlKey || event.shiftKey || !frame || operationBusy()) return;
+        if (!popup.hidden || event.ctrlKey || !frame || operationBusy()) return;
         let action;
-        if (lower === "p") action = saveScreen;
-        else if (key === "=") action = showCalculator;
-        else if (lower === "k") action = showChecksum;
-        else if (lower === "m" && !frame.editing && frame.mode === "Hex") action = () => showAnnotations("color");
-        else if (lower === "n" && !frame.editing && frame.mode === "Hex") action = () => send("named", { id: "annotations.next-color" });
-        else if (lower === "j" && frame.editing && frame.dirty) action = showPatches;
+        if (!event.shiftKey) {
+            if (lower === "p") action = saveScreen;
+            else if (key === "=") action = showCalculator;
+            else if (lower === "k") action = showChecksum;
+            else if (lower === "m" && !frame.editing && frame.mode === "Hex") action = () => showAnnotations("color");
+            else if (lower === "n" && !frame.editing && frame.mode === "Hex") action = () => send("named", { id: "annotations.next-color" });
+            else if (lower === "j" && frame.editing && frame.dirty) action = showPatches;
+        }
         if (action) { event.preventDefault(); action(); }
+        else if (!field && runContributedShortcut(event)) event.preventDefault();
+        return;
+    }
+    if (popup.hidden && !field && runContributedShortcut(event)) {
+        event.preventDefault();
         return;
     }
     let action;

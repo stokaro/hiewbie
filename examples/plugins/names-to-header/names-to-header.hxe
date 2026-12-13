@@ -1,4 +1,4 @@
-hiewbie-extension 2
+hiewbie-extension 3
 id=names-to-header
 name=Names as a C header
 version=1.0.0
@@ -7,3 +7,6 @@ sha256=4d8dad4bb5270a2014fcd631017d0adf5c371d91de65e0bf1df36bc9585ee93e
 input=document
 reads=names
 output=text
+command=export:-:Export Names as C:Generate a C header from document Names
+placement=export:index,main,context
+applies=export:document,idle

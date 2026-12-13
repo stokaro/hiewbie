@@ -67,7 +67,9 @@ def file_diff(demo: Any) -> None:
     demo.open(path, caption="Compare two generated files at the same offsets",
               editor_options=HEX_OPTIONS)
     demo.load("file-diff")
-    demo.press(ENTER, "Enter: choose the second file", visible="Other file")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.file-diff.compare",
+                 "Command index: choose the second file to compare", visible="Other file")
     _file_argument(demo, comparison, "two changed ranges", "2 differences")
     demo.press(F3, "F3: mark both changed ranges in the byte views",
                visible="Marked 2 findings")
@@ -84,7 +86,9 @@ def file_type(demo: Any) -> None:
     demo.open(path, caption="Identify a generated text file with the real /usr/bin/file",
               editor_options=HEX_OPTIONS, env={"PATH": "/usr/bin:/bin"})
     demo.load("file-type")
-    demo.press(ENTER, "Enter: choose the installed program", visible="< file >")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.file-type.identify",
+                 "Command index: choose the installed identification program", visible="< file >")
     demo.press(ENTER, "Review the command before any program starts",
                visible="wants to run a program")
     demo.press(ENTER, "Enter: allow file --brief on a temporary document copy",
@@ -134,7 +138,9 @@ def known_file(demo: Any) -> None:
                   editor_options=HEX_OPTIONS,
                   env={"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"})
         demo.load("known-file")
-        demo.press(ENTER, "Enter: choose the hashlookup server", visible="Server")
+        demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+        demo.command("extension.known-file.lookup",
+                     "Command index: choose the hashlookup server", visible="Server")
         demo.press(RIGHT, "Right: select the local demo server at 127.0.0.1:5000",
                    visible="http://127.0.0.1:5000")
         demo.press(ENTER, "Review the hash-only request before sending it",
@@ -168,7 +174,9 @@ def library_symbols(demo: Any) -> None:
     demo.open(path, caption="Browse a generated static-library symbol table",
               editor_options=HEX_OPTIONS)
     demo.load("library-symbols")
-    demo.press(ENTER, "Enter: leave the name filter empty", visible="Part of the name")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.library-symbols.inspect",
+                 "Command index: leave the initial name filter empty", visible="Part of the name")
     demo.press(ENTER, "Enter: list both symbols and their defining member", visible="2 symbols")
     demo.press(F5, "F5: filter the existing result view", visible="Enter passes it on")
     demo.press(b"SEC", "Type SEC: filtering ignores letter case", visible="SEC")
@@ -209,7 +217,10 @@ def names_to_header(demo: Any) -> None:
     demo.press(CTRL_F10, "Ctrl+F10: save the name in the annotation sidecar",
                visible="Annotation sidecar saved")
     demo.load("names-to-header")
-    demo.press(ENTER, "Enter: turn the current name into a C header", visible="1 name as a C header")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.names-to-header.export",
+                 "Command index: turn the current Names into a C header",
+                 visible="1 name as a C header")
     demo.press(F2, "F2: choose a separate header output file", visible="Enter creates a file")
     demo.press(bracketed_paste(output.name.encode()), "Type names.h as the output filename",
                visible="names.h")
@@ -229,7 +240,9 @@ def nm_names(demo: Any) -> None:
               editor_options=HEX_OPTIONS)
     demo.press(ALT_F1, "Alt+F1: display physical file offsets")
     demo.load("nm-names")
-    demo.press(ENTER, "Enter: choose the symbol list", visible="Output of nm")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.nm-names.import",
+                 "Command index: choose the nm symbol list", visible="Output of nm")
     _file_argument(demo, symbols, "virtual addresses for this generated PE", "run_once")
     demo.press(F4, "F4: keep both mapped symbols as Names", visible="Added 2 names")
     demo.press(DOWN + ENTER, "Enter: jump to lookup at file offset A04h", visible="[nm-names] lookup")

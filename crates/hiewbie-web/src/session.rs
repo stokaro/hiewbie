@@ -5963,6 +5963,9 @@ mod tests {
         assert_eq!(command.name, "Checksum block");
         assert_eq!(command.arguments.len(), 1);
         assert_eq!(command.arguments[0].name, "sum");
+        assert_eq!(command.shortcut, None);
+        assert!(command.main);
+        assert!(command.context);
         assert_eq!(command.unavailable.as_deref(), Some("Mark a block first"));
 
         session.request(Request::Goto { input: "0".into() });
@@ -6871,6 +6874,10 @@ mod tests {
         assert_eq!(
             frame.extension_commands[0].id,
             "extension.command-menu.open"
+        );
+        assert_eq!(
+            frame.extension_commands[0].shortcut.as_deref(),
+            Some("Alt+Shift+G")
         );
         assert_eq!(frame.extension_commands[0].unavailable, None);
         session

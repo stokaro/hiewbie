@@ -2995,6 +2995,9 @@ impl<S: ByteSource> Ui<S> {
         if let Some(action) = self.modified_function(key.code, key.modifiers) {
             return action;
         }
+        if let Some(action) = self.extension_shortcut(key) {
+            return action;
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return self.control_key(key);
         }

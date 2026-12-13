@@ -1,9 +1,10 @@
 //! Example hiewbie plugin that sends a request, plugin ABI 1.
 //!
-//! Computes the SHA-256 of the open document and asks a hashlookup server about
-//! it, see <https://www.circl.lu/services/hashlookup/>. The manifest names the
-//! servers with `http=` lines. The editor shows the request and sends it only
-//! when the user allows that.
+//! Contributes the `extension.known-file.lookup` command. It computes the
+//! SHA-256 of the open document and asks a hashlookup server about it, see
+//! <https://www.circl.lu/services/hashlookup/>. The manifest names the servers
+//! with `http=` lines. The editor shows the request and sends it only when the
+//! user allows that.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

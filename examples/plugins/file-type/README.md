@@ -30,13 +30,23 @@ Install either `file` or `diec` separately and make sure its executable is in
 `PATH`. Check the chosen program from the same terminal in which you launch
 Hiewbie. The plugin does not include either program.
 
+## Browser availability
+
+Loading the manifest in [Hiewbie online](https://online.hiewbie.com/) registers
+`extension.file-type.identify`, but a browser cannot start a native `file` or
+`diec` process. Running it there produces the existing unavailable response and
+does not upload the document or start an external tool. Use the native editor
+for the identification action.
+
 ## Use in the native editor
 
 1. Open a file, for example `hiewbie hello.txt`. A text file, image or executable
    is suitable; the cursor position does not matter.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `file-type.hxe`
    and press **Enter**. Hiewbie reads the adjacent `file-type.wasm` itself.
-3. Select **Ask a program for the file type** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.file-type.identify`, and press **Enter**. Installation is a
+   one-time step; everyday use goes through this shared command index.
 4. In **Program**, choose **file** or **diec** with **Left/Right**, then press
    **Enter**.
 5. Review and approve the displayed command. The manifest permits
