@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import hem_hiew_reference as reference
+import hem_windows_reference as kit
 
 ROOT = Path(__file__).resolve().parent.parent
 HELPER_RECORD = ROOT / "docs/evidence/hem/windows-helper-reference.json"
@@ -91,6 +92,79 @@ class ReductionTests(unittest.TestCase):
         self.assertFalse(reference.visible("Calculate sum", screens))
 
 
+class GeneratedPeTests(unittest.TestCase):
+    """The PE32 input that the reference kit generates for both records."""
+
+    def setUp(self) -> None:
+        self.pe = kit.pe_input()
+        self.header = int.from_bytes(self.pe[0x3C:0x40], "little")
+
+    def sections(self) -> list[tuple[bytes, int, int, int, int]]:
+        count = int.from_bytes(self.pe[self.header + 6:self.header + 8], "little")
+        table = self.header + 24 + int.from_bytes(self.pe[self.header + 20:self.header + 22], "little")
+        return [struct.unpack_from("<8sIIII", self.pe, table + 40 * index) for index in range(count)]
+
+    def offset(self, rva: int) -> int:
+        for _, size, address, raw_size, raw in self.sections():
+            if address <= rva < address + max(size, raw_size):
+                return raw + rva - address
+        raise AssertionError(f"RVA {rva:X} is in no section")
+
+    def test_the_input_is_the_same_on_every_run(self) -> None:
+        self.assertEqual(self.pe, kit.pe_input())
+        self.assertEqual(len(self.pe), 0xE00)
+        self.assertEqual(self.pe[self.header:self.header + 4], b"PE\0\0")
+
+    def test_scenario_offsets_fall_where_they_name(self) -> None:
+        text = self.sections()[0]
+        self.assertEqual((text[0].rstrip(b"\0"), text[4]), (b".text", 0x400))
+        # Sample3's block and PeEntryPointHere's cursor are code of .text.
+        self.assertTrue(0x500 < text[4] + text[1])
+        self.assertEqual(self.pe[0x400:0x403], b"\x55\x8B\xEC")
+        self.assertEqual(self.pe[0x500:0x503], b"\x55\x8B\xEC")
+        # PE_TAIL's offset is past the virtual size and inside the raw data.
+        tail = int(kit.pe_tail(self.pe), 16)
+        self.assertTrue(text[4] + text[1] < tail < text[4] + text[3])
+
+    def test_imports_relocations_and_runs_of_int3_are_real(self) -> None:
+        optional = self.header + 24
+        directories = optional + 96
+        imports, _ = struct.unpack_from("<II", self.pe, directories + 8)
+        lookup, _, _, name, first = struct.unpack_from("<IIIII", self.pe, self.offset(imports))
+        library = self.pe[self.offset(name):].split(b"\0", 1)[0]
+        self.assertEqual(library, b"KERNEL32.dll")
+        names = []
+        for table in (lookup, first):
+            position = self.offset(table)
+            found = []
+            while entry := int.from_bytes(self.pe[position:position + 4], "little"):
+                found.append(self.pe[self.offset(entry) + 2:].split(b"\0", 1)[0])
+                position += 4
+            names.append(found)
+        self.assertEqual(names, [list(kit.PE_IMPORTS)] * 2)
+        relocations, size = struct.unpack_from("<II", self.pe, directories + 5 * 8)
+        position, end, targets = self.offset(relocations), self.offset(relocations) + size, []
+        while position < end:
+            page, length = struct.unpack_from("<II", self.pe, position)
+            for index in range(8, length, 2):
+                entry = int.from_bytes(self.pe[position + index:position + index + 2], "little")
+                if entry >> 12 == 3:
+                    value = int.from_bytes(self.pe[self.offset(page + (entry & 0xFFF)):][:4], "little")
+                    targets.append(value - kit.PE_BASE)
+            position += length
+        self.assertEqual(len(targets), 7)
+        for target in targets:
+            self.offset(target)
+        # Separate runs give the forward, next and backward searches a match each.
+        self.assertGreaterEqual(len([run for run in self.pe[0x400:0x700].split(b"\xCC" * 4) if run]), 3)
+
+    def test_the_checksum_variant_differs_only_in_the_checksum(self) -> None:
+        changed = kit.with_checksum(self.pe)
+        field = self.header + 24 + 64
+        self.assertEqual(int.from_bytes(changed[field:field + 4], "little"), len(self.pe) + 0x1234)
+        self.assertEqual(changed[:field] + changed[field + 4:], self.pe[:field] + self.pe[field + 4:])
+
+
 class RecordTests(unittest.TestCase):
     def test_the_record_replays_the_helper_record(self) -> None:
         helper = json.loads(HELPER_RECORD.read_text(encoding="utf-8"))
@@ -101,6 +175,17 @@ class RecordTests(unittest.TestCase):
             mode, keys = reference.plan(scenarios[entry["name"]])
             self.assertEqual((entry["start_mode"], entry["keys"]), (mode, keys), entry["name"])
             self.assertEqual(entry["input"], scenarios[entry["name"]]["input"], entry["name"])
+
+    def test_the_record_opened_the_inputs_of_the_helper_record(self) -> None:
+        # The inputs are generated, so a rebuilt helper keeps them. Only a change
+        # of a generator makes this fail, and then HIEW has to run again.
+        helper = json.loads(HELPER_RECORD.read_text(encoding="utf-8"))
+        hiew = json.loads(HIEW_RECORD.read_text(encoding="utf-8"))
+        used = {entry["input"] for entry in hiew["scenarios"]}
+        self.assertEqual(set(hiew["inputs"]), used)
+        for name, digest in hiew["inputs"].items():
+            self.assertEqual(digest, helper["inputs"][name]["sha256"], name)
+        self.assertEqual(helper["inputs"]["pe.exe"]["sha256"], reference.sha256(kit.pe_input()))
 
 
 if __name__ == "__main__":
