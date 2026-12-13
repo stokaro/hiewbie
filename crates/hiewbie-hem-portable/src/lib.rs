@@ -20,6 +20,7 @@ use retrowin32::{GuestCall, Machine, MachineLimits, Status};
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
+const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "EnterCriticalSection",
     "FreeEnvironmentStringsW",
@@ -50,6 +51,7 @@ pub struct Limits {
     pub module_bytes: usize,
     pub memory_bytes: usize,
     pub gateway_heap_bytes: usize,
+    pub gateway_io_bytes: u64,
     pub instructions: usize,
     pub host_calls: usize,
     pub scheduler_steps: usize,
@@ -61,6 +63,7 @@ impl Default for Limits {
             module_bytes: 16 << 20,
             memory_bytes: 64 << 20,
             gateway_heap_bytes: 64 << 10,
+            gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
             instructions: 10_000_000,
             host_calls: 16_384,
             scheduler_steps: 1_000_000,
@@ -112,15 +115,21 @@ impl GatewayExchange for RejectAll {
 struct GatewayState {
     exchange: Box<dyn GatewayExchange>,
     heap: GuestHeap,
+    io_limit: u64,
+    io_bytes: u64,
+    io_failure: Option<GatewayIoFailure>,
     denied: Vec<String>,
     notes: Vec<String>,
 }
 
 impl GatewayState {
-    fn new(exchange: Box<dyn GatewayExchange>, heap: GuestHeap) -> Self {
+    fn new(exchange: Box<dyn GatewayExchange>, heap: GuestHeap, io_limit: u64) -> Self {
         Self {
             exchange,
             heap,
+            io_limit,
+            io_bytes: 0,
+            io_failure: None,
             denied: Vec::new(),
             notes: Vec::new(),
         }
@@ -130,6 +139,41 @@ impl GatewayState {
         self.notes.push(text.clone());
         self.exchange.note(text);
     }
+
+    fn charge_io(&mut self, bytes: u64) -> bool {
+        let Some(total) = self.io_bytes.checked_add(bytes) else {
+            self.fail_io(bytes);
+            return false;
+        };
+        if total > self.io_limit {
+            self.fail_io(bytes);
+            return false;
+        }
+        self.io_bytes = total;
+        true
+    }
+
+    fn fail_io(&mut self, requested: u64) {
+        if self.io_failure.is_none() {
+            let failure = GatewayIoFailure {
+                used: self.io_bytes,
+                requested,
+                limit: self.io_limit,
+            };
+            self.note(format!(
+                "cumulative gateway I/O limit reached: used {}, requested {}, limit {} bytes",
+                failure.used, failure.requested, failure.limit
+            ));
+            self.io_failure = Some(failure);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GatewayIoFailure {
+    used: u64,
+    requested: u64,
+    limit: u64,
 }
 
 #[derive(Debug)]
@@ -227,8 +271,16 @@ pub enum Error {
     ModuleStatus(i32),
     Registration(i32),
     GuestMemory(String),
-    GuestPointer { purpose: &'static str, address: u32 },
+    GuestPointer {
+        purpose: &'static str,
+        address: u32,
+    },
     DeniedHostOperation(&'static str),
+    GatewayIoLimit {
+        used: u64,
+        requested: u64,
+        limit: u64,
+    },
     Retired,
     Unloaded,
     SchedulerLimit(usize),
@@ -256,6 +308,14 @@ impl std::fmt::Display for Error {
             Self::DeniedHostOperation(operation) => {
                 write!(formatter, "portable HEM denied host operation: {operation}")
             }
+            Self::GatewayIoLimit {
+                used,
+                requested,
+                limit,
+            } => write!(
+                formatter,
+                "portable HEM cumulative gateway I/O limit reached: used {used}, requested {requested}, limit {limit} bytes"
+            ),
             Self::Retired => write!(
                 formatter,
                 "portable HEM module is retired after a failed guest call"
@@ -544,6 +604,12 @@ impl Runtime {
                 limits.gateway_heap_bytes
             )));
         }
+        if limits.gateway_io_bytes == 0 || limits.gateway_io_bytes > MAX_GATEWAY_IO_BYTES {
+            return Err(Error::Create(format!(
+                "cumulative gateway I/O limit is {} bytes; supported range is 1..={MAX_GATEWAY_IO_BYTES}",
+                limits.gateway_io_bytes
+            )));
+        }
         let module_name = module_name
             .rsplit(['/', '\\'])
             .next()
@@ -574,6 +640,7 @@ impl Runtime {
         let gateway = Rc::new(RefCell::new(GatewayState::new(
             Box::new(exchange),
             GuestHeap::new(heap_address, heap_length),
+            limits.gateway_io_bytes,
         )));
         Ok(Self {
             module_name,
@@ -670,6 +737,13 @@ impl Runtime {
                 if let Some(operation) = self.host.denied.get() {
                     return Err(Error::DeniedHostOperation(operation));
                 }
+                if let Some(failure) = self.gateway.borrow().io_failure {
+                    return Err(Error::GatewayIoLimit {
+                        used: failure.used,
+                        requested: failure.requested,
+                        limit: failure.limit,
+                    });
+                }
                 if let Some(result) = self.machine.take_task_result() {
                     return result.map_err(Error::Engine);
                 }
@@ -765,6 +839,20 @@ impl GatewayHost for PortableGateway<'_> {
     }
 
     fn request(&mut self, request: Request) -> Reply {
+        let io_bytes = match &request {
+            Request::Read { length, .. } => u64::from(*length),
+            Request::Write { bytes, .. } => u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+            _ => 0,
+        };
+        if io_bytes != 0 && !self.state.borrow_mut().charge_io(io_bytes) {
+            return match request {
+                Request::Read { .. } => Reply::Read {
+                    status: status::ERROR,
+                    bytes: Vec::new(),
+                },
+                _ => Reply::Status(status::ERROR),
+            };
+        }
         self.state.borrow_mut().exchange.request(request)
     }
 
@@ -872,6 +960,9 @@ fn serve_gateway(call: GuestCall<'_>, state: &Rc<RefCell<GatewayState>>) -> Resu
         state: Rc::clone(state),
     };
     let result = gateway::serve(&mut host, packet);
+    if state.borrow().io_failure.is_some() {
+        return Err("cumulative gateway I/O limit reached".into());
+    }
     Ok(result as u32)
 }
 
@@ -1235,6 +1326,26 @@ mod tests {
         xor: bool,
         policy: OriginalPolicy,
     ) -> (InvocationResult, Rc<RefCell<OriginalRecord>>, Loaded) {
+        let (result, record, loaded) =
+            try_original_module(module_name, module, xor, policy, Limits::default());
+        (
+            result.expect("invoke an original HEM module"),
+            record,
+            loaded,
+        )
+    }
+
+    fn try_original_module(
+        module_name: &str,
+        module: &[u8],
+        xor: bool,
+        policy: OriginalPolicy,
+        limits: Limits,
+    ) -> (
+        Result<InvocationResult, Error>,
+        Rc<RefCell<OriginalRecord>>,
+        Loaded,
+    ) {
         let record = Rc::new(RefCell::new(OriginalRecord {
             document: original_document(),
             requests: Vec::new(),
@@ -1246,25 +1357,22 @@ mod tests {
         let exchange = OriginalExchange {
             record: Rc::clone(&record),
         };
-        let mut loaded =
-            Runtime::with_gateway(module_name, module.to_vec(), Limits::default(), exchange)
-                .expect("create an original-module runtime")
-                .initialize()
-                .expect("load and register an original HEM module");
+        let mut loaded = Runtime::with_gateway(module_name, module.to_vec(), limits, exchange)
+            .expect("create an original-module runtime")
+            .initialize()
+            .expect("load and register an original HEM module");
         let flags = if xor {
             abi::flag::HEX | abi::flag::PE | abi::flag::MARKED_BLOCK
         } else {
             abi::flag::CODE | abi::flag::PE
         };
         assert!(abi::active(loaded.registration.flags, flags));
-        let result = loaded
-            .invoke(abi::Invocation {
-                flags,
-                columns: 80,
-                rows: 25,
-                file_hash: 1,
-            })
-            .expect("invoke an original HEM module");
+        let result = loaded.invoke(abi::Invocation {
+            flags,
+            columns: 80,
+            rows: 25,
+            file_hash: 1,
+        });
         (result, record, loaded)
     }
 
@@ -1481,6 +1589,44 @@ mod tests {
     }
 
     #[test]
+    fn cumulative_gateway_io_is_bounded_and_reports_the_first_excess() {
+        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 7);
+        assert!(state.charge_io(3));
+        assert!(state.charge_io(4));
+        assert!(!state.charge_io(1));
+        assert_eq!(
+            state.io_failure,
+            Some(GatewayIoFailure {
+                used: 7,
+                requested: 1,
+                limit: 7,
+            })
+        );
+        assert_eq!(
+            state.notes,
+            ["cumulative gateway I/O limit reached: used 7, requested 1, limit 7 bytes"]
+        );
+        assert!(!state.charge_io(u64::MAX));
+        assert_eq!(state.notes.len(), 1);
+
+        for gateway_io_bytes in [0, MAX_GATEWAY_IO_BYTES + 1] {
+            let limits = Limits {
+                gateway_io_bytes,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid cumulative I/O limit must fail");
+            assert!(
+                error
+                    .to_string()
+                    .contains("cumulative gateway I/O limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
     #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
     fn generated_fixture_registers_through_the_portable_runtime() {
         let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
@@ -1687,5 +1833,29 @@ mod tests {
                 }
             }
         }
+
+        let limits = Limits {
+            gateway_io_bytes: 3,
+            ..Limits::default()
+        };
+        let (limited, record, mut loaded) =
+            try_original_module("xorblock.hem", &xor, true, OriginalPolicy::Accept, limits);
+        assert_eq!(
+            limited.unwrap_err().to_string(),
+            "portable HEM cumulative gateway I/O limit reached: used 0, requested 4, limit 3 bytes"
+        );
+        assert_eq!(record.borrow().document, original_document());
+        assert!(matches!(
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Retired)
+        ));
+        drop(loaded);
+
+        let (result, record, _successor) =
+            run_original_module("xorblock.hem", &xor, true, OriginalPolicy::Accept);
+        assert_eq!(result.result, status::OK);
+        let mut expected = original_document();
+        expected[0x210..0x214].copy_from_slice(&[0xEB, 0xFA, 0x8D, 0x9C]);
+        assert_eq!(record.borrow().document, expected);
     }
 }

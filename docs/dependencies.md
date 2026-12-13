@@ -90,7 +90,9 @@ HIEWBIE_PORTABLE_HEM_XOR_BLOCK=/path/to/xorblock.hem \
 
 This local test is not a distributable fixture or a CI gate. It covers
 accepted, canceled, and read-only outcomes against an independently generated
-PE32 document. Only the two accepted byte results have also been observed in
+PE32 document. It also forces XorBlock past a three-byte cumulative I/O limit,
+checks that the first four-byte read publishes nothing, and runs a clean
+successor. Only the two accepted byte results have also been observed in
 licensed HIEW 8.63; private runtime files, license material, and fingerprints
 stay outside the repository.
 
