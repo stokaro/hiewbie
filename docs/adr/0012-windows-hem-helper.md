@@ -412,10 +412,10 @@ helper's own calls are already bound to its real imports and do not change.
 After each call into the module, the helper compares the slots with the
 addresses they started with and reports the changed ones with the return.
 
-A module that hooked `WriteConsoleOutputW` stays loaded in its helper until the
-editor exits, as modules stay loaded in HIEW. Running it again from F11 calls
-its entry in that helper, so CURSOR's Enable, Disable and Mask act on the live
-hook.
+A module that hooked `WriteConsoleOutputW` or `ReadConsoleInputA` stays loaded
+in its helper until the editor exits, as modules stay loaded in HIEW. Running it
+again from F11 calls its entry in that helper, so CURSOR's Enable, Disable and
+Mask, and KBD_CYR's choice of switch keys, act on the live hook.
 
 After each frame, the editor converts the screen to `CHAR_INFO` cells, a UTF-16
 character and a 16-color attribute each, the form in which HIEW writes its
@@ -432,15 +432,40 @@ the hook and reports what changed as `screen_changes`. The probe goes to a
 console screen buffer that is never shown, so it does not draw over the
 shell.
 
-The review after such a run says that the module stays loaded and that every
-screen passes through it. A resident module sees every screen until the editor
-exits; it already runs with the user's rights, and could read the shared
-console by itself while it runs. At most eight modules stay loaded at once.
+Keys go the other way ([#598](https://github.com/stokaro/hiewbie/issues/598)).
+KBD_CYR's replacement calls the real `ReadConsoleInputA` through its own
+import, then changes the record it got. PECompact fills that import as the
+module unpacks, outside the import directory of the file. So after `DllMain`,
+the helper points the module's import of `ReadConsoleInputA` at a feeder of its
+own: the slots of the module's import directory that hold the function's
+address or, when none does, every aligned word of the module image that holds
+it. The feeder returns the record that the editor passed, once, and calls
+Windows for every other read, so a word that only looked like a slot changes
+nothing.
 
-The editor does not yet pass keys through a hooked `ReadConsoleInputA`
-([#598](https://github.com/stokaro/hiewbie/issues/598)). KBD_CYR therefore
-loads and shows its menu, the review says that its hook has no effect here, and
-the module is unloaded.
+While such a module is loaded, the editor takes each key record from the
+console before it decodes it and sends it to the helper. The helper converts
+the character to the console's input code page, as `ReadConsoleInputA` gives
+it, calls the hooked slot, and converts the character that comes back. A
+character the module did not change keeps the editor's UTF-16 unit. The editor
+decodes the record it gets back as the key the user pressed; a key that the
+module swallows does not reach the editor. A console with VT input reports a
+key that types a character as the character alone, so the editor rebuilds the
+press of the key that types it on the current keyboard layout, as HIEW's
+console would report it. Modifier keys and keys that type nothing stay records.
+A key that the module does not return within two seconds unloads it, and the
+key goes on unchanged.
+
+`--run-hem` passes eight probe key records through a hooked
+`ReadConsoleInputA`: F down and up, Left Ctrl down, Left Shift down and up,
+Left Ctrl up, then F down and up again. It reports the records the module
+changed as `key_changes`.
+
+The review after such a run says that the module stays loaded and that every
+screen or every key passes through it. A resident module sees every screen and
+every key until the editor exits, passwords typed into the editor included; it
+already runs with the user's rights, and could read the shared console by
+itself while it runs. At most eight modules stay loaded at once.
 
 hiewbie loads a module only after the user picks it and grants it. HIEW loads
 every module of its folder at F11, so there both modules replace their slots
@@ -453,7 +478,10 @@ runs below found `cursor.ini` and `kbd_cyr.ini` there.
 In licensed HIEW 8.63, CURSOR's Enable adds 28h to the attributes of the cursor
 row in Hex mode, and Down moves the highlight; loading the module without
 Enable changes nothing. hiewbie's cursor row has the same attributes, cell for
-cell. [The record](evidence/hem/console-hooks.json) lists both.
+cell. With KBD_CYR's switch set to Ctrl+Shift, Left Ctrl+Shift and then F in
+the text column of Hex edit mode write A0h, the CP866 code of the Cyrillic
+letter on that key, in HIEW 8.63 and in hiewbie; without the switch HIEW writes
+66h. [The record](evidence/hem/console-hooks.json) lists both programs.
 
 ## Shared console
 

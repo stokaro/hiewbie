@@ -3426,8 +3426,13 @@ cells, light gray on blue (17h) with the cursor attribute 71h at row 3, columns
 10 and 11, through the module, and lists the runs of cells it changed
 (`screen_changes`, with the row, the first and last column, the new attribute
 and any new text). The probe goes to a console screen buffer that is never
-shown. In the editor such a module stays loaded and every screen passes through
-it; see ADR 0012. `--json` prints the same as a schema version 2 object.
+shown. For `ReadConsoleInputA` the run passes eight key records through the
+module: F down and up, Left Ctrl down, Left Shift down and up, Left Ctrl up, and
+F down and up again. It lists the records the module changed (`key_changes`,
+with the record's index, its virtual key, whether it is a press, and the
+character byte before and after, or none when the module swallowed the key). In
+the editor such a module stays loaded and every screen or every key passes
+through it; see ADR 0012. `--json` prints the same as a schema version 2 object.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.
