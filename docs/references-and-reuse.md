@@ -22,14 +22,16 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `6c876f5`](https://github.com/stokaro/retrowin32/tree/6c876f5f5853a796abec10159dce158af6b84ca7):
+- [hiewbie-owned retrowin32 fork at `7e262b1`](https://github.com/stokaro/retrowin32/tree/7e262b134ab069d8d555a473ad56a25aeaa3b1e1):
   selected source foundation for the separate, unshipped
   `hiewbie-hem-portable` crate. The fork retains the upstream Apache-2.0
   history, records hiewbie changes as separate commits, and supplies checked
   execution limits, safe reusable guest-call packets, and the
   loader/interpreter corrections reached by invoking the generated HEM fixture,
   including complete `SETcc` and 32-bit `CMOVcc`, plus legacy scalar `MOVSD`
-  semantics and exact `NEG` condition flags. [ADR 0011](adr/0011-portable-hem-runtime.md)
+  semantics, exact `NEG` condition flags, and bounded Win32 shim dispatch that
+  rejects services outside the host-selected profile before entering a handler.
+  [ADR 0011](adr/0011-portable-hem-runtime.md)
   keeps file-level provenance, notices, packaging, and platform qualification
   as delivery gates.
 - [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4):
