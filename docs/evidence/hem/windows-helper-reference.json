@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "purpose": "Public HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "6624513157be38379944d8ab6119a74a03eab0fd",
+  "purpose": "Public and dosprog HEM modules through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
+  "source_commit": "87e28831881204ef396556ec9f21af400beefd46",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,13 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-ref (buster-home-win, Hyper-V isolation)",
+    "container": "hiewbie-hem-ref2 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "3a30ad264b1f897da82a8ed8dd268fcf91287555483df3bbc91bb8b9e2c8a1aa"
+        "sha256": "6a1169eccc4e5759ba66aa7f739c9bada6e9e99c270466c029b1ef15ef6ec4b6"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "1b4a45b841944978e6f0e2831fe11ab2e6797f16d16d61c8ce91a9a0dc21b05c"
+        "sha256": "4d007cbc40844c6e60a55bd44a731d1ef84d5e3aba151198d6ff3b07167050ce"
+      },
+      "hiewbie_hem_host.pdb": {
+        "sha256": "862b6d56cf3a93e4c909686101ea1e3e8d53c6eb59c25efc7b1eec7f5f16458d"
       }
     }
   },
@@ -30,32 +33,68 @@
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
       "size": 313344,
-      "sha256": "1b4a45b841944978e6f0e2831fe11ab2e6797f16d16d61c8ce91a9a0dc21b05c",
+      "sha256": "4d007cbc40844c6e60a55bd44a731d1ef84d5e3aba151198d6ff3b07167050ce",
+      "unchanged": true
+    },
+    "files.zip": {
+      "description": "ZIP with hiewbie.txt stored and lines.txt deflated",
+      "size": 263,
+      "sha256": "074665aca251e71fba267e6e5861d806ed97bdc4ba4d0bd5495d9dedd0148fed",
+      "unchanged": true
+    },
+    "boot.iso": {
+      "description": "ISO 9660 image with an El Torito catalog in sector 20 and a boot image at RBA 21",
+      "size": 45056,
+      "sha256": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0",
+      "unchanged": true
+    },
+    "probe.lib": {
+      "description": "COFF library with both linker members and one i386 object with two symbols",
+      "size": 404,
+      "sha256": "99b7eb5e04268071407ececb0de30f46a817d24a457b4aea757402d7ebb20bf4",
+      "unchanged": true
+    },
+    "orig.bin": {
+      "description": "data.bin with bytes 10, 20 and 30 XORed with 5A",
+      "size": 256,
+      "sha256": "59979d7372d9b6eb18503b17e5c9b94983ae91d7cc545c76a1838f72488a27eb",
+      "unchanged": true
+    },
+    "ver.dll": {
+      "description": "%SystemRoot%\\SysWOW64\\version.dll of the container",
+      "sha256": "31aeb78ac5969642d7785f7edb3c7860f7430618cf6bc9b21c63e6a77c328f22",
       "unchanged": true
     },
     "pe-checksum.exe": {
       "description": "pe.exe with CheckSum set to its size plus 1234; checksum-adjust changes it",
+      "file_time_before": "12/13/2026 03:23 AM",
+      "file_time_after": "12/13/2026 03:23 AM",
       "size": 313344,
-      "sha256": "993bdc2ccd085f428ea22be43dffa64a5a6984dd1599521fb51861c9b9d77a02",
+      "sha256": "1b606d07f75f9e7e75555ba07f5986bf856b5bfe3c3b1462bc9cda804c6a98b7",
       "copied_intact": true,
-      "after_sha256": "0e39ac197291770d0cfc6e487b9661f8be6ce578304c06a0915c2ed232c11602",
+      "after_sha256": "6fc1d31e0f84dd50425689b23f67cb973682e08fac0efcc746ea6be6999b956d",
       "changed": [
         {
           "offset": "80",
-          "before": "4E",
-          "after": "1F"
+          "before": "61",
+          "after": "0E"
         },
         {
           "offset": "81",
-          "before": "D7",
-          "after": "F1"
-        },
-        {
-          "offset": "82",
-          "before": "1D",
-          "after": "1C"
+          "before": "FD",
+          "after": "82"
         }
       ]
+    },
+    "pe-time.exe": {
+      "description": "a copy of pe.exe; pe-time sets its file time from TimeDateStamp and leaves the bytes",
+      "file_time_before": "12/13/2026 03:23 AM",
+      "file_time_after": "12/13/2026 03:05 AM",
+      "size": 313344,
+      "sha256": "4d007cbc40844c6e60a55bd44a731d1ef84d5e3aba151198d6ff3b07167050ce",
+      "copied_intact": true,
+      "after_sha256": "4d007cbc40844c6e60a55bd44a731d1ef84d5e3aba151198d6ff3b07167050ce",
+      "changed": []
     }
   },
   "modules": {
@@ -184,6 +223,161 @@
       "archive_sha256": "54afa4a7cd8446bf4bb79ac2643776f6aa397704e7e377d69bad8c51a9a074ac",
       "member": "CheckSumAdjust.hem",
       "sha256": "34ff7652b7904c2986673f7418ef3c4706b3e0eb31933aad05949078592feeed"
+    },
+    "AddBlock": {
+      "archive": "https://www.hiew.ru/files/AddBlock.zip",
+      "archive_sha256": "e53381d777b6a835c5c302ee1dfebf44db47ae974cfea2cb1796e7e064ee7e8d",
+      "member": "AddBlock.hem",
+      "sha256": "1e4eb4d3bd9894ed5f6899e0cd40e2bd8dbbc2a2a5e4a4d8b8cecc40ee3253eb"
+    },
+    "SubBlock": {
+      "archive": "https://www.hiew.ru/files/AddBlock.zip",
+      "archive_sha256": "e53381d777b6a835c5c302ee1dfebf44db47ae974cfea2cb1796e7e064ee7e8d",
+      "member": "SubBlock.hem",
+      "sha256": "782dfef53b29871944d726fc2c0baf7334b69cf61323b688015c87f64ec53495"
+    },
+    "DSymLoad": {
+      "archive": "https://www.hiew.ru/files/DSymLoad0105.zip",
+      "archive_sha256": "45f99e1521a9def14b0a7afb965f8ba2563a279479d17215a812d3fd77447cc3",
+      "member": "DSymLoad.hem",
+      "sha256": "e1291839697386548f55a601321b574311a0f7d2267a09a27985fd5c137fb338"
+    },
+    "ElTorito": {
+      "archive": "https://www.hiew.ru/files/ElTorito100.zip",
+      "archive_sha256": "241fcdd3373af61c11b2d88cf4f3cfd3c88c64011b6ae708ebfc708274b3f4ae",
+      "member": "ElTorito.hem",
+      "sha256": "25e2369e47857ea947a985169769d7aeeb1b76cd27f5dcf6fd81f56119c96f5f"
+    },
+    "FileWalker": {
+      "archive": "https://www.hiew.ru/files/FileWalker112.zip",
+      "archive_sha256": "01d60abd35d925bc2bf73ef8ffe9f65acdc37007f3e266a6ec217d5665775e5c",
+      "member": "FileWalker.hem",
+      "sha256": "0850763db03154ec5930d9fcdf9ff9b4cadc458349850924c582e1093f056d42"
+    },
+    "HashCalc": {
+      "archive": "https://www.hiew.ru/files/HashCalc.zip",
+      "archive_sha256": "ef9940d04b8601576502974e71433557209f2dd2a24ff5e817a1ab89d8cc9983",
+      "member": "HashCalc.hem",
+      "sha256": "7ee478f9968713e145c056701e7b9916ce5784a649bae0cfd64ade3e5b367cec"
+    },
+    "LibView": {
+      "archive": "https://www.hiew.ru/files/LibView101.zip",
+      "archive_sha256": "09e2b48ec0429671188ba0f675a5e71afda4d60d6ec47abbb00445fc92c3b536",
+      "member": "LibView.hem",
+      "sha256": "d160390cb7cc40bb331a5bab83adfb416c5a49523a96b7b0a4d496a8dec4c2fc"
+    },
+    "MSVCUndec": {
+      "archive": "https://www.hiew.ru/files/MSVCUndec10.zip",
+      "archive_sha256": "abbd4aaa74bc2126d0f0ddcbf4e50ae308d631a1370fe5940d7a9c1d51b1489a",
+      "member": "MSVCUndec.hem",
+      "sha256": "f193901a9266a4188dcae7f0bb95ee688e3b6fe76de78ad8b200bba0e485c74f"
+    },
+    "MapAndJump": {
+      "archive": "https://www.hiew.ru/files/MapAndJump.zip",
+      "archive_sha256": "48ef98f36b6f61c27961e1b96849e8317849b9faba5bd185d4c3fd8231de9d7f",
+      "member": "MapAndJump.hem",
+      "sha256": "72722c1b59bb6ad2a37c0315db3a9154cbbd0d0fbded7309926860de5ebe302a"
+    },
+    "mbytes2csrc": {
+      "archive": "https://www.hiew.ru/files/mbytes2csrc.zip",
+      "archive_sha256": "081549f91643d72c87f66734e0671ab3a30741a9641b2ffeecccabef0f581f4c",
+      "member": "mbytes2csrc.hem",
+      "sha256": "805d732704aa414c42b846f552b78aa5e3109901eb22c906506c92a3c06ddc69"
+    },
+    "TempLuator": {
+      "archive": "https://www.hiew.ru/files/TempLuator103.zip",
+      "archive_sha256": "c05219045023b63bb0a63ae41c8da83322b9f4f709a6185379eff833f9db20f1",
+      "member": "Hem/TempLuator.hem",
+      "sha256": "ec5f149ba98ccc6fa020695cc9a61fc4e822041ce9a1f1490f81525a69ff1e8e"
+    },
+    "VerInfoX": {
+      "archive": "https://www.hiew.ru/files/VerInfoX.zip",
+      "archive_sha256": "194130e9b71d37e12d6f4d6685bee40ed9a7e6d7334dd3a9183d343e5496aa85",
+      "member": "verinfox.hem",
+      "sha256": "7b87fe9b55f20587a9f362e1b1bd2112c81e181ff5588df174812804e2f4081f"
+    },
+    "KeyHelp": {
+      "archive": "https://github.com/taviso/hiewkey/releases/download/v0.1/hiewkey.zip",
+      "archive_sha256": "0f161b5f665665dcaa8d54632db69503a12804caa50fb6bae7e553c4292a55d7",
+      "member": "keyhelp.hem",
+      "sha256": "afb84a43da6a499e9c6571eb8fddcd0f1b05d47153420e2a230716d7ce2d6901"
+    },
+    "BASE64": {
+      "archive": "https://old-dos.ru/dl.php?id=21237",
+      "archive_sha256": "e2d72a4f7df71fc34309b2b8c7cf04fdf96bf8189218654463d94c1f078c2a7f",
+      "member": "BASE64.HEM",
+      "sha256": "74641e6423162be80c9342c9db9018f7bb5617a43e3febd916b8788f41dd1453",
+      "expected_sha256": "74641e6423162be80c9342c9db9018f7bb5617a43e3febd916b8788f41dd1453"
+    },
+    "SECTOR": {
+      "archive": "https://old-dos.ru/dl.php?id=21246",
+      "archive_sha256": "7cec7f1b7b97bf0d13af4762817e4d888aa32a926a2fbe0ace7eb39ebade1bd1",
+      "member": "SECTOR.HEM",
+      "sha256": "77610799bd1e9b89e16f723c387f5ede1bd695731931108441cbc198acf917cc",
+      "expected_sha256": "77610799bd1e9b89e16f723c387f5ede1bd695731931108441cbc198acf917cc"
+    },
+    "PE_TIME": {
+      "archive": "https://old-dos.ru/dl.php?id=21269",
+      "archive_sha256": "91005816b8adeb38321e7fcaf1f14bece7300e901c201bf75d87cbc738306a19",
+      "member": "PE_TIME.HEM",
+      "sha256": "a41908dcf7f30833bf352d650d535b37860297fdb9aa129065efd964289c848f",
+      "expected_sha256": "a41908dcf7f30833bf352d650d535b37860297fdb9aa129065efd964289c848f"
+    },
+    "PE_SPLIT": {
+      "archive": "https://old-dos.ru/dl.php?id=21271",
+      "archive_sha256": "bf284c8bb210bb0eba02dda12ce555604b91e90b6db2afef3c012bf42f1cb69d",
+      "member": "PE_SPLIT.HEM",
+      "sha256": "d307294f445e5c64d3e2fbc063d4d6abea6ce33970bf9f4ae9ab4598e330a670",
+      "expected_sha256": "d307294f445e5c64d3e2fbc063d4d6abea6ce33970bf9f4ae9ab4598e330a670"
+    },
+    "BL_FILE": {
+      "archive": "https://old-dos.ru/dl.php?id=21283",
+      "archive_sha256": "3e42cab83d6adf29b89a25856ea8e952518825ac1196cdede7b7acd916e752f4",
+      "member": "BL_FILE.HEM",
+      "sha256": "0740d3e14e683d1bec9dc04b6ee979de58dfe91dd91e918fff4cc43a6d99d8bb",
+      "expected_sha256": "0740d3e14e683d1bec9dc04b6ee979de58dfe91dd91e918fff4cc43a6d99d8bb"
+    },
+    "MBYTES2": {
+      "archive": "https://old-dos.ru/dl.php?id=22300",
+      "archive_sha256": "5c167e45702c101da72d194b26de25a0276749f93fe81e83fd5c125b8b7f1da8",
+      "member": "MBYTES2.HEM",
+      "sha256": "d9c176f933e2840adf2b36be74a99b196be329e9927aa21ec8f05cf82a055ae1",
+      "expected_sha256": "d9c176f933e2840adf2b36be74a99b196be329e9927aa21ec8f05cf82a055ae1"
+    },
+    "PE_Win9x": {
+      "archive": "https://old-dos.ru/dl.php?id=22653",
+      "archive_sha256": "bcd040d10e0182eba72ab7ccc99a0fd2675c0a2bf4ed08812372838e9cb374f2",
+      "member": "PE_WIN9X.HEM",
+      "sha256": "8061f202f7090a66ca693420c94d472f84428b9d69767a86751e37bb8f42d5ba",
+      "expected_sha256": "8061f202f7090a66ca693420c94d472f84428b9d69767a86751e37bb8f42d5ba"
+    },
+    "PE_TAIL": {
+      "archive": "https://old-dos.ru/dl.php?id=25428",
+      "archive_sha256": "87e14274958b22296b8da638edc7271efab8654fbb5e082cc6f4b868ffff6971",
+      "member": "PE_TAIL!.HEM",
+      "sha256": "33c760b71d2538cbf39424a69b853c06a5c6968b6bc7b3d4198ff5a756f44012",
+      "expected_sha256": "33c760b71d2538cbf39424a69b853c06a5c6968b6bc7b3d4198ff5a756f44012"
+    },
+    "Locate": {
+      "archive": "https://old-dos.ru/dl.php?id=25653",
+      "archive_sha256": "bbee162f9cd65e93c660fafe9587dd1ec327861b03f613ba90547e1d8e13fcbe",
+      "member": "locate.HEM",
+      "sha256": "7f869455e168e8c06474e404b2c9370ae19f5ed02337a841da961e6c3859a789",
+      "expected_sha256": "7f869455e168e8c06474e404b2c9370ae19f5ed02337a841da961e6c3859a789"
+    },
+    "cursor": {
+      "archive": "https://old-dos.ru/dl.php?id=33688",
+      "archive_sha256": "5b737c0cc74c6560667487ed1b4a1008ece3457a24561ed5d7857bcc85df18a4",
+      "member": "cursor.HEM",
+      "sha256": "0f8af2da9c27e123da16fbde5df9a219d6fc2257e94d116636d1d2749d28a01f",
+      "expected_sha256": "0f8af2da9c27e123da16fbde5df9a219d6fc2257e94d116636d1d2749d28a01f"
+    },
+    "CRACK": {
+      "archive": "https://old-dos.ru/dl.php?id=44328",
+      "archive_sha256": "952acc4123f345dc721dc1d8c423e50c0dba6d2bf288b9575fae298a5f992bb5",
+      "member": "crack.hem",
+      "sha256": "decafcb5b7254afabc44353772fe22e04532d8943045fc05b149725ab52bb67a",
+      "expected_sha256": "decafcb5b7254afabc44353772fe22e04532d8943045fc05b149725ab52bb67a"
     }
   },
   "scenarios": [
@@ -445,7 +639,7 @@
       },
       "copy": {
         "size": 313344,
-        "sha256": "93e4804f8b9a9354d2506d7d99be73a6ffb333eb76d164e8a4a19b977e2ea4a2",
+        "sha256": "2a5930308879468c1438d61ad629c355fd217195314ba6a807d9d77f86f2329e",
         "changed": [
           {
             "offset": "A0",
@@ -3100,7 +3294,7 @@
             "service": "Window",
             "title": "",
             "text": [
-              "HDR: Checksum is zero (0005C063)"
+              "HDR: Checksum is zero (00055587)"
             ],
             "answer": "",
             "result": 0
@@ -3563,7 +3757,2882 @@
         ],
         "proposed_edit": null
       }
+    },
+    {
+      "name": "add-block",
+      "module": "AddBlock",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "hex:01"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\AddBlock.hem",
+          "sha256": "1e4eb4d3bd9894ed5f6899e0cd40e2bd8dbbc2a2a5e4a4d8b8cecc40ee3253eb",
+          "name": "Add block",
+          "short_name": "Add block",
+          "version": "1.00",
+          "sdk": "0.35",
+          "flags": "80001FDE",
+          "about": [
+            "Add block (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "exchanges": [
+          {
+            "service": "GetStringDual",
+            "title": "Enter Add mask",
+            "text": [
+              ""
+            ],
+            "answer": "hex:01",
+            "result": 1
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: AddBlock.hem is not marked compatible with it"
+        ],
+        "proposed_edit": {
+          "summary": "-16 +16 bytes in 1 range, 00000010-0000001F",
+          "ranges": 1,
+          "changed_bytes": "16",
+          "copied": true
+        }
+      },
+      "copy": {
+        "size": 256,
+        "sha256": "83bbbb5f01d38c61edd8716bfc06fef6015d4cc0d6b9ae3f9895d06375887e59",
+        "changed": [
+          {
+            "offset": "10",
+            "before": "10",
+            "after": "11"
+          },
+          {
+            "offset": "11",
+            "before": "11",
+            "after": "12"
+          },
+          {
+            "offset": "12",
+            "before": "12",
+            "after": "13"
+          },
+          {
+            "offset": "13",
+            "before": "13",
+            "after": "14"
+          },
+          {
+            "offset": "14",
+            "before": "14",
+            "after": "15"
+          },
+          {
+            "offset": "15",
+            "before": "15",
+            "after": "16"
+          },
+          {
+            "offset": "16",
+            "before": "16",
+            "after": "17"
+          },
+          {
+            "offset": "17",
+            "before": "17",
+            "after": "18"
+          },
+          {
+            "offset": "18",
+            "before": "18",
+            "after": "19"
+          },
+          {
+            "offset": "19",
+            "before": "19",
+            "after": "1A"
+          },
+          {
+            "offset": "1A",
+            "before": "1A",
+            "after": "1B"
+          },
+          {
+            "offset": "1B",
+            "before": "1B",
+            "after": "1C"
+          },
+          {
+            "offset": "1C",
+            "before": "1C",
+            "after": "1D"
+          },
+          {
+            "offset": "1D",
+            "before": "1D",
+            "after": "1E"
+          },
+          {
+            "offset": "1E",
+            "before": "1E",
+            "after": "1F"
+          },
+          {
+            "offset": "1F",
+            "before": "1F",
+            "after": "20"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sub-block",
+      "module": "SubBlock",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "hex:01"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\SubBlock.hem",
+          "sha256": "782dfef53b29871944d726fc2c0baf7334b69cf61323b688015c87f64ec53495",
+          "name": "Sub block",
+          "short_name": "Sub block",
+          "version": "1.00",
+          "sdk": "0.35",
+          "flags": "80001FDE",
+          "about": [
+            "Sub block (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "exchanges": [
+          {
+            "service": "GetStringDual",
+            "title": "Enter Sub mask",
+            "text": [
+              ""
+            ],
+            "answer": "hex:01",
+            "result": 1
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: SubBlock.hem is not marked compatible with it"
+        ],
+        "proposed_edit": {
+          "summary": "-16 +16 bytes in 1 range, 00000010-0000001F",
+          "ranges": 1,
+          "changed_bytes": "16",
+          "copied": true
+        }
+      },
+      "copy": {
+        "size": 256,
+        "sha256": "9fafec49607265b125e09a64834c3c1c01b72190ce0fb53fd036dcd5581e7710",
+        "changed": [
+          {
+            "offset": "10",
+            "before": "10",
+            "after": "0F"
+          },
+          {
+            "offset": "11",
+            "before": "11",
+            "after": "10"
+          },
+          {
+            "offset": "12",
+            "before": "12",
+            "after": "11"
+          },
+          {
+            "offset": "13",
+            "before": "13",
+            "after": "12"
+          },
+          {
+            "offset": "14",
+            "before": "14",
+            "after": "13"
+          },
+          {
+            "offset": "15",
+            "before": "15",
+            "after": "14"
+          },
+          {
+            "offset": "16",
+            "before": "16",
+            "after": "15"
+          },
+          {
+            "offset": "17",
+            "before": "17",
+            "after": "16"
+          },
+          {
+            "offset": "18",
+            "before": "18",
+            "after": "17"
+          },
+          {
+            "offset": "19",
+            "before": "19",
+            "after": "18"
+          },
+          {
+            "offset": "1A",
+            "before": "1A",
+            "after": "19"
+          },
+          {
+            "offset": "1B",
+            "before": "1B",
+            "after": "1A"
+          },
+          {
+            "offset": "1C",
+            "before": "1C",
+            "after": "1B"
+          },
+          {
+            "offset": "1D",
+            "before": "1D",
+            "after": "1C"
+          },
+          {
+            "offset": "1E",
+            "before": "1E",
+            "after": "1D"
+          },
+          {
+            "offset": "1F",
+            "before": "1F",
+            "after": "1E"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mbytes2csrc",
+      "module": "mbytes2csrc",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-answer",
+        "1"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\mbytes2csrc.hem",
+          "sha256": "805d732704aa414c42b846f552b78aa5e3109901eb22c906506c92a3c06ddc69",
+          "name": "Marked bytes to C-Source",
+          "short_name": "mbytes2csrc",
+          "version": "1.00",
+          "sdk": "0.46",
+          "flags": "80003FDE",
+          "about": []
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "",
+            "text": [
+              "Byte",
+              "Word",
+              "Dword"
+            ],
+            "answer": "1",
+            "result": 1
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "keyhelp",
+      "module": "KeyHelp",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "Esc",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\keyhelp.hem",
+          "sha256": "afb84a43da6a499e9c6571eb8fddcd0f1b05d47153420e2a230716d7ce2d6901",
+          "name": "Hiew Keyboard Helper",
+          "short_name": "Keyboard Helper",
+          "version": "0.00",
+          "sdk": "0.53",
+          "flags": "0003FFDF",
+          "about": [
+            "This plugin can send key combinations that",
+            "dont work on alternative terminals."
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "Choose Key",
+            "text": [
+              "Ctrl+Alt         - information",
+              "Ctrl+Backspace   - file history",
+              "Ctrl+.           - start/stop recording macro to Macro0",
+              "Ctrl+-           - Macro manager",
+              "Ctrl+NumMult     - mark all",
+              "Alt+NumMult      - resize block to current offset"
+            ],
+            "answer": "Esc",
+            "result": 0
+          },
+          {
+            "service": "Message",
+            "title": "Error",
+            "text": [
+              "Action was cancelled."
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "filewalker-zip",
+      "module": "FileWalker",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "2"
+      ],
+      "input": "files.zip",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\FileWalker.hem",
+          "sha256": "0850763db03154ec5930d9fcdf9ff9b4cadc458349850924c582e1093f056d42",
+          "name": "FileWalker 1.12",
+          "short_name": "FileWalker",
+          "version": "1.12",
+          "sdk": "0.32",
+          "flags": "00001FDA",
+          "about": [
+            "FileWalker 1.12 (c)SEN",
+            "Supports: jpg, zip"
+          ]
+        },
+        "result": 0,
+        "set_offset": "42",
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "",
+            "text": [
+              "00000000\u25020403\u2502        25\u2502        25\u2502hiewbie.txt",
+              "00000042\u25020403\u2502        24\u2502       544\u2502lines.txt",
+              "00000081\u25020201\u2502        25\u2502        25\u2502hiewbie.txt",
+              "000000BA\u25020201\u2502        24\u2502       544\u2502lines.txt",
+              "000000F1\u25020605\u2502// End of central directory. Disk number = 0"
+            ],
+            "answer": "2",
+            "result": 2
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: FileWalker.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "eltorito-iso",
+      "module": "ElTorito",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "3"
+      ],
+      "input": "boot.iso",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\ElTorito.hem",
+          "sha256": "25e2369e47857ea947a985169769d7aeeb1b76cd27f5dcf6fd81f56119c96f5f",
+          "name": "El Torito",
+          "short_name": "El Torito",
+          "version": "1.00",
+          "sdk": "0.46",
+          "flags": "0000001F",
+          "about": [
+            "El Torito (c)SEN"
+          ]
+        },
+        "result": 0,
+        "set_offset": "A800",
+        "set_mode": "code",
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " EL TORITO SPECIFICATION ",
+            "text": [
+              "BootCatalog = 20, 80x86, 'hiewbie'",
+              "    Boot \u2502 Emul \u2502 Segment\u2502 Type \u2502Sectors\u2502 RBA",
+              " 0: boot \u2502 None \u2502 0x0000 \u2502 0x00 \u2502     4 \u2502 21/00000015"
+            ],
+            "answer": "3",
+            "result": 3
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: ElTorito.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "libview-lib",
+      "module": "LibView",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "2"
+      ],
+      "input": "probe.lib",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\LibView.hem",
+          "sha256": "d160390cb7cc40bb331a5bab83adfb416c5a49523a96b7b0a4d496a8dec4c2fc",
+          "name": "COFF Library Viewer",
+          "short_name": "LibView",
+          "version": "1.01",
+          "sdk": "0.48",
+          "flags": "00000017",
+          "about": [
+            "*****************************************",
+            "* FSC (c) 2015. http://www.fsc-soft.com *",
+            "*****************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": "150",
+        "set_mode": "code",
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "*",
+            "text": [
+              "    0 00000150 CODE  _hiewbie_library_probe",
+              "    1 00000150 CODE  _probe"
+            ],
+            "answer": "2",
+            "result": 2
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "verinfox-dll",
+      "module": "VerInfoX",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "ver.dll",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\verinfox.hem",
+          "sha256": "7b87fe9b55f20587a9f362e1b1bd2112c81e181ff5588df174812804e2f4081f",
+          "name": "VERSIONINFO Resource Viewer (Extended Version)",
+          "short_name": "Version Info Ex",
+          "version": "1.00",
+          "sdk": "0.30",
+          "flags": "00000FD7",
+          "about": [
+            "*****************************************",
+            "* FSC (c) 2005 http://www.fsc-soft.com/ *",
+            "*****************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Window",
+            "title": " Version Info Resource @ 0x00004060 ",
+            "text": [
+              "VS_VERSION_INFO VERSIONINFO",
+              " FILEVERSION    10, 0, 20348, 2849",
+              " PRODUCTVERSION 10, 0, 20348, 2849",
+              " FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK /* 0x3fL */",
+              " FILEFLAGS      0x0L",
+              " FILEOS         VOS_NT_WINDOWS32 /* 0x40004L */",
+              " FILETYPE       VFT_DLL /* 0x2L */",
+              " FILESUBTYPE    0x0L",
+              "{",
+              " BLOCK \"StringFileInfo\"",
+              " {",
+              "  BLOCK \"040904B0\" /* English (United States), 1200 */",
+              "  {",
+              "   VALUE \"CompanyName\", \"Microsoft Corporation\"",
+              "   VALUE \"FileDescription\", \"Version Checking and File Installation Libraries\"",
+              "   VALUE \"FileVersion\", \"10.0.20348.2849 (WinBuild.160101.0800)\"",
+              "   VALUE \"InternalName\", \"version\"",
+              "   VALUE \"LegalCopyright\", \"c Microsoft Corporation. All rights reserved.\"",
+              "   VALUE \"OriginalFilename\", \"VERSION.DLL\"",
+              "   VALUE \"ProductName\", \"Microsoftr Windowsr Operating System\"",
+              "   VALUE \"ProductVersion\", \"10.0.20348.2849\"",
+              "  }",
+              " }",
+              " BLOCK \"VarFileInfo\"",
+              " {",
+              "  VALUE \"Translation\", 0x409 /* English (United States) */, 1200",
+              " }",
+              "}"
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: verinfox.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "dsymload-pdb",
+      "module": "DSymLoad",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-timeout",
+        "60",
+        "--hem-answer",
+        "F12"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\DSymLoad.hem",
+          "sha256": "e1291839697386548f55a601321b574311a0f7d2267a09a27985fd5c137fb338",
+          "name": "Load debug symbols as HEIW local names",
+          "short_name": "DSymLoad",
+          "version": "1.05",
+          "sdk": "0.48",
+          "flags": "00001256",
+          "about": [
+            "https://dsymload.codeplex.com/"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Window",
+            "title": "DSymLoad: Load Options",
+            "text": [
+              "Override if name exist  : true",
+              "Process name collision  : true",
+              "No CPP names style      : false",
+              "Undecorate symbol names : true",
+              "Symbol server path      : ",
+              "DbgHelp.dll path        : ",
+              " Press <F12> for load symbols"
+            ],
+            "answer": "F12",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Names: refused a name at 37FDC: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 358EF: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 2E6A4: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 2E6F5: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 312E1: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 2EE71: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 2EEC1: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 2EF22: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 306B9: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 2EE29: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 22330: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 20E70: empty, longer than 160 bytes or with control characters (2 times)",
+          "Names: refused a name at 22350: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 20B20: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 3B760: empty, longer than 160 bytes or with control characters",
+          "Names: refused a name at 20D80: empty, longer than 160 bytes or with control characters"
+        ],
+        "proposed_edit": null,
+        "labels": [
+          {
+            "kind": "name",
+            "offset": "2E55C",
+            "local": "42F15C",
+            "text": "<lambda_275893d493268fdec8709772e3fcec0e>::operator()"
+          },
+          {
+            "kind": "name",
+            "offset": "2E3F3",
+            "local": "42EFF3",
+            "text": "<lambda_4e60a939b0d047cfe11ddc22648dfba9>::operator()"
+          },
+          {
+            "kind": "name",
+            "offset": "2FE55",
+            "local": "430A55",
+            "text": "<lambda_62bb7ecb46d0a77b591a051c43eb5ad1>::<helper_func_cdecl>"
+          },
+          {
+            "kind": "name",
+            "offset": "305CD",
+            "local": "4311CD",
+            "text": "<lambda_ad1ced32f4ac17aa236e5ef05d6b3b7c>::operator()"
+          },
+          {
+            "kind": "name",
+            "offset": "396AB",
+            "local": "43A2AB",
+            "text": "_87except"
+          },
+          {
+            "kind": "name",
+            "offset": "49544",
+            "local": "44A744",
+            "text": "__abort_behavior"
+          },
+          {
+            "kind": "name",
+            "offset": "3140E",
+            "local": "43200E",
+            "text": "__acrt_add_locale_ref"
+          },
+          {
+            "kind": "name",
+            "offset": "2DD6E",
+            "local": "42E96E",
+            "text": "__acrt_allocate_buffer_for_argv"
+          },
+          {
+            "kind": "name",
+            "offset": "2F6D2",
+            "local": "4302D2",
+            "text": "__acrt_call_reportfault"
+          },
+          {
+            "kind": "name",
+            "offset": "35475",
+            "local": "436075",
+            "text": "__acrt_CompareStringA"
+          },
+          {
+            "kind": "name",
+            "offset": "2F2AF",
+            "local": "42FEAF",
+            "text": "__acrt_CompareStringEx"
+          },
+          {
+            "kind": "name",
+            "offset": "49478",
+            "local": "44A678",
+            "text": "__acrt_current_multibyte_data_44A678"
+          },
+          {
+            "kind": "name",
+            "offset": "318C2",
+            "local": "4324C2",
+            "text": "__acrt_DownlevelLocaleNameToLCID"
+          },
+          {
+            "kind": "name",
+            "offset": "2F8E5",
+            "local": "4304E5",
+            "text": "__acrt_errno_from_os_error"
+          },
+          {
+            "kind": "name",
+            "offset": "2F8C2",
+            "local": "4304C2",
+            "text": "__acrt_errno_map_os_error"
+          },
+          {
+            "kind": "name",
+            "offset": "41650",
+            "local": "442450",
+            "text": "__acrt_exception_action_table_442450"
+          },
+          {
+            "kind": "name",
+            "offset": "30E72",
+            "local": "431A72",
+            "text": "__acrt_execute_initializers"
+          },
+          {
+            "kind": "name",
+            "offset": "30EF5",
+            "local": "431AF5",
+            "text": "__acrt_execute_uninitializers"
+          },
+          {
+            "kind": "name",
+            "offset": "2F9BF",
+            "local": "4305BF",
+            "text": "__acrt_expand_narrow_argv_wildcards"
+          },
+          {
+            "kind": "name",
+            "offset": "2F0F8",
+            "local": "42FCF8",
+            "text": "__acrt_FlsAlloc"
+          },
+          {
+            "kind": "name",
+            "offset": "2F14E",
+            "local": "42FD4E",
+            "text": "__acrt_FlsFree"
+          },
+          {
+            "kind": "name",
+            "offset": "2F1A4",
+            "local": "42FDA4",
+            "text": "__acrt_FlsGetValue"
+          },
+          {
+            "kind": "name",
+            "offset": "48EC0",
+            "local": "44A0C0",
+            "text": "__acrt_flsindex"
+          },
+          {
+            "kind": "name",
+            "offset": "2F1FA",
+            "local": "42FDFA",
+            "text": "__acrt_FlsSetValue"
+          },
+          {
+            "kind": "name",
+            "offset": "3150C",
+            "local": "43210C",
+            "text": "__acrt_free_locale"
+          },
+          {
+            "kind": "name",
+            "offset": "31027",
+            "local": "431C27",
+            "text": "__acrt_get_sigabrt_handler"
+          },
+          {
+            "kind": "name",
+            "offset": "2EAF2",
+            "local": "42F6F2",
+            "text": "__acrt_getptd"
+          },
+          {
+            "kind": "name",
+            "offset": "2EB76",
+            "local": "42F776",
+            "text": "__acrt_getptd_noexit"
+          },
+          {
+            "kind": "name",
+            "offset": "32072",
+            "local": "432C72",
+            "text": "__acrt_GetStringTypeA"
+          },
+          {
+            "kind": "name",
+            "offset": "31364",
+            "local": "431F64",
+            "text": "__acrt_has_user_matherr"
+          },
+          {
+            "kind": "name",
+            "offset": "49480",
+            "local": "44A680",
+            "text": "__acrt_initial_locale_data_44A680"
+          },
+          {
+            "kind": "name",
+            "offset": "49538",
+            "local": "44A738",
+            "text": "__acrt_initial_locale_pointers_44A738"
+          },
+          {
+            "kind": "name",
+            "offset": "49258",
+            "local": "44A458",
+            "text": "__acrt_initial_multibyte_data_44A458"
+          },
+          {
+            "kind": "name",
+            "offset": "2E83A",
+            "local": "42F43A",
+            "text": "__acrt_initialize"
+          },
+          {
+            "kind": "name",
+            "offset": "30779",
+            "local": "431379",
+            "text": "__acrt_initialize_command_line"
+          },
+          {
+            "kind": "name",
+            "offset": "30C69",
+            "local": "431869",
+            "text": "__acrt_initialize_heap"
+          },
+          {
+            "kind": "name",
+            "offset": "2F80D",
+            "local": "43040D",
+            "text": "__acrt_initialize_invalid_parameter_handler"
+          },
+          {
+            "kind": "name",
+            "offset": "2F058",
+            "local": "42FC58",
+            "text": "__acrt_initialize_locks"
+          },
+          {
+            "kind": "name",
+            "offset": "30C84",
+            "local": "431884",
+            "text": "__acrt_initialize_lowio"
+          },
+          {
+            "kind": "name",
+            "offset": "2FF90",
+            "local": "430B90",
+            "text": "__acrt_initialize_multibyte"
+          },
+          {
+            "kind": "name",
+            "offset": "30F86",
+            "local": "431B86",
+            "text": "__acrt_initialize_new_handler"
+          },
+          {
+            "kind": "name",
+            "offset": "2EAAC",
+            "local": "42F6AC",
+            "text": "__acrt_initialize_ptd"
+          },
+          {
+            "kind": "name",
+            "offset": "30FEC",
+            "local": "431BEC",
+            "text": "__acrt_initialize_signal_handlers"
+          },
+          {
+            "kind": "name",
+            "offset": "38813",
+            "local": "439413",
+            "text": "__acrt_initialize_sse2"
+          },
+          {
+            "kind": "name",
+            "offset": "3295E",
+            "local": "43355E",
+            "text": "__acrt_initialize_stdio"
+          },
+          {
+            "kind": "name",
+            "offset": "2DB1A",
+            "local": "42E71A",
+            "text": "__acrt_initialize_thread_local_exit_callback"
+          },
+          {
+            "kind": "name",
+            "offset": "31350",
+            "local": "431F50",
+            "text": "__acrt_initialize_user_matherr"
+          },
+          {
+            "kind": "name",
+            "offset": "2F253",
+            "local": "42FE53",
+            "text": "__acrt_initialize_winapi_thunks"
+          },
+          {
+            "kind": "name",
+            "offset": "2F323",
+            "local": "42FF23",
+            "text": "__acrt_InitializeCriticalSectionEx"
+          },
+          {
+            "kind": "name",
+            "offset": "416F0",
+            "local": "4424F0",
+            "text": "__acrt_initializers"
+          },
+          {
+            "kind": "name",
+            "offset": "3137D",
+            "local": "431F7D",
+            "text": "__acrt_invoke_user_matherr"
+          },
+          {
+            "kind": "name",
+            "offset": "2F469",
+            "local": "430069",
+            "text": "__acrt_is_packaged_app"
+          },
+          {
+            "kind": "name",
+            "offset": "3218F",
+            "local": "432D8F",
+            "text": "__acrt_LCMapStringA"
+          },
+          {
+            "kind": "name",
+            "offset": "321DA",
+            "local": "432DDA",
+            "text": "__acrt_LCMapStringA_stat"
+          },
+          {
+            "kind": "name",
+            "offset": "2F385",
+            "local": "42FF85",
+            "text": "__acrt_LCMapStringEx"
+          },
+          {
+            "kind": "name",
+            "offset": "49608",
+            "local": "44A808",
+            "text": "__acrt_lconv_c_44A808"
+          },
+          {
+            "kind": "name",
+            "offset": "49600",
+            "local": "44A800",
+            "text": "__acrt_lconv_static_decimal"
+          },
+          {
+            "kind": "name",
+            "offset": "49604",
+            "local": "44A804",
+            "text": "__acrt_lconv_static_W_decimal"
+          },
+          {
+            "kind": "name",
+            "offset": "31656",
+            "local": "432256",
+            "text": "__acrt_locale_add_lc_time_reference"
+          },
+          {
+            "kind": "name",
+            "offset": "316A8",
+            "local": "4322A8",
+            "text": "__acrt_locale_free_lc_time_if_unreferenced"
+          },
+          {
+            "kind": "name",
+            "offset": "32CA2",
+            "local": "4338A2",
+            "text": "__acrt_locale_free_monetary"
+          },
+          {
+            "kind": "name",
+            "offset": "32DA0",
+            "local": "4339A0",
+            "text": "__acrt_locale_free_numeric"
+          },
+          {
+            "kind": "name",
+            "offset": "32E09",
+            "local": "433A09",
+            "text": "__acrt_locale_free_time"
+          },
+          {
+            "kind": "name",
+            "offset": "3167F",
+            "local": "43227F",
+            "text": "__acrt_locale_release_lc_time_reference"
+          },
+          {
+            "kind": "name",
+            "offset": "46514",
+            "local": "447314",
+            "text": "__acrt_locale_terminator"
+          },
+          {
+            "kind": "name",
+            "offset": "2F40D",
+            "local": "43000D",
+            "text": "__acrt_LocaleNameToLCID"
+          },
+          {
+            "kind": "name",
+            "offset": "2F0CA",
+            "local": "42FCCA",
+            "text": "__acrt_lock"
+          },
+          {
+            "kind": "name",
+            "offset": "2E67C",
+            "local": "42F27C",
+            "text": "__acrt_lock_and_call<<lambda_275893d493268fdec8709772e3fcec0e> >"
+          },
+          {
+            "kind": "name",
+            "offset": "2E534",
+            "local": "42F134",
+            "text": "__acrt_lock_and_call<<lambda_4e60a939b0d047cfe11ddc22648dfba9> >"
+          },
+          {
+            "kind": "name",
+            "offset": "2EDD9",
+            "local": "42F9D9",
+            "text": "__acrt_lock_and_call<<lambda_6250bd4b2a391816dd638c3bf72b0bcb> >"
+          },
+          {
+            "kind": "name",
+            "offset": "30691",
+            "local": "431291",
+            "text": "__acrt_lock_and_call<<lambda_ad1ced32f4ac17aa236e5ef05d6b3b7c> >"
+          },
+          {
+            "kind": "name",
+            "offset": "2ED08",
+            "local": "42F908",
+            "text": "__acrt_lock_and_call<<lambda_b2ea41f6bbb362cd97d94c6828d90b61> >"
+          },
+          {
+            "kind": "name",
+            "offset": "2EE01",
+            "local": "42FA01",
+            "text": "__acrt_lock_and_call<<lambda_be2b3da3f62db62e9dad5dc70221a656> >"
+          },
+          {
+            "kind": "name",
+            "offset": "2ECE0",
+            "local": "42F8E0",
+            "text": "__acrt_lock_and_call<<lambda_e69574bed617af4e071282c136b37893> >"
+          },
+          {
+            "kind": "name",
+            "offset": "312B9",
+            "local": "431EB9",
+            "text": "__acrt_lock_and_call<<lambda_ec61778202f4f5fc7e7711acc23c3bca> >"
+          },
+          {
+            "kind": "name",
+            "offset": "43990",
+            "local": "444790",
+            "text": "__acrt_log10_table_cb"
+          },
+          {
+            "kind": "name",
+            "offset": "43580",
+            "local": "444380",
+            "text": "__acrt_log10_table_t"
+          },
+          {
+            "kind": "name",
+            "offset": "327A9",
+            "local": "4333A9",
+            "text": "__acrt_lowio_create_handle_array"
+          },
+          {
+            "kind": "name",
+            "offset": "32823",
+            "local": "433423",
+            "text": "__acrt_lowio_destroy_handle_array"
+          },
+          {
+            "kind": "name",
+            "offset": "32858",
+            "local": "433458",
+            "text": "__acrt_lowio_ensure_fh_exists"
+          },
+          {
+            "kind": "name",
+            "offset": "328F0",
+            "local": "4334F0",
+            "text": "__acrt_lowio_lock_fh"
+          },
+          {
+            "kind": "name",
+            "offset": "37FB4",
+            "local": "438BB4",
+            "text": "__acrt_lowio_lock_fh_and_call<<lambda_2fe9b910cf3cbf4a0ab98a02ba45b3ec> >"
+          },
+          {
+            "kind": "name",
+            "offset": "358C7",
+            "local": "4364C7",
+            "text": "__acrt_lowio_lock_fh_and_call<<lambda_6978c1fb23f02e42e1d9e99668cc68aa> >"
+          },
+          {
+            "kind": "name",
+            "offset": "32913",
+            "local": "433513",
+            "text": "__acrt_lowio_unlock_fh"
+          },
+          {
+            "kind": "name",
+            "offset": "464F8",
+            "local": "4472F8",
+            "text": "__acrt_multibyte_initializer"
+          },
+          {
+            "kind": "name",
+            "offset": "3148B",
+            "local": "43208B",
+            "text": "__acrt_release_locale_ref"
+          },
+          {
+            "kind": "name",
+            "offset": "323F7",
+            "local": "432FF7",
+            "text": "__acrt_set_locale_changed"
+          },
+          {
+            "kind": "name",
+            "offset": "416E4",
+            "local": "4424E4",
+            "text": "__acrt_signal_action_first_fpe_index_4424E4"
+          },
+          {
+            "kind": "name",
+            "offset": "416E8",
+            "local": "4424E8",
+            "text": "__acrt_signal_action_fpe_count_4424E8"
+          },
+          {
+            "kind": "name",
+            "offset": "416E0",
+            "local": "4424E0",
+            "text": "__acrt_signal_action_table_count_4424E0"
+          },
+          {
+            "kind": "name",
+            "offset": "32B64",
+            "local": "433764",
+            "text": "__acrt_stdio_flush_nolock"
+          },
+          {
+            "kind": "name",
+            "offset": "3581A",
+            "local": "43641A",
+            "text": "__acrt_stdio_free_buffer_nolock"
+          },
+          {
+            "kind": "name",
+            "offset": "3805E",
+            "local": "438C5E",
+            "text": "__acrt_stdio_free_stream"
+          },
+          {
+            "kind": "name",
+            "offset": "464FC",
+            "local": "4472FC",
+            "text": "__acrt_stdio_initializer"
+          },
+          {
+            "kind": "name",
+            "offset": "4651C",
+            "local": "44731C",
+            "text": "__acrt_stdio_terminator"
+          },
+          {
+            "kind": "name",
+            "offset": "46500",
+            "local": "447300",
+            "text": "__acrt_tran_sse2_initializer"
+          },
+          {
+            "kind": "name",
+            "offset": "2E84C",
+            "local": "42F44C",
+            "text": "__acrt_uninitialize"
+          },
+          {
+            "kind": "name",
+            "offset": "30C7A",
+            "local": "43187A",
+            "text": "__acrt_uninitialize_heap"
+          },
+          {
+            "kind": "name",
+            "offset": "32464",
+            "local": "433064",
+            "text": "__acrt_uninitialize_locale"
+          },
+          {
+            "kind": "name",
+            "offset": "2F099",
+            "local": "42FC99",
+            "text": "__acrt_uninitialize_locks"
+          },
+          {
+            "kind": "name",
+            "offset": "30CDA",
+            "local": "4318DA",
+            "text": "__acrt_uninitialize_lowio"
+          },
+          {
+            "kind": "name",
+            "offset": "2EAD8",
+            "local": "42F6D8",
+            "text": "__acrt_uninitialize_ptd"
+          },
+          {
+            "kind": "name",
+            "offset": "32A26",
+            "local": "433626",
+            "text": "__acrt_uninitialize_stdio"
+          },
+          {
+            "kind": "name",
+            "offset": "2F279",
+            "local": "42FE79",
+            "text": "__acrt_uninitialize_winapi_thunks"
+          },
+          {
+            "kind": "name",
+            "offset": "2F0E1",
+            "local": "42FCE1",
+            "text": "__acrt_unlock"
+          },
+          {
+            "kind": "name",
+            "offset": "324B6",
+            "local": "4330B6",
+            "text": "__acrt_update_locale_info"
+          },
+          {
+            "kind": "name",
+            "offset": "324E3",
+            "local": "4330E3",
+            "text": "__acrt_update_multibyte_info"
+          },
+          {
+            "kind": "name",
+            "offset": "316D8",
+            "local": "4322D8",
+            "text": "__acrt_update_thread_locale_data"
+          },
+          {
+            "kind": "name",
+            "offset": "2FEEE",
+            "local": "430AEE",
+            "text": "__acrt_update_thread_multibyte_data"
+          },
+          {
+            "kind": "name",
+            "offset": "49540",
+            "local": "44A740",
+            "text": "__acrt_wide_c_locale_string_44A740"
+          },
+          {
+            "kind": "name",
+            "offset": "33447",
+            "local": "434047",
+            "text": "__AdjustPointer"
+          },
+          {
+            "kind": "name",
+            "offset": "37680",
+            "local": "438280",
+            "text": "__ascii_strnicmp"
+          },
+          {
+            "kind": "name",
+            "offset": "497AC",
+            "local": "44A9AC",
+            "text": "__avx10_version"
+          },
+          {
+            "kind": "name",
+            "offset": "464DC",
+            "local": "4472DC",
+            "text": "__castguard_check_failure_os_handled_fptr"
+          },
+          {
+            "kind": "name",
+            "offset": "2DC2B",
+            "local": "42E82B",
+            "text": "__crt_fast_encode_pointer<void *>"
+          },
+          {
+            "kind": "name",
+            "offset": "2E075",
+            "local": "42EC75",
+            "text": "__crt_state_management::dual_state_global<void (__cdecl*)(wchar_t const *,wchar_t const *,wchar_t const *,unsigned int,unsigned int)>::initialize"
+          },
+          {
+            "kind": "name",
+            "offset": "2E156",
+            "local": "42ED56",
+            "text": "__crt_state_management::dual_state_global<wchar_t * *>::uninitialize<void (__cdecl&)(wchar_t * * &)>"
+          },
+          {
+            "kind": "name",
+            "offset": "33435",
+            "local": "434035",
+            "text": "__current_exception"
+          },
+          {
+            "kind": "name",
+            "offset": "3343E",
+            "local": "43403E",
+            "text": "__current_exception_context"
+          },
+          {
+            "kind": "name",
+            "offset": "33254",
+            "local": "433E54",
+            "text": "__CxxFrameHandler3"
+          },
+          {
+            "kind": "name",
+            "offset": "46518",
+            "local": "447318",
+            "text": "__dcrt_console_output_terminator"
+          },
+          {
+            "kind": "name",
+            "offset": "307EC",
+            "local": "4313EC",
+            "text": "__dcrt_get_narrow_environment_from_os"
+          },
+          {
+            "kind": "name",
+            "offset": "2E0A6",
+            "local": "42ECA6",
+            "text": "__dcrt_get_or_create_narrow_environment_nolock"
+          },
+          {
+            "kind": "name",
+            "offset": "49680",
+            "local": "44A880",
+            "text": "__dcrt_lowio_console_output_handle_44A880"
+          },
+          {
+            "kind": "name",
+            "offset": "38099",
+            "local": "438C99",
+            "text": "__dcrt_lowio_initialize_console_output"
+          },
+          {
+            "kind": "name",
+            "offset": "308A6",
+            "local": "4314A6",
+            "text": "__dcrt_set_variable_in_narrow_environment_nolock"
+          },
+          {
+            "kind": "name",
+            "offset": "380B8",
+            "local": "438CB8",
+            "text": "__dcrt_terminate_console_output"
+          },
+          {
+            "kind": "name",
+            "offset": "2E0AB",
+            "local": "42ECAB",
+            "text": "__dcrt_uninitialize_environments_nolock"
+          },
+          {
+            "kind": "name",
+            "offset": "3335A",
+            "local": "433F5A",
+            "text": "__DestructExceptionObject"
+          },
+          {
+            "kind": "name",
+            "offset": "2F8AF",
+            "local": "4304AF",
+            "text": "__doserrno"
+          },
+          {
+            "kind": "name",
+            "offset": "3713C",
+            "local": "437D3C",
+            "text": "__except_validate_context_record"
+          },
+          {
+            "kind": "name",
+            "offset": "497B4",
+            "local": "44A9B4",
+            "text": "__favor"
+          },
+          {
+            "kind": "name",
+            "offset": "3103E",
+            "local": "431C3E",
+            "text": "__fpecode"
+          },
+          {
+            "kind": "name",
+            "offset": "36410",
+            "local": "437010",
+            "text": "__FrameHandler3::FrameUnwindToEmptyState"
+          },
+          {
+            "kind": "name",
+            "offset": "36322",
+            "local": "436F22",
+            "text": "__FrameHandler3::FrameUnwindToState"
+          },
+          {
+            "kind": "name",
+            "offset": "37C12",
+            "local": "438812",
+            "text": "__FrameHandler3::GetCurrentState"
+          },
+          {
+            "kind": "name",
+            "offset": "36428",
+            "local": "437028",
+            "text": "__FrameHandler3::getESTypes"
+          },
+          {
+            "kind": "name",
+            "offset": "32F96",
+            "local": "433B96",
+            "text": "__FrameHandler3::GetRangeOfTrysToCheck"
+          },
+          {
+            "kind": "name",
+            "offset": "37C2F",
+            "local": "43882F",
+            "text": "__FrameHandler3::SetState"
+          },
+          {
+            "kind": "name",
+            "offset": "3346C",
+            "local": "43406C",
+            "text": "__FrameUnwindFilter"
+          },
+          {
+            "kind": "name",
+            "offset": "3520E",
+            "local": "435E0E",
+            "text": "__from_strstr_to_strchr"
+          },
+          {
+            "kind": "name",
+            "offset": "49550",
+            "local": "44A750",
+            "text": "__globallocalestatus_44A750"
+          },
+          {
+            "kind": "name",
+            "offset": "464D8",
+            "local": "4472D8",
+            "text": "__guard_check_icall_fptr"
+          },
+          {
+            "kind": "name",
+            "offset": "38768",
+            "local": "439368",
+            "text": "__hw_cw_sse2"
+          },
+          {
+            "kind": "name",
+            "offset": "36A92",
+            "local": "437692",
+            "text": "__InternalCxxFrameHandler<__FrameHandler3>"
+          },
+          {
+            "kind": "name",
+            "offset": "36821",
+            "local": "437421",
+            "text": "__InternalCxxFrameHandlerWrapper<__FrameHandler3>"
+          },
+          {
+            "kind": "name",
+            "offset": "497B0",
+            "local": "44A9B0",
+            "text": "__isa_available_44A9B0"
+          },
+          {
+            "kind": "name",
+            "offset": "2D607",
+            "local": "42E207",
+            "text": "__isa_available_init"
+          },
+          {
+            "kind": "name",
+            "offset": "48EB0",
+            "local": "44A0B0",
+            "text": "__isa_enabled"
+          },
+          {
+            "kind": "name",
+            "offset": "48EA8",
+            "local": "44A0A8",
+            "text": "__isa_inverted"
+          },
+          {
+            "kind": "name",
+            "offset": "41978",
+            "local": "442778",
+            "text": "__lc_time_c_442778"
+          },
+          {
+            "kind": "name",
+            "offset": "390A3",
+            "local": "439CA3",
+            "text": "__libm_error_support"
+          },
+          {
+            "kind": "name",
+            "offset": "380DA",
+            "local": "438CDA",
+            "text": "__local_stdio_printf_options"
+          },
+          {
+            "kind": "name",
+            "offset": "3A467",
+            "local": "43B067",
+            "text": "__local_stdio_scanf_options"
+          },
+          {
+            "kind": "name",
+            "offset": "42C28",
+            "local": "443A28",
+            "text": "__newclmap_443A28"
+          },
+          {
+            "kind": "name",
+            "offset": "42928",
+            "local": "443728",
+            "text": "__newctype_443728"
+          },
+          {
+            "kind": "name",
+            "offset": "42DA8",
+            "local": "443BA8",
+            "text": "__newcumap_443BA8"
+          },
+          {
+            "kind": "name",
+            "offset": "3076D",
+            "local": "43136D",
+            "text": "__p___argc"
+          },
+          {
+            "kind": "name",
+            "offset": "30773",
+            "local": "431373",
+            "text": "__p___argv"
+          },
+          {
+            "kind": "name",
+            "offset": "3A4DD",
+            "local": "43B0DD",
+            "text": "__p__commode"
+          },
+          {
+            "kind": "name",
+            "offset": "32A72",
+            "local": "433672",
+            "text": "__pctype_func"
+          },
+          {
+            "kind": "name",
+            "offset": "3189A",
+            "local": "43249A",
+            "text": "__raise_securityfailure"
+          },
+          {
+            "kind": "name",
+            "offset": "3179F",
+            "local": "43239F",
+            "text": "__report_gsfailure"
+          },
+          {
+            "kind": "name",
+            "offset": "48F60",
+            "local": "44A160",
+            "text": "__rgcode_page_info"
+          },
+          {
+            "kind": "name",
+            "offset": "48F58",
+            "local": "44A158",
+            "text": "__rgctypeflag"
+          },
+          {
+            "kind": "name",
+            "offset": "470F8",
+            "local": "447EF8",
+            "text": "__rtc_iaa"
+          },
+          {
+            "kind": "name",
+            "offset": "470FC",
+            "local": "447EFC",
+            "text": "__rtc_izz"
+          },
+          {
+            "kind": "name",
+            "offset": "47100",
+            "local": "447F00",
+            "text": "__rtc_taa"
+          },
+          {
+            "kind": "name",
+            "offset": "47104",
+            "local": "447F04",
+            "text": "__rtc_tzz"
+          },
+          {
+            "kind": "name",
+            "offset": "46351",
+            "local": "447151",
+            "text": "__safe_se_handler_table"
+          },
+          {
+            "kind": "name",
+            "offset": "2D465",
+            "local": "42E065",
+            "text": "__scrt_acquire_startup_lock"
+          },
+          {
+            "kind": "name",
+            "offset": "49788",
+            "local": "44A988",
+            "text": "__scrt_current_native_startup_state"
+          },
+          {
+            "kind": "name",
+            "offset": "496A4",
+            "local": "44A8A4",
+            "text": "__scrt_default_matherr"
+          },
+          {
+            "kind": "name",
+            "offset": "2E8CB",
+            "local": "42F4CB",
+            "text": "__scrt_fastfail"
+          },
+          {
+            "kind": "name",
+            "offset": "3A47F",
+            "local": "43B07F",
+            "text": "__scrt_get_dyn_tls_dtor_callback"
+          },
+          {
+            "kind": "name",
+            "offset": "3A479",
+            "local": "43B079",
+            "text": "__scrt_get_dyn_tls_init_callback"
+          },
+          {
+            "kind": "name",
+            "offset": "2D4B4",
+            "local": "42E0B4",
+            "text": "__scrt_initialize_crt"
+          },
+          {
+            "kind": "name",
+            "offset": "3A44A",
+            "local": "43B04A",
+            "text": "__scrt_initialize_default_local_stdio_options"
+          },
+          {
+            "kind": "name",
+            "offset": "2E8BA",
+            "local": "42F4BA",
+            "text": "__scrt_initialize_mta"
+          },
+          {
+            "kind": "name",
+            "offset": "2D515",
+            "local": "42E115",
+            "text": "__scrt_initialize_onexit_tables"
+          },
+          {
+            "kind": "name",
+            "offset": "3A43E",
+            "local": "43B03E",
+            "text": "__scrt_initialize_type_info"
+          },
+          {
+            "kind": "name",
+            "offset": "2E875",
+            "local": "42F475",
+            "text": "__scrt_is_managed_app"
+          },
+          {
+            "kind": "name",
+            "offset": "2D3CE",
+            "local": "42DFCE",
+            "text": "__scrt_is_nonwritable_in_current_image"
+          },
+          {
+            "kind": "name",
+            "offset": "2E85E",
+            "local": "42F45E",
+            "text": "__scrt_is_ucrt_dll_in_use"
+          },
+          {
+            "kind": "name",
+            "offset": "3A46D",
+            "local": "43B06D",
+            "text": "__scrt_is_user_matherr_present"
+          },
+          {
+            "kind": "name",
+            "offset": "48EA0",
+            "local": "44A0A0",
+            "text": "__scrt_native_dllmain_reason"
+          },
+          {
+            "kind": "name",
+            "offset": "4978C",
+            "local": "44A98C",
+            "text": "__scrt_native_startup_lock"
+          },
+          {
+            "kind": "name",
+            "offset": "2D497",
+            "local": "42E097",
+            "text": "__scrt_release_startup_lock"
+          },
+          {
+            "kind": "name",
+            "offset": "2E8BF",
+            "local": "42F4BF",
+            "text": "__scrt_set_unhandled_exception_filter"
+          },
+          {
+            "kind": "name",
+            "offset": "2E9E0",
+            "local": "42F5E0",
+            "text": "__scrt_unhandled_exception_filter"
+          },
+          {
+            "kind": "name",
+            "offset": "2D4ED",
+            "local": "42E0ED",
+            "text": "__scrt_uninitialize_crt"
+          },
+          {
+            "kind": "name",
+            "offset": "2EF6D",
+            "local": "42FB6D",
+            "text": "__security_check_cookie"
+          },
+          {
+            "kind": "name",
+            "offset": "48F00",
+            "local": "44A100",
+            "text": "__security_cookie_44A100"
+          },
+          {
+            "kind": "name",
+            "offset": "48F40",
+            "local": "44A140",
+            "text": "__security_cookie_complement"
+          },
+          {
+            "kind": "name",
+            "offset": "3A363",
+            "local": "43AF63",
+            "text": "__security_init_cookie"
+          },
+          {
+            "kind": "name",
+            "offset": "2EA90",
+            "local": "42F690",
+            "text": "__SEH_epilog4"
+          },
+          {
+            "kind": "name",
+            "offset": "2F680",
+            "local": "430280",
+            "text": "__SEH_epilog4_GS"
+          },
+          {
+            "kind": "name",
+            "offset": "2EA40",
+            "local": "42F640",
+            "text": "__SEH_prolog4"
+          },
+          {
+            "kind": "name",
+            "offset": "2F630",
+            "local": "430230",
+            "text": "__SEH_prolog4_GS"
+          },
+          {
+            "kind": "name",
+            "offset": "394A0",
+            "local": "43A0A0",
+            "text": "__set_fpsr_sse2"
+          }
+        ],
+        "labels_total": 1092
+      }
+    },
+    {
+      "name": "mapandjump-small",
+      "module": "MapAndJump",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\MapAndJump.hem",
+          "sha256": "72722c1b59bb6ad2a37c0315db3a9154cbbd0d0fbded7309926860de5ebe302a",
+          "name": "Map and Jump",
+          "short_name": "Map and Jump",
+          "version": "1.00",
+          "sdk": "0.31",
+          "flags": "00001FD7",
+          "about": [
+            "*****************************************",
+            "* FSC (c) 2007 http://www.fsc-soft.com/ *",
+            "*****************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Message",
+            "title": "MapAndJump Error",
+            "text": [
+              "Your file is refreshingly small. Anything else equally small?..."
+            ],
+            "answer": "",
+            "result": 27
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: MapAndJump.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "base64",
+      "module": "BASE64",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "0:40",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\BASE64.hem",
+          "sha256": "74641e6423162be80c9342c9db9018f7bb5617a43e3febd916b8788f41dd1453",
+          "name": "Marked bytes to BASE64 string",
+          "short_name": "BASE64",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "8000FFDE",
+          "about": [
+            "BASE64 (c).SVD.,2020",
+            "Copies result of BASE64 encoding",
+            "of selected bytes into clipboard"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "GetString",
+            "title": " Block BASE64: ",
+            "text": [
+              " String copied to clipboard. "
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: BASE64.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "bl-file",
+      "module": "BL_FILE",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "0:40",
+        "--hem-answer",
+        "text:00000000"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\BL_FILE.hem",
+          "sha256": "0740d3e14e683d1bec9dc04b6ee979de58dfe91dd91e918fff4cc43a6d99d8bb",
+          "name": "Write block to file",
+          "short_name": "BL_FILE",
+          "version": "1.00",
+          "sdk": "0.52",
+          "flags": "8001FFDE",
+          "about": [
+            "BL_FILE (c).SVD.,2020",
+            "Write marked block to file",
+            "with filename as hex address of block"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "GetString",
+            "title": " Set Output file name ",
+            "text": [
+              "00000000"
+            ],
+            "answer": "text:00000000",
+            "result": 1
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: BL_FILE.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "crack",
+      "module": "CRACK",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "text:C:\\probe\\orig.bin",
+        "--hem-answer",
+        "text:orig.bin.CRK",
+        "--hem-answer",
+        "text:Differences between orig.bin and data.bin",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\crack.hem",
+          "sha256": "decafcb5b7254afabc44353772fe22e04532d8943045fc05b149725ab52bb67a",
+          "name": "Crack",
+          "short_name": "Crack",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "0000FFDF",
+          "about": [
+            " CRACK v.0.004a (c).SVD. "
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "exchanges": [
+          {
+            "service": "GetString",
+            "title": "Open ORIGINAL file for comrare with it ...",
+            "text": [
+              ""
+            ],
+            "answer": "text:C:\\probe\\orig.bin",
+            "result": 1
+          },
+          {
+            "service": "GetString",
+            "title": "Save result as .. ",
+            "text": [
+              "orig.bin.CRK"
+            ],
+            "answer": "text:orig.bin.CRK",
+            "result": 1
+          },
+          {
+            "service": "GetString",
+            "title": " Patch comment ",
+            "text": [
+              "Differences between \"orig.bin\" and \"data.bin\" "
+            ],
+            "answer": "text:Differences between orig.bin and data.bin",
+            "result": 1
+          },
+          {
+            "service": "GetString",
+            "title": " All Ok - CRACK v.0.004a (c).SVD. ",
+            "text": [
+              "Output report is written to file \"orig.bin.CRK\" "
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: crack.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "cursor",
+      "module": "cursor",
+      "arguments": [
+        "--mode",
+        "hex"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\cursor.hem",
+          "sha256": "0f8af2da9c27e123da16fbde5df9a219d6fc2257e94d116636d1d2749d28a01f",
+          "name": "CURSOR",
+          "short_name": "CURSOR",
+          "version": "2.00",
+          "sdk": "0.50",
+          "flags": "0000FFDF",
+          "about": [
+            "CURSOR by .SVD."
+          ]
+        },
+        "result": -1,
+        "error": "Unsupported version of HIEW32.EXE ...",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [
+          "Data execution prevention is off for this run: cursor.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "locate",
+      "module": "Locate",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--offset",
+        "20",
+        "--hem-answer",
+        "2",
+        "--hem-answer",
+        "text:hiewbie probe"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\locate.hem",
+          "sha256": "7f869455e168e8c06474e404b2c9370ae19f5ed02337a841da961e6c3859a789",
+          "name": "Locate",
+          "short_name": "Locate (c).SVD.",
+          "version": "0.00",
+          "sdk": "0.50",
+          "flags": "0000FFDF",
+          "about": [
+            "Locate v.0.001b by .SVD.,Kharkiv,Ukraine",
+            "Save address to file \".\\Locate.txt\"",
+            "Copy address to clipboard"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "Current Location   ",
+            "text": [
+              "Copy to clipboard  ",
+              "Save to Locate.TXT "
+            ],
+            "answer": "2",
+            "result": 2
+          },
+          {
+            "service": "GetString",
+            "title": "Comment for address 20",
+            "text": [
+              ""
+            ],
+            "answer": "text:hiewbie probe",
+            "result": 1
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: locate.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "mbytes2",
+      "module": "MBYTES2",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "0:40",
+        "--hem-answer",
+        "1",
+        "--hem-answer",
+        "1"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\MBYTES2.hem",
+          "sha256": "d9c176f933e2840adf2b36be74a99b196be329e9927aa21ec8f05cf82a055ae1",
+          "name": "Marked bytes to C/Asm/Raw Source",
+          "short_name": "mbytes2src",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "8000FFDE",
+          "about": [
+            "Copies to clipboard Hex string of Selection    "
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "",
+            "text": [
+              "Byte",
+              "Word",
+              "Dword"
+            ],
+            "answer": "1",
+            "result": 1
+          },
+          {
+            "service": "Menu",
+            "title": "",
+            "text": [
+              "C",
+              "Asm",
+              "Raw"
+            ],
+            "answer": "1",
+            "result": 1
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: MBYTES2.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "pe-split",
+      "module": "PE_SPLIT",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "1",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\PE_SPLIT.hem",
+          "sha256": "d307294f445e5c64d3e2fbc063d4d6abea6ce33970bf9f4ae9ab4598e330a670",
+          "name": "PE_SPLIT.HEM - Split & Join PE EXE",
+          "short_name": "PE_SPLIT",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "00000207",
+          "about": [
+            "PE_SPLIT (c).SVD.,2020",
+            "Split PE EXE into sections files",
+            "PE SPLIT/JOIN (c)A.Quincey,1998"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " PE ",
+            "text": [
+              "split",
+              "join "
+            ],
+            "answer": "1",
+            "result": 1
+          },
+          {
+            "service": "GetString",
+            "title": " PE split Ok: ",
+            "text": [
+              " Map file: \"pe.exe.PE\" "
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: PE_SPLIT.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "pe-tail",
+      "module": "PE_TAIL",
+      "arguments": [
+        "--mode",
+        "code",
+        "--offset",
+        "3C040",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\PE_TAIL.hem",
+          "sha256": "33c760b71d2538cbf39424a69b853c06a5c6968b6bc7b3d4198ff5a756f44012",
+          "name": "PE Section Tail?",
+          "short_name": "PE Tail!",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "00001207",
+          "about": [
+            "PE Section Tail address?",
+            "Version 0.000a (c).SVD.,2021",
+            "- Detects if address in PE/PE+ section \"tail\"."
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "exchanges": [
+          {
+            "service": "GetString",
+            "title": " Bad... ",
+            "text": [
+              " MZ+3C040: Tail of section #1 (\".text\") "
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: PE_TAIL.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "pe-time",
+      "module": "PE_TIME",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "1",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "pe-time.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\PE_TIME.hem",
+          "sha256": "a41908dcf7f30833bf352d650d535b37860297fdb9aa129065efd964289c848f",
+          "name": "PE LinkTime <-> FileTime.",
+          "short_name": "PE Time",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "00001207",
+          "about": [
+            "PE_TIME.HEM v.1.0 (c).SVD.",
+            "Sets PE FileTime as LinkTime and vice versa"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "file_changed": true,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "PE Time:",
+            "text": [
+              "FileTime as LinkTime",
+              "LinkTime as FileTime",
+              "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+              "FileTime touch      "
+            ],
+            "answer": "1",
+            "result": 1
+          },
+          {
+            "service": "GetString",
+            "title": " PE Time:",
+            "text": [
+              "  <Enter> =  Set PE FileTime as LinkTime"
+            ],
+            "answer": "Enter",
+            "result": 1
+          },
+          {
+            "service": "GetString",
+            "title": " All Ok ",
+            "text": [
+              " Time corrected "
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: PE_TIME.hem is not marked compatible with it",
+          "the module changed the file on disk itself, outside hiewbie's review"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "pe-win9x",
+      "module": "PE_Win9x",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\PE_WIN9X.hem",
+          "sha256": "8061f202f7090a66ca693420c94d472f84428b9d69767a86751e37bb8f42d5ba",
+          "name": "PE Win9x",
+          "short_name": "PE Win9x",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "00000207",
+          "about": [
+            "PE Win9x (c).SVD.",
+            "Sets OSver/OSsub to 1/4 for run on Win9x+"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "exchanges": [
+          {
+            "service": "GetString",
+            "title": " PE_Win9x.HEM v.0.001 (c).SVD.",
+            "text": [
+              " <Enter> = Set \"OS Ver Maj/Min\" for run on Win9x?"
+            ],
+            "answer": "Enter",
+            "result": 1
+          },
+          {
+            "service": "GetString",
+            "title": " All Ok ",
+            "text": [
+              " PE-file OSver/OSsub is set to 1/4."
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: PE_WIN9X.hem is not marked compatible with it"
+        ],
+        "proposed_edit": {
+          "summary": "-11 +11 bytes in 1 range, 000000B8-000000C2",
+          "ranges": 1,
+          "changed_bytes": "11",
+          "copied": true
+        }
+      },
+      "copy": {
+        "size": 313344,
+        "sha256": "6faeca13cd20b101adb322b901a9ce350d3950e21a62289a15aebd2242aa300c",
+        "changed": [
+          {
+            "offset": "B8",
+            "before": "05",
+            "after": "01"
+          },
+          {
+            "offset": "BA",
+            "before": "01",
+            "after": "00"
+          },
+          {
+            "offset": "C0",
+            "before": "05",
+            "after": "04"
+          },
+          {
+            "offset": "C2",
+            "before": "01",
+            "after": "00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sector-logical",
+      "module": "SECTOR",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-answer",
+        "2",
+        "--hem-answer",
+        "text: Drive: C   Sector: 000000 NumOfSectors: 001 "
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\SECTOR.hem",
+          "sha256": "77610799bd1e9b89e16f723c387f5ede1bd695731931108441cbc198acf917cc",
+          "name": "SECTOR.HEM - Reads sector(s) of drive to a file",
+          "short_name": "SECTOR",
+          "version": "1.00",
+          "sdk": "0.50",
+          "flags": "0000FFDF",
+          "about": [
+            "SECTOR (c).SVD.,2020",
+            "Reads sector(s) of drive to file",
+            "(then open its file manually)   "
+          ]
+        },
+        "result": -1,
+        "error": "Writing LogicalDrive_C_sect_00000_n_001 ...",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": "",
+            "text": [
+              "PhisicalDrive",
+              "LogicalDrive"
+            ],
+            "answer": "2",
+            "result": 2
+          },
+          {
+            "service": "GetString",
+            "title": " SECTOR: ",
+            "text": [
+              " Drive: C   Sector: 000000 NumOfSectors: 001 "
+            ],
+            "answer": "text: Drive: C   Sector: 000000 NumOfSectors: 001 ",
+            "result": 1
+          }
+        ],
+        "notes": [
+          "Data execution prevention is off for this run: SECTOR.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      }
+    },
+    {
+      "name": "hashcalc-window",
+      "module": "HashCalc",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--extension-block",
+        "10:20",
+        "--hem-timeout",
+        "15"
+      ],
+      "input": "data.bin",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module did not answer for 15 seconds and was stopped",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\HashCalc.hem",
+          "sha256": "7ee478f9968713e145c056701e7b9916ce5784a649bae0cfd64ade3e5b367cec",
+          "name": "Hash Calculator",
+          "short_name": "HashCalc",
+          "version": "1.00",
+          "sdk": "0.48",
+          "flags": "0003FFDF",
+          "about": [
+            "*****************",
+            "* FSC (c) 2024. *",
+            "*****************"
+          ]
+        },
+        "result": null,
+        "error": "the module did not answer for 15 seconds and was stopped",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "a console window of the editor's own, as on a desktop",
+      "helper_windows": [
+        {
+          "class": "#32770",
+          "title": "Select Hash Algorithms",
+          "controls": "OK | Cancel | MD&2 | MD&4 | MD&5 | SHA&1 | SHA25&6 | SHA&384 | &SHA512 | C&RC32 (MPEG-2: 04C11DB7 FFFFFFFF) | &CRC<T> | cm_width | cm_poly | cm_init  | cm_refin | cm_refot | cm_xorot | All | None"
+        },
+        {
+          "class": "ComboLBox",
+          "title": "",
+          "controls": ""
+        }
+      ],
+      "helper_exceptions": []
+    },
+    {
+      "name": "msvcundec-window",
+      "module": "MSVCUndec",
+      "arguments": [
+        "--mode",
+        "code",
+        "--hem-timeout",
+        "15"
+      ],
+      "input": "pe.exe",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module did not answer for 15 seconds and was stopped",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\MSVCUndec.hem",
+          "sha256": "f193901a9266a4188dcae7f0bb95ee688e3b6fe76de78ad8b200bba0e485c74f",
+          "name": "MSVC Demangler/Undecorator",
+          "short_name": "MSVCUndec",
+          "version": "1.00",
+          "sdk": "0.48",
+          "flags": "0003FFDF",
+          "about": [
+            "*****************************************",
+            "* FSC (c) 2019. http://www.fsc-soft.com *",
+            "*****************************************"
+          ]
+        },
+        "result": null,
+        "error": "the module did not answer for 15 seconds and was stopped",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "a console window of the editor's own, as on a desktop",
+      "helper_windows": [
+        {
+          "class": "#32770",
+          "title": "",
+          "controls": "&Wrap long lines | &UNDNAME_32_BIT_DECODE | &Always reload replacements"
+        }
+      ],
+      "helper_exceptions": []
+    },
+    {
+      "name": "templuator-window",
+      "module": "TempLuator",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "20",
+        "--hem-peer",
+        "mods\\SciView.hem",
+        "--hem-peer",
+        "mods\\HiewLua.hem"
+      ],
+      "input": "files.zip",
+      "exit_code": 1,
+      "stderr": "hiewbie: the module did not answer for 20 seconds and was stopped",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "mods\\TempLuator.hem",
+          "sha256": "ec5f149ba98ccc6fa020695cc9a61fc4e822041ce9a1f1490f81525a69ff1e8e",
+          "name": "Programmable Template Viewer",
+          "short_name": "TempLuator",
+          "version": "1.03",
+          "sdk": "0.30",
+          "flags": "00000FDF",
+          "about": [
+            "**********************************************",
+            "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
+            "**********************************************"
+          ]
+        },
+        "peers": [
+          {
+            "path": "mods\\SciView.hem",
+            "sha256": "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d",
+            "name": "SciView",
+            "short_name": "SciView",
+            "version": "1.02",
+            "sdk": "0.30",
+            "flags": "00000FDF",
+            "about": [
+              "**********************************************",
+              "* FSC (c) 2007-2009. http://www.fsc-soft.com *",
+              "**********************************************"
+            ]
+          },
+          {
+            "path": "mods\\HiewLua.hem",
+            "sha256": "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6",
+            "name": "Lua interpreter for Hiew",
+            "short_name": "HiewLua",
+            "version": "1.02",
+            "sdk": "0.30",
+            "flags": "00000FDF",
+            "about": [
+              "***********************************************",
+              "*  FSC (c) 2007-2009. http://www.fsc-soft.com *",
+              "***********************************************"
+            ]
+          }
+        ],
+        "hem2hem": [
+          {
+            "requested": "SciView",
+            "result": 0
+          },
+          {
+            "requested": "HiewLua",
+            "result": 0
+          }
+        ],
+        "result": null,
+        "error": "the module did not answer for 20 seconds and was stopped",
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [],
+        "notes": [
+          "Data execution prevention is off for this run: TempLuator.hem is not marked compatible with it"
+        ],
+        "proposed_edit": null
+      },
+      "console": "a console window of the editor's own, as on a desktop",
+      "helper_windows": [
+        {
+          "class": "#32770",
+          "title": "Select Template",
+          "controls": ""
+        },
+        {
+          "class": "tooltips_class32",
+          "title": "",
+          "controls": ""
+        },
+        {
+          "class": "tooltips_class32",
+          "title": "",
+          "controls": ""
+        }
+      ],
+      "helper_exceptions": []
     }
   ],
-  "dynamic_win32_trace": null
+  "dynamic_win32_trace": null,
+  "written_files": [
+    {
+      "name": "00000000",
+      "size": 64,
+      "sha256": "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108"
+    },
+    {
+      "name": "Locate.txt",
+      "size": 52,
+      "sha256": "84c1f40b4e2188fdf40c22bb129ead83395f89a9eb559977097955a123b0b14a",
+      "text": "\n\n;File: \"C:\\probe\\data.bin\"\n\n20 ;;hiewbie probe"
+    },
+    {
+      "name": "LogicalDrive_C_sect_00000_n_001",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "cursor.ini",
+      "size": 7,
+      "sha256": "2fbe9ecfe3d839078594ebb0a324f480a11fae2f0f94df86cbcd3c6926745589"
+    },
+    {
+      "name": "dosstub.bin",
+      "size": 120,
+      "sha256": "bbec96f83a7ebfe16114934dab38b796ae296bfcc8ff6c8bc97511f872dec86d"
+    },
+    {
+      "name": "orig.bin.CRK",
+      "size": 152,
+      "sha256": "b11aa3f820c1f44fb2e3aa5bfeb57a09db7215fedd86353c886ba04516d059e3",
+      "text": "Fixing of \"orig.bin\" \nFile size 256 (0x100)\n\nDifferences between orig.bin and data.bin\ndata.bin\n00000010: 4A 10\n00000020: 7A 20\n00000030: 6A 30\n"
+    },
+    {
+      "name": "pe.exe.pe",
+      "size": 1633,
+      "sha256": "4ac8286b21920b99e8dca4a3d9c7da59260ec4e3c8c58b7dbf214a5d0fea5df5",
+      "text": "PEHeader\n\tcpuType 0x14c\n\tnumSections 0x6\n\tdateStamp 0x6b1dfd61\n\tsymbolTable 0x0\n\tnumSymbols 0x0\n\toptionalHeaderSize 0xe0\n\tflags 0x122\n\tdosStub dosstub.bin\n\nNTOptionalHeader\n\tmagic 0x10b\n\tlinkerMajor 0xe\n\tlinkerMinor 0x0\n\tcodeSize 0x3be00\n\tinitDataSize 0x10600\n\tuninitDataSize 0x0\n\tentryPoint 0x3aee2\n\tcodeBase 0x1000\n\tdataBase 0x0\n\timageBase 0x400000\n\tsectionAlign 0x1000\n\tfileAlign 0x200\n\tosMajor 0x5\n\tosMinor 0x1\n\timageMajor 0x0\n\timageMinor 0x0\n\tsubsystemMajor 0x5\n\tsubsystemMinor 0x1\n\treserved 0x0\n\timageSize 0x51000\n\theadersSize 0x400\n\tchecksum 0x0\n\tsubsystem 0x3\n\tdllFlags 0x8040\n\tstackReserveSize 0x100000\n\tstackCommitSize 0x1000\n\theapReserveSize 0x100000\n\theapCommitSize 0x1000\n\tloaderFlags 0x0\n\tnumDataDirectories 0x10\n\nDataDirectories\n\t;RVA\t\tSize\n\t0x0\t\t0x0\t\t; Export\n\t0x4732c\t\t0x64\t\t; Import\n\t0x0\t\t0x0\t\t; Resource\n\t0x0\t\t0x0\t\t; Exception\n\t0x0\t\t0x0\t\t; Security\n\t0x4e000\t\t0x2ba4\t\t; BaseReloc\n\t0x47108\t\t0x1c\t\t; Debug\n\t0x0\t\t0x0\t\t; Copyright\n\t0x0\t\t0x0\t\t; GlobalPtr\n\t0x44d68\t\t0x18\t\t; TlsData\n\t0x44ca8\t\t0xc0\t\t; LoadConfig\n\t0x0\t\t0x0\t\t; BoundImport\n\t0x47540\t\t0x1b0\t\t; IAT\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\t0x0\t\t0x0\n\nSections\n\t;Name\tVSize\tRVA\tSize\tOffset\tRel\tLines\t#Rel\t#Line\tFlags\t\tFilename\n\t.text\t0x3bc3c\t0x1000\t0x3be00\t0x400\t0x0\t0x0\t0x0\t0x0\t0x60000020\tsection0.bin\n\t.rdata\t0xcbfc\t0x3d000\t0xcc00\t0x3c200\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection1.bin\n\t.data\t0x136c\t0x4a000\t0xa00\t0x48e00\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection2.bin\n\t.gfids\t0x8c\t0x4c000\t0x200\t0x49800\t0x0\t0x0\t0x0\t0x0\t0x40000040\tsection3.bin\n\t.tls\t0x9a\t0x4d000\t0x200\t0x49a00\t0x0\t0x0\t0x0\t0x0\t0xc0000040\tsection4.bin\n\t.reloc\t0x2ba4\t0x4e000\t0x2c00\t0x49c00\t0x0\t0x0\t0x0\t0x0\t0x42000040\tsection5.bin\n"
+    },
+    {
+      "name": "section0.bin",
+      "size": 245248,
+      "sha256": "a88cfaddbc1ab1b2a689f34178960533b9bf6c2ed11c610639ab79cbc0466b49"
+    },
+    {
+      "name": "section1.bin",
+      "size": 52224,
+      "sha256": "7a32fc9fb5866c7d7e0cf5fe51dd0abc7c24cfbc0b6a1e702425d4372563e48f"
+    },
+    {
+      "name": "section2.bin",
+      "size": 2560,
+      "sha256": "e824211e97569cace5bc2bdb7bfde3a7a4fa46bbe47ce127cb3944239a7d72f0"
+    },
+    {
+      "name": "section3.bin",
+      "size": 512,
+      "sha256": "c701e2d40b4d45ff40cd30d3deb6e287c0569fb0b08b8a15b47f5331b9bc520e"
+    },
+    {
+      "name": "section4.bin",
+      "size": 512,
+      "sha256": "cc23049f63d7c87c6cd8814d4efb0d77670cd7ade7e5b9f60be5d5289dcb0b67"
+    },
+    {
+      "name": "section5.bin",
+      "size": 11264,
+      "sha256": "dd2acf7b9740f63ec7db3960e68e84acf0845c5db8c8fbd1311ced8e009d5382"
+    }
+  ]
 }
