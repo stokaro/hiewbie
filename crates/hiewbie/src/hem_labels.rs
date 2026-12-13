@@ -111,7 +111,7 @@ pub(crate) struct Labels {
 impl Labels {
     /// Serves one Names call against the proposals and the user's entries.
     /// `length` is the document length; `to_local` gives the local address of
-    /// a file offset for FIND_NAME.
+    /// a file offset, which tells local user names from global ones.
     pub(crate) fn names(
         &mut self,
         call: &Call<'_>,
@@ -157,15 +157,28 @@ impl Labels {
                 Answer::status(status::OK)
             }
             names::COUNT_LOCAL | names::COUNT_GLOBAL | names::COUNT_NAME => {
-                let proposed = self.labels.iter().filter(|label| !label.comment).count();
-                let shadowed = |entry: &&Existing| {
-                    !entry.comment
-                        && !self
-                            .labels
-                            .iter()
-                            .any(|label| !label.comment && label.offset == entry.offset)
+                // A name is local or global as FIND_NAME reports it.
+                let counted = |local: bool| match call.function {
+                    names::COUNT_LOCAL => local,
+                    names::COUNT_GLOBAL => !local,
+                    _ => true,
                 };
-                let users = existing.iter().filter(shadowed).count();
+                let proposed = self
+                    .labels
+                    .iter()
+                    .filter(|label| !label.comment && counted(label.local.is_some()))
+                    .count();
+                let users = existing
+                    .iter()
+                    .filter(|entry| {
+                        !entry.comment
+                            && !self
+                                .labels
+                                .iter()
+                                .any(|label| !label.comment && label.offset == entry.offset)
+                            && counted(user_local(&to_local, entry.offset).is_some())
+                    })
+                    .count();
                 let count = proposed.saturating_add(users);
                 Answer::status(i32::try_from(count).unwrap_or(i32::MAX))
             }
@@ -208,9 +221,9 @@ impl Labels {
                     existing
                         .iter()
                         .find(|entry| !entry.comment && entry.text == call.text)
-                        .map(|entry| match to_local(entry.offset) {
-                            Some(local) if local != entry.offset => (local, true),
-                            _ => (entry.offset, false),
+                        .map(|entry| match user_local(&to_local, entry.offset) {
+                            Some(local) => (local, true),
+                            None => (entry.offset, false),
                         })
                 });
                 match found {
@@ -293,6 +306,12 @@ impl Labels {
     }
 }
 
+/// The local address of a user's name, when the editor gives its offset one
+/// of its own: such a name is local, and any other is global.
+fn user_local(to_local: impl Fn(u64) -> Option<u64>, offset: u64) -> Option<u64> {
+    to_local(offset).filter(|&local| local != offset)
+}
+
 fn kind(comment: bool) -> &'static str {
     if comment { "comment" } else { "name" }
 }
@@ -362,6 +381,79 @@ mod tests {
         let delete = call(names::DELETE_NAME, None, false, "entry");
         assert_eq!(labels.names(&delete, 0x100, &user, none).status, status::OK);
         assert!(labels.labels.is_empty());
+    }
+
+    #[test]
+    fn name_counts_tell_local_and_global_names_apart() {
+        let mut labels = Labels::default();
+        // The user's name at 20 has a local address of its own; the one at
+        // 30 does not.
+        let user = [
+            Existing {
+                offset: 0x20,
+                comment: false,
+                text: "near".into(),
+            },
+            Existing {
+                offset: 0x30,
+                comment: false,
+                text: "far".into(),
+            },
+        ];
+        let to_local = |offset| {
+            Some(if offset == 0x30 {
+                offset
+            } else {
+                offset + 0x1000
+            })
+        };
+        for (function, offset, local, comment, text) in [
+            (names::ADD_GLOBAL, 0x10, None, false, "first"),
+            (names::ADD_GLOBAL, 0x11, None, false, "second"),
+            (names::ADD_LOCAL, 0x12, Some(0x1012), false, "third"),
+            (names::ADD_GLOBAL, 0x10, None, true, "a comment"),
+            (
+                names::ADD_LOCAL,
+                0x12,
+                Some(0x1012),
+                true,
+                "a local comment",
+            ),
+        ] {
+            let add = Call {
+                function,
+                offset: Some(offset),
+                local,
+                comment,
+                text,
+            };
+            assert_eq!(
+                labels.names(&add, 0x100, &user, to_local).status,
+                status::OK
+            );
+        }
+        let mut count = |function| {
+            labels
+                .names(&call(function, None, false, ""), 0x100, &user, to_local)
+                .status
+        };
+        assert_eq!(count(names::COUNT_LOCAL), 2);
+        assert_eq!(count(names::COUNT_GLOBAL), 3);
+        assert_eq!(count(names::COUNT_NAME), 5);
+        // A global proposal at 20 takes the place of the user's local name.
+        let over = call(names::ADD_GLOBAL, Some(0x20), false, "over");
+        assert_eq!(
+            labels.names(&over, 0x100, &user, to_local).status,
+            status::OK
+        );
+        let mut count = |function| {
+            labels
+                .names(&call(function, None, false, ""), 0x100, &user, to_local)
+                .status
+        };
+        assert_eq!(count(names::COUNT_LOCAL), 1);
+        assert_eq!(count(names::COUNT_GLOBAL), 4);
+        assert_eq!(count(names::COUNT_NAME), 5);
     }
 
     #[test]
