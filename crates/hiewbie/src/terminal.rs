@@ -18,6 +18,8 @@ mod extensions;
 mod fill;
 mod help;
 mod hem;
+#[cfg(windows)]
+mod hem_console;
 mod hex_view;
 mod input;
 mod integer_edit;
@@ -341,6 +343,8 @@ fn run_session(
     let mut file_search_return: Option<Ui<FileSource>> = None;
     let mut scan_background = None;
 
+    #[cfg(windows)]
+    let mut hem_loan = None;
     'draw: loop {
         if let Some(error) = ui.startup_macro_error.take() {
             return Err(io::Error::other(format!("startup macro: {error}")));
@@ -583,6 +587,10 @@ fn run_session(
         }
         scan_background = None;
         save_feedback = None;
+        #[cfg(windows)]
+        if hem_console::serve(&mut ui, &mut terminal, &mut hem_loan)? {
+            continue 'draw;
+        }
         let input_caret = ui.has_input_caret();
         guard.set_input_caret(input_caret)?;
         if !input_caret && ui.screen_export.is_some() {

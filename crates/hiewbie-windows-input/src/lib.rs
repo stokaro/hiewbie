@@ -4,12 +4,14 @@
 
 mod clipboard;
 mod control;
+mod lend;
 mod state;
 
 pub use clipboard::{
     ClipboardError, read_clipboard_text, write_oem_clipboard_text, write_unicode_clipboard_text,
 };
 pub use control::{ConsoleControl, finish_console_session};
+pub use lend::{LentConsole, screen_row};
 pub use state::ConsoleState;
 
 use std::{
@@ -202,6 +204,30 @@ impl ConsoleInput {
             WriteConsoleInputW(self.0.as_raw_handle(), &record, 1, &mut written)
         })?;
         Ok(self.waiting_records()? == waiting)
+    }
+
+    /// Queues the press and release of a key, as typing would. Tests use it
+    /// to give keys to a program that reads the console itself.
+    pub fn push_key(&self, virtual_key: u16, unit: u16) -> io::Result<()> {
+        let record = |down: bool| INPUT_RECORD {
+            EventType: KEY_EVENT as u16,
+            Event: INPUT_RECORD_0 {
+                KeyEvent: KEY_EVENT_RECORD {
+                    bKeyDown: i32::from(down),
+                    wRepeatCount: 1,
+                    wVirtualKeyCode: virtual_key,
+                    uChar: KEY_EVENT_RECORD_0 { UnicodeChar: unit },
+                    ..Default::default()
+                },
+            },
+        };
+        let records = [record(true), record(false)];
+        let mut written = 0;
+        // SAFETY: both records are initialized, and the owned file keeps the
+        // handle live.
+        state::status(unsafe {
+            WriteConsoleInputW(self.0.as_raw_handle(), records.as_ptr(), 2, &mut written)
+        })
     }
 
     fn waiting_records(&self) -> io::Result<u32> {

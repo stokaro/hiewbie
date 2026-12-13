@@ -3270,8 +3270,14 @@ a changed file asks again.
 
 The module's messages, windows, menus with their function keys, and text and byte
 input appear as dialogs. In byte input, Tab switches between text and
-hexadecimal. While the module works, Escape asks it to stop through its key
-check, and a second Escape ends the helper. When the module returns, a review
+hexadecimal. While the module works and asks nothing, the console is its own,
+as in HIEW: the editor neither draws nor reads keys, so a module such as Map and
+Jump can draw its own screen and read arrow keys. Only a wait message the module
+asks for is drawn. When the module asks something, the editor takes the screen
+back for the dialog and then returns the module's screen and console modes to
+it. Escape reaches the module's key check. An Escape that the module leaves
+unread for half a second asks it to stop and shows the run, and a second Escape
+ends the helper. When the module returns, a review
 shows its result, notes, the edit it proposes and the names and comments it adds.
 **F4** keeps the names and comments as the module's own entries in Names, and
 **F4** again removes them. **F5** applies the edit as one undo step; keep the
