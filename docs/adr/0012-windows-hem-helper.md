@@ -42,8 +42,10 @@ The helper process has further benefits:
   module without such threads loses no time. `--run-hem` then takes the keys
   that wait in the console input and reports them as `console_keys`, so they
   do not reach the shell. Without a console, standard input is `NUL` as well.
-- A module that keeps state between calls, such as XorBlock's last mask,
-  keeps it, because one helper serves one module for the whole session.
+- A module keeps its state for one run: the editor unloads the module and
+  ends the helper when the run ends. HIEW keeps a module loaded until it
+  exits, so a module that remembers something between calls, such as
+  XorBlock's last mask, forgets it here.
 
 The helper is not a sandbox. The module runs with the user's rights and can use
 any Windows API. The documentation says so, and the editor must ask for consent
