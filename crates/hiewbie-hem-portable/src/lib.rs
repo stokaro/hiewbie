@@ -21,6 +21,7 @@ const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
+const MAX_GATEWAY_CALLS: usize = 65_536;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "EnterCriticalSection",
     "FreeEnvironmentStringsW",
@@ -52,6 +53,7 @@ pub struct Limits {
     pub memory_bytes: usize,
     pub gateway_heap_bytes: usize,
     pub gateway_io_bytes: u64,
+    pub gateway_calls: usize,
     pub instructions: usize,
     pub host_calls: usize,
     pub scheduler_steps: usize,
@@ -64,6 +66,7 @@ impl Default for Limits {
             memory_bytes: 64 << 20,
             gateway_heap_bytes: 64 << 10,
             gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
+            gateway_calls: 16_384,
             instructions: 10_000_000,
             host_calls: 16_384,
             scheduler_steps: 1_000_000,
@@ -118,18 +121,31 @@ struct GatewayState {
     io_limit: u64,
     io_bytes: u64,
     io_failure: Option<GatewayIoFailure>,
+    call_limit: usize,
+    calls: usize,
+    active: bool,
+    call_failure: Option<GatewayCallFailure>,
     denied: Vec<String>,
     notes: Vec<String>,
 }
 
 impl GatewayState {
-    fn new(exchange: Box<dyn GatewayExchange>, heap: GuestHeap, io_limit: u64) -> Self {
+    fn new(
+        exchange: Box<dyn GatewayExchange>,
+        heap: GuestHeap,
+        io_limit: u64,
+        call_limit: usize,
+    ) -> Self {
         Self {
             exchange,
             heap,
             io_limit,
             io_bytes: 0,
             io_failure: None,
+            call_limit,
+            calls: 0,
+            active: false,
+            call_failure: None,
             denied: Vec::new(),
             notes: Vec::new(),
         }
@@ -167,6 +183,36 @@ impl GatewayState {
             self.io_failure = Some(failure);
         }
     }
+
+    fn begin_call(&mut self) -> bool {
+        if self.active {
+            if self.call_failure.is_none() {
+                self.note("portable HEM gateway callback recursion is not enabled".into());
+                self.call_failure = Some(GatewayCallFailure::Reentrant);
+            }
+            return false;
+        }
+        if self.calls >= self.call_limit {
+            if self.call_failure.is_none() {
+                self.note(format!(
+                    "portable HEM gateway call limit reached: used {}, limit {}",
+                    self.calls, self.call_limit
+                ));
+                self.call_failure = Some(GatewayCallFailure::Count {
+                    used: self.calls,
+                    limit: self.call_limit,
+                });
+            }
+            return false;
+        }
+        self.calls += 1;
+        self.active = true;
+        true
+    }
+
+    fn end_call(&mut self) {
+        self.active = false;
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -174,6 +220,12 @@ struct GatewayIoFailure {
     used: u64,
     requested: u64,
     limit: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GatewayCallFailure {
+    Count { used: usize, limit: usize },
+    Reentrant,
 }
 
 #[derive(Debug)]
@@ -281,6 +333,11 @@ pub enum Error {
         requested: u64,
         limit: u64,
     },
+    GatewayCallLimit {
+        used: usize,
+        limit: usize,
+    },
+    GatewayReentry,
     Retired,
     Unloaded,
     SchedulerLimit(usize),
@@ -315,6 +372,13 @@ impl std::fmt::Display for Error {
             } => write!(
                 formatter,
                 "portable HEM cumulative gateway I/O limit reached: used {used}, requested {requested}, limit {limit} bytes"
+            ),
+            Self::GatewayCallLimit { used, limit } => write!(
+                formatter,
+                "portable HEM gateway call limit reached: used {used}, limit {limit}"
+            ),
+            Self::GatewayReentry => formatter.write_str(
+                "portable HEM gateway callback recursion is not enabled by this profile",
             ),
             Self::Retired => write!(
                 formatter,
@@ -431,18 +495,19 @@ impl host::FileSystem for RestrictedHost {
             self.deny("filesystem write");
             return Err(host::ERROR::ACCESS_DENIED);
         }
-        let bytes = self
-            .files
-            .get(&Self::file_name(path))
-            .ok_or(host::ERROR::FILE_NOT_FOUND)?;
+        let Some(bytes) = self.files.get(&Self::file_name(path)) else {
+            self.deny("filesystem read outside selected module");
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
         Ok(Box::new(MemoryFile(Cursor::new(bytes.clone()))))
     }
 
     fn stat(&self, path: &host::WindowsPath) -> Result<host::Stat, host::ERROR> {
-        self.files
-            .get(&Self::file_name(path))
-            .map(|bytes| file_stat(bytes.len()))
-            .ok_or(host::ERROR::FILE_NOT_FOUND)
+        let Some(bytes) = self.files.get(&Self::file_name(path)) else {
+            self.deny("filesystem metadata outside selected module");
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        Ok(file_stat(bytes.len()))
     }
 
     fn read_dir(&self, _path: &host::WindowsPath) -> Result<Box<dyn host::ReadDir>, host::ERROR> {
@@ -610,6 +675,12 @@ impl Runtime {
                 limits.gateway_io_bytes
             )));
         }
+        if limits.gateway_calls == 0 || limits.gateway_calls > MAX_GATEWAY_CALLS {
+            return Err(Error::Create(format!(
+                "gateway call limit is {}; supported range is 1..={MAX_GATEWAY_CALLS}",
+                limits.gateway_calls
+            )));
+        }
         let module_name = module_name
             .rsplit(['/', '\\'])
             .next()
@@ -641,6 +712,7 @@ impl Runtime {
             Box::new(exchange),
             GuestHeap::new(heap_address, heap_length),
             limits.gateway_io_bytes,
+            limits.gateway_calls,
         )));
         Ok(Self {
             module_name,
@@ -736,6 +808,14 @@ impl Runtime {
             if !self.machine.run() {
                 if let Some(operation) = self.host.denied.get() {
                     return Err(Error::DeniedHostOperation(operation));
+                }
+                if let Some(failure) = self.gateway.borrow().call_failure {
+                    return Err(match failure {
+                        GatewayCallFailure::Count { used, limit } => {
+                            Error::GatewayCallLimit { used, limit }
+                        }
+                        GatewayCallFailure::Reentrant => Error::GatewayReentry,
+                    });
                 }
                 if let Some(failure) = self.gateway.borrow().io_failure {
                     return Err(Error::GatewayIoLimit {
@@ -954,16 +1034,25 @@ impl GatewayHost for PortableGateway<'_> {
 }
 
 fn serve_gateway(call: GuestCall<'_>, state: &Rc<RefCell<GatewayState>>) -> Result<u32, String> {
-    let packet = call.argument_u32(0).map_err(|error| error.to_string())?;
-    let mut host = PortableGateway {
-        call,
-        state: Rc::clone(state),
-    };
-    let result = gateway::serve(&mut host, packet);
+    if !state.borrow_mut().begin_call() {
+        return Err("gateway callback limit reached".into());
+    }
+    let result = (|| {
+        let packet = call.argument_u32(0).map_err(|error| error.to_string())?;
+        let mut host = PortableGateway {
+            call,
+            state: Rc::clone(state),
+        };
+        Ok(gateway::serve(&mut host, packet) as u32)
+    })();
+    state.borrow_mut().end_call();
+    if state.borrow().call_failure.is_some() {
+        return Err("gateway callback limit reached".into());
+    }
     if state.borrow().io_failure.is_some() {
         return Err("cumulative gateway I/O limit reached".into());
     }
-    Ok(result as u32)
+    result
 }
 
 pub struct Loaded {
@@ -1390,7 +1479,20 @@ mod tests {
         file.read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, [1, 2, 3]);
         assert_eq!(file.stat().unwrap().size, 3);
+        assert!(
+            host.open(
+                host::WindowsPath::new("another.hem"),
+                host::FileOptions::read()
+            )
+            .is_err()
+        );
+        assert_eq!(
+            state.denied.get(),
+            Some("filesystem read outside selected module")
+        );
 
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Rc::clone(&state));
         let mut write = host::FileOptions::read();
         write.write = true;
         assert!(
@@ -1398,12 +1500,13 @@ mod tests {
                 .is_err()
         );
         assert_eq!(state.denied.get(), Some("filesystem write"));
-        assert!(
-            host.open(
-                host::WindowsPath::new("another.hem"),
-                host::FileOptions::read()
-            )
-            .is_err()
+
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Rc::clone(&state));
+        assert!(host.stat(host::WindowsPath::new("another.hem")).is_err());
+        assert_eq!(
+            state.denied.get(),
+            Some("filesystem metadata outside selected module")
         );
     }
 
@@ -1590,7 +1693,7 @@ mod tests {
 
     #[test]
     fn cumulative_gateway_io_is_bounded_and_reports_the_first_excess() {
-        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 7);
+        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 7, 1);
         assert!(state.charge_io(3));
         assert!(state.charge_io(4));
         assert!(!state.charge_io(1));
@@ -1621,6 +1724,38 @@ mod tests {
                 error
                     .to_string()
                     .contains("cumulative gateway I/O limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn gateway_call_count_and_reentry_are_bounded_before_packet_decoding() {
+        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 1, 1);
+        assert!(state.begin_call());
+        assert!(!state.begin_call());
+        assert_eq!(state.call_failure, Some(GatewayCallFailure::Reentrant));
+        state.end_call();
+
+        let mut state = GatewayState::new(Box::new(RejectAll), GuestHeap::new(0x1000, 0x20), 1, 1);
+        assert!(state.begin_call());
+        state.end_call();
+        assert!(!state.begin_call());
+        assert_eq!(
+            state.call_failure,
+            Some(GatewayCallFailure::Count { used: 1, limit: 1 })
+        );
+
+        for gateway_calls in [0, MAX_GATEWAY_CALLS + 1] {
+            let limits = Limits {
+                gateway_calls,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid gateway call limit must fail");
+            assert!(
+                error.to_string().contains("gateway call limit is"),
                 "{error}"
             );
         }
@@ -1849,6 +1984,19 @@ mod tests {
             loaded.invoke(abi::Invocation::default()),
             Err(Error::Retired)
         ));
+        drop(loaded);
+
+        let limits = Limits {
+            gateway_calls: 1,
+            ..Limits::default()
+        };
+        let (limited, record, loaded) =
+            try_original_module("xorblock.hem", &xor, true, OriginalPolicy::Accept, limits);
+        assert_eq!(
+            limited.unwrap_err().to_string(),
+            "portable HEM gateway call limit reached: used 1, limit 1"
+        );
+        assert_eq!(record.borrow().document, original_document());
         drop(loaded);
 
         let (result, record, _successor) =

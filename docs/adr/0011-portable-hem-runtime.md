@@ -117,13 +117,15 @@ It denies filesystem writes and enumeration, GUI, audio, and other host
 authority through the engine host. Its current default ceilings are 16 MiB for
 the selected module, 64 MiB of guest memory, a separate 64 KiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
-instructions, 16,384 host calls, 1,000,000 scheduler steps, and 64 KiB of
-captured stdout. The gateway heap is configurable only from one byte through
-256 KiB, and the cumulative I/O ceiling only from one byte through 256 MiB. The
-heap zeroes new and grown storage, tracks exact allocation ownership, preserves
-a block when reallocation fails, and coalesces released space. Guest memory
-access and callback invocation use checked safe interfaces, and the crate
-forbids unsafe code.
+instructions, 16,384 total host calls, 16,384 HEM gateway callbacks,
+1,000,000 scheduler steps, and 64 KiB of captured stdout. The gateway heap is
+configurable only from one byte through 256 KiB, cumulative I/O only from one
+byte through 256 MiB, and gateway calls from one through 65,536. Gateway
+callback depth is one: a recursive entry is rejected before its packet pointer
+is read. The heap zeroes new and grown storage, tracks exact allocation
+ownership, preserves a block when reallocation fails, and coalesces released
+space. Guest memory access and callback invocation use checked safe interfaces,
+and the crate forbids unsafe code.
 
 The gateway in this checkpoint uses the same checked packet translator and
 owned `Request`/`Reply` values as the native Windows helper. An explicit test
@@ -143,7 +145,9 @@ calls are rejected without re-entering the guest, while a separately created
 successor starts with fresh machine and gateway state. The original XorBlock
 regression also sets a three-byte cumulative I/O ceiling: its first four-byte
 read stops the call before the exchange can publish bytes, retires the
-instance, and leaves a clean successor able to complete the operation.
+instance, and leaves a clean successor able to complete the operation. A
+separate one-call profile stops XorBlock's next gateway entry before packet
+decoding and likewise publishes no bytes.
 
 This is lifecycle and gateway evidence, not an editor adapter. The
 original-module exchange is test-only: it does not produce an editor proposal,
@@ -309,11 +313,13 @@ Rust or JavaScript adapter can suspend a host call and re-enter guest code.
 records the exact generated artifacts and result.
 
 The initial production profile therefore defers repeated prompts and callbacks
-that cross the portable runtime boundary. #516 and #517 must add those paths,
-separate prompt wait time from active execution time, reject a late reply to a
-retired worker or ticket, bound callback recursion, and retain module state only
-within an explicit instance. Worker termination must reset it. Document rollback
-must not pretend to roll back module globals.
+that cross the portable runtime boundary. Its current callback depth of one
+rejects recursive gateway entry rather than simulating support. #516 and #517
+must add those paths, separate prompt wait time from active execution time,
+reject a late reply to a retired worker or ticket, qualify deeper callback
+recursion, and retain module state only within an explicit instance. Worker
+termination must reset it. Document rollback must not pretend to roll back
+module globals.
 
 ## Decision adoption
 
@@ -337,8 +343,9 @@ reads, and 32 open callbacks. Its Wasm memory maximum is 320 MiB.
 These are experiment limits, not automatically sufficient production limits.
 The production-crate checkpoint now separately bounds guest memory, gateway
 heap, cumulative requested document I/O, instructions, host calls, scheduler
-steps, and captured stdout; the remaining initialization/execution/teardown,
-callback, prompt, and supervised-process budgets remain open.
+steps, gateway callback count/depth, and captured stdout; the remaining
+initialization/execution/teardown, prompt, and supervised-process budgets remain
+open.
 The browser artifact is 2,075,504 bytes and used about 258 MiB of Wasm linear
 memory in the six original-module cases. A 2 MiB `REP STOSB` also demonstrates
 that an instruction counter does not bound host work. #516 and #517 must add aggregate
