@@ -3328,10 +3328,14 @@ undo step; keep the results first. **F8** or Escape closes the review and discar
 the edit. A module that fails, crashes or is stopped leaves the document as it was,
 and the next run starts a new helper. A module can also change the file on disk
 itself, as PE CheckSum Adjuster does. When the file's length, modification time
-or contents (for files up to 64 MiB) differ after the run, the review says so and
-drops the module's proposed edit, which describes the old bytes; closing the
-review reads the file again, as Alt+F4 does. For a larger file, the module's
-request to read the file again also does that when it proposed no edit.
+or contents differ after the run, the review says so and drops the module's
+proposed edit, which describes the old bytes; closing the review reads the file
+again, as Alt+F4 does. Contents are compared by hash for files up to 64 MiB. A
+larger file is not read: Windows tells the editor when any program writes it
+during the run, also through a mapped view, which keeps the modification time.
+Where Windows cannot watch the file, the review says that the module may have
+changed it, drops the proposed edit and reads the file again too. Reading the
+file again waits for unsaved edits to be saved or discarded.
 
 A module may ask for another module by its short name (Hem2Hem), as CalcLuator
 asks for SciView and HiewLua. F11 then looks in the `Hem` folder for a module
@@ -3408,7 +3412,9 @@ about services it used that hiewbie does not provide yet. When the module asks
 the editor to read the file again, the report says so (`reload` in JSON). When
 the module changed the file on disk itself, the report says that too
 (`file_changed`), drops the proposed edit and writes no copy; the command then
-fails if `--extension-copy` was given. `--json` prints the same as a schema version 2 object.
+fails if `--extension-copy` was given. For a file above 64 MiB that Windows could
+not watch, the report says that the module may have changed it
+(`file_unverified`) and does the same. `--json` prints the same as a schema version 2 object.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.
