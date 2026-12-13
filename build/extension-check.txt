@@ -58,7 +58,7 @@ Proposed edit: 4 bytes in 1 range, 00000004-00000007
 
 Extension: Same bytes nearby 1.0.0 (same-bytes)
 Input: document FO 0000000000000000+33
-Message: 1 copies of the 4 bytes at the cursor within 32 KiB
+Message: 1 copy of the 4 bytes at the cursor within 32 KiB
 Findings (1):
   FO 000000000000002D+4 same as the cursor
 

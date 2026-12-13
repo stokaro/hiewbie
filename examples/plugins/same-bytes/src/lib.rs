@@ -119,7 +119,11 @@ fn draw() -> i32 {
     total += side;
     report.text(b"M ");
     report.number(total as u64);
-    report.text(b" copies of the 4 bytes at the cursor within 32 KiB\n");
+    report.text(if total == 1 {
+        b" copy of the 4 bytes at the cursor within 32 KiB\n"
+    } else {
+        b" copies of the 4 bytes at the cursor within 32 KiB\n"
+    });
     report.len as i32
 }
 
