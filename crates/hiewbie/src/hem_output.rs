@@ -356,6 +356,16 @@ fn answer(request: Asked, answers: &mut std::vec::IntoIter<String>) -> (Reply, O
             let result = if stop { status::KEY_BREAK } else { status::OK };
             return (Reply::Status(result), None);
         }
+        // Peers come only from --hem-peer, which the helper loaded at start.
+        Asked::Peer { .. } => {
+            return (
+                Reply::Text {
+                    status: status::MODULE_NOT_FOUND,
+                    text: String::new(),
+                },
+                None,
+            );
+        }
         other => return (Reply::Status(status::ERROR), Some(unexpected(&other))),
     };
     let result = match &reply {

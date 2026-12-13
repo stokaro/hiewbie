@@ -116,7 +116,12 @@ followed by a new run. Two more tests run a module the user supplies, named in
 `HIEWBIE_HEM_XORBLOCK` or `HIEWBIE_HEM_PEENTRY` and checked against the hash in
 the reference record. In the reference container, XorBlock 1.00 changed the
 marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed the same three
-header bytes as with `--run-hem`, both from F11.
+header bytes as with `--run-hem`, both from F11. A renamed copy of the fixture
+in the `Hem` folder plays a peer that F11 loads on request: refused, once, and
+always allowed. With `HIEWBIE_HEM_CALCLUATOR`, `HIEWBIE_HEM_SCIVIEW` and
+`HIEWBIE_HEM_HIEWLUA`, CalcLuator 1.02 runs from F11 with SciView and HiewLua
+in the folder: F11 asks for each, both load, and SciView's window then waits
+until the test stops the module.
 
 Public third-party modules may not be redistributed, so they are not in the
 repository or CI. The records are reference runs of hiewbie alone: licensed
@@ -201,6 +206,21 @@ folder at startup, so any of them can answer. The helper loads only the module
 to run and the peers that the user names with `--hem-peer`. Each peer is native
 code, and loading a module because it sits in the same folder would run code
 the user did not choose.
+
+In F11 the helper also asks the editor when a module requests a gate that no
+loaded module offers. The editor looks in the `Hem` folder for a file whose name
+without `.hem` matches the short name, ignoring ASCII case: `SciView.hem` for
+"SciView". A file with a saved grant loads at once; any other needs the user's
+answer in a dialog that names the asking module, the file and its SHA-256. This
+keeps HIEW's result, the gate is there when asked for, without running code the
+user did not choose. File names stand in for short names because a short name is
+known only after the module's load code ran. CalcLuator, TempLuator and the
+modules they call match; the SDK's Sample2 registers "Sample TWO" and needs a
+rename. A loaded file that registers a different short name stays loaded until
+the run ends, and the request gets "not found" with a note. If the run turned
+DEP on, a peer that is not marked compatible with it is refused with a note:
+Windows does not let a process turn DEP off again. `--run-hem` loads only the
+peers named with `--hem-peer`.
 
 Peers load in the same process after the module, in the order given, at most
 16. Each receives its own handle (2, 3 and so on) and may register only a
@@ -314,8 +334,9 @@ a stop drops the module's writes, and the next run starts a new helper.
   manifest row names it, and packaging checks its header and imports and
   records its notices. The ARM64 archive does not carry it yet: the ARM64
   runner has not shown that it can build and run the x86 helper.
-- F11 does not load Hem2Hem peers yet. Loading every granted module as a
-  peer, as HIEW loads its folder, would run each one's load code on every run.
+- F11 loads a Hem2Hem peer only when a module asks for it, and only a file with
+  a grant or the user's answer. Loading every granted module as a peer, as HIEW
+  loads its folder, would run each one's load code on every run.
 - The terminal dialogs, the review and the F11 rows serve the shared request
   types, so the portable backend in #517 can reuse them.
 - Other platforms cannot load these DLLs. The portable research in
