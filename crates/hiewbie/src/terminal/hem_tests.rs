@@ -247,6 +247,61 @@ fn the_fixture_runs_from_f11_and_its_edit_is_one_undo_step() {
 }
 
 #[test]
+fn names_and_colors_of_the_fixture_show_at_once_and_f4_keeps_them() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original: Vec<u8> = (0..=255).collect();
+    let (_directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    ui.editor
+        .dispatch(Command::GotoFileTarget(FileOffset::new(0x40)))
+        .unwrap();
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    alt(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    // The eighth item labels the cursor and colors four bytes from it.
+    for _ in 0..7 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Got fixture name"), "{text}");
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("2 names, 1 comments, 1 colored ranges (shown)"),
+        "{text}"
+    );
+    assert!(text.contains("F3 clear | F4 keep"), "{text}");
+    let at = FileOffset::new;
+    for offset in 0x40..0x44 {
+        assert_eq!(
+            ui.editor.extension_color(at(offset)),
+            Some(hiewbie_core::annotations::MarkColor::Cyan)
+        );
+    }
+    assert!(!ui.annotation_visit.dirty);
+    key(&mut ui, KeyCode::F(4));
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("Added 2 names, 1 comment and 1 colored range"),
+        "{text}"
+    );
+    assert!(text.contains("(kept)"), "{text}");
+    assert!(ui.annotation_visit.dirty);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(
+        ui.editor.annotation_color(at(0x43)),
+        Some(hiewbie_core::annotations::MarkColor::Cyan)
+    );
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn a_stopped_module_leaves_the_document_and_the_next_run_works() {
     let Some(module) = fixture() else {
         return;

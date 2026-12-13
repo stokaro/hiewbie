@@ -2,12 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::annotations::MarkColor;
+use crate::annotations::{MAX_ANNOTATIONS, MAX_COLOR_MARKS, MarkColor};
 use crate::formats::FileRange;
 use crate::{DocumentRevision, FileOffset};
 
-/// The most marks one extension may show: as many as a report has findings.
-pub(super) const MAX_EXTENSION_MARKS: usize = 4096;
+/// The most marks one extension may show: as many as it could keep, a name or
+/// comment for every annotation and every colored range a HEM module gives.
+pub(super) const MAX_EXTENSION_MARKS: usize = MAX_ANNOTATIONS + MAX_COLOR_MARKS;
 
 /// A range an extension reported and what it says about it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,9 +28,13 @@ pub(super) struct ExtensionMarks {
     pub(super) owner: String,
     pub(super) revision: DocumentRevision,
     pub(super) marks: Vec<ExtensionMark>,
-    /// From each offset on, up to the next one, the mark that describes the
-    /// bytes. Every byte on the screen looks here, several times a frame.
+    /// From each offset on, up to the next one, the mark with a label that
+    /// describes the bytes. Every byte on the screen looks here, several times
+    /// a frame.
     closest: Vec<(u64, Option<usize>)>,
+    /// The same for the marks with a color. A HEM module colors ranges
+    /// without a label and names single bytes inside them.
+    colored: Vec<(u64, Option<usize>)>,
 }
 
 impl ExtensionMarks {
@@ -38,25 +43,37 @@ impl ExtensionMarks {
         Self {
             owner: owner.into(),
             revision,
-            closest: closest(&marks),
+            closest: closest(&marks, |mark| !mark.label.is_empty()),
+            colored: closest(&marks, |mark| mark.color.is_some()),
             marks,
         }
     }
 
-    /// The shortest mark over this byte, and the first one of that length.
+    /// The shortest mark with a label over this byte, and the first one of
+    /// that length.
     pub(super) fn at(&self, offset: FileOffset) -> Option<&ExtensionMark> {
-        let next = self
-            .closest
-            .partition_point(|&(start, _)| start <= offset.get());
-        let (_, index) = self.closest[..next].last()?;
+        self.find(&self.closest, offset)
+    }
+
+    /// The shortest mark with a color over this byte.
+    pub(super) fn colored_at(&self, offset: FileOffset) -> Option<&ExtensionMark> {
+        self.find(&self.colored, offset)
+    }
+
+    fn find(&self, index: &[(u64, Option<usize>)], offset: FileOffset) -> Option<&ExtensionMark> {
+        let next = index.partition_point(|&(start, _)| start <= offset.get());
+        let (_, index) = index[..next].last()?;
         self.marks.get((*index)?)
     }
 }
 
-fn closest(marks: &[ExtensionMark]) -> Vec<(u64, Option<usize>)> {
+fn closest(
+    marks: &[ExtensionMark],
+    included: impl Fn(&ExtensionMark) -> bool,
+) -> Vec<(u64, Option<usize>)> {
     // At each place where a mark starts or ends, the ones that do.
     let mut changes: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
-    for (index, mark) in marks.iter().enumerate() {
+    for (index, mark) in marks.iter().enumerate().filter(|(_, mark)| included(mark)) {
         let start = mark.range.offset.get();
         for place in [start, start.saturating_add(mark.range.len)] {
             changes.entry(place).or_default().push(index);
@@ -104,7 +121,7 @@ mod tests {
                         color: None,
                     })
                     .collect();
-                let index = closest(&marks);
+                let index = closest(&marks, |_| true);
                 for byte in 0..80 {
                     let expected = marks
                         .iter()
