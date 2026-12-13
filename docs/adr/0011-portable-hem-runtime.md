@@ -10,13 +10,23 @@
 ## Decision
 
 Select a **restricted portable interpreter adapter** for
-unchanged x86 PE32 HEM DLLs. The research uses the pure-Rust retrowin32
-interpreter at revision
-`7c9243072755da54054bcaa9e1351371af638ded` as a comparison candidate. That
-revision is the upstream project's abandonment commit, not a maintained or
-qualified production dependency. Production work must extract, maintain, and
-qualify the selected foundation behind hiewbie-owned boundaries. Keep it outside
-the normal editor dependency graph until those stories pass.
+unchanged x86 PE32 HEM DLLs. The research used the pure-Rust retrowin32
+interpreter at upstream revision
+`7c9243072755da54054bcaa9e1351371af638ded`, which is the upstream project's
+abandonment commit. Production development now uses the hiewbie-owned
+[`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
+pinned at `b791f836e0f637bbf401734b933e5cd16c28c170`. Maintaining the narrow fork
+was selected over copying interpreter files into the MIT workspace: it preserves
+the Apache-2.0 boundary and history while the required subset and its notices are
+still being established. Reconsider extraction only if the maintained surface
+becomes smaller and its file-level provenance is complete.
+
+The fork enters the workspace only through the separate
+`hiewbie-hem-portable` crate. The ordinary editor does not depend on that crate
+or on retrowin32. The crate is an implementation checkpoint, not a packaged or
+selectable feature; process supervision, gateway services, editor transactions,
+frontend integration, notices, and the complete target matrix remain production
+gates.
 
 The first profile is explicitly limited to PeEntryPointHere 1.05 and XorBlock
 1.00 and the HEM/Win32 services their recorded scenarios exercised. Adding a
@@ -71,8 +81,33 @@ and HEM binaries are not stored in the repository or CI artifacts.
 | --- | --- | --- |
 | ARET static translation | All seven upstream fixtures failed at the shared WASI runtime. The generated HEM DLL was then accepted by the PE loader, but its exported `Hem_Load` was not recovered and the `--entry` Wasm attempt stopped before C generation | Defer |
 | Theseus static translation | Its previously translated WinAPI example printed `hello` in Chromium 159. Feeding the generated HEM DLL to `tc` stopped at the command boundary because `.dll` is not an accepted input suffix | Defer |
-| retrowin32 pure-Rust interpreter | Generated HEM ABI fixture, unchanged PeEntryPointHere and XorBlock, native hosts and Chromium worker | Selected research direction; production qualification remains open |
+| retrowin32 pure-Rust interpreter | Generated HEM ABI fixture, unchanged PeEntryPointHere and XorBlock, native hosts and Chromium worker; the maintained fork separately loads and registers the generated fixture on macOS arm64 | Selected implementation foundation; production qualification remains open |
 | Unicorn 2.1.4 | Unchanged PeEntryPointHere on macOS arm64 and Linux x86-64 through six implemented gateway operations; an accepted run makes seven calls | Development oracle only |
+
+### Production implementation checkpoint
+
+The first production-code checkpoint is deliberately smaller than the research
+replay. `hiewbie-hem-portable` loads the generated PE32 `.hem`, runs `DllMain`
+and `Hem_Load`, parses the SDK 0.54 registration, and verifies that the
+registration record and every returned callback lie inside the loaded module
+image. This ran in a native macOS arm64 process while the fork interpreted the
+guest x86-32 code; it used no Windows, Wine, Rosetta, or guest OS.
+
+The runtime exposes only an in-memory, read-only copy of the selected module.
+It denies filesystem writes and enumeration, GUI, audio, and other host
+authority through the engine host. Its current default ceilings are 16 MiB for
+the selected module, 64 MiB of guest memory, 10,000,000 guest instructions,
+16,384 host calls, 1,000,000 scheduler steps, and 64 KiB of captured stdout.
+Guest memory access and callback invocation use checked safe interfaces, and
+the crate forbids unsafe code.
+
+The gateway in this checkpoint validates the HEM packet header and rejects
+every service with `SERVICE_INVALID`. It does not invoke a module command,
+produce an editor proposal, suspend for a dialog, run in a supervised child
+process, or load an original module. Consequently it changes no capability
+status and is not included in an archive. #516 owns the service bridge,
+supervision, original-module qualification, notices, and native target matrix;
+#517 owns the transaction and frontend boundary.
 
 ### Original-module results
 
@@ -167,11 +202,18 @@ panic-stub/unreached imports. An unreached shim remains unqualified for a future
 scenario, and the seven panic stubs remain explicitly unsupported even though
 the three recorded scenarios avoided them.
 
+That matrix describes the inspected upstream research revision. The maintained
+fork no longer panics in `GetOEMCP` and replaces the ASCII-only conversion path
+with bounded Windows-1252 and UTF-8 conversion. It also implements the exact
+SSE operations reached by the generated fixture. These changes have focused
+tests, but they do not qualify the other six historical panic-stub imports or
+broaden the original-module profile.
+
 ### Host matrix
 
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
-| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules | Unicorn native passed PeEntryPointHere | Executed research |
+| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded and registered the generated fixture through production Rust code | Unicorn native passed PeEntryPointHere | Research executed; production loader checkpoint executed |
 | Linux x86-64 | retrowin32 native passed both modules | Unicorn native passed PeEntryPointHere | Executed research |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
@@ -273,16 +315,22 @@ from both complete raw reports by a checked deterministic reducer.
 
 ## Licensing and provenance
 
-retrowin32's top-level repository at the inspected revision declares
+retrowin32's top-level repository at the inspected upstream revision declares
 Apache-2.0. That revision is the upstream abandonment commit. The exact native
-`x86-emu` CLI graph has 62 packages: 27 workspace packages and 35 registry
-packages. All registry license expressions provide permissive terms; the graph
-contains neither `unicorn-engine` nor SDL. The workspace package manifests do
-not declare package-level licenses and rely on the root Apache-2.0 file, so a
-production fork or extraction still needs file-level provenance, retained
-notices, an alteration statement, maintenance ownership, and target-specific
-notice inventory. The browser experiment uses an explicit external patch and
-does not add its source or binary to a hiewbie release.
+`x86-emu` CLI research graph has 62 packages: 27 workspace packages and 35
+registry packages. All registry license expressions provide permissive terms;
+the graph contains neither `unicorn-engine` nor SDL. The maintained fork retains
+the Apache-2.0 license and upstream history. Its initial locked
+`hiewbie-hem-portable` normal/build graph has 59 unique package/version lines
+and also excludes `unicorn-engine` and SDL.
+
+The upstream workspace package manifests do not declare package-level licenses
+and rely on the root Apache-2.0 file. Packaging therefore remains blocked on a
+file-level provenance review, retained notices, an alteration statement,
+maintenance ownership, and a target-specific notice inventory. The fork is a
+source dependency of an unshipped crate, not permission to omit those gates.
+The browser experiment uses an explicit external patch and does not add its
+source or binary to a hiewbie release.
 
 Unicorn is GPLv2 and remains an external development tool. pefile 2024.8.26 is
 MIT and is used only by the opt-in inventory and Unicorn probes. ARET and
@@ -317,9 +365,9 @@ of #253, #516, or #517.
 - Useful unchanged original HEM execution is demonstrated without Windows,
   Wine, Rosetta, or a full guest OS on the tested macOS, Linux, and browser
   paths.
-- The selected direction will reuse one portable pure-Rust CPU/PE foundation
-  and one host-owned transaction model. It would not reproduce original HIEW
-  UI.
+- The selected direction uses a hiewbie-owned retrowin32 fork as the portable
+  pure-Rust CPU/PE foundation and one host-owned transaction model. It does not
+  reproduce original HIEW UI.
 - Static conversion remains available for future reconsideration but is not a
   dependency of production HEM work.
 - The initial compatibility claim stays narrow and module/service-specific.
