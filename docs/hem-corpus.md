@@ -63,6 +63,25 @@ extra is an error, and the command fails. `--variant ID` limits either command
 to one variant; repeat it for more. `--arcforge PATH` or `HIEWBIE_ARCFORGE`
 names `arcforge-cli` when it is not on `PATH`.
 
+## Mirror
+
+The project keeps the pinned archives in a private repository,
+`stokaro/hiewbie-hem-mirror`, in case a source disappears. It is private
+because most archives carry no license that allows redistribution; only the
+two merces releases are GPL-3.0. With a clone of it:
+
+```sh
+python3 scripts/hem_corpus.py fetch --mirror ../hiewbie-hem-mirror
+python3 scripts/hem_corpus.py fetch --mirror ../hiewbie-hem-mirror --offline
+```
+
+The first command takes an archive from the mirror only when its source fails
+and says so; a source that now serves other bytes is still an error. The second
+uses no network. The pins decide in both cases, so the mirror cannot change a
+byte. After a pin changes, `python3 scripts/hem_corpus.py mirror --output DIR`
+writes the pinned archives from the cache into a mirror folder, with
+`sources.json` listing the source and license of each, for a commit there.
+
 ## Update a pin
 
 ```sh
