@@ -29,6 +29,11 @@ dialogBackdrop.setAttribute("aria-hidden", "true");
 document.body.append(dialogBackdrop);
 const MAX_SESSIONS = 16;
 const MAX_FILE_SET_HITS = 4096;
+const editorModule = (async () => {
+    const response = await fetch("./hiewbie_web.wasm");
+    if (!response.ok) throw new Error("Could not load the hiewbie editor module.");
+    return WebAssembly.compile(await response.arrayBuffer());
+})();
 const sessions = [];
 let worker;
 let activeSession;
@@ -145,17 +150,25 @@ function retryEditor() {
 }
 
 function createSession(file = null, startupMode = "text") {
+    const sessionWorker = new Worker("./worker.mjs", { type: "module" });
     const session = {
         id: nextSessionId++, file, frame: null, frameId: 0, ready: false, error: null,
         startupMode,
         callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
         pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
         disposeTimer: undefined, closing: false,
-        worker: new Worker("./worker.mjs", { type: "module" }),
+        worker: sessionWorker,
     };
     session.worker.addEventListener("message", ({ data }) => handleWorkerMessage(session, data));
     session.worker.addEventListener("error", () => handleWorkerError(session));
     sessions.push(session);
+    editorModule.then((module) => {
+        if (sessions.includes(session)) sessionWorker.postMessage({ kind: "bootstrap", module });
+    }).catch((error) => {
+        if (sessions.includes(session)) {
+            handleWorkerMessage(session, { kind: "error", text: String(error.message ?? error) });
+        }
+    });
     return session;
 }
 
@@ -508,8 +521,8 @@ function closeSession() {
         if (reusable) {
             // Keep one initialized worker after its File, snapshots, and cached
             // pages have been released. Chrome 120 can stop making progress
-            // while repeatedly compiling the same Wasm module in short-lived
-            // workers, even though their scripts and module bytes were fetched.
+            // during repeated worker-side Wasm setup even after the compiled
+            // module has reached the worker.
             session.closing = true;
             session.ready = false;
             closingWorker.postMessage({ kind: "close" });

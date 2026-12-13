@@ -39,6 +39,10 @@ let pointerView = 0;
 let pointerFrame;
 let acceptedHexEditStart;
 let sessionModified = false;
+let acceptModule;
+const editorModule = new Promise((resolve) => {
+    acceptModule = resolve;
+});
 
 function readLocalFile(offset, destination, length) {
     try {
@@ -79,9 +83,7 @@ function readLocalFile(offset, destination, length) {
 
 const ready = (async () => {
     reader = new FileReaderSync();
-    const response = await fetch("./hiewbie_web.wasm");
-    if (!response.ok) throw new Error("Could not load the hiewbie editor module.");
-    const module = await WebAssembly.instantiate(await response.arrayBuffer(), {
+    const instance = await WebAssembly.instantiate(await editorModule, {
         hiewbie: {
             read_local_file: readLocalFile,
             read_edit_snapshot(id, offset, destination, length) {
@@ -97,7 +99,7 @@ const ready = (async () => {
             release_edit_snapshot(id) { void releaseSnapshot(id >>> 0); },
         },
     });
-    wasm = module.instance.exports;
+    wasm = instance.exports;
 })();
 
 function output() {
@@ -672,6 +674,12 @@ async function releaseSession() {
 }
 
 self.onmessage = async ({ data: message }) => {
+    if (message.kind === "bootstrap") {
+        const accept = acceptModule;
+        acceptModule = undefined;
+        accept?.(message.module);
+        return;
+    }
     try {
         await ready;
         if (exportTask) {

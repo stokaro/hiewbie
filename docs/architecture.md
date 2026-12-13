@@ -1047,6 +1047,10 @@ Web Worker per retained local file. The main thread keeps at most 16 selected
 document, cursor, viewport, search, analysis, and transaction state. Session
 switching changes only the rendered worker; a late frame or request response is
 associated with its originating session and cannot update the active one.
+The main thread fetches and compiles the packaged WebAssembly module once, then
+passes that immutable `WebAssembly.Module` to each worker through structured
+clone. Workers instantiate independent memories and editor state from that
+module; they do not repeat the binary fetch or compilation during startup.
 Closing a file releases its worker-owned `File`, cached pages, and origin-private
 edit snapshots before the session disappears. The main thread retains at most
 one acknowledged, empty worker for the next selected file instead of repeatedly
