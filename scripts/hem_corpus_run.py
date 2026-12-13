@@ -465,6 +465,33 @@ def check_menu_offered(outcome: Outcome) -> list[Check]:
     return [result_ok(outcome), ("the module shows its menu", bool(outcome.exchange(0)), "")]
 
 
+# What CURSOR's Enable does to the probe screen of --run-hem, light gray on
+# blue (17h) with the cursor attribute 71h at row 3, columns 10 and 11: it adds
+# its default mask 28h to the cursor row, as in HIEW 8.63, where the Hex cursor
+# row 1Bh/71h becomes 3Bh/79h.
+CURSOR_CHANGES = [{"row": 3, "first": 1, "last": 9, "attribute": "3F"},
+                  {"row": 3, "first": 10, "last": 11, "attribute": "79"},
+                  {"row": 3, "first": 12, "last": 78, "attribute": "3F"}]
+
+
+def hooks_of(outcome: Outcome) -> list[str]:
+    return list((outcome.report or {}).get("hooks") or [])
+
+
+def check_cursor(outcome: Outcome) -> list[Check]:
+    changes = (outcome.report or {}).get("screen_changes")
+    return [result_ok(outcome),
+            ("the module hooks WriteConsoleOutputW", "WriteConsoleOutputW" in hooks_of(outcome),
+             f"hooks {hooks_of(outcome)}"),
+            ("the cursor row of the probe screen gets the mask 28h", changes == CURSOR_CHANGES, f"changes {changes}")]
+
+
+def check_kbd_cyr(outcome: Outcome) -> list[Check]:
+    return [("the module shows its menu", bool(outcome.exchange(0)), ""),
+            ("the module hooks ReadConsoleInputA", "ReadConsoleInputA" in hooks_of(outcome),
+             f"hooks {hooks_of(outcome)}")]
+
+
 SCENARIOS = [
     Scenario("crack", "dosprog-crack", ["--mode", "hex", *answers(
         "text:{work}orig.bin", "text:orig.bin.CRK", "text:Differences between orig.bin and data.bin", "Esc")],
@@ -494,7 +521,7 @@ SCENARIOS = [
              "data.bin", check_md5),
     Scenario("mbytes2", "dosprog-mbytes2", ["--mode", "hex", "--extension-block", "0:40", *answers("1", "1")],
              "data.bin", check_mbytes2, post=["clipboard"]),
-    Scenario("kbd-cyr", "dosprog-kbd-cyr", ["--mode", "hex", *answers("Esc")], "data.bin", check_menu_offered),
+    Scenario("kbd-cyr", "dosprog-kbd-cyr", ["--mode", "hex", *answers("Esc")], "data.bin", check_kbd_cyr),
     Scenario("pe-split", "dosprog-pe-split", ["--mode", "code", *answers("1", "Esc")], "pe.exe", check_pe_split),
     Scenario("bl-file", "dosprog-bl-file", ["--mode", "hex", "--extension-block", "0:40",
                                             *answers("text:block.out", "Esc")], "data.bin", check_bl_file),
@@ -504,7 +531,7 @@ SCENARIOS = [
              copy=True),
     Scenario("locate", "dosprog-locate", ["--mode", "hex", "--offset", "20", *answers("2", "text:hiewbie probe")],
              "data.bin", check_locate),
-    Scenario("cursor", "dosprog-cursor", ["--mode", "hex", *answers("Esc")], "data.bin", check_menu_offered),
+    Scenario("cursor", "dosprog-cursor", ["--mode", "hex", *answers("1")], "data.bin", check_cursor),
     Scenario("svd-copyas", "svd-copyas", ["--mode", "hex", "--extension-block", "10:20", *answers("4")], "data.bin",
              check_copyas, post=["clipboard"]),
     Scenario("svd-hashes-block", "svd-hashes", ["--mode", "hex", "--extension-block", "10:20", *answers("Esc")],
@@ -538,14 +565,16 @@ class Cause:
 CAUSES = {
     "dosprog-kbd-cyr": Cause(
         "hiew-internals",
-        "The module translates HIEW's own keyboard input once loaded and works only inside HIEW32.EXE: in "
-        "hiewbie's helper it reports \"Unsupported version of HIEW32.EXE\", while HIEW 8.63 shows its CYR/LAT menu.",
-        True, [575], lambda outcome: "Unsupported version of HIEW32.EXE" in str((outcome.report or {}).get("error"))),
+        "The module translates the keys HIEW reads: it replaces ReadConsoleInputA in the first import descriptor "
+        "of the program. The helper offers that slot and the module hooks it, but hiewbie does not pass its keys "
+        "through the hook yet.",
+        True, [598], lambda outcome: "ReadConsoleInputA" in hooks_of(outcome)
+        and "key_changes" not in (outcome.report or {})),
     "dosprog-cursor": Cause(
         "hiew-internals",
-        "The module depends on HIEW32.EXE's console output and works only inside it: in hiewbie's helper it "
-        "reports \"Unsupported version of HIEW32.EXE\", while HIEW 8.63 shows its Enable/Disable/Mask menu.",
-        True, [575], lambda outcome: "Unsupported version of HIEW32.EXE" in str((outcome.report or {}).get("error"))),
+        "The module highlights the cursor row by replacing WriteConsoleOutputW in the first import descriptor of "
+        "the program, and reports \"Unsupported version of HIEW32.EXE\" when it finds no such slot.",
+        True, [597], lambda outcome: "Unsupported version of HIEW32.EXE" in str((outcome.report or {}).get("error"))),
     "svd-keyhelp": Cause(
         "interface",
         "The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it "
@@ -977,7 +1006,9 @@ def stages_of(variant: dict, outcomes: list[tuple[Scenario, Outcome]], cause: Ca
             if not ran:
                 row.append(("failed", error))
             elif matched and cause.category == "hiew-internals":
-                row.append(("blocked", error))
+                # A module that returned without an error is named by the
+                # console functions it hooked.
+                row.append(("blocked", error or f"result {report.get('result')}, hooks {report.get('hooks') or []}"))
                 applied = cause
             else:
                 row.append(("passed", f"result {report.get('result')}"))

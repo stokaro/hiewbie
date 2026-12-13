@@ -23,6 +23,8 @@ VARIANTS = [
     {"id": "test-sector", "plugin": "SECTOR", "support": "excluded", "modules": [MODULE], "files": []},
 ]
 PASSING = {"module": {"name": "GOTO", "version": "1.00"}, "result": 0, "set_offset": "80", "exchanges": []}
+# The causes of the real variants, before a test replaces them.
+KNOWN_CAUSES = dict(run.CAUSES)
 
 
 def outcome(report=None, copy=None, meta=None, environment=None, files=None) -> run.Outcome:
@@ -108,6 +110,19 @@ class ReduceTests(unittest.TestCase):
         self.assertEqual(self.statuses(entry), ["passed"] * 5 + ["blocked", "not_run"])
         self.assertEqual(entry["cause"], {"category": "hiew-internals", "text": "needs HIEW32.EXE",
                                           "established": True, "issues": [575]})
+
+    def test_a_hook_that_hiewbie_does_not_pass_yet_blocks_the_operation(self):
+        report = {**PASSING, "hooks": ["ReadConsoleInputA"]}
+        with mock.patch.object(run, "CAUSES", {"test-goto": KNOWN_CAUSES["dosprog-kbd-cyr"]}):
+            entry = self.variant(self.reduce(report))
+        self.assertEqual(self.statuses(entry), ["passed"] * 5 + ["blocked", "not_run"])
+        self.assertEqual(entry["stages"][5]["detail"], "result 0, hooks ['ReadConsoleInputA']")
+        self.assertEqual(entry["cause"]["issues"], [598])
+        # Once the editor passes keys through the hook, the report says so and
+        # the checks decide.
+        with mock.patch.object(run, "CAUSES", {"test-goto": KNOWN_CAUSES["dosprog-kbd-cyr"]}):
+            entry = self.variant(self.reduce({**report, "key_changes": []}))
+        self.assertEqual(entry["status"], "passed")
 
     def test_an_unexplained_failure_has_no_cause(self):
         entry = self.variant(self.reduce({**PASSING, "set_offset": "90"}))
@@ -196,6 +211,13 @@ class CheckTests(unittest.TestCase):
         checks = run.check_mbytes2(outcome(meta={"clipboard": text}, environment=environment))
         self.assertEqual(checks[1][:2], ("the clipboard holds the block as C bytes", True))
         self.assertIsNone(run.check_mbytes2(outcome(meta={"clipboard": text}))[1][1])
+
+    def test_cursor_must_hook_the_output_and_mask_the_cursor_row(self):
+        report = {"result": 0, "hooks": ["WriteConsoleOutputW"], "screen_changes": run.CURSOR_CHANGES}
+        self.assertTrue(all(passed for _, passed, _ in run.check_cursor(outcome(report))))
+        unmasked = {**report, "screen_changes": []}
+        self.assertFalse(run.check_cursor(outcome(unmasked))[2][1])
+        self.assertFalse(run.check_cursor(outcome({"result": 0}))[1][1])
 
     def test_typed_keys_come_from_the_report_or_from_the_console(self):
         reported = {"result": 0, "console_keys": [{"pressed": True, "virtual_key": "08", "control": "0008"}]}
