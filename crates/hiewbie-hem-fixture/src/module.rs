@@ -1,5 +1,5 @@
 use std::ffi::{CString, c_void};
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 // One import from an ordinary system DLL. The tests rename it in a copy of
@@ -184,16 +184,16 @@ unsafe fn image_u32(address: u32) -> u32 {
     unsafe { (address as usize as *const u32).read_unaligned() }
 }
 
-/// Replaces `WriteConsoleOutputW` in the first import descriptor of the
-/// program that loaded the module, as CURSOR does in HIEW, so that the
-/// program's screens pass through [`hooked_write`].
-fn hook_console_output() -> i32 {
-    let hook = hooked_write as WriteOutput as usize as u32;
+/// Replaces a function of kernel32.dll in the first import descriptor of
+/// the program that loaded the module, as CURSOR and KBD_CYR do in HIEW.
+/// Returns the address Windows gives for the function, which the slot held,
+/// or `None` when the descriptor does not import it.
+fn hook_program_import(name: &std::ffi::CStr, hook: u32) -> Option<u32> {
     // SAFETY: plain calls with zero-terminated names.
     let target = unsafe {
         GetProcAddress(
             GetModuleHandleA(c"kernel32.dll".as_ptr().cast()),
-            c"WriteConsoleOutputW".as_ptr().cast(),
+            name.as_ptr().cast(),
         )
     } as u32;
     // SAFETY: a null name gives the program's own image, whose headers and
@@ -203,7 +203,7 @@ fn hook_console_output() -> i32 {
         let header = base + image_u32(base + 0x3C);
         let directory = image_u32(header + 24 + 96 + 8);
         if directory == 0 || target == 0 {
-            return message("", "No console output import");
+            return None;
         }
         base + image_u32(base + directory + 16)
     };
@@ -212,29 +212,98 @@ fn hook_console_output() -> i32 {
         // SAFETY: the slots of the descriptor end with a zero.
         let value = unsafe { image_u32(slot) };
         if value == 0 {
-            return message("", "No console output import");
+            return None;
         }
         if value == hook {
-            return OK;
+            return Some(target);
         }
         if value == target {
             break;
         }
         slot += 4;
     }
-    WRITE_OUTPUT.store(target, Ordering::SeqCst);
     let mut previous = 0;
     // SAFETY: the slot is in the program's image; only its page protection
     // changes, and the old one is restored.
     unsafe {
         let address = slot as usize as *const c_void;
         if VirtualProtect(address, 4, PAGE_READWRITE, &mut previous) == 0 {
-            return message("", "No console output import");
+            return None;
         }
         (slot as usize as *mut u32).write_unaligned(hook);
         VirtualProtect(address, 4, previous, &mut previous);
     }
-    OK
+    Some(target)
+}
+
+/// Replaces `WriteConsoleOutputW` in the program's imports, as CURSOR does
+/// in HIEW, so that the program's screens pass through [`hooked_write`].
+fn hook_console_output() -> i32 {
+    match hook_program_import(
+        c"WriteConsoleOutputW",
+        hooked_write as WriteOutput as usize as u32,
+    ) {
+        Some(target) => {
+            WRITE_OUTPUT.store(target, Ordering::SeqCst);
+            OK
+        }
+        None => message("", "No console output import"),
+    }
+}
+
+/// Whether [`hooked_read`] enters capitals. Left Ctrl with Shift switches
+/// it, as it switches KBD_CYR's layouts.
+static CAPITALS: AtomicBool = AtomicBool::new(false);
+
+type ReadInput = unsafe extern "system" fn(*mut c_void, *mut u8, u32, *mut u32) -> i32;
+
+/// Replaces `ReadConsoleInputA` in the program's imports, as KBD_CYR does in
+/// HIEW, so that the program's keys pass through [`hooked_read`].
+fn hook_console_input() -> i32 {
+    match hook_program_import(
+        c"ReadConsoleInputA",
+        hooked_read as ReadInput as usize as u32,
+    ) {
+        Some(_) => OK,
+        None => message("", "No console input import"),
+    }
+}
+
+/// Reads a key through the module's own import of `ReadConsoleInputA`, as
+/// KBD_CYR does, and changes the first record: a key without a character
+/// and with Left Ctrl and Shift held switches capitals, and with capitals on
+/// a small Latin letter becomes a capital.
+unsafe extern "system" fn hooked_read(
+    input: *mut c_void,
+    records: *mut u8,
+    length: u32,
+    read: *mut u32,
+) -> i32 {
+    // SAFETY: the arguments are the caller's, as Windows takes them.
+    let result = unsafe { ReadConsoleInputA(input, records, length, read) };
+    // SAFETY: a successful read with a count of one or more filled the first
+    // record, 20 bytes.
+    let record = unsafe {
+        if result == 0 || records.is_null() || read.is_null() || *read == 0 {
+            return result;
+        }
+        std::slice::from_raw_parts_mut(records, 20)
+    };
+    let field = |at: usize| u16::from_le_bytes([record[at], record[at + 1]]);
+    const KEY_EVENT: u16 = 1;
+    const LEFT_CTRL_AND_SHIFT: u32 = 0x18;
+    if field(0) != KEY_EVENT {
+        return result;
+    }
+    let control = u32::from(field(16)) | u32::from(field(18)) << 16;
+    if field(14) == 0 {
+        if control & LEFT_CTRL_AND_SHIFT == LEFT_CTRL_AND_SHIFT && field(8) == 1 {
+            CAPITALS.fetch_xor(true, Ordering::SeqCst);
+        }
+    } else if CAPITALS.load(Ordering::SeqCst) && record[14].is_ascii_lowercase() {
+        record[14] -= 0x20;
+    }
+    result
 }
 
 /// Adds [`ROW_MASK`] to the row of the first two cells with the cursor
@@ -1244,6 +1313,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Address maps",
         "Type a key",
         "Hook console output",
+        "Hook console input",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1292,6 +1362,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         20 => address_maps(),
         21 => type_a_key(),
         22 => hook_console_output(),
+        23 => hook_console_input(),
         _ => OK,
     }
 }

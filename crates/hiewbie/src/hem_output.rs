@@ -106,6 +106,12 @@ struct Report {
     /// a console screen buffer that is never shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     screen_changes: Option<Vec<crate::hem_screen::Change>>,
+    /// For a module that replaced `ReadConsoleInputA`: the probe keys that it
+    /// changed or swallowed. The probe is F, then Left Ctrl with Left Shift,
+    /// HIEW's usual switch of keyboard layouts, then F again, each pressed and
+    /// released.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key_changes: Option<Vec<KeyChange>>,
     notes: Vec<String>,
     proposed_edit: Option<EditRow>,
     /// Names and comments the module proposes, in the order it left them.
@@ -113,6 +119,43 @@ struct Report {
     labels: Vec<LabelRow>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     colors: Vec<ColorRow>,
+}
+
+/// A probe key that a module changed: the byte of the character it got, in
+/// the console's input code page, and the byte it left; none when it
+/// swallowed the key.
+#[derive(Serialize)]
+struct KeyChange {
+    index: usize,
+    virtual_key: String,
+    pressed: bool,
+    before: String,
+    after: Option<String>,
+}
+
+/// The probe keys, as a console reports them on a US keyboard.
+fn key_probe() -> Vec<hiewbie_hem::wire::KeyRecord> {
+    const LEFT_CTRL: u32 = 0x0008;
+    const SHIFT: u32 = 0x0010;
+    let key = |pressed, virtual_key, scan_code, unit, control| hiewbie_hem::wire::KeyRecord {
+        pressed,
+        repeat: 1,
+        virtual_key,
+        scan_code,
+        unit,
+        control,
+    };
+    let f = |pressed| key(pressed, 0x46, 0x21, u16::from(b'f'), 0);
+    vec![
+        f(true),
+        f(false),
+        key(true, 0x11, 0x1D, 0, LEFT_CTRL),
+        key(true, 0x10, 0x2A, 0, LEFT_CTRL | SHIFT),
+        key(false, 0x10, 0x2A, 0, LEFT_CTRL),
+        key(false, 0x11, 0x1D, 0, 0),
+        f(true),
+        f(false),
+    ]
 }
 
 #[derive(Serialize)]
@@ -596,6 +639,27 @@ pub(super) fn run(
         }
     };
     let hooks = returned.map_or(0, |returned| returned.hooks);
+    let key_changes = (hooks & hiewbie_hem::wire::HOOK_READ_INPUT_A != 0).then(|| {
+        let mut changes = Vec::new();
+        for (index, key) in key_probe().into_iter().enumerate() {
+            let before = key.unit as u8;
+            match session.key(key) {
+                Ok((Some(passed), byte)) if byte == before && passed == key => {}
+                Ok((passed, byte)) => changes.push(KeyChange {
+                    index,
+                    virtual_key: format!("{:02X}", key.virtual_key),
+                    pressed: key.pressed,
+                    before: format!("{before:02X}"),
+                    after: passed.map(|_| format!("{byte:02X}")),
+                }),
+                Err(reason) => {
+                    gateway.notes.push(format!("probe keys: {reason}"));
+                    break;
+                }
+            }
+        }
+        changes
+    });
     let screen_changes = (hooks & hiewbie_hem::wire::HOOK_WRITE_OUTPUT_W != 0).then(|| {
         use crate::hem_screen::{PROBE_COLUMNS, PROBE_ROWS, changes, probe};
         match session.screen(PROBE_COLUMNS, PROBE_ROWS, true, probe()) {
@@ -717,6 +781,7 @@ pub(super) fn run(
         console_keys,
         hooks: hiewbie_hem::wire::hook_names(hooks),
         screen_changes,
+        key_changes,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
         labels: labels
@@ -811,6 +876,17 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
                 .text
                 .as_ref()
                 .map_or_else(String::new, |text| format!(", text {text:?}"))
+        )?;
+    }
+    for change in report.key_changes.iter().flatten() {
+        writeln!(
+            output,
+            "Key change: probe key {} ({} {}), byte {} -> {}",
+            change.index,
+            change.virtual_key,
+            if change.pressed { "down" } else { "up" },
+            change.before,
+            change.after.as_deref().unwrap_or("swallowed")
         )?;
     }
     match report.result {

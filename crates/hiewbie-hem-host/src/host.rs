@@ -1270,6 +1270,7 @@ fn load_image(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, Str
         return Err((status::LOAD_DLL, "The module image has no PE header".into()));
     };
     program::redirect(first, end);
+    console_hooks::redirect_reads(first, end);
     // SAFETY: the name is zero-terminated and the library is loaded.
     let Some(export) = (unsafe { GetProcAddress(library, c"Hem_Load".as_ptr().cast()) }) else {
         return Err((
@@ -1793,6 +1794,17 @@ pub fn main() -> ExitCode {
                     cells: if written { cells } else { Vec::new() },
                 };
                 if send(&screen).is_err() {
+                    return ExitCode::from(PROTOCOL_FAILURE);
+                }
+            }
+            Some(ToHelper::Key(key)) => {
+                // A key the helper cannot pass goes back unchanged, after a
+                // note that says why.
+                let (record, byte) = console_hooks::pass_key(key).unwrap_or_else(|reason| {
+                    let _ = send(&FromHelper::Note(reason.into()));
+                    (Some(key), 0)
+                });
+                if send(&FromHelper::Key { record, byte }).is_err() {
                     return ExitCode::from(PROTOCOL_FAILURE);
                 }
             }

@@ -274,6 +274,22 @@ impl TerminalGuard {
         Ok(())
     }
 
+    /// Whether the next polls give key records as they are, to pass through
+    /// a HEM module that hooked `ReadConsoleInputA`.
+    #[cfg(windows)]
+    pub(super) fn pass_keys(&mut self, pass: bool) {
+        self.input.pass_keys(pass);
+    }
+
+    /// The event of a key record that passed through a HEM module.
+    #[cfg(windows)]
+    pub(super) fn decode_record(
+        &mut self,
+        key: hiewbie_windows_input::EncodedKey,
+    ) -> Option<InputEvent> {
+        self.input.decode_record(key)
+    }
+
     pub(super) fn set_keyboard_flush(&mut self, enabled: bool) {
         self.keyboard_flush = enabled;
     }
@@ -422,6 +438,12 @@ impl TerminalGuard {
             }
             #[cfg(windows)]
             Some(InputEvent::Modifier { .. } | InputEvent::PasteRejected(_)) => Ok(None),
+            // Only the main loop passes records through HEM modules.
+            #[cfg(windows)]
+            Some(InputEvent::Record(key)) => match self.input.decode_record(key) {
+                Some(InputEvent::Terminal(event)) => Ok(Some(event)),
+                _ => Ok(None),
+            },
             None => Ok(None),
         }
     }

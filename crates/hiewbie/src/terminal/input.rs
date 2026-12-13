@@ -16,7 +16,7 @@ use ratatui::crossterm::{
 };
 
 #[cfg(windows)]
-use hiewbie_windows_input::{ConsoleInput, DiagnosticKey};
+use hiewbie_windows_input::{ConsoleInput, DiagnosticKey, EncodedKey};
 #[cfg(any(unix, windows))]
 use ratatui::crossterm::event::KeyModifiers;
 
@@ -34,6 +34,10 @@ pub(super) enum InputEvent {
         held: KeyModifiers,
         pressed: bool,
     },
+    /// A key record to pass through a HEM module that hooked
+    /// `ReadConsoleInputA` before the editor decodes it.
+    #[cfg(windows)]
+    Record(EncodedKey),
 }
 
 pub(super) struct ReportedInput {
@@ -85,6 +89,36 @@ impl Input {
                 .is_some_and(|console| console.drops_modifiers().unwrap_or(false))
     }
 
+    /// Whether key records go to the caller as they are, to pass through a
+    /// HEM module, instead of as decoded events.
+    pub(super) fn pass_keys(&mut self, pass: bool) {
+        self.vt.pass_keys = pass;
+    }
+
+    /// The event of a key record that passed through a HEM module, as the
+    /// editor decodes a record it reads.
+    pub(super) fn decode_record(&mut self, key: EncodedKey) -> Option<InputEvent> {
+        if let Some(transition) = key.modifier() {
+            let held = windows_vt::held_modifiers(transition);
+            self.vt.set_held_modifiers(held);
+            return Some(InputEvent::Modifier {
+                held,
+                pressed: transition.pressed,
+            });
+        }
+        let event = event::parse_windows_key_record(
+            key.virtual_key(),
+            key.scan_code(),
+            key.unit(),
+            key.pressed(),
+            key.control_flags(),
+        )?;
+        if let Event::Key(decoded) = &event {
+            self.vt.observe_console_key(*decoded);
+        }
+        Some(InputEvent::Terminal(event))
+    }
+
     pub(super) fn has_waiting_records(&self) -> io::Result<bool> {
         self.console
             .as_ref()
@@ -107,9 +141,25 @@ impl Input {
                 if !console.wait(self.vt.wait_for(now, remaining))? {
                     return Ok(self.vt.expire(Instant::now(), report));
                 }
+                if self.vt.pass_keys
+                    && !report
+                    && !self.vt.is_pasting()
+                    && let Some(key) = console.take_key()?
+                {
+                    return Ok(Some(InputEvent::Record(key).into()));
+                }
                 let head = console.inspect_head(report, self.vt_enabled)?;
                 if let Some(unit) = head.vt_unit {
                     if let Some(input) = self.vt.push(unit, Instant::now(), report) {
+                        // A console with VT input sends the press of a key
+                        // that types a character as that character alone.
+                        if self.vt.pass_keys
+                            && !report
+                            && !self.vt.is_pasting()
+                            && let Some(key) = typed_key(&input)
+                        {
+                            return Ok(Some(InputEvent::Record(key).into()));
+                        }
                         return Ok(Some(input));
                     }
                 } else if let Some(transition) = head.modifier {
@@ -175,6 +225,28 @@ impl Input {
 
         Ok(terminal_event(timeout)?.map(ReportedInput::from))
     }
+}
+
+/// The key record of a character typed alone, rebuilt to pass through a HEM
+/// module as HIEW's console would give it.
+#[cfg(windows)]
+fn typed_key(input: &ReportedInput) -> Option<EncodedKey> {
+    let Some(InputEvent::Terminal(Event::Key(key))) = &input.event else {
+        return None;
+    };
+    let event::KeyCode::Char(character) = key.code else {
+        return None;
+    };
+    if key.kind != event::KeyEventKind::Press
+        || key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+    {
+        return None;
+    }
+    u16::try_from(u32::from(character))
+        .ok()
+        .map(EncodedKey::typed)
 }
 
 #[cfg(windows)]

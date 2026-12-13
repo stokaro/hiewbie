@@ -153,7 +153,30 @@ public static class HiewReferenceConsole {
             scan = (ushort)MapVirtualKeyW(key, 0), text = text, state = state };
         var up = down;
         up.down = 0;
-        var records = new InputRecord[] { down, up };
+        Write(new InputRecord[] { down, up });
+    }
+
+    // Modifier keys alone, pressed in order and released in reverse. Each
+    // record carries the state after its own change, as a keyboard reports it.
+    public static void Modifiers(ushort[] keys, uint[] bits) {
+        var records = new InputRecord[keys.Length * 2];
+        uint state = 0;
+        for (int i = 0; i < keys.Length; i++) {
+            state |= bits[i];
+            records[i] = new InputRecord { type = 1, down = 1, repeat = 1, key = keys[i],
+                scan = (ushort)MapVirtualKeyW(keys[i], 0), text = 0, state = state };
+        }
+        for (int i = keys.Length - 1; i >= 0; i--) {
+            state &= ~bits[i];
+            var up = records[i];
+            up.down = 0;
+            up.state = state;
+            records[keys.Length * 2 - 1 - i] = up;
+        }
+        Write(records);
+    }
+
+    static void Write(InputRecord[] records) {
         using (var input = Open("CONIN$", 0x40000000)) {
             uint written;
             if (!WriteConsoleInput(input, records, (uint)records.Length, out written))
@@ -212,6 +235,15 @@ function Send-ReferenceKey([string] $Action) {
     if ($Action -cmatch '^[0-9A-Za-z]$') {
         $text = [int][char]$Action
         [HiewReferenceConsole]::Key([uint16][int][char]$Action.ToUpperInvariant(), [uint16]$text, 0)
+        return
+    }
+    # Ctrl+LeftShift and the like press left-hand modifiers alone, such as
+    # a switch of keyboard layouts.
+    if ($Action -match '^((?:(?:Ctrl|Alt|Shift)\+)*)Left(Control|Alt|Shift)$') {
+        $names = @($Matches[1] -split '\+' | Where-Object { $_ }) + @($(if ($Matches[2] -eq 'Control') { 'Ctrl' } else { $Matches[2] }))
+        $virtual = @{ Ctrl = 0x11; Alt = 0x12; Shift = 0x10 }
+        [HiewReferenceConsole]::Modifiers([uint16[]]@($names | ForEach-Object { $virtual[$_] }),
+            [uint32[]]@($names | ForEach-Object { $modifierState[$_] }))
         return
     }
     # Ctrl+, Alt+ and Shift+ prefixes set the modifier state. A console

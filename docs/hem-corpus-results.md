@@ -27,7 +27,7 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `dosprog-block` | block | `passed` | `blocked` | `not_run` |
 | `dosprog-bl-md5` | bl-md5 | `passed` | `blocked` | `not_run` |
 | `dosprog-mbytes2` | mbytes2 | `passed` | `blocked` | `not_run` |
-| `dosprog-kbd-cyr` | kbd-cyr | `blocked` | `blocked` | `not_run` |
+| `dosprog-kbd-cyr` | kbd-cyr | `passed` | `blocked` | `not_run` |
 | `dosprog-sector` | sector | `excluded` | `excluded` | `excluded` |
 | `dosprog-pe-split` | pe-split | `passed` | `blocked` | `not_run` |
 | `dosprog-bl-file` | bl-file | `passed` | `blocked` | `not_run` |
@@ -44,13 +44,9 @@ the result of every scenario is verified; a module that loads is not counted as 
 
 ## Windows x64, native helper
 
-hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `b6929fcc3697`.
+hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `ea69960d43ab`.
 
-23 of 24 supported variants passed.
-
-| Variants | Status | Stage | Diagnostics | Cause |
-| --- | --- | --- | --- | --- |
-| `dosprog-kbd-cyr` | `blocked` | 6. an operation ran | result 0, hooks ['ReadConsoleInputA'] | hiew-internals: The module translates the keys HIEW reads: it replaces ReadConsoleInputA in the first import descriptor of the program. The helper offers that slot and the module hooks it, but hiewbie does not pass its keys through the hook yet. #598 |
+24 of 24 supported variants passed.
 
 ## macOS arm64
 
