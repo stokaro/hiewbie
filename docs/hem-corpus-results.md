@@ -34,25 +34,23 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `dosprog-pe-time` | pe-time | `passed` | `blocked` | `not_run` |
 | `dosprog-pe-win9x` | pe-win9x | `passed` | `blocked` | `not_run` |
 | `dosprog-locate` | locate | `passed` | `blocked` | `not_run` |
-| `dosprog-cursor` | cursor | `blocked` | `blocked` | `not_run` |
+| `dosprog-cursor` | cursor | `passed` | `blocked` | `not_run` |
 | `svd-copyas` | copyas | `passed` | `blocked` | `not_run` |
 | `svd-hashes` | hashes | `passed` | `blocked` | `not_run` |
-| `svd-keyhelp` | keyhelp | `failed` | `blocked` | `not_run` |
+| `svd-keyhelp` | keyhelp | `passed` | `blocked` | `not_run` |
 | `merces-copyas` | copyas | `passed` | `blocked` | `not_run` |
 | `merces-hashes` | hashes | `passed` | `blocked` | `not_run` |
-| `taviso-hiewkey` | keyhelp | `failed` | `blocked` | `not_run` |
+| `taviso-hiewkey` | keyhelp | `passed` | `blocked` | `not_run` |
 
 ## Windows x64, native helper
 
-hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `0ebdabac1c06`.
+hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `b6929fcc3697`.
 
-20 of 24 supported variants passed.
+23 of 24 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
-| `dosprog-kbd-cyr` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | hiew-internals: The module translates HIEW's own keyboard input once loaded and works only inside HIEW32.EXE: in hiewbie's helper it reports "Unsupported version of HIEW32.EXE", while HIEW 8.63 shows its CYR/LAT menu. #575 |
-| `dosprog-cursor` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | hiew-internals: The module depends on HIEW32.EXE's console output and works only inside it: in hiewbie's helper it reports "Unsupported version of HIEW32.EXE", while HIEW 8.63 shows its Enable/Disable/Mask menu. #575 |
-| `svd-keyhelp`, `taviso-hiewkey` | `failed` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: keys [] | interface: The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history. #592 |
+| `dosprog-kbd-cyr` | `blocked` | 6. an operation ran | result 0, hooks ['ReadConsoleInputA'] | hiew-internals: The module translates the keys HIEW reads: it replaces ReadConsoleInputA in the first import descriptor of the program. The helper offers that slot and the module hooks it, but hiewbie does not pass its keys through the hook yet. #598 |
 
 ## macOS arm64
 
