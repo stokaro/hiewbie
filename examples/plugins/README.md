@@ -156,7 +156,7 @@ these and other plugin-specific limits.
 
 This example is one of the 25 native Linux x86_64 PTY recordings. The
 application was built from
-[`40bee4b`](https://github.com/stokaro/hiewbie/commit/40bee4b5d1bda38da1cb360def75eb1220803f1d).
+[`3729872`](https://github.com/stokaro/hiewbie/commit/3729872df2a6e69b7ef5d0dc3b04fc222b03447e).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
 fields, folds and unfolds sections, marks both signatures, and jumps to the
 PE signature at `0x80`.

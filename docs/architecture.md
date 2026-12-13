@@ -79,9 +79,13 @@ the delivered command/view roles to the migrated manifests under
 The headless runner validates named requests and dispatches the same commands.
 It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.
-The [extension boundary](adr/0007-extension-boundary.md) records the shipped
-state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md)
-accepts a restricted pure-Rust interpreter direction for future implementation.
+[ADR 0012](adr/0012-windows-hem-helper.md) records the shipped state for
+original Windows HEM DLLs: the Windows x64 build hosts them in a separate
+32-bit helper process, so their native code never runs in the editor process,
+and the editor reviews their gateway writes as one transaction. The
+[extension boundary](adr/0007-extension-boundary.md) records the earlier defer
+decision. [ADR 0011](adr/0011-portable-hem-runtime.md)
+accepts a restricted pure-Rust interpreter direction for other hosts.
 Its PE32 guest addresses, callbacks, Win32 handles, private document view, and
 review tickets stay outside the portable plugin ABI. No legacy engine enters
 the normal editor dependency graph until the production follow-ups qualify its
@@ -1248,7 +1252,7 @@ decoder state; edits invalidate the ticket; decode errors preserve the analysis
 records and raw navigation without publishing partial output. Devices
 and Windows DLL extensions require separate native integrations. [Browser workflow](../web/README.md)
 
-The [Wasm plugin experiment](adr/0008-wasm-plugin-runtime.md) keeps guest
+The [Wasm plugin runtime](adr/0008-wasm-plugin-runtime.md) keeps guest
 execution in a detached runner and passes bounded snapshots and proposed bytes
 across the editor boundary. The editor owns validation and commits only an
 explicitly confirmed proposal through a revision-bound transaction.
