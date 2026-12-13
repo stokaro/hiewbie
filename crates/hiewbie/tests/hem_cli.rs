@@ -217,7 +217,7 @@ fn the_fixture_finds_marks_reports_and_waits() {
     assert_eq!(shown["exchanges"][1]["service"], "Window");
     let lines = shown["exchanges"][1]["text"].to_string();
     for line in [
-        "Hiew 8.63, SDK 0.54",
+        "Hiew 8.63, SDK 0.52",
         "Mode code",
         "Length 00000100",
         "Block 00000020-0000002F",
