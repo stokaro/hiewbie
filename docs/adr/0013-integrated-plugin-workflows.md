@@ -1,10 +1,10 @@
 # 0013. Integrated plugin commands and resident views
 
-**Status: Proposed under #503.** This ADR defines the portable extension
-contract that implementation and example migration must prove before it becomes
-accepted. It extends, rather than replaces, the version 2 analysis ABI from
-[ADR 0008](0008-wasm-plugin-runtime.md). Original Windows HEM compatibility is
-outside this contract.
+**Status: Accepted by #503.** This ADR defines the portable extension contract
+proved by the shared implementation, the complete example migration, and the
+native and browser acceptance evidence. It extends, rather than replaces, the
+version 2 analysis ABI from [ADR 0008](0008-wasm-plugin-runtime.md). Original
+Windows HEM compatibility is outside this contract.
 
 ## Decision
 
@@ -221,7 +221,7 @@ that a new document is the old document.
   migrated onto the context snapshot scheduler; it does not by itself prove a
   resident stateful view.
 
-The first acceptance slices are:
+The first acceptance slices were:
 
 1. `block-sum` and `copy-as-c` as selection-aware one-shot commands, proving
    task-specific result actions and the empty-result behavior from #498.
@@ -232,9 +232,10 @@ The first acceptance slices are:
 4. `command-menu` with a genuinely contributed command reached through the
    shared catalog/menu/binding dispatch.
 
-These slices validate the contract but do not close #503. Acceptance still
-requires migration, documentation, fresh native recordings and automated
-inventory evidence for every example named by that issue.
+Those slices validated the contract but did not by themselves close #503.
+Final acceptance also required migration, documentation, fresh native
+recordings, and automated inventory evidence for every example named by that
+issue.
 
 The implementation proves all four initial slices in native and browser
 regressions. ABI 2 supplies invocation and context imports plus
@@ -263,6 +264,7 @@ consumer. Browser `main` and `context` placements now reach the Tools and
 byte/instruction menus instead of being parsed-only metadata. `command-menu`
 additionally proves one suggested shortcut and the duplicate-suggestion
 diagnostic without bypassing the shared dispatch. The machine-readable
-25-example inventory and regenerated native recording sets are the final
-acceptance evidence for #503; this ADR remains Proposed until that evidence and
-the required frontend checks pass.
+25-example inventory, regenerated native recording sets, and native and browser
+frontend checks complete the acceptance evidence for #503. The Linux x86_64
+recordings are workflow evidence, not complete release-platform qualification
+or original HEM compatibility.

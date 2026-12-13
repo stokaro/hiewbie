@@ -886,9 +886,13 @@ without closing the view. The focused regressions include
 `installed_version_three_command_runs_without_opening_f11_and_unload_removes_it`,
 `version_three_command_uses_the_browser_command_index_contract`, the native
 resident-map, entropy-map, and same-bytes scenarios, and their corresponding
-browser tests. EXT-001, EXT-003 and EXT-004 stay Partial: all 25 example workflows,
-recordings and inventory acceptance required by #503 are not complete, and
-[ADR 0013](adr/0013-integrated-plugin-workflows.md) remains Proposed.
+browser tests. All 25 examples now have inventory-bound manifests, migrated
+workflows, README guidance, deterministic scenarios, and fresh native
+`.cast`/`.gif`/`.json` recording sets. The acceptance gate checks the complete
+inventory and every current hash, and [ADR 0013](adr/0013-integrated-plugin-workflows.md)
+is Accepted. EXT-001, EXT-003 and EXT-004 stay Partial for their broader
+capability and platform matrices; the Linux x86_64 recordings that close #503
+do not establish complete release-platform or original HEM qualification.
 
 ## TEST
 

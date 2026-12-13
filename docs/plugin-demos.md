@@ -15,9 +15,21 @@ with the current manifests and bytes, so a missing example, stale scenario,
 module, cast, GIF, or producer fails the acceptance gate. Every recorded binary
 is a native Linux x86_64 build made with the pinned Rust 1.100.1 toolchain. The
 records also identify its SHA-256, the host, generated input, loaded modules,
-screen checks, recording hash, and GIF timing. This is native Linux PTY evidence; it does not
-qualify physical keyboards, terminal applications, macOS, Windows, or the
-complete release matrix.
+screen checks, recording hash, and GIF timing. This is native Linux PTY evidence;
+it does not qualify physical keyboards, terminal applications, macOS, Windows,
+or the complete release matrix.
+
+The current published set records source commit
+`3729872df2a6e69b7ef5d0dc3b04fc222b03447e`. Its native binary was built with
+Rust 1.100.1 in the repository's pinned
+`ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb`
+builder. An exact-source rebuild produced the recorded binary SHA-256
+`872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b`.
+The PTY scenarios and renderer ran in
+`python:3.13.11-slim-bookworm@sha256:20080e807bfc404f8450b185cf0fc95d553462673598549613735f70a5b4d5d0`
+with the pinned Python dependencies below and `file` 5.44. Separating the
+oldest-glibc build image from the documentation runtime does not change the
+executable bytes under test.
 
 ## Files beside each plugin
 
