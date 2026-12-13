@@ -98,7 +98,9 @@ heap; the default profile denies every service. The original-module exchange is
 test-only. The process separately admits only the 22 Win32 services reached by
 the measured workflows and rejects other services before dispatch. A failed
 guest call retires its instance without running more guest code, and a new
-instance starts from clean machine and gateway state. Process supervision,
+instance starts from clean machine and gateway state. Requested document reads
+and writes share a cumulative 256 MiB ceiling; exceeding it stops before the
+exchange can publish bytes and retires the instance. Process supervision,
 editor transactions, frontends, notices, and the complete target matrix remain
 production work under #516 and #517.
 

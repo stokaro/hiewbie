@@ -514,10 +514,12 @@ portable process also admits only the 22 Win32 services dynamically measured
 for those workflows; other services and unknown shim references stop with a
 stable diagnostic before dispatch. Such a failed guest call retires its module
 instance without attempting another guest entry or unload call; a successor
-starts from clean machine and gateway state. The default restricted policy
-still denies every HEM service before service-specific pointers are followed,
-and the original-module exchange is test-only, so this implementation
-checkpoint does not make the adapter a shipped capability. The
+starts from clean machine and gateway state. Document reads and writes share a
+cumulative 256 MiB requested-byte ceiling, and an over-limit request stops
+before it reaches the exchange. The default restricted policy still denies
+every HEM service before service-specific pointers are followed, and the
+original-module exchange is test-only, so this implementation checkpoint does
+not make the adapter a shipped capability. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 
