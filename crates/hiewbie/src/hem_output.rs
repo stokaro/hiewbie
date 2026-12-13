@@ -282,7 +282,12 @@ fn answer(request: Asked, answers: &mut std::vec::IntoIter<String>) -> (Reply, O
         }
         Asked::GetString { title, initial, .. } | Asked::GetFilename { title, initial } => {
             let given = answers.next();
-            let reply = match &given {
+            let reply = match given.as_deref() {
+                // Enter keeps the offered text, as in the dialog.
+                Some("Enter") => Reply::Text {
+                    status: status::INPUT_ENTER,
+                    text: initial.clone(),
+                },
                 Some(text) if text != "Esc" => Reply::Text {
                     status: status::INPUT_ENTER,
                     text: text.strip_prefix("text:").unwrap_or(text).to_owned(),
@@ -307,7 +312,10 @@ fn answer(request: Asked, answers: &mut std::vec::IntoIter<String>) -> (Reply, O
             hex,
         } => {
             let given = answers.next().unwrap_or_default();
-            let entered = if let Some(digits) = given.strip_prefix("hex:") {
+            let entered = if given == "Enter" {
+                // The offered bytes, in the form the dialog shows them.
+                Some((initial.clone(), hex))
+            } else if let Some(digits) = given.strip_prefix("hex:") {
                 parse_hex(digits).map(|bytes| (bytes, true))
             } else {
                 given
@@ -798,6 +806,75 @@ mod tests {
             }
         );
         assert_eq!(exchange.map(|exchange| exchange.result), Some(1));
+    }
+
+    #[test]
+    fn enter_keeps_the_text_or_bytes_the_module_offers() {
+        let text = |answer: &str| {
+            let mut answers = vec![answer.to_owned()].into_iter();
+            answer_menu(
+                Asked::GetString {
+                    title: " Save result as ".into(),
+                    initial: "orig.bin.CRK".into(),
+                    capacity: 64,
+                },
+                &mut answers,
+            )
+        };
+        let entered = |text: &str| Reply::Text {
+            status: status::INPUT_ENTER,
+            text: text.into(),
+        };
+        assert_eq!(text("Enter"), entered("orig.bin.CRK"));
+        assert_eq!(text("text:Enter"), entered("Enter"));
+        assert_eq!(text("out.crk"), entered("out.crk"));
+        assert_eq!(
+            text("Esc"),
+            Reply::Text {
+                status: status::INPUT_ESC,
+                text: "orig.bin.CRK".into(),
+            }
+        );
+        let mut answers = vec!["Enter".to_owned()].into_iter();
+        assert_eq!(
+            answer_menu(
+                Asked::GetFilename {
+                    title: " Output file ".into(),
+                    initial: "00000000".into(),
+                },
+                &mut answers,
+            ),
+            entered("00000000")
+        );
+        let bytes = |initial: &[u8], answer: &str| {
+            let mut answers = vec![answer.to_owned()].into_iter();
+            answer_menu(
+                Asked::GetStringDual {
+                    title: "Enter Xor mask".into(),
+                    initial: initial.to_vec(),
+                    capacity: 2,
+                    hex: true,
+                },
+                &mut answers,
+            )
+        };
+        assert_eq!(
+            bytes(&[0xAA, 0x55, 0x01], "Enter"),
+            Reply::Dual {
+                status: 2,
+                bytes: vec![0xAA, 0x55],
+                hex: true,
+            }
+        );
+        // The dialog refuses an empty answer; the runner cannot ask again.
+        assert_eq!(
+            bytes(&[], "Enter"),
+            Reply::Dual {
+                status: status::INPUT_ESC,
+                bytes: Vec::new(),
+                hex: true,
+            }
+        );
     }
 
     fn answer_menu(request: Asked, answers: &mut std::vec::IntoIter<String>) -> Reply {

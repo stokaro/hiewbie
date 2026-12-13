@@ -3331,8 +3331,8 @@ take the `--hem-answer` values in order:
 | Message | A key: a letter such as `y`, `Enter` or `Esc` |
 | Menu | The 1-based item number, a function key such as `F2` or `Shift+F10`, or `Esc` |
 | Window | A function key the window offers, or anything else to close it |
-| Text or file name | The text, `text:TEXT` for text that would read as another answer, or `Esc` |
-| Text or hex bytes | `text:TEXT`, `hex:BYTES` or `Esc` |
+| Text or file name | `Enter` to keep the text the module offers, the text, `text:TEXT` for text that would read as another answer, or `Esc` |
+| Text or hex bytes | `Enter` to keep the bytes the module offers, `text:TEXT`, `hex:BYTES` or `Esc` |
 | Esc in a wait loop | `Break` when it is the next answer; other answers wait for the next question |
 
 A question without an answer gets Esc. What the module writes does not reach the
