@@ -41,6 +41,68 @@ impl Default for Limits {
     }
 }
 
+/// The editor-facing side of one portable HEM session.
+///
+/// Guest pointers never cross this boundary. The runtime translates checked
+/// SDK packets into owned [`Request`] values and copies owned [`Reply`] values
+/// back into guest memory.
+pub trait GatewayExchange {
+    /// Whether this module profile exposes one checked SDK service.
+    fn service_allowed(&mut self, service: Service) -> bool;
+    /// Exchange one owned request with the editor or a headless oracle.
+    fn request(&mut self, request: Request) -> Reply;
+    /// Record a stable diagnostic about a malformed or unsupported call.
+    fn note(&mut self, text: String);
+    /// Decode module text into UTF-8 without exposing a guest pointer.
+    fn decode(&mut self, bytes: &[u8], encoding: TextEncoding) -> String;
+    /// Encode UTF-8 text for a checked guest buffer.
+    fn encode(&mut self, text: &str, encoding: TextEncoding) -> Vec<u8>;
+}
+
+#[derive(Default)]
+struct RejectAll;
+
+impl GatewayExchange for RejectAll {
+    fn service_allowed(&mut self, _service: Service) -> bool {
+        false
+    }
+
+    fn request(&mut self, _request: Request) -> Reply {
+        Reply::Status(status::SERVICE_INVALID)
+    }
+
+    fn note(&mut self, _text: String) {}
+
+    fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
+        text.as_bytes().to_vec()
+    }
+}
+
+struct GatewayState {
+    exchange: Box<dyn GatewayExchange>,
+    denied: Vec<String>,
+    notes: Vec<String>,
+}
+
+impl GatewayState {
+    fn new(exchange: Box<dyn GatewayExchange>) -> Self {
+        Self {
+            exchange,
+            denied: Vec::new(),
+            notes: Vec::new(),
+        }
+    }
+
+    fn note(&mut self, text: String) {
+        self.notes.push(text.clone());
+        self.exchange.note(text);
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Create(String),
@@ -333,11 +395,20 @@ pub struct Runtime {
     machine: Machine,
     host: Rc<HostState>,
     scheduler_steps: usize,
-    denied_gateway: Rc<RefCell<Vec<String>>>,
+    gateway: Rc<RefCell<GatewayState>>,
 }
 
 impl Runtime {
     pub fn new(module_name: &str, module: Vec<u8>, limits: Limits) -> Result<Self, Error> {
+        Self::with_gateway(module_name, module, limits, RejectAll)
+    }
+
+    pub fn with_gateway(
+        module_name: &str,
+        module: Vec<u8>,
+        limits: Limits,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
         if module.len() > limits.module_bytes {
             return Err(Error::Create(format!(
                 "module is {} bytes; limit is {}",
@@ -365,21 +436,21 @@ impl Runtime {
         machine
             .prepare_process(format!("C:\\hiewbie\\{module_name}"))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
-        let denied_gateway = Rc::new(RefCell::new(Vec::new()));
+        let gateway = Rc::new(RefCell::new(GatewayState::new(Box::new(exchange))));
         Ok(Self {
             module_name,
             machine,
             host,
             scheduler_steps: limits.scheduler_steps,
-            denied_gateway,
+            gateway,
         })
     }
 
     pub fn initialize(mut self) -> Result<Loaded, Error> {
-        let calls = Rc::clone(&self.denied_gateway);
+        let gateway = Rc::clone(&self.gateway);
         let gate = self
             .machine
-            .install_cdecl_callback(move |call: GuestCall<'_>| deny_gateway(call, &calls))
+            .install_cdecl_callback(move |call: GuestCall<'_>| serve_gateway(call, &gateway))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
 
         self.load_image()?;
@@ -496,12 +567,12 @@ fn machine_status(machine: &Machine) -> String {
     }
 }
 
-struct DeniedGateway<'a> {
+struct PortableGateway<'a> {
     call: GuestCall<'a>,
-    calls: Rc<RefCell<Vec<String>>>,
+    state: Rc<RefCell<GatewayState>>,
 }
 
-impl GuestMemory for DeniedGateway<'_> {
+impl GuestMemory for PortableGateway<'_> {
     fn readable(&mut self, address: u32, length: usize) -> bool {
         self.call.read(address, length).is_ok()
     }
@@ -535,28 +606,46 @@ impl GuestMemory for DeniedGateway<'_> {
     }
 }
 
-impl GatewayHost for DeniedGateway<'_> {
+impl GatewayHost for PortableGateway<'_> {
     fn known_handle(&mut self, handle: i32) -> bool {
         handle == MODULE_HANDLE
     }
 
     fn service_allowed(&mut self, service: Service) -> bool {
-        self.calls.borrow_mut().push(service.name().into());
+        let mut state = self.state.borrow_mut();
+        let implemented = !matches!(
+            service,
+            Service::Null
+                | Service::Hem2HemGate
+                | Service::GetMemory
+                | Service::FreeMemory
+                | Service::ReallocMemory
+        );
+        if implemented && state.exchange.service_allowed(service) {
+            return true;
+        }
+        state.denied.push(service.name().into());
+        state.note(format!(
+            "{} is not enabled by this portable HEM profile",
+            service.name()
+        ));
         false
     }
 
-    fn request(&mut self, _request: Request) -> Reply {
-        Reply::Status(status::SERVICE_INVALID)
+    fn request(&mut self, request: Request) -> Reply {
+        self.state.borrow_mut().exchange.request(request)
     }
 
-    fn note(&mut self, _text: String) {}
-
-    fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
-        String::from_utf8_lossy(bytes).into_owned()
+    fn note(&mut self, text: String) {
+        self.state.borrow_mut().note(text);
     }
 
-    fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
-        text.as_bytes().to_vec()
+    fn decode(&mut self, bytes: &[u8], encoding: TextEncoding) -> String {
+        self.state.borrow_mut().exchange.decode(bytes, encoding)
+    }
+
+    fn encode(&mut self, text: &str, encoding: TextEncoding) -> Vec<u8> {
+        self.state.borrow_mut().exchange.encode(text, encoding)
     }
 
     fn allocate(&mut self, _bytes: u32) -> u32 {
@@ -576,17 +665,22 @@ impl GatewayHost for DeniedGateway<'_> {
     }
 
     fn call_line(&mut self, _callback: u32, _index: i32, _data: u32) -> Result<u32, i32> {
+        self.state.borrow_mut().note(
+            "callback-backed menu and window lines are not enabled by this portable HEM profile"
+                .into(),
+        );
         Err(status::SERVICE_INVALID)
     }
 }
 
-fn deny_gateway(call: GuestCall<'_>, calls: &Rc<RefCell<Vec<String>>>) -> Result<u32, String> {
+fn serve_gateway(call: GuestCall<'_>, state: &Rc<RefCell<GatewayState>>) -> Result<u32, String> {
     let packet = call.argument_u32(0).map_err(|error| error.to_string())?;
-    let mut host = DeniedGateway {
+    let mut host = PortableGateway {
         call,
-        calls: Rc::clone(calls),
+        state: Rc::clone(state),
     };
-    Ok(gateway::serve(&mut host, packet) as u32)
+    let result = gateway::serve(&mut host, packet);
+    Ok(result as u32)
 }
 
 pub struct Loaded {
@@ -628,7 +722,12 @@ impl Loaded {
 
     #[must_use]
     pub fn denied_gateway_services(&self) -> Vec<String> {
-        self.runtime.denied_gateway.borrow().clone()
+        self.runtime.gateway.borrow().denied.clone()
+    }
+
+    #[must_use]
+    pub fn gateway_notes(&self) -> Vec<String> {
+        self.runtime.gateway.borrow().notes.clone()
     }
 }
 
@@ -636,6 +735,70 @@ impl Loaded {
 mod tests {
     use super::*;
     use retrowin32::host::FileSystem;
+
+    #[derive(Default)]
+    struct ExchangeRecord {
+        requests: Vec<Request>,
+        notes: Vec<String>,
+    }
+
+    struct FixtureExchange {
+        record: Rc<RefCell<ExchangeRecord>>,
+    }
+
+    impl GatewayExchange for FixtureExchange {
+        fn service_allowed(&mut self, service: Service) -> bool {
+            matches!(
+                service,
+                Service::GetData
+                    | Service::Menu
+                    | Service::GetString
+                    | Service::Find
+                    | Service::MarkBlock
+                    | Service::Message
+            )
+        }
+
+        fn request(&mut self, request: Request) -> Reply {
+            let reply = match &request {
+                Request::GetData => Reply::Data {
+                    path: "fixture.bin".into(),
+                    length: 0x100,
+                    cursor: 0x20,
+                    block: None,
+                },
+                Request::Menu { .. } => Reply::Choice { status: 2, key: 0 },
+                Request::GetString { .. } => Reply::Text {
+                    status: status::INPUT_ENTER,
+                    text: "AA".into(),
+                },
+                Request::Find { flags: 0, .. } => Reply::Offset {
+                    status: status::OK,
+                    offset: 0x40,
+                },
+                Request::Find { .. } => Reply::Offset {
+                    status: status::ERROR,
+                    offset: abi::OFFSET_NOT_FOUND,
+                },
+                Request::MarkBlock { .. } | Request::Message { .. } => Reply::Status(status::OK),
+                _ => Reply::Status(status::SERVICE_INVALID),
+            };
+            self.record.borrow_mut().requests.push(request);
+            reply
+        }
+
+        fn note(&mut self, text: String) {
+            self.record.borrow_mut().notes.push(text);
+        }
+
+        fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+
+        fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
+            text.as_bytes().to_vec()
+        }
+    }
 
     #[test]
     fn restricted_host_exposes_only_the_selected_module_read_only() {
@@ -709,12 +872,12 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
     fn generated_fixture_registers_through_the_portable_runtime() {
-        let Some(path) = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE") else {
-            return;
-        };
+        let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
+            .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
         let bytes = std::fs::read(path).expect("read the generated HEM fixture");
-        let mut loaded = Runtime::new("hiewbie_hem_fixture.hem", bytes, Limits::default())
+        let mut loaded = Runtime::new("hiewbie_hem_fixture.hem", bytes.clone(), Limits::default())
             .expect("create the portable runtime")
             .initialize()
             .expect("load and register the HEM fixture");
@@ -734,5 +897,70 @@ mod tests {
         assert_eq!(invoked.result, status::SERVICE_INVALID);
         assert_eq!(invoked.returned, abi::Return::default());
         assert_eq!(loaded.denied_gateway_services(), ["GetData"]);
+
+        let record = Rc::new(RefCell::new(ExchangeRecord::default()));
+        let exchange = FixtureExchange {
+            record: Rc::clone(&record),
+        };
+        let mut loaded = Runtime::with_gateway(
+            "hiewbie_hem_fixture.hem",
+            bytes,
+            Limits::default(),
+            exchange,
+        )
+        .expect("create a portable runtime with a typed gateway")
+        .initialize()
+        .expect("load and register the fixture with a typed gateway");
+        let invoked = loaded
+            .invoke(abi::Invocation::default())
+            .expect("run the fixture report through owned requests and replies");
+        assert_eq!(invoked.result, status::OK);
+        assert_eq!(
+            invoked.returned,
+            abi::Return {
+                actions: abi::action::SET_OFFSET,
+                offset: 0x40,
+                mode: 0,
+            }
+        );
+        assert!(loaded.denied_gateway_services().is_empty());
+        assert!(loaded.gateway_notes().is_empty());
+
+        let record = record.borrow();
+        assert_eq!(record.requests.len(), 7);
+        assert!(matches!(record.requests[0], Request::GetData));
+        assert!(matches!(record.requests[1], Request::Menu { .. }));
+        assert!(matches!(
+            record.requests[2],
+            Request::GetString { ref title, .. } if title == " Find "
+        ));
+        assert!(matches!(
+            record.requests[3],
+            Request::Find {
+                flags: 0,
+                offset: 0x20,
+                ref data,
+                mask: None,
+            } if data == b"AA"
+        ));
+        assert!(matches!(
+            record.requests[4],
+            Request::MarkBlock {
+                start: 0x40,
+                end: 0x41,
+            }
+        ));
+        assert!(matches!(
+            record.requests[5],
+            Request::Find { flags: 1, ref data, .. } if data.is_empty()
+        ));
+        let Request::Message { text, .. } = &record.requests[6] else {
+            panic!(
+                "expected a completion message, got {:?}",
+                record.requests[6]
+            );
+        };
+        assert_eq!(text, "Found 1 times, first at 00000040");
+        assert!(record.notes.is_empty());
     }
 }
