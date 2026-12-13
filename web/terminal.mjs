@@ -5354,9 +5354,9 @@ function showNativeCapabilities() {
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
         ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],
-        ["Portable extensions", "Limited", "Data-only manifests run built-in operations; version 2 manifests run hash-pinned WebAssembly analysis modules."],
+        ["Portable extensions", "Limited", "Data-only manifests run built-in operations. Version 2 and 3 manifests run hash-pinned WebAssembly modules with findings, views, formats, commands, and resident views. The browser runs no other programs."],
         ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
-        ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. Portable extensions remain a separate local workflow."],
+        ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. The native Windows x64 build runs them through its 32-bit helper; a portable HEM runtime is not available yet."],
     ]) {
         const row = document.createElement("p");
         const heading = document.createElement("strong");

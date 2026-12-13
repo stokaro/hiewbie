@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = Path("examples/plugins/inventory.json")
+INDEX = Path("examples/plugins/README.md")
 HEX_64 = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SURFACE_STATES = {
@@ -62,8 +63,47 @@ def expected_paths(plugin: str) -> tuple[str, list[str]]:
     )
 
 
+def caption_errors(text: str, recorded: dict[str, dict[str, Any]]) -> list[str]:
+    """Check what a document says about embedded native recordings.
+
+    Each caption, from the image to the next heading, must name the commit and
+    host that the recording's metadata names, and its count of recordings.
+    """
+    errors: list[str] = []
+    for found in re.finditer(r"\]\(([a-z0-9-]+)/native-demo\.gif\)", text):
+        plugin = found.group(1)
+        metadata = recorded.get(plugin)
+        if metadata is None:
+            errors.append(f"index: {plugin} recording has no metadata")
+            continue
+        end = re.compile(r"^#", re.MULTILINE).search(text, found.end())
+        caption = text[found.end() : end.start() if end else len(text)]
+        commit = metadata.get("source_commit", "")
+        for named in re.findall(r"commit/([0-9a-f]{7,40})", caption):
+            if named != commit:
+                errors.append(f"index: {plugin} caption links {named}, recorded {commit}")
+        for named in re.findall(r"\[`([0-9a-f]{7,40})`\]", caption):
+            if not commit.startswith(named):
+                errors.append(f"index: {plugin} caption names {named}, recorded {commit}")
+        host = metadata.get("host", {})
+        count = re.search(r"one of the (\d+) native (\S+) (\S+) PTY recordings", caption)
+        if count:
+            if int(count.group(1)) != len(recorded):
+                errors.append(
+                    f"index: {plugin} caption counts {count.group(1)} recordings, "
+                    f"there are {len(recorded)}"
+                )
+            if (count.group(2), count.group(3)) != (host.get("system"), host.get("machine")):
+                errors.append(
+                    f"index: {plugin} caption names {count.group(2)} {count.group(3)}, "
+                    f"recorded on {host.get('system')} {host.get('machine')}"
+                )
+    return errors
+
+
 def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
     errors: list[str] = []
+    recorded: dict[str, dict[str, Any]] = {}
     inventory_path = root / INVENTORY
     try:
         inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
@@ -230,6 +270,7 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             continue
         if metadata.get("plugin") != plugin:
             errors.append(f"{plugin}: recording metadata names another plugin")
+        recorded[plugin] = metadata
         source_commit = metadata.get("source_commit")
         if not isinstance(source_commit, str) or not COMMIT.fullmatch(source_commit):
             errors.append(f"{plugin}: recording needs the full source commit")
@@ -274,6 +315,11 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             if not isinstance(value, str) or not HEX_64.fullmatch(value):
                 errors.append(f"{plugin}: recording hashes must be SHA-256")
                 break
+    index = root / INDEX
+    if index.is_file():
+        errors.extend(caption_errors(index.read_text(encoding="utf-8"), recorded))
+    else:
+        errors.append(f"{INDEX} is missing")
     return errors
 
 
