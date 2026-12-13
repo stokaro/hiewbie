@@ -254,6 +254,8 @@ impl Session {
                         .map_err(|error| error.to_string())?;
                 }
                 Event::Message(FromHelper::Note(note)) => session.load_notes.push(note),
+                // The hooks also come with the return.
+                Event::Message(FromHelper::Hooked { .. }) => {}
                 Event::Message(FromHelper::GateRequested { short_name, result }) => {
                     session.gates.push((short_name, result));
                 }

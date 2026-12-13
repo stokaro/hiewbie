@@ -632,6 +632,30 @@ fn windows_hem_module_has_the_console_while_it_works() {
     hooked.mode = Some(ViewMode::Hex);
     hooked.saved = Some(b"F123456789abcdef".to_vec());
     exercise_hem(hooked);
+    // Item 24 replaces ReadConsoleInputA in its first run and then asks for a
+    // line. As in HIEW, the keys of that dialog pass through its replacement.
+    let enter = |pressed| record(pressed, 0x0D, 0x1C, 0x0D, 0);
+    exercise_hem(case(
+        "Hook keys in a dialog",
+        24,
+        Vec::new(),
+        vec![
+            (
+                "Typed line",
+                StepKeys::Console(vec![
+                    record(true, 0x11, 0x1D, 0, 0x08),
+                    record(true, 0x10, 0x2A, 0, 0x18),
+                    record(false, 0x10, 0x2A, 0, 0x08),
+                    record(false, 0x11, 0x1D, 0, 0),
+                    record(true, 0x46, 0x21, letter, 0),
+                    record(false, 0x46, 0x21, letter, 0),
+                    enter(true),
+                    enter(false),
+                ]),
+            ),
+            ("Typed: F", StepKeys::Events(vec![KeyCode::Enter])),
+        ],
+    ));
     if let Some(path) = std::env::var_os("HIEWBIE_TEST_HEM_CONSOLE_REPORT") {
         fs::OpenOptions::new()
             .write(true)

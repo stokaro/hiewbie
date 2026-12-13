@@ -456,6 +456,15 @@ console would report it. Modifier keys and keys that type nothing stay records.
 A key that the module does not return within two seconds unloads it, and the
 key goes on unchanged.
 
+HIEW draws a module's dialogs and reads their keys inside the module's call, so
+they pass through the module's hooks too, even in the run that installs them
+([#600](https://github.com/stokaro/hiewbie/issues/600)). Before each request
+to the editor, the helper reports the hooks the module has installed so far,
+if they changed. While the module waits for the user's answer, the editor
+passes the frames of the dialog and the keys it reads through the module, and
+the helper serves them inside the call. While the module works,
+nothing passes through it, since it could not answer.
+
 `--run-hem` passes eight probe key records through a hooked
 `ReadConsoleInputA`: F down and up, Left Ctrl down, Left Shift down and up,
 Left Ctrl up, then F down and up again. It reports the records the module
@@ -483,10 +492,8 @@ the text column of Hex edit mode write A0h, the CP866 code of the Cyrillic
 letter on that key, in HIEW 8.63 and in hiewbie; without the switch HIEW writes
 66h. A second Left Ctrl+Shift turns the translation off again in both. Running
 CURSOR again and picking Disable gives the cursor row its own attributes back
-in both, and the row stays so as the cursor moves. One difference remains:
-while CURSOR's menu of the second run is open, HIEW draws through the hook, so
-the row stays masked until Disable. hiewbie draws the frames of a running module
-without its hook ([#600](https://github.com/stokaro/hiewbie/issues/600)).
+in both, and the row stays so as the cursor moves. While the menu of the
+second run is open, the row stays masked in both.
 [The record](evidence/hem/console-hooks.json) lists both programs.
 
 ## Shared console

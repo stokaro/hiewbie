@@ -410,8 +410,11 @@ pub(super) struct HemRun {
     started: Instant,
     /// The whole seconds of the run that the dialog shows.
     shown: u64,
-    /// The console hooks of a module that was resident before this run.
+    /// The console hooks of the module: those it had as a resident before
+    /// this run, and those the helper reported during it.
     hooks: u32,
+    /// Hooks the editor stopped passing through after they failed.
+    failed_hooks: u32,
 }
 
 /// A question of the module that waits for the user.
@@ -725,6 +728,15 @@ impl Asking {
 }
 
 impl HemRun {
+    /// Whether the module waits for the editor's answer and replaced the
+    /// console function of `hook`. HIEW draws a module's dialogs and reads
+    /// their keys inside the module's call, through such a function; the
+    /// helper serves them while it waits. A module that works could not
+    /// answer, so nothing passes through it then.
+    fn waits_with(&self, hook: u32) -> bool {
+        self.asking.is_some() && self.hooks & !self.failed_hooks & hook != 0
+    }
+
     /// The module works and asks nothing, and no Escape waits for a stop.
     fn lends_console(&self) -> bool {
         self.asking.is_none() && !self.break_requested
@@ -798,6 +810,7 @@ impl HemRun {
             started: Instant::now(),
             shown: 0,
             hooks,
+            failed_hooks: 0,
         })
     }
 }
@@ -813,6 +826,89 @@ enum Stepped {
 }
 
 impl<S: ByteSource> Ui<S> {
+    /// The run that waits for the editor's answer with the hook `hook`.
+    fn waiting_run(&mut self, hook: u32) -> Option<&mut HemRun> {
+        match self.hem_dialog() {
+            Some(HemDialog::Running(run)) if run.waits_with(hook) => Some(run.as_mut()),
+            _ => None,
+        }
+    }
+
+    fn has_waiting_run(&self, hook: u32) -> bool {
+        match &self.dialog {
+            Some(super::Dialog::Extensions(picker)) => {
+                matches!(picker.hem.as_deref(), Some(HemDialog::Running(run)) if run.waits_with(hook))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the editor's screens pass through a module's
+    /// `WriteConsoleOutputW`: a resident one, or one whose dialog is open.
+    pub(super) fn passes_screens(&self) -> bool {
+        self.hem.passes_screens() || self.has_waiting_run(wire::HOOK_WRITE_OUTPUT_W)
+    }
+
+    /// Writes a screen through the module whose dialog is open, then through
+    /// the resident modules. A failure is reported; a resident module that
+    /// fails is ended, and a running one ends with its run.
+    pub(super) fn pass_screen(
+        &mut self,
+        columns: u16,
+        rows: u16,
+        mut cells: Vec<u32>,
+    ) -> Option<String> {
+        let mut failed = None;
+        if let Some(run) = self.waiting_run(wire::HOOK_WRITE_OUTPUT_W) {
+            match run.session.screen(columns, rows, false, cells.clone()) {
+                Ok(changed) => cells = changed,
+                Err(reason) => {
+                    run.failed_hooks |= wire::HOOK_WRITE_OUTPUT_W;
+                    failed = Some(format!(
+                        "{}: its console output failed: {}",
+                        run.name,
+                        escaped_text(&reason)
+                    ));
+                }
+            }
+        }
+        self.hem.pass_screen(columns, rows, cells).or(failed)
+    }
+
+    /// Whether the editor's keys pass through a module's
+    /// `ReadConsoleInputA`: a resident one, or one whose dialog is open.
+    #[cfg(windows)]
+    pub(super) fn passes_keys(&self) -> bool {
+        self.hem.passes_keys() || self.has_waiting_run(wire::HOOK_READ_INPUT_A)
+    }
+
+    /// Passes a key through the module whose dialog is open, then through
+    /// the resident modules. Returns the key they left, or none when one
+    /// swallowed it, and a failure to report.
+    #[cfg(windows)]
+    pub(super) fn pass_key(
+        &mut self,
+        mut key: wire::KeyRecord,
+    ) -> (Option<wire::KeyRecord>, Option<String>) {
+        let mut failed = None;
+        if let Some(run) = self.waiting_run(wire::HOOK_READ_INPUT_A) {
+            match run.session.key(key) {
+                Ok((Some(passed), _)) => key = passed,
+                Ok((None, _)) => return (None, None),
+                Err(reason) => {
+                    run.failed_hooks |= wire::HOOK_READ_INPUT_A;
+                    failed = Some(format!(
+                        "{}: it could not read the key: {}",
+                        run.name,
+                        escaped_text(&reason)
+                    ));
+                }
+            }
+        }
+        let (passed, resident_failed) = self.hem.pass_key(key);
+        (passed, resident_failed.or(failed))
+    }
+
     /// The dialog of a module that runs or waits, if any.
     fn hem_dialog(&mut self) -> Option<&mut HemDialog> {
         match &mut self.dialog {
@@ -1502,6 +1598,7 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
                 }
             }
             Event::Message(FromHelper::Note(note)) => run.gateway.notes.push(note),
+            Event::Message(FromHelper::Hooked { hooks }) => run.hooks |= hooks,
             Event::Message(FromHelper::GateRequested { short_name, result }) => {
                 run.session.gates.push((short_name, result));
             }

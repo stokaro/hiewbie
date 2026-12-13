@@ -15,7 +15,7 @@ use std::os::windows::io::FromRawHandle;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::ptr::null_mut;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
@@ -216,13 +216,63 @@ fn receive() -> io::Result<Option<ToHelper>> {
 
 /// Sends a request and waits for its reply. The editor going away ends the
 /// helper: the module cannot continue without it.
+///
+/// While the editor shows the module's dialog, it may pass its screens and
+/// keys through the module's console hooks, which it learns of first. HIEW
+/// draws its dialogs and reads their keys inside the module's call too.
 fn ask(request: Request) -> Reply {
     // The reply to this request, not to another thread's.
     let _turn = TURN.take();
-    let answer = send(&FromHelper::Request(request)).and_then(|()| receive());
-    match answer {
-        Ok(Some(ToHelper::Reply(reply))) => reply,
-        _ => std::process::exit(i32::from(PROTOCOL_FAILURE)),
+    let hooks = console_hooks::hooks();
+    if REPORTED_HOOKS.swap(hooks, Ordering::SeqCst) != hooks
+        && send(&FromHelper::Hooked { hooks }).is_err()
+    {
+        std::process::exit(i32::from(PROTOCOL_FAILURE));
+    }
+    if send(&FromHelper::Request(request)).is_err() {
+        std::process::exit(i32::from(PROTOCOL_FAILURE));
+    }
+    loop {
+        match receive() {
+            Ok(Some(ToHelper::Reply(reply))) => return reply,
+            Ok(Some(message @ (ToHelper::Screen { .. } | ToHelper::Key(_)))) => {
+                if serve_console(message).is_err() {
+                    std::process::exit(i32::from(PROTOCOL_FAILURE));
+                }
+            }
+            _ => std::process::exit(i32::from(PROTOCOL_FAILURE)),
+        }
+    }
+}
+
+/// The hooks last reported to the editor.
+static REPORTED_HOOKS: AtomicU32 = AtomicU32::new(0);
+
+/// Passes a screen or a key from the editor through the module's console
+/// hook and sends back what the module left.
+fn serve_console(message: ToHelper) -> io::Result<()> {
+    match message {
+        ToHelper::Screen {
+            columns,
+            rows,
+            hidden,
+            mut cells,
+        } => {
+            let written = console_hooks::write_screen(columns, rows, hidden, &mut cells);
+            send(&FromHelper::Screen {
+                cells: if written { cells } else { Vec::new() },
+            })
+        }
+        ToHelper::Key(key) => {
+            // A key the helper cannot pass goes back unchanged, after a note
+            // that says why.
+            let (record, byte) = console_hooks::pass_key(key).unwrap_or_else(|reason| {
+                let _ = send(&FromHelper::Note(reason.into()));
+                (Some(key), 0)
+            });
+            send(&FromHelper::Key { record, byte })
+        }
+        _ => Err(io::Error::other("not a console message")),
     }
 }
 
@@ -1783,28 +1833,8 @@ pub fn main() -> ExitCode {
                     return ExitCode::from(PROTOCOL_FAILURE);
                 }
             }
-            Some(ToHelper::Screen {
-                columns,
-                rows,
-                hidden,
-                mut cells,
-            }) => {
-                let written = console_hooks::write_screen(columns, rows, hidden, &mut cells);
-                let screen = FromHelper::Screen {
-                    cells: if written { cells } else { Vec::new() },
-                };
-                if send(&screen).is_err() {
-                    return ExitCode::from(PROTOCOL_FAILURE);
-                }
-            }
-            Some(ToHelper::Key(key)) => {
-                // A key the helper cannot pass goes back unchanged, after a
-                // note that says why.
-                let (record, byte) = console_hooks::pass_key(key).unwrap_or_else(|reason| {
-                    let _ = send(&FromHelper::Note(reason.into()));
-                    (Some(key), 0)
-                });
-                if send(&FromHelper::Key { record, byte }).is_err() {
+            Some(message @ (ToHelper::Screen { .. } | ToHelper::Key(_))) => {
+                if serve_console(message).is_err() {
                     return ExitCode::from(PROTOCOL_FAILURE);
                 }
             }

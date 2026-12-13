@@ -269,6 +269,35 @@ fn hook_console_input() -> i32 {
     }
 }
 
+/// Replaces `ReadConsoleInputA` as item 23 does, then asks for a line. In
+/// HIEW the keys of that dialog pass through the replacement too, since HIEW
+/// reads them inside the module's call.
+fn hook_input_and_ask() -> i32 {
+    if hook_program_import(
+        c"ReadConsoleInputA",
+        hooked_read as ReadInput as usize as u32,
+    )
+    .is_none()
+    {
+        return message("", "No console input import");
+    }
+    let title = c_text(" Typed line ");
+    let mut typed = [0u8; 33];
+    let answer = Packet::new(GET_STRING, 24)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(typed.as_mut_ptr()))
+        .u32(20, typed.len() as u32)
+        .call();
+    if answer != INPUT_ENTER {
+        return OK;
+    }
+    let length = typed.iter().position(|&byte| byte == 0).unwrap_or(0);
+    message(
+        "",
+        &format!("Typed: {}", String::from_utf8_lossy(&typed[..length])),
+    )
+}
+
 /// Reads a key through the module's own import of `ReadConsoleInputA`, as
 /// KBD_CYR does, and changes the first record: a key without a character
 /// and with Left Ctrl and Shift held switches capitals, and with capitals on
@@ -1314,6 +1343,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Type a key",
         "Hook console output",
         "Hook console input",
+        "Hook console input and ask",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1363,6 +1393,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         21 => type_a_key(),
         22 => hook_console_output(),
         23 => hook_console_input(),
+        24 => hook_input_and_ask(),
         _ => OK,
     }
 }
