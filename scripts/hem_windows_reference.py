@@ -313,8 +313,9 @@ SCENARIOS = [
     ("eltorito-iso", "ElTorito", ["--mode", "hex", *answers("3")], "boot.iso", None),
     ("libview-lib", "LibView", ["--mode", "hex", *answers("2")], "probe.lib", None),
     ("verinfox-dll", "VerInfoX", ["--mode", "code", *answers("Esc")], "ver.dll", None),
-    # F12 loads the symbols of pe.exe from hiewbie_hem_host.pdb next to it.
-    ("dsymload-pdb", "DSymLoad", ["--mode", "code", "--hem-timeout", "60", *answers("F12")], "pe.exe", None),
+    # F12 loads the symbols of symbols.exe, a copy of the helper, from
+    # hiewbie_hem_host.pdb next to it.
+    ("dsymload-pdb", "DSymLoad", ["--mode", "code", "--hem-timeout", "60", *answers("F12")], "symbols.exe", None),
     # The map needs a file of 2 KiB or more and keys from the console, which
     # --run-hem does not give it.
     ("mapandjump-small", "MapAndJump", ["--mode", "hex"], "data.bin", None),
@@ -445,7 +446,7 @@ DECOMPRESSED_FILES = {
 }
 
 PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe", "hiewbie_hem_host.pdb")
-INPUTS = ("data.bin", "pe.exe", "files.zip", "boot.iso", "probe.lib", "orig.bin", "undec.bin")
+INPUTS = ("data.bin", "pe.exe", "symbols.exe", "files.zip", "boot.iso", "probe.lib", "orig.bin", "undec.bin")
 # Files of the container that scenarios read: name, source.
 SYSTEM_INPUTS = {"ver.dll": "%SystemRoot%\\SysWOW64\\version.dll"}
 # Inputs that a scenario changes in place; the record lists the changed bytes.
@@ -457,6 +458,134 @@ CHANGING_INPUTS = {
 TEXT_OUTPUTS = ("orig.bin.CRK", "Locate.txt", "pe.exe.PE")
 # A record keeps this many of the names a module proposes, and their count.
 SHOWN_LABELS = 200
+
+
+# The generated PE32 input. Its layout keeps the offsets that scenarios name:
+# .text starts at file offset 400 (Sample3's block), a function starts at 500
+# (PeEntryPointHere), and .text has a tail past its virtual size (PE_TAIL).
+PE_BASE = 0x400000
+PE_TIME = 0x5F5E1000  # TimeDateStamp: 2020-09-13 12:26:40 UTC.
+PE_SECTIONS = (
+    # Name, RVA, file offset, raw size, characteristics.
+    (b".text", 0x1000, 0x400, 0x400, 0x60000020),
+    (b".rdata", 0x2000, 0x800, 0x200, 0x40000040),
+    (b".data", 0x3000, 0xA00, 0x200, 0xC0000040),
+    (b".reloc", 0x4000, 0xC00, 0x200, 0x42000040),
+)
+PE_TEXT_SIZE = 0x300
+PE_IMPORTS = (b"ExitProcess", b"GetModuleHandleA")
+
+
+def pe_input() -> bytes:
+    """A small PE32 console program with code that calls, jumps and loads
+    absolute addresses, imports from KERNEL32.dll, base relocations, runs of
+    CC between functions and a tail past the virtual size of .text. It is
+    generated here, so a rebuild of the helper does not change it."""
+    image = {name: bytearray(size) for name, _, _, size, _ in PE_SECTIONS}
+    rva = {name: address for name, address, _, _, _ in PE_SECTIONS}
+    relocations: list[int] = []
+
+    def absolute(section: bytes, offset: int, target: int) -> bytes:
+        relocations.append(rva[section] + offset)
+        return (PE_BASE + target).to_bytes(4, "little")
+
+    # .rdata: the import address table, one descriptor, the lookup table, the
+    # hint/name entries and the library name.
+    rdata = image[b".rdata"]
+    iat, descriptor, lookup, names = 0x00, 0x10, 0x40, 0x60
+    hints = []
+    position = names
+    for name in PE_IMPORTS:
+        hints.append(rva[b".rdata"] + position)
+        entry = b"\0\0" + name + b"\0"
+        entry += b"\0" * (len(entry) % 2)
+        rdata[position:position + len(entry)] = entry
+        position += len(entry)
+    library = position
+    rdata[library:library + 13] = b"KERNEL32.dll\0"
+    for index, hint in enumerate(hints):
+        struct.pack_into("<I", rdata, iat + 4 * index, hint)
+        struct.pack_into("<I", rdata, lookup + 4 * index, hint)
+    struct.pack_into("<IIIII", rdata, descriptor, rva[b".rdata"] + lookup, 0, 0,
+                     rva[b".rdata"] + library, rva[b".rdata"] + iat)
+    exit_process, get_module = rva[b".rdata"] + iat, rva[b".rdata"] + iat + 4
+
+    # .data: the module handle, a loop count, two pointers to code and a text.
+    data = image[b".data"]
+    handle, count, pointers = 0x00, 0x04, 0x08
+    struct.pack_into("<I", data, count, 5)
+    text = image[b".text"]
+    text[:PE_TEXT_SIZE] = b"\xCC" * PE_TEXT_SIZE
+    start, loop, helper = 0x000, 0x040, 0x100
+    data[pointers:pointers + 4] = absolute(b".data", pointers, rva[b".text"] + helper)
+    data[pointers + 4:pointers + 8] = absolute(b".data", pointers + 4, rva[b".text"] + loop)
+    data[0x10:0x30] = b"hiewbie generated PE32 input\0\0\0\0"
+
+    def call(at: int, target: int) -> bytes:
+        return b"\xE8" + (target - (at + 5)).to_bytes(4, "little", signed=True)
+
+    # The entry point: get the module handle, store it, call both functions
+    # and exit.
+    code = bytearray(b"\x55\x8B\xEC\x6A\x00\xFF\x15")
+    code += absolute(b".text", start + len(code), get_module)
+    code += b"\xA3" + absolute(b".text", start + len(code) + 1, rva[b".data"] + handle)
+    code += call(start + len(code), helper)
+    code += call(start + len(code), loop)
+    code += b"\x6A\x00\xFF\x15" + absolute(b".text", start + len(code) + 4, exit_process)
+    code += b"\x5D\xC3"
+    text[start:start + len(code)] = code
+    # A loop that counts down the value in .data.
+    code = bytearray(b"\x8B\x0D")
+    code += absolute(b".text", loop + len(code), rva[b".data"] + count)
+    code += b"\x85\xC9\x74\x03\x49\x75\xFD\xC3"
+    text[loop:loop + len(code)] = code
+    # A function at file offset 500 that calls the loop through its pointer.
+    code = bytearray(b"\x55\x8B\xEC\xB8\x01\x00\x00\x00\xFF\x15")
+    code += absolute(b".text", helper + len(code), rva[b".data"] + pointers + 4)
+    code += call(helper + len(code), loop)
+    code += b"\x5D\xC3"
+    text[helper:helper + len(code)] = code
+
+    # .reloc: one block per page, padded to four bytes.
+    reloc = bytearray()
+    for page in sorted({address & ~0xFFF for address in relocations}):
+        entries = [0x3000 | (address & 0xFFF) for address in sorted(relocations) if address & ~0xFFF == page]
+        if len(entries) % 2:
+            entries.append(0)
+        reloc += struct.pack("<II", page, 8 + 2 * len(entries)) + struct.pack(f"<{len(entries)}H", *entries)
+    image[b".reloc"][:len(reloc)] = reloc
+
+    virtual_sizes = {b".text": PE_TEXT_SIZE, b".rdata": library + 13, b".data": 0x30, b".reloc": len(reloc)}
+    stub = bytearray(0x80)
+    stub[:2] = b"MZ"
+    struct.pack_into("<HHHHHHHHH", stub, 2, 0x90, 3, 0, 4, 0, 0xFFFF, 0, 0xB8, 0)
+    struct.pack_into("<H", stub, 0x18, 0x40)
+    struct.pack_into("<I", stub, 0x3C, 0x80)
+    # The DOS stub prints its message and exits.
+    message = b"hiewbie test input: not a DOS program.\r\n$"
+    stub[0x40:0x4E] = b"\x0E\x1F\xBA\x0E\x00\xB4\x09\xCD\x21\xB8\x01\x4C\xCD\x21"
+    stub[0x4E:0x4E + len(message)] = message
+
+    header = bytearray(b"PE\0\0")
+    header += struct.pack("<HHIIIHH", 0x14C, len(PE_SECTIONS), PE_TIME, 0, 0, 0xE0, 0x0102)
+    data_directories = [(0, 0)] * 16
+    data_directories[1] = (rva[b".rdata"] + descriptor, 40)
+    data_directories[5] = (rva[b".reloc"], len(reloc))
+    data_directories[12] = (rva[b".rdata"] + iat, 4 * (len(PE_IMPORTS) + 1))
+    header += struct.pack(
+        "<HBBIIIIIIIIIHHHHHHIIIIHHIIIIII",
+        0x10B, 14, 0, 0x400, 0x400, 0, rva[b".text"] + start, rva[b".text"], rva[b".rdata"],
+        PE_BASE, 0x1000, 0x200, 6, 0, 0, 0, 6, 0, 0, 0x5000, 0x400, 0, 3, 0x8140,
+        0x100000, 0x1000, 0x100000, 0x1000, 0, 16,
+    )
+    for address, size in data_directories:
+        header += struct.pack("<II", address, size)
+    for name, address, offset, size, flags in PE_SECTIONS:
+        header += struct.pack("<8sIIIIIIHHI", name, virtual_sizes[name], address, size, offset, 0, 0, 0, 0,
+                              flags)
+    headers = bytes(stub + header)
+    headers += bytes(0x400 - len(headers))
+    return headers + b"".join(bytes(image[name]) for name, _, _, _, _ in PE_SECTIONS)
 
 
 def with_checksum(pe: bytes) -> bytes:
@@ -922,12 +1051,12 @@ def kit(arguments: argparse.Namespace) -> None:
     if runtimes:
         shutil.copyfile(output / "hiewbie.exe", output / PY3 / "hiewbie.exe")
         shutil.copyfile(helper, output / PY3 / "hiewbie-hem-host.exe")
-    # DSymLoad finds the helper's symbols next to pe.exe, by the name in its
-    # debug directory.
+    # DSymLoad finds the helper's symbols next to symbols.exe, a copy of the
+    # helper, by the name in its debug directory.
     shutil.copyfile(helper.with_name("hiewbie_hem_host.pdb"), output / "hiewbie_hem_host.pdb")
-    # A generated PE32 input: a copy of the helper built for this run.
-    shutil.copyfile(helper, output / "pe.exe")
-    pe = (output / "pe.exe").read_bytes()
+    shutil.copyfile(helper, output / "symbols.exe")
+    pe = pe_input()
+    (output / "pe.exe").write_bytes(pe)
     (output / "pe-checksum.exe").write_bytes(with_checksum(pe))
     (output / "pe-time.exe").write_bytes(pe)
     (output / "data.bin").write_bytes(bytes(range(256)))
@@ -1089,7 +1218,8 @@ def reduce(arguments: argparse.Namespace) -> None:
         record["inputs"][name] = {
             "description": {
                 "data.bin": "bytes 00..FF",
-                "pe.exe": "PE32 copy of the helper built for this run",
+                "pe.exe": "generated PE32 console program with imports, relocations and a tail in .text",
+                "symbols.exe": "PE32 copy of the helper built for this run, with its PDB next to it",
                 "zlib.bin": "zlib stream of 64 copies of one test line",
                 "files.zip": "ZIP with hiewbie.txt stored and lines.txt deflated",
                 "boot.iso": "ISO 9660 image with an El Torito catalog in sector 20 and a boot image at RBA 21",

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Public HEM modules that need the Visual C++ 2010 runtime, Python 2.5, 2.7 or 3, through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "f376731af345a05f0a8206fd48366a2d82d4cdd8",
+  "source_commit": "7700e4a440e7c4f265292c571822cf715df6bc9d",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,16 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-rt9 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation)",
+    "container": "hiewbie-hem-rt12 (mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation, no network)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "ca5e7ebb1363e3a6ec63e5bb73e25bfa77e6f8fa411c3d2030ed35e073c016b4"
+        "sha256": "0edd56b77b3790e8468f9b89c8a7978f90d93d8ffda42f6d8f933975c01ee1ff"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52"
+        "sha256": "5d54d231322dba29d77a9aaf0c6054737e4593634f04e552d21580884631f411"
       },
       "hiewbie_hem_host.pdb": {
-        "sha256": "15baf598accd36f8f1df971926a5d8597a399ee85e091771136eb2877b17bf02"
+        "sha256": "123522fe84a16ef7f977957046ccb1fb2c4f302d4e023d860dae349bbad0c3c0"
       }
     }
   },
@@ -31,9 +31,15 @@
       "unchanged": true
     },
     "pe.exe": {
-      "description": "PE32 copy of the helper built for this run",
+      "description": "generated PE32 console program with imports, relocations and a tail in .text",
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "unchanged": true
+    },
+    "symbols.exe": {
+      "description": "PE32 copy of the helper built for this run, with its PDB next to it",
       "size": 331776,
-      "sha256": "ecacc688257192078d71ed4783525dd8181bd55ad053361356c9debeada64d52",
+      "sha256": "5d54d231322dba29d77a9aaf0c6054737e4593634f04e552d21580884631f411",
       "unchanged": true
     },
     "files.zip": {
@@ -399,7 +405,7 @@
           "message": "Showing a modal dialog box or form when the application is not running in UserInteractive mode is not a valid operation. Specify the ServiceNotification or DefaultDesktopOnly style to display a notification from a service application."
         },
         {
-          "count": 929,
+          "count": 14,
           "type": "System.NullReferenceException",
           "message": "Object reference not set to an instance of an object."
         }
@@ -1638,7 +1644,7 @@
             "service": "Message",
             "title": "Found",
             "text": [
-              "First match at 0x421"
+              "First match at 0x424"
             ],
             "answer": "Enter",
             "result": 13
@@ -1647,7 +1653,7 @@
             "service": "Message",
             "title": "Found",
             "text": [
-              "Next match at 0x422"
+              "Next match at 0x425"
             ],
             "answer": "Enter",
             "result": 13
@@ -1656,7 +1662,7 @@
             "service": "Message",
             "title": "Found",
             "text": [
-              "Previous match at 0x422"
+              "Previous match at 0x425"
             ],
             "answer": "Enter",
             "result": 13

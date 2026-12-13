@@ -435,6 +435,8 @@ def reduce(arguments: argparse.Namespace) -> None:
     record = json.loads(arguments.record.read_text(encoding="utf-8"))
     scenarios = {scenario["name"]: scenario for scenario in record["scenarios"]}
     results = []
+    # The SHA-256 of each input that HIEW opened, as the kit measured it before the run.
+    inputs: dict[str, str] = {}
     for name in SCENARIOS:
         frames_path = arguments.outputs / f"{name}.frames.json"
         files_path = arguments.outputs / f"{name}.files.json"
@@ -445,6 +447,8 @@ def reduce(arguments: argparse.Namespace) -> None:
                  "start_mode": mode, "keys": keys}
         entry.update(compare(scenarios[name], record, frames, files, arguments.kit, arguments.outputs))
         results.append(entry)
+        if files.get("input_before"):
+            inputs.setdefault(scenarios[name]["input"], files["input_before"])
     output = {
         "schema_version": 1,
         "purpose": "HEM reference scenarios replayed in licensed HIEW 8.63 and compared with the hiewbie helper",
@@ -453,6 +457,7 @@ def reduce(arguments: argparse.Namespace) -> None:
         "helper_source_commit": record["source_commit"],
         "reference": {"product": "HIEW 8.63, registered", "host": arguments.host,
                       "terminal": "ConPTY, 80x25, keys as console input records"},
+        "inputs": dict(sorted(inputs.items())),
         "scenarios": results,
     }
     arguments.output.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
