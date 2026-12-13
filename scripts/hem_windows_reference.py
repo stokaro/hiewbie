@@ -288,17 +288,25 @@ SCENARIOS = [
     # The map needs a file of 2 KiB or more and keys from the console, which
     # --run-hem does not give it.
     ("mapandjump-small", "MapAndJump", ["--mode", "hex"], "data.bin", None),
-    # TempLuator shows its result in a SciView window: see WINDOW_SCENARIOS.
+    # TempLuator shows its result in a SciView window: see DIALOG_SCENARIOS.
 ]
 
-# Modules that open dialogs of their own: they run in a console window, and
-# the record lists the helper's windows.
-WINDOW_SCENARIOS = [
-    ("hashcalc-window", "HashCalc", ["--mode", "hex", "--extension-block", "10:20", "--hem-timeout", "15"],
-     "data.bin", "window"),
-    ("msvcundec-window", "MSVCUndec", ["--mode", "code", "--hem-timeout", "15"], "pe.exe", "window"),
-    ("templuator-window", "TempLuator", ["--mode", "hex", "--hem-timeout", "20", *peers("SciView", "HiewLua")],
-     "files.zip", "window"),
+# Modules with dialogs of their own. click.ps1 runs the editor in a console
+# window and works the helper's dialogs with window messages: find a window,
+# press a button, pick tree and list items, read controls, close. The record
+# keeps each step and the texts it read.
+DIALOG_SCENARIOS = [
+    # OK takes HashCalc's default algorithms; its window then shows the hashes
+    # of the block, and closing it ends the module.
+    ("hashcalc-dialog", "HashCalc", ["--mode", "hex", "--extension-block", "10:20", "--hem-timeout", "60"],
+     "data.bin", "find:Select Hash Algorithms:0;press:1;window::RichEdit20A;wait:2;describe;close;wait:3"),
+    # MSVC Demangler takes the decorated name at the cursor.
+    ("msvcundec-dialog", "MSVCUndec", ["--mode", "hex", "--hem-timeout", "60"], "undec.bin",
+     "find::1003;wait:2;read:1001;read:1002;read:1006;close;wait:3"),
+    # End and Enter pick zip.lua, the last template; SciView shows the result
+    # and no one closes its window.
+    ("templuator-dialog", "TempLuator", ["--mode", "hex", "--hem-timeout", "30", *peers("SciView", "HiewLua")],
+     "files.zip", "find:Select Template:0;tree:1000:0;wait:1;list:1001:35,13;window:SciView:;wait:5;describe"),
 ]
 
 # The dosprog scenarios run when the kit has the dosprog modules. `{tail}`
@@ -346,7 +354,7 @@ RUNTIME_SCENARIOS = [
 ]
 
 PROGRAMS = ("hiewbie.exe", "hiewbie-hem-host.exe", "hiewbie_hem_host.pdb")
-INPUTS = ("data.bin", "pe.exe", "files.zip", "boot.iso", "probe.lib", "orig.bin")
+INPUTS = ("data.bin", "pe.exe", "files.zip", "boot.iso", "probe.lib", "orig.bin", "undec.bin")
 # Files of the container that scenarios read: name, source.
 SYSTEM_INPUTS = {"ver.dll": "%SystemRoot%\\SysWOW64\\version.dll"}
 # Inputs that a scenario changes in place; the record lists the changed bytes.
@@ -385,6 +393,45 @@ def pe_tail(pe: bytes) -> str:
 
 def with_tail(options: list[str], pe: bytes) -> list[str]:
     return [pe_tail(pe) if option == "{tail}" else option for option in options]
+
+
+# A decorated C++ name for MSVC Demangler, at offset 0.
+DECORATED = b"?probe@@YAHH@Z"
+DEMANGLED = "int __cdecl probe(int)"
+
+
+def crc32_mpeg2(data: bytes) -> int:
+    """CRC-32/MPEG-2, the CRC that HashCalc names after MPEG-2."""
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte << 24
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x04C11DB7 if crc & 0x80000000 else crc << 1) & 0xFFFFFFFF
+    return crc
+
+
+def dialog_checks(name: str, steps: str, inputs: dict[str, bytes]) -> dict[str, bool]:
+    """What the dialogs showed, compared with values computed here."""
+    if name == "hashcalc-dialog":
+        block = inputs["data.bin"][0x10:0x20]
+        expected = {algorithm: hashlib.new(algorithm.lower(), block).hexdigest()
+                    for algorithm in ("MD5", "SHA1", "SHA256", "SHA384", "SHA512")}
+        shown = dict(re.findall(r"\b(MD5|SHA1|SHA256|SHA384|SHA512): ([0-9a-f]+)", steps))
+        checks = {algorithm: shown[algorithm] == digest for algorithm, digest in expected.items() if algorithm in shown}
+        crc = re.search(r"CRC32: ((?:[0-9a-f]{2} ){3}[0-9a-f]{2})", steps)
+        if crc:
+            checks["CRC-32/MPEG-2"] = int(crc.group(1).replace(" ", ""), 16) == crc32_mpeg2(block)
+        return checks
+    if name == "msvcundec-dialog":
+        return {"demangled": f"read 1002 '{DEMANGLED}'" in steps}
+    if name == "templuator-dialog":
+        with zipfile.ZipFile(io.BytesIO(inputs["files.zip"])) as archive:
+            member = archive.infolist()[0]
+        return {
+            "first member CRC-32": f"CRC32             = 0x{member.CRC:08x};" in steps,
+            "first member name": f'"{member.filename}"' in steps,
+        }
+    return {}
 
 
 def original_for_crack() -> bytes:
@@ -558,6 +605,123 @@ Set-Content -Path "out\$Name.exceptions.txt" -Value @(
 Remove-Item "out\$Name.etl", "out\$Name.clr.xml"
 """
 
+# Runs the editor in a console window and works the helper's dialogs with window
+# messages, following a plan of steps separated by semicolons.
+CLICK_SCRIPT = r"""param($Name, [string[]]$Arguments, [string]$Plan)
+Add-Type @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Ui {
+    delegate bool Callback(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Callback callback, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Callback callback, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int count);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] static extern IntPtr SendText(IntPtr window, int message, IntPtr wparam, StringBuilder lparam);
+    public static string Text(IntPtr window) {
+        var text = new StringBuilder(65536);
+        SendText(window, 0x000D, (IntPtr)65536, text);
+        return text.ToString().Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", " ");
+    }
+    public static string Class(IntPtr window) { var t = new StringBuilder(256); GetClassName(window, t, 256); return t.ToString(); }
+    public static List<IntPtr> Tops(int process) {
+        var found = new List<IntPtr>();
+        EnumWindows((window, data) => {
+            uint owner; GetWindowThreadProcessId(window, out owner);
+            if (owner == process) found.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static List<string> Describe(int process) {
+        var lines = new List<string>();
+        foreach (var top in Tops(process)) {
+            lines.Add("window " + Class(top) + " '" + Text(top) + "'");
+            EnumChildWindows(top, (child, unused) => {
+                var text = Text(child);
+                if (text.Length > 0) lines.Add("   " + Class(child) + " '" + (text.Length > 4000 ? text.Substring(0, 4000) : text) + "'");
+                return true;
+            }, IntPtr.Zero);
+        }
+        return lines;
+    }
+}
+'@
+Set-Location C:\probe
+$log = @()
+$editor = Start-Process -FilePath C:\probe\hiewbie.exe -ArgumentList $Arguments -WorkingDirectory C:\probe `
+    -RedirectStandardOutput "out\$Name.json" -RedirectStandardError "out\$Name.err" -PassThru
+$null = $editor.Handle
+function Helper { @(Get-Process -Name hiewbie-hem-host -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) | Select-Object -First 1 }
+function Window([string]$prefix, [string]$childClass) {
+    for ($i = 0; $i -lt 60; $i++) {
+        $helper = Helper
+        if ($helper) {
+            foreach ($top in [Ui]::Tops($helper)) {
+                if ($prefix -and -not [Ui]::Text($top).StartsWith($prefix)) { continue }
+                if ($childClass -and [Ui]::FindWindowEx($top, [IntPtr]::Zero, $childClass, $null) -eq [IntPtr]::Zero) { continue }
+                return $top
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    return [IntPtr]::Zero
+}
+function Dialog([string]$title, [int]$child) {
+    for ($i = 0; $i -lt 60; $i++) {
+        $helper = Helper
+        if ($helper) {
+            foreach ($top in [Ui]::Tops($helper)) {
+                if ([Ui]::Class($top) -ne '#32770') { continue }
+                if ($title -and [Ui]::Text($top) -ne $title) { continue }
+                if ($child -and [Ui]::GetDlgItem($top, $child) -eq [IntPtr]::Zero) { continue }
+                return $top
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    return [IntPtr]::Zero
+}
+foreach ($step in $Plan -split ';') {
+    $parts = $step -split ':'
+    switch ($parts[0]) {
+        'find' { $dialog = Dialog $parts[1] ([int]$parts[2]); $log += "find '$($parts[1])' $($parts[2]) -> $dialog" }
+        'window' { $dialog = Window $parts[1] $parts[2]; $log += "window '$($parts[1])' '$($parts[2])' -> $dialog" }
+        'check' { $button = [Ui]::GetDlgItem($dialog, [int]$parts[1]); [Ui]::SendMessage($button, 0x00F5, 0, 0) | Out-Null
+                  $state = [Ui]::SendMessage($button, 0x00F0, 0, 0); $log += "click $($parts[1]) '$([Ui]::Text($button))' state=$state" }
+        'press' { $button = [Ui]::GetDlgItem($dialog, [int]$parts[1]); $log += "press $($parts[1]) '$([Ui]::Text($button))'"
+                  [Ui]::PostMessage($button, 0x00F5, 0, 0) | Out-Null }
+        'read' { $log += "read $($parts[1]) '$([Ui]::Text([Ui]::GetDlgItem($dialog, [int]$parts[1])))'" }
+        'close' { $log += "close"; [Ui]::PostMessage($dialog, 0x0010, 0, 0) | Out-Null }
+        'command' { $log += "command $($parts[1])"; [Ui]::PostMessage($dialog, 0x0111, [IntPtr][int]$parts[1], 0) | Out-Null }
+        'tree' {
+            $tree = [Ui]::GetDlgItem($dialog, [int]$parts[1])
+            $item = [Ui]::SendMessage($tree, 0x110A, 0, 0)
+            for ($n = 0; $n -lt [int]$parts[2]; $n++) { $item = [Ui]::SendMessage($tree, 0x110A, 1, $item) }
+            $selected = [Ui]::SendMessage($tree, 0x110B, 9, $item)
+            $log += "tree item $($parts[2]) $item selected=$selected"
+        }
+        'list' {
+            $list = [Ui]::GetDlgItem($dialog, [int]$parts[1])
+            $log += "list items=$([Ui]::SendMessage($list, 0x1004, 0, 0))"
+            foreach ($key in ($parts[2] -split ',')) { [Ui]::PostMessage($list, 0x0100, [IntPtr][int]$key, 0) | Out-Null; Start-Sleep -Milliseconds 300 }
+            $log += "list keys $($parts[2]) selected=$([Ui]::SendMessage($list, 0x100C, -1, 2))"
+        }
+        'wait' { Start-Sleep -Seconds ([int]$parts[1]) }
+        'describe' { $helper = Helper; if ($helper) { $log += [Ui]::Describe($helper) } else { $log += "no helper" } }
+    }
+}
+Set-Content -Path "out\$Name.steps.txt" -Value $log
+$editor.WaitForExit()
+Set-Content -Path "out\$Name.exit" -Value $editor.ExitCode
+"""
+
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -608,6 +772,7 @@ def kit(arguments: argparse.Namespace) -> None:
             raise SystemExit(f"{member} does not match the SHA-256 of the module in {url}")
         (output / path).write_bytes(data)
     (output / "window.ps1").write_text(WINDOW_SCRIPT.replace("\n", "\r\n"), encoding="utf-8-sig")
+    (output / "click.ps1").write_text(CLICK_SCRIPT.replace("\n", "\r\n"), encoding="utf-8-sig")
     runtimes: Path | None = arguments.runtimes
     if runtimes:
         (output / "rt").mkdir()
@@ -632,6 +797,7 @@ def kit(arguments: argparse.Namespace) -> None:
     (output / "pe-time.exe").write_bytes(pe)
     (output / "data.bin").write_bytes(bytes(range(256)))
     (output / "orig.bin").write_bytes(original_for_crack())
+    (output / "undec.bin").write_bytes(DECORATED + bytes(64 - len(DECORATED)))
     (output / "files.zip").write_bytes(zip_input())
     (output / "boot.iso").write_bytes(iso_input())
     (output / "probe.lib").write_bytes(lib_input())
@@ -670,8 +836,10 @@ def kit(arguments: argparse.Namespace) -> None:
             # container and stops there; a hex dump in text survives.
             lines.append(f"certutil -f -encodehex out\\{copy} out\\{copy}.hex > nul")
             lines.append(f"del out\\{copy}")
-    for name, module, options, file, how in [] if runtimes else WINDOW_SCENARIOS:
-        lines.append(window_command(name, scenario_command(module, options, file, None)))
+    for name, module, options, file, plan in [] if runtimes else DIALOG_SCENARIOS:
+        quoted = ",".join(f"'{part}'" for part in scenario_command(module, options, file, None))
+        lines.append("powershell -NoProfile -ExecutionPolicy Bypass -Command "
+                     f"\"& C:\\probe\\click.ps1 -Name {name} -Arguments @({quoted}) -Plan '{plan}'\"")
     if runtimes:
         for name in RUNTIMES:
             lines.append(f"certutil -hashfile rt\\{name} SHA256 > out\\runtime-{name}.txt")
@@ -781,6 +949,7 @@ def reduce(arguments: argparse.Namespace) -> None:
                 "boot.iso": "ISO 9660 image with an El Torito catalog in sector 20 and a boot image at RBA 21",
                 "probe.lib": "COFF library with both linker members and one i386 object with two symbols",
                 "orig.bin": "data.bin with bytes 10, 20 and 30 XORed with 5A",
+                "undec.bin": "the decorated name ?probe@@YAHH@Z, then zeros",
             }[name],
             "size": len(data),
             "sha256": local,
@@ -840,7 +1009,7 @@ def reduce(arguments: argparse.Namespace) -> None:
     if not runtime_kit:
         plain = SCENARIOS + (DOSPROG_SCENARIOS if dosprog else [])
         scenarios = [(name, module, options, file, copy, None) for name, module, options, file, copy in plain]
-        scenarios += [(name, module, options, file, None, how) for name, module, options, file, how in WINDOW_SCENARIOS]
+        scenarios += [(name, module, options, file, None, "dialog") for name, module, options, file, _ in DIALOG_SCENARIOS]
     for name, module, options, file, copy, how in scenarios:
         stdout = text(f"{name}.json").strip()
         report = json.loads(stdout) if stdout else None
@@ -865,8 +1034,13 @@ def reduce(arguments: argparse.Namespace) -> None:
         if how:
             scenario["console"] = {
                 "window": "a console window of the editor's own, as on a desktop",
+                "dialog": "a console window of the editor's own, as on a desktop",
                 "console": "the console of run.cmd, which has no window",
             }[how]
+        if how == "dialog":
+            steps = text(f"{name}.steps.txt")
+            scenario["dialog_steps"] = [line for line in steps.splitlines() if line.strip()]
+            scenario["checks"] = dialog_checks(name, steps, inputs)
         if how == "window":
             # Class, title and control texts of each window of the helper.
             scenario["helper_windows"] = [
