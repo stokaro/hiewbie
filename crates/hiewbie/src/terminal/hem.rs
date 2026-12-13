@@ -267,10 +267,17 @@ pub(super) struct HemRun {
     path: PathBuf,
     stamp: Option<FileStamp>,
     asking: Option<Asking>,
+    /// The user's answer, sent with the next step: after the module has the
+    /// console again, so that it cannot draw before its screen is back.
+    answer: Option<Reply>,
     /// What the module shows while it works, from MessageWaitOpen.
     waiting: Option<String>,
     /// Esc was pressed; the next IsKeyBreak reports it.
     break_requested: bool,
+    /// An Escape key waits in the console the module was lent.
+    escape_waiting: bool,
+    /// IsKeyBreak reported that key; the editor consumes it.
+    escape_taken: bool,
     started: Instant,
     /// The whole seconds of the run that the dialog shows.
     shown: u64,
@@ -584,6 +591,11 @@ impl Asking {
 }
 
 impl HemRun {
+    /// The module works and asks nothing, and no Escape waits for a stop.
+    fn lends_console(&self) -> bool {
+        self.asking.is_none() && !self.break_requested
+    }
+
     fn start<S: ByteSource>(
         file: &HemFile,
         editor: &mut hiewbie_core::Editor<S>,
@@ -623,8 +635,11 @@ impl HemRun {
             path: path.to_owned(),
             stamp,
             asking: None,
+            answer: None,
             waiting: None,
             break_requested: false,
+            escape_waiting: false,
+            escape_taken: false,
             started: Instant::now(),
             shown: 0,
         })
@@ -676,6 +691,56 @@ impl<S: ByteSource> Ui<S> {
 
     /// Whether the main loop should call [`Self::step_hem`] without waiting
     /// for input.
+    /// Whether a module runs and asks nothing, so that the console is its
+    /// own, as in HIEW: the editor neither draws nor reads keys until the
+    /// module asks something, ends, or leaves an Escape unread.
+    /// The console is lent before the module loads, so that the module never
+    /// draws before the editor has stopped drawing.
+    #[cfg(windows)]
+    pub(super) fn hem_lends_console(&mut self) -> bool {
+        match self.hem_dialog() {
+            Some(HemDialog::Starting { .. }) => true,
+            Some(HemDialog::Running(run)) => run.lends_console(),
+            _ => false,
+        }
+    }
+
+    /// Whether a module loads or runs, asking or not.
+    #[cfg(windows)]
+    pub(super) fn hem_running(&mut self) -> bool {
+        matches!(
+            self.hem_dialog(),
+            Some(HemDialog::Starting { .. } | HemDialog::Running(_))
+        )
+    }
+
+    /// What the running module shows while it works.
+    #[cfg(windows)]
+    pub(super) fn hem_waiting(&mut self) -> Option<String> {
+        match self.hem_dialog() {
+            Some(HemDialog::Running(run)) => run.waiting.clone(),
+            _ => None,
+        }
+    }
+
+    /// Tells the run whether an Escape key waits in the lent console.
+    #[cfg(windows)]
+    pub(super) fn set_hem_escape_waiting(&mut self, waiting: bool) {
+        if let Some(HemDialog::Running(run)) = self.hem_dialog() {
+            run.escape_waiting = waiting;
+        }
+    }
+
+    /// Whether IsKeyBreak reported the waiting Escape key, which the editor
+    /// then consumes.
+    #[cfg(windows)]
+    pub(super) fn take_hem_escape(&mut self) -> bool {
+        match self.hem_dialog() {
+            Some(HemDialog::Running(run)) => std::mem::take(&mut run.escape_taken),
+            _ => false,
+        }
+    }
+
     pub(super) fn hem_pending(&mut self) -> bool {
         match self.hem_dialog() {
             Some(HemDialog::Starting { .. }) => true,
@@ -945,13 +1010,9 @@ impl<S: ByteSource> Ui<S> {
                     Some(asking) => match asking.key(key) {
                         Ok(Some(reply)) => {
                             run.asking = None;
+                            run.answer = Some(reply);
                             picker.error = None;
-                            match run.session.reply(reply) {
-                                Ok(()) => After::Nothing,
-                                Err(error) => {
-                                    After::Finish(format!("cannot reach the helper: {error}"))
-                                }
-                            }
+                            After::Nothing
                         }
                         Ok(None) => After::Nothing,
                         Err(problem) => {
@@ -1011,9 +1072,7 @@ impl<S: ByteSource> Ui<S> {
                         run.gateway.notes.push(error);
                     }
                     run.asking = None;
-                    if let Err(error) = run.session.reply(load_peer(&file)) {
-                        self.finish_hem(None, Some(format!("cannot reach the helper: {error}")));
-                    }
+                    run.answer = Some(load_peer(&file));
                 }
             }
             After::Close(message) => self.close_hem(message),
@@ -1113,6 +1172,11 @@ fn keep_names<S: ByteSource>(review: &mut HemReview, editor: &mut hiewbie_core::
 /// Serves the gateway until the module asks the user, returns, fails, or
 /// a moment passes.
 fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -> Stepped {
+    if let Some(answer) = run.answer.take()
+        && let Err(error) = run.session.reply(answer)
+    {
+        return Stepped::Failed(format!("cannot reach the helper: {error}"));
+    }
     let until = Instant::now() + STEP;
     loop {
         let left = until.saturating_duration_since(Instant::now());
@@ -1132,7 +1196,11 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
                         Reply::Status(status::OK)
                     }
                     Served::User(Request::KeyBreak) => {
-                        let stop = std::mem::take(&mut run.break_requested);
+                        let mut stop = std::mem::take(&mut run.break_requested);
+                        if !stop && std::mem::take(&mut run.escape_waiting) {
+                            run.escape_taken = true;
+                            stop = true;
+                        }
                         Reply::Status(if stop { status::KEY_BREAK } else { status::OK })
                     }
                     // The folder and the grants decide; the caller has them.
@@ -1254,9 +1322,15 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 "F5 run once | Alt+F5 always run this file | F8 or Esc cancel".to_owned(),
             )
         }
-        HemDialog::Starting { file } => {
-            body_lines.push((format!("Loading {}", file.file), false));
-            ("HEM module".to_owned(), String::new())
+        // HIEW shows nothing while a module loads and works.
+        HemDialog::Starting { .. } => return,
+        // The screen is the module's, as in HIEW; only its wait message shows.
+        HemDialog::Running(run) if run.lends_console() => {
+            let Some(waiting) = &run.waiting else {
+                return;
+            };
+            body_lines.push((escaped_text(waiting), false));
+            (run.name.clone(), String::new())
         }
         HemDialog::Running(run) => match &run.asking {
             None => {
@@ -1268,11 +1342,8 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 if let Some(waiting) = &run.waiting {
                     body_lines.push((escaped_text(waiting), false));
                 }
-                let footer = if run.break_requested {
-                    "Esc again stops the module; its writes are discarded"
-                } else {
-                    "Esc asks the module to stop"
-                };
+                // Only a stop request takes the screen from a working module.
+                let footer = "Esc again stops the module; its writes are discarded";
                 (run.name.clone(), footer.to_owned())
             }
             Some(Asking::Message { title, text }) => {
