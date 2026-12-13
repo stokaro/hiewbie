@@ -236,12 +236,14 @@ These slices validate the contract but do not close #503. Acceptance still
 requires migration, documentation, fresh native recordings and automated
 inventory evidence for every example named by that issue.
 
-The current implementation checkpoint proves slices 1 through 3 in native and
-browser regressions. ABI 2 supplies invocation and context imports plus bounded
-replacement updates. `byte-map`, `entropy-map`, and `same-bytes` exercise map,
-size, cursor and revision subscriptions without plugin-specific frontend
-branches. A plain Escape also preserves its close action when it cancels an
-unfocused resident redraw (#538); Ctrl+C remains cancellation only. This
-checkpoint does not accept the ADR: multiple commands, argument subsets, the
-contributed `command-menu` path, all-example migration, recordings and
-inventory evidence remain under #503.
+The current implementation checkpoint proves all four initial slices in native
+and browser regressions. ABI 2 supplies invocation and context imports plus
+bounded replacement updates. `byte-map`, `entropy-map`, and `same-bytes`
+exercise map, size, cursor and revision subscriptions without plugin-specific
+frontend branches. `command-menu` contributes
+`extension.command-menu.open` through the same shared command index and then
+uses the existing checked row-command dispatch. A plain Escape also preserves
+its close action when it cancels an unfocused resident redraw (#538); Ctrl+C
+remains cancellation only. This checkpoint does not accept the ADR: multiple
+commands, argument subsets, all-example migration, recordings and inventory
+evidence remain under #503.

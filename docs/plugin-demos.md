@@ -43,7 +43,7 @@ an output file, a permission decision, or an edit review and save.
 | `copy-as-c`, `names-to-header`, `nm-names` | Export exact generated text or keep mapped names and save their sidecar. |
 | `hex-to-bytes`, `int3-to-nop`, `pe-checksum` | Review a proposed change, apply it, save it, and verify exact resulting bytes. The Int3 demo also discards its first proposal. |
 | `mz-header`, `library-symbols`, `png-chunks`, `zip-entries` | Browse headers, fold sections, filter symbols, mark a deliberately wrong PNG CRC, and page through a ZIP directory. |
-| `command-menu` | Calculate `1+2*3`, collect generated strings, and jump to a string from ordinary editor tools opened through plugin rows. |
+| `command-menu` | Open the contributed command through the ordinary index, calculate `1+2*3`, collect generated strings, and jump to a string from editor tools opened through plugin rows. |
 | `known-file` | Approve a real HTTP request to a local demonstration server with a generated reply, then repeat it. No public hashlookup result is represented. |
 | `file-type` | Approve the actual installed `/usr/bin/file` program and read its response. |
 | `pe-time` | Read a generated PE timestamp, review and cancel a documentation link, then confirm the fixture's filesystem timestamp change. |

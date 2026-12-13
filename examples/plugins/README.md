@@ -2,10 +2,11 @@
 
 Most modules use plugin ABI 1 and version 2 manifests, described in
 [ADR 0008](../../docs/adr/0008-wasm-plugin-runtime.md#production-analysis-abi).
-The first integrated workflows use version 3 manifests: `block-sum` and
-`copy-as-c` contribute ordinary commands, while `byte-map`, `entropy-map`, and
-`same-bytes` use plugin ABI 2 for resident views. Their contract is specified
-by [ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each
+The first integrated workflows use version 3 manifests: `block-sum`,
+`copy-as-c`, and `command-menu` contribute ordinary commands, while `byte-map`,
+`entropy-map`, and `same-bytes` use plugin ABI 2 for resident views. Their
+contract is specified by
+[ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each
 directory holds the Rust source, built `.wasm` module, and manifest.
 [Extension coverage](../../docs/extension-coverage.md) says what a module can
 do and what it still cannot.
@@ -24,7 +25,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | [base64-text](base64-text) | 64 KiB from the cursor | Base64 text and what it decodes to, with the service of `base64-decoder`; its manifest has a `uses=` line |
 | [block-sum](block-sum) | The marked block | The `extension.block-sum.checksum` command opens a choice of CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes |
 | [byte-map](byte-map) | The whole file | The `extension.byte-map.open` command opens a resident map: zeros, text, other data and dense data, such as compressed bytes. Each character goes to its own part of the file. `+` and `-` zoom at the selected character, and the ABI 2 size subscription redraws after a resize |
-| [command-menu](command-menu) | 64 KiB from the cursor | Nothing about the file: a menu of commands of the editor. Each row names one in a `C - -` record, and the editor runs it after the view closes |
+| [command-menu](command-menu) | 64 KiB from the cursor | The `extension.command-menu.open` command opens a menu of editor commands. Each row names one in a `C - -` record, and the editor runs it after the view closes |
 | [copy-as-c](copy-as-c) | The marked block | The `extension.copy-as-c.copy-as-c` command produces the block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | 32-bit values between two numbers that you enter before the run, for example the addresses that point into one section; its manifest has two `argument=` lines |
 | [entropy-map](entropy-map) | The whole file | The `extension.entropy-map.open` command opens a resident entropy map whose rows recalculate after document edits or resize. Its initial `run=long` invocation reports progress and early rows |

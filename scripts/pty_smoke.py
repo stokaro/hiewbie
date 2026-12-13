@@ -7572,11 +7572,15 @@ def extension_commands(binary: Path, directory: Path) -> None:
             session.send(b"\r", "Run the command after the menu closes")
 
         def menu() -> None:
-            session.send(F11 + DOWN + DOWN + b"\r", "Open the menu again")
+            session.send(
+                F1 + b"/extension.command-menu.open\r",
+                "Run the contributed command through the ordinary command index",
+            )
 
         session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
         shows("Command menu")
-        session.send(b"\r", "Run the example")
+        session.send(ESC, "Finish one-time installation")
+        menu()
         choose(1, "shows information about the file")
         shows("File size     64 bytes")
         session.send(ESC, "Return to the editor")

@@ -139,22 +139,30 @@ def byte_map(demo):
 
 
 def command_menu(demo):
-    """Use extension rows to open two real editor commands."""
+    """Open an integrated plugin command, then run two editor commands."""
     data = bytearray(128)
     for offset, text in ((0x10, b"First generated message"), (0x40, b"Second generated message")):
         data[offset:offset + len(text)] = text
     original = bytes(data)
     path = demo.write("commands.bin", original)
-    demo.open(path, caption="Command menu: call editor commands from extension rows", editor_options=HEX)
+    demo.open(path, caption="Command menu: contribute a command to the editor", editor_options=HEX)
     demo.load("command-menu")
-    demo.press(b"\r", "Enter: open the extension's command menu", visible="Information about this file")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command(
+        "extension.command-menu.open",
+        "Command index: open the plugin's editor command menu",
+        visible="Information about this file",
+    )
     demo.press(DOWN * 16, "Down: select the Calculator command",
                visible="Enter opens the calculator")
     demo.press(b"\r", "Enter: open the editor's calculator", visible="Calculator")
     demo.press(b"1+2*3\r", "1+2*3, Enter: evaluate an expression", visible="Sig:7")
     demo.press(ESC, "Esc: return to the document")
-    demo.press(F11 + DOWN * 2 + b"\r", "F11, Down twice, Enter: reopen Command menu",
-               visible="Information about this file")
+    demo.command(
+        "extension.command-menu.open",
+        "Command index: reopen the contributed command",
+        visible="Information about this file",
+    )
     demo.press(DOWN * 17, "Down: select the Strings command",
                visible="Enter opens the list of strings")
     demo.press(b"\r", "Enter: collect the two generated messages", visible="2 strings")

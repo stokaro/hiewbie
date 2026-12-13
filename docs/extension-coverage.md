@@ -31,7 +31,7 @@ there, not that a particular module has a replacement.
 | Append to a file | Works | The user can add the same data to the end of a file with F2 in the prompt or `--extension-append`. Native only: a browser page can only download a new file |
 | Change file times | Works | The modification time of the open file, after a question each time (`pe-time`). Not in the browser |
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
-| Open other commands of the editor | Works | 16 commands that mark or open something, such as file information, file history, macros, the calculator and the search, without a place in the file (`command-menu`). Not saving, quitting or editing |
+| Open other commands of the editor | Works | The contributed `extension.command-menu.open` entry opens 16 checked commands that mark or open something, such as file information, file history, macros, the calculator and the search, without a place in the file. Not saving, quitting or editing |
 | Search | Part | A module scans the bytes itself. A row can open the search of the editor or continue the last one, but it cannot set the pattern |
 | Read names and comments | Works | `names-to-header` |
 | Add names and comments | Works | The user keeps the findings of a run as names and comments with F4, up to 16,384 for a file (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |

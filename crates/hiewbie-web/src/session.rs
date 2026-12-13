@@ -6803,14 +6803,20 @@ mod tests {
             include_str!("../../../examples/plugins/command-menu/command-menu.hxe").as_bytes(),
             include_bytes!("../../../examples/plugins/command-menu/command-menu.wasm"),
         );
+        let frame = session.frame();
+        assert_eq!(frame.extension_commands.len(), 1);
+        assert_eq!(
+            frame.extension_commands[0].id,
+            "extension.command-menu.open"
+        );
+        assert_eq!(frame.extension_commands[0].unavailable, None);
         session
             .editor
             .dispatch(Command::SetMode(ViewMode::Hex))
             .unwrap();
         let choose = |session: &mut Session<MemorySource>, text: &str| {
-            let index = session.frame().extensions.len() - 1;
-            session.request(Request::RunExtension {
-                index,
+            session.request(Request::RunExtensionCommand {
+                id: "extension.command-menu.open".into(),
                 arguments: Vec::new(),
             });
             let ticket = session.frame().extension_run.unwrap().ticket;

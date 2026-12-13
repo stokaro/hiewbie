@@ -21,6 +21,10 @@ const SAME_BYTES_MANIFEST: &str =
     include_str!("../../../../examples/plugins/same-bytes/same-bytes.hxe");
 const SAME_BYTES_MODULE: &[u8] =
     include_bytes!("../../../../examples/plugins/same-bytes/same-bytes.wasm");
+const COMMAND_MENU_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/command-menu/command-menu.hxe");
+const COMMAND_MENU_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/command-menu/command-menu.wasm");
 
 /// Copy the example plugin into a temporary directory, optionally changing
 /// the module bytes after the manifest hash was computed.
@@ -87,6 +91,42 @@ fn installed_version_three_command_runs_without_opening_f11_and_unload_removes_i
     key(&mut ui, KeyCode::Esc);
     index_command(&mut ui, "extension.block-sum.checksum");
     assert!(screen(&mut ui, 80, 25).contains("No matching commands"));
+}
+
+#[test]
+fn command_menu_contributes_its_own_entry_to_the_ordinary_index() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("command-menu.hxe"),
+        COMMAND_MENU_MANIFEST,
+    )
+    .unwrap();
+    std::fs::write(
+        directory.path().join("command-menu.wasm"),
+        COMMAND_MENU_MODULE,
+    )
+    .unwrap();
+    let mut ui = ui(&[0x90; 0x40]);
+    ui.extension_directory = Some(directory.path().to_owned());
+
+    index_command(&mut ui, "extension.command-menu.open");
+    assert!(
+        ui.extension_discovery.failures.is_empty(),
+        "{:?}",
+        ui.extension_discovery.failures
+    );
+    assert_eq!(
+        ui.extensions
+            .commands()
+            .next()
+            .map(|command| command.id())
+            .as_deref(),
+        Some("extension.command-menu.open")
+    );
+    assert!(ui.run_pending_extension());
+    let menu = screen(&mut ui, 80, 25);
+    assert!(menu.contains("Information about this file"), "{menu}");
+    assert!(!menu.contains("Enter runs | F2 load"), "{menu}");
 }
 
 #[test]

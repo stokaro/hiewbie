@@ -4098,8 +4098,7 @@ try {
     await loadPlugin("command-menu.hxe", "command-menu.wasm");
     await waitStatus("Extension registered");
     const openCommand = async (label) => {
-        await key("F11");
-        await runEntry("Command menu");
+        assert.equal(await runNamed("extension.command-menu.open"), "completed");
         await poll("the command menu", async () =>
             (await text("#dialog-title")) === "Extensions · Command menu");
         await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
@@ -4117,7 +4116,7 @@ try {
     assert.equal(await text("#dialog-title"), "Extensions · Command menu");
     await key("Escape");
     await key("Escape");
-    console.log("PASS: Chromium opened dialogs of the editor from the rows of a Wasm module.");
+    console.log("PASS: Chromium ran a contributed plugin command through the shared command index and opened editor dialogs from its rows.");
 
     // A row with a link shows it first. The test keeps the URL instead of
     // opening a page of another server.
