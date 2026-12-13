@@ -287,6 +287,162 @@ fn a_stopped_module_leaves_the_document_and_the_next_run_works() {
     assert_eq!(bytes(&mut ui), original);
 }
 
+/// Runs the fixture's Hem2Hem item from F11 and asks for `wanted`; the
+/// first module row is the fixture.
+fn call_from_f11<S: ByteSource>(ui: &mut Ui<S>, wanted: &str) {
+    if ui.dialog.is_none() {
+        key(ui, KeyCode::F(11));
+    }
+    let first = ui.extensions.len() + ui.extension_discovery.failures.len();
+    while picker(ui).selected_row() < first {
+        key(ui, KeyCode::Down);
+    }
+    while picker(ui).selected_row() > first {
+        key(ui, KeyCode::Up);
+    }
+    key(ui, KeyCode::Enter);
+    if matches!(hem_dialog(ui), Some(HemDialog::Consent { .. })) {
+        alt(ui, KeyCode::F(5));
+    }
+    run_until_settled(ui);
+    for _ in 1..6 {
+        key(ui, KeyCode::Down);
+    }
+    key(ui, KeyCode::Enter);
+    run_until_settled(ui);
+    type_text(ui, wanted);
+    key(ui, KeyCode::Enter);
+    run_until_settled(ui);
+}
+
+#[test]
+fn a_module_in_the_folder_serves_hem2hem_after_the_user_allows_it() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let mut peer = module.clone();
+    let at = peer
+        .windows(16)
+        .position(|window| window == b"hiewbie fixture\0")
+        .unwrap();
+    peer[at..at + 16].copy_from_slice(b"hiewbie peer\0\0\0\0");
+    let original = b"0123456789abcdef".to_vec();
+    let (_directory, mut ui) = with_modules(
+        &original,
+        &[("fixture.hem", &module), ("hiewbie peer.hem", &peer)],
+    );
+
+    // Refused, the request gets "not found".
+    call_from_f11(&mut ui, "hiewbie peer");
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("asks for the module \"hiewbie peer\""),
+        "{text}"
+    );
+    assert!(text.contains("Load hiewbie peer.hem as a peer?"), "{text}");
+    key(&mut ui, KeyCode::Esc);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("No gate for hiewbie peer (-11)"), "{text}");
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("which is not loaded"), "{text}");
+    key(&mut ui, KeyCode::Esc);
+    assert!(hem_dialog(&mut ui).is_none());
+
+    // Loaded once, the peer answers through its own handle.
+    call_from_f11(&mut ui, "hiewbie peer");
+    key(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("hiewbie peer answered 16 from handle 2"),
+        "{text}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    assert!(ui.dialog.is_none());
+
+    // Always allowed, the next run loads it without asking.
+    call_from_f11(&mut ui, "hiewbie peer");
+    alt(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    call_from_f11(&mut ui, "HIEWBIE PEER");
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("HIEWBIE PEER answered 16 from handle 2"),
+        "{text}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+
+    // No file has the name: "not found" and a note.
+    call_from_f11(&mut ui, "nobody");
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("No gate for nobody (-11)"), "{text}");
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("no file in the Hem folder"), "{text}");
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn calcluator_from_f11_loads_sciview_and_hiewlua_from_the_folder() {
+    let (Some(calcluator), Some(sciview), Some(hiewlua)) = (
+        user_module(
+            "HIEWBIE_HEM_CALCLUATOR",
+            "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008",
+        ),
+        user_module(
+            "HIEWBIE_HEM_SCIVIEW",
+            "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d",
+        ),
+        user_module(
+            "HIEWBIE_HEM_HIEWLUA",
+            "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6",
+        ),
+    ) else {
+        return;
+    };
+    let original = b"0123456789abcdef".to_vec();
+    let (_directory, mut ui) = with_modules(
+        &original,
+        &[
+            ("CalcLuator.hem", &calcluator),
+            ("HiewLua.hem", &hiewlua),
+            ("SciView.hem", &sciview),
+        ],
+    );
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(5));
+    // HIEW has every module of its folder loaded; F11 asks before it loads
+    // each peer that CalcLuator asks for.
+    for peer in ["SciView", "HiewLua"] {
+        run_until_settled(&mut ui);
+        let text = screen(&mut ui, 120, 30);
+        assert!(
+            text.contains(&format!("Load {peer}.hem as a peer?")),
+            "{text}"
+        );
+        key(&mut ui, KeyCode::F(5));
+    }
+    // SciView then opens its graphical window, which no one closes here.
+    for _ in 0..10 {
+        ui.step_hem();
+    }
+    assert!(ui.hem_pending());
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    let text = screen(&mut ui, 120, 30);
+    assert!(text.contains("you stopped the module"), "{text}");
+    assert!(!text.contains("which is not loaded"), "{text}");
+}
+
 #[test]
 fn a_module_that_changes_the_file_on_disk_ends_with_a_reload() {
     let Some(module) = fixture() else {

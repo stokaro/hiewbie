@@ -4,9 +4,9 @@
 //! keeps its state in a thread-local slot and never holds it while module
 //! code runs, so a menu callback may call the gateway again.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::ffi::{OsStr, c_void};
+use std::ffi::{OsStr, OsString, c_void};
 use std::fs::File;
 use std::io::{self, Read};
 use std::os::windows::ffi::OsStrExt;
@@ -94,6 +94,12 @@ struct Hosted {
 
 thread_local! {
     static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };
+    /// Peers loaded during a run because a module asked for them. They
+    /// unload with the others.
+    static LATE_PEERS: RefCell<Vec<Loaded>> = const { RefCell::new(Vec::new()) };
+    /// This run turned data execution prevention on, which Windows does not
+    /// let a process turn off again.
+    static DEP_ON: Cell<bool> = const { Cell::new(false) };
 }
 
 fn with_gate<T>(work: impl FnOnce(&mut Gate) -> io::Result<T>) -> io::Result<T> {
@@ -475,7 +481,8 @@ fn serve_packet(service: Service, packet: Packet, bytes: &mut [u8]) -> (i32, boo
                     .map(|module| module.hem2hem))
             })
             .ok()
-            .flatten();
+            .flatten()
+            .or_else(|| load_wanted_peer(&short_name));
             let (gate, result) = match found {
                 Some(0) => (0, status::HEM2HEM_NULL),
                 Some(gate) => (gate, status::OK),
@@ -998,7 +1005,9 @@ fn data_execution(images: &[&OsStr]) -> Option<String> {
     let Some(image) = unmarked else {
         // SAFETY: changes this process's DEP setting only. The helper is
         // linked without the compatible mark, so the call can still do it.
-        unsafe { SetProcessDEPPolicy(PROCESS_DEP_ENABLE) };
+        if unsafe { SetProcessDEPPolicy(PROCESS_DEP_ENABLE) } != 0 {
+            DEP_ON.set(true);
+        }
         return None;
     };
     let name = Path::new(image).file_name().map_or_else(
@@ -1266,11 +1275,74 @@ fn unload(loaded: &Loaded) -> i32 {
     result
 }
 
-/// Unload the module that ran, then its peers in reverse order. The result is
-/// the module's; a peer's failure becomes a note.
+/// Asks the editor for a module file that serves `short_name` and loads it
+/// as a peer, as HIEW finds every module of its folder loaded. Returns the
+/// peer's gate, 0 when it offers none, or None when there is no such peer.
+fn load_wanted_peer(short_name: &[u8]) -> Option<u32> {
+    if short_name.is_empty() {
+        return None;
+    }
+    let handle = with_gate(|gate| {
+        Ok((gate.modules.len() <= MAX_PEERS).then(|| {
+            gate.modules
+                .iter()
+                .map(|module| module.handle)
+                .max()
+                .unwrap_or(MODULE_HANDLE)
+                + 1
+        }))
+    })
+    .ok()
+    .flatten()?;
+    let wanted = decode(short_name, CP_OEMCP);
+    let Reply::Text {
+        status: status::OK,
+        text: path,
+    } = ask(Request::Peer {
+        short_name: wanted.clone(),
+    })
+    else {
+        return None;
+    };
+    let path = OsString::from(path);
+    let file = Path::new(&path)
+        .file_name()
+        .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
+        .into_owned();
+    if DEP_ON.get() && !nx_compatible(Path::new(&path)) {
+        note(format!(
+            "{file} is not marked compatible with data execution prevention, which this run turned on, so it was not loaded"
+        ));
+        return None;
+    }
+    match load(&path, handle, true) {
+        Ok(peer) => {
+            let registered = peer.registration.short_name.clone();
+            let gate = peer.registration.hem2hem;
+            LATE_PEERS.with(|peers| peers.borrow_mut().push(peer));
+            if abi::same_short_name(short_name, &registered) {
+                Some(gate)
+            } else {
+                note(format!(
+                    "{file} registers the short name \"{}\", not \"{wanted}\"",
+                    decode(&registered, CP_OEMCP)
+                ));
+                None
+            }
+        }
+        Err((_, detail)) => {
+            note(format!("{file} could not be loaded as a peer: {detail}"));
+            None
+        }
+    }
+}
+
+/// Unload the module that ran, then its peers in reverse order of loading.
+/// The result is the module's; a peer's failure becomes a note.
 fn unload_all(loaded: &Loaded, peers: &[Loaded]) -> i32 {
     let result = unload(loaded);
-    for peer in peers.iter().rev() {
+    let late = LATE_PEERS.with(|late| std::mem::take(&mut *late.borrow_mut()));
+    for peer in late.iter().rev().chain(peers.iter().rev()) {
         let returned = unload(peer);
         if returned < 0 {
             note(format!(

@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// The most bytes one read or write request carries. The helper splits
 /// larger transfers.
@@ -185,6 +185,12 @@ pub enum Request {
         offset: u64,
         length: u32,
         color: u8,
+    },
+    /// A module asked for the Hem2Hem gate of a module that is not loaded.
+    /// The editor answers with [`Reply::Text`]: the path of a module file to
+    /// load as a peer, or "not found".
+    Peer {
+        short_name: String,
     },
 }
 
@@ -509,6 +515,9 @@ impl Request {
             } => {
                 writer.u8(24).u64(*offset).u32(*length).u8(*color);
             }
+            Self::Peer { short_name } => {
+                writer.u8(25).text(short_name);
+            }
         }
     }
 
@@ -596,6 +605,9 @@ impl Request {
                 offset: reader.u64()?,
                 length: reader.u32()?,
                 color: reader.u8()?,
+            },
+            25 => Self::Peer {
+                short_name: reader.text()?,
             },
             _ => return Err(Malformed("request")),
         })
@@ -982,6 +994,9 @@ mod tests {
                 offset: 4,
                 length: 2,
                 color: 0x1E,
+            }),
+            FromHelper::Request(Request::Peer {
+                short_name: "SciView".into(),
             }),
             FromHelper::Returned {
                 result: 0,

@@ -3322,9 +3322,18 @@ itself, as PE CheckSum Adjuster does. When the file's length, modification time
 or contents (for files up to 64 MiB) differ after the run, the review says so and
 drops the module's proposed edit, which describes the old bytes; closing the
 review reads the file again, as Alt+F4 does. For a larger file, the module's
-request to read the file again also does that when it proposed no edit. F11 does not load Hem2Hem peers yet; such a
-request gets "not found" and a note. On other hosts the rows say why they cannot
-run.
+request to read the file again also does that when it proposed no edit.
+
+A module may ask for another module by its short name (Hem2Hem), as CalcLuator
+asks for SciView and HiewLua. F11 then looks in the `Hem` folder for a module
+whose file name without `.hem` is that short name, ignoring case. A file with a
+saved grant loads at once; otherwise a dialog names the asking module, the file
+and its SHA-256: **F5** loads it once, **Alt+F5** always allows the file, and
+**F8** or Escape answers "not found". The peer runs in the same helper until the
+module ends. A module whose short name differs from its file name, such as the
+SDK's Sample2 ("Sample TWO"), is found only after a rename. Without a matching
+file, the request gets "not found" and a note. On other hosts the rows say why
+they cannot run.
 
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. It needs Windows and the 32-bit
