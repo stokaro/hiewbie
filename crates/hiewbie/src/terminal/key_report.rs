@@ -109,6 +109,9 @@ fn collect() -> io::Result<KeyReport> {
                 let edge = if pressed { "press" } else { "release" };
                 Some(format!("console modifier {edge} held={held:?}"))
             }
+            // The report reads records without passing them through modules.
+            #[cfg(windows)]
+            Some(InputEvent::Record(_)) => None,
             None if omit_text => Some("text key (content omitted; no decoded event)".into()),
             None => Some("key (no decoded event)".into()),
         };

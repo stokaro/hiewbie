@@ -22,7 +22,7 @@ use hiewbie_core::{
     MAX_READ_BYTES, ViewMode,
 };
 use hiewbie_hem::abi::{self, Invocation, action, find, names, status};
-use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Module, Reply, Request, ToHelper};
 
 use crate::hem_labels::{Call, Existing, Labels};
 
@@ -353,6 +353,36 @@ impl Session {
                 Some(Event::Message(_)) => {}
                 Some(Event::Ended(reason)) => return Err(reason),
                 None => return Err("the module did not write the screen in 2 seconds".into()),
+            }
+        }
+    }
+
+    /// Passes a key through the module's `ReadConsoleInputA`, as HIEW reads
+    /// each key. Returns the key the module left, none when it swallowed the
+    /// key, and the byte of its character. A note from the helper means that
+    /// the module could not read the key.
+    pub(crate) fn key(&mut self, key: KeyRecord) -> Result<(Option<KeyRecord>, u8), String> {
+        self.send(&ToHelper::Key(key))
+            .map_err(|error| format!("cannot reach the helper: {error}"))?;
+        let deadline = Instant::now() + SCREEN_TIME;
+        let mut refused = None;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.next(left) {
+                Some(Event::Message(FromHelper::Key { record, byte })) => {
+                    return match refused {
+                        Some(reason) => Err(reason),
+                        None => Ok((record, byte)),
+                    };
+                }
+                Some(Event::Message(FromHelper::Note(note))) => refused = Some(note),
+                Some(Event::Message(FromHelper::Request(_))) => {
+                    // No invocation is under way.
+                    let _ = self.reply(Reply::Status(status::ERROR));
+                }
+                Some(Event::Message(_)) => {}
+                Some(Event::Ended(reason)) => return Err(reason),
+                None => return Err("the module did not read the key in 2 seconds".into()),
             }
         }
     }

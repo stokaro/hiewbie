@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 
 /// The variable in which the editor gives the helper its own path. A module
 /// that asks for the path of its program gets the editor's, as a module in
@@ -48,8 +48,52 @@ pub const HOOKABLE: [&str; 4] = [
     "WriteConsoleOutputW",
 ];
 
-/// The bit of `WriteConsoleOutputW` in a hook mask.
+/// The bit of `ReadConsoleInputA` in a hook mask. HIEW reads its keys with
+/// this function.
+pub const HOOK_READ_INPUT_A: u32 = 1 << 0;
+
+/// The bit of `WriteConsoleOutputW` in a hook mask. HIEW writes its screens
+/// with this function.
 pub const HOOK_WRITE_OUTPUT_W: u32 = 1 << 3;
+
+/// A console key event as `ReadConsoleInputW` gives it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct KeyRecord {
+    pub pressed: bool,
+    pub repeat: u16,
+    pub virtual_key: u16,
+    pub scan_code: u16,
+    /// The UTF-16 character, or zero for a key without one.
+    pub unit: u16,
+    /// The state of the modifier and lock keys, as `dwControlKeyState`.
+    pub control: u32,
+}
+
+impl KeyRecord {
+    fn write(&self, writer: &mut Writer) {
+        writer
+            .bool(self.pressed)
+            .u32(u32::from(self.repeat))
+            .u32(u32::from(self.virtual_key))
+            .u32(u32::from(self.scan_code))
+            .u32(u32::from(self.unit))
+            .u32(self.control);
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
+        fn short(reader: &mut Reader<'_>) -> Result<u16, Malformed> {
+            u16::try_from(reader.u32()?).map_err(|_| Malformed("key record"))
+        }
+        Ok(Self {
+            pressed: reader.bool()?,
+            repeat: short(reader)?,
+            virtual_key: short(reader)?,
+            scan_code: short(reader)?,
+            unit: short(reader)?,
+            control: reader.u32()?,
+        })
+    }
+}
 
 /// The names of the functions in a hook mask.
 #[must_use]
@@ -116,6 +160,14 @@ pub enum FromHelper {
     Screen {
         cells: Vec<u32>,
     },
+    /// A key after the module's `ReadConsoleInputA` read it, as HIEW reads
+    /// its keys: the record, with the character the module left converted
+    /// from the console's input code page, and that byte. None when the read
+    /// failed or gave no record.
+    Key {
+        record: Option<KeyRecord>,
+        byte: u8,
+    },
     /// Something the module did wrong, such as an invalid pointer. The call
     /// returns an error to the module and the module continues.
     Note(String),
@@ -154,6 +206,9 @@ pub enum ToHelper {
         hidden: bool,
         cells: Vec<u32>,
     },
+    /// A key for the module's `ReadConsoleInputA` to read, as HIEW reads
+    /// each key.
+    Key(KeyRecord),
 }
 
 /// A gateway call that needs the editor.
@@ -850,6 +905,13 @@ impl FromHelper {
             Self::Screen { cells } => {
                 cells_of(writer.u8(11), cells);
             }
+            Self::Key { record, byte } => {
+                writer.u8(12).bool(record.is_some());
+                if let Some(record) = record {
+                    record.write(&mut writer);
+                }
+                writer.u8(*byte);
+            }
             Self::Note(text) => {
                 writer.u8(6).text(text);
             }
@@ -894,6 +956,17 @@ impl FromHelper {
             11 => Self::Screen {
                 cells: reader.cells()?,
             },
+            12 => {
+                let record = if reader.bool()? {
+                    Some(KeyRecord::read(&mut reader)?)
+                } else {
+                    None
+                };
+                Self::Key {
+                    record,
+                    byte: reader.u8()?,
+                }
+            }
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
                 result: reader.i32()?,
@@ -942,6 +1015,10 @@ impl ToHelper {
                     .bool(*hidden);
                 cells_of(&mut writer, cells);
             }
+            Self::Key(record) => {
+                writer.u8(5);
+                record.write(&mut writer);
+            }
         }
         writer.0
     }
@@ -972,6 +1049,7 @@ impl ToHelper {
                     cells,
                 }
             }
+            5 => Self::Key(KeyRecord::read(&mut reader)?),
             _ => return Err(Malformed("message")),
         };
         reader.end()?;
@@ -1116,6 +1194,21 @@ mod tests {
                 cells: vec![0x0071_0041, 0x0017_0020],
             },
             FromHelper::Screen { cells: Vec::new() },
+            FromHelper::Key {
+                record: Some(KeyRecord {
+                    pressed: true,
+                    repeat: 1,
+                    virtual_key: 0x46,
+                    scan_code: 0x21,
+                    unit: 0x0430,
+                    control: 0x18,
+                }),
+                byte: 0xA0,
+            },
+            FromHelper::Key {
+                record: None,
+                byte: 0,
+            },
             FromHelper::Note("bad pointer".into()),
             FromHelper::Unloaded { result: 0 },
             FromHelper::Crashed {
@@ -1178,6 +1271,14 @@ mod tests {
                 hidden: true,
                 cells: vec![0x0071_0041, 0x0017_0020],
             },
+            ToHelper::Key(KeyRecord {
+                pressed: false,
+                repeat: 1,
+                virtual_key: 0x10,
+                scan_code: 0x2A,
+                unit: 0,
+                control: 0x08,
+            }),
         ];
         for message in messages {
             assert_eq!(ToHelper::decode(&message.encode()), Ok(message));

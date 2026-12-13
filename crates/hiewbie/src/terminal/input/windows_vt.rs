@@ -35,6 +35,9 @@ pub(super) struct WindowsVt {
     /// The characters of the encoded records.
     typed: VtStream,
     ready: Option<ReportedInput>,
+    /// Whether a key record goes to the caller as it is, to pass through a
+    /// HEM module that hooked `ReadConsoleInputA`.
+    pub(super) pass_keys: bool,
 }
 
 impl WindowsVt {
@@ -81,6 +84,13 @@ impl WindowsVt {
     pub(super) fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<ReportedInput> {
         match self.stream.push(unit, now, report)? {
             Decoded::Input(input) => Some(input),
+            // Pasted text stays text: a terminal that frames a paste in key
+            // records sends the frame through the typed stream.
+            Decoded::Key(key)
+                if self.pass_keys && !report && !self.typed.is_busy() && !self.is_pasting() =>
+            {
+                Some(InputEvent::Record(key).into())
+            }
             Decoded::Key(key) => self.push_key(&key, now, report),
         }
     }

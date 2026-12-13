@@ -50,10 +50,11 @@ const PATH_COLUMNS: usize = 64;
 const REVIEW_NOTES: usize = 4;
 /// Modules that stay loaded because they hook the console at once.
 const MAX_RESIDENT: usize = 8;
-/// The hooks whose functions the editor calls through the module: screens
-/// pass through a hooked `WriteConsoleOutputW`. Keys do not pass through a
-/// hooked `ReadConsoleInputA` yet (#598).
-const PASSED_HOOKS: u32 = wire::HOOK_WRITE_OUTPUT_W;
+/// The hooks whose functions the editor calls through the module, as HIEW
+/// calls its imports: screens pass through a hooked `WriteConsoleOutputW`,
+/// keys through a hooked `ReadConsoleInputA`. HIEW calls neither
+/// `ReadConsoleInputW` nor `WriteConsoleOutputA`.
+const PASSED_HOOKS: u32 = wire::HOOK_WRITE_OUTPUT_W | wire::HOOK_READ_INPUT_A;
 
 /// A module file in the folder.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -165,6 +166,52 @@ impl HemModules {
         self.resident
             .iter()
             .any(|resident| resident.hooks & wire::HOOK_WRITE_OUTPUT_W != 0)
+    }
+
+    /// Whether a resident module translates the editor's keys.
+    #[cfg(windows)]
+    pub(super) fn passes_keys(&self) -> bool {
+        self.resident
+            .iter()
+            .any(|resident| resident.hooks & wire::HOOK_READ_INPUT_A != 0)
+    }
+
+    /// Passes a key through each resident module that hooked
+    /// `ReadConsoleInputA`, in the order they were loaded, as HIEW reads each
+    /// key. Returns the key the last one left, or none when one swallowed
+    /// it. A module that fails is ended and the key goes on unchanged; the
+    /// returned text says so.
+    #[cfg(windows)]
+    pub(super) fn pass_key(
+        &mut self,
+        mut key: wire::KeyRecord,
+    ) -> (Option<wire::KeyRecord>, Option<String>) {
+        let mut failed = None;
+        let mut index = 0;
+        while index < self.resident.len() {
+            let resident = &mut self.resident[index];
+            if resident.hooks & wire::HOOK_READ_INPUT_A == 0 {
+                index += 1;
+                continue;
+            }
+            match resident.session.key(key) {
+                Ok((Some(passed), _)) => {
+                    key = passed;
+                    index += 1;
+                }
+                Ok((None, _)) => return (None, failed),
+                Err(reason) => {
+                    let mut resident = self.resident.remove(index);
+                    resident.session.stop();
+                    failed = Some(format!(
+                        "{}: unloaded, it could not read the key: {}",
+                        resident.name,
+                        escaped_text(&reason)
+                    ));
+                }
+            }
+        }
+        (Some(key), failed)
     }
 
     /// Writes a screen through each resident module that hooked
@@ -1290,15 +1337,23 @@ fn hook_note(hooks: u32, resident: bool, returned: bool) -> String {
     let unpassed = wire::hook_names(hooks & !PASSED_HOOKS).join(" and ");
     let mut note = format!("it replaced {names} in the imports of the program");
     if resident {
-        note.push_str(", as in HIEW: it stays loaded until the editor exits, and every screen passes through it");
+        let passed = match (
+            hooks & wire::HOOK_WRITE_OUTPUT_W != 0,
+            hooks & wire::HOOK_READ_INPUT_A != 0,
+        ) {
+            (true, true) => "every screen and every key pass",
+            (true, false) => "every screen passes",
+            _ => "every key passes",
+        };
+        note.push_str(&format!(
+            ", as in HIEW: it stays loaded until the editor exits, and {passed} through it"
+        ));
         if !unpassed.is_empty() {
-            note.push_str(&format!(
-                "; the editor does not call {unpassed} through modules yet"
-            ));
+            note.push_str(&format!("; neither HIEW nor the editor calls {unpassed}"));
         }
     } else if returned && !unpassed.is_empty() && hooks & PASSED_HOOKS == 0 {
         note.push_str(&format!(
-            "; the editor does not call {unpassed} through modules yet, so it was unloaded"
+            "; neither HIEW nor the editor calls {unpassed}, so it was unloaded"
         ));
     }
     note
@@ -1854,13 +1909,23 @@ mod tests {
             hook_note(output, true, true),
             "it replaced WriteConsoleOutputW in the imports of the program, as in HIEW: it stays loaded until the editor exits, and every screen passes through it"
         );
-        // KBD_CYR's hook: keys do not pass through modules yet (#598).
+        // KBD_CYR's hook.
         assert_eq!(
-            hook_note(1, false, true),
-            "it replaced ReadConsoleInputA in the imports of the program; the editor does not call ReadConsoleInputA through modules yet, so it was unloaded"
+            hook_note(wire::HOOK_READ_INPUT_A, true, true),
+            "it replaced ReadConsoleInputA in the imports of the program, as in HIEW: it stays loaded until the editor exits, and every key passes through it"
         );
-        assert!(hook_note(output | 1, true, true).ends_with(
-            "every screen passes through it; the editor does not call ReadConsoleInputA through modules yet"
+        assert!(
+            hook_note(output | wire::HOOK_READ_INPUT_A, true, true)
+                .ends_with("every screen and every key pass through it")
+        );
+        // HIEW reads keys with ReadConsoleInputA only.
+        let wide_input = 1 << 1;
+        assert_eq!(
+            hook_note(wide_input, false, true),
+            "it replaced ReadConsoleInputW in the imports of the program; neither HIEW nor the editor calls ReadConsoleInputW, so it was unloaded"
+        );
+        assert!(hook_note(output | wide_input, true, true).ends_with(
+            "every screen passes through it; neither HIEW nor the editor calls ReadConsoleInputW"
         ));
         assert_eq!(
             hook_note(output, false, false),

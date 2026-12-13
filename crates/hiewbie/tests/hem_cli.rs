@@ -943,3 +943,42 @@ fn a_module_that_hooks_console_output_changes_the_probe_screen() {
         "{output}"
     );
 }
+
+#[test]
+fn a_module_that_hooks_console_input_changes_the_probe_keys() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let mut command = hiewbie();
+    command
+        .env("HIEWBIE_HEM_HOST", &host)
+        .args(["--run-hem", &module, "--json", "--hem-answer", "23"])
+        .arg(&file);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = report(&command.output().unwrap());
+    // Item 23 replaces ReadConsoleInputA in the first import descriptor of
+    // the program, as KBD_CYR does in HIEW, and reads each key through its
+    // own import. Left Ctrl with Left Shift switches it to capitals, so the
+    // second F of the probe becomes a capital, pressed and released.
+    assert_eq!(output["result"], 0, "{output}");
+    assert_eq!(
+        output["hooks"],
+        serde_json::json!(["ReadConsoleInputA"]),
+        "{output}"
+    );
+    assert_eq!(
+        output["key_changes"],
+        serde_json::json!([
+            {"index": 6, "virtual_key": "46", "pressed": true, "before": "66", "after": "46"},
+            {"index": 7, "virtual_key": "46", "pressed": false, "before": "66", "after": "46"},
+        ]),
+        "{output}"
+    );
+}
