@@ -8,6 +8,8 @@
 //!
 //! One report holds a page of entries. The view takes events: `n` and `p` show
 //! the next and the previous page, which the module reads at that moment.
+//! Its version 3 manifest contributes an ordinary command as well as retaining
+//! its two format signatures for the F8 route.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

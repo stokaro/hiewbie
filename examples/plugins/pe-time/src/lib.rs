@@ -4,6 +4,8 @@
 //! `file.set-modified` with that time, another one `link.open` with the
 //! description of the field. The manifest declares both with `writes=` and
 //! `link=`, and the editor asks before it carries out such a row.
+//! Its version 3 manifest contributes the command that opens these rows through
+//! the ordinary command index.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

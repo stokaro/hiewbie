@@ -32,7 +32,8 @@ module's checksum. The module is ready to run without compiling it.
    `pe-time.wasm` in the same file chooser**; hold **Command** on macOS or
    **Ctrl** on Windows/Linux while selecting the second file. Choose **Open**.
    Loading them in separate steps does not work.
-3. Open **Extensions** again and select **PE link time**.
+3. Open **Commands → Advanced commands**, select
+   `extension.pe-time.inspect`, and choose **Run**.
 4. Read the **Linked … UTC** row. Click it to go to the four-byte timestamp.
 5. **What the field means** displays the external URL for review; choose
    **Open** to visit it, **Copy** to copy it, or **Esc Back** to stay.
@@ -46,7 +47,8 @@ not change the PE contents or the file's metadata.
 1. Run `hiewbie program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `pe-time.hxe`
    and press **Enter**. Its `pe-time.wasm` must be in the same directory.
-3. Select **PE link time** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.pe-time.inspect`, and press **Enter**.
 4. Select **Linked … UTC** and press **Enter** to jump to the field.
 5. To change the filesystem timestamp, select **Give the file this modification
    time**, press **Enter**, and confirm the displayed change. This changes the

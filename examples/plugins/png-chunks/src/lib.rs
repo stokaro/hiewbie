@@ -5,6 +5,8 @@
 //! finding before it one of the four colors of the editor. F3 shows them in
 //! the views. The manifest has a `format=` line, so F8 opens the list, and
 //! `run=long`, because the CRC of a large image takes a while.
+//! The version 3 manifest also contributes an ordinary command for explicit
+//! use when format recognition is not the desired route.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

@@ -4040,8 +4040,7 @@ try {
     await selectFile("#file", peFixture);
     await loadPlugin("mz-header.hxe", "mz-header.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("MZ and PE headers");
+    assert.equal(await runNamed("extension.mz-header.inspect"), "completed");
     await poll("the extension view", async () =>
         (await text("#dialog-title")) === "Extensions · MZ and PE headers");
     const viewRows = await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > *")]
@@ -4127,8 +4126,7 @@ try {
     await evaluate("window.openedLinks = []; window.open = (...link) => { window.openedLinks.push(link); return null; }");
     const pressRow = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent.includes(${JSON.stringify(label)})).click()`);
-    await key("F11");
-    await runEntry("PE link time");
+    assert.equal(await runNamed("extension.pe-time.inspect"), "completed");
     await poll("the link time", async () => (await text("#dialog-title")) === "Extensions · PE link time"
         && evaluate('Boolean(document.querySelector("#dialog-form .extension-view"))'));
     const formatLink = "https://learn.microsoft.com/windows/win32/debug/pe-format";
@@ -4147,15 +4145,13 @@ try {
     await waitStatus("A browser cannot change the time of a file");
     await evaluate("delete window.open; delete window.openedLinks;");
     await key("Escape");
-    await key("Escape");
     console.log("PASS: Chromium showed the link of a Wasm module and opened it only after the answer.");
 
     // The module keeps the folded sections as private data. A File opened
     // later runs in another worker and gets them from localStorage.
     const extensionData = () => evaluate('localStorage.getItem("hiewbie.extension-data.mz-header")');
     const openHeaderView = async () => {
-        await key("F11");
-        await runEntry("MZ and PE headers");
+        assert.equal(await runNamed("extension.mz-header.inspect"), "completed");
         await poll("the extension view", async () =>
             (await text("#dialog-title")) === "Extensions · MZ and PE headers");
     };
@@ -4208,8 +4204,7 @@ try {
     await selectFile("#file", archiveFixture);
     await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
     await waitStatus("Extension registered");
-    await key("F11");
-    await runEntry("ZIP entries");
+    assert.equal(await runNamed("extension.zip-entries.browse"), "completed");
     await poll("the archive entries", async () => (await text("#dialog-title")) === "Extensions · ZIP entries");
     assert((await text("#dialog-form")).includes("1-1 of 1 entries"));
     const entryRow = `00050000 ${"0".padStart(12)}  stored     note.txt`;
@@ -4252,7 +4247,7 @@ try {
     await mode("Hex");
     await loadPlugin("png-chunks.hxe", "png-chunks.wasm");
     await waitStatus("Extension registered");
-    await key("F8");
+    assert.equal(await runNamed("extension.png-chunks.inspect"), "completed");
     await poll("the chunks of the image", async () =>
         (await text("#dialog-form")).includes("3 chunks; 1 wrong CRC"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
@@ -4925,8 +4920,7 @@ try {
     await loadPlugin("section-entropy.hxe", "section-entropy.wasm");
     await waitStatus("Extension registered");
     await goto("40");
-    await key("F11");
-    await runEntry("Entropy of sections");
+    assert.equal(await runNamed("extension.section-entropy.analyze"), "completed");
     await poll("the sections of the File", async () => (await text("#dialog-form"))
         .includes("0 of 1 mapped parts have more than 7.50 bits per byte in mapped.elf"));
     const sectionRow = "#dialog-form .extension-view > button";

@@ -35,7 +35,8 @@ module's SHA-256. The checked-in `.wasm` is ready to use without Rust.
    `section-entropy.hxe` and `section-entropy.wasm` in the same file chooser**,
    then open them. Hold **Command** on macOS or **Ctrl** on Windows/Linux
    to select both. The files cannot be loaded separately.
-3. Open **Extensions** and choose **Entropy of sections**.
+3. Open **Commands → Advanced commands**, select
+   `extension.section-entropy.analyze`, and choose **Run**.
 4. Wait for the sections to appear. Once analysis finishes, click a row to
    jump to its file bytes. Sections with no file bytes are informational rows.
 5. To highlight sections reported as high entropy, use **F3 Mark in views**
@@ -48,7 +49,8 @@ module's SHA-256. The checked-in `.wasm` is ready to use without Rust.
 1. Open an executable, for example `hiewbie program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
    `section-entropy.hxe` and press **Enter**. Keep its `.wasm` beside it.
-3. Select **Entropy of sections** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.section-entropy.analyze`, and press **Enter**.
 4. Select a section with file bytes and press **Enter** to jump to it.
    **Tab** switches to the findings; **F3** marks them in the editor views.
 5. **Esc** during analysis stops the remaining work and retains completed rows.

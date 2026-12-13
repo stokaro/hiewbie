@@ -3872,7 +3872,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
                      "Load and verify the view example", expect_output=b"MZ and PE")
-        session.send(b"\r", "Run the view example on a worker")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.mz-header.inspect\r",
+                     "Run the header view through the contributed command")
         on_screen(session, "00000000 e_magic", "The module view did not appear")
         on_screen(session, "Tab Findings", "The view did not offer the findings")
         # The module redraws its view for Space and Enter on a section title.
@@ -3902,7 +3904,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Go to the field bytes", expect_output=b"00000096")
         # A row's command runs on its range after the view closes.
         session.send(b"\x1b[1;5H", "Return to the DOS header")
-        session.send(F11 + DOWN + DOWN + b"\r", "Run the view example again")
+        session.send(F1 + b"/extension.mz-header.inspect\r",
+                     "Run the contributed header command again")
         on_screen(session, "00000000 e_magic", "The module view did not appear again")
         session.send(DOWN * 20, "Select the DOS program row")
         on_screen(session, "Enter shows the address in Decode", "The row did not name its command")
@@ -3957,7 +3960,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "zip-entries.hxe").encode()) + b"\r",
                      "Load and verify the document example", expect_output=b"ZIP entries")
         on_screen(session, "Analyze the whole file", "The catalog did not say what the module reads")
-        session.send(b"\r", "Run the document example on a worker")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.zip-entries.browse\r",
+                     "Browse the archive through the contributed command")
         on_screen(session, "entry-000.txt", "The archive entries did not appear")
         on_screen(session, "of 400 entries; n and p change the page", "The page summary did not appear")
         session.send(b"n", "Read the next page")
@@ -4363,7 +4368,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "section-entropy.hxe").encode()) + b"\r",
                      "Load and verify the section example")
         on_screen(session, "reads sections", "The catalog does not say that the module reads sections")
-        session.send(b"\r", "Run the module")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.section-entropy.analyze\r",
+                     "Analyze the sections through the contributed command")
         on_screen(session, "bits per byte in sections.exe", "The module did not get the file name")
         session.send(DOWN + b"\r", "Go to the second section")
         on_screen(session, "00000A00│", "The row did not go to the section")
@@ -7691,7 +7698,9 @@ def extension_row_effects(binary: Path, directory: Path) -> None:
 
         session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
         shows("has links, sets the time")
-        session.send(b"\r", "Run the example")
+        session.send(ESC, "Finish one-time installation")
+        session.send(F1 + b"/extension.pe-time.inspect\r",
+                     "Inspect the PE link time through the contributed command")
         shows("Linked 2000-02-29 12:34:56 UTC")
         session.send(DOWN + DOWN, "Select the link")
         shows("Enter asks to open a link")
@@ -7723,9 +7732,7 @@ def extension_row_effects(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original), mtime_ns=linked * 10**9)
 
         # A save changes the time, and leaving the file restores the new one.
-        session.send(ESC, "Return to the catalog")
-        shows("Enter runs")
-        session.send(ESC, "Return to the editor")
+        session.send(ESC, "Close the contributed command results")
         session.save_hex_patch(b"21", "Change a byte and save", path)
         assert path.stat().st_mtime_ns != linked * 10**9, "The save kept the time"
         session.send(ESC, "Exit from view", expect_exit=True)

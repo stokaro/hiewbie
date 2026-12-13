@@ -185,7 +185,9 @@ def mz_header(demo: Any) -> None:
               editor_options=HEX_OPTIONS)
     demo.press(ALT_F1, "Alt+F1: display physical file offsets")
     demo.load("mz-header")
-    demo.press(ENTER, "Enter: inspect the MZ header at file offset zero", visible="e_magic")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.mz-header.inspect",
+                 "Command index: inspect the MZ header at file offset zero", visible="e_magic")
     demo.press(b" ", "Space on DOS header: fold its fields", visible="+ DOS header")
     demo.press(F5, "F5: fold both header sections", visible="+ PE file header")
     demo.press(F6, "F6: unfold both sections", visible="e_magic")
@@ -308,8 +310,10 @@ def pe_time(demo: Any) -> None:
     demo.open(path, caption="Read a generated PE link time and review its optional actions",
               editor_options=HEX_OPTIONS)
     demo.load("pe-time")
-    demo.press(ENTER, "Enter: read the COFF TimeDateStamp as UTC",
-               visible="Linked 2000-02-29 12:34:56 UTC")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.pe-time.inspect",
+                 "Command index: read the COFF TimeDateStamp as UTC",
+                 visible="Linked 2000-02-29 12:34:56 UTC")
     demo.press(DOWN + DOWN + ENTER, "Review the documentation URL without opening it",
                visible="https://learn.microsoft.com/windows/win32/debug/pe-form")
     demo.press(ESC, "Esc: cancel the link request; no external page is opened",
@@ -319,7 +323,7 @@ def pe_time(demo: Any) -> None:
     demo.press(ENTER, "Enter: give the fixture its displayed link time",
                visible="now 2000-02-29 12:34:56")
     demo.session.expect_file(bytes(original), mtime_ns=linked * 1_000_000_000)
-    demo.finish(expected_bytes=bytes(original), escapes=3)
+    demo.finish(expected_bytes=bytes(original), escapes=2)
 
 
 def _png_fixture() -> bytes:
@@ -341,9 +345,10 @@ def png_chunks(demo: Any) -> None:
     demo.open(path, caption="Inspect a generated PNG with one deliberately wrong CRC",
               editor_options=HEX_OPTIONS)
     demo.load("png-chunks")
-    demo.press(ESC, "Esc: close the catalog; the PNG reader is now loaded")
-    demo.press(F8, "F8: open the reader registered for the PNG signature",
-               visible="3 chunks; 1 wrong CRC")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.png-chunks.inspect",
+                 "Command index: inspect the PNG signature, chunks, and CRCs",
+                 visible="3 chunks; 1 wrong CRC")
     demo.press(F3, "F3: color lengths, types and checked CRC fields",
                visible="Marked 9 findings")
     demo.press(DOWN + ENTER, "Enter on IDAT: inspect its bytes and colored CRC",
@@ -359,8 +364,10 @@ def section_entropy(demo: Any) -> None:
               editor_options=HEX_OPTIONS)
     demo.press(ALT_F1, "Alt+F1: display physical file offsets")
     demo.load("section-entropy")
-    demo.press(ENTER, "Enter: calculate each section's entropy",
-               visible="1 of 2 sections have more than 7.50 bits per byte")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.section-entropy.analyze",
+                 "Command index: calculate each section's entropy",
+                 visible="1 of 2 sections have more than 7.50 bits per byte")
     demo.press(F3, "F3: mark the high-entropy section; this is a heuristic",
                visible="Marked 1 finding")
     demo.press(DOWN + ENTER, "Enter: inspect the generated data at file offset A00h",
@@ -382,7 +389,9 @@ def zip_entries(demo: Any) -> None:
     demo.open(path, caption="Browse the directory of a generated ZIP containing 400 entries",
               editor_options=HEX_OPTIONS)
     demo.load("zip-entries")
-    demo.press(ENTER, "Enter: list names, sizes and compression methods", visible="entry-000.txt")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.zip-entries.browse",
+                 "Command index: list names, sizes, and compression methods", visible="entry-000.txt")
     demo.press(b"n", "n: read the next page of directory entries", visible="-400 of 400 entries")
     demo.press(b"p", "p: return to the first page", visible="entry-000.txt")
     demo.press(b"n" + END, "n, End: select the archive's last entry", visible="entry-399.txt")

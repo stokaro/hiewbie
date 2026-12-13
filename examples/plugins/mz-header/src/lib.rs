@@ -11,6 +11,8 @@
 //! and unfold both; a `U` record switches off the one that would change nothing.
 //! The manifest declares `storage=private`, so the next run starts with the same
 //! sections folded.
+//! Its version 3 manifest contributes the ordinary command that opens this
+//! header view without revisiting the F11 catalog.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.

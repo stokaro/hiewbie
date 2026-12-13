@@ -862,7 +862,8 @@ capabilities, browser execution, and the remaining extension points.
 
 The current #503 integration slices add validated version 3 declarations and
 put `block-sum`, `command-menu`, `copy-as-c`, `dwords-in-range`,
-`hex-to-bytes`, `int3-runs`, `int3-to-nop`, `pattern-list`, and `pe-checksum`
+`hex-to-bytes`, `int3-runs`, `int3-to-nop`, `mz-header`, `pattern-list`,
+`pe-checksum`, `pe-time`, `png-chunks`, `section-entropy`, and `zip-entries`
 in the shared native/browser command index. Both frontends recompute
 applicability at dispatch and reuse the existing argument, result, output,
 edit-review and cancellation paths. The current argument coverage includes no

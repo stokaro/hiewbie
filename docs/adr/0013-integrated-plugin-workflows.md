@@ -252,6 +252,10 @@ add ordinary analysis commands with no argument, two numeric arguments, and a
 bounded file argument while retaining findings, marks, navigation, remembered
 values, and validation. A contributed command's top-level form and results
 close directly to the editor; only a run opened through F11 returns to the
-legacy Extensions catalog (#549). This checkpoint does not accept the ADR: multiple
-commands, argument subsets, the remaining example migrations, recordings and
-inventory evidence remain under #503.
+legacy Extensions catalog (#549). `mz-header`, `pe-time`, `png-chunks`,
+`section-entropy`, and `zip-entries` then put structured views, private state,
+protected row actions, format readers, image metadata, paging, and long-running
+analysis behind the same ordinary command route while retaining F8 recognition
+where declared. This checkpoint does not accept the ADR: multiple commands,
+argument subsets, the remaining example migrations, recordings and inventory
+evidence remain under #503.

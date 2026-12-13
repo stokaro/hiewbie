@@ -34,7 +34,8 @@ is optional.
 3. Select **both `mz-header.hxe` and `mz-header.wasm` in that one file chooser**.
    On macOS, hold **Command** while clicking the second file; on Windows/Linux,
    hold **Ctrl**. Then choose **Open**. Do not load one file and then the other.
-4. Open **Extensions** again and choose **MZ and PE headers**.
+4. Open **Commands → Advanced commands**, select
+   `extension.mz-header.inspect`, and choose **Run**.
 5. Click a field such as `e_lfanew` to jump to it. Click a section title to fold
    or unfold its fields. The **F5 Fold** and **F6 Unfold** buttons operate on
    both sections.
@@ -44,7 +45,8 @@ is optional.
 1. Run `hiewbie --offset 0 program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `mz-header.hxe`
    and press **Enter**. The loader finds the adjacent `mz-header.wasm`.
-3. Select **MZ and PE headers** and press **Enter**.
+3. Return to the editor with **Esc**. Press **F1**, then **/**, type
+   `extension.mz-header.inspect`, and press **Enter**.
 4. Use the arrow keys to select a field and **Enter** to jump to it. **Space**
    or **Enter** on a section title folds/unfolds that section. **F5** folds both
    and **F6** unfolds both. **Tab** switches between the custom view and the
