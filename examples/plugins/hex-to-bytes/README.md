@@ -16,12 +16,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the files
 
-Download [hex-to-bytes.hxe](hex-to-bytes.hxe) and
-[hex-to-bytes.wasm](hex-to-bytes.wasm). On GitHub, open each file and use
-**Download raw file**. Keep their filenames unchanged and take both from the
-same repository revision. The manifest names the module and checks its SHA-256.
-Keep the pair together in one directory. The module is already built; Rust is
-not needed.
+Download [hex-to-bytes.hxe](hex-to-bytes.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Example
 
@@ -40,10 +37,8 @@ bytes shorter. These are raw output bytes, not another string of hex digits.
 1. Open `hex.txt` in [Hiewbie online](https://online.hiewbie.com/). Switch to
    **Hex** or **Code** and mark the text with `*` at its first and last bytes.
    For the example, select offsets `0` through `A`, including the spaces.
-2. Choose **Extensions → Load manifest**. Select **both** `hex-to-bytes.hxe`
-   and `hex-to-bytes.wasm` in **one file-chooser selection**. Use Command-click
-   on macOS or Ctrl-click on Windows/Linux, then click **Open**. Loading them
-   separately does not work.
+2. Choose **Extensions → Load extension** and select `hex-to-bytes.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.hex-to-bytes.decode`, and click **Run**. Loading through
    Extensions is installation; ordinary decoding uses this selection-aware
@@ -60,7 +55,7 @@ bytes shorter. These are raw output bytes, not another string of hex digits.
 Run `hiewbie hex.txt`, switch to Hex or Decode, and mark the first and last
 bytes of the text with `*`. For one-time installation, press **F11** or
 **Ctrl+N**, then **F2**, enter the path to `hex-to-bytes.hxe`, and press
-**Enter**. Keep `hex-to-bytes.wasm` beside it and press **Esc** to return to the
+**Enter**. Press **Esc** to return to the
 editor. For ordinary use, press **F1**, then **/**, type
 `extension.hex-to-bytes.decode`, and press **Enter**. The command is disabled
 without a completed block or when the document cannot be edited.

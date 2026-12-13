@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "command-menu",
   "title": "Hiewbie native: Command menu",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "command-menu": {
-      "manifest_sha256": "c6ec240e6c984fc7b1af749a0160d282b6d76dfccd7a1b31ea86087246268bb4",
-      "module_sha256": "391d38237884c393c980e256d0e785b49e03a44166ae84e5de3dd16f8589f6f7"
+      "artifact_sha256": "805c7538f86c01c55c451163e4275f0c530d9688472edc53cf1337cf9a8f750d"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "6b37c0387343d827ada5d7c00a6b3c68596839a1e82dae6330f6588af6a846c3"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type command-menu.hxe; keep its Wasm module beside it",
+      "caption": "Type command-menu.hxe; this file contains code and metadata",
       "visible": "command-menu.hxe"
     },
     {
@@ -105,7 +104,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "46095255f1cbdbee1f502e91731dec04d570f3c8791803ea6c12b060aab8c27a"
+    "sha256": "8e6942b13fdd59914fa64c3fe8949461af2499cdeec13e918a0a38f6ed980ee4"
   },
   "rendering": {
     "frames": 15,
@@ -113,103 +112,103 @@
     "height": 733,
     "duration_ms": 33000,
     "hold_ms": 2200,
-    "capture_duration_ms": 2842,
-    "selected_until_ms": 2807,
+    "capture_duration_ms": 3712,
+    "selected_until_ms": 3676,
     "source_cast": "native-demo.cast",
-    "source_sha256": "46095255f1cbdbee1f502e91731dec04d570f3c8791803ea6c12b060aab8c27a",
+    "source_sha256": "8e6942b13fdd59914fa64c3fe8949461af2499cdeec13e918a0a38f6ed980ee4",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Command menu: contribute a command to the editor",
-        "marker_time_ms": 405,
-        "capture_time_ms": 405,
-        "last_output_time_ms": 304
+        "marker_time_ms": 1204,
+        "capture_time_ms": 1204,
+        "last_output_time_ms": 1122
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 405,
-        "capture_time_ms": 559,
-        "last_output_time_ms": 406
+        "marker_time_ms": 1204,
+        "capture_time_ms": 1361,
+        "last_output_time_ms": 1205
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 559,
-        "capture_time_ms": 714,
-        "last_output_time_ms": 560
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 1361,
+        "capture_time_ms": 1517,
+        "last_output_time_ms": 1362
       },
       {
-        "caption": "Type command-menu.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 714,
-        "capture_time_ms": 868,
-        "last_output_time_ms": 714
+        "caption": "Type command-menu.hxe; this file contains code and metadata",
+        "marker_time_ms": 1517,
+        "capture_time_ms": 1690,
+        "last_output_time_ms": 1518
       },
       {
         "caption": "Enter: load Command menu",
-        "marker_time_ms": 868,
-        "capture_time_ms": 1022,
-        "last_output_time_ms": 869
+        "marker_time_ms": 1690,
+        "capture_time_ms": 1855,
+        "last_output_time_ms": 1696
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1022,
-        "capture_time_ms": 1185,
-        "last_output_time_ms": 1058
+        "marker_time_ms": 1855,
+        "capture_time_ms": 2020,
+        "last_output_time_ms": 1892
       },
       {
         "caption": "Alt+Shift+G: open the plugin command through its suggested binding",
-        "marker_time_ms": 1185,
-        "capture_time_ms": 1388,
-        "last_output_time_ms": 1283
+        "marker_time_ms": 2020,
+        "capture_time_ms": 2231,
+        "last_output_time_ms": 2123
       },
       {
         "caption": "Down: select the Calculator command",
-        "marker_time_ms": 1388,
-        "capture_time_ms": 1549,
-        "last_output_time_ms": 1392
+        "marker_time_ms": 2231,
+        "capture_time_ms": 2400,
+        "last_output_time_ms": 2238
       },
       {
         "caption": "Enter: open the editor's calculator",
-        "marker_time_ms": 1549,
-        "capture_time_ms": 1711,
-        "last_output_time_ms": 1550
+        "marker_time_ms": 2400,
+        "capture_time_ms": 2566,
+        "last_output_time_ms": 2403
       },
       {
         "caption": "1+2*3, Enter: evaluate an expression",
-        "marker_time_ms": 1711,
-        "capture_time_ms": 1876,
-        "last_output_time_ms": 1713
+        "marker_time_ms": 2566,
+        "capture_time_ms": 2745,
+        "last_output_time_ms": 2576
       },
       {
         "caption": "Esc: return to the document",
-        "marker_time_ms": 1876,
-        "capture_time_ms": 2038,
-        "last_output_time_ms": 1912
+        "marker_time_ms": 2745,
+        "capture_time_ms": 2907,
+        "last_output_time_ms": 2781
       },
       {
         "caption": "Command index: reopen the same contributed command by its stable ID",
-        "marker_time_ms": 2038,
-        "capture_time_ms": 2258,
-        "last_output_time_ms": 2145
+        "marker_time_ms": 2907,
+        "capture_time_ms": 3134,
+        "last_output_time_ms": 3018
       },
       {
         "caption": "Down: select the Strings command",
-        "marker_time_ms": 2258,
-        "capture_time_ms": 2442,
-        "last_output_time_ms": 2262
+        "marker_time_ms": 3134,
+        "capture_time_ms": 3315,
+        "last_output_time_ms": 3142
       },
       {
         "caption": "Enter: collect the two generated messages",
-        "marker_time_ms": 2442,
-        "capture_time_ms": 2637,
-        "last_output_time_ms": 2460
+        "marker_time_ms": 3315,
+        "capture_time_ms": 3506,
+        "last_output_time_ms": 3333
       },
       {
         "caption": "Down, Enter: follow the second string to 40h",
-        "marker_time_ms": 2637,
-        "capture_time_ms": 2807,
-        "last_output_time_ms": 2639
+        "marker_time_ms": 3506,
+        "capture_time_ms": 3676,
+        "last_output_time_ms": 3507
       }
     ],
-    "sha256": "1a5b37687bc8aea234797589b151e8f5b4b61c44bf756886eb8f394b1adf6b4d"
+    "sha256": "6316bd6f9554f63300484e39d1296aef35bc8c760ab37700494ea2268816e5cb"
   }
 }

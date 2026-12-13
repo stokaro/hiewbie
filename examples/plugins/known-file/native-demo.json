@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "known-file",
   "title": "Hiewbie native: Look up the file by its hash",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "known-file": {
-      "manifest_sha256": "b8ba962514ebbeb0c7785e46aacbef1ee479ee8434d91f97221b913ea6975771",
-      "module_sha256": "785e312216a397569fd732d985ec79105026669dc9156480256370322c6b52e7"
+      "artifact_sha256": "ce50b3cc4d8cdbbc88f1b03ce110d95ed5655587f7dcb1e77298f87266505091"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "af1eeb414761364aa602c7fbc21a5f931272b31b41ae2570e11f7a24722ad093"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type known-file.hxe; keep its Wasm module beside it",
+      "caption": "Type known-file.hxe; this file contains code and metadata",
       "visible": "known-file.hxe"
     },
     {
@@ -93,7 +92,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "0faf6fb9f7bd7550ec67d05abcbdc137e46819ce330996a2ef9b089f0d17fa13"
+    "sha256": "b7e368cb003ffaa80883813bf44c53d96dafeec4df4d98ef1b19315bb25c4910"
   },
   "rendering": {
     "frames": 12,
@@ -101,85 +100,85 @@
     "height": 733,
     "duration_ms": 26400,
     "hold_ms": 2200,
-    "capture_duration_ms": 2521,
-    "selected_until_ms": 2324,
+    "capture_duration_ms": 3285,
+    "selected_until_ms": 3084,
     "source_cast": "native-demo.cast",
-    "source_sha256": "0faf6fb9f7bd7550ec67d05abcbdc137e46819ce330996a2ef9b089f0d17fa13",
+    "source_sha256": "b7e368cb003ffaa80883813bf44c53d96dafeec4df4d98ef1b19315bb25c4910",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "SHA-256 lookup: local demonstration server, generated reply",
-        "marker_time_ms": 368,
-        "capture_time_ms": 369,
-        "last_output_time_ms": 268
+        "marker_time_ms": 980,
+        "capture_time_ms": 981,
+        "last_output_time_ms": 879
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 369,
-        "capture_time_ms": 524,
-        "last_output_time_ms": 369
+        "marker_time_ms": 981,
+        "capture_time_ms": 1138,
+        "last_output_time_ms": 982
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 524,
-        "capture_time_ms": 680,
-        "last_output_time_ms": 525
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 1138,
+        "capture_time_ms": 1298,
+        "last_output_time_ms": 1138
       },
       {
-        "caption": "Type known-file.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 680,
-        "capture_time_ms": 836,
-        "last_output_time_ms": 681
+        "caption": "Type known-file.hxe; this file contains code and metadata",
+        "marker_time_ms": 1298,
+        "capture_time_ms": 1452,
+        "last_output_time_ms": 1299
       },
       {
         "caption": "Enter: load Look up the file by its hash",
-        "marker_time_ms": 836,
-        "capture_time_ms": 992,
-        "last_output_time_ms": 837
+        "marker_time_ms": 1452,
+        "capture_time_ms": 1611,
+        "last_output_time_ms": 1454
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 992,
-        "capture_time_ms": 1155,
-        "last_output_time_ms": 1029
+        "marker_time_ms": 1611,
+        "capture_time_ms": 1773,
+        "last_output_time_ms": 1646
       },
       {
         "caption": "Command index: choose the hashlookup server",
-        "marker_time_ms": 1155,
-        "capture_time_ms": 1325,
-        "last_output_time_ms": 1163
+        "marker_time_ms": 1773,
+        "capture_time_ms": 1982,
+        "last_output_time_ms": 1782
       },
       {
         "caption": "Right: select the local demo server at 127.0.0.1:5000",
-        "marker_time_ms": 1325,
-        "capture_time_ms": 1487,
-        "last_output_time_ms": 1326
+        "marker_time_ms": 1982,
+        "capture_time_ms": 2144,
+        "last_output_time_ms": 1982
       },
       {
         "caption": "Review the hash-only request before sending it",
-        "marker_time_ms": 1487,
-        "capture_time_ms": 1697,
-        "last_output_time_ms": 1584
+        "marker_time_ms": 2144,
+        "capture_time_ms": 2354,
+        "last_output_time_ms": 2242
       },
       {
         "caption": "Enter: send one request to the local demonstration server",
-        "marker_time_ms": 1697,
-        "capture_time_ms": 1904,
-        "last_output_time_ms": 1795
+        "marker_time_ms": 2354,
+        "capture_time_ms": 2563,
+        "last_output_time_ms": 2453
       },
       {
         "caption": "F5 Again: ask for a fresh lookup",
-        "marker_time_ms": 1904,
-        "capture_time_ms": 2115,
-        "last_output_time_ms": 2001
+        "marker_time_ms": 2563,
+        "capture_time_ms": 2793,
+        "last_output_time_ms": 2660
       },
       {
         "caption": "Enter: approve the second local request",
-        "marker_time_ms": 2115,
-        "capture_time_ms": 2324,
-        "last_output_time_ms": 2212
+        "marker_time_ms": 2793,
+        "capture_time_ms": 3084,
+        "last_output_time_ms": 2939
       }
     ],
-    "sha256": "87996dc28d58f19b548381d66572391b4f487527231ef2352a0de2e8b9c341a8"
+    "sha256": "a05240e6e22409aeccaebdf83d6a010d0ced60f21edd3d1b2ce735f7bd842614"
   }
 }

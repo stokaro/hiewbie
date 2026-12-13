@@ -1,0 +1,10 @@
+hiewbie-extension 4
+kind=plugin
+id=copy-as-c
+name=Block as a C array
+version=1.0.0
+input=block
+output=text
+command=copy-as-c:-:Copy/export as C:Generate a C array from the marked block
+placement=copy-as-c:index,main,context
+applies=copy-as-c:document,block,ready

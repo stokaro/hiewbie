@@ -212,6 +212,7 @@ fn run() -> ExitCode {
                         actions: returned.returned.actions,
                         offset: returned.returned.offset,
                         mode: returned.returned.mode,
+                        hooks: 0,
                     };
                     if channel.borrow_mut().send(&returned).is_err() {
                         return ExitCode::from(PROTOCOL_FAILURE);
@@ -237,7 +238,9 @@ fn run() -> ExitCode {
                 let _ = channel.borrow_mut().send(&FromHelper::Unloaded { result });
                 return ExitCode::SUCCESS;
             }
-            Some(ToHelper::Reply(_)) => return ExitCode::from(PROTOCOL_FAILURE),
+            Some(ToHelper::Reply(_)) | Some(ToHelper::Screen { .. }) | Some(ToHelper::Key(_)) => {
+                return ExitCode::from(PROTOCOL_FAILURE);
+            }
             None => {
                 let _ = loaded.unload();
                 return ExitCode::SUCCESS;

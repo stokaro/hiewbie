@@ -299,11 +299,11 @@ terminal combinations remain outside this evidence.
 Each guest also runs most of the [example extensions](../examples/plugins/README.md)
 with the packaged editor. [`build/extension-check.sh`](../build/extension-check.sh)
 compares what they report with the
-[expected text](../build/extension-check.txt) and prints the SHA-256 of each module
-into the guest log. The Ubuntu guests do the same, and so does each native CI job on
+[expected text](../build/extension-check.txt) and prints the SHA-256 of each complete
+HXE artifact into the guest log. The Ubuntu guests do the same, and so does each native CI job on
 macOS, Linux and Windows with the editor that it built. The browser smoke runs all
-modules in Chromium and prints the same list, with the SHA-256 of the files that it
-loaded.
+extensions in Chromium and prints the same list, with the whole-artifact SHA-256
+of the files that it loaded.
 
 After the runtime marker, the driver requests an orderly guest poweroff and
 still requires QEMU to exit successfully. The bounded shutdown grace is 30
@@ -721,9 +721,10 @@ same-origin assets or local Blob downloads. The browser CI runs the same archive
 first on the runner's current Chrome and then on the SHA-256-pinned Chrome for
 Testing 120.0.6099.109. Each run retains a JSON record with the archive digest,
 source commit, browser version, host, locale, fixture digest, scenario outcomes,
-log digest, duration, and screenshot. The installed current Chrome keeps its
-default process sandbox. The unprivileged runner cannot install the SUID helper
-from the extracted Chrome for Testing archive, so only the pinned-minimum replay
+log digest, duration, and screenshot. A failed or unfinished replay also prints
+the last 80 lines of its log in the job output. The installed current Chrome
+keeps its default process sandbox. The unprivileged runner cannot install the
+SUID helper from the extracted Chrome for Testing archive, so only the pinned-minimum replay
 passes an explicit `--disable-browser-sandbox` qualification option and records
 that disposition in JSON. Runner isolation is the process-security boundary for
 that replay; browser web security and CSP enforcement remain enabled. The
@@ -979,3 +980,32 @@ are independently written implementations of this target contract.
 - [GridCraft FreeBSD packaging](https://github.com/storytold/gridcraft/blob/97f2754c1ddf4caddff865015563d7f342b34c52/packaging/freebsd/package.sh)
 - [GridCraft Web packaging](https://github.com/storytold/gridcraft/blob/97f2754c1ddf4caddff865015563d7f342b34c52/packaging/web/package.sh)
 - [Shared workflow repository at the inspected commit](https://github.com/storytold/craft-common-actions/tree/3fe7aa009c15e57932497b5e6d00bf20f781e5ec)
+
+## Portable extension artifacts
+
+Portable extensions use one binary `.hxe` on every target in the existing
+release matrix. Packaging does not introduce a platform-specific plugin ABI.
+See [ADR 0014](adr/0014-single-file-hxe.md) for the file/identity contract and
+[the command reference](commands.md#portable-extensions) for installation.
+
+```sh
+examples/plugins/build.sh
+examples/plugins/build.sh --check
+cargo xtask extension inspect examples/plugins/block-sum/block-sum.hxe --json
+```
+
+The first command compiles all 25 example guests to intermediates under
+`target/example-plugins`, then uses the shared Rust packer to combine each with
+its `.manifest` source. The three key maps are packed without a guest module.
+The check compares complete `.hxe` bytes and verifies current documentation and
+recording hashes. Run compiler optimizers/stripping before this packaging step;
+post-package tooling must explicitly preserve `hiewbie.manifest` and the final
+artifact must be validated again. Install, publish, and copy only `.hxe` files.
+
+Native guest acceptance (`build/extension-check.sh`) and packaged browser smoke
+report the SHA-256 of the entire final artifact, so metadata differences are
+visible in cross-host evidence. `--run-extension` and `--extension-service`
+consume the same single-file format. Demo recording is documented in
+[plugin-demos.md](plugin-demos.md); changing metadata requires regenerating the
+recording evidence as well as the packaged file. Historical reports remain
+records of their named commits and are not rewritten to claim new executions.

@@ -1,5 +1,5 @@
 use std::ffi::{CString, c_void};
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 // One import from an ordinary system DLL. The tests rename it in a copy of
@@ -77,9 +77,19 @@ unsafe extern "system" {
         read: *mut u32,
     ) -> i32;
     fn ReadConsoleInputA(input: *mut c_void, records: *mut u8, length: u32, read: *mut u32) -> i32;
+    fn GetStdHandle(which: u32) -> *mut c_void;
+    fn WriteConsoleInputA(
+        input: *mut c_void,
+        records: *const u8,
+        length: u32,
+        written: *mut u32,
+    ) -> i32;
     fn GetModuleFileNameA(module: *mut c_void, buffer: *mut u8, size: u32) -> u32;
     fn GetModuleFileNameW(module: *mut c_void, buffer: *mut u16, size: u32) -> u32;
     fn GetLastError() -> u32;
+    fn GetModuleHandleA(name: *const u8) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, name: *const u8) -> usize;
+    fn VirtualProtect(address: *const c_void, size: usize, protect: u32, old: *mut u32) -> i32;
 }
 
 const GENERIC_READ_WRITE: u32 = 0xC000_0000;
@@ -114,6 +124,246 @@ fn open_console(name: &[u8]) -> Option<*mut c_void> {
         )
     };
     (handle != INVALID_HANDLE).then_some(handle)
+}
+
+const STD_INPUT_HANDLE: u32 = -10i32 as u32;
+const VK_BACK: u16 = 0x08;
+const LEFT_CTRL_PRESSED: u32 = 0x0008;
+
+/// Types Ctrl+Backspace for the host as Hiew Keyboard Helper does: writes
+/// the key's press and release to the console input that standard input
+/// names. HIEW then opens its file history.
+fn type_a_key() -> i32 {
+    let mut records = [0u8; 40];
+    for (index, pressed) in [1i32, 0].into_iter().enumerate() {
+        let record = &mut records[index * 20..index * 20 + 20];
+        record[0..2].copy_from_slice(&KEY_EVENT.to_le_bytes());
+        record[4..8].copy_from_slice(&pressed.to_le_bytes());
+        record[8..10].copy_from_slice(&1u16.to_le_bytes());
+        record[10..12].copy_from_slice(&VK_BACK.to_le_bytes());
+        record[12..14].copy_from_slice(&0x0Eu16.to_le_bytes());
+        record[14..16].copy_from_slice(&0x7Fu16.to_le_bytes());
+        record[16..20].copy_from_slice(&LEFT_CTRL_PRESSED.to_le_bytes());
+    }
+    let mut written = 0;
+    // SAFETY: the buffer holds two 20-byte input records; a handle that is
+    // not a console input makes the call fail without other effects.
+    let typed = unsafe {
+        WriteConsoleInputA(
+            GetStdHandle(STD_INPUT_HANDLE),
+            records.as_ptr(),
+            2,
+            &mut written,
+        )
+    } != 0
+        && written == 2;
+    if typed {
+        OK
+    } else {
+        message("", "No console input")
+    }
+}
+
+/// The attribute of HIEW's cursor in Hex mode, which CURSOR looks for.
+const CURSOR_ATTRIBUTE: u32 = 0x71;
+/// What the hook adds to the attributes of the cursor row: intensity.
+const ROW_MASK: u32 = 0x08;
+
+/// The `WriteConsoleOutputW` the hook calls after it changed the screen.
+static WRITE_OUTPUT: AtomicU32 = AtomicU32::new(0);
+
+type WriteOutput = unsafe extern "system" fn(*mut c_void, *mut u32, u32, u32, *mut c_void) -> i32;
+
+/// Reads a u32 of the program's image.
+///
+/// # Safety
+///
+/// The address must lie in a mapped image.
+unsafe fn image_u32(address: u32) -> u32 {
+    // SAFETY: as the caller promises.
+    unsafe { (address as usize as *const u32).read_unaligned() }
+}
+
+/// Replaces a function of kernel32.dll in the first import descriptor of
+/// the program that loaded the module, as CURSOR and KBD_CYR do in HIEW.
+/// Returns the address Windows gives for the function, which the slot held,
+/// or `None` when the descriptor does not import it.
+fn hook_program_import(name: &std::ffi::CStr, hook: u32) -> Option<u32> {
+    // SAFETY: plain calls with zero-terminated names.
+    let target = unsafe {
+        GetProcAddress(
+            GetModuleHandleA(c"kernel32.dll".as_ptr().cast()),
+            name.as_ptr().cast(),
+        )
+    } as u32;
+    // SAFETY: a null name gives the program's own image, whose headers and
+    // import directory are mapped while it runs.
+    let slots = unsafe {
+        let base = GetModuleHandleA(std::ptr::null()) as usize as u32;
+        let header = base + image_u32(base + 0x3C);
+        let directory = image_u32(header + 24 + 96 + 8);
+        if directory == 0 || target == 0 {
+            return None;
+        }
+        base + image_u32(base + directory + 16)
+    };
+    let mut slot = slots;
+    loop {
+        // SAFETY: the slots of the descriptor end with a zero.
+        let value = unsafe { image_u32(slot) };
+        if value == 0 {
+            return None;
+        }
+        if value == hook {
+            return Some(target);
+        }
+        if value == target {
+            break;
+        }
+        slot += 4;
+    }
+    let mut previous = 0;
+    // SAFETY: the slot is in the program's image; only its page protection
+    // changes, and the old one is restored.
+    unsafe {
+        let address = slot as usize as *const c_void;
+        if VirtualProtect(address, 4, PAGE_READWRITE, &mut previous) == 0 {
+            return None;
+        }
+        (slot as usize as *mut u32).write_unaligned(hook);
+        VirtualProtect(address, 4, previous, &mut previous);
+    }
+    Some(target)
+}
+
+/// Replaces `WriteConsoleOutputW` in the program's imports, as CURSOR does
+/// in HIEW, so that the program's screens pass through [`hooked_write`].
+fn hook_console_output() -> i32 {
+    match hook_program_import(
+        c"WriteConsoleOutputW",
+        hooked_write as WriteOutput as usize as u32,
+    ) {
+        Some(target) => {
+            WRITE_OUTPUT.store(target, Ordering::SeqCst);
+            OK
+        }
+        None => message("", "No console output import"),
+    }
+}
+
+/// Whether [`hooked_read`] enters capitals. Left Ctrl with Shift switches
+/// it, as it switches KBD_CYR's layouts.
+static CAPITALS: AtomicBool = AtomicBool::new(false);
+
+type ReadInput = unsafe extern "system" fn(*mut c_void, *mut u8, u32, *mut u32) -> i32;
+
+/// Replaces `ReadConsoleInputA` in the program's imports, as KBD_CYR does in
+/// HIEW, so that the program's keys pass through [`hooked_read`].
+fn hook_console_input() -> i32 {
+    match hook_program_import(
+        c"ReadConsoleInputA",
+        hooked_read as ReadInput as usize as u32,
+    ) {
+        Some(_) => OK,
+        None => message("", "No console input import"),
+    }
+}
+
+/// Replaces `ReadConsoleInputA` as item 23 does, then asks for a line. In
+/// HIEW the keys of that dialog pass through the replacement too, since HIEW
+/// reads them inside the module's call.
+fn hook_input_and_ask() -> i32 {
+    if hook_program_import(
+        c"ReadConsoleInputA",
+        hooked_read as ReadInput as usize as u32,
+    )
+    .is_none()
+    {
+        return message("", "No console input import");
+    }
+    let title = c_text(" Typed line ");
+    let mut typed = [0u8; 33];
+    let answer = Packet::new(GET_STRING, 24)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(typed.as_mut_ptr()))
+        .u32(20, typed.len() as u32)
+        .call();
+    if answer != INPUT_ENTER {
+        return OK;
+    }
+    let length = typed.iter().position(|&byte| byte == 0).unwrap_or(0);
+    message(
+        "",
+        &format!("Typed: {}", String::from_utf8_lossy(&typed[..length])),
+    )
+}
+
+/// Reads a key through the module's own import of `ReadConsoleInputA`, as
+/// KBD_CYR does, and changes the first record: a key without a character
+/// and with Left Ctrl and Shift held switches capitals, and with capitals on
+/// a small Latin letter becomes a capital.
+unsafe extern "system" fn hooked_read(
+    input: *mut c_void,
+    records: *mut u8,
+    length: u32,
+    read: *mut u32,
+) -> i32 {
+    // SAFETY: the arguments are the caller's, as Windows takes them.
+    let result = unsafe { ReadConsoleInputA(input, records, length, read) };
+    // SAFETY: a successful read with a count of one or more filled the first
+    // record, 20 bytes.
+    let record = unsafe {
+        if result == 0 || records.is_null() || read.is_null() || *read == 0 {
+            return result;
+        }
+        std::slice::from_raw_parts_mut(records, 20)
+    };
+    let field = |at: usize| u16::from_le_bytes([record[at], record[at + 1]]);
+    const KEY_EVENT: u16 = 1;
+    const LEFT_CTRL_AND_SHIFT: u32 = 0x18;
+    if field(0) != KEY_EVENT {
+        return result;
+    }
+    let control = u32::from(field(16)) | u32::from(field(18)) << 16;
+    if field(14) == 0 {
+        if control & LEFT_CTRL_AND_SHIFT == LEFT_CTRL_AND_SHIFT && field(8) == 1 {
+            CAPITALS.fetch_xor(true, Ordering::SeqCst);
+        }
+    } else if CAPITALS.load(Ordering::SeqCst) && record[14].is_ascii_lowercase() {
+        record[14] -= 0x20;
+    }
+    result
+}
+
+/// Adds [`ROW_MASK`] to the row of the first two cells with the cursor
+/// attribute, between the frame columns, then writes the screen.
+unsafe extern "system" fn hooked_write(
+    output: *mut c_void,
+    cells: *mut u32,
+    size: u32,
+    at: u32,
+    region: *mut c_void,
+) -> i32 {
+    let columns = (size & 0xFFFF) as usize;
+    let rows = (size >> 16) as usize;
+    // SAFETY: the caller passes a buffer of `size` cells.
+    let screen = unsafe { std::slice::from_raw_parts_mut(cells, columns * rows) };
+    let cursor = (0..screen.len().saturating_sub(1)).find(|&index| {
+        screen[index] >> 16 == CURSOR_ATTRIBUTE && screen[index + 1] >> 16 == CURSOR_ATTRIBUTE
+    });
+    if let Some(index) = cursor
+        && columns > 2
+    {
+        let row = index / columns * columns;
+        for cell in &mut screen[row + 1..row + columns - 1] {
+            *cell |= ROW_MASK << 16;
+        }
+    }
+    // SAFETY: the slot held this function of Windows before the hook.
+    unsafe {
+        let write: WriteOutput = std::mem::transmute(WRITE_OUTPUT.load(Ordering::SeqCst) as usize);
+        write(output, cells, size, at, region)
+    }
 }
 
 /// Draws on the console and waits there for a key, as Map and Jump does.
@@ -203,8 +453,39 @@ fn open_document(data: &Data) -> Option<*mut c_void> {
 /// Writes A5 to the first byte of the file through a mapped view and asks
 /// the host to read the file again, as CheckSumAdjust does.
 fn change_mapped(data: &Data, call: *mut u8) -> i32 {
+    if let Err(result) = write_through_view(data, 0xA5) {
+        return result;
+    }
+    // SAFETY: the host passes a call structure of at least 140 bytes.
+    unsafe { set_return(call, RETURN_RELOAD, 0, 0) };
+    OK
+}
+
+/// Writes 3C to the second byte through the gateway, then C3 to the first
+/// byte through a mapped view, and asks for nothing. The gateway write
+/// describes the file before the direct change.
+fn change_mapped_quietly(data: &Data) -> i32 {
+    let opened = Packet::new(OPEN_FOR_WRITE, 12).call();
+    if opened < 0 {
+        return opened;
+    }
+    let byte = [0x3Cu8];
+    Packet::new(WRITE, 28)
+        .u64(12, 1)
+        .u32(20, address(byte.as_ptr()))
+        .u32(24, 1)
+        .call();
+    match write_through_view(data, 0xC3) {
+        Ok(()) => OK,
+        Err(result) => result,
+    }
+}
+
+/// Writes `byte` to the first byte of the file through a mapped view of the
+/// whole file, which leaves the modification time as it was.
+fn write_through_view(data: &Data, byte: u8) -> Result<(), i32> {
     let Some(file) = open_document(data) else {
-        return message("", "CreateFileA failed");
+        return Err(message("", "CreateFileA failed"));
     };
     // SAFETY: the handles are checked before use and closed once.
     let mapped = unsafe {
@@ -222,7 +503,7 @@ fn change_mapped(data: &Data, call: *mut u8) -> i32 {
             MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, 0)
         };
         if !view.is_null() {
-            view.cast::<u8>().write(0xA5);
+            view.cast::<u8>().write(byte);
             UnmapViewOfFile(view);
         }
         if !mapping.is_null() {
@@ -232,11 +513,9 @@ fn change_mapped(data: &Data, call: *mut u8) -> i32 {
         !view.is_null()
     };
     if !mapped {
-        return message("", "MapViewOfFile failed");
+        return Err(message("", "MapViewOfFile failed"));
     }
-    // SAFETY: the host passes a call structure of at least 140 bytes.
-    unsafe { set_return(call, RETURN_RELOAD, 0, 0) };
-    OK
+    Ok(())
 }
 
 /// Writes 5A to the first byte of the file and says nothing about it.
@@ -370,6 +649,7 @@ const GET_STRING_DUAL: u32 = 16;
 const MARK_BLOCK: u32 = 19;
 const NAMES: u32 = 20;
 const GLOBAL_TO_LOCAL: u32 = 21;
+const LOCAL_TO_GLOBAL: u32 = 22;
 const FIND: u32 = 23;
 const COLOR_MARKER: u32 = 24;
 
@@ -710,7 +990,8 @@ fn find_text(data: &Data, call: *mut u8) -> i32 {
 fn report(data: &Data, flags: u32) -> i32 {
     let mut local = Packet::new(GLOBAL_TO_LOCAL, 28);
     local.u64(12, data.cursor);
-    let local = if local.call() < 0 {
+    // HIEW answers an address it cannot map with -1 and a status of 0.
+    let local = if local.call() < 0 || local.get_u64(20) == u64::MAX {
         "none".to_owned()
     } else {
         format!("{:08X}", local.get_u64(20))
@@ -795,6 +1076,50 @@ fn read_on_thread() -> i32 {
 
 /// Shows the path of the program the module runs in, as Elevate asks for it,
 /// and what a buffer of four bytes receives.
+/// Shows what Local2Global and Global2Local answer for relative and virtual
+/// addresses and file offsets, so that a run in HIEW shows its address maps.
+fn address_maps() -> i32 {
+    let map = |service: u32, value: u64| {
+        let mut packet = Packet::new(service, 28);
+        packet.u64(12, value).u64(20, 0x8000_0000);
+        let result = packet.call();
+        let mapped = packet.get_u64(20);
+        if mapped == u64::MAX {
+            format!("{value:X}>-1/{result}")
+        } else {
+            format!("{value:X}>{mapped:X}/{result}")
+        }
+    };
+    let join = |service: u32, values: &[u64]| {
+        values
+            .iter()
+            .map(|&value| map(service, value))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    message(
+        "L2G",
+        &join(
+            LOCAL_TO_GLOBAL,
+            &[0x2010, 0x40_2010, 0x1100, 0x40_1100, 0x10, 0x40_0010],
+        ),
+    );
+    message(
+        "L2G",
+        &join(
+            LOCAL_TO_GLOBAL,
+            &[0x9000, 0x40_9000, 0x3F_F000, 0x1FFF, 0x5000],
+        ),
+    );
+    message(
+        "G2L",
+        &join(
+            GLOBAL_TO_LOCAL,
+            &[0x500, 0x410, 0x10, 0xDFF, 0xE00, 0x10000],
+        ),
+    )
+}
+
 fn program_path() -> i32 {
     let mut ansi = [0u8; 1024];
     let mut wide = [0u16; 1024];
@@ -917,7 +1242,7 @@ fn label(data: &Data) -> i32 {
     let (count, _) = names(NAMES_COUNT_GLOBAL, 0, false, &mut [0]);
     let mut local = Packet::new(GLOBAL_TO_LOCAL, 28);
     local.u64(12, at + 2);
-    let local_text = if local.call() < 0 {
+    let local_text = if local.call() < 0 || local.get_u64(20) == u64::MAX {
         "none".to_owned()
     } else {
         let address = local.get_u64(20);
@@ -1013,6 +1338,12 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Draw on the console",
         "Read on another thread",
         "Program path",
+        "Write through the gateway and a view",
+        "Address maps",
+        "Type a key",
+        "Hook console output",
+        "Hook console input",
+        "Hook console input and ask",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1057,6 +1388,12 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         16 => draw_on_console(),
         17 => read_on_thread(),
         18 => program_path(),
+        19 => change_mapped_quietly(&data),
+        20 => address_maps(),
+        21 => type_a_key(),
+        22 => hook_console_output(),
+        23 => hook_console_input(),
+        24 => hook_input_and_ask(),
         _ => OK,
     }
 }

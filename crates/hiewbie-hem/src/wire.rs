@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 7;
 
 /// The variable in which the editor gives the helper its own path. A module
 /// that asks for the path of its program gets the editor's, as a module in
@@ -35,6 +35,80 @@ const _: () = assert!(MAX_LIST_TEXT >= CHUNK);
 
 /// The longest text a request carries.
 pub const MAX_TEXT: usize = 4096;
+
+/// The console functions whose import slots the helper's program offers to
+/// modules, in HIEW's layout: the first import descriptor names
+/// `KERNEL32.DLL`. CURSOR replaces `WriteConsoleOutputW` there to change
+/// HIEW's screens, KBD_CYR replaces `ReadConsoleInputA` to translate its keys.
+/// Bit `n` of a hook mask stands for entry `n`.
+pub const HOOKABLE: [&str; 4] = [
+    "ReadConsoleInputA",
+    "ReadConsoleInputW",
+    "WriteConsoleOutputA",
+    "WriteConsoleOutputW",
+];
+
+/// The bit of `ReadConsoleInputA` in a hook mask. HIEW reads its keys with
+/// this function.
+pub const HOOK_READ_INPUT_A: u32 = 1 << 0;
+
+/// The bit of `WriteConsoleOutputW` in a hook mask. HIEW writes its screens
+/// with this function.
+pub const HOOK_WRITE_OUTPUT_W: u32 = 1 << 3;
+
+/// A console key event as `ReadConsoleInputW` gives it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct KeyRecord {
+    pub pressed: bool,
+    pub repeat: u16,
+    pub virtual_key: u16,
+    pub scan_code: u16,
+    /// The UTF-16 character, or zero for a key without one.
+    pub unit: u16,
+    /// The state of the modifier and lock keys, as `dwControlKeyState`.
+    pub control: u32,
+}
+
+impl KeyRecord {
+    fn write(&self, writer: &mut Writer) {
+        writer
+            .bool(self.pressed)
+            .u32(u32::from(self.repeat))
+            .u32(u32::from(self.virtual_key))
+            .u32(u32::from(self.scan_code))
+            .u32(u32::from(self.unit))
+            .u32(self.control);
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
+        fn short(reader: &mut Reader<'_>) -> Result<u16, Malformed> {
+            u16::try_from(reader.u32()?).map_err(|_| Malformed("key record"))
+        }
+        Ok(Self {
+            pressed: reader.bool()?,
+            repeat: short(reader)?,
+            virtual_key: short(reader)?,
+            scan_code: short(reader)?,
+            unit: short(reader)?,
+            control: reader.u32()?,
+        })
+    }
+}
+
+/// The names of the functions in a hook mask.
+#[must_use]
+pub fn hook_names(mask: u32) -> Vec<&'static str> {
+    HOOKABLE
+        .iter()
+        .enumerate()
+        .filter(|(bit, _)| mask & (1 << bit) != 0)
+        .map(|(_, name)| *name)
+        .collect()
+}
+
+/// The most cells of one screen the editor passes through a module: a
+/// console of 512 columns and 512 rows.
+pub const MAX_CELLS: usize = 1 << 18;
 
 /// The most lines a window or a menu shows. WhereComesFrom lists every
 /// reference in a file as one menu, tens of thousands of lines.
@@ -71,12 +145,35 @@ pub enum FromHelper {
         detail: String,
     },
     Request(Request),
-    /// The entry point returned.
+    /// The entry point returned. `hooks` is the mask of the console
+    /// functions whose slots in the helper's import table the module has
+    /// replaced, at load or in this call.
     Returned {
         result: i32,
         actions: u32,
         offset: u64,
         mode: u8,
+        hooks: u32,
+    },
+    /// A screen after the module's `WriteConsoleOutputW` wrote it: the cells
+    /// as the module left them, or an empty list when the write failed.
+    Screen {
+        cells: Vec<u32>,
+    },
+    /// A key after the module's `ReadConsoleInputA` read it, as HIEW reads
+    /// its keys: the record, with the character the module left converted
+    /// from the console's input code page, and that byte. None when the read
+    /// failed or gave no record.
+    Key {
+        record: Option<KeyRecord>,
+        byte: u8,
+    },
+    /// The console functions that the module has replaced so far, sent
+    /// before a request when they changed since the last report. While the
+    /// helper waits for the reply, the editor may pass screens and keys
+    /// through them, as HIEW draws its dialogs through them.
+    Hooked {
+        hooks: u32,
     },
     /// Something the module did wrong, such as an invalid pointer. The call
     /// returns an error to the module and the module continues.
@@ -105,6 +202,20 @@ pub enum ToHelper {
     Invoke(Invocation),
     Reply(Reply),
     Unload,
+    /// A screen to write through the module's `WriteConsoleOutputW`, as
+    /// HIEW writes its screens: `CHAR_INFO` cells, the character in the low
+    /// 16 bits and the attribute in the high 16, row by row. A hidden
+    /// screen goes to a console screen buffer that nobody sees, to observe
+    /// what the module changes without drawing over the console.
+    Screen {
+        columns: u16,
+        rows: u16,
+        hidden: bool,
+        cells: Vec<u32>,
+    },
+    /// A key for the module's `ReadConsoleInputA` to read, as HIEW reads
+    /// each key.
+    Key(KeyRecord),
 }
 
 /// A gateway call that needs the editor.
@@ -385,12 +496,28 @@ impl Reader<'_> {
         Ok(keys)
     }
 
+    fn cells(&mut self) -> Result<Vec<u32>, Malformed> {
+        let count = self.u32()? as usize;
+        if count > MAX_CELLS || count.saturating_mul(4) > self.0.len() {
+            return Err(Malformed("screen cells"));
+        }
+        (0..count).map(|_| self.u32()).collect()
+    }
+
     fn end(&self) -> Result<(), Malformed> {
         if self.0.is_empty() {
             Ok(())
         } else {
             Err(Malformed("trailing bytes"))
         }
+    }
+}
+
+/// Writes cells as a count and four bytes each.
+fn cells_of(writer: &mut Writer, cells: &[u32]) {
+    writer.u32(cells.len() as u32);
+    for cell in cells {
+        writer.u32(*cell);
     }
 }
 
@@ -772,13 +899,28 @@ impl FromHelper {
                 actions,
                 offset,
                 mode,
+                hooks,
             } => {
                 writer
                     .u8(5)
                     .i32(*result)
                     .u32(*actions)
                     .u64(*offset)
-                    .u8(*mode);
+                    .u8(*mode)
+                    .u32(*hooks);
+            }
+            Self::Screen { cells } => {
+                cells_of(writer.u8(11), cells);
+            }
+            Self::Key { record, byte } => {
+                writer.u8(12).bool(record.is_some());
+                if let Some(record) = record {
+                    record.write(&mut writer);
+                }
+                writer.u8(*byte);
+            }
+            Self::Hooked { hooks } => {
+                writer.u8(13).u32(*hooks);
             }
             Self::Note(text) => {
                 writer.u8(6).text(text);
@@ -819,6 +961,24 @@ impl FromHelper {
                 actions: reader.u32()?,
                 offset: reader.u64()?,
                 mode: reader.u8()?,
+                hooks: reader.u32()?,
+            },
+            11 => Self::Screen {
+                cells: reader.cells()?,
+            },
+            12 => {
+                let record = if reader.bool()? {
+                    Some(KeyRecord::read(&mut reader)?)
+                } else {
+                    None
+                };
+                Self::Key {
+                    record,
+                    byte: reader.u8()?,
+                }
+            }
+            13 => Self::Hooked {
+                hooks: reader.u32()?,
             },
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
@@ -855,6 +1015,23 @@ impl ToHelper {
             Self::Unload => {
                 writer.u8(3);
             }
+            Self::Screen {
+                columns,
+                rows,
+                hidden,
+                cells,
+            } => {
+                writer
+                    .u8(4)
+                    .u32(u32::from(*columns))
+                    .u32(u32::from(*rows))
+                    .bool(*hidden);
+                cells_of(&mut writer, cells);
+            }
+            Self::Key(record) => {
+                writer.u8(5);
+                record.write(&mut writer);
+            }
         }
         writer.0
     }
@@ -870,6 +1047,22 @@ impl ToHelper {
             }),
             2 => Self::Reply(Reply::read(&mut reader)?),
             3 => Self::Unload,
+            4 => {
+                let columns = u16::try_from(reader.u32()?).map_err(|_| Malformed("screen size"))?;
+                let rows = u16::try_from(reader.u32()?).map_err(|_| Malformed("screen size"))?;
+                let hidden = reader.bool()?;
+                let cells = reader.cells()?;
+                if cells.len() != usize::from(columns) * usize::from(rows) {
+                    return Err(Malformed("screen size"));
+                }
+                Self::Screen {
+                    columns,
+                    rows,
+                    hidden,
+                    cells,
+                }
+            }
+            5 => Self::Key(KeyRecord::read(&mut reader)?),
             _ => return Err(Malformed("message")),
         };
         reader.end()?;
@@ -1008,6 +1201,29 @@ mod tests {
                 actions: 2,
                 offset: 0,
                 mode: 0,
+                hooks: HOOK_WRITE_OUTPUT_W,
+            },
+            FromHelper::Screen {
+                cells: vec![0x0071_0041, 0x0017_0020],
+            },
+            FromHelper::Screen { cells: Vec::new() },
+            FromHelper::Hooked {
+                hooks: HOOK_READ_INPUT_A | HOOK_WRITE_OUTPUT_W,
+            },
+            FromHelper::Key {
+                record: Some(KeyRecord {
+                    pressed: true,
+                    repeat: 1,
+                    virtual_key: 0x46,
+                    scan_code: 0x21,
+                    unit: 0x0430,
+                    control: 0x18,
+                }),
+                byte: 0xA0,
+            },
+            FromHelper::Key {
+                record: None,
+                byte: 0,
             },
             FromHelper::Note("bad pointer".into()),
             FromHelper::Unloaded { result: 0 },
@@ -1065,6 +1281,20 @@ mod tests {
                 local: false,
             }),
             ToHelper::Unload,
+            ToHelper::Screen {
+                columns: 2,
+                rows: 1,
+                hidden: true,
+                cells: vec![0x0071_0041, 0x0017_0020],
+            },
+            ToHelper::Key(KeyRecord {
+                pressed: false,
+                repeat: 1,
+                virtual_key: 0x10,
+                scan_code: 0x2A,
+                unit: 0,
+                control: 0x08,
+            }),
         ];
         for message in messages {
             assert_eq!(ToHelper::decode(&message.encode()), Ok(message));
@@ -1089,6 +1319,22 @@ mod tests {
         long.extend((CHUNK as u32 + 1).to_le_bytes());
         assert_eq!(FromHelper::decode(&long), Err(Malformed("too long")));
         assert_eq!(ToHelper::decode(&[9]), Err(Malformed("message")));
+        // A screen whose cells do not fill its size, or that claims more
+        // cells than it carries, is refused before it is allocated.
+        let mut short = vec![4];
+        short.extend(2u32.to_le_bytes());
+        short.extend(2u32.to_le_bytes());
+        short.push(0);
+        short.extend(1u32.to_le_bytes());
+        short.extend(0x0017_0020u32.to_le_bytes());
+        assert_eq!(ToHelper::decode(&short), Err(Malformed("screen size")));
+        let mut claimed = vec![11];
+        claimed.extend((MAX_CELLS as u32).to_le_bytes());
+        assert_eq!(FromHelper::decode(&claimed), Err(Malformed("screen cells")));
+        assert_eq!(
+            hook_names(HOOK_WRITE_OUTPUT_W | 1),
+            ["ReadConsoleInputA", "WriteConsoleOutputW"]
+        );
     }
 
     #[test]

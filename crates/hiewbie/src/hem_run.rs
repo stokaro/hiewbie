@@ -16,13 +16,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use hiewbie_core::extensions::{Edited, ProposedEdit};
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::formats::VirtualAddress;
+use hiewbie_core::formats::{Rva, VirtualAddress};
 use hiewbie_core::{
     ByteSource, Command, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
     MAX_READ_BYTES, ViewMode,
 };
 use hiewbie_hem::abi::{self, Invocation, action, find, names, status};
-use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Module, Reply, Request, ToHelper};
 
 use crate::hem_labels::{Call, Existing, Labels};
 
@@ -37,6 +37,9 @@ const LOAD_TIME: Duration = Duration::from_secs(20);
 
 /// How long a module may take to unload before the helper is stopped.
 const UNLOAD_TIME: Duration = Duration::from_secs(5);
+
+/// How long a module's `WriteConsoleOutputW` may take for one screen.
+const SCREEN_TIME: Duration = Duration::from_secs(2);
 
 /// The most bytes one invocation may write before the module gets an error.
 pub(crate) const MAX_STAGED_BYTES: u64 = 256 << 20;
@@ -251,6 +254,8 @@ impl Session {
                         .map_err(|error| error.to_string())?;
                 }
                 Event::Message(FromHelper::Note(note)) => session.load_notes.push(note),
+                // The hooks also come with the return.
+                Event::Message(FromHelper::Hooked { .. }) => {}
                 Event::Message(FromHelper::GateRequested { short_name, result }) => {
                     session.gates.push((short_name, result));
                 }
@@ -312,6 +317,74 @@ impl Session {
                 Some(Event::Message(_)) => {}
                 Some(Event::Ended(reason)) => return Err(reason),
                 None => return Err("the module did not unload in 5 seconds".into()),
+            }
+        }
+    }
+
+    /// Writes a screen through the module's `WriteConsoleOutputW`, as HIEW
+    /// writes its screens through its import, and returns the cells as the
+    /// module left them. Runs between invocations, when the module is
+    /// resident and nothing else talks to the helper.
+    pub(crate) fn screen(
+        &mut self,
+        columns: u16,
+        rows: u16,
+        hidden: bool,
+        cells: Vec<u32>,
+    ) -> Result<Vec<u32>, String> {
+        self.send(&ToHelper::Screen {
+            columns,
+            rows,
+            hidden,
+            cells,
+        })
+        .map_err(|error| format!("cannot reach the helper: {error}"))?;
+        let deadline = Instant::now() + SCREEN_TIME;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.next(left) {
+                Some(Event::Message(FromHelper::Screen { cells })) if cells.is_empty() => {
+                    return Err("the module's console output failed".into());
+                }
+                Some(Event::Message(FromHelper::Screen { cells })) => return Ok(cells),
+                Some(Event::Message(FromHelper::Note(note))) => self.unload_notes.push(note),
+                Some(Event::Message(FromHelper::Request(_))) => {
+                    // No invocation is under way.
+                    let _ = self.reply(Reply::Status(status::ERROR));
+                }
+                Some(Event::Message(_)) => {}
+                Some(Event::Ended(reason)) => return Err(reason),
+                None => return Err("the module did not write the screen in 2 seconds".into()),
+            }
+        }
+    }
+
+    /// Passes a key through the module's `ReadConsoleInputA`, as HIEW reads
+    /// each key. Returns the key the module left, none when it swallowed the
+    /// key, and the byte of its character. A note from the helper means that
+    /// the module could not read the key.
+    pub(crate) fn key(&mut self, key: KeyRecord) -> Result<(Option<KeyRecord>, u8), String> {
+        self.send(&ToHelper::Key(key))
+            .map_err(|error| format!("cannot reach the helper: {error}"))?;
+        let deadline = Instant::now() + SCREEN_TIME;
+        let mut refused = None;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.next(left) {
+                Some(Event::Message(FromHelper::Key { record, byte })) => {
+                    return match refused {
+                        Some(reason) => Err(reason),
+                        None => Ok((record, byte)),
+                    };
+                }
+                Some(Event::Message(FromHelper::Note(note))) => refused = Some(note),
+                Some(Event::Message(FromHelper::Request(_))) => {
+                    // No invocation is under way.
+                    let _ = self.reply(Reply::Status(status::ERROR));
+                }
+                Some(Event::Message(_)) => {}
+                Some(Event::Ended(reason)) => return Err(reason),
+                None => return Err("the module did not read the key in 2 seconds".into()),
             }
         }
     }
@@ -535,33 +608,15 @@ impl Gateway {
                 Reply::Status(status::ERROR)
             }
             Request::MarkBlock { start, end } => mark_block(editor, start, end),
-            Request::GlobalToLocal { offset } => match editor.executable() {
-                Some(image) => match image.file_view_va(FileOffset::new(offset)) {
-                    Ok(address) => Reply::Offset {
-                        status: status::OK,
-                        offset: address.get(),
-                    },
-                    Err(_) => not_found(),
-                },
-                None if offset <= editor.document().len() => Reply::Offset {
-                    status: status::OK,
-                    offset,
-                },
-                None => not_found(),
+            // HIEW answers an address it cannot map with the offset -1 and
+            // a status of 0, not an error.
+            Request::GlobalToLocal { offset } => Reply::Offset {
+                status: status::OK,
+                offset: file_to_local(editor, offset).unwrap_or(abi::OFFSET_NOT_FOUND),
             },
-            Request::LocalToGlobal { offset } => match editor.executable() {
-                Some(image) => match image.va_to_file(VirtualAddress::new(offset)) {
-                    Ok(file) => Reply::Offset {
-                        status: status::OK,
-                        offset: file.get(),
-                    },
-                    Err(_) => not_found(),
-                },
-                None if offset <= editor.document().len() => Reply::Offset {
-                    status: status::OK,
-                    offset,
-                },
-                None => not_found(),
+            Request::LocalToGlobal { offset } => Reply::Offset {
+                status: status::OK,
+                offset: local_to_file(editor, offset).unwrap_or(abi::OFFSET_NOT_FOUND),
             },
             Request::Find {
                 flags,
@@ -902,13 +957,18 @@ fn differences(old: &[u8], new: &[u8]) -> Vec<std::ops::Range<usize>> {
     runs
 }
 
-/// The file offset of a local address, as LocalToGlobal answers it.
+/// The file offset of a local address, as LocalToGlobal answers it. In an
+/// executable with an image base, HIEW takes an address below the base as
+/// relative to it, so a module can pass an RVA from a PE header as it is.
 fn local_to_file<S: ByteSource>(editor: &Editor<S>, local: u64) -> Option<u64> {
     match editor.executable() {
-        Some(image) => image
-            .va_to_file(VirtualAddress::new(local))
-            .ok()
-            .map(FileOffset::get),
+        Some(image) => {
+            let address = match image.image_base {
+                Some(base) if local < base.get() => image.rva_to_va(Rva::new(local)).ok()?,
+                _ => VirtualAddress::new(local),
+            };
+            image.va_to_file(address).ok().map(FileOffset::get)
+        }
         None => (local <= editor.document().len()).then_some(local),
     }
 }
@@ -959,6 +1019,8 @@ pub(crate) struct Returned {
     pub(crate) actions: u32,
     pub(crate) offset: u64,
     pub(crate) mode: u8,
+    /// The console functions the module hooked in the helper's imports.
+    pub(crate) hooks: u32,
 }
 
 impl Returned {
@@ -988,51 +1050,127 @@ impl Returned {
     }
 }
 
-/// Files up to this size are hashed for a [`FileStamp`]. Larger files are
-/// compared by length and modification time only.
+/// Files up to this size are hashed for a [`FileStamp`]. A larger file is
+/// watched for writes instead, where Windows grants the watch.
 const HASHED_BYTES: u64 = 64 << 20;
 
-/// The length, modification time and, for files up to [`HASHED_BYTES`], the
-/// SHA-256 of the open file. A module is native code and can change the file
-/// itself; comparing stamps from before and after a run shows that it did.
-/// The hash matters: Windows does not update the modification time for
-/// writes through a mapped view, which is how CheckSumAdjust writes.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// The open file before a run: its length and modification time, and either
+/// its SHA-256, for files up to [`HASHED_BYTES`], or a watch that sees any
+/// write. A module is native code and can change the file itself; comparing
+/// with the file after the run shows that it did. Length and time are not
+/// enough: Windows does not update the modification time for writes through a
+/// mapped view, which is how CheckSumAdjust writes.
+#[derive(Debug)]
 pub(crate) struct FileStamp {
     len: u64,
     modified: Option<SystemTime>,
     digest: Option<[u8; 32]>,
+    watch: Option<WriteWatch>,
+}
+
+/// What comparing a [`FileStamp`] with the file shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FileCheck {
+    Unchanged,
+    /// The length, the time or the hash differ, a handle wrote the file or
+    /// mapped it for writing, or the file is gone.
+    Changed,
+    /// The file is too large to hash, Windows did not watch it, and its length
+    /// and time are the same: its bytes may have changed.
+    Unknown,
 }
 
 impl FileStamp {
     /// None when the path names no regular file, such as a device.
     pub(crate) fn read(path: &Path) -> Option<Self> {
-        let metadata = std::fs::metadata(path).ok()?;
-        if !metadata.is_file() {
-            return None;
-        }
-        let digest = if metadata.len() <= HASHED_BYTES {
-            Some(digest(path).ok()?)
+        let (len, modified) = file_times(path)?;
+        let (digest, watch) = if len <= HASHED_BYTES {
+            (Some(digest(path).ok()?), None)
         } else {
-            None
+            (None, WriteWatch::start(path).ok())
         };
         Some(Self {
-            len: metadata.len(),
-            modified: metadata.modified().ok(),
+            len,
+            modified,
             digest,
+            watch,
         })
     }
 
-    /// Whether the stamp holds the file's hash, so that [`Self::changed`]
-    /// sees every change.
-    pub(crate) fn hashed(&self) -> bool {
-        self.digest.is_some()
+    /// Compares the file at `path` with this stamp.
+    pub(crate) fn check(&self, path: &Path) -> FileCheck {
+        let Some((len, modified)) = file_times(path) else {
+            return FileCheck::Changed;
+        };
+        let written = self.watch.as_ref().is_some_and(WriteWatch::written);
+        if written || (len, modified) != (self.len, self.modified) {
+            return FileCheck::Changed;
+        }
+        match self.digest {
+            Some(before) if digest(path).ok() != Some(before) => FileCheck::Changed,
+            Some(_) => FileCheck::Unchanged,
+            None if self.watch.is_some() => FileCheck::Unchanged,
+            None => FileCheck::Unknown,
+        }
+    }
+}
+
+impl FileCheck {
+    /// What the end of a run does about the file on disk, given whether the
+    /// module wrote through the gateway. Unless the file is unchanged, the
+    /// editor reads it again and drops those writes, which describe the bytes
+    /// before the change, or may.
+    pub(crate) fn outcome(self, wrote: bool) -> Stale {
+        let (note, dropped) = match self {
+            Self::Unchanged => return Stale::default(),
+            Self::Changed => (
+                CHANGED_ON_DISK,
+                "its writes were dropped, because they describe the file before that change",
+            ),
+            Self::Unknown => (
+                UNVERIFIED_ON_DISK,
+                "its writes were dropped, because they may describe the file before a change",
+            ),
+        };
+        let mut notes = vec![note];
+        if wrote {
+            notes.push(dropped);
+        }
+        Stale { stale: true, notes }
+    }
+}
+
+/// See [`FileCheck::outcome`].
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(crate) struct Stale {
+    pub(crate) stale: bool,
+    pub(crate) notes: Vec<&'static str>,
+}
+
+/// The length and modification time of a regular file.
+fn file_times(path: &Path) -> Option<(u64, Option<SystemTime>)> {
+    let metadata = std::fs::metadata(path).ok()?;
+    metadata
+        .is_file()
+        .then(|| (metadata.len(), metadata.modified().ok()))
+}
+
+#[cfg(windows)]
+use hiewbie_windows_metadata::WriteWatch;
+
+/// Elsewhere no module runs natively, and nothing watches a file.
+#[cfg(not(windows))]
+#[derive(Debug)]
+struct WriteWatch;
+
+#[cfg(not(windows))]
+impl WriteWatch {
+    fn start(_path: &Path) -> io::Result<Self> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
-    /// Whether the file at `path` no longer matches this stamp, including
-    /// when it is gone.
-    pub(crate) fn changed(&self, path: &Path) -> bool {
-        Self::read(path).as_ref() != Some(self)
+    fn written(&self) -> bool {
+        true
     }
 }
 
@@ -1057,6 +1195,9 @@ fn digest(path: &Path) -> io::Result<[u8; 32]> {
 /// The note for a module that changed the open file on disk.
 pub(crate) const CHANGED_ON_DISK: &str =
     "the module changed the file on disk itself, outside hiewbie's review";
+
+/// The note for a file whose change on disk hiewbie cannot rule out.
+pub(crate) const UNVERIFIED_ON_DISK: &str = "the file is larger than 64 MiB and Windows did not watch it for writes, so the module may have changed it on disk itself";
 
 /// The message for a module result below zero.
 pub(crate) fn failure(result: i32, error: Option<&str>) -> String {
@@ -1229,23 +1370,86 @@ mod tests {
         assert_eq!(&edited, b"0123456789");
     }
 
+    /// Writes `byte` at `offset` and puts the modification time back, as a
+    /// write through a mapped view leaves it.
+    fn write_keeping_the_time(path: &Path, offset: u64, byte: u8) {
+        use std::io::{Seek, SeekFrom, Write};
+        let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+        let mut file = std::fs::File::options().write(true).open(path).unwrap();
+        file.seek(SeekFrom::Start(offset)).unwrap();
+        file.write_all(&[byte]).unwrap();
+        file.set_modified(modified).unwrap();
+    }
+
     #[test]
     fn a_stamp_sees_a_change_that_keeps_the_length_and_the_time() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("open.bin");
         std::fs::write(&path, b"0123456789abcdef").unwrap();
         let stamp = FileStamp::read(&path).unwrap();
-        assert!(!stamp.changed(&path));
-        // Windows keeps the time for writes through a mapped view.
-        let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
-        std::fs::write(&path, b"x123456789abcdef").unwrap();
-        let file = std::fs::File::options().write(true).open(&path).unwrap();
-        file.set_modified(modified).unwrap();
-        drop(file);
-        assert!(stamp.changed(&path));
+        assert_eq!(stamp.check(&path), FileCheck::Unchanged);
+        write_keeping_the_time(&path, 0, b'x');
+        assert_eq!(stamp.check(&path), FileCheck::Changed);
         std::fs::remove_file(&path).unwrap();
-        assert!(stamp.changed(&path));
+        assert_eq!(stamp.check(&path), FileCheck::Changed);
         assert!(FileStamp::read(directory.path()).is_none());
+    }
+
+    #[test]
+    fn a_change_or_an_unknown_file_drops_the_writes_and_reads_the_file_again() {
+        assert_eq!(FileCheck::Unchanged.outcome(true), Stale::default());
+        let changed = FileCheck::Changed.outcome(true);
+        assert!(changed.stale);
+        assert_eq!(changed.notes[0], CHANGED_ON_DISK);
+        assert!(changed.notes[1].contains("describe the file before that change"));
+        let unknown = FileCheck::Unknown.outcome(true);
+        assert!(unknown.stale);
+        assert_eq!(unknown.notes[0], UNVERIFIED_ON_DISK);
+        assert!(unknown.notes[1].contains("may describe"));
+        // Without writes there is nothing to drop.
+        assert_eq!(
+            FileCheck::Unknown.outcome(false).notes,
+            [UNVERIFIED_ON_DISK]
+        );
+    }
+
+    #[test]
+    fn a_large_file_is_watched_on_windows_and_unknown_elsewhere() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("large.bin");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(HASHED_BYTES + 1).unwrap();
+        drop(file);
+        // The editor keeps its own handle open during a run.
+        let _editor = std::fs::File::open(&path).unwrap();
+        let stamp = FileStamp::read(&path).unwrap();
+        assert!(stamp.digest.is_none());
+        let quiet = if cfg!(windows) {
+            assert!(stamp.watch.is_some());
+            FileCheck::Unchanged
+        } else {
+            FileCheck::Unknown
+        };
+        // Reading does not count as a change.
+        assert_eq!(std::fs::read(&path).unwrap().len() as u64, HASHED_BYTES + 1);
+        assert_eq!(stamp.check(&path), quiet);
+        // Past the hashed part, with the time put back, only the watch sees it.
+        write_keeping_the_time(&path, HASHED_BYTES, 0x5A);
+        let changed = if cfg!(windows) {
+            FileCheck::Changed
+        } else {
+            FileCheck::Unknown
+        };
+        assert_eq!(stamp.check(&path), changed);
+        // Another length always shows.
+        let stamp = FileStamp::read(&path).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(HASHED_BYTES + 2)
+            .unwrap();
+        assert_eq!(stamp.check(&path), FileCheck::Changed);
     }
 
     #[test]
@@ -1273,6 +1477,106 @@ mod tests {
         assert_eq!(
             reply(gateway.serve(&mut read_only, Request::OpenForWrite)),
             Reply::Status(status::READ_ONLY)
+        );
+    }
+
+    /// A PE32 file: headers in 0x200 bytes, then one section of 0x200 bytes
+    /// at RVA 0x1000 with a virtual size of 0x10, image base 0x400000.
+    fn pe_file() -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x400];
+        let mut put = |at: usize, value: &[u8]| bytes[at..at + value.len()].copy_from_slice(value);
+        put(0, b"MZ");
+        put(0x3C, &0x40u32.to_le_bytes());
+        put(0x40, b"PE\0\0");
+        put(0x44, &0x014Cu16.to_le_bytes());
+        put(0x46, &1u16.to_le_bytes());
+        put(0x54, &0xE0u16.to_le_bytes());
+        put(0x56, &0x0102u16.to_le_bytes());
+        let optional = 0x58;
+        for (at, value) in [
+            (0, 0x010B),
+            (4, 0x200),
+            (16, 0x1000),
+            (20, 0x1000),
+            (28, 0x0040_0000),
+            (32, 0x1000),
+            (36, 0x200),
+            (40, 4),
+            (48, 4),
+            (56, 0x2000),
+            (60, 0x200),
+            (92, 16),
+        ] {
+            put(optional + at, &u32::to_le_bytes(value));
+        }
+        put(optional + 68, &3u16.to_le_bytes());
+        let section = optional + 0xE0;
+        put(section, b".text\0\0\0");
+        for (at, value) in [
+            (8, 0x10),
+            (12, 0x1000),
+            (16, 0x200),
+            (20, 0x200),
+            (36, 0x6000_0020),
+        ] {
+            put(section + at, &u32::to_le_bytes(value));
+        }
+        bytes
+    }
+
+    fn offset_reply(served: Served) -> (i32, u64) {
+        match reply(served) {
+            Reply::Offset { status, offset } => (status, offset),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // HIEW 8.63 answers Local2Global for an RVA as for the virtual address,
+    // and an address it cannot map with the offset -1 and status 0. PE_HINTS
+    // passes the RVA of the import directory and stops on an error.
+    #[test]
+    fn local_addresses_below_the_image_base_are_relative_to_it() {
+        let mut editor = editor(&pe_file());
+        editor.refresh_analysis();
+        assert!(editor.executable().is_some());
+        let mut gateway = Gateway::new(&mut editor, "C:\\a.exe");
+        let mut local =
+            |offset| offset_reply(gateway.serve(&mut editor, Request::LocalToGlobal { offset }));
+        assert_eq!(local(0x0040_1004), (status::OK, 0x204));
+        assert_eq!(local(0x1004), (status::OK, 0x204));
+        assert_eq!(local(0x0040_0010), (status::OK, 0x10));
+        assert_eq!(local(0x10), (status::OK, 0x10));
+        for unmapped in [0x9000, 0x0040_9000, 0x003F_F000, 0x1FFF] {
+            assert_eq!(
+                local(unmapped),
+                (status::OK, abi::OFFSET_NOT_FOUND),
+                "{unmapped:X}"
+            );
+        }
+        let mut global =
+            |offset| offset_reply(gateway.serve(&mut editor, Request::GlobalToLocal { offset }));
+        assert_eq!(global(0x204), (status::OK, 0x0040_1004));
+        assert_eq!(global(0x10), (status::OK, 0x0040_0010));
+        assert_eq!(global(0x400), (status::OK, abi::OFFSET_NOT_FOUND));
+    }
+
+    #[test]
+    fn a_raw_file_maps_local_to_global_one_to_one_within_its_length() {
+        let mut editor = editor(&[0; 0x40]);
+        let mut gateway = Gateway::new(&mut editor, "C:\\a.bin");
+        for request in [
+            Request::LocalToGlobal { offset: 0x20 },
+            Request::GlobalToLocal { offset: 0x20 },
+        ] {
+            assert_eq!(
+                offset_reply(gateway.serve(&mut editor, request)),
+                (status::OK, 0x20)
+            );
+        }
+        let beyond = Request::LocalToGlobal { offset: 0x41 };
+        assert_eq!(
+            offset_reply(gateway.serve(&mut editor, beyond)),
+            (status::OK, abi::OFFSET_NOT_FOUND)
         );
     }
 
@@ -1391,6 +1695,7 @@ mod tests {
             actions: action::SET_OFFSET | action::SET_MODE,
             offset: 0x40,
             mode: action::MODE_CODE,
+            hooks: 0,
         };
         assert_eq!(returned.offset(), Some(FileOffset::new(0x40)));
         assert_eq!(returned.mode(), Some(ViewMode::Code));

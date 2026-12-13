@@ -630,11 +630,14 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Original Windows HEM DLLs run only in the Windows x64 build: F11 lists the Hem folder next to hiewbie.exe and runs a module, after a grant for its SHA-256, through the 32-bit helper; --run-hem runs one without a terminal. The helper does not contain the native code, and it turns data execution prevention off for a module not marked compatible with it. Other hosts and the browser cannot load them. Portable extensions remain available.",
+            "This build has no HEM adapter. Original Windows HEM DLLs run only in the Windows build, through its 32-bit helper; there --capabilities reports that backend instead of this entry. The browser cannot load them.",
+            "The portable emulated HEM runtime (#516, #517) and a source-compatible API for rebuilding HEM modules for other hosts are not available. hiewbie's own WebAssembly plugins are a separate track, reported as extensions.portable.",
         ],
         evidence: &[
             "docs/adr/0012-windows-hem-helper.md",
-            "https://github.com/stokaro/hiewbie/issues/253",
+            "docs/adr/0011-portable-hem-runtime.md",
+            "https://github.com/stokaro/hiewbie/issues/516",
+            "https://github.com/stokaro/hiewbie/issues/517",
         ],
     },
     Capability {
@@ -645,13 +648,16 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Version 1 manifests select two bounded block operations. Version 2 manifests run WebAssembly analysis modules that report findings and a view, and may propose edits that need consent.",
-            "Formats, persisted annotations, resident views, and capabilities other than edit are unavailable. Native DLLs do not load.",
+            "Single-file .hxe artifacts embed schema 4 metadata in hiewbie.manifest. They select bounded block operations or key maps, or run WebAssembly plugins identified by the whole artifact SHA-256 with plugin ABI 1: findings, marks and views, F8 formats, names and image sections, private data, derived output, long runs, services of other modules, values, requests, links, programs and function keys, and edits or resizes that need consent.",
+            "Schema 4 plugin manifests add namespaced commands to the Advanced commands index, menu placements and suggested shortcuts. Plugin ABI 2 adds invocation and context imports and resident views that update with the editor.",
+            "Each run gets a fresh instance with at most 16 MiB of memory, 200 million fuel units and 10 seconds, unless the manifest asks for a long run. Marks are never saved; F4 keeps findings as Names entries, which are saved with the annotations.",
+            "The browser runs no other programs and keeps private data in its local storage. Native DLLs do not load; original HEM modules are reported as extensions.hem.",
         ],
         evidence: &[
-            "docs/capabilities.md",
+            "docs/commands.md",
             "docs/adr/0008-wasm-plugin-runtime.md",
-            "https://github.com/stokaro/hiewbie/issues/82",
+            "docs/adr/0013-integrated-plugin-workflows.md",
+            "examples/plugins/inventory.json",
         ],
     },
     Capability {

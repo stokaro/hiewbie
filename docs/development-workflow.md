@@ -305,6 +305,18 @@ native CI job:
 python3 -m unittest discover -s scripts -p 'test_patch_verify.py' -v
 ```
 
+The [HEM corpus](hem-corpus.md) of original modules is downloaded only on
+request; its manifest and commands are checked offline in every native CI job:
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_hem_corpus.py' -v
+python3 -m unittest discover -s scripts -p 'test_hem_corpus_run.py' -v
+python3 scripts/hem_corpus_run.py report --check
+```
+
+Running the corpus itself needs the downloaded modules and a disposable
+Windows container; see [Run the corpus](hem-corpus.md#run-the-corpus).
+
 If `CARGO_TARGET_DIR` is set, pass the executable from that directory. The PTY
 script uses Python's standard library and generated temporary fixtures. Its
 `--record PATH` option records the successful edit workflow as asciinema v2;

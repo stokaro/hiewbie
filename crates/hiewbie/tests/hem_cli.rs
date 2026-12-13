@@ -217,7 +217,7 @@ fn the_fixture_finds_marks_reports_and_waits() {
     assert_eq!(shown["exchanges"][1]["service"], "Window");
     let lines = shown["exchanges"][1]["text"].to_string();
     for line in [
-        "Hiew 8.63, SDK 0.54",
+        "Hiew 8.63, SDK 0.52",
         "Mode code",
         "Length 00000100",
         "Block 00000020-0000002F",
@@ -607,6 +607,133 @@ fn a_module_may_call_the_gateway_from_a_thread_of_its_own() {
     );
 }
 
+/// A PE32 file with the section layout of the HEM reference kit's pe.exe:
+/// .text at RVA 1000 (file 400, virtual size 300) and .rdata at RVA 2000
+/// (file 800, virtual size 100), image base 400000.
+fn two_section_pe(directory: &Path) -> PathBuf {
+    let mut bytes = vec![0u8; 0xA00];
+    let mut put = |at: usize, value: &[u8]| bytes[at..at + value.len()].copy_from_slice(value);
+    put(0, b"MZ");
+    put(0x3C, &0x80u32.to_le_bytes());
+    put(0x80, b"PE\0\0");
+    put(0x84, &0x014Cu16.to_le_bytes());
+    put(0x86, &2u16.to_le_bytes());
+    put(0x94, &0xE0u16.to_le_bytes());
+    put(0x96, &0x0102u16.to_le_bytes());
+    let optional = 0x98;
+    for (at, value) in [
+        (0, 0x010B),
+        (4, 0x400),
+        (16, 0x1000),
+        (20, 0x1000),
+        (28, 0x0040_0000),
+        (32, 0x1000),
+        (36, 0x200),
+        (40, 6),
+        (48, 6),
+        (56, 0x3000),
+        (60, 0x400),
+        (92, 16),
+    ] {
+        put(optional + at, &u32::to_le_bytes(value));
+    }
+    put(optional + 68, &3u16.to_le_bytes());
+    let sections = optional + 0xE0;
+    for (index, (name, virtual_size, address, size, offset, flags)) in [
+        (b".text\0\0\0", 0x300, 0x1000, 0x400, 0x400, 0x6000_0020u32),
+        (b".rdata\0\0", 0x100, 0x2000, 0x200, 0x800, 0x4000_0040),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = sections + 40 * index;
+        put(at, name);
+        for (field, value) in [
+            (8, virtual_size),
+            (12, address),
+            (16, size),
+            (20, offset),
+            (36, flags),
+        ] {
+            put(at + field, &u32::to_le_bytes(value));
+        }
+    }
+    let path = directory.join("two.exe");
+    std::fs::write(&path, &bytes).unwrap();
+    path
+}
+
+#[test]
+fn local_to_global_takes_an_address_below_the_image_base_as_relative() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let file = two_section_pe(directory.path());
+    // Item 20 shows Local2Global and Global2Local for fixed values, each as
+    // value>answer/status. HIEW 8.63 gave the same answers for the kit's
+    // pe.exe, where DFF is still in the file.
+    let answers = ["--mode", "code", "--hem-answer", "20"];
+    let output = report(&run(&host, &module, &answers, &file));
+    let shown: Vec<&str> = output["exchanges"].as_array().unwrap()[1..]
+        .iter()
+        .map(|exchange| exchange["text"][0].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "2010>810/0 402010>810/0 1100>500/0 401100>500/0 10>10/0 400010>10/0",
+            "9000>-1/0 409000>-1/0 3FF000>-1/0 1FFF>-1/0 5000>-1/0",
+            "500>401100/0 410>401010/0 10>400010/0 DFF>-1/0 E00>-1/0 10000>-1/0",
+        ],
+        "{output}"
+    );
+}
+
+#[test]
+fn keys_a_module_types_reach_the_console_input_and_the_report() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let mut command = hiewbie();
+    command
+        .env("HIEWBIE_HEM_HOST", &host)
+        .args(["--run-hem", &module, "--json", "--hem-answer", "21"])
+        .arg(&file);
+    // A console of this run's own, without a window: a run of another test
+    // that shares the job's console takes the keys that wait there.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = report(&command.output().unwrap());
+    // Item 21 types Ctrl+Backspace into standard input, as Hiew Keyboard
+    // Helper does. The helper pointed standard input at NUL, and the keys
+    // were lost.
+    let keys = output["console_keys"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{output}"));
+    let typed: Vec<(bool, &str, &str)> = keys
+        .iter()
+        .map(|key| {
+            (
+                key["pressed"].as_bool().unwrap(),
+                key["virtual_key"].as_str().unwrap(),
+                key["control"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        typed,
+        [(true, "08", "0008"), (false, "08", "0008")],
+        "{output}"
+    );
+}
+
 #[test]
 fn a_module_sees_the_editor_as_its_program() {
     let Some((host, module)) = fixture() else {
@@ -688,4 +815,170 @@ fn a_module_may_change_the_file_through_a_view_and_ask_for_a_reload() {
     assert_eq!(output["file_changed"], true, "{output}");
     expected[0] = 0xA5;
     assert_eq!(std::fs::read(&file).unwrap(), expected);
+}
+
+/// Past the 64 MiB that a stamp hashes, so that only the watch sees a write
+/// that keeps the length and the modification time.
+const LARGE: u64 = (64 << 20) + 4096;
+
+/// The bytes of [`input`] at the start of a [`LARGE`] file.
+fn large_input(directory: &Path) -> (PathBuf, Vec<u8>) {
+    let (path, bytes) = input(directory);
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_len(LARGE).unwrap();
+    (path, bytes)
+}
+
+/// The first bytes of the file, as many as `like` has.
+fn start_of(path: &Path, like: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let mut bytes = vec![0; like.len()];
+    std::fs::File::open(path)
+        .unwrap()
+        .read_exact(&mut bytes)
+        .unwrap();
+    bytes
+}
+
+#[test]
+fn writes_through_a_view_to_a_large_file_are_seen_with_or_without_a_reload_request() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, mut expected) = large_input(directory.path());
+    let copy = directory.path().join("copy.bin");
+
+    // A run that only reads and labels leaves the file as it was.
+    let quiet = report(&run(
+        &host,
+        &module,
+        &["--hem-answer", "8", "--hem-answer", "Enter"],
+        &file,
+    ));
+    assert!(quiet.get("file_changed").is_none(), "{quiet}");
+    assert!(quiet.get("file_unverified").is_none(), "{quiet}");
+
+    // Item 14 writes A5 through a view and asks for a reload.
+    let reloaded = report(&run(&host, &module, &["--hem-answer", "14"], &file));
+    assert_eq!(reloaded["reload"], true, "{reloaded}");
+    assert_eq!(reloaded["file_changed"], true, "{reloaded}");
+    expected[0] = 0xA5;
+    assert_eq!(start_of(&file, &expected), expected);
+
+    // Item 19 writes 3C to the second byte through the gateway, then C3 to
+    // the first one through a view, and asks for nothing. The gateway write
+    // describes the bytes before, so it is dropped and no copy is written.
+    let output = run(
+        &host,
+        &module,
+        &[
+            "--hem-answer",
+            "19",
+            "--extension-copy",
+            copy.to_str().unwrap(),
+        ],
+        &file,
+    );
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("the module changed the file itself; no copy written"),
+        "{stderr}"
+    );
+    let mixed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(mixed["result"], 0);
+    assert_eq!(mixed["file_changed"], true, "{mixed}");
+    assert!(mixed.get("reload").is_none(), "{mixed}");
+    assert_eq!(mixed["proposed_edit"], Value::Null, "{mixed}");
+    let notes = mixed["notes"].to_string();
+    assert!(notes.contains("on disk itself"), "{notes}");
+    assert!(
+        notes.contains("describe the file before that change"),
+        "{notes}"
+    );
+    assert!(!copy.exists());
+    expected[0] = 0xC3;
+    assert_eq!(start_of(&file, &expected), expected);
+    assert_eq!(std::fs::metadata(&file).unwrap().len(), LARGE);
+}
+
+#[test]
+fn a_module_that_hooks_console_output_changes_the_probe_screen() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let mut command = hiewbie();
+    command
+        .env("HIEWBIE_HEM_HOST", &host)
+        .args(["--run-hem", &module, "--json", "--hem-answer", "22"])
+        .arg(&file);
+    // The probe goes to a hidden screen buffer of the run's own console.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = report(&command.output().unwrap());
+    // Item 22 replaces WriteConsoleOutputW in the first import descriptor of
+    // the program, as CURSOR does in HIEW, and adds intensity to the row of
+    // the cursor cells. Before the helper offered HIEW's import layout, the
+    // item found no such import.
+    assert_eq!(output["result"], 0, "{output}");
+    assert_eq!(
+        output["hooks"],
+        serde_json::json!(["WriteConsoleOutputW"]),
+        "{output}"
+    );
+    assert_eq!(
+        output["screen_changes"],
+        serde_json::json!([
+            {"row": 3, "first": 1, "last": 9, "attribute": "1F"},
+            {"row": 3, "first": 10, "last": 11, "attribute": "79"},
+            {"row": 3, "first": 12, "last": 78, "attribute": "1F"},
+        ]),
+        "{output}"
+    );
+}
+
+#[test]
+fn a_module_that_hooks_console_input_changes_the_probe_keys() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let mut command = hiewbie();
+    command
+        .env("HIEWBIE_HEM_HOST", &host)
+        .args(["--run-hem", &module, "--json", "--hem-answer", "23"])
+        .arg(&file);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = report(&command.output().unwrap());
+    // Item 23 replaces ReadConsoleInputA in the first import descriptor of
+    // the program, as KBD_CYR does in HIEW, and reads each key through its
+    // own import. Left Ctrl with Left Shift switches it to capitals, so the
+    // second F of the probe becomes a capital, pressed and released.
+    assert_eq!(output["result"], 0, "{output}");
+    assert_eq!(
+        output["hooks"],
+        serde_json::json!(["ReadConsoleInputA"]),
+        "{output}"
+    );
+    assert_eq!(
+        output["key_changes"],
+        serde_json::json!([
+            {"index": 6, "virtual_key": "46", "pressed": true, "before": "66", "after": "46"},
+            {"index": 7, "virtual_key": "46", "pressed": false, "before": "66", "after": "46"},
+        ]),
+        "{output}"
+    );
 }

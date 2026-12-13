@@ -1723,8 +1723,19 @@ try {
         Assert-Unchanged
     }
     $manifest = 'caf' + [char]0xe9 + '.hxe'
-    [IO.File]::WriteAllLines((Join-Path $root $manifest),
-        [string[]]@('hiewbie-extension 1','id=prompt-test','name=Local complement','operation=invert-block'))
+    $metadata = [Text.Encoding]::UTF8.GetBytes("hiewbie-extension 4`nkind=operation`nid=prompt-test`nname=Local complement`noperation=invert-block`n")
+    $sectionName = [Text.Encoding]::UTF8.GetBytes('hiewbie.manifest')
+    $payload = [byte[]](@($sectionName.Length) + $sectionName + $metadata)
+    $sectionLength = [Collections.Generic.List[byte]]::new()
+    $remainingLength = $payload.Length
+    do {
+        $low = $remainingLength -band 0x7f
+        $remainingLength = $remainingLength -shr 7
+        if ($remainingLength) { $low = $low -bor 0x80 }
+        $sectionLength.Add([byte]$low)
+    } while ($remainingLength)
+    [IO.File]::WriteAllBytes((Join-Path $root $manifest),
+        [byte[]](@(0,97,115,109,1,0,0,0,0) + $sectionLength.ToArray() + $payload))
     Exercise 'manifest.bin' ([byte[]](16,32,48,64)) {
         Send-Key F11
         Send-Key F1

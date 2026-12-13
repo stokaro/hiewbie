@@ -1,0 +1,123 @@
+{
+  "artifact_id": 16693559299,
+  "artifact_url": "https://github.com/stokaro/hiewbie/actions/runs/49156016056/artifacts/16693559299",
+  "browser_archive": {
+    "bytes": 4756597,
+    "name": "hiewbie-web.zip",
+    "sha256": "5ce1db423b07dc6e035304e819ac384f7b1f6d3dc70cc87706328c6a9f398ba3"
+  },
+  "browsers": [
+    {
+      "all_25_full_hxe_hashes_match_commit": true,
+      "browser": {
+        "executable": "google-chrome",
+        "family": "Google Chrome",
+        "process_sandbox": "browser-default",
+        "reported": "Google Chrome 158.0.8127.88",
+        "version": "158.0.8127.88"
+      },
+      "checks": {
+        "file_set_workflow": true,
+        "portable_workflow": true,
+        "static_only": true
+      },
+      "duration_seconds": 120.326,
+      "environment": {
+        "locale": "LC_CTYPE=C.UTF-8;LC_NUMERIC=C;LC_TIME=C;LC_COLLATE=C;LC_MONETARY=C;LC_MESSAGES=C;LC_PAPER=C;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=C;LC_IDENTIFICATION=C",
+        "machine": "x86_64",
+        "node": "v24.22.3",
+        "python": "3.14.4",
+        "release": "7.0.0-1020-azure",
+        "system": "Linux"
+      },
+      "log": "browser-current.log",
+      "log_sha256": "694f4b3fd6d2f0dc6d362b4c614b778a6330077132850377483d867acd5dd420",
+      "name": "current",
+      "pass_markers": 196,
+      "screenshot": "browser-current.png",
+      "screenshot_sha256": "d856fc71855e6bd372b5eabbed8128839625edba8519d0aafa490be80b96305d"
+    },
+    {
+      "all_25_full_hxe_hashes_match_commit": true,
+      "browser": {
+        "executable": "chrome",
+        "family": "Google Chrome",
+        "process_sandbox": "disabled-for-unprivileged-runner",
+        "reported": "Google Chrome for Testing 120.0.6099.109",
+        "version": "120.0.6099.109"
+      },
+      "checks": {
+        "file_set_workflow": true,
+        "portable_workflow": true,
+        "static_only": true
+      },
+      "duration_seconds": 118.465,
+      "environment": {
+        "locale": "LC_CTYPE=C.UTF-8;LC_NUMERIC=C;LC_TIME=C;LC_COLLATE=C;LC_MONETARY=C;LC_MESSAGES=C;LC_PAPER=C;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=C;LC_IDENTIFICATION=C",
+        "machine": "x86_64",
+        "node": "v24.22.3",
+        "python": "3.14.4",
+        "release": "7.0.0-1020-azure",
+        "system": "Linux"
+      },
+      "log": "browser-minimum.log",
+      "log_sha256": "694f4b3fd6d2f0dc6d362b4c614b778a6330077132850377483d867acd5dd420",
+      "name": "minimum",
+      "pass_markers": 196,
+      "screenshot": "browser-minimum.png",
+      "screenshot_sha256": "a24c4aab62d3d35b4d521210c1372d189228d16ceecabf6cb5637fe1c2ffc2fc"
+    }
+  ],
+  "build_info": {
+    "branch": "detached",
+    "channel": "release-candidate",
+    "commit": "7aa7af190f99aac8a5e5484ed2d37eba1d14ce23",
+    "production_branch": "main",
+    "rust_toolchain": "1.100.1",
+    "source_url": "https://github.com/stokaro/hiewbie/commit/7aa7af190f99aac8a5e5484ed2d37eba1d14ce23"
+  },
+  "ci_merge_commit_sha": "7aa7af190f99aac8a5e5484ed2d37eba1d14ce23",
+  "evidence_origin": "GitHub Actions; no local browser replay was run",
+  "fixture_sha256": "00f06875b74671327529dfc115628184774f8acfbf14bd56f1a552f2d1da0087",
+  "full_hxe_hashes": {
+    "base64-decoder": "ec02b446ce52ce10bb1c729751f89eea9bfa50b8a46b961e8166dc3ca2651015",
+    "base64-text": "4daa01f294d07074682714d5384892b1c6e826ac369820affbbfef096f610e84",
+    "block-sum": "20ef2612337b9f3ec368e03535b4de1fe58d217475142ef79cafd3f979eb291e",
+    "byte-map": "e71978aa272acb4e2d0edf9289efd218cf0a17433331cc87cc5cf3a4a1a4bae5",
+    "command-menu": "805c7538f86c01c55c451163e4275f0c530d9688472edc53cf1337cf9a8f750d",
+    "copy-as-c": "c930835ffd1be36bf35ee2e16b0703da2dab798d5810c63cbe57eaad7baf3fa8",
+    "dwords-in-range": "3e774471dc5ba79c1132e7d5ac9eaf05760c9f11ae5f90942a079cd93ca43e7c",
+    "entropy-map": "afbcd62548d3a0906d7858f1286829cdbfdfd74aa56dbdd3740de060006e8db1",
+    "file-diff": "1f64a2945f30662b0e66fbe7545105ca99ea8f413816ae54be100dc84ec0d865",
+    "file-type": "6ab532bd15bdf6f0aaa86dd86f00ddca49cccab570e935fceb5ed2de2039e1f6",
+    "hex-to-bytes": "3b6cb116badf1282570ba3eaaf13c0ed45b472fd15574acdb358a8ceb0aa45a8",
+    "int3-runs": "cbe31ba4e7a3c9b22828bf75af07870d25ba6300d1533dba9fe2831c63ec1507",
+    "int3-to-nop": "a62e40c9f36295494ead60818eb5c58f0e7c24d615ba16edda3e89dfe95adee8",
+    "known-file": "ce50b3cc4d8cdbbc88f1b03ce110d95ed5655587f7dcb1e77298f87266505091",
+    "library-symbols": "0f73b0ed492d3e7ad421424109736110037df77f9e72867388b0685e332c1596",
+    "mz-header": "e369022b93656ddcba98724ef5b61252589dbc08031b1cea2c7c26c95d5aeb8e",
+    "names-to-header": "b43f87b362eb56a999fd393f5316c81c9f74aab7c0db1e652d99240dcde10a01",
+    "nm-names": "3fab0e0abc388228b873a6b86a77b193c9b74c66fd8fe9b8d6e11ccf6204fe07",
+    "pattern-list": "bd47e800abe118f508ca562a2e0ce182fbe4ea2fd8f575cde7c0a745235eccfd",
+    "pe-checksum": "f8fa9a57574b943c8f24ef62c085312444c6e87bc11f4d05d97604593bf4a47b",
+    "pe-time": "31cf8293bea3c9cee2ceec850c51f3bd38b35916bbc8a4d40734fe64cae57957",
+    "png-chunks": "01f42c140a56bb1292405c6685454b9f6972c0f8d60e9d90bf24a72198fcb09d",
+    "same-bytes": "16b525dc7b98f0a57e5bbbfd42ff4fb67beac2553c886a3f821c53e07fbe72fa",
+    "section-entropy": "ae041003fec50e779ed389fe3f0768a94f8e003d18961c8d7c1501a1c025605f",
+    "zip-entries": "208a52911c505b30f48b8cd4e47d3d4e78ddf54f3703345bab24b7d1f6c1d8f8"
+  },
+  "identical_git_tree_sha": "5f1acb5d91367f6fcd96952c0729dcb5f196543b",
+  "implementation_head_sha": "1baa472866b492997113ecf93710fcbff73cbece",
+  "job_id": 151213612591,
+  "wasm": {
+    "bytes": 10954616,
+    "hash_provenance": "Computed from the retained archive verified against both qualification records",
+    "name": "hiewbie_web.wasm",
+    "sha256": "2871b2691209b88c7d1054a614a9019f7bea0735f4d8821aaefce2fb5c39506d"
+  },
+  "workflow_run": {
+    "conclusion": "success",
+    "id": 49156016056,
+    "url": "https://github.com/stokaro/hiewbie/actions/runs/49156016056"
+  }
+}

@@ -2773,10 +2773,10 @@ further writes through stale source state.
 In view mode, **F11 Hem** or **Ctrl+N** opens the native catalog. Use Up/Down
 and Enter, or select and double-click an entry. The footer below the divider
 shows the selected entry's description, HEM loader status, and key hints.
-**F2** loads a local manifest selected by path. Escape closes the load form or
+**F2** loads a local `.hxe` extension selected by path. Escape closes the load form or
 catalog. The browser opens the same catalog with the Hem button or F11 when
 the browser forwards it.
-The browser load control reads the selected manifest locally.
+The browser load control reads one selected `.hxe` file locally.
 On macOS, the native bar shows `C-n Hem` and Help lists `C-n`. Press Ctrl+N
 even if the terminal is too narrow to display the slot. On any platform,
 click the Hem slot when it is visible. From Help, use F1 → Tab → Left,
@@ -2789,17 +2789,34 @@ one reversible overwrite of up to 64 KiB. Its bytes stay pending until the
 normal native save or browser patched-copy action. Inversion is denied in a
 read-only document. Neither operation is available during an edit or scan.
 
-To create a local entry, write a UTF-8 `.hxe` file with four lines.
+Every installed extension is one binary `.hxe` file: a standard Core Wasm
+module with exactly one `hiewbie.manifest` custom section. That section contains
+UTF-8 schema 4 metadata. Code, labels, capabilities, command declarations and
+service requirements travel together. The filename can change without changing
+the embedded ID. There is no adjacent module file, filename lookup, embedded
+self-hash, text `.hxe` reader, or compatibility route for schemas 1–3.
+
+To create a data-only entry, write this UTF-8 source to `complement.manifest`:
 
 ```text
-hiewbie-extension 1
+hiewbie-extension 4
+kind=operation
 id=local-complement
 name=Complement the selection
 operation=invert-block
 ```
 
-Supported operation identifiers are `first-block-byte`, `invert-block` and
-`key-map`.
+Package it without an executable module:
+
+```sh
+cargo xtask extension pack --manifest complement.manifest --output complement.hxe
+cargo xtask extension inspect complement.hxe --json
+```
+
+The packer emits a minimal valid Wasm file with its embedded declarations.
+Supported operation identifiers are `first-block-byte` and `invert-block`;
+key maps have their own `kind=key-map`. Inspection validates the complete file
+and displays its declarations and whole-artifact SHA-256 without executing code.
 Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
 hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
 are supported. A manifest is limited to 4,096 bytes and each opened document
@@ -2809,21 +2826,23 @@ document's session. Original Windows HEM DLL loading remains unavailable.
 
 ### Key maps
 
-An entry with `operation=key-map` changes the characters that keys type. It has
+An entry with `kind=key-map` changes the characters that keys type. It has
 1 to 16 `map=` lines. Each one names printable ASCII keys, a space, and the
 characters that they type, in the same order.
 
 ```text
-hiewbie-extension 1
+hiewbie-extension 4
+kind=key-map
 id=greek-keys
 name=Greek letters
-operation=key-map
 map=abgd αβγδ
 map=ABGD ΑΒΓΔ
 ```
 
-A key without a pair types itself, and a manifest names each key once. Put the
-file in the extension directory, or load it with F2. Enter on its row turns it
+A key without a pair types itself, and a manifest names each key once. Package
+this source with `cargo xtask extension pack --manifest keys.manifest --output
+keys.hxe`, omitting `--module`. Put the resulting `.hxe` in the extension
+directory, or load it with F2. Enter on its row turns it
 on and Enter again turns it off; another map that was on goes off. F8 and a
 rescan with F5 turn it off too. The map applies to characters that you type in
 a Text edit and in the character column of a Hex edit. Hexadecimal digits,
@@ -2847,38 +2866,50 @@ FreeBSD the directory is `$XDG_CONFIG_HOME/hiewbie/extensions` or
 ignored, and a directory with more than 1,024 entries is reported instead of
 read.
 
-A manifest that does not load stays in the list as `name.hxe (not loaded)`.
+An artifact that does not load stays in the list as `name.hxe (not loaded)`.
 Its error appears on the detail line, and Enter repeats it. An ID that is
-already registered, the 16-entry limit, a module hash mismatch and an invalid
-module are reported the same way. The detail line of an analysis entry shows
+already registered, the 16-entry limit, invalid embedded metadata and invalid
+Wasm are reported the same way. The detail line of an analysis entry shows
 its input and version.
 
 **F5** reloads the directory. It unloads the entries that came from it and
-scans again, so added, changed and removed files take effect. Manifests
-loaded with F2 stay; a directory manifest with the same ID is reported.
+scans again, so added, changed and removed files take effect. Extensions
+loaded with F2 stay; a directory artifact with the same ID is reported.
 **F8** unloads the selected local entry and its module until the next rescan.
 Bundled entries cannot be unloaded. The browser has no extension directory;
-load manifests with its picker.
+load one `.hxe` at a time with its picker.
 
 ### Analysis extensions
 
-A version 2 manifest adds a WebAssembly analysis module. Load it with F2 like
-a version 1 manifest. The module must sit in the manifest's directory, and its
-SHA-256 must match the manifest.
+An embedded manifest with `kind=plugin` describes executable WebAssembly.
+The author keeps this source in `int3-runs.manifest`:
 
 ```text
-hiewbie-extension 2
+hiewbie-extension 4
+kind=plugin
 id=int3-runs
 name=Int3 padding runs
 version=1.0.0
-module=int3-runs.wasm
-sha256=979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05
 input=window
 ```
 
+After compiling and optimizing the guest, package it with:
+
+```sh
+cargo xtask extension pack --manifest int3-runs.manifest \
+  --module target/int3-runs.wasm --output int3-runs.hxe
+```
+
+Distribute only `int3-runs.hxe`. `module=` and `sha256=` are forbidden in
+embedded metadata. The host computes SHA-256 over the entire immutable file,
+including metadata, and loads those same bytes. Saved permission decisions bind
+to that identity: metadata changes require a new decision even when code, ID
+and plugin version stay the same. Renaming or moving the unchanged file does
+not alter its identity. Source manifest version 4 is independent of plugin
+version and guest ABI 1 or 2.
+
 The lines must appear in this order. `version` is a dotted number of up to 16
-characters. `module` is a `.wasm` file name without a directory. `sha256` is
-64 lowercase hexadecimal digits. `input=block` analyzes the finished marked
+characters. `input=block` analyzes the finished marked
 block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 `input=document` lets the module read any part of the open file, whatever its
 size. All three use the current logical bytes, including staged changes. More
@@ -2972,16 +3003,17 @@ cannot follow.
 The [same-bytes example](../examples/plugins/README.md) uses this
 to mark copies of the four bytes at the cursor.
 
-Loading rejects a module over 1 MiB, a module with a start function or with
+Loading retains the 1 MiB module budget, with up to 4,096 bytes of metadata and
+27 bytes of section framing added (1,052,699 bytes total). It rejects a module with a start function or with
 imports that its other manifest lines do not allow, a module
-without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
+without the required plugin ABI 1 or 2 exports, and a module that uses an unsupported Wasm
 proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
 million fuel units and 10 seconds. A key in a view has the same limits. Only the
 analysis of a module with `run=long` gets [more](#long-runs).
 
-In the browser, choose **Load manifest** in the Extensions panel and select
-the manifest and its module together. Selecting only the manifest names the
-missing module. Running an entry shows its progress on the status line, and
+In the browser, choose **Load extension (.hxe)** in the Extensions panel and
+select one file. An empty or generic MIME type is accepted; the binary format
+and embedded metadata determine validity. Running an entry shows its progress on the status line, and
 Escape cancels it. The findings panel lists the module's view first, then
 the same findings; choosing a finding or a view row with an address jumps to
 it with a return position, and Escape closes the panel. A row with a command
@@ -2998,7 +3030,7 @@ catalog, and **Stop following with** ends it. The
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has
 buildable examples.
 
-A version 3 manifest can contribute a namespaced command such as
+A `kind=plugin` manifest can contribute a namespaced command such as
 `extension.block-sum.checksum`. It appears in the native and browser Advanced
 commands index as soon as the extension is loaded; installed native extensions
 are discovered when the index first opens, without opening F11. The index shows
@@ -3049,15 +3081,15 @@ hiewbie --run-extension int3-runs.hxe --offset 0x400 --json program.exe
 hiewbie --run-extension int3-to-nop.hxe --extension-block 400:600 program.exe
 ```
 
-The manifest, the hash check, the limits and the module's view of the file are
-the same as in the editor. A module with `input=window` starts at the position
+The embedded metadata, whole-artifact identity, limits and module's view of the
+file are the same as in the editor. A module with `input=window` starts at the position
 that `--offset`, `--entry` or `--end` selects. A module with `input=block` needs
 `--extension-block START:END`, a half-open range of hexadecimal file offsets. The
 report lists the message, the view rows and the findings with their file
 offsets. `--json` prints the same as a schema version 1 object, with offsets and
 lengths as decimal text, and also the parts of a row that have an offset of their own. Keys are never sent to the module, so a view with
-several pages shows its first one. Version 1 manifests name a built-in command
-and are refused.
+several pages shows its first one. Data-only operation and key-map artifacts have no analysis entry point
+and are refused by this CLI command.
 
 An edit extension prints a summary of its proposal and whether a saved decision
 covers it. Nothing is applied. With `--extension-copy OUTPUT` the command writes
@@ -3328,10 +3360,14 @@ undo step; keep the results first. **F8** or Escape closes the review and discar
 the edit. A module that fails, crashes or is stopped leaves the document as it was,
 and the next run starts a new helper. A module can also change the file on disk
 itself, as PE CheckSum Adjuster does. When the file's length, modification time
-or contents (for files up to 64 MiB) differ after the run, the review says so and
-drops the module's proposed edit, which describes the old bytes; closing the
-review reads the file again, as Alt+F4 does. For a larger file, the module's
-request to read the file again also does that when it proposed no edit.
+or contents differ after the run, the review says so and drops the module's
+proposed edit, which describes the old bytes; closing the review reads the file
+again, as Alt+F4 does. Contents are compared by hash for files up to 64 MiB. A
+larger file is not read: Windows tells the editor when any program writes it
+during the run, also through a mapped view, which keeps the modification time.
+Where Windows cannot watch the file, the review says that the module may have
+changed it, drops the proposed edit and reads the file again too. Reading the
+file again waits for unsaved edits to be saved or discarded.
 
 A module may ask for another module by its short name (Hem2Hem), as CalcLuator
 asks for SciView and HiewLua. F11 then looks in the `Hem` folder for a module
@@ -3408,7 +3444,27 @@ about services it used that hiewbie does not provide yet. When the module asks
 the editor to read the file again, the report says so (`reload` in JSON). When
 the module changed the file on disk itself, the report says that too
 (`file_changed`), drops the proposed edit and writes no copy; the command then
-fails if `--extension-copy` was given. `--json` prints the same as a schema version 2 object.
+fails if `--extension-copy` was given. For a file above 64 MiB that Windows could
+not watch, the report says that the module may have changed it
+(`file_unverified`) and does the same. The run ends when the threads the module
+started during the call have ended too, or after 2 seconds, since HIEW goes on
+with the module loaded: Hiew Keyboard Helper types its key from such a thread.
+Keys the module typed into the console input are then taken from it and listed
+(`console_keys` in JSON), so they do not reach the shell; any other key that
+waits there then is taken as well. A module that replaced console functions in
+the imports of the program, as CURSOR and KBD_CYR do in HIEW's, has them listed
+(`hooks`). For `WriteConsoleOutputW` the run passes a probe screen of 80 by 25
+cells, light gray on blue (17h) with the cursor attribute 71h at row 3, columns
+10 and 11, through the module, and lists the runs of cells it changed
+(`screen_changes`, with the row, the first and last column, the new attribute
+and any new text). The probe goes to a console screen buffer that is never
+shown. For `ReadConsoleInputA` the run passes eight key records through the
+module: F down and up, Left Ctrl down, Left Shift down and up, Left Ctrl up, and
+F down and up again. It lists the records the module changed (`key_changes`,
+with the record's index, its virtual key, whether it is a press, and the
+character byte before and after, or none when the module swallowed the key). In
+the editor such a module stays loaded and every screen or every key passes
+through it; see ADR 0012. `--json` prints the same as a schema version 2 object.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.
@@ -3590,7 +3646,7 @@ An extension that keeps data cannot follow the cursor.
 
 ### Edit extensions
 
-A version 2 manifest may end with one more line, `capability=edit`. Such a
+A schema 4 plugin manifest may declare `capability=edit` before its optional help. Such a
 module may change its copy of the input, and the editor then offers the
 changed bytes as a proposal. The catalog detail line shows
 `proposes edits` for these entries.

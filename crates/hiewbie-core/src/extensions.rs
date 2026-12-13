@@ -1,15 +1,14 @@
-//! Bounded extension manifests. Version 1 selects a built-in operation that
-//! executes through Editor. Version 2 names a WebAssembly analysis module.
-//! Version 3 additionally declares commands and resident views that frontends
-//! integrate into ordinary editor workflows. A frontend loads and verifies
-//! the module against the manifest hash and runs it on a copy of a byte range.
-//! A module with an edit capability may propose changes; they reach the
-//! document only through
+//! Single-file `.hxe` artifacts and their bounded schema 4 declarations.
+//! Plugins execute a Core Wasm module; operations and key maps contain only
+//! declarative metadata. Proposed edits reach the document only through
 //! [`crate::Editor::apply_extension_edit`] after the user confirms them.
 
+mod artifact;
 mod grants;
 
-use sha2::{Digest, Sha256};
+pub use artifact::{
+    Artifact, ArtifactIdentity, MANIFEST_SECTION, MAX_ARTIFACT_BYTES, MAX_MODULE_BYTES, pack,
+};
 
 use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
@@ -499,7 +498,7 @@ impl Argument {
     }
 }
 
-/// A version 2 manifest for a WebAssembly analysis module. Analysis reads
+/// Schema 4 declarations for a WebAssembly analysis module. Analysis reads
 /// the selected bytes or the open document only, so it needs no permission.
 /// Proposing edits needs the declared edit capability and the user's consent
 /// for each proposal.
@@ -508,9 +507,8 @@ pub struct AnalysisManifest {
     pub id: String,
     pub name: String,
     pub version: String,
-    /// A file name in the manifest's own directory.
-    pub module: String,
-    pub sha256: [u8; 32],
+    /// Bound to all installed bytes by [`Artifact::parse`], never declared by a plugin.
+    pub identity: ArtifactIdentity,
     pub input: Input,
     /// Declared with `format=` lines: bytes that identify the files this
     /// module shows a view of. The header command opens it for such a file.
@@ -561,12 +559,12 @@ pub struct AnalysisManifest {
     pub help: Vec<String>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
-    /// Version 3 declarations for ordinary commands and resident views.
-    /// `None` preserves the exact version 2 invocation contract.
+    /// Optional declarations for ordinary commands and resident views.
+    /// Their absence retains the single analysis invocation contract.
     pub integration: Option<IntegrationManifest>,
 }
 
-/// Version 3 contributions to ordinary editor workflows.
+/// Contributions to ordinary editor workflows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IntegrationManifest {
     pub commands: Vec<ExtensionCommand>,
@@ -574,7 +572,7 @@ pub struct IntegrationManifest {
 }
 
 impl AnalysisManifest {
-    /// Why a version 3 command cannot yet use the version 1 analysis entry
+    /// Why a contributed command cannot use the version 1 analysis entry
     /// point. ABI 2 removes these restrictions; keeping this decision in the
     /// shared manifest model prevents native and browser frontends from
     /// advertising different behavior while that work is in progress.
@@ -1169,19 +1167,19 @@ impl AnalysisManifest {
             .collect()
     }
 
-    /// The module hash as a manifest writes it.
+    /// The host-computed digest of the complete installed artifact.
     pub fn sha256_text(&self) -> String {
-        hex(&self.sha256)
+        hex(&self.identity.sha256)
     }
 
-    /// Check that the module bytes are the ones the manifest names.
-    pub fn verify(&self, module: &[u8]) -> Result<(), Error> {
-        if Sha256::digest(module).as_slice() == self.sha256 {
-            Ok(())
-        } else {
-            Err(Error::Analysis(
-                "Module does not match the manifest SHA-256".into(),
-            ))
+    /// Check that the supplied immutable artifact has these exact declarations
+    /// and identity. Parsing source alone never authorizes executable bytes.
+    pub fn verify_artifact(&self, bytes: &[u8]) -> Result<(), Error> {
+        match Artifact::parse(bytes)?.descriptor {
+            Descriptor::Analysis(manifest) if manifest.as_ref() == self => Ok(()),
+            _ => Err(manifest_error(
+                "artifact does not match the loaded declarations and identity",
+            )),
         }
     }
 }
@@ -1211,7 +1209,8 @@ impl Descriptor {
         }
     }
 
-    /// Parse a version 1, version 2 or version 3 manifest.
+    /// Parse schema 4 source declarations. Installed extensions must instead
+    /// enter through [`Artifact::parse`], which binds the complete binary.
     pub fn parse(input: &str) -> Result<Self, Error> {
         if input.len() > MAX_MANIFEST_BYTES {
             return Err(Error::LimitExceeded {
@@ -1219,13 +1218,24 @@ impl Descriptor {
                 limit: MAX_MANIFEST_BYTES,
             });
         }
-        if input.lines().next() == Some("hiewbie-extension 2") {
-            return parse_analysis(input, 2).map(Box::new).map(Self::Analysis);
+        let mut lines = input.lines();
+        match lines.next() {
+            Some("hiewbie-extension 4") => {}
+            Some(line) if line.starts_with("hiewbie-extension ") => {
+                return Err(manifest_error(
+                    "unsupported version; expected hiewbie-extension 4",
+                ));
+            }
+            _ => return Err(manifest_error("missing hiewbie-extension 4 header")),
         }
-        if input.lines().next() == Some("hiewbie-extension 3") {
-            return parse_analysis(input, 3).map(Box::new).map(Self::Analysis);
+        match lines.next() {
+            Some("kind=plugin") => parse_analysis(input).map(Box::new).map(Self::Analysis),
+            Some("kind=operation") => parse_data(input, false),
+            Some("kind=key-map") => parse_data(input, true),
+            _ => Err(manifest_error(
+                "expected kind=plugin, kind=operation or kind=key-map",
+            )),
         }
-        parse_data(input)
     }
 }
 
@@ -1512,9 +1522,10 @@ fn split_help(input: &str) -> Result<(&str, Vec<String>), Error> {
     Ok((rest, help))
 }
 
-fn parse_analysis(input: &str, schema: u8) -> Result<AnalysisManifest, Error> {
+fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     let (input, help) = split_help(input)?;
     let mut lines = input.lines();
+    lines.next();
     lines.next();
     let id = field(&mut lines, "id")
         .filter(|id| valid_id(id))
@@ -1533,20 +1544,6 @@ fn parse_analysis(input: &str, schema: u8) -> Result<AnalysisManifest, Error> {
         .ok_or_else(|| {
             manifest_error("expected a dotted numeric version of up to 16 characters")
         })?;
-    let module = field(&mut lines, "module")
-        .filter(|module| {
-            module.len() <= 64
-                && module.len() > ".wasm".len()
-                && module.ends_with(".wasm")
-                && !module.starts_with('.')
-                && module
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-        })
-        .ok_or_else(|| manifest_error("expected a .wasm file name in the manifest directory"))?;
-    let sha256 = field(&mut lines, "sha256")
-        .and_then(parse_digest)
-        .ok_or_else(|| manifest_error("expected a lowercase hexadecimal SHA-256"))?;
     let input = match field(&mut lines, "input") {
         Some("block") => Input::Block,
         Some("window") => Input::Window,
@@ -1735,7 +1732,7 @@ fn parse_analysis(input: &str, schema: u8) -> Result<AnalysisManifest, Error> {
             }
         }
     }
-    let integration = if schema == 3 {
+    let integration = if line.is_some_and(|line| line.starts_with("command=")) {
         let mut commands = Vec::<ExtensionCommand>::new();
         while let Some(command) = line.and_then(|line| line.strip_prefix("command=")) {
             line = lines.next();
@@ -1753,7 +1750,7 @@ fn parse_analysis(input: &str, schema: u8) -> Result<AnalysisManifest, Error> {
         }
         if commands.is_empty() {
             return Err(manifest_error(
-                "hiewbie-extension 3 needs at least one command= line",
+                "integrated declarations need at least one command= line",
             ));
         }
         while let Some(placement) = line.and_then(|line| line.strip_prefix("placement=")) {
@@ -1856,7 +1853,7 @@ fn parse_analysis(input: &str, schema: u8) -> Result<AnalysisManifest, Error> {
             .any(|prefix| line.starts_with(prefix))
         }) {
             return Err(manifest_error(
-                "integrated commands and resident views need hiewbie-extension 3",
+                "integrated declarations need a command= line first",
             ));
         }
         None
@@ -1915,8 +1912,7 @@ fn parse_analysis(input: &str, schema: u8) -> Result<AnalysisManifest, Error> {
         id: id.into(),
         name: name.into(),
         version: version.into(),
-        module: module.into(),
-        sha256,
+        identity: ArtifactIdentity::default(),
         input,
         formats,
         names,
@@ -2280,18 +2276,12 @@ fn read_exact<S: ByteSource>(
     }
 }
 
-/// Parse a version 1 manifest, which has no module. Only printable ASCII
-/// labels are accepted.
-fn parse_data(input: &str) -> Result<Descriptor, Error> {
+/// Parse data-only schema 4 declarations. Only printable ASCII labels are accepted.
+fn parse_data(input: &str, keys: bool) -> Result<Descriptor, Error> {
     let mut lines = input.lines();
     let invalid = manifest_error;
-    match lines.next() {
-        Some("hiewbie-extension 1") => {}
-        Some(line) if line.starts_with("hiewbie-extension ") => {
-            return Err(invalid("unsupported version"));
-        }
-        _ => return Err(invalid("missing header")),
-    }
+    lines.next();
+    lines.next();
     let id = lines
         .next()
         .and_then(|line| line.strip_prefix("id="))
@@ -2312,12 +2302,12 @@ fn parse_data(input: &str) -> Result<Descriptor, Error> {
                 && name.bytes().all(|b| (b' '..=b'~').contains(&b))
         })
         .ok_or_else(|| invalid("expected a printable ASCII name of 1 to 40 characters"))?;
+    if keys {
+        return KeyMap::parse(id, name, lines).map(Descriptor::Keys);
+    }
     let operation = match lines.next() {
         Some("operation=first-block-byte") => Operation::FirstBlockByte,
         Some("operation=invert-block") => Operation::InvertBlock,
-        Some("operation=key-map") => {
-            return KeyMap::parse(id, name, lines).map(Descriptor::Keys);
-        }
         _ => return Err(invalid("unknown or missing operation")),
     };
     if lines.next().is_some() {
@@ -2397,8 +2387,8 @@ impl Catalog {
         self.len() == 0
     }
 
-    /// Commands contributed by loaded version 3 manifests, in catalog and
-    /// manifest order. Version 1 and 2 entries contribute none.
+    /// Commands contributed by loaded plugin artifacts, in catalog and
+    /// manifest order. Data-only entries and plugins without commands contribute none.
     pub fn commands(&self) -> impl Iterator<Item = RegisteredExtensionCommand<'_>> {
         self.local
             .iter()
@@ -2525,11 +2515,17 @@ impl Catalog {
             .map(|index| BUNDLED.len() + index)
     }
 
-    /// Register a version 1 manifest.
+    /// Register source declarations for a data-only extension.
     pub fn register(&mut self, input: &str) -> Result<usize, Error> {
-        match Descriptor::parse(input)? {
+        self.register_descriptor(Descriptor::parse(input)?)
+    }
+
+    /// Register a parsed data-only artifact. Executable plugins must be loaded
+    /// before entering through [`Self::register_analysis`].
+    pub fn register_descriptor(&mut self, descriptor: Descriptor) -> Result<usize, Error> {
+        match descriptor {
             Descriptor::Analysis(_) => Err(Error::Analysis(
-                "Analysis extensions are loaded with their module".into(),
+                "Plugin artifacts must be validated and loaded first".into(),
             )),
             descriptor => self.add(descriptor),
         }
@@ -2622,7 +2618,9 @@ mod tests {
     use crate::{Command, Document, Editor, Effect, FileOffset, MemorySource};
 
     fn module(id: &str, operation: &str) -> String {
-        format!("hiewbie-extension 1\nid={id}\nname=Fixture extension\noperation={operation}\n")
+        format!(
+            "hiewbie-extension 4\nkind=operation\nid={id}\nname=Fixture extension\noperation={operation}\n"
+        )
     }
 
     #[test]
@@ -2631,7 +2629,7 @@ mod tests {
         let initial = catalog.len();
         for invalid in [
             module("has space", "invert-block"),
-            module("bad-version", "invert-block").replacen(" 1", " 2", 1),
+            module("bad-version", "invert-block").replacen(" 4", " 1", 1),
             module("bad-operation", "run-program"),
             module("ansi", "invert-block").replace("Fixture", "\x1b[31m"),
             module("invert-block", "first-block-byte"),
@@ -2656,16 +2654,12 @@ mod tests {
         assert!(catalog.entry(usize::MAX).is_none());
     }
 
-    const DIGEST: &str = "979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05";
-
     fn analysis(lines: &[(&str, &str)]) -> String {
-        let mut text = String::from("hiewbie-extension 2\n");
+        let mut text = String::from("hiewbie-extension 4\nkind=plugin\n");
         for (key, value) in [
             ("id", "int3-runs"),
             ("name", "Int3 padding runs"),
             ("version", "1.0.0"),
-            ("module", "int3-runs.wasm"),
-            ("sha256", DIGEST),
             ("input", "window"),
         ] {
             let value = lines
@@ -2678,15 +2672,14 @@ mod tests {
     }
 
     #[test]
-    fn analysis_manifests_name_a_local_module_by_hash() {
+    fn analysis_sources_declare_behavior_without_claiming_an_identity() {
         let Descriptor::Analysis(manifest) = Descriptor::parse(&analysis(&[])).unwrap() else {
             panic!("expected an analysis manifest");
         };
         assert_eq!(manifest.id, "int3-runs");
         assert_eq!(manifest.version, "1.0.0");
-        assert_eq!(manifest.module, "int3-runs.wasm");
         assert_eq!(manifest.input, Input::Window);
-        assert_eq!(manifest.sha256[0], 0x97);
+        assert_eq!(manifest.identity, ArtifactIdentity::default());
         assert_eq!(manifest.edits, None);
         assert_eq!(manifest.integration, None);
         let Descriptor::Analysis(editing) =
@@ -2756,7 +2749,7 @@ mod tests {
             reader.traits(),
             " · reads names, reads sections, fits the window, keeps data, has output, can take minutes"
         );
-        assert!(manifest.verify(b"other bytes").is_err());
+        assert!(manifest.verify_artifact(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
             Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
         else {
@@ -2771,29 +2764,14 @@ mod tests {
         // An edit proposal needs the bytes the module received up front.
         let error = Descriptor::parse(&(document + "capability=edit\n")).unwrap_err();
         assert!(error.to_string().contains("input=block"), "{error}");
-        let empty = Descriptor::parse(&analysis(&[(
-            "sha256",
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        )]));
-        let Ok(Descriptor::Analysis(empty)) = empty else {
-            panic!("expected an analysis manifest");
-        };
-        empty.verify(b"").unwrap();
-
-        let upper = DIGEST.to_ascii_uppercase();
-        let short = &DIGEST[1..];
         for invalid in [
             analysis(&[("id", "Upper")]),
             analysis(&[("name", "")]),
             analysis(&[("version", "1.0.")]),
             analysis(&[("version", "v1")]),
-            analysis(&[("module", "../escape.wasm")]),
-            analysis(&[("module", "nested/module.wasm")]),
-            analysis(&[("module", ".wasm")]),
-            analysis(&[("module", "module.bin")]),
-            analysis(&[("sha256", &upper)]),
-            analysis(&[("sha256", short)]),
             analysis(&[("input", "file")]),
+            analysis(&[]) + "module=other.wasm\n",
+            analysis(&[]) + "sha256=0000\n",
             analysis(&[]) + "capability=write\n",
             analysis(&[]) + "reads=files\n",
             analysis(&[]) + "reads=image\nreads=names\n",
@@ -2830,11 +2808,11 @@ mod tests {
     }
 
     fn integrated(lines: &str) -> String {
-        analysis(&[]).replacen("hiewbie-extension 2", "hiewbie-extension 3", 1) + lines
+        analysis(&[]) + lines
     }
 
     #[test]
-    fn version_three_declares_namespaced_commands_and_resident_views() {
+    fn plugin_declarations_include_namespaced_commands_and_resident_views() {
         let text = integrated(
             "argument=sum:choice:Checksum:CRC-32|CRC-16\n\
              command=checksum:sum:Checksum block:Compute a checksum of the marked block\n\
@@ -2913,9 +2891,7 @@ mod tests {
         assert_eq!(registered.command.name, "Checksum block");
         assert!(catalog.command("int3-runs.checksum").is_none());
 
-        let other = text
-            .replace("id=int3-runs", "id=other")
-            .replace("module=int3-runs.wasm", "module=other.wasm");
+        let other = text.replace("id=int3-runs", "id=other");
         let Descriptor::Analysis(other) = Descriptor::parse(&other).unwrap() else {
             panic!("expected another analysis manifest");
         };
@@ -2925,16 +2901,25 @@ mod tests {
 
     #[test]
     fn integrated_declarations_are_versioned_and_complete() {
-        let v2 =
+        let source =
             analysis(&[]) + "command=run:-:Run:Run it\nplacement=run:index\napplies=run:document\n";
-        let error = Descriptor::parse(&v2).unwrap_err();
-        assert!(error.to_string().contains("hiewbie-extension 3"), "{error}");
+        assert!(Descriptor::parse(&source).is_ok());
+        for version in [1, 2, 3, 5] {
+            assert!(
+                Descriptor::parse(&source.replacen(
+                    "extension 4",
+                    &format!("extension {version}"),
+                    1
+                ))
+                .is_err()
+            );
+        }
 
         let good = "command=run:-:Run:Run it\n\
                     placement=run:index\n\
                     applies=run:document\n";
         for invalid in [
-            "",
+            "placement=run:index\n",
             "command=run:-:Run:Run it\napplies=run:document\n",
             "command=run:-:Run:Run it\nplacement=run:index\n",
             "command=run:missing:Run:Run it\nplacement=run:index\napplies=run:document\n",
@@ -3292,10 +3277,14 @@ mod tests {
     fn local_entries_unload_and_bundled_entries_stay() {
         let mut catalog = Catalog::default();
         let first = catalog
-            .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
+            .register(
+                "hiewbie-extension 4\nkind=operation\nid=one\nname=One\noperation=invert-block\n",
+            )
             .unwrap();
         catalog
-            .register("hiewbie-extension 1\nid=two\nname=Two\noperation=invert-block\n")
+            .register(
+                "hiewbie-extension 4\nkind=operation\nid=two\nname=Two\noperation=invert-block\n",
+            )
             .unwrap();
         assert_eq!(catalog.id(0), Some("first-block-byte"));
         assert_eq!(catalog.id(first), Some("one"));
@@ -3305,13 +3294,15 @@ mod tests {
         assert!(catalog.unload(first + 1).is_err());
         // An unloaded id can be registered again.
         catalog
-            .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
+            .register(
+                "hiewbie-extension 4\nkind=operation\nid=one\nname=One\noperation=invert-block\n",
+            )
             .unwrap();
         assert_eq!(catalog.len(), BUNDLED.len() + 2);
     }
 
-    const RUSSIAN: &str = include_str!("../../../examples/key-maps/russian-keys.hxe");
-    const BOXES: &str = include_str!("../../../examples/key-maps/box-drawing.hxe");
+    const RUSSIAN: &str = include_str!("../../../examples/key-maps/russian-keys.manifest");
+    const BOXES: &str = include_str!("../../../examples/key-maps/box-drawing.manifest");
 
     #[test]
     fn one_key_map_at_a_time_changes_what_a_key_types() {
@@ -3321,7 +3312,7 @@ mod tests {
         let boxes = catalog.register(BOXES).unwrap();
         catalog
             .register(include_str!(
-                "../../../examples/key-maps/ukrainian-keys.hxe"
+                "../../../examples/key-maps/ukrainian-keys.manifest"
             ))
             .unwrap();
         let typed = |catalog: &Catalog, text: &str| -> String {
@@ -3370,7 +3361,7 @@ mod tests {
     fn a_key_map_names_each_key_once_and_types_printable_characters() {
         let parse = |lines: &str| {
             Descriptor::parse(&format!(
-                "hiewbie-extension 1\nid=keys\nname=Keys\noperation=key-map\n{lines}"
+                "hiewbie-extension 4\nkind=key-map\nid=keys\nname=Keys\n{lines}"
             ))
         };
         let Ok(Descriptor::Keys(map)) = parse("map=ab  b\r\nmap=~ \u{451}\r\n") else {
@@ -3908,7 +3899,6 @@ mod tests {
         let base64_provider = analysis(&[
             ("id", "base64-provider"),
             ("name", "Base64 provider"),
-            ("module", "base64-provider.wasm"),
             ("input", "request"),
         ]);
         catalog
@@ -3921,7 +3911,6 @@ mod tests {
         let crc_provider = analysis(&[
             ("id", "crc-provider"),
             ("name", "CRC provider"),
-            ("module", "crc-provider.wasm"),
             ("input", "request"),
         ]);
         catalog

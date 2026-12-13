@@ -115,34 +115,20 @@ fn extension_prompts(output: &mut String) {
             .contains("Original Windows HEM loader unavailable")
     );
     key(&mut app, KeyCode::F(2));
-    assert!(observe(output, &mut app, "Extension manifest entry", "H10, H24", 1).contains("Path:"));
+    assert!(observe(output, &mut app, "Extension file entry", "H10, H24", 1).contains("Path:"));
     app.extension_path_history.remember("fixture.hxe".into());
     key(&mut app, KeyCode::PageDown);
     assert!(
-        observe(
-            output,
-            &mut app,
-            "Extension manifest history",
-            "H10, H24",
-            1
-        )
-        .contains("fixture.hxe")
+        observe(output, &mut app, "Extension file history", "H10, H24", 1).contains("fixture.hxe")
     );
 
     // An edit extension's proposal waits for a decision.
     let directory = tempfile::tempdir().unwrap();
-    for (name, bytes) in [
-        (
-            "int3-to-nop.hxe",
-            &include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.hxe")[..],
-        ),
-        (
-            "int3-to-nop.wasm",
-            &include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.wasm")[..],
-        ),
-    ] {
-        std::fs::write(directory.path().join(name), bytes).unwrap();
-    }
+    std::fs::write(
+        directory.path().join("int3-to-nop.hxe"),
+        include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.hxe"),
+    )
+    .unwrap();
     let mut app = ui(&[0xcc; 8]);
     key(&mut app, KeyCode::Char('*'));
     app.dispatch(Command::Goto(FileOffset::new(7)));
@@ -160,18 +146,11 @@ fn extension_prompts(output: &mut String) {
     assert!(observe(output, &mut app, "Extension findings", "H24", 1).contains("F3 Mark"));
 
     // An analysis module's own view opens before its findings.
-    for (name, bytes) in [
-        (
-            "mz-header.hxe",
-            &include_bytes!("../../../../examples/plugins/mz-header/mz-header.hxe")[..],
-        ),
-        (
-            "mz-header.wasm",
-            &include_bytes!("../../../../examples/plugins/mz-header/mz-header.wasm")[..],
-        ),
-    ] {
-        std::fs::write(directory.path().join(name), bytes).unwrap();
-    }
+    std::fs::write(
+        directory.path().join("mz-header.hxe"),
+        include_bytes!("../../../../examples/plugins/mz-header/mz-header.hxe"),
+    )
+    .unwrap();
     let mut header = vec![0; 0x40];
     header[..2].copy_from_slice(b"MZ");
     let mut app = ui(&header);
@@ -184,18 +163,11 @@ fn extension_prompts(output: &mut String) {
     assert!(observe(output, &mut app, "Extension view", "H24", 1).contains("Tab Findings"));
 
     // Output a module derived can go to a new file.
-    for (name, bytes) in [
-        (
-            "copy-as-c.hxe",
-            &include_bytes!("../../../../examples/plugins/copy-as-c/copy-as-c.hxe")[..],
-        ),
-        (
-            "copy-as-c.wasm",
-            &include_bytes!("../../../../examples/plugins/copy-as-c/copy-as-c.wasm")[..],
-        ),
-    ] {
-        std::fs::write(directory.path().join(name), bytes).unwrap();
-    }
+    std::fs::write(
+        directory.path().join("copy-as-c.hxe"),
+        include_bytes!("../../../../examples/plugins/copy-as-c/copy-as-c.hxe"),
+    )
+    .unwrap();
     let mut app = ui(b"ABCD");
     key(&mut app, KeyCode::Char('*'));
     app.dispatch(Command::Goto(FileOffset::new(3)));
@@ -220,18 +192,11 @@ fn extension_prompts(output: &mut String) {
 
     // F8 opens a module for the format of a file without a header. The module
     // reports that this one is damaged.
-    for (name, bytes) in [
-        (
-            "zip-entries.hxe",
-            &include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe")[..],
-        ),
-        (
-            "zip-entries.wasm",
-            &include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.wasm")[..],
-        ),
-    ] {
-        std::fs::write(directory.path().join(name), bytes).unwrap();
-    }
+    std::fs::write(
+        directory.path().join("zip-entries.hxe"),
+        include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe"),
+    )
+    .unwrap();
     let mut app = ui(b"PK\x05\x06");
     control(&mut app, KeyCode::Char('n'));
     key(&mut app, KeyCode::F(2));
@@ -243,18 +208,11 @@ fn extension_prompts(output: &mut String) {
     assert!(observe(output, &mut app, "Extension format view", "H24", 1).contains("8Header"));
 
     // A module can ask for values before it runs.
-    for (name, bytes) in [
-        (
-            "dwords-in-range.hxe",
-            &include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.hxe")[..],
-        ),
-        (
-            "dwords-in-range.wasm",
-            &include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.wasm")[..],
-        ),
-    ] {
-        std::fs::write(directory.path().join(name), bytes).unwrap();
-    }
+    std::fs::write(
+        directory.path().join("dwords-in-range.hxe"),
+        include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.hxe"),
+    )
+    .unwrap();
     let mut app = ui(b"ABCD");
     control(&mut app, KeyCode::Char('n'));
     key(&mut app, KeyCode::F(2));

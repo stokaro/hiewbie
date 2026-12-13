@@ -17,16 +17,12 @@ The GIF adds reading time between the captured actions.
 
 ## Get the files
 
-Download [base64-decoder.hxe](base64-decoder.hxe) and
-[base64-decoder.wasm](base64-decoder.wasm). On GitHub, open each file and use
-**Download raw file**. Keep the filenames unchanged and take both files from the
-same repository revision: the manifest names the module and checks its SHA-256.
-Keep them in one directory. The Wasm module is already built; Rust is not needed
-to run it.
+Download [base64-decoder.hxe](base64-decoder.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 For the example below, also download
-[base64-text.hxe](../base64-text/base64-text.hxe) and
-[base64-text.wasm](../base64-text/base64-text.wasm), again as a matching pair.
+[base64-text.hxe](../base64-text/base64-text.hxe). Each extension is one file.
 Save this text in a file named `encoded.txt`:
 
 ```text
@@ -40,11 +36,10 @@ result and its position in the file.
 
 1. Open `encoded.txt` in [Hiewbie online](https://online.hiewbie.com/) and put the
    cursor at the start of the text.
-2. Choose **Extensions → Load manifest**. In the file chooser, select
-   **both** `base64-decoder.hxe` and `base64-decoder.wasm` in **one selection**.
-   Use Command-click on macOS or Ctrl-click on Windows/Linux, then click **Open**.
-3. Open **Extensions → Load manifest** again and select both `base64-text.hxe`
-   and `base64-text.wasm` together. Load this consumer after its decoder service.
+2. Choose **Extensions → Load extension** and select `base64-decoder.hxe`.
+   Click **Open** to load it.
+3. Choose **Extensions → Load extension** and select `base64-text.hxe`.
+   Click **Open** to load it.
 4. Open **Commands → Advanced commands**, select
    `extension.base64-text.inspect`, and click **Run**. The finding shows
    `Hello, world!`; selecting it returns to the encoded bytes. Loading the two
@@ -52,15 +47,13 @@ result and its position in the file.
    shared command index.
 
 Do not run **Base64 decoder** as an analyzer. Loading it makes its service
-available to Base64 text. Each load needs one manifest and its named module
-together; selecting either file alone does not install that pair.
+available to Base64 text. Load each `.hxe` in its own chooser operation.
 
 ## Use in the native editor
 
 Start the editor with `hiewbie encoded.txt`. Install the service once with
 **F11** or **Ctrl+N**, then **F2**: enter the path to `base64-decoder.hxe` and
-press **Enter**. Keep `base64-decoder.wasm` beside that manifest. Use **F2**
-again to load `base64-text.hxe`, whose module must also be beside it. Return to
+press **Enter**. Use **F2** again to load `base64-text.hxe`. Return to
 the editor with **Esc**. For ordinary use press **F1**, then **/**, type
 `extension.base64-text.inspect`, and press **Enter**. **Enter** on a finding
 jumps to its encoded bytes. The decoder deliberately has no standalone command;

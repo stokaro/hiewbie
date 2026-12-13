@@ -11,9 +11,12 @@ import re
 import sys
 from typing import Any, Callable
 
+from hxe import fields, manifest as embedded_manifest
+
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = Path("examples/plugins/inventory.json")
+INDEX = Path("examples/plugins/README.md")
 HEX_64 = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SURFACE_STATES = {
@@ -36,20 +39,6 @@ def scenario_digest(scenario: Callable[..., Any]) -> str:
     return hashlib.sha256(inspect.getsource(scenario).encode("utf-8")).hexdigest()
 
 
-def fields(path: Path) -> tuple[int, dict[str, list[str]]]:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    try:
-        schema = int(lines[0].removeprefix("hiewbie-extension "))
-    except (IndexError, ValueError) as error:
-        raise ValueError(f"{path}: invalid manifest header") from error
-    result: dict[str, list[str]] = {}
-    for line in lines[1:]:
-        if "=" in line:
-            key, value = line.split("=", 1)
-            result.setdefault(key, []).append(value)
-    return schema, result
-
-
 def expected_paths(plugin: str) -> tuple[str, list[str]]:
     directory = f"examples/plugins/{plugin}"
     return (
@@ -62,8 +51,47 @@ def expected_paths(plugin: str) -> tuple[str, list[str]]:
     )
 
 
+def caption_errors(text: str, recorded: dict[str, dict[str, Any]]) -> list[str]:
+    """Check what a document says about embedded native recordings.
+
+    Each caption, from the image to the next heading, must name the commit and
+    host that the recording's metadata names, and its count of recordings.
+    """
+    errors: list[str] = []
+    for found in re.finditer(r"\]\(([a-z0-9-]+)/native-demo\.gif\)", text):
+        plugin = found.group(1)
+        metadata = recorded.get(plugin)
+        if metadata is None:
+            errors.append(f"index: {plugin} recording has no metadata")
+            continue
+        end = re.compile(r"^#", re.MULTILINE).search(text, found.end())
+        caption = text[found.end() : end.start() if end else len(text)]
+        commit = metadata.get("source_commit", "")
+        for named in re.findall(r"commit/([0-9a-f]{7,40})", caption):
+            if named != commit:
+                errors.append(f"index: {plugin} caption links {named}, recorded {commit}")
+        for named in re.findall(r"\[`([0-9a-f]{7,40})`\]", caption):
+            if not commit.startswith(named):
+                errors.append(f"index: {plugin} caption names {named}, recorded {commit}")
+        host = metadata.get("host", {})
+        count = re.search(r"one of the (\d+) native (\S+) (\S+) PTY recordings", caption)
+        if count:
+            if int(count.group(1)) != len(recorded):
+                errors.append(
+                    f"index: {plugin} caption counts {count.group(1)} recordings, "
+                    f"there are {len(recorded)}"
+                )
+            if (count.group(2), count.group(3)) != (host.get("system"), host.get("machine")):
+                errors.append(
+                    f"index: {plugin} caption names {count.group(2)} {count.group(3)}, "
+                    f"recorded on {host.get('system')} {host.get('machine')}"
+                )
+    return errors
+
+
 def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
     errors: list[str] = []
+    recorded: dict[str, dict[str, Any]] = {}
     inventory_path = root / INVENTORY
     try:
         inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
@@ -104,6 +132,13 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             errors.append(str(error))
             continue
         _, manifest_fields = parsed[plugin]
+        source = manifest.with_suffix(".manifest")
+        if not source.is_file() or source.read_text(encoding="utf-8") != embedded_manifest(manifest):
+            errors.append(f"{plugin}: embedded metadata differs from its source manifest")
+        if manifest.with_suffix(".wasm").exists():
+            errors.append(f"{plugin}: distribute only .hxe, not a companion .wasm")
+        if manifest_fields.get("kind") != ["plugin"]:
+            errors.append(f"{plugin}: expected kind=plugin")
         for service in manifest_fields.get("provides", []):
             name = service.split(":", 1)[0]
             if name in providers:
@@ -165,10 +200,10 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
         if entry.get("views") != views:
             errors.append(f"{plugin}: view inventory does not match the manifest")
         if role == "service":
-            if schema != 2 or commands or views or not entry.get("demonstrated_by"):
-                errors.append(f"{plugin}: a service needs a v2 manifest and a consumer demo")
-        elif schema != 3 or not commands:
-            errors.append(f"{plugin}: an integrated example needs a v3 command")
+            if schema != 4 or commands or views or not entry.get("demonstrated_by"):
+                errors.append(f"{plugin}: a service needs a v4 artifact and a consumer demo")
+        elif schema != 4 or not commands:
+            errors.append(f"{plugin}: an integrated example needs a v4 command")
         dependencies = []
         for service in manifest.get("uses", []):
             provider = providers.get(service.split(":", 1)[0])
@@ -202,7 +237,7 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             readme_requirements = {
                 "a browser workflow": r"^## .*browser",
                 "a native workflow": r"^## .*native",
-                "installation/loading instructions": r"F11|Ctrl\+N|Load manifest",
+                "installation/loading instructions": r"F11|Ctrl\+N|Load extension",
                 "a visible result description": r"result|report|finding|row|map|output",
                 "close/reopen/unload lifecycle": r"close|reopen|unload|reload",
             }
@@ -230,6 +265,7 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             continue
         if metadata.get("plugin") != plugin:
             errors.append(f"{plugin}: recording metadata names another plugin")
+        recorded[plugin] = metadata
         source_commit = metadata.get("source_commit")
         if not isinstance(source_commit, str) or not COMMIT.fullmatch(source_commit):
             errors.append(f"{plugin}: recording needs the full source commit")
@@ -253,11 +289,8 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             errors.append(f"{plugin}: recording omits its module or dependency")
         for module in required_modules & modules.keys():
             module_manifest = actual[module]
-            _, module_fields = parsed[module]
-            module_path = module_manifest.parent / module_fields["module"][0]
             expected_module = {
-                "manifest_sha256": digest(module_manifest),
-                "module_sha256": digest(module_path),
+                "artifact_sha256": digest(module_manifest),
             }
             if modules[module] != expected_module:
                 errors.append(f"{plugin}: recorded {module} bytes are stale")
@@ -274,6 +307,11 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             if not isinstance(value, str) or not HEX_64.fullmatch(value):
                 errors.append(f"{plugin}: recording hashes must be SHA-256")
                 break
+    index = root / INDEX
+    if index.is_file():
+        errors.extend(caption_errors(index.read_text(encoding="utf-8"), recorded))
+    else:
+        errors.append(f"{INDEX} is missing")
     return errors
 
 
@@ -288,7 +326,7 @@ def main() -> None:
     errors = validate(ROOT, scenarios())
     if errors:
         raise SystemExit("Plugin example acceptance failed:\n- " + "\n- ".join(errors))
-    print("Plugin example acceptance passed: 25 manifests, READMEs, scenarios, and recording sets")
+    print("Plugin example acceptance passed: 25 HXE artifacts, READMEs, scenarios, and recording sets")
 
 
 if __name__ == "__main__":

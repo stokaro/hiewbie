@@ -62,7 +62,7 @@ pub(crate) fn remove(directory: &Path, id: &str) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
-    use hiewbie_core::extensions::Input;
+    use hiewbie_core::extensions::{ArtifactIdentity, Input};
 
     use super::*;
 
@@ -71,8 +71,7 @@ mod tests {
             id: id.into(),
             name: "Test".into(),
             version: "1".into(),
-            module: "test.wasm".into(),
-            sha256: [0; 32],
+            identity: ArtifactIdentity { sha256: [0; 32] },
             input: Input::Window,
             formats: Vec::new(),
             names: false,

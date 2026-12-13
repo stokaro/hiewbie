@@ -21,11 +21,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [known-file.hxe](known-file.hxe) and [known-file.wasm](known-file.wasm)
-using **Download raw file** on each GitHub file page. Keep them together with
-their original filenames and download both from the same revision. The
-manifest binds the module to its SHA-256. The module is already built; no
-Rust toolchain is required to use it.
+Download [known-file.hxe](known-file.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Choose a server
 
@@ -41,10 +39,8 @@ already allowed or denied this module's requests for the selected server.
 ## Use it in the browser
 
 1. Open a file in [online.hiewbie.com](https://online.hiewbie.com/).
-2. Choose **Extensions → Load manifest** and select **both `known-file.hxe`
-   and `known-file.wasm` in the same file chooser**. Hold **Command** on macOS
-   or **Ctrl** on Windows/Linux to select both, then open them. They cannot
-   be loaded one at a time.
+2. Choose **Extensions → Load extension** and select `known-file.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.known-file.lookup`, and click **Run**. Loading is the one-time
    registration step; ordinary lookups use the shared command index.
@@ -61,7 +57,7 @@ the local server. Permission in Hiewbie alone does not override those rules.
 
 1. Open your file, for example `hiewbie program.exe`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `known-file.hxe`
-   and press **Enter**. Keep `known-file.wasm` beside it.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.known-file.lookup`, and press **Enter**.
 4. Choose the server with **Left/Right**, then press **Enter** to run.

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Run the checked-in example extensions with a release binary and compare what
 # they report. The minimum-runtime guests and the native CI jobs use this, so it
-# needs only a POSIX shell, on Windows the one of Git. hiewbie itself checks each
-# module against the SHA-256 in its manifest.
-# Usage: extension-check.sh <hiewbie> <directory with .hxe and .wasm> <expected>
+# needs only a POSIX shell, on Windows the one of Git. hiewbie validates each
+# complete binary HXE; this script reports the SHA-256 of those same artifact bytes.
+# Usage: extension-check.sh <hiewbie> <directory with .hxe artifacts> <expected>
 set -eu
 
 binary=$1
@@ -73,7 +73,8 @@ run() {
     shift
     "$binary" --run-extension "$extensions/$extension.hxe" "$@" >>report.txt
     echo >>report.txt
-    printf 'Extension %s %s\n' "$extension" "$(sed -n 's/^sha256=//p' "$extensions/$extension.hxe")" |
+    artifact_digest=$(shasum -a 256 "$extensions/$extension.hxe" 2>/dev/null || sha256sum "$extensions/$extension.hxe")
+    printf 'Extension %s %s\n' "$extension" "${artifact_digest%% *}" |
         tr -d '\r' >>identities.txt
 }
 

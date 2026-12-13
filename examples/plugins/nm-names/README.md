@@ -20,10 +20,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin and a symbol list
 
-Download [nm-names.hxe](nm-names.hxe) and [nm-names.wasm](nm-names.wasm) using
-**Download raw file** on GitHub. Keep their exact filenames together and use the
-same revision for both, since the manifest records the module checksum. They
-are ready to run without building Rust code.
+Download [nm-names.hxe](nm-names.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 For an executable that has symbols, create the list with:
 
@@ -46,15 +45,13 @@ An undefined symbol such as `printf` above has no address and is ignored.
 ## Use in the browser
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and open `program`.
-2. Choose **Extensions → Load manifest**. Select **both `nm-names.hxe` and
-   `nm-names.wasm` together in the same chooser**. Hold **Command** on macOS or
-   **Ctrl** on Windows/Linux to select both, then choose **Open**. Do not load
-   the two files separately.
+2. Choose **Extensions → Load extension** and select `nm-names.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.nm-names.import`, and click **Run**. Loading is the one-time
    registration step; ordinary imports use the shared command index.
 4. In the **Output of nm** file field, select `symbols.txt`, then choose
-   **Run**. This second picker is for the symbol list, not the plugin pair.
+   **Run**. This second picker is for the symbol list, not the plugin file.
 5. Review the proposed names. Click a finding to jump to it, or choose
    **F4 Keep in Names** to add the results as annotations.
 6. Use **Navigate → Names and annotations → Export sidecar** if you want to
@@ -64,7 +61,7 @@ An undefined symbol such as `printf` above has no address and is ignored.
 
 1. Run `hiewbie program`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `nm-names.hxe`
-   and press **Enter**; `nm-names.wasm` must be beside the manifest.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.nm-names.import`, and press **Enter**. Enter the path to
    `symbols.txt` in **Output of nm**, then press **Enter** to run.
@@ -87,8 +84,8 @@ hiewbie --run-extension examples/plugins/nm-names/nm-names.hxe \
 ```
 
 This prints proposed names and their file offsets. It does not perform the
-interactive **F4 Keep in Names** step or save annotations. Adjust the manifest
-path if the pair is outside a checkout.
+interactive **F4 Keep in Names** step or save annotations. Adjust the extension
+path if the file is outside a checkout.
 
 ## Limits and troubleshooting
 

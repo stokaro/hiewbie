@@ -1,0 +1,19 @@
+hiewbie-extension 4
+kind=plugin
+id=pe-checksum
+name=PE checksum
+version=1.0.0
+input=document
+run=long
+argument=action:choice:Action:Show|Correct
+command=inspect:action:PE checksum:Inspect or correct the PE checksum
+placement=inspect:index,main,context
+applies=inspect:document,idle
+capability=resize
+help=Compares the CheckSum field of a PE file with its content.
+help=
+help=Show only reports. Correct proposes the right value for the
+help=field, and the editor asks before it changes the four bytes.
+help=
+help=Windows checks the field for drivers and a few system files.
+help=Most other programs have zero there.

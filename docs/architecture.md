@@ -79,9 +79,13 @@ the delivered command/view roles to the migrated manifests under
 The headless runner validates named requests and dispatches the same commands.
 It accepts editor operations and keeps frontend effects such as saving out of
 the replay path.
-The [extension boundary](adr/0007-extension-boundary.md) records the shipped
-state for original Windows HEM DLLs. [ADR 0011](adr/0011-portable-hem-runtime.md)
-accepts a restricted pure-Rust interpreter direction. The unshipped
+[ADR 0012](adr/0012-windows-hem-helper.md) records the shipped state for
+original Windows HEM DLLs: the Windows x64 build hosts them in a separate
+32-bit helper process, so their native code never runs in the editor process,
+and the editor reviews their gateway writes as one transaction. The
+[extension boundary](adr/0007-extension-boundary.md) records the earlier defer
+decision. [ADR 0011](adr/0011-portable-hem-runtime.md) accepts a restricted
+pure-Rust interpreter direction for other hosts. The unshipped
 `hiewbie-hem-portable` crate now owns the selected retrowin32 fork dependency
 and can load, register, and invoke the generated PE32 fixture and opt-in
 user-supplied original modules on macOS arm64. Its original-module entry point
@@ -101,9 +105,9 @@ owned gateway heap; the default profile denies every service. The
 `hiewbie-hem-portable-host` binary keeps the interpreter and module globals in
 one child process and uses the native helper's owned request/reply wire
 protocol; normal editor startup does not select or package it yet. The process
-separately admits only the 22 Win32 services reached by the measured XorBlock workflows, while
-PeEntryPointHere admits none; a separate fixture profile adds only
-its 16 deterministic compiler-runtime services. Other services are rejected
+separately admits only the 22 Win32 services reached by the measured XorBlock
+workflows, while PeEntryPointHere admits none; a separate fixture profile adds
+only its 16 deterministic compiler-runtime services. Other services are rejected
 before dispatch. External PE structure is validated before mapping, and the
 known fibers API-set alias resolves internally rather than through an external
 file. A failed guest call retires its instance without running more guest code,
@@ -1080,6 +1084,9 @@ Web Worker per retained local file. The main thread keeps at most 16 selected
 document, cursor, viewport, search, analysis, and transaction state. Session
 switching changes only the rendered worker; a late frame or request response is
 associated with its originating session and cannot update the active one.
+The page fetches and compiles the editor WebAssembly module once and posts the
+compiled module to each new worker, which only instantiates it. A starting
+worker that fetched the module itself could stall in Chrome 120 (#568).
 Dirty or browser-saved switch, reload, and close transitions require an explicit
 keep, discard, or download-first decision. The download-first continuation is
 claimed only by activation of the prepared link. Reload reopens the retained
@@ -1281,7 +1288,7 @@ decoder state; edits invalidate the ticket; decode errors preserve the analysis
 records and raw navigation without publishing partial output. Devices
 and Windows DLL extensions require separate native integrations. [Browser workflow](../web/README.md)
 
-The [Wasm plugin experiment](adr/0008-wasm-plugin-runtime.md) keeps guest
+The [Wasm plugin runtime](adr/0008-wasm-plugin-runtime.md) keeps guest
 execution in a detached runner and passes bounded snapshots and proposed bytes
 across the editor boundary. The editor owns validation and commits only an
 explicitly confirmed proposal through a revision-bound transaction.

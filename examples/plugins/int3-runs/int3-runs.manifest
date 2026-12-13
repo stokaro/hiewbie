@@ -1,0 +1,9 @@
+hiewbie-extension 4
+kind=plugin
+id=int3-runs
+name=Int3 padding runs
+version=1.0.0
+input=window
+command=find:-:Find Int3 padding runs:Find runs of four or more Int3 bytes
+placement=find:index,main,context
+applies=find:document,idle

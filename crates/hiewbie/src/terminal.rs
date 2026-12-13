@@ -345,6 +345,8 @@ fn run_session(
 
     #[cfg(windows)]
     let mut hem_loan = None;
+    #[cfg(windows)]
+    let mut hem_typed = Vec::new();
     'draw: loop {
         if let Some(error) = ui.startup_macro_error.take() {
             return Err(io::Error::other(format!("startup macro: {error}")));
@@ -589,7 +591,7 @@ fn run_session(
         scan_background = None;
         save_feedback = None;
         #[cfg(windows)]
-        if hem_console::serve(&mut ui, &mut terminal, &mut hem_loan)? {
+        if hem_console::serve(&mut ui, &mut terminal, &mut hem_loan, &mut hem_typed)? {
             continue 'draw;
         }
         let input_caret = ui.has_input_caret();
@@ -602,6 +604,21 @@ fn run_session(
             terminal.clear()?;
         }
         let completed = terminal.draw(|frame| ui.render(frame))?;
+        if ui.passes_screens() {
+            // HIEW writes each screen through its WriteConsoleOutputW import,
+            // which a module such as CURSOR replaces; the editor's screens
+            // pass through such a module in the same form.
+            let cells = completed
+                .buffer
+                .content()
+                .iter()
+                .map(|cell| crate::hem_screen::console_cell(&palette::adapted(ui.theme, cell)))
+                .collect();
+            let area = completed.area;
+            if let Some(failure) = ui.pass_screen(area.width, area.height, cells) {
+                ui.notice(failure);
+            }
+        }
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none()
                 || ui.follow_pending()
@@ -627,7 +644,26 @@ fn run_session(
             } else if let Some(event) = scan_events.pop_front() {
                 Some(InputEvent::Terminal(event))
             } else {
-                poll(&mut guard, timeout)?
+                // HIEW reads each key with ReadConsoleInputA, which a module
+                // such as KBD_CYR replaces; the editor's keys pass through
+                // such a module before the editor decodes them.
+                #[cfg(windows)]
+                guard.pass_keys(ui.passes_keys());
+                let polled = poll(&mut guard, timeout);
+                #[cfg(windows)]
+                guard.pass_keys(false);
+                polled?
+            };
+            #[cfg(windows)]
+            let next = match next {
+                Some(InputEvent::Record(key)) => {
+                    let (passed, failure) = ui.pass_key(wire_key(key));
+                    if let Some(failure) = failure {
+                        ui.notice(failure);
+                    }
+                    passed.and_then(|key| guard.decode_record(console_key(key)))
+                }
+                other => other,
             };
             let event = match next {
                 Some(InputEvent::Terminal(event)) => Some(event),
@@ -650,6 +686,9 @@ fn run_session(
                     ui.update_held_modifiers(held, pressed);
                     continue 'draw;
                 }
+                // Records passed through modules above; decoding gives none.
+                #[cfg(windows)]
+                Some(InputEvent::Record(_)) => None,
                 None => None,
             };
             if let Some(event) = event {
@@ -1451,6 +1490,31 @@ fn prepare_save(
         destination.prepare(document, allow_dense)
     })?;
     Ok(ui.complete_save_preparation(destination, result))
+}
+
+/// A console key record as the HEM protocol carries it.
+#[cfg(windows)]
+fn wire_key(key: hiewbie_windows_input::EncodedKey) -> hiewbie_hem::wire::KeyRecord {
+    hiewbie_hem::wire::KeyRecord {
+        pressed: key.pressed(),
+        repeat: key.repeat(),
+        virtual_key: key.virtual_key(),
+        scan_code: key.scan_code(),
+        unit: key.unit(),
+        control: key.control_flags(),
+    }
+}
+
+#[cfg(windows)]
+fn console_key(key: hiewbie_hem::wire::KeyRecord) -> hiewbie_windows_input::EncodedKey {
+    hiewbie_windows_input::EncodedKey::from_fields(
+        key.pressed,
+        key.repeat,
+        key.virtual_key,
+        key.scan_code,
+        key.unit,
+        key.control,
+    )
 }
 
 fn ready_to_scan(

@@ -83,11 +83,35 @@ struct Report {
     /// The module asked the host to read the file again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     reload: bool,
-    /// The file's length or modification time changed during the run: the
-    /// module changed the file itself.
+    /// The file changed on disk during the run: the module changed it itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     file_changed: bool,
+    /// The file is too large to hash, and Windows did not watch it for
+    /// writes: the module may have changed it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    file_unverified: bool,
     exchanges: Vec<Exchange>,
+    /// Key records that waited in the console input when the module ended,
+    /// such as keys a module typed for the editor. They are taken, so they
+    /// do not reach the shell. None without a console.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    console_keys: Option<Vec<KeyRow>>,
+    /// The console functions the module replaced in the imports of the
+    /// helper's program, as CURSOR and KBD_CYR do in HIEW's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hooks: Vec<&'static str>,
+    /// For a module that replaced `WriteConsoleOutputW`: what it changed
+    /// on a probe screen of 80 by 25 cells, light gray on blue (17h) with
+    /// two cursor cells (71h) at row 3, columns 10 and 11. The probe goes to
+    /// a console screen buffer that is never shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screen_changes: Option<Vec<crate::hem_screen::Change>>,
+    /// For a module that replaced `ReadConsoleInputA`: the probe keys that it
+    /// changed or swallowed. The probe is F, then Left Ctrl with Left Shift,
+    /// HIEW's usual switch of keyboard layouts, then F again, each pressed and
+    /// released.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key_changes: Option<Vec<KeyChange>>,
     notes: Vec<String>,
     proposed_edit: Option<EditRow>,
     /// Names and comments the module proposes, in the order it left them.
@@ -95,6 +119,43 @@ struct Report {
     labels: Vec<LabelRow>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     colors: Vec<ColorRow>,
+}
+
+/// A probe key that a module changed: the byte of the character it got, in
+/// the console's input code page, and the byte it left; none when it
+/// swallowed the key.
+#[derive(Serialize)]
+struct KeyChange {
+    index: usize,
+    virtual_key: String,
+    pressed: bool,
+    before: String,
+    after: Option<String>,
+}
+
+/// The probe keys, as a console reports them on a US keyboard.
+fn key_probe() -> Vec<hiewbie_hem::wire::KeyRecord> {
+    const LEFT_CTRL: u32 = 0x0008;
+    const SHIFT: u32 = 0x0010;
+    let key = |pressed, virtual_key, scan_code, unit, control| hiewbie_hem::wire::KeyRecord {
+        pressed,
+        repeat: 1,
+        virtual_key,
+        scan_code,
+        unit,
+        control,
+    };
+    let f = |pressed| key(pressed, 0x46, 0x21, u16::from(b'f'), 0);
+    vec![
+        f(true),
+        f(false),
+        key(true, 0x11, 0x1D, 0, LEFT_CTRL),
+        key(true, 0x10, 0x2A, 0, LEFT_CTRL | SHIFT),
+        key(false, 0x10, 0x2A, 0, LEFT_CTRL),
+        key(false, 0x11, 0x1D, 0, 0),
+        f(true),
+        f(false),
+    ]
 }
 
 #[derive(Serialize)]
@@ -169,6 +230,47 @@ impl ModuleRow {
                 .collect(),
         }
     }
+}
+
+#[derive(Serialize)]
+struct KeyRow {
+    pressed: bool,
+    repeat: u16,
+    virtual_key: String,
+    scan_code: String,
+    character: String,
+    control: String,
+}
+
+/// The most key records a run reports.
+#[cfg(windows)]
+const MAX_KEYS: usize = 256;
+
+#[cfg(windows)]
+fn waiting_keys(notes: &mut hem_run::Notes) -> Option<Vec<KeyRow>> {
+    match hiewbie_windows_input::take_waiting_keys(MAX_KEYS) {
+        Ok(keys) => keys.map(|keys| {
+            keys.into_iter()
+                .map(|key| KeyRow {
+                    pressed: key.pressed,
+                    repeat: key.repeat,
+                    virtual_key: format!("{:02X}", key.virtual_key),
+                    scan_code: format!("{:02X}", key.scan_code),
+                    character: format!("{:04X}", key.unit),
+                    control: format!("{:04X}", key.control),
+                })
+                .collect()
+        }),
+        Err(error) => {
+            notes.push(format!("console input: {error}"));
+            None
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn waiting_keys(_notes: &mut hem_run::Notes) -> Option<Vec<KeyRow>> {
+    None
 }
 
 fn sha256(path: &Path) -> Result<String, String> {
@@ -509,6 +611,9 @@ pub(super) fn run(
                     .map_err(|error| format!("cannot reach the helper: {error}"))?;
             }
             Event::Message(FromHelper::Note(note)) => gateway.notes.push(note),
+            // The answers are given here, so nothing passes through the
+            // hooks during the call; the return lists them.
+            Event::Message(FromHelper::Hooked { .. }) => {}
             Event::Message(FromHelper::GateRequested { short_name, result }) => {
                 session.gates.push((short_name, result));
             }
@@ -517,12 +622,14 @@ pub(super) fn run(
                 actions,
                 offset,
                 mode,
+                hooks,
             }) => {
                 break Some(Returned {
                     result,
                     actions,
                     offset,
                     mode,
+                    hooks,
                 });
             }
             Event::Message(other) => {
@@ -534,6 +641,38 @@ pub(super) fn run(
             }
         }
     };
+    let hooks = returned.map_or(0, |returned| returned.hooks);
+    let key_changes = (hooks & hiewbie_hem::wire::HOOK_READ_INPUT_A != 0).then(|| {
+        let mut changes = Vec::new();
+        for (index, key) in key_probe().into_iter().enumerate() {
+            let before = key.unit as u8;
+            match session.key(key) {
+                Ok((Some(passed), byte)) if byte == before && passed == key => {}
+                Ok((passed, byte)) => changes.push(KeyChange {
+                    index,
+                    virtual_key: format!("{:02X}", key.virtual_key),
+                    pressed: key.pressed,
+                    before: format!("{before:02X}"),
+                    after: passed.map(|_| format!("{byte:02X}")),
+                }),
+                Err(reason) => {
+                    gateway.notes.push(format!("probe keys: {reason}"));
+                    break;
+                }
+            }
+        }
+        changes
+    });
+    let screen_changes = (hooks & hiewbie_hem::wire::HOOK_WRITE_OUTPUT_W != 0).then(|| {
+        use crate::hem_screen::{PROBE_COLUMNS, PROBE_ROWS, changes, probe};
+        match session.screen(PROBE_COLUMNS, PROBE_ROWS, true, probe()) {
+            Ok(after) => changes(&probe(), &after, PROBE_COLUMNS),
+            Err(reason) => {
+                gateway.notes.push(format!("probe screen: {reason}"));
+                Vec::new()
+            }
+        }
+    });
     if returned.is_some() {
         let unloaded = session.unload();
         for note in std::mem::take(&mut session.unload_notes) {
@@ -543,6 +682,7 @@ pub(super) fn run(
             gateway.notes.push(format!("unload: {reason}"));
         }
     }
+    let console_keys = waiting_keys(&mut gateway.notes);
     let peers = std::mem::take(&mut session.peers);
     if answers.len() > 0 {
         gateway
@@ -562,16 +702,16 @@ pub(super) fn run(
     } else {
         (Vec::new(), Vec::new())
     };
-    let changed = stamp.as_ref().is_some_and(|stamp| stamp.changed(file));
-    if changed {
-        gateway.notes.push(hem_run::CHANGED_ON_DISK);
+    let check = stamp
+        .as_ref()
+        .map_or(hem_run::FileCheck::Unchanged, |stamp| stamp.check(file));
+    let changed = check == hem_run::FileCheck::Changed;
+    let unverified = check == hem_run::FileCheck::Unknown;
+    let on_disk = check.outcome(gateway.wrote());
+    for note in on_disk.notes {
+        gateway.notes.push(note);
     }
-    let proposal = if changed {
-        if gateway.wrote() {
-            gateway
-                .notes
-                .push("its writes were dropped, because they describe the file before that change");
-        }
+    let proposal = if on_disk.stale {
         None
     } else if completed {
         gateway.proposal(editor)?
@@ -639,7 +779,12 @@ pub(super) fn run(
             }),
         reload: returned.is_some_and(|returned| returned.reload()),
         file_changed: changed,
+        file_unverified: unverified,
         exchanges,
+        console_keys,
+        hooks: hiewbie_hem::wire::hook_names(hooks),
+        screen_changes,
+        key_changes,
         notes: gateway.notes.lines(),
         proposed_edit: edit,
         labels: labels
@@ -676,6 +821,9 @@ pub(super) fn run(
         _ if changed && request.copy.is_some() => {
             Err("the module changed the file itself; no copy written".into())
         }
+        _ if unverified && request.copy.is_some() => {
+            Err("the module may have changed the file itself; no copy written".into())
+        }
         _ if unchanged => Err("the module proposed no change; no copy written".into()),
         _ => Ok(()),
     }
@@ -706,6 +854,44 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
     for gate in &report.hem2hem {
         writeln!(output, "Hem2Hem {:?}: {}", gate.requested, gate.outcome())?;
     }
+    for key in report.console_keys.iter().flatten() {
+        writeln!(
+            output,
+            "Console key: {} {} (character {}, control {})",
+            key.virtual_key,
+            if key.pressed { "down" } else { "up" },
+            key.character,
+            key.control
+        )?;
+    }
+    for hook in &report.hooks {
+        writeln!(output, "Hooked: {hook}")?;
+    }
+    for change in report.screen_changes.iter().flatten() {
+        writeln!(
+            output,
+            "Screen change: row {}, columns {}-{}, attribute {:02X}{}",
+            change.row,
+            change.first,
+            change.last,
+            change.attribute,
+            change
+                .text
+                .as_ref()
+                .map_or_else(String::new, |text| format!(", text {text:?}"))
+        )?;
+    }
+    for change in report.key_changes.iter().flatten() {
+        writeln!(
+            output,
+            "Key change: probe key {} ({} {}), byte {} -> {}",
+            change.index,
+            change.virtual_key,
+            if change.pressed { "down" } else { "up" },
+            change.before,
+            change.after.as_deref().unwrap_or("swallowed")
+        )?;
+    }
     match report.result {
         Some(result) => writeln!(output, "Result: {result}")?,
         None => writeln!(output, "Result: none")?,
@@ -724,6 +910,12 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
     }
     if report.file_changed {
         writeln!(output, "File: changed on disk by the module")?;
+    }
+    if report.file_unverified {
+        writeln!(
+            output,
+            "File: not watched; the module may have changed it on disk"
+        )?;
     }
     for label in &report.labels {
         writeln!(

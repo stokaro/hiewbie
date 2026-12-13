@@ -16,12 +16,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the files
 
-Download [int3-to-nop.hxe](int3-to-nop.hxe) and
-[int3-to-nop.wasm](int3-to-nop.wasm). On GitHub, open each file and use
-**Download raw file**. Keep their filenames unchanged and download both from
-the same repository revision. The manifest names the module and verifies its
-SHA-256. Keep the pair in one directory. The Wasm module is prebuilt; no Rust
-installation is needed.
+Download [int3-to-nop.hxe](int3-to-nop.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Example
 
@@ -47,10 +44,8 @@ length `4`. The document length stays ten bytes.
 
 1. Open the sample in [Hiewbie online](https://online.hiewbie.com/), switch to
    **Hex** or **Code**, and mark the block with `*` at its first and last bytes.
-2. Choose **Extensions → Load manifest**. Select **both** `int3-to-nop.hxe`
-   and `int3-to-nop.wasm` in **one file-chooser selection**. Use Command-click
-   on macOS or Ctrl-click on Windows/Linux, then click **Open**. Do not load
-   the two files in separate selections.
+2. Choose **Extensions → Load extension** and select `int3-to-nop.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.int3-to-nop.replace`, and click **Run**. The command is available
    only for an editable document with a completed block.
@@ -66,7 +61,7 @@ length `4`. The document length stays ten bytes.
 Run `hiewbie sample.bin`, switch to Hex or Decode, and mark the first and last
 bytes of the block with `*`. For one-time installation, press **F11** or
 **Ctrl+N**, then **F2**, enter the path to `int3-to-nop.hxe`, and press
-**Enter**. Keep `int3-to-nop.wasm` beside the manifest and press **Esc** to
+**Enter**. Press **Esc** to
 return to the editor. For ordinary use, press **F1**, then **/**, type
 `extension.int3-to-nop.replace`, and press **Enter**.
 
@@ -87,7 +82,7 @@ Block offsets are hexadecimal and the end is excluded: `0:A` selects ten
 bytes. The command reports findings and the proposed edit without changing the
 source. `--extension-copy output.bin` can save a separate changed copy only
 after an **Always** edit decision has been saved in the native editor for the
-exact module revision. The destination must be a new file.
+exact .hxe artifact revision. The destination must be a new file.
 
 ## Limits
 

@@ -147,11 +147,13 @@ fn qualified_host_runs_xor_block_through_the_process_protocol() {
                 actions,
                 offset,
                 mode,
+                hooks,
             } => {
                 assert_eq!(result, status::OK);
                 assert_eq!(actions, action::RELOAD);
                 assert_eq!(offset, 0);
                 assert_eq!(mode, 0);
+                assert_eq!(hooks, 0);
                 break;
             }
             FromHelper::Note(note) => panic!("the helper reported: {note}"),

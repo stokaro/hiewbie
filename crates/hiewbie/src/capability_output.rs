@@ -153,7 +153,70 @@ const NATIVE_DEVICE: Capability<'static> = Capability {
     ],
 };
 
+#[cfg(windows)]
+const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie.exe, and --run-hem runs one without a terminal. A 32-bit helper process, hiewbie-hem-host.exe, loads each original x86 DLL and serves its gateway calls. The Windows x64 archive carries the helper.";
+
+#[cfg(windows)]
+const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256. Its native code then runs with the user's rights, outside any sandbox, and can change files itself. The helper turns data execution prevention off for a module not marked compatible with it.";
+
+#[cfg(windows)]
+const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that ADR 0012 lists in Hyper-V isolated Windows Server 2022 containers. Modules that need an interactive desktop and Windows ARM64 (#572) are not verified. A run notes the services it asked for that hiewbie does not provide.";
+
+#[cfg(windows)]
+const HEM_EVIDENCE: &[&str] = &[
+    "docs/adr/0012-windows-hem-helper.md",
+    "docs/evidence/hem/windows-helper-reference.json",
+    "crates/hiewbie/tests/hem_cli.rs",
+    "crates/hiewbie/src/terminal/hem_tests.rs",
+];
+
+/// Original HEM DLLs, where the helper is present.
+#[cfg(windows)]
+const NATIVE_HEM: Capability<'static> = Capability {
+    id: "extensions.hem",
+    category: Category::Extensions,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "hiewbie-hem-host",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[HEM_SCOPE, HEM_AUTHORIZATION, HEM_COVERAGE],
+    evidence: HEM_EVIDENCE,
+};
+
+/// Original HEM DLLs, where the helper is missing.
+#[cfg(windows)]
+const NATIVE_HEM_MISSING: Capability<'static> = Capability {
+    id: "extensions.hem",
+    category: Category::Extensions,
+    status: Status::Unavailable,
+    backend: None,
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "hiewbie-hem-host.exe is not next to hiewbie.exe, so original HEM DLLs cannot run in this installation. Only the Windows x64 archive carries the helper.",
+        HEM_SCOPE,
+        HEM_AUTHORIZATION,
+        HEM_COVERAGE,
+    ],
+    evidence: HEM_EVIDENCE,
+};
+
+/// The HEM entry of this installation: the helper that F11 and `--run-hem`
+/// would start, if it is there.
+#[cfg(windows)]
+fn native_hem() -> Capability<'static> {
+    match crate::hem_run::helper_path() {
+        Ok(path) if path.is_file() => NATIVE_HEM,
+        _ => NATIVE_HEM_MISSING,
+    }
+}
+
 pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
+    #[cfg(windows)]
+    let hem = native_hem();
     let mut registry = Registry::new();
     for capability in capabilities::current().capabilities {
         #[cfg(any(
@@ -164,6 +227,12 @@ pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
         ))]
         let capability = if capability.id == NATIVE_DEVICE.id {
             &NATIVE_DEVICE
+        } else {
+            capability
+        };
+        #[cfg(windows)]
+        let capability = if capability.id == hem.id {
+            &hem
         } else {
             capability
         };
@@ -214,6 +283,43 @@ pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The limitations of an entry of the report this executable writes.
+    fn limitations(id: &str) -> String {
+        let mut output = Vec::new();
+        write(true, &mut output).unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        let entry = report["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["id"] == id)
+            .unwrap()
+            .clone();
+        entry["limitations"].to_string()
+    }
+
+    #[test]
+    fn the_portable_entry_describes_binary_artifacts_and_supported_abis() {
+        let text = limitations("extensions.portable");
+        assert!(text.contains(".hxe"), "{text}");
+        assert!(text.contains("hiewbie.manifest"), "{text}");
+        for version in 1..=3 {
+            assert!(
+                !text.contains(&format!("Version {version} manifests")),
+                "{text}"
+            );
+        }
+        for abi in 1..=9 {
+            let accepted = (hiewbie_plugin::ABI..=hiewbie_plugin::INTEGRATED_ABI).contains(&abi);
+            assert_eq!(
+                text.contains(&format!("plugin ABI {abi}"))
+                    || text.contains(&format!("Plugin ABI {abi}")),
+                accepted,
+                "ABI {abi}: {text}"
+            );
+        }
+    }
 
     #[test]
     fn output_failures_are_reported_without_terminal_initialization() {

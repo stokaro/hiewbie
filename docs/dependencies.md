@@ -213,6 +213,13 @@ replace the licenses of host system libraries or toolchains.
 
 ## Direct portable analysis dependencies
 
+The single-file HXE reader also uses the existing locked `wasmparser 0.228.0`
+package directly from `hiewbie-core` for non-executing whole-file validation.
+Its default features are disabled; only `std`, `validate`, and `features` are
+enabled. The existing Wasmi dependency already resolved this exact version, so
+this adds no new package or version. Its license/provenance and distribution
+notices remain in the Wasmi inventory below. No native runtime is added to core.
+
 The first analysis slice adds the three direct packages below and eight
 transitive packages. Existing locked packages were not upgraded as part of this
 selection. These engines are Rust implementations; their use does not require a

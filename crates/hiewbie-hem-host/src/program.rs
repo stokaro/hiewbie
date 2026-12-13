@@ -85,7 +85,7 @@ pub fn redirect(base: u32, end: u32) -> usize {
 /// The address the loader writes into an import of `name` from kernel32.dll.
 /// The function may live in another DLL, such as KernelBase.dll, which the
 /// loader follows as `GetProcAddress` does.
-fn system_function(name: &std::ffi::CStr) -> u32 {
+pub fn system_function(name: &std::ffi::CStr) -> u32 {
     let kernel: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
     // SAFETY: the name is zero-terminated; kernel32.dll is in every process.
     let module = unsafe { GetModuleHandleW(kernel.as_ptr()) };
@@ -98,7 +98,7 @@ fn system_function(name: &std::ffi::CStr) -> u32 {
 }
 
 /// The import address slots of a loaded PE32 image, each inside the image.
-fn import_slots(base: u32, end: u32) -> Option<Vec<u32>> {
+pub(crate) fn import_slots(base: u32, end: u32) -> Option<Vec<u32>> {
     let inside = |address: u32, length: u32| {
         address >= base && address.checked_add(length).is_some_and(|last| last <= end)
     };
@@ -146,7 +146,7 @@ fn import_slots(base: u32, end: u32) -> Option<Vec<u32>> {
 }
 
 /// Writes one address slot, which the loader may have made read-only.
-fn replace(slot: u32, value: u32) -> bool {
+pub(crate) fn replace(slot: u32, value: u32) -> bool {
     let address = slot as usize as *const c_void;
     let mut previous: PAGE_PROTECTION_FLAGS = 0;
     // SAFETY: the slot lies in the module image; the call only changes the

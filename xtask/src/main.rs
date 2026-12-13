@@ -1,4 +1,5 @@
 mod evidence;
+mod extension;
 mod inspection;
 mod manifest;
 mod package;
@@ -19,6 +20,8 @@ Usage:
   cargo xtask check
   cargo xtask build --target <rust-triple>
   cargo xtask targets
+  cargo xtask extension pack --manifest <source.manifest> [--module <built.wasm>] --output <plugin.hxe>
+  cargo xtask extension inspect <plugin.hxe> [--json]
   cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
   cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
   cargo xtask package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip> [--helper <exe>]
@@ -29,6 +32,7 @@ Usage:
 check: manifest, HIEW distribution file names, format, lint, workspace tests and offline fuzz corpus.
 build: locked target build with the selected environment; no runtime claim.
 targets: validated target/runtime-intent JSON, including pending evidence.
+extension: pack one deterministic HXE file, or inspect its metadata without execution.
 inspect: hash and inspect metadata without running the artifact; JSON to stdout.
          Unsupported inspection, target mismatch or exceeded baseline fails.
 validate-evidence: compare producer records with exact artifact bytes and commit.
@@ -48,6 +52,7 @@ enum Invocation {
     Check,
     Build(String),
     Targets,
+    Extension(extension::Request),
     Inspect {
         target: String,
         artifact: PathBuf,
@@ -106,6 +111,7 @@ fn run() -> Result<()> {
     let root = workspace_root()?;
     let manifest = manifest::load(&root)?;
     match invocation {
+        Invocation::Extension(request) => extension::run(request),
         Invocation::Package {
             target,
             artifact,
@@ -262,6 +268,9 @@ fn parse_invocation(args: &[String]) -> std::result::Result<Invocation, String> 
         [command] if matches!(command.as_str(), "help" | "--help" | "-h") => Ok(Invocation::Help),
         [command] if command == "check" => Ok(Invocation::Check),
         [command] if command == "targets" => Ok(Invocation::Targets),
+        [command, rest @ ..] if command == "extension" => {
+            extension::parse(rest).map(Invocation::Extension)
+        }
         [command, flag, triple] if command == "build" && flag == "--target" => {
             Ok(Invocation::Build(triple.clone()))
         }
@@ -380,6 +389,8 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
                 | "--output"
                 | "--assets"
                 | "--helper"
+                | "--manifest"
+                | "--module"
         ) || pair[1].is_empty()
             || result.insert(pair[0].clone(), pair[1].clone()).is_some()
         {

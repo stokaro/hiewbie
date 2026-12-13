@@ -25,11 +25,27 @@ The helper process has further benefits:
   editor. The editor reports the exception code and keeps the document. The
   helper's last-chance exception filter also reports the module and offset of
   the fault and, for an access violation, the address it read, wrote or ran.
-- The helper's standard handles go to `NUL` after it takes the protocol pipes.
-  A module that writes to the console it shares with the editor (see "Shared
-  console") changes the screen only until the editor repaints after the run.
-- A module that keeps state between calls, such as XorBlock's last mask,
-  keeps it, because one helper serves one module for the whole session.
+- The helper's standard output and error go to `NUL` after it takes the
+  protocol pipes. A module that writes to the console it shares with the editor
+  (see "Shared console") changes the screen only until the editor repaints
+  after the run. Standard input is the shared console input, as a module's is
+  in HIEW's process: Hiew Keyboard Helper (.SVD. and taviso) types the key the
+  user picks, such as Ctrl+Backspace for the file history, by writing it there
+  with `WriteConsoleInputA`. The editor reads such keys after the module
+  returns as if the user had typed them, as HIEW does. This adds no right the
+  module lacks: native code can already write the file or send keys to any
+  window. Hiew Keyboard Helper writes the key from a thread after it returns
+  (64 ms later, the .SVD. build up to a second), when HIEW reads keys again
+  with the module still loaded. The helper unloads the module after each run,
+  so after the module returns it waits up to 2 seconds for the threads that
+  the module started during the call, and only then reports the return. A
+  module without such threads loses no time. `--run-hem` then takes the keys
+  that wait in the console input and reports them as `console_keys`, so they
+  do not reach the shell. Without a console, standard input is `NUL` as well.
+- A module keeps its state for one run: the editor unloads the module and
+  ends the helper when the run ends. HIEW keeps a module loaded until it
+  exits, so a module that remembers something between calls, such as
+  XorBlock's last mask, forgets it here.
 
 The helper is not a sandbox. The module runs with the user's rights and can use
 any Windows API. The documentation says so, and the editor must ask for consent
@@ -39,7 +55,10 @@ before it runs a module for the first time.
 
 The `hiewbie-hem` crate holds independent definitions of the SDK 0.54 layouts:
 the host information, the module registration, the call structure, every
-gateway packet, the function-key rows and the status codes. The same crate
+gateway packet, the function-key rows and the status codes. The host
+information tells modules HIEW 8.63 and SDK 0.52, the versions HIEW 8.63
+reports; a module built for 0.54 still gets the wide file name in its larger
+`HiewGate_GetData` packet. The same crate
 defines the protocol between the helper and the editor. The helper copies
 packet fields after it checks that the memory is readable or writable. It
 copies strings with a length limit, converts the OEM and ANSI code pages, and
@@ -58,6 +77,15 @@ never reads the helper's memory.
 
 A read returns at most 1 MiB per message and a write at most 1 MiB, so a large
 transfer becomes several messages. A frame is limited to 1 MiB plus 64 KiB.
+
+Global2Local maps a file offset to a local address: in an executable, the
+virtual address. Local2Global maps back. In an executable with an image base, a
+local address below the base is relative to it, so a module can pass an RVA
+from a PE header as it is: PE_HINTS passes the RVA of the import directory. An
+address that does not map gets the offset -1 with a status of 0. HIEW 8.63 does
+both: item 20 of the fixture module shows the answers for fixed values, and on
+the reference kit's `pe.exe` HIEW and hiewbie give the same ones (for example
+2010 and 402010 both map to 810, and 9000 to -1).
 
 ## Writes
 
@@ -79,20 +107,45 @@ A module can also write the file itself, since it runs with the user's rights.
 PE CheckSum Adjuster opens the current file, rewrites `TimeDateStamp` through a
 mapped view so that the computed checksum matches the stored one, and returns
 `HEM_RETURN_FILERELOAD` so that the host reads the file again. Before the module
-loads, the editor records the file's length, modification time and, for files up
-to 64 MiB, its SHA-256, and compares them when the run ends. The hash is needed:
-on Windows Server 2022 the fixture's write through a mapped view left the
-modification time unchanged. When the file changed, the gateway writes are
-dropped, because they describe the bytes from before the change, and the editor
-reads the file again: F11 when the review closes, through the same path as
-Alt+F4, and `--run-hem` reports `file_changed` and writes no copy.
+loads, the editor records the file's length and modification time, and compares
+them when the run ends. Those are not enough: on Windows Server 2022 the
+fixture's write through a mapped view left the modification time unchanged. So
+the editor also records the SHA-256 of a file up to 64 MiB, which costs one read
+of the file before and one after the run.
+
+A larger file is not read. The editor holds a read oplock (level R, through
+`FSCTL_REQUEST_OPLOCK`) on its own handle during the run instead, and Windows
+breaks it when any handle writes the file or creates a writable section for it.
+In a Hyper-V isolated Windows Server 2022 container, a probe on an 80 MiB file
+found the oplock kept by reading, by a read-only mapping and by opening the file
+for writing without writing, and broken by `WriteFile` and by a write through a
+mapped view, flushed or not, while the modification time stayed the same for
+the mapped writes. The watch costs no I/O, needs no memory beyond one request,
+and never delays the writer, because a level R break needs no acknowledgement.
+It sees that a write happened, not which bytes changed: a module that maps the
+file for writing counts as having changed it. Dropping the watch cancels the
+request and waits up to five seconds for it to end; if it does not, the request
+buffers are left to the system instead of being freed.
+
+Windows may refuse the oplock, for instance on a file system without oplocks or
+while another program has the file mapped for writing. Then nothing shows
+whether the bytes of a large file changed, and the editor does not assume that
+they did not: as for a change, it drops the gateway writes, which may describe
+bytes that are no longer there, and reads the file again, and the notes say
+that the file was not watched.
+
+When the file changed, or may have, the gateway writes are dropped, and the
+editor reads the file again: F11 when the review closes, through the same path
+as Alt+F4, and `--run-hem` reports `file_changed` or `file_unverified` and
+writes no copy. Reading the file again needs no unsaved edits in the editor; with
+them, the reload refuses and the edits stay. This applies after every run, also
+one that failed, crashed or was stopped, since the module may have written the
+file before it ended.
 
 The reload flag alone is a weak signal: XorBlock and PeEntryPointHere return it
 after writing through the gateway, and XorBlock returns it when canceled too.
-Their writes are reviewed as usual, and the review shows them. Only for a file
-too large to hash, where a write through a mapped view would go unseen, does the
-flag read the file again in F11, and then only when the module wrote nothing
-through the gateway.
+Their writes are reviewed as usual, and the review shows them, since the hash or
+the watch shows that the file did not change.
 
 ## Evidence
 
@@ -109,14 +162,23 @@ adds, reads, finds and deletes names and comments at file offsets and local
 addresses and colors ranges; the test checks the report and that neither the
 file nor the annotation sidecar changes, also for a read-only file.
 
+For a file above 64 MiB, `hem_cli` and the F11 tests run fixture items 14 and
+19 on a generated file with a hole after its first bytes. Item 14 writes through
+a mapped view and asks for a reload; item 19 writes through the gateway, then
+through a mapped view, and asks for nothing. Both are reported as changes, item
+19's gateway write is dropped, no copy is written, and the F11 review reads the
+file again; a run of item 8 that only reads keeps the file as unchanged. The unit
+tests in `hem_run.rs` check the watch on Windows and the outcome of each check,
+including a file that was not watched, on every platform.
+
 The F11 tests in `crates/hiewbie/src/terminal/hem_tests.rs` drive the terminal
 editor with keys. Windows CI runs them with the helper and the fixture: the
 grant, the menu, byte input, the review, the edit as one undo step, and a stop
 followed by a new run. Two more tests run a module the user supplies, named in
 `HIEWBIE_HEM_XORBLOCK` or `HIEWBIE_HEM_PEENTRY` and checked against the hash in
 the reference record. In the reference container, XorBlock 1.00 changed the
-marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed the same three
-header bytes as with `--run-hem`, both from F11. A renamed copy of the fixture
+marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed three header
+bytes of a copy of the helper, both from F11. A renamed copy of the fixture
 in the `Hem` folder plays a peer that F11 loads on request: refused, once, and
 always allowed. With `HIEWBIE_HEM_CALCLUATOR`, `HIEWBIE_HEM_SCIVIEW` and
 `HIEWBIE_HEM_HIEWLUA`, CalcLuator 1.02 runs from F11 with SciView and HiewLua
@@ -135,8 +197,13 @@ repository or CI. The records are reference runs of hiewbie.
 scenarios in licensed HIEW; other statements about what HIEW does with a module
 are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
-The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
-file, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
+The [HEM corpus](../hem-corpus.md) pins the same archives for the dosprog
+modules and the GitHub releases they share, with 25 variants in all;
+[its results](../hem-corpus-results.md) record which of them work through the
+helper, checked against values computed independently.
+The kit generates its inputs: bytes 00..FF, a small PE32 program with fixed
+bytes (an entry point that calls a function, two imports, relocations and a
+checksum field), a copy of the helper with its PDB for DSymLoad, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
 library and a decorated C++ name; the container's own 32-bit `version.dll`
 serves as a file with a version resource. For a module with dialogs of its own,
 the kit's `click.ps1` runs the editor in a console window and works the helper's
@@ -154,12 +221,12 @@ files kept their hashes and:
 | Module | Result |
 | --- | --- |
 | XorBlock 1.00 | XORs the marked block with the entered mask; the copy holds the expected bytes |
-| PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); three header bytes change. Read-only files show its own message |
+| PeEntryPointHere 1.05 | Sets the entry point to the cursor (file offset 500, RVA 1100); one header byte changes. Read-only files show its own message |
 | SDK Sample1 and Sample3 | Menu with function keys, window, text input, wait loop, return offset; Sample3's sum matches an independent calculation |
 | SDK Sample1 with Sample2 as a peer | Item 4 receives Sample2's gate, and Sample2 shows its own message through its own handle. Without the peer, the request is "not found" |
 | Hashes 2.00 | CRC-32, MD5 and SHA-256 of the block match an independent calculation |
 | CopyAs 2.00 | Its menu of the block in six notations appears |
-| kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses: 162 calls to each service leave 137 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 136 colored ranges, because later fields at the same offset replace earlier ones. Its alternating white and light-blue backgrounds become yellow and cyan marks |
+| kiewtai 0.5 | Its MicrosoftPe parser comments and colors each field it parses. It leaves 115 comments, such as `MicrosoftPe._m_pe.coffHdr.machine`, and 114 colored ranges; a later field at the same offset replaces an earlier one. Its alternating white and light-blue backgrounds become yellow and cyan marks |
 | SDK Sample2, HiewLua 1.02, SciView 1.02 on their own | Refused: they only serve other modules and run as peers. HiewLua loads its `HiewLua.dll` from the program folder |
 | CalcLuator 1.02 | Alone, it reports that it cannot reach SciView. With SciView and HiewLua as peers and a console window, it receives both gates and shows its help in a SciView window. There `print(6*7, hiew.filesizelo, hiew.offsetlo)` and F5 print `42 256 0`, the editor's file size and cursor offset; `hiew.setoffset(64)` and `hiew.exit()` end the module with result 0 and the cursor offset 40 |
 | EntropyAnalyzer 1.02, PInvoker 1.00 | Not loaded: the error names `MSVCR100.dll` and the Visual C++ 2010 runtime, which Server Core lacks. With the runtime, see below |
@@ -167,7 +234,7 @@ files kept their hashes and:
 | PeVerify 0.43 | Its window lists what it checks in the PE header, such as a zero checksum. DEP is off: the module is packed with ASPack |
 | Names PE (map) 1.30 | Asks for a map file next to the input; Esc ends it. DEP is off, as for PeVerify |
 | PE Sniffer 1.02 | Loads `PESniffer.dll` from the program folder, reads its 638 signatures from `Signs.txt` there and shows its verdict for the file. DEP is off: the DLL has its entry point in its data section |
-| WhereComesFrom 2.02 | Lists the 27,871 references it finds in the generated PE input as one menu; the record keeps the first 200 lines. DEP is off, as for PeVerify |
+| WhereComesFrom 2.02 | Lists the 14 references it finds in the generated PE input as one menu, among them both calls to the function at 401040 and the import thunks. DEP is off, as for PeVerify |
 | CheckSumAdjust 1.33 | On a copy of the generated PE whose CheckSum is set, it rewrites `TimeDateStamp` in the file and asks for a reload; the report says that the file changed, and the record lists the three bytes of `TimeDateStamp` that changed |
 | LoadMapEx 1.00 | Asks for a map file, reports that it cannot load `pe.map`, and returns 0. It then makes a heap call that Windows reports as heap corruption, which the helper survives (see "Long lists and heap corruption") |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window. With a console window, it starts `"C:\probe\hiewbie.exe" /Oh=00000000 "C:\probe\data.bin"` with the `runas` verb and returns 1, and the editor ends normally. The container's account is already an administrator, so Windows asked nothing; the scenario stops the new editor. Before the helper named the editor to modules, Elevate started an elevated helper with these arguments, which exited at once |
@@ -178,7 +245,7 @@ files kept their hashes and:
 | El Torito 1.00 | On the ISO, shows the boot catalog of sector 20 and its boot entry; item 3 moves the cursor to the boot image at A800 (RBA 21) in code mode |
 | COFF Library Viewer 1.01 | Lists both symbols of the library with their member at 150; item 2 moves the cursor there in code mode |
 | VerInfoX 1.00 | Shows the version resource of `version.dll` as a resource script in a window |
-| DSymLoad 1.05 | Shows its options window. F12 loads the symbols of the PE input, a copy of the helper, from the helper's PDB next to it, and proposes 1,092 names; the record keeps the first 200. hiewbie refuses 16 more, each empty, longer than 160 bytes or with control characters |
+| DSymLoad 1.05 | Shows its options window. F12 loads the symbols of `symbols.exe`, a copy of the helper, from the helper's PDB next to it, and proposes 1,102 names; the record keeps the first 200. hiewbie refuses 18 more, each empty, longer than 160 bytes or with control characters |
 | Map and Jump 1.00 | On the 256-byte input, reports that the file is too small. Its map needs 2 KiB or more and keys from the console, which `--run-hem` does not give it; F11 does (see [The console while a module works](#the-console-while-a-module-works)) |
 | HashCalc 1.00 | In a console window, OK in its "Select Hash Algorithms" dialog takes the default algorithms, and its window shows MD2, MD4, MD5, SHA1, SHA256, SHA384, SHA512, CRC32 and CRC<T> of the block. MD5, the SHA digests and CRC32, which is CRC-32/MPEG-2, match an independent calculation. Closing the window ends the module with 0 |
 | MSVC Demangler 1.00 | In a console window, its dialog shows the decorated name at the cursor, `?probe@@YAHH@Z`, and `int __cdecl probe(int)`. Closing the dialog ends the module with 0 |
@@ -197,14 +264,14 @@ downloaded.
 | BASE64 1.00 | Copies the marked block as BASE64 to the clipboard and says so |
 | BL_FILE 1.00 | Writes the marked block to the file it asks for; `00000000` holds the 64 marked bytes |
 | CRACK 1.00 | Compares the file with `orig.bin` and writes `orig.bin.CRK`, which lists the three bytes that differ under the entered comment |
-| CURSOR 2.00 | Returns -1 with "Unsupported version of HIEW32.EXE". From its code: it replaces WriteConsoleOutputW in the import table of the program that loaded it, so it needs HIEW's own process |
+| CURSOR 2.00 | Before the helper offered HIEW's import layout, it returned -1 with "Unsupported version of HIEW32.EXE". Now Enable replaces `WriteConsoleOutputW` (see [Console imports](#console-imports)). `--run-hem` reports the hook, and on the probe screen the module adds 28h to the cursor row: 17h becomes 3Fh and the cursor cells 71h become 79h |
 | Locate | Item 2 asks for a comment and adds the file name, the cursor offset and the comment to `Locate.txt` |
 | MBYTES2 1.00 | Byte, then C, copies the block as C source to the clipboard |
-| PE_SPLIT 1.00 | "split" writes the DOS stub, each section and a text map `pe.exe.pe` next to the input |
+| PE_SPLIT 1.00 | "split" writes the DOS stub, the four sections and a text map `pe.exe.pe` next to the input |
 | PE_TAIL 1.00 | At an offset past the virtual size of `.text`, reports the tail of section 1 |
 | PE_TIME 1.00 | "FileTime as LinkTime" sets the file time of its input to its TimeDateStamp. The bytes stay; the report says that the file changed on disk |
-| PE_Win9x 1.00 | Proposes OS version 1.0 and subsystem version 4.0 in place of 5.1, four header bytes, and says "OSver/OSsub is set to 1/4" |
-| SECTOR 1.00 | Windows refuses raw reads of a volume in a container, so LogicalDrive C leaves an empty output file and a result of -1 |
+| PE_Win9x 1.00 | Proposes OS version 1.0 and subsystem version 4.0 in place of 6.0, two header bytes, and says "OSver/OSsub is set to 1/4" |
+| SECTOR 1.00 | Not supported: it reads sectors of a disk, which needs administrator rights and raw disk access. In a container LogicalDrive C leaves an empty output file and a result of -1 |
 
 [The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
 same script with `--runtimes`, in a fresh container of the same image. The kit
@@ -259,28 +326,31 @@ of its frame and shows only the rows of a long list that the keys scroll to;
 the record counts rows that were not scrolled to apart from missing ones. No
 screen goes into the repository. `scripts/test_hem_hiew_reference.py` checks the
 key plans and the reduction, and that the record's keys are the plans of the
-reference record.
+reference record. The record names the commit of the helper record it compares;
+a later helper record is compared only when HIEW runs again.
 
-In a Hyper-V isolated container of the same image (build 20348.5499), 35 of the
+In a Hyper-V isolated container of the same image (build 20348.5499), 36 of the
 37 replayed scenarios agree with the helper's record:
 
 | What was compared | Scenarios |
 | --- | --- |
-| The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's three header bytes; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
-| The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, six sections and `pe.exe.pe` |
+| The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's entry-point header edit; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
+| The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, four sections and `pe.exe.pe` |
 | The same cursor offset after the module | Sample3's end of block, FileWalker at 42, El Torito at A800 and the COFF library viewer at 150 |
-| Every line of the module's texts that HIEW's frames show | All 35, among them Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
+| Every line of the module's texts that HIEW's frames show | All 36, among them the versions in Sample1's first item, Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
 
-Two scenarios do not:
+The first comparison found one difference: Sample1's first item showed "Hiew
+8.63, SDK 0.52" in HIEW and "Hiew 8.63, SDK 0.54" with the helper, which offered
+modules the SDK version of the header it was written from; the SDK ties 0.54 to
+HIEW 8.86. Since [#570](https://github.com/stokaro/hiewbie/issues/570) the
+helper reports 0.52, and the record compares the helper record made after that
+change.
 
-- Sample1's first item shows "Hiew 8.63, SDK 0.52" in HIEW and "Hiew 8.63, SDK
-  0.54" with the helper. The helper offers modules the SDK version of the
-  header it was written from, which the SDK ties to HIEW 8.86;
-  [#570](https://github.com/stokaro/hiewbie/issues/570) makes it report 0.52.
-- HIEW 8.63 has no read-only session to compare with `--read-only`. With the
-  file's read-only attribute set, HIEW wrote PeEntryPointHere's three bytes into
-  the file as it does without the attribute and showed no message; the helper
-  refuses the write, and the module reports "File is read-only".
+One scenario cannot be compared. HIEW 8.63 has no read-only session like
+`--read-only`. With the file's read-only attribute set, HIEW wrote
+PeEntryPointHere's three bytes into the file as it does without the attribute
+and showed no message; the helper refuses the write, and the module reports
+"File is read-only".
 
 For the Hem2Hem pair both modules share one folder. F11 lists only Sample1:
 Sample2 has no entry point of its own, and hiewbie refuses to run it alone for
@@ -314,6 +384,117 @@ another way, through `GetProcAddress`, also sees the helper.
 
 This adds no access the module did not have: it could start the editor itself.
 Windows asks the user through UAC before an elevated start, as it does for HIEW.
+
+## Console imports
+
+CURSOR and KBD_CYR change HIEW's screens and keys through HIEW's own imports
+([#575](https://github.com/stokaro/hiewbie/issues/575)). Their code does this:
+
+1. `GetModuleHandleA(NULL)` gives the program. They check its `MZ` and `PE`
+   headers and require `IMAGE_FILE_32BIT_MACHINE`.
+2. They read the import address slots of the first import descriptor.
+3. They write the address of their own function into the slot that holds what
+   their own import of the function resolves to: `WriteConsoleOutputW` for
+   CURSOR, `ReadConsoleInputA` for KBD_CYR.
+
+Both modules do this from `DllMain`, CURSOR again in its entry. Neither reads
+HIEW's code or data. "Unsupported version of HIEW32.EXE" is what they report
+when no slot changed.
+
+The helper's own imports follow the linker's order and lie in read-only memory.
+So before it loads a module, the helper points its import directory at a table
+of its own, which the program header still describes as a PE import directory.
+The table's first and only descriptor names `KERNEL32.DLL`, and its slots, in
+writable memory, hold the addresses of `ReadConsoleInputA`,
+`ReadConsoleInputW`, `WriteConsoleOutputA` and `WriteConsoleOutputW`. The
+helper's own calls are already bound to its real imports and do not change.
+
+After each call into the module, the helper compares the slots with the
+addresses they started with and reports the changed ones with the return.
+
+A module that hooked `WriteConsoleOutputW` or `ReadConsoleInputA` stays loaded
+in its helper until the editor exits, as modules stay loaded in HIEW. Running it
+again from F11 calls its entry in that helper, so CURSOR's Enable, Disable and
+Mask, and KBD_CYR's choice of switch keys, act on the live hook.
+
+After each frame, the editor converts the screen to `CHAR_INFO` cells, a UTF-16
+character and a 16-color attribute each, the form in which HIEW writes its
+screens. The helper writes those cells to the window of the shared console
+through the hooked slot. The module changes the cells before it calls Windows.
+hiewbie draws the Hex cursor in the colors of HIEW's cursor, blue on light gray
+(71h), so CURSOR finds it. Colors of another theme, or RGB colors, become the
+nearest of the 16 console colors. A write that fails or takes more than two
+seconds unloads the module and says so.
+
+`--run-hem` names the hooked functions as `hooks`. When the module hooked
+`WriteConsoleOutputW`, it also passes a probe screen of 80 by 25 cells through
+the hook and reports what changed as `screen_changes`. The probe goes to a
+console screen buffer that is never shown, so it does not draw over the
+shell.
+
+Keys go the other way ([#598](https://github.com/stokaro/hiewbie/issues/598)).
+KBD_CYR's replacement calls the real `ReadConsoleInputA` through its own
+import, then changes the record it got. PECompact fills that import as the
+module unpacks, outside the import directory of the file. So after `DllMain`,
+the helper points the module's import of `ReadConsoleInputA` at a feeder of its
+own: the slots of the module's import directory that hold the function's
+address or, when none does, every aligned word of the module image that holds
+it. The feeder returns the record that the editor passed, once, and calls
+Windows for every other read, so a word that only looked like a slot changes
+nothing.
+
+While such a module is loaded, the editor takes each key record from the
+console before it decodes it and sends it to the helper. The helper converts
+the character to the console's input code page, as `ReadConsoleInputA` gives
+it, calls the hooked slot, and converts the character that comes back. A
+character the module did not change keeps the editor's UTF-16 unit. The editor
+decodes the record it gets back as the key the user pressed; a key that the
+module swallows does not reach the editor. A console with VT input reports a
+key that types a character as the character alone, so the editor rebuilds the
+press of the key that types it on the current keyboard layout, as HIEW's
+console would report it. Modifier keys and keys that type nothing stay records.
+A key that the module does not return within two seconds unloads it, and the
+key goes on unchanged.
+
+HIEW draws a module's dialogs and reads their keys inside the module's call, so
+they pass through the module's hooks too, even in the run that installs them
+([#600](https://github.com/stokaro/hiewbie/issues/600)). Before each request
+to the editor, the helper reports the hooks the module has installed so far,
+if they changed. While the module waits for the user's answer, the editor
+passes the frames of the dialog and the keys it reads through the module, and
+the helper serves them inside the call. While the module works,
+nothing passes through it, since it could not answer.
+
+`--run-hem` passes eight probe key records through a hooked
+`ReadConsoleInputA`: F down and up, Left Ctrl down, Left Shift down and up,
+Left Ctrl up, then F down and up again. It reports the records the module
+changed as `key_changes`.
+
+The review after such a run says that the module stays loaded and that every
+screen or every key passes through it. A resident module sees every screen and
+every key until the editor exits, passwords typed into the editor included; it
+already runs with the user's rights, and could read the shared console by
+itself while it runs. At most eight modules stay loaded at once.
+
+hiewbie loads a module only after the user picks it and grants it. HIEW loads
+every module of its folder at F11, so there both modules replace their slots
+before the user picks one. Both modules keep their settings in an `.ini` file
+next to the program that `GetModuleFileNameA(NULL)` names. That is the editor
+or the helper, depending on when the module asks (see
+[Program path](#program-path)); a package keeps both in one folder, and the
+runs below found `cursor.ini` and `kbd_cyr.ini` there.
+
+In licensed HIEW 8.63, CURSOR's Enable adds 28h to the attributes of the cursor
+row in Hex mode, and Down moves the highlight; loading the module without
+Enable changes nothing. hiewbie's cursor row has the same attributes, cell for
+cell. With KBD_CYR's switch set to Ctrl+Shift, Left Ctrl+Shift and then F in
+the text column of Hex edit mode write A0h, the CP866 code of the Cyrillic
+letter on that key, in HIEW 8.63 and in hiewbie; without the switch HIEW writes
+66h. A second Left Ctrl+Shift turns the translation off again in both. Running
+CURSOR again and picking Disable gives the cursor row its own attributes back
+in both, and the row stays so as the cursor moves. While the menu of the
+second run is open, the row stays masked in both.
+[The record](evidence/hem/console-hooks.json) lists both programs.
 
 ## Shared console
 
@@ -406,8 +587,8 @@ sidecar without the user, the same rule as for
 [extension findings](0008-wasm-plugin-runtime.md).
 
 A global offset is a file offset. A local one goes through the same map as
-Local2Global, so in an executable it is a virtual address and in a raw file it is
-the offset. Each byte has at most one name and one comment; a new one replaces
+Local2Global, so in an executable it is a virtual address (or an RVA, below the
+image base) and in a raw file it is the offset. Each byte has at most one name and one comment; a new one replaces
 the module's earlier one. Lookups (get, count and find) see the module's own
 entries first, then the user's names and comments that are not stale. A module
 can delete or clear only its own entries; a request to delete one of the user's

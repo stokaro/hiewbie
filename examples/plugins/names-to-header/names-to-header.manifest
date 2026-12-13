@@ -1,0 +1,11 @@
+hiewbie-extension 4
+kind=plugin
+id=names-to-header
+name=Names as a C header
+version=1.0.0
+input=document
+reads=names
+output=text
+command=export:-:Export Names as C:Generate a C header from document Names
+placement=export:index,main,context
+applies=export:document,idle

@@ -1,0 +1,20 @@
+hiewbie-extension 4
+kind=plugin
+id=file-diff
+name=Differences from a file
+version=1.0.0
+input=document
+run=long
+argument=other:large-file:Other file:
+command=compare:other:Compare with file:Compare the document with another file
+placement=compare:index,main,context
+applies=compare:document,idle
+help=Compares the open file with another one, byte by byte at the
+help=same offset. It does not look for moved or inserted bytes.
+help=
+help=Each row shows the offset and the length of a difference,
+help=the bytes here and the bytes in the other file. Differences
+help=with less than 4 equal bytes between them are one row.
+help=
+help=It lists up to 1,000 differences. The other file can have up
+help=to 64 MiB.

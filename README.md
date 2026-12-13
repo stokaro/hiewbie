@@ -50,10 +50,14 @@ defines the broader goal.
 - **hiewbie's own cross-platform plugin system.** Provide an extension API
   for new commands, analysis capabilities, views, and file formats.
 
-Today the native editor and browser can load small declarative manifests
-that select built-in block navigation or transformation operations from the
-extension catalog. HEM loading, the HEM-compatible source API, and a
-general-purpose plugin runtime remain development goals.
+Today the four tracks stand as follows. The Windows x64 build runs original
+x86 HEM modules from F11 or `--run-hem` through a separate 32-bit helper
+process, after the user grants each module by its hash; other hosts and the
+browser cannot load them yet. A portable runtime for original modules on
+other hosts is in development, and the HEM-compatible source API is not
+designed yet. hiewbie's own plugins run in the native editor and the browser:
+WebAssembly modules that analyze files, show views and formats, add commands
+and resident views, and propose edits that the user reviews.
 [Current extension capabilities](docs/capabilities.md#extension-capabilities)
 
 ## Build and run

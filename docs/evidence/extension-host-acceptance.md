@@ -1,5 +1,10 @@
 # Extension host acceptance
 
+The packaging descriptions below predate the binary HXE replacement. See the
+[single-file HXE acceptance](single-file-hxe.md) for the new format, current
+artifact identities and separately identified execution evidence. Historical
+platform results below are not requalified by that packaging change.
+
 This is the evidence for issue [#82](https://github.com/stokaro/hiewbie/issues/82): the
 interface that WebAssembly modules use, what they may do, and who decides about it. The
 interface itself is described in [ADR 0008](../adr/0008-wasm-plugin-runtime.md). How the

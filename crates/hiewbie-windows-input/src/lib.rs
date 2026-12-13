@@ -11,7 +11,7 @@ pub use clipboard::{
     ClipboardError, read_clipboard_text, write_oem_clipboard_text, write_unicode_clipboard_text,
 };
 pub use control::{ConsoleControl, finish_console_session};
-pub use lend::{LentConsole, screen_row};
+pub use lend::{LentConsole, WaitingKey, put_back_keys, screen_row, take_waiting_keys};
 pub use state::ConsoleState;
 
 use std::{
@@ -33,6 +33,7 @@ use windows_sys::Win32::{
         },
         Threading::WaitForSingleObject,
     },
+    UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW, VkKeyScanW},
 };
 
 pub struct SystemCodePages {
@@ -85,12 +86,62 @@ pub struct ConsoleHead {
     pub vt_unit: Option<u16>,
 }
 
-/// A key record that arrived as a sequence, because the console is in
-/// win32-input-mode.
+/// A console key record: one that arrived as a sequence because the console
+/// is in win32-input-mode, or one read from the console input as it is.
 #[derive(Clone, Copy)]
 pub struct EncodedKey(KEY_EVENT_RECORD);
 
 impl EncodedKey {
+    /// A record from its fields, such as one that a HEM module returned.
+    pub fn from_fields(
+        pressed: bool,
+        repeat: u16,
+        virtual_key: u16,
+        scan_code: u16,
+        unit: u16,
+        control_flags: u32,
+    ) -> Self {
+        Self(KEY_EVENT_RECORD {
+            bKeyDown: pressed.into(),
+            wRepeatCount: repeat,
+            wVirtualKeyCode: virtual_key,
+            wVirtualScanCode: scan_code,
+            uChar: KEY_EVENT_RECORD_0 { UnicodeChar: unit },
+            dwControlKeyState: control_flags,
+        })
+    }
+
+    /// The press of the key that types a character on the current keyboard
+    /// layout, for a character that a console with VT input sent as text.
+    /// A character that no key types keeps no virtual key.
+    pub fn typed(unit: u16) -> Self {
+        // SAFETY: plain queries of the keyboard layout.
+        let scan = unsafe { VkKeyScanW(unit) };
+        let (virtual_key, shift) = if scan == -1 {
+            (0, false)
+        } else {
+            ((scan & 0xff) as u16, scan & 0x100 != 0)
+        };
+        let scan_code = if virtual_key == 0 {
+            0
+        } else {
+            // SAFETY: as above.
+            unsafe { MapVirtualKeyW(u32::from(virtual_key), MAPVK_VK_TO_VSC) as u16 }
+        };
+        Self::from_fields(
+            true,
+            1,
+            virtual_key,
+            scan_code,
+            unit,
+            if shift { SHIFT_PRESSED } else { 0 },
+        )
+    }
+
+    pub fn repeat(&self) -> u16 {
+        self.0.wRepeatCount
+    }
+
     /// Read `CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`. An omitted number counts as
     /// zero, and an omitted repeat count as one.
     pub fn parse(sequence: &[u8]) -> Option<Self> {
@@ -124,7 +175,7 @@ impl EncodedKey {
     }
 
     pub fn unit(&self) -> u16 {
-        // SAFETY: `parse` is the only constructor and sets this field.
+        // SAFETY: every constructor sets this field.
         unsafe { self.0.uChar.UnicodeChar }
     }
 
@@ -230,6 +281,30 @@ impl ConsoleInput {
         })
     }
 
+    /// Queues key records as they are, with their scan codes and modifier
+    /// states. Tests use it to give the editor keys as a keyboard would.
+    pub fn push_records(&self, keys: &[EncodedKey]) -> io::Result<()> {
+        let records: Vec<INPUT_RECORD> = keys
+            .iter()
+            .map(|key| INPUT_RECORD {
+                EventType: KEY_EVENT as u16,
+                Event: INPUT_RECORD_0 { KeyEvent: key.0 },
+            })
+            .collect();
+        let length = u32::try_from(records.len()).map_err(io::Error::other)?;
+        let mut written = 0;
+        // SAFETY: every record is initialized, and the owned file keeps the
+        // handle live.
+        state::status(unsafe {
+            WriteConsoleInputW(
+                self.0.as_raw_handle(),
+                records.as_ptr(),
+                length,
+                &mut written,
+            )
+        })
+    }
+
     fn waiting_records(&self) -> io::Result<u32> {
         let mut count = 0;
         // SAFETY: The count is writable, and the owned file keeps the handle live.
@@ -246,6 +321,31 @@ impl ConsoleInput {
             WAIT_FAILED => Err(io::Error::last_os_error()),
             status => Ok(status == WAIT_OBJECT_0),
         }
+    }
+
+    /// Takes the record at the head of the console queue when it is a key
+    /// with a virtual key or a scan code, such as a modifier pressed alone.
+    /// A VT character packet and any other record stay for the caller.
+    pub fn take_key(&self) -> io::Result<Option<EncodedKey>> {
+        let mut record = INPUT_RECORD::default();
+        let mut count = 0;
+        let handle = self.0.as_raw_handle();
+        // SAFETY: Both out-pointers refer to writable storage for one record.
+        if unsafe { PeekConsoleInputW(handle, &mut record, 1, &mut count) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let Some(key) = key_record(record).filter(|_| count == 1) else {
+            return Ok(None);
+        };
+        if key.wVirtualKeyCode == 0 && key.wVirtualScanCode == 0 {
+            return Ok(None);
+        }
+        // SAFETY: Same live handle and out-pointers as above. The caller is
+        // the console's reader, so the peeked record is still at the head.
+        if unsafe { ReadConsoleInputW(handle, &mut record, 1, &mut count) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(key_record(record).filter(|_| count == 1).map(EncodedKey))
     }
 
     /// Inspect the head of the console queue and consume it only if it is a

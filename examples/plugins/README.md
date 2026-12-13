@@ -2,13 +2,13 @@
 
 Most modules use plugin ABI 1, described in
 [ADR 0008](../../docs/adr/0008-wasm-plugin-runtime.md#production-analysis-abi),
-behind version 3 manifests that contribute ordinary editor commands. `byte-map`,
-`entropy-map`, and `same-bytes` use plugin ABI 2 for resident views. The pure
-`base64-decoder` service retains a version 2 manifest because it has no
-standalone user action; its migrated consumer contributes the command. The
+and contribute ordinary editor commands. `byte-map`, `entropy-map`, and
+`same-bytes` use plugin ABI 2 for resident views. The `base64-decoder` service
+has no standalone user action; its consumer contributes the command. The
 integrated contract is specified by
-[ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each
-directory holds the Rust source, built `.wasm` module, and manifest.
+[ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each directory
+holds Rust source, a schema 4 authoring `.manifest`, and one ready-to-load
+binary `.hxe` containing both the compiled module and its metadata.
 [Extension coverage](../../docs/extension-coverage.md) says what a module can
 do and what it still cannot.
 
@@ -50,30 +50,32 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 
 ## Get the plugin files
 
-Each plugin needs two files from its directory:
+Download one `<plugin>.hxe` file from its directory. It contains the compiled
+WebAssembly module and its schema 4 metadata in the `hiewbie.manifest` custom
+section. No companion file is needed.
 
-| File | Purpose |
-| --- | --- |
-| `<plugin>.hxe` | The manifest: the plugin's name, module filename, settings, and expected SHA-256. |
-| `<plugin>.wasm` | The executable WebAssembly module. |
-
-Use the links in the plugin's README, open each file's GitHub page, and choose
-**Download raw file**. Save both files in the same local directory, keeping the
-original filenames. Download the pair from the same commit or branch revision;
-mixing versions can cause a module hash mismatch. If you have cloned the
-repository, the files are already in `examples/plugins/<plugin>/`.
+Use the link in the plugin's README, open the file's GitHub page, and choose
+**Download raw file**. You can rename the download while keeping the `.hxe`
+suffix. If you have cloned the repository, the file is already in
+`examples/plugins/<plugin>/`. The adjacent `.manifest` is source metadata for
+authors and is not loaded by the editor.
 
 The file you want to inspect is a separate file. Open that in Hiewbie, then load
 the plugin through **Extensions**. For example, `program.exe` is the input and
-`mz-header.hxe` plus `mz-header.wasm` provide its header viewer.
+`mz-header.hxe` provides its header viewer.
+
+Permissions belong to the plugin identity and the SHA-256 of the entire `.hxe`.
+Renaming an unchanged file preserves its identity. Rebuilding the code or
+changing embedded metadata creates a new digest and requires a new permission
+decision. An old text `.hxe` or a bare `.wasm` is not an installable extension.
 
 ## Run
 
 ### Native terminal
 
-Install an example once with F11 or Ctrl+N, F2, and its manifest path. For
-`int3-runs`, use `examples/plugins/int3-runs/int3-runs.hxe`; the editor reads
-the adjacent `.wasm` automatically. Return to the editor, press **F1**, then
+Install an example once with F11 or Ctrl+N, F2, and its `.hxe` path. For
+`int3-runs`, use `examples/plugins/int3-runs/int3-runs.hxe`. Return to the
+editor, press **F1**, then
 **/**, enter `extension.int3-runs.find`, and press Enter. Enter on a finding
 jumps to it. Later sessions discover installed native contributions when the
 normal command index first opens; F11 is still the management and explicit-run
@@ -94,7 +96,7 @@ For automatic discovery, see the
 The catalog accepts up to 16 local extensions, in addition to its two bundled
 entries. Install a selection of examples that fits this limit.
 
-After registration, a version 3 contribution uses the ordinary command index:
+After registration, a contributed command uses the ordinary command index:
 press **F1**, then **/**, type its `extension.<plugin>.<command>` ID, and press
 **Enter**. Every non-service example guide documents its exact ID and workflow;
 `base64-decoder` deliberately remains a service reached through the
@@ -111,11 +113,8 @@ priority, and the command index remains the fallback.
    file** or **Open** to choose the file you want to inspect. Choose a file of
    the kind listed in the plugin's README; the built-in ELF sample, for example,
    does not contain MZ/PE headers or PNG chunks.
-2. Click **Extensions**, then **Load manifest**.
-3. In that **one file chooser, select both files together**: for example,
-   `mz-header.hxe` **and** `mz-header.wasm`. Hold **Command (⌘)** while clicking
-   on macOS, or **Ctrl** on Windows/Linux, then click **Open**. Loading them in
-   two separate attempts does not work.
+2. Click **Extensions**, then **Load extension**.
+3. Select one `.hxe`, for example `mz-header.hxe`, and click **Open**.
 4. Run the stable `extension.<plugin>.<command>` identity from the ordinary
    **Tools** menu, the byte/instruction context menu, or **Commands → Advanced
    commands**. Fill requested values when its task form appears. A result row
@@ -128,12 +127,11 @@ it. Escape closes a one-shot result; invoking its command again starts a fresh
 run with the remembered values that the manifest permits. Unloading an
 extension removes its commands, views, jobs, and owned transient marks.
 
-Load one plugin pair per chooser operation. To use
+Load one `.hxe` per chooser operation. To use
 [Base64 text](base64-text/README.md), load its
 [decoder service](base64-decoder/README.md) first, then load Base64 text in a
-second operation. If the editor asks you to
-select a module together with the manifest, check that both were selected and
-that the `.wasm` filename has no added suffix such as `(1)`.
+second operation. Each extension is self-contained; the separate decoder is a
+declared service dependency used by this particular example.
 
 Block plugins need a completed block in **Hex** or **Code**: move to its first
 byte, press `*`, move to its last byte, and press `*` again. Extensions are
@@ -156,7 +154,7 @@ these and other plugin-specific limits.
 
 This example is one of the 25 native Linux x86_64 PTY recordings. The
 application was built from
-[`40bee4b`](https://github.com/stokaro/hiewbie/commit/40bee4b5d1bda38da1cb360def75eb1220803f1d).
+[`1baa472`](https://github.com/stokaro/hiewbie/commit/1baa472866b492997113ecf93710fcbff73cbece).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
 fields, folds and unfolds sections, marks both signatures, and jumps to the
 PE signature at `0x80`.
@@ -276,11 +274,27 @@ rustup target add wasm32-unknown-unknown
 examples/plugins/build.sh
 ```
 
-The script rebuilds each module and writes its SHA-256 into the manifest.
-`examples/plugins/build.sh --check` rebuilds without copying and fails if a
-module differs from the checked-in file. CI runs the check on Linux; the
-checked-in modules were built on macOS ARM64; CI compares them with a Linux
-x64 build.
+The script compiles each module and packages it with its adjacent `.manifest`
+into the final `.hxe`. It also packages the data-only key-map examples.
+`examples/plugins/build.sh --check` rebuilds without replacing the checked-in
+artifacts and fails if any complete `.hxe` differs. CI runs this check on Linux.
+
+For a single plugin, use the same packaging command with its compiled module:
+
+```sh
+cargo xtask extension pack \
+  --manifest examples/plugins/int3-runs/int3-runs.manifest \
+  --module target/example-plugins/wasm32-unknown-unknown/release/hiewbie_example_int3_runs.wasm \
+  --output int3-runs.hxe
+```
+
+The source metadata starts with `hiewbie-extension 4` and `kind=plugin`.
+It has no module path or stored checksum: the host derives the digest from the
+complete artifact it reads. Raw compiler `.wasm` files are build intermediates.
+The packer validates the module and metadata together, and refuses an input
+module that already contains `hiewbie.manifest`. Distribute the resulting
+`.hxe` only. `cargo xtask extension inspect int3-runs.hxe` displays its embedded
+metadata and computed identity.
 
 Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.

@@ -13311,7 +13311,7 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
     let manifest = directory.path().join("café.hxe");
     std::fs::write(
         &manifest,
-        "hiewbie-extension 1\nid=example\nname=Test complement\noperation=invert-block\n",
+        hiewbie_core::extensions::pack("hiewbie-extension 4\nkind=operation\nid=example\nname=Test complement\noperation=invert-block\n", None).unwrap(),
     )
     .unwrap();
     control(&mut ui, KeyCode::Char('k'));
@@ -13329,7 +13329,7 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
     }
     let _ = screen(&mut ui, 2, 3);
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("Load a local .hxe manifest"));
+    assert!(screen(&mut ui, 80, 25).contains("Load a binary .hxe extension"));
     key(&mut ui, KeyCode::Char(' '));
     assert!(ui.has_input_caret());
     let path = manifest.to_str().unwrap();

@@ -6,12 +6,16 @@
 //! that version, so every packet has a smallest and a current size.
 //!
 //! The definitions here are written from the layout that SDK 0.54 documents.
+//! Modules are told SDK 0.52, the version HIEW 8.63 reports; the larger
+//! packets of 0.54 still work.
 //! Nothing here dereferences a pointer: the helper copies bytes out of the
 //! module, these functions read and fill them, and the helper copies the
 //! results back.
 
-/// The SDK version offered to modules.
-pub const SDK_VERSION: (u8, u8) = (0, 54);
+/// The SDK version offered to modules: the one HIEW 8.63 reports. SDK 0.53
+/// and 0.54 came with later releases (0.54 with HIEW 8.86), and a module may
+/// choose what to use by this number.
+pub const SDK_VERSION: (u8, u8) = (0, 52);
 
 /// The HIEW version reported to modules. Modules check it against the release
 /// they were written for, so it names the release hiewbie follows.
@@ -1029,7 +1033,9 @@ mod tests {
     fn host_information_carries_versions_gate_and_path() {
         let bytes = host_info(0x1234, 3, b"C:\\hem\\x.hem");
         assert_eq!(u32_at(&bytes, 0), 296);
-        assert_eq!((bytes[6], bytes[7]), HIEW_VERSION);
+        // HIEW 8.63 tells modules SDK 0.52.
+        assert_eq!((bytes[4], bytes[5]), (0, 52));
+        assert_eq!((bytes[6], bytes[7]), (8, 63));
         assert_eq!(u32_at(&bytes, 8), 0x1234);
         assert_eq!(i32_at(&bytes, 12), 3);
         assert_eq!(c_string(&bytes[16..276]), b"C:\\hem\\x.hem");

@@ -1,0 +1,1639 @@
+{
+  "schema_version": 1,
+  "purpose": "Original HEM modules that hiewbie's compatibility checks run (#585)",
+  "reproduction": "scripts/hem_corpus.py fetch, then prepare; pin accepts new bytes",
+  "note": "The pinned hashes describe the files these URLs served when they were pinned. They are not proven byte-identical to the Exetools attachments. old-dos.ru redirects HTTPS to HTTP, so the pins are the only integrity check.",
+  "descriptions": [
+    "https://jeyndoe.github.io/edump/pages/action=vthread&forum=3&topic=25205&page=0.html",
+    "http://old-dos.ru/files/file_3412.html",
+    "http://old-dos.ru/files/file_184.html",
+    "http://old-dos.ru/files/file_3110.html",
+    "http://old-dos.ru/files/file_6179.html",
+    "https://www.hiew.ru/hem.html"
+  ],
+  "variants": [
+    {
+      "id": "dosprog-crack",
+      "plugin": "crack",
+      "name": "CRACK.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.004a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=44328",
+      "support": "included",
+      "archive": {
+        "name": "HEM_crack.ver.0.004a.English.rar",
+        "format": "rar",
+        "size": 12350,
+        "sha256": "952acc4123f345dc721dc1d8c423e50c0dba6d2bf288b9575fae298a5f992bb5"
+      },
+      "files": [
+        {
+          "path": "crack.hem",
+          "size": 12800,
+          "sha256": "decafcb5b7254afabc44353772fe22e04532d8943045fc05b149725ab52bb67a",
+          "kind": "module"
+        },
+        {
+          "path": "READ.---",
+          "size": 714,
+          "sha256": "c2f6fe7e19417e7c319aad2381c306cdf990277ca7401dc331fb6fb70eac397b",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "crack.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Crack",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              " CRACK v.0.004a (c).SVD. "
+            ],
+            "about_version": "0.004a",
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-goto",
+      "plugin": "goto",
+      "name": "GOTO.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "0.001a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=18061",
+      "support": "included",
+      "archive": {
+        "name": "HEM_goto.ver.0.001a.English.rar",
+        "format": "rar",
+        "size": 5957,
+        "sha256": "8ec64b786dfd68191e3736806cf375271e5f3dd1941f23f6fa942c9a6522ff09"
+      },
+      "files": [
+        {
+          "path": "GOTO.HEM",
+          "size": 7680,
+          "sha256": "f57a1b63da1dfa5a690891c8439ecd2978bede8dd3bab95c3aaf577da333b2d9",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "GOTO.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-rwe",
+      "plugin": "pe-rwe",
+      "name": "PE_RWE.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "1.0",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=18034",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_rwe.ver.1.0.English.rar",
+        "format": "rar",
+        "size": 4593,
+        "sha256": "061169f82c5834d39796117b0296446634d2bcb57970050582761e67bedfce8e"
+      },
+      "files": [
+        {
+          "path": "PE_RWE.HEM",
+          "size": 6144,
+          "sha256": "9e1acad78120c1b7837ccdb77133b113f97e6011af6d3cda47322be0e2501e25",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_RWE.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-tails",
+      "plugin": "pe-tails",
+      "name": "PE_TAILS.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "1.0",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=18038",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_tails.ver.1.0.English.rar",
+        "format": "rar",
+        "size": 4579,
+        "sha256": "09aeadf25e5febb27643e2e2267819599f947834eb64fb72c27f3cd20d08ef1f"
+      },
+      "files": [
+        {
+          "path": "PE_TAILS.HEM",
+          "size": 5632,
+          "sha256": "075151f7d1d470269d311221d349a0c200ec7fe8105937adbdb63e6c2e0a7761",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_TAILS.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-tail",
+      "plugin": "pe-tail",
+      "name": "PE_TAIL!.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.000a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=25428",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_tail!.ver.0.000a.English.rar",
+        "format": "rar",
+        "size": 4920,
+        "sha256": "87e14274958b22296b8da638edc7271efab8654fbb5e082cc6f4b868ffff6971"
+      },
+      "files": [
+        {
+          "path": "PE_TAIL!.HEM",
+          "size": 4608,
+          "sha256": "33c760b71d2538cbf39424a69b853c06a5c6968b6bc7b3d4198ff5a756f44012",
+          "kind": "module"
+        },
+        {
+          "path": "READ.---",
+          "size": 1178,
+          "sha256": "d3ba74fcd3fb0d765686864957b88ed8de865fe8a14c7d1b562d171d238c54ff",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_TAIL!.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "PE Section Tail?",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              "PE Section Tail address?",
+              "Version 0.000a (c).SVD.,2021",
+              "- Detects if address in PE/PE+ section \"tail\"."
+            ],
+            "about_version": "0.000a",
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-hints",
+      "plugin": "pe-hints",
+      "name": "PE_HINTS.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "1.0",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=18036",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_hints.ver.1.0.English.rar",
+        "format": "rar",
+        "size": 5783,
+        "sha256": "177d42205fb6305954264a3ec76994eb99220d55e3d9e3957f7e4e7c75c62ebe"
+      },
+      "files": [
+        {
+          "path": "PE_HINTS.HEM",
+          "size": 7168,
+          "sha256": "99262b4641aed1202aa6aaaa0eb0d06c9fcfe9891f94e4bdb5e8f8354dd5f6d8",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_HINTS.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-ovl",
+      "plugin": "pe-ovl",
+      "name": "PE_OVL.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "1.0",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=18037",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_ovl.ver.1.0.English.rar",
+        "format": "rar",
+        "size": 5945,
+        "sha256": "e4208dd8a783ab8f16b6e9a615c3d71a8b9b99d7460069dc6b8a2a09fc79e56d"
+      },
+      "files": [
+        {
+          "path": "PE_OVL.HEM",
+          "size": 7168,
+          "sha256": "a9efa131ddc807e21e4a910a8e75b3c5bb6631f751bd83c9dd1b603414b56d50",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_OVL.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-aslr",
+      "plugin": "pe-aslr",
+      "name": "PE_ASLR.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "1.0",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=18035",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_aslr.ver.1.0.English.rar",
+        "format": "rar",
+        "size": 4579,
+        "sha256": "65ed610cc6b3df75a93a7bd637a86d2d4450f019f9311ddb6b89edd124edd6ed"
+      },
+      "files": [
+        {
+          "path": "PE_ASLR.HEM",
+          "size": 6144,
+          "sha256": "58d638e1d49f47e452d2c4953790e546ba1af05a4950881c4b43c5542285916d",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_ASLR.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-block",
+      "plugin": "block",
+      "name": "BLOCK.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "0.000a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=15990",
+      "support": "included",
+      "archive": {
+        "name": "HEM_block.ver.0.000a.English.rar",
+        "format": "rar",
+        "size": 8145,
+        "sha256": "883a87b788a43b5de3c33e1398dea01c36b8153dd9a0dff9b4de03b39156ec42"
+      },
+      "files": [
+        {
+          "path": "BLOCK.HEM",
+          "size": 7680,
+          "sha256": "682ff6e23e86a807ca8695f47a9a22f95c0396f7f5f6985fc669475a05048726",
+          "kind": "module"
+        },
+        {
+          "path": "READ.---",
+          "size": 61,
+          "sha256": "53945a6b30c6d45cddbc8aefe767f4ce29340d295ea478e0a646bfd7153b7447",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "BLOCK.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-bl-md5",
+      "plugin": "bl-md5",
+      "name": "BL_MD5.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "0.000a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=16019",
+      "support": "included",
+      "archive": {
+        "name": "HEM_block_MD5.ver.0.000a.English.rar",
+        "format": "rar",
+        "size": 12808,
+        "sha256": "5dc01601c7e956d13e02877f2397e0f1843d70110a6a06a9c367e1e0e2aa7ac0"
+      },
+      "files": [
+        {
+          "path": "BL_MD5.HEM",
+          "size": 12288,
+          "sha256": "f20931f3f939e0fb16acf7e60964fc45b086d8a243abf3e4d583b477f21ae430",
+          "kind": "module"
+        },
+        {
+          "path": "READ.---",
+          "size": 103,
+          "sha256": "2b1ebc14babb3a19ed75628c5d0b0efdb5edd9b556f02418d29d37b71a20ca18",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "BL_MD5.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-mbytes2",
+      "plugin": "mbytes2",
+      "name": "MBYTES2.HEM",
+      "collection": "dosprog",
+      "author": null,
+      "author_source": "not known until the module reports its about text",
+      "rebuild": null,
+      "declared_version": "0.001a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=22300",
+      "support": "included",
+      "archive": {
+        "name": "HEM_mbyte2.ver.0.001a.English.rar",
+        "format": "rar",
+        "size": 8999,
+        "sha256": "5c167e45702c101da72d194b26de25a0276749f93fe81e83fd5c125b8b7f1da8"
+      },
+      "files": [
+        {
+          "path": "MBYTES2.HEM",
+          "size": 9728,
+          "sha256": "d9c176f933e2840adf2b36be74a99b196be329e9927aa21ec8f05cf82a055ae1",
+          "kind": "module"
+        },
+        {
+          "path": "READ.---",
+          "size": 287,
+          "sha256": "711c5c7d4f1f015d37cdcf1701d7c98a95779767006045356aa49b7bffb6acde",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "MBYTES2.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Marked bytes to C/Asm/Raw Source",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              "Copies to clipboard Hex string of Selection    "
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-kbd-cyr",
+      "plugin": "kbd-cyr",
+      "name": "KBD_CYR.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "KBD_CYR.TXT in the archive",
+      "rebuild": null,
+      "declared_version": "0.001a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=17502",
+      "support": "included",
+      "archive": {
+        "name": "_HEM_kbd_cyr.ver.0.001a.Multi (rus).rar",
+        "format": "rar",
+        "size": 11789,
+        "sha256": "151a9fec80541d47951ac682c6b4a6733844bf187ead59e4a23745a13f6adb47"
+      },
+      "files": [
+        {
+          "path": "KBD_CYR.HEM/KBD_CYR.HEM",
+          "size": 7168,
+          "sha256": "a73b7da217ad5b18564f240e097a8e25fa43447c4fcb55ec735f4de01dd27e33",
+          "kind": "module"
+        },
+        {
+          "path": "KBD_CYR.HEM/KBD_CYR.PNG",
+          "size": 3134,
+          "sha256": "54137800df2d9accef24939e7cc6071f5a5d795ad8882d2c167292ede6097039",
+          "kind": "file"
+        },
+        {
+          "path": "KBD_CYR.HEM/KBD_CYR.TXT",
+          "size": 3707,
+          "sha256": "41d6232bd60cfa4303a4cda759a9d85f9b4679e6bdecb196d684150cd4f6450f",
+          "kind": "document"
+        },
+        {
+          "path": "KBD_CYR.HEM/KBD_CYR.WIN",
+          "size": 3707,
+          "sha256": "93616878098d3b9098a644c893569b5264c420454ed4884853742397c447f7f1",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "KBD_CYR.HEM/KBD_CYR.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load",
+            "ReadConsoleInputA_cyr",
+            "is_kbd_hot",
+            "is_kbd_hot1",
+            "is_kbd_hot2"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [
+        "KBD_CYR.HEM/KBD_CYR.TXT"
+      ],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-sector",
+      "plugin": "sector",
+      "name": "SECTOR.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.000a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=21246",
+      "support": "excluded",
+      "support_reason": "It reads sectors of a disk, which needs administrator rights and raw disk access.",
+      "archive": {
+        "name": "HEM_sector.ver.0.000a.English.rar",
+        "format": "rar",
+        "size": 15162,
+        "sha256": "7cec7f1b7b97bf0d13af4762817e4d888aa32a926a2fbe0ace7eb39ebade1bd1"
+      },
+      "files": [
+        {
+          "path": "SECTOR.HEM",
+          "size": 14848,
+          "sha256": "77610799bd1e9b89e16f723c387f5ede1bd695731931108441cbc198acf917cc",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "SECTOR.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "SECTOR.HEM - Reads sector(s) of drive to a file",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              "SECTOR (c).SVD.,2020",
+              "Reads sector(s) of drive to file",
+              "(then open its file manually)   "
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-split",
+      "plugin": "pe-split",
+      "name": "PE_SPLIT.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.000a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=21271",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_split.ver.0.000a.English.rar",
+        "format": "rar",
+        "size": 21799,
+        "sha256": "bf284c8bb210bb0eba02dda12ce555604b91e90b6db2afef3c012bf42f1cb69d"
+      },
+      "files": [
+        {
+          "path": "PE_SPLIT.HEM",
+          "size": 21504,
+          "sha256": "d307294f445e5c64d3e2fbc063d4d6abea6ce33970bf9f4ae9ab4598e330a670",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_SPLIT.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "PE_SPLIT.HEM - Split & Join PE EXE",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              "PE_SPLIT (c).SVD.,2020",
+              "Split PE EXE into sections files",
+              "PE SPLIT/JOIN (c)A.Quincey,1998"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-bl-file",
+      "plugin": "bl-file",
+      "name": "BL_FILE.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.0",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=21283",
+      "support": "included",
+      "archive": {
+        "name": "HEM_block_to_file.ver.1.0.English.rar",
+        "format": "rar",
+        "size": 11582,
+        "sha256": "3e42cab83d6adf29b89a25856ea8e952518825ac1196cdede7b7acd916e752f4"
+      },
+      "files": [
+        {
+          "path": "BL_FILE.HEM",
+          "size": 11264,
+          "sha256": "0740d3e14e683d1bec9dc04b6ee979de58dfe91dd91e918fff4cc43a6d99d8bb",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "BL_FILE.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Write block to file",
+            "version": "1.00",
+            "sdk": "0.52",
+            "about": [
+              "BL_FILE (c).SVD.,2020",
+              "Write marked block to file",
+              "with filename as hex address of block"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-time",
+      "plugin": "pe-time",
+      "name": "PE_TIME.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.0",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=21269",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_time.ver.1.0.English.rar",
+        "format": "rar",
+        "size": 5138,
+        "sha256": "91005816b8adeb38321e7fcaf1f14bece7300e901c201bf75d87cbc738306a19"
+      },
+      "files": [
+        {
+          "path": "PE_TIME.HEM",
+          "size": 6656,
+          "sha256": "a41908dcf7f30833bf352d650d535b37860297fdb9aa129065efd964289c848f",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_TIME.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "pec1",
+            "pec2",
+            "pec3",
+            "pec4",
+            ".pec",
+            ".rsrc"
+          ],
+          "packer": "PECompact",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "PE LinkTime <-> FileTime.",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              "PE_TIME.HEM v.1.0 (c).SVD.",
+              "Sets PE FileTime as LinkTime and vice versa"
+            ],
+            "about_version": "1.0",
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-pe-win9x",
+      "plugin": "pe-win9x",
+      "name": "PE_Win9x.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.001a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=22653",
+      "support": "included",
+      "archive": {
+        "name": "HEM_pe_Win9x.ver.0.001a.English.rar",
+        "format": "rar",
+        "size": 3660,
+        "sha256": "bcd040d10e0182eba72ab7ccc99a0fd2675c0a2bf4ed08812372838e9cb374f2"
+      },
+      "files": [
+        {
+          "path": "PE_WIN9X.HEM",
+          "size": 3584,
+          "sha256": "8061f202f7090a66ca693420c94d472f84428b9d69767a86751e37bb8f42d5ba",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "PE_WIN9X.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "PE Win9x",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              "PE Win9x (c).SVD.",
+              "Sets OSver/OSsub to 1/4 for run on Win9x+"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-locate",
+      "plugin": "locate",
+      "name": "Locate.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.001a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=25653",
+      "support": "included",
+      "archive": {
+        "name": "HEM_locate.ver.0.001a.English.rar",
+        "format": "rar",
+        "size": 4557,
+        "sha256": "bbee162f9cd65e93c660fafe9587dd1ec327861b03f613ba90547e1d8e13fcbe"
+      },
+      "files": [
+        {
+          "path": "locate.HEM",
+          "size": 5632,
+          "sha256": "7f869455e168e8c06474e404b2c9370ae19f5ed02337a841da961e6c3859a789",
+          "kind": "module"
+        },
+        {
+          "path": "READ.---",
+          "size": 190,
+          "sha256": "be2144d98f0c08dd92cdb8d0a0ed53089845ae2a5f22c32fc70303a472857680",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "locate.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Locate",
+            "version": "0.00",
+            "sdk": "0.50",
+            "about": [
+              "Locate v.0.001b by .SVD.,Kharkiv,Ukraine",
+              "Save address to file \".\\Locate.txt\"",
+              "Copy address to clipboard"
+            ],
+            "about_version": "0.001b",
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-cursor",
+      "plugin": "cursor",
+      "name": "cursor.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.001a",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=33688",
+      "support": "included",
+      "archive": {
+        "name": "_HEM_cursor.ver.0.001a.English.rar",
+        "format": "rar",
+        "size": 3438,
+        "sha256": "5b737c0cc74c6560667487ed1b4a1008ece3457a24561ed5d7857bcc85df18a4"
+      },
+      "files": [
+        {
+          "path": "cursor.HEM",
+          "size": 4608,
+          "sha256": "0f8af2da9c27e123da16fbde5df9a219d6fc2257e94d116636d1d2749d28a01f",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "cursor.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load",
+            "WriteConsoleOutputW_my"
+          ],
+          "imports": [
+            "KERNEL32.DLL"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "CURSOR",
+            "version": "2.00",
+            "sdk": "0.50",
+            "about": [
+              "CURSOR by .SVD."
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "svd-copyas",
+      "plugin": "copyas",
+      "name": "CopyAs.HEM",
+      "collection": "svd-rebuild",
+      "author": "Fernando Mercês",
+      "author_source": "the original release",
+      "rebuild": {
+        "of": "merces-copyas",
+        "by": ".SVD.",
+        "note": "compact rebuild published on old-dos.ru",
+        "source": "old-dos.ru download card"
+      },
+      "declared_version": "1.00",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=33274",
+      "support": "included",
+      "archive": {
+        "name": "HEM_CopyAs.ver.1.00.English.rar",
+        "format": "rar",
+        "size": 10764,
+        "sha256": "e087b05558d549b609570bb2e7d252be4f7269216d0a7143a3cde6f72b95fbf8"
+      },
+      "files": [
+        {
+          "path": "copyas.hem",
+          "size": 11776,
+          "sha256": "aa7d1197eb2f36c0fd83fa14e39321a5b27a3687e1e46244953131e0536a3a4d",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "copyas.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "svd-hashes",
+      "plugin": "hashes",
+      "name": "Hashes.HEM",
+      "collection": "svd-rebuild",
+      "author": "Fernando Mercês",
+      "author_source": "the original release",
+      "rebuild": {
+        "of": "merces-hashes",
+        "by": ".SVD.",
+        "note": "compact rebuild published on old-dos.ru",
+        "source": "old-dos.ru download card"
+      },
+      "declared_version": "1.02",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=33275",
+      "support": "included",
+      "archive": {
+        "name": "HEM_block_hashes.ver.1.02.English.rar",
+        "format": "rar",
+        "size": 11073,
+        "sha256": "0fb53ab261cd25d97f1f964fcef37c12799527ccad7ba6e7befa4061f5a1ea05"
+      },
+      "files": [
+        {
+          "path": "hashes.hem",
+          "size": 11776,
+          "sha256": "14a819389d0e9d7486ecdb6bc48ccd5b395dc6310914850a7d6d19817eafe3da",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "hashes.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "bcrypt.dll",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "svd-keyhelp",
+      "plugin": "keyhelp",
+      "name": "Keyhelp.HEM",
+      "collection": "svd-rebuild",
+      "author": "Tavis Ormandy",
+      "author_source": "the original release",
+      "rebuild": {
+        "of": "taviso-hiewkey",
+        "by": ".SVD.",
+        "note": "compact rebuild published on old-dos.ru",
+        "source": "old-dos.ru download card"
+      },
+      "declared_version": "1.02 fixed",
+      "declared_version_source": "old-dos.ru download card; the served file name carries the same version",
+      "url": "https://old-dos.ru/dl.php?id=33276",
+      "support": "included",
+      "archive": {
+        "name": "_HEM_Keyhelp.ver.1.02 (fixed).English.rar",
+        "format": "rar",
+        "size": 12238,
+        "sha256": "6b4107604c7246fe44cd2c6416d9e9405938a49f9cd1e1d8c553e961c2c6ed43"
+      },
+      "files": [
+        {
+          "path": "keyhelp.hem",
+          "size": 13312,
+          "sha256": "6e2262e3281e4f9612ffdd70f8a69b8f78ed4db37eb2cd2b835e4fdde2783f96",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "keyhelp.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "merces-copyas",
+      "plugin": "copyas",
+      "name": "CopyAs.hem",
+      "collection": "author-release",
+      "author": "Fernando Mercês",
+      "author_source": "the GitHub repository",
+      "rebuild": null,
+      "declared_version": "2.00",
+      "declared_version_source": "GitHub release tag",
+      "url": "https://github.com/merces/hem-copyas/releases/download/v2.00/hem-copyas-v2.00.zip",
+      "support": "included",
+      "archive": {
+        "name": "hem-copyas-v2.00.zip",
+        "format": "zip",
+        "size": 130477,
+        "sha256": "5e0f78246deb62a016c821845edd877d91d7a925fa6e28d1627a34778aec89ed"
+      },
+      "files": [
+        {
+          "path": "hem-copyas/assets/hem-copyas_200.png",
+          "size": 70885,
+          "sha256": "c46445dbede5e40c6dcac5e88b689fe09014dda7a5fc0c34173d216c2e723548",
+          "kind": "file"
+        },
+        {
+          "path": "hem-copyas/CopyAs.hem",
+          "size": 113152,
+          "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579",
+          "kind": "module"
+        },
+        {
+          "path": "hem-copyas/LICENSE.txt",
+          "size": 35823,
+          "sha256": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
+          "kind": "document"
+        },
+        {
+          "path": "hem-copyas/README.md",
+          "size": 540,
+          "sha256": "c5d51e650434a053a414c561a487b90bd91de538cb17efcd6aa811ef0975e32c",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "hem-copyas/CopyAs.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll",
+            "USER32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": true,
+          "file_version": null,
+          "reported": {
+            "name": "CopyAs",
+            "version": "2.00",
+            "sdk": "0.53",
+            "about": [
+              "========================================",
+              "Copy data in multiple formats",
+              "Fernando Merces - github.com/merces/hem-copyas"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "hem-copyas/LICENSE.txt",
+        "hem-copyas/README.md"
+      ],
+      "license": "hem-copyas/LICENSE.txt: GNU GENERAL PUBLIC LICENSE"
+    },
+    {
+      "id": "merces-hashes",
+      "plugin": "hashes",
+      "name": "Hashes.hem",
+      "collection": "author-release",
+      "author": "Fernando Mercês",
+      "author_source": "the GitHub repository",
+      "rebuild": null,
+      "declared_version": "2.00",
+      "declared_version_source": "GitHub release tag",
+      "url": "https://github.com/merces/hem-hashes/releases/download/v2.00/hem-hashes_v2.00.zip",
+      "support": "included",
+      "archive": {
+        "name": "hem-hashes_v2.00.zip",
+        "format": "zip",
+        "size": 78787,
+        "sha256": "4180bcb2231b04340b3a7ce643425444b31082916008f5d1da170e7cbf62d9ae"
+      },
+      "files": [
+        {
+          "path": "hem-hashes/Hashes_200.hem",
+          "size": 116224,
+          "sha256": "6b9bff31b5f59bd2566e904f63e555d494b323ed67ba72f39418c85110572474",
+          "kind": "module"
+        },
+        {
+          "path": "hem-hashes/LICENSE.txt",
+          "size": 35823,
+          "sha256": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
+          "kind": "document"
+        },
+        {
+          "path": "hem-hashes/README.md",
+          "size": 2440,
+          "sha256": "24b66ad35c4d29b335d3d6faf85d8ac51126647d6c6b2c34cc2038a9b45bc2d0",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "hem-hashes/Hashes_200.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "bcrypt.dll",
+            "KERNEL32.dll",
+            "USER32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": true,
+          "file_version": null,
+          "reported": {
+            "name": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256",
+            "version": "2.00",
+            "sdk": "0.53",
+            "about": [
+              "========================================",
+              "Calculate common hashes of files and blocks",
+              "Fernando Merces - github.com/merces"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "hem-hashes/LICENSE.txt",
+        "hem-hashes/README.md"
+      ],
+      "license": "hem-hashes/LICENSE.txt: GNU GENERAL PUBLIC LICENSE"
+    },
+    {
+      "id": "taviso-hiewkey",
+      "plugin": "keyhelp",
+      "name": "keyhelp.hem",
+      "collection": "author-release",
+      "author": "Tavis Ormandy",
+      "author_source": "the GitHub repository",
+      "rebuild": null,
+      "declared_version": "0.1",
+      "declared_version_source": "GitHub release tag",
+      "url": "https://github.com/taviso/hiewkey/releases/download/v0.1/hiewkey.zip",
+      "support": "included",
+      "archive": {
+        "name": "hiewkey.zip",
+        "format": "zip",
+        "size": 157176,
+        "sha256": "0f161b5f665665dcaa8d54632db69503a12804caa50fb6bae7e553c4292a55d7"
+      },
+      "files": [
+        {
+          "path": "keyhelp.hem",
+          "size": 511488,
+          "sha256": "afb84a43da6a499e9c6571eb8fddcd0f1b05d47153420e2a230716d7ce2d6901",
+          "kind": "module"
+        },
+        {
+          "path": "README.md",
+          "size": 519,
+          "sha256": "5a8c3833c14b3b82899070c7c29c93b8555535da7b14e251eb43f36f45dcb169",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "keyhelp.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "USER32.dll",
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".idata",
+            ".gfids",
+            ".00cfg",
+            ".rsrc",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": true,
+          "file_version": "1.0.0.0",
+          "reported": {
+            "name": "Hiew Keyboard Helper",
+            "version": "0.00",
+            "sdk": "0.53",
+            "about": [
+              "This plugin can send key combinations that",
+              "dont work on alternative terminals."
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "README.md"
+      ],
+      "license": "none found"
+    }
+  ]
+}

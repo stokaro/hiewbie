@@ -20,18 +20,15 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [png-chunks.hxe](png-chunks.hxe) and
-[png-chunks.wasm](png-chunks.wasm) with **Download raw file** on GitHub. Save
-both together with the exact filenames, from the same revision, so the
-manifest's checksum matches the module. No build is needed to use them.
+Download [png-chunks.hxe](png-chunks.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Use in the browser
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and open `image.png`.
-2. Choose **Extensions → Load manifest**, then select **both** `png-chunks.hxe`
-   and `png-chunks.wasm` in **one chooser**. Use **Command-click** on macOS or
-   **Ctrl-click** on Windows/Linux to select both files, then choose **Open**.
-   Do not load them in separate steps.
+2. Choose **Extensions → Load extension** and select `png-chunks.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.png-chunks.inspect`, and choose **Run**.
 4. Read the chunk list: a normal image starts with `IHDR`, contains one or more
@@ -47,7 +44,7 @@ the editor's built-in inspection page instead.
 
 1. Run `hiewbie image.png`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `png-chunks.hxe`
-   and press **Enter**. Keep `png-chunks.wasm` beside it.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.png-chunks.inspect`, and press **Enter**. On later visits with
    the plugin loaded, **F8** also opens it directly for the PNG.
@@ -66,7 +63,7 @@ hiewbie --run-extension examples/plugins/png-chunks/png-chunks.hxe \
 ```
 
 The report contains chunk rows, field findings and a summary of wrong or
-unchecked CRCs. Adjust the manifest path for a downloaded plugin pair.
+unchecked CRCs. Adjust the extension path for a downloaded plugin file.
 
 ## Colors and limits
 

@@ -15,11 +15,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the files
 
-Download [block-sum.hxe](block-sum.hxe) and [block-sum.wasm](block-sum.wasm).
-On GitHub, open each file and use **Download raw file**. Keep both filenames
-unchanged and download the pair from the same repository revision: the manifest
-names the module and checks its SHA-256. Keep them together in one directory.
-The module is already built; Rust is not needed to use it.
+Download [block-sum.hxe](block-sum.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Example
 
@@ -45,10 +43,8 @@ The exact byte selection matters: including a line ending changes the result.
 
 1. Open the file in [Hiewbie online](https://online.hiewbie.com/) and switch to
    **Hex** or **Code**. Mark the block with `*` at its first and last bytes.
-2. Choose **Extensions → Load manifest**. Select **both** `block-sum.hxe`
-   and `block-sum.wasm` in **one file-chooser selection**; use Command-click on
-   macOS or Ctrl-click on Windows/Linux, then click **Open**. Loading the two
-   files separately does not work.
+2. Choose **Extensions → Load extension** and select `block-sum.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.block-sum.checksum`, and click **Run**. Loading through
    Extensions is a one-time registration step; ordinary use goes through the
@@ -63,11 +59,11 @@ The catalog entry needs a completed block selection outside Text mode.
 
 Run `hiewbie checksum.txt`, switch to Hex or Decode, and mark the first and last
 bytes with `*`. Install the plugin once with **F11** or **Ctrl+N**, then **F2**:
-enter the path to `block-sum.hxe` and keep `block-sum.wasm` beside it. Return to
-the editor with **Esc**. For ordinary use press **F1**, then **/**, type
+enter the path to `block-sum.hxe` and press **Enter**. Return to the editor
+with **Esc**. For ordinary use press **F1**, then **/**, type
 `extension.block-sum.checksum`, and press **Enter**. Use **Left/Right** to
 choose the checksum and **Enter** to run it. **F1** in the checksum form shows
-the module's help. A manifest in the installed-extension directory is
+the module's help. An extension in the installed-extension directory is
 discovered when the command index first opens, so F11 is not required on later
 sessions.
 
