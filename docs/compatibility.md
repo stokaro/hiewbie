@@ -511,8 +511,12 @@ helper. Opt-in local profiles also run user-supplied PeEntryPointHere 1.05 and
 XorBlock 1.00 through exact service allow lists and a bounded guest heap; their
 accepted byte results match licensed HIEW 8.63 on the same generated input. The
 portable process also admits only the 22 Win32 services dynamically measured
-for those workflows; other services and unknown shim references stop with a
-stable diagnostic before dispatch. Such a failed guest call retires its module
+for those workflows. A separate generated-fixture profile adds only the 16
+deterministic compiler-runtime services reached by that fixture. Other services
+and unknown shim references stop with a stable diagnostic before dispatch. The
+fork rejects malformed external PE section, import, and relocation layouts
+before mapping, and resolves its known fibers API-set alias internally without
+opening another file. Such a failed guest call retires its module
 instance without attempting another guest entry or unload call; a successor
 starts from clean machine and gateway state. Document reads and writes share a
 cumulative 256 MiB requested-byte ceiling, and an over-limit request stops

@@ -53,18 +53,24 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`7e262b134ab069d8d555a473ad56a25aeaa3b1e1`, derived from the upstream revision
+`11ce9622881a316723059af8568a55903800c53c`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 `.hem` name preservation, the x86 and SSE operations reached by invoking the
 generated fixture (including complete `SETcc` and 32-bit `CMOVcc`), bounded
 Windows-1252 and UTF-8 conversion, and loaded-module ranges for callback
-validation. The fork also corrects the `NEG` sign and overflow flags required
-by the fixture's signed decimal formatter. The x86 dispatcher accepts a
-host-selected Win32 service allowlist and reports unlisted services, unknown
-shim references, malformed syscall stacks, and an exhausted scheduler as
-stable machine errors instead of entering incomplete handlers or panicking.
+validation. It now includes checked external-PE preflight, resolves the fibers
+API-set contract internally without a host filesystem read, and implements the
+fixture-reached `MOVUPS`, `MOVDQA`, `PXOR`, `MOVQ`, `PCMPEQB`, `PAND`, `PANDN`,
+`POR`, `MOVDQU`, `MOVSS`, `MOVLHPS`, and `SHUFPS` operations. The fork also
+corrects the `NEG` sign and overflow flags required by the fixture's signed
+decimal formatter. The x86 dispatcher accepts a host-selected Win32 service
+allowlist and reports unlisted services, unknown shim references, malformed
+syscall stacks, and an exhausted scheduler as stable machine errors instead of
+entering incomplete handlers or panicking. The original-module profile retains
+the measured 22-service allowlist; a separate generated-fixture profile adds
+only the 16 deterministic compiler-runtime services its regression reaches.
 
 The generated DLL regression is intentionally ignored by an ordinary host
 test because its `i686-pc-windows-msvc` artifact is not present on every host.

@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`7e262b134ab069d8d555a473ad56a25aeaa3b1e1`. Maintaining the narrow fork
+`11ce9622881a316723059af8568a55903800c53c`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -41,6 +41,9 @@ module replay, transaction and failure tests, and target-specific evidence.
 Unknown services fail visibly. The adapter does not grant arbitrary files,
 network, processes, devices, console, GUI, dynamic libraries, HEM-to-HEM calls,
 managed runtimes, or scripting engines merely because a DLL requests them.
+The generated Rust fixture has a separate named Win32 profile. It adds 16
+deterministic compiler-runtime services to the 22-service original-module
+profile; those additions do not broaden the default used for an original DLL.
 
 Defer static x86-to-Wasm translation. The pinned ARET route failed at its
 shared WASI runtime before producing a Wasm artifact. The pinned Theseus
@@ -137,10 +140,12 @@ profile lets the generated fixture complete seven calls across `GetData`,
 `Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`. Two additional opt-in
 profiles let PeEntryPointHere and XorBlock reach only the services required by
 their recorded workflows, including the bounded guest heap. The process also
-restricts Win32 dispatch to the 22 services reached by the measured XorBlock
-scenarios. A service outside that list, an unknown shim reference, or a machine
-with no runnable CPU produces a stable engine error before an incomplete
-handler can run. The default gateway profile still denies every HEM service.
+restricts original-module Win32 dispatch to the 22 services reached by the
+measured XorBlock scenarios. The separate generated-fixture profile adds 16
+deterministic services reached during Rust runtime initialization. A service
+outside the selected profile, an unknown shim reference, or a machine with no
+runnable CPU produces a stable engine error before an incomplete handler can
+run. The default gateway profile still denies every HEM service.
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
 successor instance. The runtime keeps all guest pointers on its side of that
@@ -255,20 +260,31 @@ the three recorded scenarios avoided them.
 
 That matrix describes the inspected upstream research revision. The maintained
 fork implements `GetOEMCP`, replaces the ASCII-only conversion path with
-bounded Windows-1252 and UTF-8 conversion, implements the exact SSE operations
-reached by the generated fixture, and corrects the `NEG` sign and overflow
-flags reached by its signed decimal formatter. Its x86 dispatcher now has a
-host-selected Win32 allowlist and turns unlisted services and unknown shim
-references into stable errors before dispatch. The portable runtime admits
-only the 22 dynamically measured services. The other six historical
-panic-stub imports therefore remain unsupported and unreachable in this
-profile; they are not qualified as implementations.
+bounded Windows-1252 and UTF-8 conversion, and corrects the `NEG` sign and
+overflow flags reached by the generated fixture's signed decimal formatter. It
+also implements and unit-tests the fixture-reached XMM operations `MOVUPS`,
+`MOVDQA`, `PXOR`, `MOVQ`, `PCMPEQB`, `PAND`, `PANDN`, `POR`, `MOVDQU`, `MOVSS`,
+`MOVLHPS`, and `SHUFPS`. Its x86 dispatcher now has a host-selected Win32
+allowlist and turns unlisted services and unknown shim references into stable
+errors before dispatch. The original-module profile admits only the 22
+dynamically measured services; the generated fixture's 16 additions live in a
+separate named profile. The other six historical panic-stub imports therefore
+remain unsupported and unreachable in the original-module profile; they are
+not qualified as implementations.
+
+Before mapping an external PE image, the fork validates the DOS and PE headers,
+optional header, data directories, section raw and image ranges, entry point,
+import descriptors and thunks, IAT slots, symbol strings, and relocation blocks
+and targets. Invalid or overlapping external layout is rejected before guest
+memory is changed. The Windows fibers API-set contract reached by the generated
+fixture is resolved internally to the existing `kernel32` implementation; it
+does not grant a filesystem read for the API-set DLL name.
 
 ### Host matrix
 
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
-| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, invoked, and unloaded the generated fixture and locally supplied original modules through the shared typed gateway in production Rust code | Unicorn native passed PeEntryPointHere; licensed HIEW 8.63 accept-case output matched both original-module runs | Research executed; production loader/lifecycle/gateway checkpoint executed locally |
+| macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, repeatedly invoked, and unloaded the generated Rust fixture and locally supplied original modules through the shared typed gateway in production Rust code, then started a clean fixture successor | Unicorn native passed PeEntryPointHere; licensed HIEW 8.63 accept-case output matched both original-module runs | Research executed; production loader/lifecycle/gateway checkpoint executed locally |
 | Linux x86-64 | retrowin32 native passed both modules | Unicorn native passed PeEntryPointHere | Executed research |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
