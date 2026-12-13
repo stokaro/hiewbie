@@ -529,37 +529,59 @@ pub(super) fn prepare_with_events<T: Send>(
 pub(super) fn prepare_cancellable_with_events<T: Send, E: From<io::Error> + Send>(
     prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut redraw: impl FnMut(bool) -> io::Result<()>,
+    redraw: impl FnMut(bool) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<Option<Result<T, E>>> {
+    Ok(prepare_cancellable_with_cancel_event(prepare, next_event, redraw, deferred_keys)?.0)
+}
+
+/// Like [`prepare_cancellable_with_events`], while retaining the key that
+/// requested cancellation so the caller can honor its surrounding UI action.
+pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> + Send>(
+    prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut redraw: impl FnMut(bool) -> io::Result<()>,
+    deferred_keys: &mut VecDeque<KeyEvent>,
+) -> io::Result<(Option<Result<T, E>>, Option<KeyEvent>)> {
     const FINISHING_CANCEL_GRACE: Duration = Duration::from_millis(40);
     let canceled = AtomicBool::new(false);
+    let mut canceled_by = None;
     let result = file_write_with_events_inner(
         || prepare(&canceled),
         next_event,
         |event, _| {
             let resized = matches!(event, Some(Event::Resize(_, _)));
-            let cancel = matches!(event, Some(Event::Key(key))
-                if key.kind != KeyEventKind::Release
-                    && (key.code == KeyCode::Esc || is_control_char(key, 'c')));
+            let cancel = match &event {
+                Some(Event::Key(key))
+                    if key.kind != KeyEventKind::Release
+                        && (key.code == KeyCode::Esc || is_control_char(*key, 'c')) =>
+                {
+                    Some(*key)
+                }
+                _ => None,
+            };
             if let Some(Event::Key(key)) = event
                 && key.kind != KeyEventKind::Release
-                && !cancel
+                && cancel.is_none()
                 && deferred_keys.len() < FINISHING_INPUT_LIMIT
             {
                 deferred_keys.push_back(key);
             }
-            if cancel {
+            if let Some(key) = cancel {
+                canceled_by.get_or_insert(key);
                 canceled.store(true, Ordering::Release);
             }
-            if resized || cancel {
+            if resized || cancel.is_some() {
                 redraw(canceled.load(Ordering::Acquire))?;
             }
             Ok(())
         },
         FINISHING_CANCEL_GRACE,
     )?;
-    Ok((!canceled.load(Ordering::Acquire)).then_some(result))
+    Ok((
+        (!canceled.load(Ordering::Acquire)).then_some(result),
+        canceled_by,
+    ))
 }
 
 pub(super) const FINISHING_INPUT_LIMIT: usize = 32;

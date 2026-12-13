@@ -3006,6 +3006,20 @@ impl<S: ByteSource> Ui<S> {
         }));
     }
 
+    /// Escape closes a hidden resident view even when it first has to cancel
+    /// that view's subscribed redraw.
+    pub(super) fn close_unfocused_resident_after_cancel(
+        &mut self,
+        eligible: bool,
+        canceled_by: Option<KeyEvent>,
+    ) {
+        let escape = canceled_by
+            .is_some_and(|key| key.code == KeyCode::Esc && key.modifiers == KeyModifiers::NONE);
+        if eligible && escape {
+            self.extension_resident = None;
+        }
+    }
+
     /// Keys of a resident view, or Tab from the editor to focus it.
     pub(super) fn resident_key(&mut self, key: KeyEvent) -> Option<UiAction> {
         let focused = self.extension_resident.as_ref()?.focused;
@@ -3311,6 +3325,13 @@ pub(super) fn run(
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<()> {
     let started = Instant::now();
+    let close_unfocused_resident = run.resident.as_ref().is_some_and(|target| {
+        !target.opening
+            && ui
+                .extension_resident
+                .as_ref()
+                .is_some_and(|resident| !resident.focused)
+    });
     // An analysis shows the progress panel at once, a view event only when
     // the guest takes a moment.
     let shown = Cell::new(false);
@@ -3338,7 +3359,7 @@ pub(super) fn run(
         show(false)?;
     }
     let resumed = Cell::new(false);
-    let result = save::prepare_cancellable_with_events(
+    let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
         |canceled| {
             run.run(&mut ui.editor, canceled, &mut |news| {
                 let mut latest = latest.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3371,6 +3392,7 @@ pub(super) fn run(
         Some(result) => ui.finish_extension_run(run, result, latest.report),
         None => ui.finish_extension_run(run, None, latest.report),
     }
+    ui.close_unfocused_resident_after_cancel(close_unfocused_resident, canceled_by);
     Ok(())
 }
 

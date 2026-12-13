@@ -167,7 +167,13 @@ fn installed_resident_map_stays_open_while_the_native_editor_moves() {
     );
     key(&mut ui, KeyCode::Esc);
     assert!(!screen(&mut ui, 80, 25).contains("Esc editor"));
-    key(&mut ui, KeyCode::Esc);
+    let redraw = ui.take_extension_run().unwrap();
+    ui.finish_extension_run(redraw, None, None);
+    assert!(ui.extension_resident.is_some());
+    ui.close_unfocused_resident_after_cancel(
+        true,
+        Some(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+    );
     assert!(ui.extension_resident.is_none());
 }
 
