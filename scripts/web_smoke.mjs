@@ -3923,6 +3923,8 @@ try {
     await toggleKeyMap("Russian keyboard: off");
     await goto("b");
     await key("e", true);
+    // Text mode sends printable keys only after the edit frame arrives.
+    await poll("the second Text edit", async () => (await text("#position")).includes("EDITMODE"));
     for (const typed of "gh") await key(typed);
     await poll("the typed Latin letters", async () => (await text("#viewport")).includes("gh...."));
     await discardEdits();
