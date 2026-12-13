@@ -156,7 +156,7 @@ def known_file(demo: Any) -> None:
                    visible="The server knows this file")
         if requests != [wanted, wanted]:
             raise AssertionError(f"The refresh did not send the expected hash: {requests!r}")
-        demo.finish(expected_bytes=original, escapes=3)
+        demo.finish(expected_bytes=original, escapes=2)
     finally:
         server.shutdown()
         server.server_close()
@@ -228,7 +228,7 @@ def names_to_header(demo: Any) -> None:
     saved = output.read_text(encoding="ascii")
     if "#define lookup_table 0x8 /* file offset */\n" not in saved:
         raise AssertionError(f"Unexpected exported header: {saved!r}")
-    demo.finish(expected_bytes=original, escapes=3)
+    demo.finish(expected_bytes=original, escapes=2)
 
 
 def nm_names(demo: Any) -> None:
