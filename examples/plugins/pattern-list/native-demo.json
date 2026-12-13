@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "pattern-list",
   "title": "Hiewbie native: Patterns from a file",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "48ddc87c",
+  "binary_sha256": "ed703f9fe38cbb5845e36854fdc606896d28e9877a02f4d57abe91c113af4331",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,7 +24,7 @@
   },
   "modules": {
     "pattern-list": {
-      "manifest_sha256": "b8e7ba107a86d5b1d489bbd3197a8d77336dc059e930435f9b7b0975a9d2aa11",
+      "manifest_sha256": "1e724863c8abdfd88d31dab5ef136c4de407af9070cec77153c33a60d37c42e7",
       "module_sha256": "83c7c51c77e18c2eafbb78f2275dd5319ad7aa43ac491b4763e7ebdd77b8b92d"
     }
   },
@@ -50,7 +50,11 @@
       "visible": "Patterns from a file"
     },
     {
-      "caption": "Enter: choose the text file containing named patterns",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: choose the text file containing named patterns",
       "visible": "Pattern file"
     },
     {
@@ -77,81 +81,87 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "20f61f97a186cce84b5857ca9f760fa584e1e8d45f62917eb870f35faf89aac1"
+    "sha256": "283f57d4fd77c8173042128d876c5c3c57129cf0151662f1f3c6c5bb5b4a2c95"
   },
   "rendering": {
-    "frames": 10,
+    "frames": 11,
     "width": 888,
     "height": 733,
-    "duration_ms": 22000,
+    "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 1854,
-    "selected_until_ms": 1819,
+    "capture_duration_ms": 2013,
+    "selected_until_ms": 1978,
     "source_cast": "native-demo.cast",
-    "source_sha256": "20f61f97a186cce84b5857ca9f760fa584e1e8d45f62917eb870f35faf89aac1",
+    "source_sha256": "283f57d4fd77c8173042128d876c5c3c57129cf0151662f1f3c6c5bb5b4a2c95",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Match a generated pattern list, including a ?? wildcard",
-        "marker_time_ms": 367,
-        "capture_time_ms": 368,
-        "last_output_time_ms": 267
+        "marker_time_ms": 342,
+        "capture_time_ms": 344,
+        "last_output_time_ms": 242
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 368,
-        "capture_time_ms": 530,
-        "last_output_time_ms": 368
+        "marker_time_ms": 344,
+        "capture_time_ms": 497,
+        "last_output_time_ms": 344
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 530,
-        "capture_time_ms": 686,
-        "last_output_time_ms": 532
+        "marker_time_ms": 497,
+        "capture_time_ms": 651,
+        "last_output_time_ms": 497
       },
       {
         "caption": "Type pattern-list.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 686,
-        "capture_time_ms": 839,
-        "last_output_time_ms": 686
+        "marker_time_ms": 651,
+        "capture_time_ms": 805,
+        "last_output_time_ms": 651
       },
       {
         "caption": "Enter: load Patterns from a file",
-        "marker_time_ms": 839,
-        "capture_time_ms": 996,
-        "last_output_time_ms": 842
+        "marker_time_ms": 805,
+        "capture_time_ms": 961,
+        "last_output_time_ms": 806
       },
       {
-        "caption": "Enter: choose the text file containing named patterns",
-        "marker_time_ms": 996,
-        "capture_time_ms": 1151,
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 961,
+        "capture_time_ms": 1122,
         "last_output_time_ms": 996
       },
       {
+        "caption": "Command index: choose the text file containing named patterns",
+        "marker_time_ms": 1122,
+        "capture_time_ms": 1290,
+        "last_output_time_ms": 1133
+      },
+      {
         "caption": "Choose patterns.txt: two patterns, one with a wildcard",
-        "marker_time_ms": 1151,
-        "capture_time_ms": 1305,
-        "last_output_time_ms": 1151
+        "marker_time_ms": 1290,
+        "capture_time_ms": 1450,
+        "last_output_time_ms": 1291
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 1305,
-        "capture_time_ms": 1507,
-        "last_output_time_ms": 1402
+        "marker_time_ms": 1450,
+        "capture_time_ms": 1657,
+        "last_output_time_ms": 1547
       },
       {
         "caption": "F3: mark both matches in the byte views",
-        "marker_time_ms": 1507,
-        "capture_time_ms": 1662,
-        "last_output_time_ms": 1507
+        "marker_time_ms": 1657,
+        "capture_time_ms": 1818,
+        "last_output_time_ms": 1657
       },
       {
         "caption": "Enter: jump to the wildcard match at offset 40h",
-        "marker_time_ms": 1662,
-        "capture_time_ms": 1819,
-        "last_output_time_ms": 1663
+        "marker_time_ms": 1818,
+        "capture_time_ms": 1978,
+        "last_output_time_ms": 1819
       }
     ],
-    "sha256": "93926bc982eabb7438a97f5c431e186e8a20a4f2a76f78334cdcdd4606ac69bc"
+    "sha256": "d5520e9cfce8a3157e9d7dee66232f970c12cdcace84d8ada908e752cd8fbae7"
   }
 }

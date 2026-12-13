@@ -6,12 +6,15 @@ in an 80-by-25 Unix PTY, sends keys, and checks the resulting terminal screens
 and files. The GIF replays the captured terminal cells with captions below the
 terminal and additional reading time between actions.
 
-The recorded application is the native Linux x86_64 build from commit
-`0a0b3802c6d6b51a07afca90b4349ae1efbea2c4`, built with the pinned Rust 1.100.1
-toolchain. The per-plugin JSON records identify its SHA-256, the host, generated
-input, loaded modules, screen checks, recording hash, and GIF timing. This is
-native Linux PTY evidence; it does not qualify physical keyboards, terminal
-applications, macOS, Windows, or the complete release matrix.
+Each recording names the exact application source commit in its per-plugin JSON
+record. The current set is being refreshed in integration slices under #503, so
+the records can name different commits until all 25 examples have been recorded
+again from the final integrated revision. Every recorded binary is a native
+Linux x86_64 build made with the pinned Rust 1.100.1 toolchain. The records also
+identify its SHA-256, the host, generated input, loaded modules, screen checks,
+recording hash, and GIF timing. This is native Linux PTY evidence; it does not
+qualify physical keyboards, terminal applications, macOS, Windows, or the
+complete release matrix.
 
 ## Files beside each plugin
 
