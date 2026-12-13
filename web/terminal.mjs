@@ -2522,18 +2522,27 @@ function showTextOptions() {
     };
     const detectFile = button("Detect file", () => detect(false));
     const detectSelection = button("Detect selection", () => detect(true));
+    const apply = button("Apply", null, "submit");
     detectSelection.disabled = !frame.block_marked;
     openPanel("Text presentation", [query, encodingLabel, lineFeedLabel, wrap.wrapper, tabs.wrapper,
-        detected, detectFile, detectSelection, report, button("Apply", null, "submit"), button("Esc", closePanel)]);
-    dialogForm.onsubmit = (event) => {
+        detected, detectFile, detectSelection, report, apply, button("Esc", closePanel)]);
+    const owner = dialogState;
+    dialogForm.onsubmit = async (event) => {
         event.preventDefault();
-        if (!encoding.value) return;
-        send("text_options", {
+        if (!encoding.value || apply.disabled) return;
+        apply.disabled = true;
+        const next = await send("text_options", {
             encoding: encoding.value,
             line_feed: lineFeed.value,
             wrap: wrap.field.checked,
             tabs: tabs.field.checked,
         });
+        if (dialogState !== owner || popup.hidden) return;
+        if (!next || next.request_failed) {
+            apply.disabled = false;
+            report.textContent = next?.status || "Text presentation could not be updated.";
+            return;
+        }
         closePanel();
     };
 }
