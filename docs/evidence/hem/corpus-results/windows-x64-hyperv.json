@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "ea69960d43ab2bd27eb9e87d052bc5009cc36e07",
+  "source_commit": "cd8ebfe1ad83f69305191ff12ff8af839c28710e",
   "backend": {
     "id": "windows-x64-hyperv",
     "title": "Windows x64, native helper",
@@ -12,8 +12,8 @@
     "os": "Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64",
     "desktop": false,
     "programs": {
-      "hiewbie.exe": "67b66b35e8fe7ccb46d7cef073eeb424d49bba6719ec6cd90333506eb0beba95",
-      "hiewbie-hem-host.exe": "e63b05f5103ee83a47e68713c1c31b292b6b78ec7927887723cd7bf96b9d1f6c"
+      "hiewbie.exe": "e3a9f191ba1edadcbd89689216e59d7ca1858e7962b77473af86cc8b240ee92a",
+      "hiewbie-hem-host.exe": "77b77df5d95dd4172f1f44f66903627a4bfd05017f13c3363c0a9175ea593898"
     },
     "capabilities": {
       "clipboard": true,
