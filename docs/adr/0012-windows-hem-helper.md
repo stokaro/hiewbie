@@ -129,10 +129,15 @@ HIEW 8.63 has not been run with the same modules and inputs, so they show what
 hiewbie does and make no parity claim. Statements about what HIEW does with a
 module are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
+The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
+file, a ZIP, an ISO 9660 image with an El Torito boot catalog and a COFF
+library; the container's own 32-bit `version.dll` serves as a file with a
+version resource.
 [The reference record](../evidence/hem/windows-helper-reference.json) holds the
-module and program hashes, the full reports and the changed bytes of each copy.
-On Windows Server 2022 (build 20348.5499, Hyper-V isolated container) with the
-x64 editor and the x86 helper, the input files kept their hashes and:
+module and program hashes, the full reports, the changed bytes of each copy and
+the files that the modules wrote. On Windows Server 2022 (build 20348.5499,
+Hyper-V isolated container) with the x64 editor and the x86 helper, the input
+files kept their hashes and:
 
 | Module | Result |
 | --- | --- |
@@ -154,6 +159,40 @@ x64 editor and the x86 helper, the input files kept their hashes and:
 | CheckSumAdjust 1.33 | On a copy of the generated PE whose CheckSum is set, it rewrites `TimeDateStamp` in the file and asks for a reload; the report says that the file changed, and the record lists the three bytes of `TimeDateStamp` that changed |
 | LoadMapEx 1.00 | Asks for a map file, reports that it cannot load `pe.map`, and returns 0. It then makes a heap call that Windows reports as heap corruption, which the helper survives (see "Long lists and heap corruption") |
 | Elevate 1.03 | Stops at its own breakpoint: it needs a console window. A manual run with a console window, in a container where the account is already elevated, returned 1 without a message. It restarts the host program, which is the helper, so it cannot elevate the editor |
+| AddBlock 1.00, SubBlock 1.00 | Add or subtract the entered mask in the marked block; with mask 01 the copies hold the expected bytes |
+| Marked bytes to C-Source 1.00 | Item 1, Byte, copies the block as C source to the clipboard, which the record does not show |
+| Hiew Keyboard Helper | Lists keys in a menu; Esc gives its own "Action was cancelled." |
+| FileWalker 1.12 | On the ZIP, lists both local headers, both central directory entries and the end record with their offsets; item 2 moves the cursor to the second local header at 42 |
+| El Torito 1.00 | On the ISO, shows the boot catalog of sector 20 and its boot entry; item 3 moves the cursor to the boot image at A800 (RBA 21) in code mode |
+| COFF Library Viewer 1.01 | Lists both symbols of the library with their member at 150; item 2 moves the cursor there in code mode |
+| VerInfoX 1.00 | Shows the version resource of `version.dll` as a resource script in a window |
+| DSymLoad 1.05 | Shows its options window. F12 loads the symbols of the PE input, a copy of the helper, from the helper's PDB next to it, and proposes 1,092 names; the record keeps the first 200. hiewbie refuses 16 more, each empty, longer than 160 bytes or with control characters |
+| Map and Jump 1.00 | On the 256-byte input, reports that the file is too small. Its map needs 2 KiB or more and keys from the console, which `--run-hem` does not give it; F11 does (see [The console while a module works](#the-console-while-a-module-works)) |
+| HashCalc 1.00 | In a console window, opens its "Select Hash Algorithms" dialog; no one closes it in the container, and the run stops after 15 seconds |
+| MSVC Demangler 1.00 | In a console window, opens its options dialog; the run stops after 15 seconds |
+| TempLuator 1.03 | With SciView and HiewLua as peers and a console window, opens its "Select Template" dialog; the run stops after 20 seconds |
+
+The kit also runs the modules of the dosprog.com collection that the old-dos.ru
+mirror still serves. Their archives are RAR 2.0, which Python cannot unpack, so
+the kit takes the unpacked modules with `--dosprog` and checks each by SHA-256;
+the record lists the archive URLs and both hashes. Ten are packed with UPX and
+PE_TIME with PECompact, and none is marked compatible with DEP. GOTO, PE_RWE,
+PE_TAILS, PE_HINTS, PE_OVL, PE_ASLR, BLOCK, BL_MD5 and KBD_CYR could not be
+downloaded.
+
+| Module | Result |
+| --- | --- |
+| BASE64 1.00 | Copies the marked block as BASE64 to the clipboard and says so |
+| BL_FILE 1.00 | Writes the marked block to the file it asks for; `00000000` holds the 64 marked bytes |
+| CRACK 1.00 | Compares the file with `orig.bin` and writes `orig.bin.CRK`, which lists the three bytes that differ under the entered comment |
+| CURSOR 2.00 | Returns -1 with "Unsupported version of HIEW32.EXE". From its code: it replaces WriteConsoleOutputW in the import table of the program that loaded it, so it needs HIEW's own process |
+| Locate | Item 2 asks for a comment and adds the file name, the cursor offset and the comment to `Locate.txt` |
+| MBYTES2 1.00 | Byte, then C, copies the block as C source to the clipboard |
+| PE_SPLIT 1.00 | "split" writes the DOS stub, each section and a text map `pe.exe.pe` next to the input |
+| PE_TAIL 1.00 | At an offset past the virtual size of `.text`, reports the tail of section 1 |
+| PE_TIME 1.00 | "FileTime as LinkTime" sets the file time of its input to its TimeDateStamp. The bytes stay; the report says that the file changed on disk |
+| PE_Win9x 1.00 | Proposes OS version 1.0 and subsystem version 4.0 in place of 5.1, four header bytes, and says "OSver/OSsub is set to 1/4" |
+| SECTOR 1.00 | Windows refuses raw reads of a volume in a container, so LogicalDrive C leaves an empty output file and a result of -1 |
 
 [The runtime record](../evidence/hem/windows-helper-runtimes.json) comes from the
 same script with `--runtimes`, in a fresh container of the same image. The kit
