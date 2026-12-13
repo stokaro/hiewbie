@@ -1039,7 +1039,15 @@ def reduce(arguments: argparse.Namespace) -> None:
             }[how]
         if how == "dialog":
             steps = text(f"{name}.steps.txt")
-            scenario["dialog_steps"] = [line for line in steps.splitlines() if line.strip()]
+            # Window handles differ between runs; the record says whether a
+            # window was found.
+            scenario["dialog_steps"] = [
+                re.sub(r"^(tree item \d+) \d+", r"\1",
+                       re.sub(r" -> (\d+)$", lambda found: " -> not found" if found.group(1) == "0" else " -> found",
+                              line))
+                for line in steps.splitlines()
+                if line.strip()
+            ]
             scenario["checks"] = dialog_checks(name, steps, inputs)
         if how == "window":
             # Class, title and control texts of each window of the helper.
