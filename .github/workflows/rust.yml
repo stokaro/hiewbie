@@ -154,6 +154,26 @@ jobs:
           # The F11 tests drive the terminal editor with the same fixture.
           cargo test --locked -p hiewbie --bin hiewbie hem_tests
           if ($LASTEXITCODE -ne 0) { throw 'The F11 HEM tests failed.' }
+          # A module that draws on the console and reads its keys needs a real
+          # console, so this test runs in ConPTY.
+          $testArtifacts = cargo test --locked --package hiewbie --bin hiewbie --no-run --message-format=json
+          if ($LASTEXITCODE -ne 0) { throw 'The editor test binary did not build.' }
+          $testBinary = @($testArtifacts | ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } |
+            ForEach-Object { $_.executable })
+          if ($testBinary.Count -ne 1) { throw 'Expected exactly one editor test binary.' }
+          $env:HIEWBIE_TEST_HEM_CONSOLE_REPORT = Join-Path ([IO.Path]::GetTempPath()) "hem-console-$([Guid]::NewGuid()).txt"
+          New-Item -ItemType Directory -Force -Path target/evidence | Out-Null
+          ./scripts/run_conpty.ps1 -Executable ($testBinary[0]) -Arguments @(
+            '--ignored', '--exact', 'terminal::windows_session_tests::windows_hem_module_has_the_console_while_it_works',
+            '--color', 'never'
+          ) -Trace target/evidence/hem-console.vt -TimeoutSeconds 150 -RejectTerminalQueries
+          if ($LASTEXITCODE -ne 0) { throw 'The HEM console test failed.' }
+          if (!(Test-Path -LiteralPath $env:HIEWBIE_TEST_HEM_CONSOLE_REPORT -PathType Leaf) -or
+              [IO.File]::ReadAllText($env:HIEWBIE_TEST_HEM_CONSOLE_REPORT) -cne "passed`n") {
+            throw 'The HEM console test did not report completion.'
+          }
+          Remove-Item Env:HIEWBIE_TEST_HEM_CONSOLE_REPORT
           # Debug builds check the preconditions of unsafe copies, which the
           # release build that ships does not.
           cargo test --locked --target i686-pc-windows-msvc -p hiewbie-hem -p hiewbie-hem-host
