@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "b6929fcc36970d8cc8a264c154b91e314a3672cc",
+  "source_commit": "e13b242a3a551040acf76c99cadfd07de02c4648",
   "backend": {
     "id": "windows-x64-hyperv",
     "title": "Windows x64, native helper",
@@ -12,8 +12,8 @@
     "os": "Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64",
     "desktop": false,
     "programs": {
-      "hiewbie.exe": "e7c337c89140497d2c42fe424efb35df8151832948e5af3b21d11dadad4cbe1e",
-      "hiewbie-hem-host.exe": "5cc5e3644b2305874b9ed5e2de8d63748d91c8c44a8b36ec01b514239323d56d"
+      "hiewbie.exe": "67b66b35e8fe7ccb46d7cef073eeb424d49bba6719ec6cd90333506eb0beba95",
+      "hiewbie-hem-host.exe": "e63b05f5103ee83a47e68713c1c31b292b6b78ec7927887723cd7bf96b9d1f6c"
     },
     "capabilities": {
       "clipboard": true,
@@ -1266,7 +1266,7 @@
     {
       "id": "dosprog-kbd-cyr",
       "plugin": "kbd-cyr",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1301,14 +1301,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "blocked",
-          "detail": "result 0, hooks ['ReadConsoleInputA']"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the module shows its menu; the module hooks ReadConsoleInputA; after Left Ctrl+Shift the F key types A0h"
         }
       ],
       "scenarios": [
@@ -1318,7 +1318,7 @@
             "--mode",
             "hex",
             "--hem-answer",
-            "Esc"
+            "1"
           ],
           "input": "data.bin",
           "exit_code": 0,
@@ -1328,7 +1328,7 @@
             {
               "service": "Menu",
               "title": "Use CYR <-> LAT switch",
-              "answer": "Esc"
+              "answer": "1"
             }
           ],
           "set_offset": null,
@@ -1338,6 +1338,11 @@
           ],
           "checks": [
             {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
               "name": "the module shows its menu",
               "passed": true,
               "detail": ""
@@ -1346,18 +1351,15 @@
               "name": "the module hooks ReadConsoleInputA",
               "passed": true,
               "detail": "hooks ['ReadConsoleInputA']"
+            },
+            {
+              "name": "after Left Ctrl+Shift the F key types A0h",
+              "passed": true,
+              "detail": "changes [{'index': 6, 'virtual_key': '46', 'pressed': True, 'before': '66', 'after': 'A0'}, {'index': 7, 'virtual_key': '46', 'pressed': False, 'before': '66', 'after': 'A0'}]"
             }
           ]
         }
-      ],
-      "cause": {
-        "category": "hiew-internals",
-        "text": "The module translates the keys HIEW reads: it replaces ReadConsoleInputA in the first import descriptor of the program. The helper offers that slot and the module hooks it, but hiewbie does not pass its keys through the hook yet.",
-        "established": true,
-        "issues": [
-          598
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-sector",

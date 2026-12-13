@@ -111,17 +111,20 @@ class ReduceTests(unittest.TestCase):
         self.assertEqual(entry["cause"], {"category": "hiew-internals", "text": "needs HIEW32.EXE",
                                           "established": True, "issues": [575]})
 
-    def test_a_hook_that_hiewbie_does_not_pass_yet_blocks_the_operation(self):
+    def test_keys_that_do_not_reach_a_hook_block_the_operation(self):
         report = {**PASSING, "hooks": ["ReadConsoleInputA"]}
         with mock.patch.object(run, "CAUSES", {"test-goto": KNOWN_CAUSES["dosprog-kbd-cyr"]}):
             entry = self.variant(self.reduce(report))
         self.assertEqual(self.statuses(entry), ["passed"] * 5 + ["blocked", "not_run"])
         self.assertEqual(entry["stages"][5]["detail"], "result 0, hooks ['ReadConsoleInputA']")
         self.assertEqual(entry["cause"]["issues"], [598])
-        # Once the editor passes keys through the hook, the report says so and
-        # the checks decide.
         with mock.patch.object(run, "CAUSES", {"test-goto": KNOWN_CAUSES["dosprog-kbd-cyr"]}):
             entry = self.variant(self.reduce({**report, "key_changes": []}))
+        self.assertEqual(entry["status"], "blocked")
+        # Once a probe key changes, the checks decide.
+        changed = [{"index": 6, "virtual_key": "46", "pressed": True, "before": "66", "after": "A0"}]
+        with mock.patch.object(run, "CAUSES", {"test-goto": KNOWN_CAUSES["dosprog-kbd-cyr"]}):
+            entry = self.variant(self.reduce({**report, "key_changes": changed}))
         self.assertEqual(entry["status"], "passed")
 
     def test_an_unexplained_failure_has_no_cause(self):

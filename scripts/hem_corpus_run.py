@@ -486,10 +486,25 @@ def check_cursor(outcome: Outcome) -> list[Check]:
             ("the cursor row of the probe screen gets the mask 28h", changes == CURSOR_CHANGES, f"changes {changes}")]
 
 
+# What KBD_CYR does to the key probe of --run-hem once Ctrl+Shift is its
+# switch: after Left Ctrl+Shift, the F key types A0h, the CP866 code of the
+# Cyrillic letter on that key, press and release alike. HIEW 8.63 with the
+# module enters A0h for the same keys in Hex edit mode.
+KBD_CYR_CHANGES = [{"index": 6, "virtual_key": "46", "pressed": True, "before": "66", "after": "A0"},
+                   {"index": 7, "virtual_key": "46", "pressed": False, "before": "66", "after": "A0"}]
+
+
+def key_changes_of(outcome: Outcome) -> list[dict]:
+    return list((outcome.report or {}).get("key_changes") or [])
+
+
 def check_kbd_cyr(outcome: Outcome) -> list[Check]:
-    return [("the module shows its menu", bool(outcome.exchange(0)), ""),
+    changes = key_changes_of(outcome)
+    return [result_ok(outcome),
+            ("the module shows its menu", bool(outcome.exchange(0)), ""),
             ("the module hooks ReadConsoleInputA", "ReadConsoleInputA" in hooks_of(outcome),
-             f"hooks {hooks_of(outcome)}")]
+             f"hooks {hooks_of(outcome)}"),
+            ("after Left Ctrl+Shift the F key types A0h", changes == KBD_CYR_CHANGES, f"changes {changes}")]
 
 
 SCENARIOS = [
@@ -521,7 +536,7 @@ SCENARIOS = [
              "data.bin", check_md5),
     Scenario("mbytes2", "dosprog-mbytes2", ["--mode", "hex", "--extension-block", "0:40", *answers("1", "1")],
              "data.bin", check_mbytes2, post=["clipboard"]),
-    Scenario("kbd-cyr", "dosprog-kbd-cyr", ["--mode", "hex", *answers("Esc")], "data.bin", check_kbd_cyr),
+    Scenario("kbd-cyr", "dosprog-kbd-cyr", ["--mode", "hex", *answers("1")], "data.bin", check_kbd_cyr),
     Scenario("pe-split", "dosprog-pe-split", ["--mode", "code", *answers("1", "Esc")], "pe.exe", check_pe_split),
     Scenario("bl-file", "dosprog-bl-file", ["--mode", "hex", "--extension-block", "0:40",
                                             *answers("text:block.out", "Esc")], "data.bin", check_bl_file),
@@ -566,10 +581,9 @@ CAUSES = {
     "dosprog-kbd-cyr": Cause(
         "hiew-internals",
         "The module translates the keys HIEW reads: it replaces ReadConsoleInputA in the first import descriptor "
-        "of the program. The helper offers that slot and the module hooks it, but hiewbie does not pass its keys "
-        "through the hook yet.",
-        True, [598], lambda outcome: "ReadConsoleInputA" in hooks_of(outcome)
-        and "key_changes" not in (outcome.report or {})),
+        "of the program and reads keys through its own import, which PECompact fills as the module unpacks. The "
+        "probe keys reach the hook only when the helper finds that import and gives it the keys.",
+        True, [598], lambda outcome: "ReadConsoleInputA" in hooks_of(outcome) and not key_changes_of(outcome)),
     "dosprog-cursor": Cause(
         "hiew-internals",
         "The module highlights the cursor row by replacing WriteConsoleOutputW in the first import descriptor of "
