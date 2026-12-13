@@ -384,8 +384,14 @@ const assets = new Map([
     ["/assets/ibm-plex-mono-400-latin.woff2", ["assets/ibm-plex-mono-400-latin.woff2", "font/woff2"]],
     ["/assets/ibm-plex-mono-400-symbols.woff2", ["assets/ibm-plex-mono-400-symbols.woff2", "font/woff2"]],
 ]);
+const serverLog = [];
 const server = createServer(async (request, response) => {
     requests.push([request.method, request.url]);
+    const url = request.url;
+    serverLog.push([Date.now(), "begin", url]);
+    response.on("finish", () => serverLog.push([Date.now(), "finish", url]));
+    response.on("close", () => serverLog.push([Date.now(), "close", url]));
+    if (serverLog.length > 400) serverLog.splice(0, serverLog.length - 400);
     const asset = assets.get(request.url);
     if (!asset || request.method !== "GET") {
         response.writeHead(404).end();
@@ -453,10 +459,24 @@ try {
     let nextId = 1;
     let pending;
     const browserActions = [];
+    const networkLog = [];
+    const targetLog = [];
+    const attachedWorkers = [];
     socket.addEventListener("message", ({ data }) => {
         const message = JSON.parse(data);
         if (message.method === "Network.requestWillBeSent") {
             browserActions.push(message.params.request);
+            networkLog.push([Date.now(), "send", message.params.requestId, message.params.request.url, message.params.type]);
+        }
+        if (message.method === "Network.loadingFinished") networkLog.push([Date.now(), "done", message.params.requestId]);
+        if (message.method === "Network.loadingFailed") networkLog.push([Date.now(), "fail", message.params.requestId, message.params.errorText]);
+        if (message.method === "Network.responseReceived") networkLog.push([Date.now(), "resp", message.params.requestId, message.params.response.status, message.params.response.fromDiskCache]);
+        if (networkLog.length > 400) networkLog.splice(0, networkLog.length - 400);
+        if (message.method === "Target.attachedToTarget") attachedWorkers.push(message.params);
+        if (message.method?.startsWith("Target.")) {
+            const info = message.params.targetInfo ?? {};
+            targetLog.push([Date.now(), message.method.slice(7), info.type ?? "", info.url ?? message.params.targetId ?? "", info.attached]);
+            if (targetLog.length > 400) targetLog.splice(0, targetLog.length - 400);
         }
         const command = pending;
         if (!command || message.id !== command.id) return;
@@ -466,7 +486,7 @@ try {
         else command.fulfill(message.result);
     });
 
-    function cdp(method, params = {}) {
+    function cdp(method, params = {}, sessionId = undefined) {
         assert.equal(pending, undefined, "The smoke test sends one DevTools command at a time");
         const id = nextId++;
         return new Promise((fulfill, reject) => {
@@ -476,7 +496,7 @@ try {
             }, 20_000);
             pending = { id, method, timer, fulfill, reject };
             try {
-                socket.send(JSON.stringify({ id, method, params }));
+                socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
             } catch (error) {
                 clearTimeout(timer);
                 pending = undefined;
@@ -766,6 +786,32 @@ try {
                     dialog: document.querySelector("#popup").hidden ? null
                         : document.querySelector("#dialog-title").textContent,
                 })`).catch((failure) => failure.message);
+                const probe = await evaluate("JSON.stringify(globalThis.workerProbeForTest?.())")
+                    .catch((failure) => failure.message);
+                const targets = await cdp("Target.getTargets").then(({ targetInfos }) => JSON.stringify(
+                    targetInfos.filter((info) => info.type !== "page").map((info) => [info.type, info.url, info.attached])))
+                    .catch((failure) => failure.message);
+                console.log(`DIAG now ${Date.now()}`);
+                try {
+                    await cdp("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+                    await delay(500);
+                    console.log(`DIAG attached ${JSON.stringify(attachedWorkers.map((entry) => [entry.targetInfo.type, entry.targetInfo.url, entry.waitingForDebugger]))}`);
+                    for (const { sessionId, targetInfo: info } of attachedWorkers.slice(-4)) {
+                        const reply = await cdp("Runtime.evaluate", { returnByValue: true, expression: `JSON.stringify({
+                            now: Math.round(performance.now()), origin: Math.round(performance.timeOrigin),
+                            resources: performance.getEntriesByType("resource").map((entry) =>
+                                [entry.name.split("/").pop(), Math.round(entry.startTime), Math.round(entry.responseEnd), entry.transferSize]),
+                        })` }, sessionId).catch((failure) => ({ failure: failure.message }));
+                        console.log(`DIAG worker ${info.targetId} ${JSON.stringify(reply.result?.value ?? reply)}`);
+                    }
+                } catch (failure) {
+                    console.log(`DIAG worker attach failed ${failure.message}`);
+                }
+                console.log(`DIAG probe ${probe}`);
+                console.log(`DIAG targets ${targets}`);
+                console.log(`DIAG targetlog ${JSON.stringify(targetLog.slice(-40))}`);
+                console.log(`DIAG server ${JSON.stringify(serverLog.slice(-60))}`);
+                console.log(`DIAG network ${JSON.stringify(networkLog.slice(-80))}`);
                 throw new Error(`${error.message}; page state ${state}`);
             }
         }
@@ -788,6 +834,48 @@ try {
     }
     await cdp("Page.enable");
     await cdp("Network.enable");
+    await cdp("Target.setDiscoverTargets", { discover: true });
+    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+        const NativeWorker = globalThis.Worker;
+        const workers = [];
+        const changes = [];
+        let nextWorker = 0;
+        const record = (worker, args) => {
+            const entry = { id: ++nextWorker, url: String(args[0]), created: Date.now(), events: [], counts: {} };
+            workers.push(entry);
+            if (workers.length > 12) workers.shift();
+            const note = (kind, extra) => {
+                entry.counts[kind] = (entry.counts[kind] ?? 0) + 1;
+                if (entry.events.length < 6) entry.events.push([Date.now() - entry.created, kind, extra]);
+            };
+            worker.addEventListener("message", ({ data }) => note(String(data?.kind)));
+            worker.addEventListener("error", (event) => note("error-event", String(event.message ?? "")));
+            worker.addEventListener("messageerror", () => note("messageerror"));
+            const terminate = worker.terminate;
+            worker.terminate = function () {
+                entry.terminated ??= Date.now() - entry.created;
+                return terminate.call(this);
+            };
+            const post = worker.postMessage;
+            worker.postMessage = function (message, ...rest) {
+                note("sent:" + String(message?.kind));
+                return Reflect.apply(Object.getPrototypeOf(this).postMessage, this, [message, ...rest]);
+            };
+        };
+        globalThis.Worker = new Proxy(NativeWorker, {
+            construct(target, args, newTarget) {
+                const worker = Reflect.construct(target, args, newTarget);
+                record(worker, args);
+                return worker;
+            },
+        });
+        document.addEventListener("change", (event) => {
+            if (event.target?.type !== "file") return;
+            changes.push([Date.now(), event.target.id || event.target.name || "file", [...event.target.files].map((file) => file.name)]);
+            if (changes.length > 8) changes.shift();
+        }, true);
+        globalThis.workerProbeForTest = () => ({ now: Date.now(), workers, changes });
+    })()` });
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
     await cdp("Page.navigate", { url: base });
     await poll("the editor's initial status", () => evaluate(
@@ -3921,6 +4009,8 @@ try {
     await toggleKeyMap("Russian keyboard: off");
     await goto("b");
     await key("e", true);
+    // Text mode sends printable keys only after the edit frame arrives.
+    await poll("the second Text edit", async () => (await text("#position")).includes("EDITMODE"));
     for (const typed of "gh") await key(typed);
     await poll("the typed Latin letters", async () => (await text("#viewport")).includes("gh...."));
     await discardEdits();
