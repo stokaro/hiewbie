@@ -11,6 +11,7 @@ mod extension_run;
 mod hem_labels;
 mod hem_output;
 mod hem_run;
+mod hem_screen;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;

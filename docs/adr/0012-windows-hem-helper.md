@@ -264,7 +264,7 @@ downloaded.
 | BASE64 1.00 | Copies the marked block as BASE64 to the clipboard and says so |
 | BL_FILE 1.00 | Writes the marked block to the file it asks for; `00000000` holds the 64 marked bytes |
 | CRACK 1.00 | Compares the file with `orig.bin` and writes `orig.bin.CRK`, which lists the three bytes that differ under the entered comment |
-| CURSOR 2.00 | Returns -1 with "Unsupported version of HIEW32.EXE". From its code: it replaces WriteConsoleOutputW in the import table of the program that loaded it, so it needs HIEW's own process |
+| CURSOR 2.00 | Before the helper offered HIEW's import layout, it returned -1 with "Unsupported version of HIEW32.EXE". Now Enable replaces `WriteConsoleOutputW` (see [Console imports](#console-imports)). `--run-hem` reports the hook, and on the probe screen the module adds 28h to the cursor row: 17h becomes 3Fh and the cursor cells 71h become 79h |
 | Locate | Item 2 asks for a comment and adds the file name, the cursor offset and the comment to `Locate.txt` |
 | MBYTES2 1.00 | Byte, then C, copies the block as C source to the clipboard |
 | PE_SPLIT 1.00 | "split" writes the DOS stub, the four sections and a text map `pe.exe.pe` next to the input |
@@ -384,6 +384,76 @@ another way, through `GetProcAddress`, also sees the helper.
 
 This adds no access the module did not have: it could start the editor itself.
 Windows asks the user through UAC before an elevated start, as it does for HIEW.
+
+## Console imports
+
+CURSOR and KBD_CYR change HIEW's screens and keys through HIEW's own imports
+([#575](https://github.com/stokaro/hiewbie/issues/575)). Their code does this:
+
+1. `GetModuleHandleA(NULL)` gives the program. They check its `MZ` and `PE`
+   headers and require `IMAGE_FILE_32BIT_MACHINE`.
+2. They read the import address slots of the first import descriptor.
+3. They write the address of their own function into the slot that holds what
+   their own import of the function resolves to: `WriteConsoleOutputW` for
+   CURSOR, `ReadConsoleInputA` for KBD_CYR.
+
+Both modules do this from `DllMain`, CURSOR again in its entry. Neither reads
+HIEW's code or data. "Unsupported version of HIEW32.EXE" is what they report
+when no slot changed.
+
+The helper's own imports follow the linker's order and lie in read-only memory.
+So before it loads a module, the helper points its import directory at a table
+of its own, which the program header still describes as a PE import directory.
+The table's first and only descriptor names `KERNEL32.DLL`, and its slots, in
+writable memory, hold the addresses of `ReadConsoleInputA`,
+`ReadConsoleInputW`, `WriteConsoleOutputA` and `WriteConsoleOutputW`. The
+helper's own calls are already bound to its real imports and do not change.
+
+After each call into the module, the helper compares the slots with the
+addresses they started with and reports the changed ones with the return.
+
+A module that hooked `WriteConsoleOutputW` stays loaded in its helper until the
+editor exits, as modules stay loaded in HIEW. Running it again from F11 calls
+its entry in that helper, so CURSOR's Enable, Disable and Mask act on the live
+hook.
+
+After each frame, the editor converts the screen to `CHAR_INFO` cells, a UTF-16
+character and a 16-color attribute each, the form in which HIEW writes its
+screens. The helper writes those cells to the window of the shared console
+through the hooked slot. The module changes the cells before it calls Windows.
+hiewbie draws the Hex cursor in the colors of HIEW's cursor, blue on light gray
+(71h), so CURSOR finds it. Colors of another theme, or RGB colors, become the
+nearest of the 16 console colors. A write that fails or takes more than two
+seconds unloads the module and says so.
+
+`--run-hem` names the hooked functions as `hooks`. When the module hooked
+`WriteConsoleOutputW`, it also passes a probe screen of 80 by 25 cells through
+the hook and reports what changed as `screen_changes`. The probe goes to a
+console screen buffer that is never shown, so it does not draw over the
+shell.
+
+The review after such a run says that the module stays loaded and that every
+screen passes through it. A resident module sees every screen until the editor
+exits; it already runs with the user's rights, and could read the shared
+console by itself while it runs. At most eight modules stay loaded at once.
+
+The editor does not yet pass keys through a hooked `ReadConsoleInputA`
+([#598](https://github.com/stokaro/hiewbie/issues/598)). KBD_CYR therefore
+loads and shows its menu, the review says that its hook has no effect here, and
+the module is unloaded.
+
+hiewbie loads a module only after the user picks it and grants it. HIEW loads
+every module of its folder at F11, so there both modules replace their slots
+before the user picks one. Both modules keep their settings in an `.ini` file
+next to the program that `GetModuleFileNameA(NULL)` names. That is the editor
+or the helper, depending on when the module asks (see
+[Program path](#program-path)); a package keeps both in one folder, and the
+runs below found `cursor.ini` and `kbd_cyr.ini` there.
+
+In licensed HIEW 8.63, CURSOR's Enable adds 28h to the attributes of the cursor
+row in Hex mode, and Down moves the highlight; loading the module without
+Enable changes nothing. hiewbie's cursor row has the same attributes, cell for
+cell. [The record](evidence/hem/console-hooks.json) lists both.
 
 ## Shared console
 

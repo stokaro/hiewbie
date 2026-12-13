@@ -17,7 +17,7 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark, FileNavigation};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
 use hiewbie_hem::imports;
-use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request};
+use hiewbie_hem::wire::{self, FromHelper, Keys, Reply, Request};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
@@ -48,6 +48,12 @@ const MACHINE_I386: u16 = 0x014C;
 const PATH_COLUMNS: usize = 64;
 /// Notes the review shows; the rest are counted.
 const REVIEW_NOTES: usize = 4;
+/// Modules that stay loaded because they hook the console at once.
+const MAX_RESIDENT: usize = 8;
+/// The hooks whose functions the editor calls through the module: screens
+/// pass through a hooked `WriteConsoleOutputW`. Keys do not pass through a
+/// hooked `ReadConsoleInputA` yet (#598).
+const PASSED_HOOKS: u32 = wire::HOOK_WRITE_OUTPUT_W;
 
 /// A module file in the folder.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -73,6 +79,28 @@ pub(super) struct HemModules {
     /// Set when a module ends. It shared the console and may have written
     /// to it, so the next frame repaints the whole screen.
     pub(super) repaint: bool,
+    /// Modules that hooked a console function of the helper's program and
+    /// stay loaded, as every module stays loaded in HIEW.
+    pub(super) resident: Vec<Resident>,
+}
+
+/// A module that stays loaded after its run, because the editor calls a
+/// console function through the hook it installed.
+pub(super) struct Resident {
+    path: PathBuf,
+    name: String,
+    session: Session,
+    hooks: u32,
+}
+
+impl Drop for HemModules {
+    /// Unloads the resident modules, as HIEW unloads its modules when it
+    /// exits.
+    fn drop(&mut self) {
+        for mut resident in self.resident.drain(..) {
+            let _ = resident.session.unload();
+        }
+    }
 }
 
 /// The `Hem` folder next to the program, as in HIEW.
@@ -121,6 +149,59 @@ impl HemModules {
 
     pub(super) fn len(&self) -> usize {
         self.files.len()
+    }
+
+    /// Takes the resident module of a file, to run it again in its helper.
+    fn take_resident(&mut self, path: &Path) -> Option<Resident> {
+        let index = self
+            .resident
+            .iter()
+            .position(|resident| resident.path == path)?;
+        Some(self.resident.remove(index))
+    }
+
+    /// Whether a resident module changes the editor's screens.
+    pub(super) fn passes_screens(&self) -> bool {
+        self.resident
+            .iter()
+            .any(|resident| resident.hooks & wire::HOOK_WRITE_OUTPUT_W != 0)
+    }
+
+    /// Writes a screen through each resident module that hooked
+    /// `WriteConsoleOutputW`, in the order they were loaded, each getting the
+    /// cells the previous one left. A module that fails is ended; the
+    /// returned text says so.
+    pub(super) fn pass_screen(
+        &mut self,
+        columns: u16,
+        rows: u16,
+        mut cells: Vec<u32>,
+    ) -> Option<String> {
+        let mut failed = None;
+        let mut index = 0;
+        while index < self.resident.len() {
+            let resident = &mut self.resident[index];
+            if resident.hooks & wire::HOOK_WRITE_OUTPUT_W == 0 {
+                index += 1;
+                continue;
+            }
+            match resident.session.screen(columns, rows, false, cells.clone()) {
+                Ok(changed) => {
+                    cells = changed;
+                    index += 1;
+                }
+                Err(reason) => {
+                    let mut resident = self.resident.remove(index);
+                    resident.session.stop();
+                    failed = Some(format!(
+                        "{}: unloaded, its console output failed: {}",
+                        resident.name,
+                        escaped_text(&reason)
+                    ));
+                }
+            }
+        }
+        failed
     }
 
     fn granted(&self, sha256: &str) -> bool {
@@ -282,6 +363,8 @@ pub(super) struct HemRun {
     started: Instant,
     /// The whole seconds of the run that the dialog shows.
     shown: u64,
+    /// The console hooks of a module that was resident before this run.
+    hooks: u32,
 }
 
 /// A question of the module that waits for the user.
@@ -600,22 +683,43 @@ impl HemRun {
         self.asking.is_none() && !self.break_requested
     }
 
+    /// Starts a run: in the helper of a resident module, which stays loaded
+    /// as in HIEW, or in a new helper. A failure gives the resident module
+    /// back.
     fn start<S: ByteSource>(
         file: &HemFile,
         editor: &mut hiewbie_core::Editor<S>,
         document: &str,
         path: &Path,
-    ) -> Result<Self, String> {
-        let helper = hem_run::helper_path()?;
+        resident: Option<Resident>,
+    ) -> Result<Self, (String, Option<Box<Resident>>)> {
         // Taken before the module loads, since its load code runs too.
         let stamp = FileStamp::read(path);
-        let mut session = Session::start(&helper, &file.path, &[])?;
+        let (mut session, hooks) = match resident {
+            Some(resident) => (resident.session, resident.hooks),
+            None => {
+                let helper = hem_run::helper_path().map_err(|error| (error, None))?;
+                let session =
+                    Session::start(&helper, &file.path, &[]).map_err(|error| (error, None))?;
+                (session, 0)
+            }
+        };
         editor.refresh_analysis();
         let flags = hem_run::state_flags(editor);
         let name = session.module.name.clone();
         if let Some(reason) = hem_run::inactive_reason(session.module.flags, flags) {
+            let message = format!("{name}: {reason}");
+            if hooks != 0 {
+                let resident = Resident {
+                    path: file.path.clone(),
+                    name,
+                    session,
+                    hooks,
+                };
+                return Err((message, Some(Box::new(resident))));
+            }
             let _ = session.unload();
-            return Err(format!("{name}: {reason}"));
+            return Err((message, None));
         }
         let revision = editor.document().revision().ok();
         let mut gateway = Gateway::new(editor, document);
@@ -629,7 +733,7 @@ impl HemRun {
                 rows: 25,
                 file_hash: hem_run::path_hash(document),
             })
-            .map_err(|error| format!("cannot reach the helper: {error}"))?;
+            .map_err(|error| (format!("cannot reach the helper: {error}"), None))?;
         Ok(Self {
             name,
             module: file.path.clone(),
@@ -646,6 +750,7 @@ impl HemRun {
             escape_taken: false,
             started: Instant::now(),
             shown: 0,
+            hooks,
         })
     }
 }
@@ -767,9 +872,11 @@ impl<S: ByteSource> Ui<S> {
         match dialog {
             HemDialog::Starting { file } => {
                 let file = file.clone();
-                match HemRun::start(&file, &mut self.editor, &document, &path) {
+                let resident = self.hem.take_resident(&file.path);
+                match HemRun::start(&file, &mut self.editor, &document, &path, resident) {
                     Ok(run) => picker.hem = Some(Box::new(HemDialog::Running(Box::new(run)))),
-                    Err(error) => {
+                    Err((error, resident)) => {
+                        self.hem.resident.extend(resident.map(|resident| *resident));
                         picker.hem = None;
                         picker.error = Some(format!(
                             "{}: {}; the document is unchanged",
@@ -864,11 +971,25 @@ impl<S: ByteSource> Ui<S> {
         let Some(super::Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
         };
-        let Some(HemDialog::Running(mut run)) = picker.hem.take().map(|dialog| *dialog) else {
+        let Some(HemDialog::Running(run)) = picker.hem.take().map(|dialog| *dialog) else {
             return;
         };
+        let mut run = *run;
         self.hem.repaint = true;
-        if returned.is_some() {
+        let hooks = returned.map_or(0, |returned| returned.hooks) | run.hooks;
+        let passed = returned.is_some() && hooks & PASSED_HOOKS != 0;
+        let resident = passed && self.hem.resident.len() < MAX_RESIDENT;
+        if hooks != 0 {
+            run.gateway
+                .notes
+                .push(hook_note(hooks, resident, returned.is_some()));
+        }
+        if passed && !resident {
+            run.gateway.notes.push(format!(
+                "at most {MAX_RESIDENT} modules stay loaded, so it was unloaded"
+            ));
+        }
+        if returned.is_some() && !resident {
             let unloaded = run.session.unload();
             for note in std::mem::take(&mut run.session.unload_notes) {
                 run.gateway.notes.push(note);
@@ -876,7 +997,7 @@ impl<S: ByteSource> Ui<S> {
             if let Err(reason) = unloaded {
                 run.gateway.notes.push(format!("unload: {reason}"));
             }
-        } else {
+        } else if returned.is_none() {
             run.session.stop();
         }
         for (name, result) in std::mem::take(&mut run.session.gates) {
@@ -885,6 +1006,15 @@ impl<S: ByteSource> Ui<S> {
                     "it asked for the module {name:?}, which is not loaded here"
                 ));
             }
+        }
+        let owner = owner(&run.session.module.short_name);
+        if resident {
+            self.hem.resident.push(Resident {
+                path: run.module.clone(),
+                name: run.name.clone(),
+                session: run.session,
+                hooks,
+            });
         }
         let completed = returned.is_some_and(|returned| returned.result >= 0);
         // XorBlock and PeEntryPointHere ask for a reload after writing
@@ -959,7 +1089,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let mut review = HemReview {
             name: run.name,
-            owner: owner(&run.session.module.short_name),
+            owner,
             revision: run.revision,
             outcome,
             proposal,
@@ -1153,6 +1283,27 @@ enum After {
     Apply(ProposedEdit, String),
 }
 
+/// What the review says about a module that replaced console functions in
+/// the imports of the helper's program, as CURSOR and KBD_CYR do in HIEW's.
+fn hook_note(hooks: u32, resident: bool, returned: bool) -> String {
+    let names = wire::hook_names(hooks).join(" and ");
+    let unpassed = wire::hook_names(hooks & !PASSED_HOOKS).join(" and ");
+    let mut note = format!("it replaced {names} in the imports of the program");
+    if resident {
+        note.push_str(", as in HIEW: it stays loaded until the editor exits, and every screen passes through it");
+        if !unpassed.is_empty() {
+            note.push_str(&format!(
+                "; the editor does not call {unpassed} through modules yet"
+            ));
+        }
+    } else if returned && !unpassed.is_empty() && hooks & PASSED_HOOKS == 0 {
+        note.push_str(&format!(
+            "; the editor does not call {unpassed} through modules yet, so it was unloaded"
+        ));
+    }
+    note
+}
+
 /// The owner of a module's annotations: `hem:` and its short name, in the
 /// printable ASCII and length that annotations accept.
 fn owner(short_name: &str) -> String {
@@ -1304,12 +1455,14 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
                 actions,
                 offset,
                 mode,
+                hooks,
             }) => {
                 return Stepped::Returned(Returned {
                     result,
                     actions,
                     offset,
                     mode,
+                    hooks,
                 });
             }
             Event::Message(other) => {
@@ -1692,5 +1845,31 @@ mod tests {
         assert_eq!(owner(""), "hem:_");
         assert_eq!(owner("tab\there"), "hem:tab_here");
         assert_eq!(owner("a name of twenty chars"), "hem:a name of twent");
+    }
+
+    #[test]
+    fn the_review_says_what_a_console_hook_does_here() {
+        let output = wire::HOOK_WRITE_OUTPUT_W;
+        assert_eq!(
+            hook_note(output, true, true),
+            "it replaced WriteConsoleOutputW in the imports of the program, as in HIEW: it stays loaded until the editor exits, and every screen passes through it"
+        );
+        // KBD_CYR's hook: keys do not pass through modules yet (#598).
+        assert_eq!(
+            hook_note(1, false, true),
+            "it replaced ReadConsoleInputA in the imports of the program; the editor does not call ReadConsoleInputA through modules yet, so it was unloaded"
+        );
+        assert!(hook_note(output | 1, true, true).ends_with(
+            "every screen passes through it; the editor does not call ReadConsoleInputA through modules yet"
+        ));
+        assert_eq!(
+            hook_note(output, false, false),
+            "it replaced WriteConsoleOutputW in the imports of the program"
+        );
+        // Eight modules already stay loaded: a separate note says so.
+        assert_eq!(
+            hook_note(output, false, true),
+            "it replaced WriteConsoleOutputW in the imports of the program"
+        );
     }
 }

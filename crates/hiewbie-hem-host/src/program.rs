@@ -85,7 +85,7 @@ pub fn redirect(base: u32, end: u32) -> usize {
 /// The address the loader writes into an import of `name` from kernel32.dll.
 /// The function may live in another DLL, such as KernelBase.dll, which the
 /// loader follows as `GetProcAddress` does.
-fn system_function(name: &std::ffi::CStr) -> u32 {
+pub fn system_function(name: &std::ffi::CStr) -> u32 {
     let kernel: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
     // SAFETY: the name is zero-terminated; kernel32.dll is in every process.
     let module = unsafe { GetModuleHandleW(kernel.as_ptr()) };

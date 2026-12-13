@@ -604,6 +604,21 @@ fn run_session(
             terminal.clear()?;
         }
         let completed = terminal.draw(|frame| ui.render(frame))?;
+        if ui.hem.passes_screens() {
+            // HIEW writes each screen through its WriteConsoleOutputW import,
+            // which a module such as CURSOR replaces; the editor's screens
+            // pass through such a module in the same form.
+            let cells = completed
+                .buffer
+                .content()
+                .iter()
+                .map(|cell| crate::hem_screen::console_cell(&palette::adapted(ui.theme, cell)))
+                .collect();
+            let area = completed.area;
+            if let Some(failure) = ui.hem.pass_screen(area.width, area.height, cells) {
+                ui.notice(failure);
+            }
+        }
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none()
                 || ui.follow_pending()

@@ -1,0 +1,449 @@
+{
+  "schema_version": 1,
+  "purpose": "CURSOR 0.001a hooks WriteConsoleOutputW in licensed HIEW 8.63 and in hiewbie; KBD_CYR 0.001a hooks ReadConsoleInputA",
+  "issues": [
+    "https://github.com/stokaro/hiewbie/issues/575",
+    "https://github.com/stokaro/hiewbie/issues/597"
+  ],
+  "reproduction": "The HIEW side runs drive.ps1 from scripts/hem_hiew_reference.py with the plan lines 'cursor|data.bin|Hex|F11,Enter,Enter,Down,Down|' and 'cursor-loaded|data.bin|Hex|F11,Escape,Down|', with cursor.HEM as the only module of the scenario folder. The hiewbie side runs scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1 with the keys below, with cursor.HEM granted, and hiewbie --run-hem --json --hem-answer N for each module, in a console without a window. Both run in Hyper-V isolated containers without a network.",
+  "reference": {
+    "product": "HIEW 8.63, registered",
+    "host": "Windows Server 2022 (build 20348), Hyper-V isolated container of mcr.microsoft.com/windows/servercore:ltsc2022",
+    "terminal": "ConPTY, 80x25, keys as console input records"
+  },
+  "modules": {
+    "cursor.HEM": {
+      "corpus": "dosprog-cursor",
+      "sha256": "0f8af2da9c27e123da16fbde5df9a219d6fc2257e94d116636d1d2749d28a01f"
+    },
+    "KBD_CYR.HEM": {
+      "corpus": "dosprog-kbd-cyr",
+      "sha256": "a73b7da217ad5b18564f240e097a8e25fa43447c4fcb55ec735f4de01dd27e33"
+    }
+  },
+  "input": {
+    "name": "data.bin",
+    "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+    "start_mode": "Hex"
+  },
+  "note": "Only the attributes of the Hex cursor row are recorded; no screen text.",
+  "interactive": [
+    {
+      "program": "HIEW 8.63",
+      "keys": [
+        "F11",
+        "Enter",
+        "Enter",
+        "Down",
+        "Down"
+      ],
+      "meaning": "F11 lists the modules, Enter runs CURSOR, Enter picks Enable, Down twice",
+      "frames": [
+        {
+          "after": "Initial",
+          "row": 1,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "1B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "71"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "1B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "71"
+            },
+            {
+              "first": 63,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        },
+        {
+          "after": "Enter",
+          "row": 1,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "3B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "79"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "3B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "79"
+            },
+            {
+              "first": 63,
+              "last": 78,
+              "attribute": "3B"
+            },
+            {
+              "first": 79,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        },
+        {
+          "after": "Down",
+          "row": 3,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "3B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "79"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "3B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "79"
+            },
+            {
+              "first": 63,
+              "last": 78,
+              "attribute": "3B"
+            },
+            {
+              "first": 79,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "program": "HIEW 8.63, CURSOR loaded and not run",
+      "keys": [
+        "F11",
+        "Escape",
+        "Down"
+      ],
+      "frames": [
+        {
+          "after": "Initial",
+          "row": 1,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "1B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "71"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "1B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "71"
+            },
+            {
+              "first": 63,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        },
+        {
+          "after": "Down",
+          "row": 2,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "1B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "71"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "1B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "71"
+            },
+            {
+              "first": 63,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "program": "hiewbie",
+      "keys": [
+        "Enter",
+        "F11",
+        "Down",
+        "Down",
+        "Enter",
+        "F5",
+        "Enter",
+        "Escape",
+        "Escape",
+        "Down",
+        "Down"
+      ],
+      "meaning": "Enter switches to Hex, F11 Down Down Enter picks the granted CURSOR in the list, F5 consents, Enter picks Enable, Escape twice closes the review, Down twice",
+      "frames": [
+        {
+          "after": "Enter",
+          "row": 1,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "1B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "71"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "1B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "71"
+            },
+            {
+              "first": 63,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        },
+        {
+          "after": "Escape",
+          "row": 1,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "3B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "79"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "3B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "79"
+            },
+            {
+              "first": 63,
+              "last": 78,
+              "attribute": "3B"
+            },
+            {
+              "first": 79,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        },
+        {
+          "after": "Down",
+          "row": 3,
+          "attributes": [
+            {
+              "first": 0,
+              "last": 0,
+              "attribute": "02"
+            },
+            {
+              "first": 1,
+              "last": 12,
+              "attribute": "3B"
+            },
+            {
+              "first": 13,
+              "last": 14,
+              "attribute": "79"
+            },
+            {
+              "first": 15,
+              "last": 61,
+              "attribute": "3B"
+            },
+            {
+              "first": 62,
+              "last": 62,
+              "attribute": "79"
+            },
+            {
+              "first": 63,
+              "last": 78,
+              "attribute": "3B"
+            },
+            {
+              "first": 79,
+              "last": 79,
+              "attribute": "1B"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "run_hem": [
+    {
+      "module": "hiewbie fixture",
+      "answer": "22",
+      "result": 0,
+      "hooks": [
+        "WriteConsoleOutputW"
+      ],
+      "screen_changes": [
+        {
+          "row": 3,
+          "first": 1,
+          "last": 9,
+          "attribute": "1F"
+        },
+        {
+          "row": 3,
+          "first": 10,
+          "last": 11,
+          "attribute": "79"
+        },
+        {
+          "row": 3,
+          "first": 12,
+          "last": 78,
+          "attribute": "1F"
+        }
+      ]
+    },
+    {
+      "module": "cursor.HEM",
+      "answer": "1",
+      "result": 0,
+      "hooks": [
+        "WriteConsoleOutputW"
+      ],
+      "screen_changes": [
+        {
+          "row": 3,
+          "first": 1,
+          "last": 9,
+          "attribute": "3F"
+        },
+        {
+          "row": 3,
+          "first": 10,
+          "last": 11,
+          "attribute": "79"
+        },
+        {
+          "row": 3,
+          "first": 12,
+          "last": 78,
+          "attribute": "3F"
+        }
+      ]
+    },
+    {
+      "module": "KBD_CYR.HEM",
+      "answer": "1",
+      "result": 0,
+      "hooks": [
+        "ReadConsoleInputA"
+      ],
+      "screen_changes": null
+    }
+  ]
+}

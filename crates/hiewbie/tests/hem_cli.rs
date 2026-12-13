@@ -902,3 +902,44 @@ fn writes_through_a_view_to_a_large_file_are_seen_with_or_without_a_reload_reque
     assert_eq!(start_of(&file, &expected), expected);
     assert_eq!(std::fs::metadata(&file).unwrap().len(), LARGE);
 }
+
+#[test]
+fn a_module_that_hooks_console_output_changes_the_probe_screen() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    let mut command = hiewbie();
+    command
+        .env("HIEWBIE_HEM_HOST", &host)
+        .args(["--run-hem", &module, "--json", "--hem-answer", "22"])
+        .arg(&file);
+    // The probe goes to a hidden screen buffer of the run's own console.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = report(&command.output().unwrap());
+    // Item 22 replaces WriteConsoleOutputW in the first import descriptor of
+    // the program, as CURSOR does in HIEW, and adds intensity to the row of
+    // the cursor cells. Before the helper offered HIEW's import layout, the
+    // item found no such import.
+    assert_eq!(output["result"], 0, "{output}");
+    assert_eq!(
+        output["hooks"],
+        serde_json::json!(["WriteConsoleOutputW"]),
+        "{output}"
+    );
+    assert_eq!(
+        output["screen_changes"],
+        serde_json::json!([
+            {"row": 3, "first": 1, "last": 9, "attribute": "1F"},
+            {"row": 3, "first": 10, "last": 11, "attribute": "79"},
+            {"row": 3, "first": 12, "last": 78, "attribute": "1F"},
+        ]),
+        "{output}"
+    );
+}

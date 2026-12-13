@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "0ebdabac1c06550160b97bff9f001df222542bd1",
+  "source_commit": "b6929fcc36970d8cc8a264c154b91e314a3672cc",
   "backend": {
     "id": "windows-x64-hyperv",
     "title": "Windows x64, native helper",
@@ -12,8 +12,8 @@
     "os": "Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64",
     "desktop": false,
     "programs": {
-      "hiewbie.exe": "4403af47840713039160367a9f580d134c53a7cd0d1d7b79df73e50fd255452e",
-      "hiewbie-hem-host.exe": "1a52a46d09052ce4ab14e87ad9c6242c2d13b2f815f5f539a8c019b3761df6d8"
+      "hiewbie.exe": "e7c337c89140497d2c42fe424efb35df8151832948e5af3b21d11dadad4cbe1e",
+      "hiewbie-hem-host.exe": "5cc5e3644b2305874b9ed5e2de8d63748d91c8c44a8b36ec01b514239323d56d"
     },
     "capabilities": {
       "clipboard": true,
@@ -1302,7 +1302,7 @@
           "stage": 6,
           "name": "an operation ran",
           "status": "blocked",
-          "detail": "Unsupported version of HIEW32.EXE ..."
+          "detail": "result 0, hooks ['ReadConsoleInputA']"
         },
         {
           "stage": 7,
@@ -1322,32 +1322,40 @@
           ],
           "input": "data.bin",
           "exit_code": 0,
-          "result": -1,
-          "error": "Unsupported version of HIEW32.EXE ...",
-          "exchanges": [],
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Use CYR <-> LAT switch",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
-          "files": [],
+          "files": [
+            "program/kbd_cyr.ini"
+          ],
           "checks": [
             {
-              "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Unsupported version of HIEW32.EXE ...'"
+              "name": "the module shows its menu",
+              "passed": true,
+              "detail": ""
             },
             {
-              "name": "the module shows its menu",
-              "passed": false,
-              "detail": ""
+              "name": "the module hooks ReadConsoleInputA",
+              "passed": true,
+              "detail": "hooks ['ReadConsoleInputA']"
             }
           ]
         }
       ],
       "cause": {
         "category": "hiew-internals",
-        "text": "The module translates HIEW's own keyboard input once loaded and works only inside HIEW32.EXE: in hiewbie's helper it reports \"Unsupported version of HIEW32.EXE\", while HIEW 8.63 shows its CYR/LAT menu.",
+        "text": "The module translates the keys HIEW reads: it replaces ReadConsoleInputA in the first import descriptor of the program. The helper offers that slot and the module hooks it, but hiewbie does not pass its keys through the hook yet.",
         "established": true,
         "issues": [
-          575
+          598
         ]
       }
     },
@@ -1864,7 +1872,7 @@
     {
       "id": "dosprog-cursor",
       "plugin": "cursor",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1899,14 +1907,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "blocked",
-          "detail": "Unsupported version of HIEW32.EXE ..."
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the module hooks WriteConsoleOutputW; the cursor row of the probe screen gets the mask 28h"
         }
       ],
       "scenarios": [
@@ -1916,13 +1924,19 @@
             "--mode",
             "hex",
             "--hem-answer",
-            "Esc"
+            "1"
           ],
           "input": "data.bin",
           "exit_code": 0,
-          "result": -1,
-          "error": "Unsupported version of HIEW32.EXE ...",
-          "exchanges": [],
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "CURSOR",
+              "answer": "1"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [
@@ -1931,25 +1945,22 @@
           "checks": [
             {
               "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Unsupported version of HIEW32.EXE ...'"
+              "passed": true,
+              "detail": "result 0, error None"
             },
             {
-              "name": "the module shows its menu",
-              "passed": false,
-              "detail": ""
+              "name": "the module hooks WriteConsoleOutputW",
+              "passed": true,
+              "detail": "hooks ['WriteConsoleOutputW']"
+            },
+            {
+              "name": "the cursor row of the probe screen gets the mask 28h",
+              "passed": true,
+              "detail": "changes [{'row': 3, 'first': 1, 'last': 9, 'attribute': '3F'}, {'row': 3, 'first': 10, 'last': 11, 'attribute': '79'}, {'row': 3, 'first': 12, 'last': 78, 'attribute': '3F'}]"
             }
           ]
         }
-      ],
-      "cause": {
-        "category": "hiew-internals",
-        "text": "The module depends on HIEW32.EXE's console output and works only inside it: in hiewbie's helper it reports \"Unsupported version of HIEW32.EXE\", while HIEW 8.63 shows its Enable/Disable/Mask menu.",
-        "established": true,
-        "issues": [
-          575
-        ]
-      }
+      ]
     },
     {
       "id": "svd-copyas",
@@ -2170,7 +2181,7 @@
     {
       "id": "svd-keyhelp",
       "plugin": "keyhelp",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -2211,8 +2222,8 @@
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "Ctrl+Backspace reaches the editor's console: keys []"
+          "status": "passed",
+          "detail": "module returned without an error; Ctrl+Backspace reaches the editor's console"
         }
       ],
       "scenarios": [
@@ -2246,20 +2257,12 @@
             },
             {
               "name": "Ctrl+Backspace reaches the editor's console",
-              "passed": false,
-              "detail": "keys []"
+              "passed": true,
+              "detail": "keys ['08 down 0008']"
             }
           ]
         }
-      ],
-      "cause": {
-        "category": "interface",
-        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
-        "established": true,
-        "issues": [
-          592
-        ]
-      }
+      ]
     },
     {
       "id": "merces-copyas",
@@ -2480,7 +2483,7 @@
     {
       "id": "taviso-hiewkey",
       "plugin": "keyhelp",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -2521,8 +2524,8 @@
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "Ctrl+Backspace reaches the editor's console: keys []"
+          "status": "passed",
+          "detail": "module returned without an error; Ctrl+Backspace reaches the editor's console"
         }
       ],
       "scenarios": [
@@ -2556,20 +2559,12 @@
             },
             {
               "name": "Ctrl+Backspace reaches the editor's console",
-              "passed": false,
-              "detail": "keys []"
+              "passed": true,
+              "detail": "keys ['08 down 0008']"
             }
           ]
         }
-      ],
-      "cause": {
-        "category": "interface",
-        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input, from a thread after it returns. The helper points standard input at NUL and unloads the module at once, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
-        "established": true,
-        "issues": [
-          592
-        ]
-      }
+      ]
     }
   ]
 }

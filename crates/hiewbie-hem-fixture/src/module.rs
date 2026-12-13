@@ -87,6 +87,9 @@ unsafe extern "system" {
     fn GetModuleFileNameA(module: *mut c_void, buffer: *mut u8, size: u32) -> u32;
     fn GetModuleFileNameW(module: *mut c_void, buffer: *mut u16, size: u32) -> u32;
     fn GetLastError() -> u32;
+    fn GetModuleHandleA(name: *const u8) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, name: *const u8) -> usize;
+    fn VirtualProtect(address: *const c_void, size: usize, protect: u32, old: *mut u32) -> i32;
 }
 
 const GENERIC_READ_WRITE: u32 = 0xC000_0000;
@@ -158,6 +161,110 @@ fn type_a_key() -> i32 {
         OK
     } else {
         message("", "No console input")
+    }
+}
+
+/// The attribute of HIEW's cursor in Hex mode, which CURSOR looks for.
+const CURSOR_ATTRIBUTE: u32 = 0x71;
+/// What the hook adds to the attributes of the cursor row: intensity.
+const ROW_MASK: u32 = 0x08;
+
+/// The `WriteConsoleOutputW` the hook calls after it changed the screen.
+static WRITE_OUTPUT: AtomicU32 = AtomicU32::new(0);
+
+type WriteOutput = unsafe extern "system" fn(*mut c_void, *mut u32, u32, u32, *mut c_void) -> i32;
+
+/// Reads a u32 of the program's image.
+///
+/// # Safety
+///
+/// The address must lie in a mapped image.
+unsafe fn image_u32(address: u32) -> u32 {
+    // SAFETY: as the caller promises.
+    unsafe { (address as usize as *const u32).read_unaligned() }
+}
+
+/// Replaces `WriteConsoleOutputW` in the first import descriptor of the
+/// program that loaded the module, as CURSOR does in HIEW, so that the
+/// program's screens pass through [`hooked_write`].
+fn hook_console_output() -> i32 {
+    let hook = hooked_write as WriteOutput as usize as u32;
+    // SAFETY: plain calls with zero-terminated names.
+    let target = unsafe {
+        GetProcAddress(
+            GetModuleHandleA(c"kernel32.dll".as_ptr().cast()),
+            c"WriteConsoleOutputW".as_ptr().cast(),
+        )
+    } as u32;
+    // SAFETY: a null name gives the program's own image, whose headers and
+    // import directory are mapped while it runs.
+    let slots = unsafe {
+        let base = GetModuleHandleA(std::ptr::null()) as usize as u32;
+        let header = base + image_u32(base + 0x3C);
+        let directory = image_u32(header + 24 + 96 + 8);
+        if directory == 0 || target == 0 {
+            return message("", "No console output import");
+        }
+        base + image_u32(base + directory + 16)
+    };
+    let mut slot = slots;
+    loop {
+        // SAFETY: the slots of the descriptor end with a zero.
+        let value = unsafe { image_u32(slot) };
+        if value == 0 {
+            return message("", "No console output import");
+        }
+        if value == hook {
+            return OK;
+        }
+        if value == target {
+            break;
+        }
+        slot += 4;
+    }
+    WRITE_OUTPUT.store(target, Ordering::SeqCst);
+    let mut previous = 0;
+    // SAFETY: the slot is in the program's image; only its page protection
+    // changes, and the old one is restored.
+    unsafe {
+        let address = slot as usize as *const c_void;
+        if VirtualProtect(address, 4, PAGE_READWRITE, &mut previous) == 0 {
+            return message("", "No console output import");
+        }
+        (slot as usize as *mut u32).write_unaligned(hook);
+        VirtualProtect(address, 4, previous, &mut previous);
+    }
+    OK
+}
+
+/// Adds [`ROW_MASK`] to the row of the first two cells with the cursor
+/// attribute, between the frame columns, then writes the screen.
+unsafe extern "system" fn hooked_write(
+    output: *mut c_void,
+    cells: *mut u32,
+    size: u32,
+    at: u32,
+    region: *mut c_void,
+) -> i32 {
+    let columns = (size & 0xFFFF) as usize;
+    let rows = (size >> 16) as usize;
+    // SAFETY: the caller passes a buffer of `size` cells.
+    let screen = unsafe { std::slice::from_raw_parts_mut(cells, columns * rows) };
+    let cursor = (0..screen.len().saturating_sub(1)).find(|&index| {
+        screen[index] >> 16 == CURSOR_ATTRIBUTE && screen[index + 1] >> 16 == CURSOR_ATTRIBUTE
+    });
+    if let Some(index) = cursor
+        && columns > 2
+    {
+        let row = index / columns * columns;
+        for cell in &mut screen[row + 1..row + columns - 1] {
+            *cell |= ROW_MASK << 16;
+        }
+    }
+    // SAFETY: the slot held this function of Windows before the hook.
+    unsafe {
+        let write: WriteOutput = std::mem::transmute(WRITE_OUTPUT.load(Ordering::SeqCst) as usize);
+        write(output, cells, size, at, region)
     }
 }
 
@@ -1136,6 +1243,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Write through the gateway and a view",
         "Address maps",
         "Type a key",
+        "Hook console output",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1183,6 +1291,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         19 => change_mapped_quietly(&data),
         20 => address_maps(),
         21 => type_a_key(),
+        22 => hook_console_output(),
         _ => OK,
     }
 }

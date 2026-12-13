@@ -6,6 +6,8 @@
 //! modules; other builds report that and exit.
 
 #[cfg(all(windows, target_arch = "x86"))]
+mod console_hooks;
+#[cfg(all(windows, target_arch = "x86"))]
 mod host;
 #[cfg(all(windows, target_arch = "x86"))]
 mod memory;
