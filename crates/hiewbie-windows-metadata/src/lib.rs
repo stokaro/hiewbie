@@ -17,6 +17,10 @@ mod native;
 mod security;
 
 #[cfg(windows)]
+#[allow(unsafe_code)]
+mod write_watch;
+
+#[cfg(windows)]
 pub use device::{
     DeviceProbe, allow_device_volume_tail, check_offline_disk, lock_device_volume,
     open_device_handle, probe_device,
@@ -30,3 +34,5 @@ pub use native::{
 pub use security::SecuritySnapshot;
 #[cfg(windows)]
 pub use stream_info::StreamInfo;
+#[cfg(windows)]
+pub use write_watch::WriteWatch;
