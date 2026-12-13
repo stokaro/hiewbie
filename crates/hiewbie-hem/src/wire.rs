@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 6;
+pub const PROTOCOL: u32 = 7;
 
 /// The variable in which the editor gives the helper its own path. A module
 /// that asks for the path of its program gets the editor's, as a module in
@@ -167,6 +167,13 @@ pub enum FromHelper {
     Key {
         record: Option<KeyRecord>,
         byte: u8,
+    },
+    /// The console functions that the module has replaced so far, sent
+    /// before a request when they changed since the last report. While the
+    /// helper waits for the reply, the editor may pass screens and keys
+    /// through them, as HIEW draws its dialogs through them.
+    Hooked {
+        hooks: u32,
     },
     /// Something the module did wrong, such as an invalid pointer. The call
     /// returns an error to the module and the module continues.
@@ -912,6 +919,9 @@ impl FromHelper {
                 }
                 writer.u8(*byte);
             }
+            Self::Hooked { hooks } => {
+                writer.u8(13).u32(*hooks);
+            }
             Self::Note(text) => {
                 writer.u8(6).text(text);
             }
@@ -967,6 +977,9 @@ impl FromHelper {
                     byte: reader.u8()?,
                 }
             }
+            13 => Self::Hooked {
+                hooks: reader.u32()?,
+            },
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
                 result: reader.i32()?,
@@ -1194,6 +1207,9 @@ mod tests {
                 cells: vec![0x0071_0041, 0x0017_0020],
             },
             FromHelper::Screen { cells: Vec::new() },
+            FromHelper::Hooked {
+                hooks: HOOK_READ_INPUT_A | HOOK_WRITE_OUTPUT_W,
+            },
             FromHelper::Key {
                 record: Some(KeyRecord {
                     pressed: true,

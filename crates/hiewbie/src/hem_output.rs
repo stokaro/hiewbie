@@ -611,6 +611,9 @@ pub(super) fn run(
                     .map_err(|error| format!("cannot reach the helper: {error}"))?;
             }
             Event::Message(FromHelper::Note(note)) => gateway.notes.push(note),
+            // The answers are given here, so nothing passes through the
+            // hooks during the call; the return lists them.
+            Event::Message(FromHelper::Hooked { .. }) => {}
             Event::Message(FromHelper::GateRequested { short_name, result }) => {
                 session.gates.push((short_name, result));
             }

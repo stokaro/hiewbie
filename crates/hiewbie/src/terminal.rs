@@ -604,7 +604,7 @@ fn run_session(
             terminal.clear()?;
         }
         let completed = terminal.draw(|frame| ui.render(frame))?;
-        if ui.hem.passes_screens() {
+        if ui.passes_screens() {
             // HIEW writes each screen through its WriteConsoleOutputW import,
             // which a module such as CURSOR replaces; the editor's screens
             // pass through such a module in the same form.
@@ -615,7 +615,7 @@ fn run_session(
                 .map(|cell| crate::hem_screen::console_cell(&palette::adapted(ui.theme, cell)))
                 .collect();
             let area = completed.area;
-            if let Some(failure) = ui.hem.pass_screen(area.width, area.height, cells) {
+            if let Some(failure) = ui.pass_screen(area.width, area.height, cells) {
                 ui.notice(failure);
             }
         }
@@ -648,7 +648,7 @@ fn run_session(
                 // such as KBD_CYR replaces; the editor's keys pass through
                 // such a module before the editor decodes them.
                 #[cfg(windows)]
-                guard.pass_keys(ui.hem.passes_keys());
+                guard.pass_keys(ui.passes_keys());
                 let polled = poll(&mut guard, timeout);
                 #[cfg(windows)]
                 guard.pass_keys(false);
@@ -657,7 +657,7 @@ fn run_session(
             #[cfg(windows)]
             let next = match next {
                 Some(InputEvent::Record(key)) => {
-                    let (passed, failure) = ui.hem.pass_key(wire_key(key));
+                    let (passed, failure) = ui.pass_key(wire_key(key));
                     if let Some(failure) = failure {
                         ui.notice(failure);
                     }
