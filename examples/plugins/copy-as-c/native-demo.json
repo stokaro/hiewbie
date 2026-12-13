@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "copy-as-c",
   "title": "Hiewbie native: Block as a C array",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "0a0b3802c6d6b51a07afca90b4349ae1efbea2c4",
+  "binary_sha256": "54d11a952eccbcb4a9c1659db318d854f995835b55c95019ed45479be04ceef1",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,7 +24,7 @@
   },
   "modules": {
     "copy-as-c": {
-      "manifest_sha256": "8dab615503af1f0815b80d83f72a8b5b49354dfca39ad51629636f3305b69bc7",
+      "manifest_sha256": "7bd8121208a3479e92f064eefafde2e695dd453613ec7529a13234d25a8e0d0c",
       "module_sha256": "7ea97a3a31ba0cb2d8a8265886f3bbd2f2d31260786637b30373db0cef8c3a4c"
     }
   },
@@ -66,7 +66,11 @@
       "visible": "Block as a C array"
     },
     {
-      "caption": "Enter: turn DE AD BE EF into a C byte array",
+      "caption": "Esc: finish one-time installation and return to the editor",
+      "visible": null
+    },
+    {
+      "caption": "Command index: turn DE AD BE EF into a C byte array",
       "visible": "F2 saves 108 bytes of text"
     },
     {
@@ -85,93 +89,99 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "3a96c4dc42d0286a6fb1642553200fe421e5ed4f5c1b90f4bc940e1b8ac808de"
+    "sha256": "d39059cc3b4e50e73205a0b5006cfccafcf398ca982a8e6d2bf42a7473944543"
   },
   "rendering": {
-    "frames": 12,
+    "frames": 13,
     "width": 888,
     "height": 733,
-    "duration_ms": 26400,
+    "duration_ms": 28600,
     "hold_ms": 2200,
-    "capture_duration_ms": 2453,
-    "selected_until_ms": 2092,
+    "capture_duration_ms": 2971,
+    "selected_until_ms": 2611,
     "source_cast": "native-demo.cast",
-    "source_sha256": "3a96c4dc42d0286a6fb1642553200fe421e5ed4f5c1b90f4bc940e1b8ac808de",
+    "source_sha256": "d39059cc3b4e50e73205a0b5006cfccafcf398ca982a8e6d2bf42a7473944543",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "C array: export a selected block as source text",
-        "marker_time_ms": 351,
-        "capture_time_ms": 351,
-        "last_output_time_ms": 250
+        "marker_time_ms": 491,
+        "capture_time_ms": 491,
+        "last_output_time_ms": 390
       },
       {
         "caption": "F5: go to file offset 0h",
-        "marker_time_ms": 351,
-        "capture_time_ms": 502,
-        "last_output_time_ms": 351
+        "marker_time_ms": 491,
+        "capture_time_ms": 645,
+        "last_output_time_ms": 494
       },
       {
         "caption": "*: start the block at 0h",
-        "marker_time_ms": 502,
-        "capture_time_ms": 653,
-        "last_output_time_ms": 502
+        "marker_time_ms": 645,
+        "capture_time_ms": 797,
+        "last_output_time_ms": 646
       },
       {
         "caption": "F5: go to file offset 3h",
-        "marker_time_ms": 653,
-        "capture_time_ms": 805,
-        "last_output_time_ms": 654
+        "marker_time_ms": 797,
+        "capture_time_ms": 949,
+        "last_output_time_ms": 798
       },
       {
         "caption": "*: finish the block at 3h (4 bytes)",
-        "marker_time_ms": 805,
-        "capture_time_ms": 956,
-        "last_output_time_ms": 805
+        "marker_time_ms": 949,
+        "capture_time_ms": 1105,
+        "last_output_time_ms": 952
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 956,
-        "capture_time_ms": 1110,
-        "last_output_time_ms": 957
+        "marker_time_ms": 1105,
+        "capture_time_ms": 1265,
+        "last_output_time_ms": 1106
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1110,
-        "capture_time_ms": 1263,
-        "last_output_time_ms": 1110
+        "marker_time_ms": 1265,
+        "capture_time_ms": 1425,
+        "last_output_time_ms": 1267
       },
       {
         "caption": "Type copy-as-c.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1263,
-        "capture_time_ms": 1417,
-        "last_output_time_ms": 1264
+        "marker_time_ms": 1425,
+        "capture_time_ms": 1591,
+        "last_output_time_ms": 1426
       },
       {
         "caption": "Enter: load Block as a C array",
-        "marker_time_ms": 1417,
-        "capture_time_ms": 1571,
-        "last_output_time_ms": 1418
+        "marker_time_ms": 1591,
+        "capture_time_ms": 1751,
+        "last_output_time_ms": 1592
       },
       {
-        "caption": "Enter: turn DE AD BE EF into a C byte array",
-        "marker_time_ms": 1571,
-        "capture_time_ms": 1772,
-        "last_output_time_ms": 1668
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 1751,
+        "capture_time_ms": 1913,
+        "last_output_time_ms": 1787
+      },
+      {
+        "caption": "Command index: turn DE AD BE EF into a C byte array",
+        "marker_time_ms": 1913,
+        "capture_time_ms": 2151,
+        "last_output_time_ms": 2033
       },
       {
         "caption": "F2: choose where to save the generated text",
-        "marker_time_ms": 1772,
-        "capture_time_ms": 1927,
-        "last_output_time_ms": 1772
+        "marker_time_ms": 2151,
+        "capture_time_ms": 2324,
+        "last_output_time_ms": 2152
       },
       {
         "caption": "block.h, Enter: create a separate C source file",
-        "marker_time_ms": 1927,
-        "capture_time_ms": 2092,
-        "last_output_time_ms": 1929
+        "marker_time_ms": 2324,
+        "capture_time_ms": 2611,
+        "last_output_time_ms": 2473
       }
     ],
-    "sha256": "7ea1fb5a70dc2ea5e489a27c64a489b73cd7a6bcb101445b02f403f273ebbbd0"
+    "sha256": "b80940db51d1df72d5ecdc1d06507821642b773afb4e1b89771eb2762df4f4c2"
   }
 }

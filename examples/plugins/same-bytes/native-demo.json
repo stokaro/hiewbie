@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "same-bytes",
   "title": "Hiewbie native: Same bytes nearby",
-  "source_commit": "40bee4b5d1bda38da1cb360def75eb1220803f1d",
-  "binary_sha256": "608f1847b988023df0b02cae0b5625d7e2d07469028fcd2b8018132da19df3ee",
+  "source_commit": "0a0b3802c6d6b51a07afca90b4349ae1efbea2c4",
+  "binary_sha256": "54d11a952eccbcb4a9c1659db318d854f995835b55c95019ed45479be04ceef1",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-42-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,8 @@
   },
   "modules": {
     "same-bytes": {
-      "manifest_sha256": "91b077fb4952bc92391c15e6f2d1c1ac1e23bb8f0acd071df7fe0f042ed6314c",
-      "module_sha256": "6969f61e4d1f17db6d9528ef585580a2292e4407b5085a57bb49ec1eba2c2965"
+      "manifest_sha256": "c6a7e47271d6cf236c772fcf53d542b640f81be9079896b9f5487459fcc42d5d",
+      "module_sha256": "f05aba17b30d4bdc850a6ee978e4c199fdc6098b897854122bbb2756da077fbc"
     }
   },
   "checks": [
@@ -50,118 +50,178 @@
       "visible": "Same bytes nearby"
     },
     {
-      "caption": "F3: enable following for Same bytes nearby",
-      "visible": "Same bytes nearby follows the cursor"
-    },
-    {
-      "caption": "Esc: see the matching ABCD bytes at 24h underlined",
+      "caption": "Esc: finish one-time installation and return to the editor",
       "visible": null
     },
     {
-      "caption": "F5, 18, Enter: move to WXYZ and update its matching marks",
-      "visible": "00000018"
+      "caption": "Command index: open the resident list of matching bytes",
+      "visible": "1 copy of the 4 bytes"
     },
     {
-      "caption": "F11: reopen the catalog",
-      "visible": "Same bytes nearby"
+      "caption": "Enter: navigate to the matching ABCD bytes at 24h",
+      "visible": "00000024"
     },
     {
-      "caption": "Down twice: select the extension that follows the cursor",
-      "visible": "follows the cursor"
+      "caption": "F5: go to file offset 18h",
+      "visible": null
     },
     {
-      "caption": "F3: stop following the cursor",
-      "visible": "no longer follows the cursor"
+      "caption": "Tab: see the list update to the matching WXYZ bytes at 40h",
+      "visible": "00000040"
+    },
+    {
+      "caption": "Enter: navigate to the WXYZ copy while the list remains resident",
+      "visible": "00000040"
+    },
+    {
+      "caption": "F3, 58: change WXYZ to XXYZ in the ordinary Hex editor",
+      "visible": "EDITMODE"
+    },
+    {
+      "caption": "F9: save the changed byte and update the resident analysis",
+      "visible": null
+    },
+    {
+      "caption": "F5: go to file offset 18h",
+      "visible": null
+    },
+    {
+      "caption": "Tab: the saved revision has no other WXYZ copy",
+      "visible": "0 copies of the 4 bytes"
+    },
+    {
+      "caption": "Esc: return focus to the editor without closing the list",
+      "visible": null
+    },
+    {
+      "caption": "Esc: close the resident list and release its subscription",
+      "visible": null
     },
     {
       "file_bytes_verified": true,
       "length": 128,
-      "sha256": "5bb394a09b61c433515fdd969505f35f5b0ac64f061d871ed7d4466709bb632c"
+      "sha256": "f769631815549386f236abdb82ee0e374d1788a4dc6396084210d6eacc388933"
     }
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "9378e9996c42a6a0269c978cb58c4f49b6c72ae4ef43a9de1e3c9abe142b8a26"
+    "sha256": "4f2b974166c8acacebd1c9aec4e11e2900013dbe28eece3093d02845f3397b98"
   },
   "rendering": {
-    "frames": 11,
+    "frames": 17,
     "width": 888,
     "height": 733,
-    "duration_ms": 24200,
+    "duration_ms": 37400,
     "hold_ms": 2200,
-    "capture_duration_ms": 2130,
-    "selected_until_ms": 1933,
+    "capture_duration_ms": 3750,
+    "selected_until_ms": 3714,
     "source_cast": "native-demo.cast",
-    "source_sha256": "9378e9996c42a6a0269c978cb58c4f49b6c72ae4ef43a9de1e3c9abe142b8a26",
+    "source_sha256": "4f2b974166c8acacebd1c9aec4e11e2900013dbe28eece3093d02845f3397b98",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Same bytes nearby: update matching-byte marks as the cursor moves",
-        "marker_time_ms": 358,
-        "capture_time_ms": 358,
-        "last_output_time_ms": 257
+        "marker_time_ms": 365,
+        "capture_time_ms": 367,
+        "last_output_time_ms": 265
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 358,
-        "capture_time_ms": 512,
-        "last_output_time_ms": 359
+        "marker_time_ms": 367,
+        "capture_time_ms": 522,
+        "last_output_time_ms": 367
       },
       {
         "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 512,
-        "capture_time_ms": 665,
-        "last_output_time_ms": 512
+        "marker_time_ms": 522,
+        "capture_time_ms": 675,
+        "last_output_time_ms": 522
       },
       {
         "caption": "Type same-bytes.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 665,
-        "capture_time_ms": 834,
-        "last_output_time_ms": 666
+        "marker_time_ms": 675,
+        "capture_time_ms": 831,
+        "last_output_time_ms": 676
       },
       {
         "caption": "Enter: load Same bytes nearby",
-        "marker_time_ms": 834,
-        "capture_time_ms": 996,
-        "last_output_time_ms": 843
+        "marker_time_ms": 831,
+        "capture_time_ms": 988,
+        "last_output_time_ms": 832
       },
       {
-        "caption": "F3: enable following for Same bytes nearby",
-        "marker_time_ms": 996,
-        "capture_time_ms": 1150,
-        "last_output_time_ms": 997
+        "caption": "Esc: finish one-time installation and return to the editor",
+        "marker_time_ms": 988,
+        "capture_time_ms": 1152,
+        "last_output_time_ms": 1026
       },
       {
-        "caption": "Esc: see the matching ABCD bytes at 24h underlined",
-        "marker_time_ms": 1150,
-        "capture_time_ms": 1312,
-        "last_output_time_ms": 1187
+        "caption": "Command index: open the resident list of matching bytes",
+        "marker_time_ms": 1152,
+        "capture_time_ms": 1369,
+        "last_output_time_ms": 1258
       },
       {
-        "caption": "F5, 18, Enter: move to WXYZ and update its matching marks",
-        "marker_time_ms": 1312,
-        "capture_time_ms": 1469,
-        "last_output_time_ms": 1315
+        "caption": "Enter: navigate to the matching ABCD bytes at 24h",
+        "marker_time_ms": 1369,
+        "capture_time_ms": 1574,
+        "last_output_time_ms": 1466
       },
       {
-        "caption": "F11: reopen the catalog",
-        "marker_time_ms": 1469,
-        "capture_time_ms": 1623,
-        "last_output_time_ms": 1469
+        "caption": "F5: go to file offset 18h",
+        "marker_time_ms": 1574,
+        "capture_time_ms": 1772,
+        "last_output_time_ms": 1672
       },
       {
-        "caption": "Down twice: select the extension that follows the cursor",
-        "marker_time_ms": 1623,
-        "capture_time_ms": 1778,
-        "last_output_time_ms": 1624
+        "caption": "Tab: see the list update to the matching WXYZ bytes at 40h",
+        "marker_time_ms": 1772,
+        "capture_time_ms": 1938,
+        "last_output_time_ms": 1773
       },
       {
-        "caption": "F3: stop following the cursor",
-        "marker_time_ms": 1778,
-        "capture_time_ms": 1933,
-        "last_output_time_ms": 1778
+        "caption": "Enter: navigate to the WXYZ copy while the list remains resident",
+        "marker_time_ms": 1938,
+        "capture_time_ms": 2146,
+        "last_output_time_ms": 2035
+      },
+      {
+        "caption": "F3, 58: change WXYZ to XXYZ in the ordinary Hex editor",
+        "marker_time_ms": 2146,
+        "capture_time_ms": 2355,
+        "last_output_time_ms": 2243
+      },
+      {
+        "caption": "F9: save the changed byte and update the resident analysis",
+        "marker_time_ms": 2355,
+        "capture_time_ms": 3040,
+        "last_output_time_ms": 2939
+      },
+      {
+        "caption": "F5: go to file offset 18h",
+        "marker_time_ms": 3040,
+        "capture_time_ms": 3238,
+        "last_output_time_ms": 3138
+      },
+      {
+        "caption": "Tab: the saved revision has no other WXYZ copy",
+        "marker_time_ms": 3238,
+        "capture_time_ms": 3402,
+        "last_output_time_ms": 3238
+      },
+      {
+        "caption": "Esc: return focus to the editor without closing the list",
+        "marker_time_ms": 3402,
+        "capture_time_ms": 3563,
+        "last_output_time_ms": 3438
+      },
+      {
+        "caption": "Esc: close the resident list and release its subscription",
+        "marker_time_ms": 3563,
+        "capture_time_ms": 3714,
+        "last_output_time_ms": 3438
       }
     ],
-    "sha256": "f6433133fa634b56ff61231a499b1b97cbea711010f3236ab88c1435bcd804f1"
+    "sha256": "bc6be0839f97e5f6c8902dec720e54405a30922116d657f2c5a20365bd71c806"
   }
 }

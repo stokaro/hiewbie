@@ -7,7 +7,7 @@ and files. The GIF replays the captured terminal cells with captions below the
 terminal and additional reading time between actions.
 
 The recorded application is the native Linux x86_64 build from commit
-`40bee4b5d1bda38da1cb360def75eb1220803f1d`, built with the pinned Rust 1.100.1
+`0a0b3802c6d6b51a07afca90b4349ae1efbea2c4`, built with the pinned Rust 1.100.1
 toolchain. The per-plugin JSON records identify its SHA-256, the host, generated
 input, loaded modules, screen checks, recording hash, and GIF timing. This is
 native Linux PTY evidence; it does not qualify physical keyboards, terminal
@@ -57,8 +57,9 @@ cover derived output, imported Names, modification time, and request consent.
 ## Record all examples again
 
 Use a native Linux x86_64 checkout and the repository's Rust toolchain. Python
-3.11 or later, DejaVu Sans/DejaVu Sans Mono, and `/usr/bin/file` are required for
-the recorded configuration. The `known-file` scenario needs local port 5000
+3.11 or later, DejaVu Sans/DejaVu Sans Mono (the Debian
+`fonts-dejavu-core` and `fonts-dejavu-extra` packages), and `/usr/bin/file` are
+required for the recorded configuration. The `known-file` scenario needs local port 5000
 free; its server runs only for that scenario and closes afterward.
 
 From the repository root:
@@ -135,7 +136,7 @@ exact versions:
 | --- | --- | --- | --- |
 | Pillow 13.0.0 | [python-pillow/Pillow](https://github.com/python-pillow/Pillow), [versioned distribution](https://pypi.org/project/pillow/13.0.0/) | MIT-CMU; wheel notices also cover its bundled image libraries. | Draw terminal cells and encode GIFs. |
 | pyte 0.8.2 | [selectel/pyte](https://github.com/selectel/pyte), [versioned distribution](https://pypi.org/project/pyte/0.8.2/) | LGPL-3.0 | Interpret the captured terminal output. |
-| wcwidth 0.9.5 | [jquast/wcwidth](https://github.com/jquast/wcwidth), [versioned distribution](https://pypi.org/project/wcwidth/0.9.5/) | MIT, with an additional permissive notice for the inherited width table implementation. | Character widths used by pyte. |
+| wcwidth 0.9.6 | [jquast/wcwidth](https://github.com/jquast/wcwidth), [versioned distribution](https://pypi.org/project/wcwidth/0.9.6/) | MIT, with an additional permissive notice for the inherited width table implementation. | Character widths used by pyte. |
 
 These are separately installed documentation tools. No dependency source or
 wheel is vendored, and no new library is linked into Hiewbie or a plugin. `pyte`
