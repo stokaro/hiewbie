@@ -364,8 +364,9 @@ a stop drops the module's writes, and the next run starts a new helper.
   manifest row names it, and packaging checks its header and imports and
   records its notices. The ARM64 archive does not carry it yet: the ARM64
   runner has not shown that it can build and run the x86 helper.
-- F11 does not load Hem2Hem peers yet. Loading every granted module as a
-  peer, as HIEW loads its folder, would run each one's load code on every run.
+- F11 loads a Hem2Hem peer only when a module asks for it, and only a file with
+  a grant or the user's answer. Loading every granted module as a peer, as HIEW
+  loads its folder, would run each one's load code on every run.
 - The terminal dialogs, the review and the F11 rows serve the shared request
   types, so the portable backend in #517 can reuse them.
 - Other platforms cannot load these DLLs. The portable research in
