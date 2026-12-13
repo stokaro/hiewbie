@@ -1,0 +1,2575 @@
+{
+  "schema_version": 1,
+  "purpose": "Results of the HEM corpus run on one backend (#586)",
+  "reproduction": "scripts/hem_corpus_run.py",
+  "source_commit": "test",
+  "backend": {
+    "id": "windows-x64-hyperv",
+    "title": "Windows x64, native helper",
+    "description": "hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop"
+  },
+  "environment": {
+    "os": "Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64",
+    "desktop": false,
+    "programs": {
+      "hiewbie.exe": "de2843b52bf6aaf662288c209e9f32bd0b1807f56249d1d9e3fc918c5dda641f",
+      "hiewbie-hem-host.exe": "16080c8f2407465e07f1c09e029e71137278eb5971d5061ca54348a1dfa07e6a"
+    },
+    "capabilities": {
+      "clipboard": true,
+      "clipboard_without_window": true,
+      "console_input": true
+    },
+    "import_hints": {
+      "ExitProcess": 354,
+      "GetModuleHandleA": 633
+    },
+    "container": "mcr.microsoft.com/windows/servercore:ltsc2022, Hyper-V isolation, no network, Docker context buster-home-win"
+  },
+  "manifest_sha256": "afb715d542effd265c73689f6ebb8a82de23bf7581b7dc4527f04425847811b8",
+  "inputs": {
+    "data.bin": {
+      "description": "bytes 00..FF",
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+    },
+    "pe.exe": {
+      "description": "the generated PE32 program of the HEM reference kit",
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    },
+    "pe-ovl.exe": {
+      "description": "pe.exe followed by a 64-byte overlay",
+      "size": 3648,
+      "sha256": "e96016ce1115af828d088a54ff11f607a72d331a582a46f21751aea13135c8c2"
+    },
+    "orig.bin": {
+      "description": "data.bin with bytes 10, 20 and 30 XORed with 5A, for CRACK",
+      "size": 256,
+      "sha256": "59979d7372d9b6eb18503b17e5c9b94983ae91d7cc545c76a1838f72488a27eb"
+    }
+  },
+  "variants": [
+    {
+      "id": "dosprog-crack",
+      "plugin": "crack",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Crack 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the report lists each changed byte"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "crack",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "text:{work}orig.bin",
+            "--hem-answer",
+            "text:orig.bin.CRK",
+            "--hem-answer",
+            "text:Differences between orig.bin and data.bin",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Open ORIGINAL file for comrare with it ...",
+              "answer": "text:KIT\\work\\crack\\orig.bin"
+            },
+            {
+              "service": "GetString",
+              "title": "Save result as ..",
+              "answer": "text:orig.bin.CRK"
+            },
+            {
+              "service": "GetString",
+              "title": "Patch comment",
+              "answer": "text:Differences between orig.bin and data.bin"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok - CRACK v.0.004a (c).SVD.",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [
+            "work/orig.bin.CRK"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the report lists each changed byte",
+              "passed": true,
+              "detail": "3 lines"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-goto",
+      "plugin": "goto",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Goto 0.01"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the editor is sent to the expected offset"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "goto-pe-header",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Goto PE:",
+              "answer": "2"
+            }
+          ],
+          "set_offset": "80",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": true,
+              "detail": "set_offset 80, expected 80"
+            }
+          ]
+        },
+        {
+          "name": "goto-checksum",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Goto PE:",
+              "answer": "4"
+            }
+          ],
+          "set_offset": "D8",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": true,
+              "detail": "set_offset D8, expected D8"
+            }
+          ]
+        },
+        {
+          "name": "goto-sections",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "7"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Goto PE:",
+              "answer": "7"
+            }
+          ],
+          "set_offset": "178",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": true,
+              "detail": "set_offset 178, expected 178"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-rwe",
+      "plugin": "pe-rwe",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE Readable/Writeable/Executable 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-rwe",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_RWE.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "4 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "flags FF000020 FF000040 FF000040 FF000040"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-tails",
+      "plugin": "pe-tails",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE Sections Tails 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-tails",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_TAILS.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "7 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "virtual sizes 400 200 200 200"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-tail",
+      "plugin": "pe-tail",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE Section Tail? 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the tail is reported at its offset"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-tail",
+          "arguments": [
+            "--mode",
+            "code",
+            "--offset",
+            "704",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Bad...",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the tail is reported at its offset",
+              "passed": true,
+              "detail": "MZ+704: Tail of section #1 (\".text\")"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-hints",
+      "plugin": "pe-hints",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE Hints 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-hints",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_HINTS.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "4 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "hints {'ExitProcess': 354, 'GetModuleHandleA': 633}, export indices of KERNEL32.dll {'ExitProcess': 354, 'GetModuleHandleA': 633}"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-ovl",
+      "plugin": "pe-ovl",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE Overlay 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the editor is sent to the expected offset | module returned without an error; the file lost its overlay and nothing else; hiewbie reports that the module changed the file | module returned without an error; the saved file holds the overlay"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-ovl-goto",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "pe-ovl.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Overlay: 0x40 bytes",
+              "answer": "4"
+            }
+          ],
+          "set_offset": "E00",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": true,
+              "detail": "set_offset E00, expected E00"
+            }
+          ]
+        },
+        {
+          "name": "pe-ovl-save",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "3",
+            "--hem-answer",
+            "Enter"
+          ],
+          "input": "pe-ovl.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Overlay: 0x40 bytes",
+              "answer": "3"
+            },
+            {
+              "service": "GetString",
+              "title": "Save Overlay to file:",
+              "answer": "Enter"
+            }
+          ],
+          "set_offset": "E00",
+          "file_changed": null,
+          "files": [
+            "work/overlay.bin"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the saved file holds the overlay",
+              "passed": true,
+              "detail": "64 bytes"
+            }
+          ]
+        },
+        {
+          "name": "pe-ovl-strip",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "pe-ovl.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Overlay: 0x40 bytes",
+              "answer": "1"
+            }
+          ],
+          "set_offset": "E00",
+          "file_changed": true,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the file lost its overlay and nothing else",
+              "passed": true,
+              "detail": "3584 bytes after"
+            },
+            {
+              "name": "hiewbie reports that the module changed the file",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-aslr",
+      "plugin": "pe-aslr",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE ASLR 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-aslr",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_ASLR.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "1 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "characteristics 0103"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-block",
+      "plugin": "block",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Block Xor Add Sub [file] 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the block is XORed with 5A"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "block-xor",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "hex:5A"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Select Operation with Block",
+              "answer": "1"
+            },
+            {
+              "service": "GetStringDual",
+              "title": "Enter Xor mask",
+              "answer": "hex:5A"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the block is XORed with 5A",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-bl-md5",
+      "plugin": "bl-md5",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Block MD5 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the MD5 of the block matches"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "bl-md5",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Block MD5 sum:",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the MD5 of the block matches",
+              "passed": true,
+              "detail": "1BF42E241816BA29FF5F307BB1BC1D16"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-mbytes2",
+      "plugin": "mbytes2",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Marked bytes to C/Asm/Raw Source 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the clipboard holds the block as C bytes"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "mbytes2",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "0:40",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "1"
+            },
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "1"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the clipboard holds the block as C bytes",
+              "passed": true,
+              "detail": "64 values"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-kbd-cyr",
+      "plugin": "kbd-cyr",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "KBD_CYR v.0.001a (c).SVD. 2.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "blocked",
+          "detail": "Unsupported version of HIEW32.EXE ..."
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "kbd-cyr",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": -1,
+          "error": "Unsupported version of HIEW32.EXE ...",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Unsupported version of HIEW32.EXE ...'"
+            },
+            {
+              "name": "the module shows its menu",
+              "passed": false,
+              "detail": ""
+            }
+          ]
+        }
+      ],
+      "cause": {
+        "category": "hiew-internals",
+        "text": "The module translates HIEW's own keyboard input once loaded and works only inside HIEW32.EXE: in hiewbie's helper it reports \"Unsupported version of HIEW32.EXE\", while HIEW 8.63 shows its CYR/LAT menu.",
+        "established": true,
+        "issues": [
+          575
+        ]
+      }
+    },
+    {
+      "id": "dosprog-sector",
+      "plugin": "sector",
+      "status": "excluded",
+      "note": "excluded from support: SECTOR reads disk sectors, which needs raw disk access",
+      "stages": [],
+      "scenarios": []
+    },
+    {
+      "id": "dosprog-pe-split",
+      "plugin": "pe-split",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE_SPLIT.HEM - Split & Join PE EXE 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the DOS stub file holds the stub; the map names the header fields"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-split",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "PE",
+              "answer": "1"
+            },
+            {
+              "service": "GetString",
+              "title": "PE split Ok:",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [
+            "work/section1.bin",
+            "work/pe.exe.pe",
+            "work/section0.bin",
+            "work/section3.bin",
+            "work/section2.bin",
+            "work/dosstub.bin"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the DOS stub file holds the stub",
+              "passed": true,
+              "detail": "128 bytes"
+            },
+            {
+              "name": "the map names the header fields",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-bl-file",
+      "plugin": "bl-file",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Write block to file 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the file holds exactly the marked bytes"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "bl-file",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "0:40",
+            "--hem-answer",
+            "text:block.out",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Set Output file name",
+              "answer": "text:block.out"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [
+            "work/block.out"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the file holds exactly the marked bytes",
+              "passed": true,
+              "detail": "64 bytes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-time",
+      "plugin": "pe-time",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE LinkTime <-> FileTime. 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the file time is the link time; the bytes stay the same"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-time",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "PE Time:",
+              "answer": "1"
+            },
+            {
+              "service": "GetString",
+              "title": "PE Time:",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": true,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the file time is the link time",
+              "passed": true,
+              "detail": "modified 2020-09-13T12:26:40Z, link time 2020-09-13T12:26:40+00:00"
+            },
+            {
+              "name": "the bytes stay the same",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-pe-win9x",
+      "plugin": "pe-win9x",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE Win9x 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-win9x",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_Win9x.HEM v.0.001 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "2 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "OS 1.0, subsystem 4.0, message (1, 4)"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-locate",
+      "plugin": "locate",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Locate 0.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the saved location has the offset and the comment"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "locate",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--offset",
+            "20",
+            "--hem-answer",
+            "2",
+            "--hem-answer",
+            "text:hiewbie probe"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Current Location",
+              "answer": "2"
+            },
+            {
+              "service": "GetString",
+              "title": "Comment for address 20",
+              "answer": "text:hiewbie probe"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [
+            "work/Locate.txt"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the saved location has the offset and the comment",
+              "passed": true,
+              "detail": "20 ;;hiewbie probe"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dosprog-cursor",
+      "plugin": "cursor",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "CURSOR 2.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "blocked",
+          "detail": "Unsupported version of HIEW32.EXE ..."
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "cursor",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": -1,
+          "error": "Unsupported version of HIEW32.EXE ...",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [
+            "program/cursor.ini"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Unsupported version of HIEW32.EXE ...'"
+            },
+            {
+              "name": "the module shows its menu",
+              "passed": false,
+              "detail": ""
+            }
+          ]
+        }
+      ],
+      "cause": {
+        "category": "hiew-internals",
+        "text": "The module depends on HIEW32.EXE's console output and works only inside it: in hiewbie's helper it reports \"Unsupported version of HIEW32.EXE\", while HIEW 8.63 shows its Enable/Disable/Mask menu.",
+        "established": true,
+        "issues": [
+          575
+        ]
+      }
+    },
+    {
+      "id": "svd-copyas",
+      "plugin": "copyas",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "CopyAs 2.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; each format shows the block; the clipboard holds the text"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "svd-copyas",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "CopyAs",
+              "answer": "4"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "each format shows the block",
+              "passed": true,
+              "detail": "shown ['101112131415161718191a1b1c1d1e1f', '10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x14\\\\x15\\\\x16\\\\x17\\\\x18\\\\x19\\\\x1a\\\\x1b\\\\x1c\\\\x1d\\\\x1e\\\\x1f', '0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x"
+            },
+            {
+              "name": "the clipboard holds the text",
+              "passed": true,
+              "detail": "'0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "svd-hashes",
+      "plugin": "hashes",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Hashes: CRC-32, MD5, SHA-1, SHA-256 1.02"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; CRC-32, MD5, SHA-1 and SHA-256 match"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "svd-hashes-block",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Hashes: CRC-32, MD5, SHA-1, SHA-256",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": true,
+              "detail": "shown ['f4a7fd67', '1bf42e241816ba29ff5f307bb1bc1d16', 'ca148d05e875bcb8cce4fd2c2c720bfd2e64753b', 'fc2e2c73072bfa2bda03ff9307472debd3cc8105028a8a9e235e35ba8d2e37f4']"
+            }
+          ]
+        },
+        {
+          "name": "svd-hashes-file",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Hashes: CRC-32, MD5, SHA-1, SHA-256",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": true,
+              "detail": "shown ['c63f8c5d', 'dd60d06709fe64174ba3db4fe2e254c7', 'e26eeb670e041e638a430b0fe8f519db673d7a56', 'e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829']"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "svd-keyhelp",
+      "plugin": "keyhelp",
+      "status": "failed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Hiew Keyboard Helper 0.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "failed",
+          "detail": "Ctrl+Backspace reaches the editor's console: keys []"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "svd-keyhelp",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Choose Key",
+              "answer": "2"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "Ctrl+Backspace reaches the editor's console",
+              "passed": false,
+              "detail": "keys []"
+            }
+          ]
+        }
+      ],
+      "cause": {
+        "category": "interface",
+        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
+        "established": true,
+        "issues": [
+          592
+        ]
+      }
+    },
+    {
+      "id": "merces-copyas",
+      "plugin": "copyas",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "CopyAs 2.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; each format shows the block; the clipboard holds the text"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "merces-copyas",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "CopyAs",
+              "answer": "4"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "each format shows the block",
+              "passed": true,
+              "detail": "shown ['101112131415161718191a1b1c1d1e1f', '10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x14\\\\x15\\\\x16\\\\x17\\\\x18\\\\x19\\\\x1a\\\\x1b\\\\x1c\\\\x1d\\\\x1e\\\\x1f', '0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x"
+            },
+            {
+              "name": "the clipboard holds the text",
+              "passed": true,
+              "detail": "'0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "merces-hashes",
+      "plugin": "hashes",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256 2.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; CRC-32, MD5, SHA-1 and SHA-256 match"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "merces-hashes-block",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": true,
+              "detail": "shown ['f4a7fd67', '1bf42e241816ba29ff5f307bb1bc1d16', 'ca148d05e875bcb8cce4fd2c2c720bfd2e64753b', 'fc2e2c73072bfa2bda03ff9307472debd3cc8105028a8a9e235e35ba8d2e37f4']"
+            }
+          ]
+        },
+        {
+          "name": "merces-hashes-file",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": true,
+              "detail": "shown ['c63f8c5d', 'dd60d06709fe64174ba3db4fe2e254c7', 'e26eeb670e041e638a430b0fe8f519db673d7a56', 'e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829']"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "taviso-hiewkey",
+      "plugin": "keyhelp",
+      "status": "failed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Hiew Keyboard Helper 0.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "failed",
+          "detail": "Ctrl+Backspace reaches the editor's console: keys []"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "taviso-hiewkey",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Choose Key",
+              "answer": "2"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "Ctrl+Backspace reaches the editor's console",
+              "passed": false,
+              "detail": "keys []"
+            }
+          ]
+        }
+      ],
+      "cause": {
+        "category": "interface",
+        "text": "The module writes the chosen key with WriteConsoleInputA to its standard input. The helper points its standard handles at NUL, so the key is lost; in HIEW 8.63 Ctrl+Backspace opens the file history.",
+        "established": true,
+        "issues": [
+          592
+        ]
+      }
+    }
+  ]
+}

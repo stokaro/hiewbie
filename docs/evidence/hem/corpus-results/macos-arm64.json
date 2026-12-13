@@ -1,0 +1,2089 @@
+{
+  "schema_version": 1,
+  "purpose": "Results of the HEM corpus run on one backend (#586)",
+  "reproduction": "scripts/hem_corpus_run.py",
+  "source_commit": "test",
+  "backend": {
+    "id": "macos-arm64",
+    "title": "macOS arm64, emulated",
+    "description": "hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated runtime"
+  },
+  "environment": {
+    "os": "Darwin 27.2.0, arm64",
+    "desktop": false,
+    "programs": {
+      "hiewbie": "b4c42799694902bacb7cf986843a9e51673013fe8fc6c19cbb83c21090581ad1"
+    },
+    "capabilities": {
+      "clipboard": false,
+      "clipboard_without_window": false,
+      "console_input": false
+    },
+    "import_hints": {}
+  },
+  "manifest_sha256": "afb715d542effd265c73689f6ebb8a82de23bf7581b7dc4527f04425847811b8",
+  "inputs": {
+    "data.bin": {
+      "description": "bytes 00..FF",
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+    },
+    "pe.exe": {
+      "description": "the generated PE32 program of the HEM reference kit",
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    },
+    "pe-ovl.exe": {
+      "description": "pe.exe followed by a 64-byte overlay",
+      "size": 3648,
+      "sha256": "e96016ce1115af828d088a54ff11f607a72d331a582a46f21751aea13135c8c2"
+    },
+    "orig.bin": {
+      "description": "data.bin with bytes 10, 20 and 30 XORed with 5A, for CRACK",
+      "size": 256,
+      "sha256": "59979d7372d9b6eb18503b17e5c9b94983ae91d7cc545c76a1838f72488a27eb"
+    }
+  },
+  "variants": [
+    {
+      "id": "dosprog-crack",
+      "plugin": "crack",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "crack",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "text:{work}orig.bin",
+            "--hem-answer",
+            "text:orig.bin.CRK",
+            "--hem-answer",
+            "text:Differences between orig.bin and data.bin",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-goto",
+      "plugin": "goto",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "goto-pe-header",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        },
+        {
+          "name": "goto-checksum",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        },
+        {
+          "name": "goto-sections",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "7"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-rwe",
+      "plugin": "pe-rwe",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-rwe",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-tails",
+      "plugin": "pe-tails",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-tails",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-tail",
+      "plugin": "pe-tail",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-tail",
+          "arguments": [
+            "--mode",
+            "code",
+            "--offset",
+            "704",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-hints",
+      "plugin": "pe-hints",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-hints",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-ovl",
+      "plugin": "pe-ovl",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-ovl-goto",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "pe-ovl.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        },
+        {
+          "name": "pe-ovl-save",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "3",
+            "--hem-answer",
+            "Enter"
+          ],
+          "input": "pe-ovl.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        },
+        {
+          "name": "pe-ovl-strip",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "pe-ovl.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-aslr",
+      "plugin": "pe-aslr",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-aslr",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-block",
+      "plugin": "block",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "block-xor",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "hex:5A"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-bl-md5",
+      "plugin": "bl-md5",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "bl-md5",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-mbytes2",
+      "plugin": "mbytes2",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "mbytes2",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "0:40",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-kbd-cyr",
+      "plugin": "kbd-cyr",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "kbd-cyr",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-sector",
+      "plugin": "sector",
+      "status": "excluded",
+      "note": "excluded from support: SECTOR reads disk sectors, which needs raw disk access",
+      "stages": [],
+      "scenarios": []
+    },
+    {
+      "id": "dosprog-pe-split",
+      "plugin": "pe-split",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-split",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-bl-file",
+      "plugin": "bl-file",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "bl-file",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "0:40",
+            "--hem-answer",
+            "text:block.out",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-time",
+      "plugin": "pe-time",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-time",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-pe-win9x",
+      "plugin": "pe-win9x",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "pe-win9x",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-locate",
+      "plugin": "locate",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "locate",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--offset",
+            "20",
+            "--hem-answer",
+            "2",
+            "--hem-answer",
+            "text:hiewbie probe"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "dosprog-cursor",
+      "plugin": "cursor",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "cursor",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "svd-copyas",
+      "plugin": "copyas",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "svd-copyas",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "svd-hashes",
+      "plugin": "hashes",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "svd-hashes-block",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        },
+        {
+          "name": "svd-hashes-file",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "svd-keyhelp",
+      "plugin": "keyhelp",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "svd-keyhelp",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "merces-copyas",
+      "plugin": "copyas",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "merces-copyas",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "4"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "merces-hashes",
+      "plugin": "hashes",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "merces-hashes-block",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        },
+        {
+          "name": "merces-hashes-file",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    },
+    {
+      "id": "taviso-hiewkey",
+      "plugin": "keyhelp",
+      "status": "blocked",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "blocked",
+          "detail": "hiewbie: original HEM modules run only on Windows"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "taviso-hiewkey",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "data.bin",
+          "exit_code": 1,
+          "result": null,
+          "error": "hiewbie: original HEM modules run only on Windows",
+          "exchanges": [],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": []
+        }
+      ],
+      "cause": {
+        "category": "backend",
+        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "established": true,
+        "issues": [
+          516,
+          576
+        ]
+      }
+    }
+  ]
+}
