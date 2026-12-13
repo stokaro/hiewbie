@@ -3,7 +3,7 @@ use std::fs;
 use std::os::windows::fs::OpenOptionsExt;
 use std::time::Instant;
 
-use hiewbie_windows_input::ConsoleState;
+use hiewbie_windows_input::{ConsoleState, EncodedKey};
 use winconsole::console::{
     get_cursor_size, get_input_mode, get_output_mode, is_cursor_visible, read_output,
     set_cursor_size, set_cursor_visible, set_input_mode, set_output_mode, write_output,
@@ -217,6 +217,8 @@ struct HemCase {
     /// Text the module draws on the console before it reads keys.
     ready: Option<&'static str>,
     steps: Vec<Step>,
+    /// The document after the session, if the steps save an edit.
+    saved: Option<Vec<u8>>,
 }
 
 /// The module copied into the `Hem` folder next to the test program, removed
@@ -256,7 +258,14 @@ impl Drop for HemFolder {
 }
 
 /// Text to wait for on the screen, then the keys to send.
-type Step = (&'static str, Vec<KeyCode>);
+type Step = (&'static str, StepKeys);
+
+enum StepKeys {
+    /// Keys given to the editor as its terminal reported them.
+    Events(Vec<KeyCode>),
+    /// Key records written to the console, which the editor reads itself.
+    Console(Vec<EncodedKey>),
+}
 
 /// The editor's screen, rebuilt from what it wrote. Ratatui moves the cursor
 /// and writes only the cells that changed, so text on the screen need not be
@@ -378,24 +387,24 @@ fn exercise_hem(case: HemCase) -> String {
     // Each step waits for text on the screen and sends keys. The last of the
     // first steps also has the typist wait for the module to get the console.
     let listed = case.file.trim_end_matches(".hem");
-    let mut script: VecDeque<(&str, Vec<KeyCode>, bool)> = VecDeque::from([
-        ("", vec![KeyCode::F(11)], false),
+    let mut script: VecDeque<(&str, StepKeys, bool)> = VecDeque::from([
+        ("", StepKeys::Events(vec![KeyCode::F(11)]), false),
         // The HEM rows follow the built-in extensions; Down stops at the last.
         (
             listed,
-            [vec![KeyCode::Down; 32], vec![KeyCode::Enter]].concat(),
+            StepKeys::Events([vec![KeyCode::Down; 32], vec![KeyCode::Enter]].concat()),
             false,
         ),
         (
             "Run the HEM module",
-            vec![KeyCode::F(5)],
+            StepKeys::Events(vec![KeyCode::F(5)]),
             case.item.is_none(),
         ),
     ]);
     if let Some(item) = case.item {
         let mut menu = vec![KeyCode::Down; item - 1];
         menu.push(KeyCode::Enter);
-        script.push_back(("hiewbie fixture", menu, true));
+        script.push_back(("hiewbie fixture", StepKeys::Events(menu), true));
     }
     script.extend(
         case.steps
@@ -403,13 +412,19 @@ fn exercise_hem(case: HemCase) -> String {
             .map(|(text, keys)| (text, keys, false)),
     );
     // The review and the extension list close, if open, then the editor.
-    script.push_back(("", vec![KeyCode::Esc, KeyCode::Esc], false));
+    script.push_back((
+        "",
+        StepKeys::Events(vec![KeyCode::Esc, KeyCode::Esc]),
+        false,
+    ));
 
     let transcript = RefCell::new(Vec::new());
     let fail_flush = Cell::new(false);
     let mut screen = Screen::new();
     let mut keys = VecDeque::new();
-    let mut typed = Some(case.typed);
+    let mut typed = Some(case.typed).filter(|typed| !typed.is_empty());
+    // Set while the editor reads records that a step wrote to the console.
+    let mut reading = false;
     let ready = case.ready;
     let mut typist = None;
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -431,9 +446,16 @@ fn exercise_hem(case: HemCase) -> String {
                 transcript: &transcript,
                 fail_flush: &fail_flush,
             },
-            poll: |_guard: &mut TerminalGuard, timeout: Duration| {
+            poll: |guard: &mut TerminalGuard, timeout: Duration| {
                 if let Some(code) = keys.pop_front() {
                     return Ok(Some(key_event(code)));
+                }
+                if reading {
+                    let event = guard.poll_input(timeout.min(Duration::from_millis(50)))?;
+                    if event.is_some() {
+                        return Ok(event);
+                    }
+                    reading = hiewbie_windows_input::ConsoleInput::open()?.wait(Duration::ZERO)?;
                 }
                 screen.feed(&transcript.borrow());
                 if let Some((text, _, _)) = script.front()
@@ -471,7 +493,13 @@ fn exercise_hem(case: HemCase) -> String {
                             io::Result::Ok(())
                         }));
                     }
-                    keys.extend(step);
+                    match step {
+                        StepKeys::Events(codes) => keys.extend(codes),
+                        StepKeys::Console(records) => {
+                            hiewbie_windows_input::ConsoleInput::open()?.push_records(&records)?;
+                            reading = true;
+                        }
+                    }
                     if let Some(code) = keys.pop_front() {
                         return Ok(Some(key_event(code)));
                     }
@@ -499,7 +527,11 @@ fn exercise_hem(case: HemCase) -> String {
         typist.join().unwrap().unwrap();
     }
     assert!(script.is_empty(), "{name} left steps");
-    assert_eq!(fs::read(&document).unwrap(), case.document, "{name}");
+    assert_eq!(
+        fs::read(&document).unwrap(),
+        case.saved.unwrap_or(case.document),
+        "{name}"
+    );
     assert_eq!(get_input_mode().unwrap(), expected_input, "{name}");
     assert_eq!(get_output_mode().unwrap(), expected_output, "{name}");
     screen.text()
@@ -524,6 +556,7 @@ fn windows_hem_module_has_the_console_while_it_works() {
         typed,
         ready: None,
         steps,
+        saved: None,
     };
     // Item 16 draws on every row, reads Q from the console, asks through the
     // host, and checks that its drawing came back after the dialog.
@@ -532,8 +565,11 @@ fn windows_hem_module_has_the_console_while_it_works() {
         16,
         vec![(u16::from(b'Q'), u16::from(b'Q'))],
         vec![
-            ("Console key: Q", vec![KeyCode::Enter]),
-            ("Console drawing kept", vec![KeyCode::Enter]),
+            ("Console key: Q", StepKeys::Events(vec![KeyCode::Enter])),
+            (
+                "Console drawing kept",
+                StepKeys::Events(vec![KeyCode::Enter]),
+            ),
         ],
     ));
     // Item 7 sleeps without reading keys: an Escape it leaves unread asks it
@@ -543,8 +579,11 @@ fn windows_hem_module_has_the_console_while_it_works() {
         7,
         vec![(VK_ESCAPE, VK_ESCAPE)],
         vec![
-            ("Esc again stops the module", vec![KeyCode::Esc]),
-            ("you stopped the module", vec![]),
+            (
+                "Esc again stops the module",
+                StepKeys::Events(vec![KeyCode::Esc]),
+            ),
+            ("you stopped the module", StepKeys::Events(vec![])),
         ],
     ));
     // Item 5 shows a wait message and calls IsKeyBreak, which sees the Escape
@@ -553,8 +592,46 @@ fn windows_hem_module_has_the_console_while_it_works() {
         "KeyBreak",
         5,
         vec![(VK_ESCAPE, VK_ESCAPE)],
-        vec![("Stopped", vec![KeyCode::Enter])],
+        vec![("Stopped", StepKeys::Events(vec![KeyCode::Enter]))],
     ));
+    // Item 23 stays loaded with its own ReadConsoleInputA in place of the
+    // editor's, so the keys the editor reads pass through it: after Left
+    // Ctrl+Shift, which types nothing, it turns letters into capitals.
+    let record = |pressed, virtual_key, scan_code, unit, control| {
+        EncodedKey::from_fields(pressed, 1, virtual_key, scan_code, unit, control)
+    };
+    let letter = u16::from(b'f');
+    let mut hooked = case(
+        "Hook keys",
+        23,
+        Vec::new(),
+        vec![
+            (
+                "replaced ReadConsoleInputA",
+                StepKeys::Events(vec![
+                    KeyCode::Esc,
+                    KeyCode::Esc,
+                    KeyCode::F(3),
+                    KeyCode::Tab,
+                ]),
+            ),
+            (
+                "EDITMODE",
+                StepKeys::Console(vec![
+                    record(true, 0x11, 0x1D, 0, 0x08),
+                    record(true, 0x10, 0x2A, 0, 0x18),
+                    record(false, 0x10, 0x2A, 0, 0x08),
+                    record(false, 0x11, 0x1D, 0, 0),
+                    record(true, 0x46, 0x21, letter, 0),
+                    record(false, 0x46, 0x21, letter, 0),
+                ]),
+            ),
+            ("46 31 32 33", StepKeys::Events(vec![KeyCode::F(9)])),
+        ],
+    );
+    hooked.mode = Some(ViewMode::Hex);
+    hooked.saved = Some(b"F123456789abcdef".to_vec());
+    exercise_hem(hooked);
     if let Some(path) = std::env::var_os("HIEWBIE_TEST_HEM_CONSOLE_REPORT") {
         fs::OpenOptions::new()
             .write(true)
@@ -608,7 +685,8 @@ fn windows_map_and_jump_draws_its_map_and_jumps() {
         item: None,
         typed: vec![(VK_DOWN, 0), (VK_RETURN, 0x0D)],
         ready: Some("Block #0: 0x00000000...0x000003FF"),
-        steps: vec![("00010000", vec![])],
+        steps: vec![("00010000", StepKeys::Events(vec![]))],
+        saved: None,
     });
     println!("{screen}");
     let screen = exercise_hem(HemCase {
@@ -621,7 +699,8 @@ fn windows_map_and_jump_draws_its_map_and_jumps() {
         // The map shows 64 blocks of 1 KiB a row: Down selects block 64.
         typed: vec![(VK_DOWN, 0), (VK_RETURN, 0x0D)],
         ready: Some("Block #0: 0x00000000...0x000003FF"),
-        steps: vec![("00010000", vec![])],
+        steps: vec![("00010000", StepKeys::Events(vec![]))],
+        saved: None,
     });
     println!("{screen}");
 }

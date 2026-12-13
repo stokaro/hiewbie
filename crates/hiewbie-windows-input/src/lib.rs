@@ -281,6 +281,30 @@ impl ConsoleInput {
         })
     }
 
+    /// Queues key records as they are, with their scan codes and modifier
+    /// states. Tests use it to give the editor keys as a keyboard would.
+    pub fn push_records(&self, keys: &[EncodedKey]) -> io::Result<()> {
+        let records: Vec<INPUT_RECORD> = keys
+            .iter()
+            .map(|key| INPUT_RECORD {
+                EventType: KEY_EVENT as u16,
+                Event: INPUT_RECORD_0 { KeyEvent: key.0 },
+            })
+            .collect();
+        let length = u32::try_from(records.len()).map_err(io::Error::other)?;
+        let mut written = 0;
+        // SAFETY: every record is initialized, and the owned file keeps the
+        // handle live.
+        state::status(unsafe {
+            WriteConsoleInputW(
+                self.0.as_raw_handle(),
+                records.as_ptr(),
+                length,
+                &mut written,
+            )
+        })
+    }
+
     fn waiting_records(&self) -> io::Result<u32> {
         let mut count = 0;
         // SAFETY: The count is writable, and the owned file keeps the handle live.
