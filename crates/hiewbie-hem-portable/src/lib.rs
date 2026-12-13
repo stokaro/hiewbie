@@ -20,6 +20,30 @@ use retrowin32::{GuestCall, Machine, MachineLimits, Status};
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
+const ALLOWED_WIN32_SERVICES: &[&str] = &[
+    "EnterCriticalSection",
+    "FreeEnvironmentStringsW",
+    "GetACP",
+    "GetCPInfo",
+    "GetCommandLineA",
+    "GetCurrentThreadId",
+    "GetEnvironmentStringsW",
+    "GetFileType",
+    "GetModuleFileNameA",
+    "GetStartupInfoA",
+    "GetStdHandle",
+    "GetVersion",
+    "GetVersionExA",
+    "HeapAlloc",
+    "HeapCreate",
+    "HeapFree",
+    "InitializeCriticalSection",
+    "LeaveCriticalSection",
+    "SetHandleCount",
+    "TlsAlloc",
+    "TlsSetValue",
+    "WideCharToMultiByte",
+];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
@@ -532,6 +556,7 @@ impl Runtime {
             },
         )
         .map_err(|error| Error::Create(error.to_string()))?;
+        machine.restrict_shims(ALLOWED_WIN32_SERVICES.iter().copied());
         machine
             .prepare_process(format!("C:\\hiewbie\\{module_name}"))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
@@ -1264,6 +1289,35 @@ mod tests {
                 .machine
                 .export_address("retrowin32_test.dll", "retrowin32_test_callback1")
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn win32_profile_allows_measured_services_and_rejects_the_rest() {
+        let mut runtime = Runtime::new("kernel32.dll", Vec::new(), Limits::default()).unwrap();
+        runtime.load_image().unwrap();
+
+        let get_acp = runtime
+            .machine
+            .export_address("kernel32.dll", "GetACP")
+            .expect("the builtin kernel32 must export GetACP");
+        runtime
+            .machine
+            .start_guest_call(get_acp, Vec::new())
+            .unwrap();
+        assert_eq!(runtime.drive().unwrap(), 1252);
+
+        let get_oem_cp = runtime
+            .machine
+            .export_address("kernel32.dll", "GetOEMCP")
+            .expect("the builtin kernel32 must export GetOEMCP");
+        runtime
+            .machine
+            .start_guest_call(get_oem_cp, Vec::new())
+            .unwrap();
+        assert_eq!(
+            runtime.drive().unwrap_err().to_string(),
+            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
         );
     }
 

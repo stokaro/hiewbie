@@ -510,10 +510,12 @@ It reaches the common checked packet translator shared with the native Windows
 helper. Opt-in local profiles also run user-supplied PeEntryPointHere 1.05 and
 XorBlock 1.00 through exact service allow lists and a bounded guest heap; their
 accepted byte results match licensed HIEW 8.63 on the same generated input. The
-default restricted policy still denies every HEM service before
-service-specific pointers are followed, and the original-module exchange is
-test-only, so this implementation checkpoint does not make the adapter a
-shipped capability. The
+portable process also admits only the 22 Win32 services dynamically measured
+for those workflows; other services and unknown shim references stop with a
+stable diagnostic before dispatch. The default restricted policy still denies
+every HEM service before service-specific pointers are followed, and the
+original-module exchange is test-only, so this implementation checkpoint does
+not make the adapter a shipped capability. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 

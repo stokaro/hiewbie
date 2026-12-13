@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`6c876f5f5853a796abec10159dce158af6b84ca7`. Maintaining the narrow fork
+`7e262b134ab069d8d555a473ad56a25aeaa3b1e1`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -128,11 +128,15 @@ owned `Request`/`Reply` values as the native Windows helper. An explicit test
 profile lets the generated fixture complete seven calls across `GetData`,
 `Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`. Two additional opt-in
 profiles let PeEntryPointHere and XorBlock reach only the services required by
-their recorded workflows, including the bounded guest heap. The default
-profile still denies every service. The lifecycle test invokes one initialized
-module twice, runs its optional `_cdecl` unload callback exactly once, rejects
-later calls, and starts a clean successor instance. The runtime keeps all guest
-pointers on its side of that boundary.
+their recorded workflows, including the bounded guest heap. The process also
+restricts Win32 dispatch to the 22 services reached by the measured XorBlock
+scenarios. A service outside that list, an unknown shim reference, or a machine
+with no runnable CPU produces a stable engine error before an incomplete
+handler can run. The default gateway profile still denies every HEM service.
+The lifecycle test invokes one initialized module twice, runs its optional
+`_cdecl` unload callback exactly once, rejects later calls, and starts a clean
+successor instance. The runtime keeps all guest pointers on its side of that
+boundary.
 
 This is lifecycle and gateway evidence, not an editor adapter. The
 original-module exchange is test-only: it does not produce an editor proposal,
@@ -235,12 +239,15 @@ scenario, and the seven panic stubs remain explicitly unsupported even though
 the three recorded scenarios avoided them.
 
 That matrix describes the inspected upstream research revision. The maintained
-fork no longer panics in `GetOEMCP` and replaces the ASCII-only conversion path
-with bounded Windows-1252 and UTF-8 conversion. It also implements the exact
-SSE operations reached by the generated fixture, and corrects the `NEG` sign
-and overflow flags reached by its signed decimal formatter. These changes have
-focused tests, but they do not qualify the other six historical panic-stub
-imports or broaden the original-module profile.
+fork implements `GetOEMCP`, replaces the ASCII-only conversion path with
+bounded Windows-1252 and UTF-8 conversion, implements the exact SSE operations
+reached by the generated fixture, and corrects the `NEG` sign and overflow
+flags reached by its signed decimal formatter. Its x86 dispatcher now has a
+host-selected Win32 allowlist and turns unlisted services and unknown shim
+references into stable errors before dispatch. The portable runtime admits
+only the 22 dynamically measured services. The other six historical
+panic-stub imports therefore remain unsupported and unreachable in this
+profile; they are not qualified as implementations.
 
 ### Host matrix
 

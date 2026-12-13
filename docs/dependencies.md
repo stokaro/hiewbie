@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`6c876f5f5853a796abec10159dce158af6b84ca7`, derived from the upstream revision
+`7e262b134ab069d8d555a473ad56a25aeaa3b1e1`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
@@ -61,7 +61,10 @@ budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 generated fixture (including complete `SETcc` and 32-bit `CMOVcc`), bounded
 Windows-1252 and UTF-8 conversion, and loaded-module ranges for callback
 validation. The fork also corrects the `NEG` sign and overflow flags required
-by the fixture's signed decimal formatter.
+by the fixture's signed decimal formatter. The x86 dispatcher accepts a
+host-selected Win32 service allowlist and reports unlisted services, unknown
+shim references, malformed syscall stacks, and an exhausted scheduler as
+stable machine errors instead of entering incomplete handlers or panicking.
 
 The generated DLL regression is intentionally ignored by an ordinary host
 test because its `i686-pc-windows-msvc` artifact is not present on every host.
