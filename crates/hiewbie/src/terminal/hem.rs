@@ -11,6 +11,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use hiewbie_core::annotations::KeptFindings;
 use hiewbie_core::extensions::ProposedEdit;
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark, FileNavigation};
@@ -348,6 +349,9 @@ pub(super) struct HemReview {
     labels: Vec<Label>,
     colors: Vec<Colored>,
     notes: Vec<String>,
+    /// The names, comments and colors show in the views.
+    marked: bool,
+    /// They are the module's own annotations, until F4 removes them.
     kept: bool,
     error: Option<String>,
     /// The module changed the file or asked to read it again: closing the
@@ -953,20 +957,26 @@ impl<S: ByteSource> Ui<S> {
             ));
             return;
         }
-        let owner = format!("hem:{}", run.session.module.short_name);
-        picker.hem = Some(Box::new(HemDialog::Review(Box::new(HemReview {
+        let mut review = HemReview {
             name: run.name,
-            owner,
+            owner: owner(&run.session.module.short_name),
             revision: run.revision,
             outcome,
             proposal,
             labels,
             colors,
             notes,
+            marked: false,
             kept: false,
             error,
             reread,
-        }))));
+        };
+        // HIEW shows a module's colors and names at once. They show here too,
+        // until the document changes or F3 clears them; F4 keeps them.
+        if review.has_results() {
+            mark_results(&mut review, &mut self.editor);
+        }
+        picker.hem = Some(Box::new(HemDialog::Review(Box::new(review))));
     }
 
     /// Keys while a module dialog is open. Returns `None` when the dialog
@@ -1023,8 +1033,17 @@ impl<S: ByteSource> Ui<S> {
                     None => After::Nothing,
                 },
                 HemDialog::Review(review) => match (key.code, key.modifiers) {
-                    (KeyCode::F(4), KeyModifiers::NONE) if !review.labels.is_empty() => {
-                        keep_names(review, &mut self.editor);
+                    (KeyCode::F(3), KeyModifiers::NONE) if review.has_results() => {
+                        if review.marked {
+                            self.editor.clear_extension_marks(Some(&review.owner));
+                            review.marked = false;
+                        } else {
+                            mark_results(review, &mut self.editor);
+                        }
+                        After::Nothing
+                    }
+                    (KeyCode::F(4), KeyModifiers::NONE) if review.has_results() => {
+                        self.annotation_visit.dirty |= keep_results(review, &mut self.editor);
                         After::Nothing
                     }
                     (KeyCode::F(5), KeyModifiers::NONE) if review.proposal.is_some() => {
@@ -1040,9 +1059,9 @@ impl<S: ByteSource> Ui<S> {
                     }
                     (KeyCode::F(8) | KeyCode::Esc | KeyCode::Enter, KeyModifiers::NONE) => {
                         let message = match (&review.proposal, review.kept) {
-                            (Some(_), true) => "edit discarded; names kept",
+                            (Some(_), true) => "edit discarded; its results kept",
                             (Some(_), false) => "edit discarded; the document is unchanged",
-                            (None, true) => "names kept",
+                            (None, true) => "its results kept",
                             (None, false) => "the document is unchanged",
                         };
                         After::Close(format!("{}: {message}", review.name))
@@ -1134,16 +1153,36 @@ enum After {
     Apply(ProposedEdit, String),
 }
 
-/// Keeps or drops the module's names and comments as its own annotations.
-fn keep_names<S: ByteSource>(review: &mut HemReview, editor: &mut hiewbie_core::Editor<S>) {
-    let Some(revision) = review.revision.clone() else {
-        review.error = Some("The document has no revision to bind names to".into());
-        return;
-    };
-    let marks = review
-        .labels
-        .iter()
-        .map(|label| ExtensionMark {
+/// The owner of a module's annotations: `hem:` and its short name, in the
+/// printable ASCII and length that annotations accept.
+fn owner(short_name: &str) -> String {
+    let name: String = short_name
+        .chars()
+        .map(|char| {
+            if (' '..='~').contains(&char) {
+                char
+            } else {
+                '_'
+            }
+        })
+        .take(15)
+        .collect();
+    if name.is_empty() {
+        "hem:_".to_owned()
+    } else {
+        format!("hem:{name}")
+    }
+}
+
+impl HemReview {
+    fn has_results(&self) -> bool {
+        !self.labels.is_empty() || !self.colors.is_empty()
+    }
+
+    /// The names and comments at their bytes, then the colored ranges, which
+    /// have no label.
+    fn marks(&self) -> Vec<ExtensionMark> {
+        let labels = self.labels.iter().map(|label| ExtensionMark {
             range: FileRange {
                 offset: hiewbie_core::FileOffset::new(label.offset),
                 len: 1,
@@ -1151,14 +1190,53 @@ fn keep_names<S: ByteSource>(review: &mut HemReview, editor: &mut hiewbie_core::
             label: label.text.clone(),
             is_name: !label.comment,
             color: None,
-        })
-        .collect();
-    match editor.toggle_extension_findings(&review.owner, revision, marks) {
-        Ok(_) => {
-            review.kept = !review.kept;
-            review.error = None;
-        }
+        });
+        let colors = self.colors.iter().map(|colored| ExtensionMark {
+            range: FileRange {
+                offset: hiewbie_core::FileOffset::new(colored.offset),
+                len: u64::from(colored.length),
+            },
+            label: String::new(),
+            is_name: false,
+            color: Some(colored.color),
+        });
+        labels.chain(colors).collect()
+    }
+}
+
+/// Shows the module's names, comments and colors in the views.
+fn mark_results<S: ByteSource>(review: &mut HemReview, editor: &mut hiewbie_core::Editor<S>) {
+    let Some(revision) = review.revision.clone() else {
+        review.error = Some("The document has no revision to bind the results to".into());
+        return;
+    };
+    match editor.set_extension_marks(&review.owner, revision, review.marks()) {
+        Ok(()) => review.marked = true,
         Err(error) => review.error = Some(error.to_string()),
+    }
+}
+
+/// Keeps or drops the module's names, comments and colors as its own
+/// annotations. Returns whether the annotations changed, so that leaving
+/// asks to save them.
+fn keep_results<S: ByteSource>(
+    review: &mut HemReview,
+    editor: &mut hiewbie_core::Editor<S>,
+) -> bool {
+    let Some(revision) = review.revision.clone() else {
+        review.error = Some("The document has no revision to bind the results to".into());
+        return false;
+    };
+    match editor.toggle_extension_findings(&review.owner, revision, review.marks()) {
+        Ok(kept) => {
+            review.kept = matches!(kept, KeptFindings::Added { .. }) && kept.changed();
+            review.error = Some(kept.summary());
+            kept.changed()
+        }
+        Err(error) => {
+            review.error = Some(error.to_string());
+            false
+        }
     }
 }
 
@@ -1427,13 +1505,17 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             }
             let names = review.labels.iter().filter(|label| !label.comment).count();
             let comments = review.labels.len() - names;
-            if !review.labels.is_empty() {
-                let kept = if review.kept { " (kept)" } else { "" };
-                body_lines.push((format!("{names} names, {comments} comments{kept}"), false));
-            }
-            if !review.colors.is_empty() {
+            if review.has_results() {
+                let state = match (review.marked, review.kept) {
+                    (_, true) => " (kept)",
+                    (true, false) => " (shown)",
+                    (false, false) => "",
+                };
                 body_lines.push((
-                    format!("{} colored ranges, not kept", review.colors.len()),
+                    format!(
+                        "{names} names, {comments} comments, {} colored ranges{state}",
+                        review.colors.len()
+                    ),
                     false,
                 ));
             }
@@ -1453,8 +1535,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 body_lines.push(("Closing this reads the file again.".into(), false));
             }
             let mut keys = Vec::new();
-            if !review.labels.is_empty() {
-                keys.push("F4 keep names");
+            if review.has_results() {
+                keys.push(if review.marked { "F3 clear" } else { "F3 show" });
+                keys.push(if review.kept { "F4 remove" } else { "F4 keep" });
             }
             if review.proposal.is_some() {
                 keys.push("F5 apply the edit");
@@ -1491,4 +1574,123 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
         );
     }
     frame.render_widget(Paragraph::new(footer).style(PANEL), row(body, footer_row));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hiewbie_core::annotations::{AnnotationValue, MarkColor};
+    use hiewbie_core::{Document, Editor, FileOffset, MemorySource};
+
+    fn review(editor: &Editor<MemorySource>) -> HemReview {
+        let label = |offset, comment, text: &str| Label {
+            offset,
+            local: None,
+            comment,
+            text: text.into(),
+        };
+        HemReview {
+            name: "fixture.hem".into(),
+            owner: owner("Fixture"),
+            revision: editor.document().revision().ok(),
+            outcome: "Completed".into(),
+            proposal: None,
+            labels: vec![
+                label(0x40, false, "fixture name"),
+                label(0x41, true, "fixture comment"),
+            ],
+            colors: vec![Colored {
+                offset: 0x40,
+                length: 4,
+                attribute: 0x9F,
+                color: MarkColor::Cyan,
+            }],
+            notes: Vec::new(),
+            marked: false,
+            kept: false,
+            error: None,
+            reread: false,
+        }
+    }
+
+    #[test]
+    fn colors_of_a_module_show_at_once_and_f4_keeps_them_with_its_names() {
+        let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 0x100])), false);
+        let at = FileOffset::new;
+        let mut review = review(&editor);
+        mark_results(&mut review, &mut editor);
+        assert!(review.marked);
+        assert_eq!(review.error, None);
+        // The color covers its whole range, the named bytes too, and the name
+        // describes only its own byte.
+        for offset in 0x40..0x44 {
+            assert_eq!(editor.extension_color(at(offset)), Some(MarkColor::Cyan));
+            assert!(editor.extension_mark(at(offset)));
+        }
+        assert_eq!(editor.extension_color(at(0x44)), None);
+        assert_eq!(
+            editor.extension_label(at(0x40)),
+            Some(("hem:Fixture", "fixture name"))
+        );
+        assert_eq!(editor.extension_label(at(0x42)), None);
+        assert_eq!(editor.annotation_color(at(0x40)), None);
+
+        // A color of the user's own shows over the module's once it is kept.
+        editor.dispatch(Command::GotoFileTarget(at(0x42))).unwrap();
+        editor
+            .dispatch(Command::SetAnnotationColor(MarkColor::Green))
+            .unwrap();
+        assert!(keep_results(&mut review, &mut editor));
+        assert!(review.kept);
+        assert_eq!(
+            review.error.as_deref(),
+            Some("Added 1 name, 1 comment and 1 colored range")
+        );
+        let owned: Vec<_> = editor
+            .annotations()
+            .entries()
+            .iter()
+            .filter(|entry| entry.owner.is_some())
+            .map(|entry| {
+                let anchor = entry.anchor;
+                (anchor.offset, anchor.length, entry.value.clone())
+            })
+            .collect();
+        assert_eq!(
+            owned,
+            [
+                (0x40, 1, AnnotationValue::Name("fixture name".into())),
+                (0x41, 1, AnnotationValue::Comment("fixture comment".into())),
+                (0x40, 4, AnnotationValue::Color(MarkColor::Cyan)),
+            ]
+        );
+        assert!(editor.annotations().validate());
+        let colors: Vec<_> = (0x40..0x45)
+            .map(|offset| editor.annotation_color(at(offset)))
+            .collect();
+        let (cyan, green) = (Some(MarkColor::Cyan), Some(MarkColor::Green));
+        assert_eq!(colors, [cyan, cyan, green, cyan, None]);
+
+        // F3 takes the marks away; what F4 kept stays until F4 again.
+        editor.clear_extension_marks(Some(&review.owner));
+        assert!(!editor.extension_mark(at(0x40)));
+        assert_eq!(editor.annotation_color(at(0x41)), cyan);
+        assert!(keep_results(&mut review, &mut editor));
+        assert!(!review.kept);
+        assert_eq!(
+            review.error.as_deref(),
+            Some("Removed 1 name, 1 comment and 1 colored range")
+        );
+        assert_eq!(editor.annotations().entries().len(), 1);
+        assert_eq!(editor.annotation_color(at(0x41)), None);
+        assert_eq!(editor.annotation_color(at(0x42)), green);
+    }
+
+    #[test]
+    fn an_owner_is_the_short_name_in_the_characters_annotations_accept() {
+        assert_eq!(owner("Xor block"), "hem:Xor block");
+        assert_eq!(owner(""), "hem:_");
+        assert_eq!(owner("tab\there"), "hem:tab_here");
+        assert_eq!(owner("a name of twenty chars"), "hem:a name of twent");
+    }
 }

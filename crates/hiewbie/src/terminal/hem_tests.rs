@@ -246,6 +246,147 @@ fn the_fixture_runs_from_f11_and_its_edit_is_one_undo_step() {
     assert_eq!(bytes(&mut ui), original);
 }
 
+/// The color and underline of the cell that shows byte `index` of the Hex
+/// row whose address is `row`, such as `00000040:` or `.00400030:`.
+fn hex_cell<S: ByteSource>(
+    ui: &mut Ui<S>,
+    row: &str,
+    index: usize,
+) -> (ratatui::style::Color, bool) {
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let line = |y: u16| -> String { (0..80).map(|x| buffer[(x, y)].symbol()).collect() };
+    let (x, y) = (0..25)
+        .find_map(|y| {
+            let line = line(y);
+            let at = line.find(row)?;
+            // Two spaces follow the address, three columns each byte.
+            let column = line[..at].chars().count() + row.chars().count() + 2;
+            Some((column + 3 * index, y))
+        })
+        .unwrap_or_else(|| panic!("{row} is not shown"));
+    let cell = &buffer[(x as u16, y)];
+    let underlined = cell.modifier.contains(ratatui::style::Modifier::UNDERLINED);
+    (cell.fg, underlined)
+}
+
+/// Closes the review and then the catalog it returns to.
+fn close_review<S: ByteSource>(ui: &mut Ui<S>) {
+    key(ui, KeyCode::Esc);
+    assert!(hem_dialog(ui).is_none());
+    key(ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+}
+
+/// Runs the fixture's eighth item, which names the cursor at 0x40, comments
+/// the next byte, names 0x42 by its local address and colors four bytes, and
+/// returns the review's text.
+fn label_with_the_fixture<S: ByteSource>(ui: &mut Ui<S>) -> String {
+    ui.editor
+        .dispatch(Command::GotoFileTarget(FileOffset::new(0x40)))
+        .unwrap();
+    select_first_module(ui);
+    key(ui, KeyCode::Enter);
+    if matches!(hem_dialog(ui), Some(HemDialog::Consent { .. })) {
+        alt(ui, KeyCode::F(5));
+    }
+    run_until_settled(ui);
+    for _ in 1..8 {
+        key(ui, KeyCode::Down);
+    }
+    key(ui, KeyCode::Enter);
+    run_until_settled(ui);
+    let text = screen(ui, 100, 30);
+    assert!(text.contains("Got fixture name"), "{text}");
+    key(ui, KeyCode::Enter);
+    run_until_settled(ui);
+    screen(ui, 100, 30)
+}
+
+#[test]
+fn names_and_colors_of_the_fixture_show_at_once_and_f4_keeps_them() {
+    use ratatui::style::Color;
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original: Vec<u8> = (0..=255).collect();
+    let (_directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let row = "00000040:";
+    // The cursor stays on the first byte, so the others show the marks.
+    let cells = |ui: &mut Ui<MemorySource>| -> Vec<_> {
+        (1..5).map(|index| hex_cell(ui, row, index)).collect()
+    };
+    let plain = cells(&mut ui)[3];
+    assert!(!plain.1);
+
+    // Closing the review leaves the marks in the views and keeps nothing.
+    let text = label_with_the_fixture(&mut ui);
+    assert!(
+        text.contains("2 names, 1 comments, 1 colored ranges (shown)"),
+        "{text}"
+    );
+    assert!(text.contains("F3 clear | F4 keep"), "{text}");
+    close_review(&mut ui);
+    // Cyan is also the color of the Hex body, so the underline shows the
+    // marks there.
+    let marked = (Color::LightCyan, true);
+    assert_eq!(plain, (Color::LightCyan, false));
+    assert_eq!(cells(&mut ui), [marked, marked, marked, plain]);
+    assert!(ui.editor.annotations().entries().is_empty());
+    assert!(!ui.annotation_visit.dirty);
+
+    // F4 keeps the names and the color; after F3 the kept color shows alone.
+    let text = label_with_the_fixture(&mut ui);
+    assert!(text.contains("F3 clear | F4 keep"), "{text}");
+    key(&mut ui, KeyCode::F(4));
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("Added 2 names, 1 comment and 1 colored range"),
+        "{text}"
+    );
+    assert!(text.contains("(kept)"), "{text}");
+    assert!(text.contains("F3 clear | F4 remove"), "{text}");
+    assert!(ui.annotation_visit.dirty);
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 100, 30).contains("F3 show | F4 remove"));
+    close_review(&mut ui);
+    let at = FileOffset::new;
+    let colors: Vec<_> = (0x41..0x45)
+        .map(|offset| ui.editor.annotation_color(at(offset)))
+        .collect();
+    let cyan = Some(hiewbie_core::annotations::MarkColor::Cyan);
+    assert_eq!(colors, [cyan, cyan, cyan, None]);
+    assert_eq!(cells(&mut ui), [plain; 4]);
+    let owners: Vec<_> = ui
+        .editor
+        .annotations()
+        .entries()
+        .iter()
+        .map(|entry| entry.owner.as_deref().unwrap_or("-").to_owned())
+        .collect();
+    assert_eq!(owners.len(), 4);
+    assert!(
+        owners.iter().all(|owner| owner.starts_with("hem:")),
+        "{owners:?}"
+    );
+
+    // The same results again remove what F4 kept, and F3 the marks.
+    label_with_the_fixture(&mut ui);
+    key(&mut ui, KeyCode::F(4));
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("Removed 2 names, 1 comment and 1 colored range"),
+        "{text}"
+    );
+    key(&mut ui, KeyCode::F(3));
+    close_review(&mut ui);
+    assert_eq!(cells(&mut ui), [plain; 4]);
+    assert!(ui.editor.annotations().entries().is_empty());
+    assert_eq!(bytes(&mut ui), original);
+}
+
 #[test]
 fn a_stopped_module_leaves_the_document_and_the_next_run_works() {
     let Some(module) = fixture() else {
@@ -566,6 +707,147 @@ fn user_module(variable: &str, sha256: &str) -> Option<Vec<u8>> {
         .collect();
     assert_eq!(digest, sha256, "{variable} names another file");
     Some(module)
+}
+
+/// A PE32 executable with one section of code, as small as a parser accepts.
+fn generated_pe() -> Vec<u8> {
+    let mut bytes = vec![0u8; 0x400];
+    let mut put = |at: usize, value: &[u8]| bytes[at..at + value.len()].copy_from_slice(value);
+    put(0, b"MZ");
+    put(0x3C, &0x40u32.to_le_bytes());
+    put(0x40, b"PE\0\0");
+    // COFF: i386, one section, the PE32 optional header, an executable.
+    put(0x44, &0x014Cu16.to_le_bytes());
+    put(0x46, &1u16.to_le_bytes());
+    put(0x54, &0xE0u16.to_le_bytes());
+    put(0x56, &0x0102u16.to_le_bytes());
+    let optional = 0x58;
+    // The magic, sizes, entry, base, alignments, versions, image and stack.
+    for (at, value) in [
+        (0, 0x010B),
+        (4, 0x200),
+        (16, 0x1000),
+        (20, 0x1000),
+        (28, 0x0040_0000),
+        (32, 0x1000),
+        (36, 0x200),
+        (40, 4),
+        (48, 4),
+        (56, 0x2000),
+        (60, 0x200),
+        (72, 0x0010_0000),
+        (76, 0x1000),
+        (80, 0x0010_0000),
+        (84, 0x1000),
+        (92, 16),
+    ] {
+        put(optional + at, &u32::to_le_bytes(value));
+    }
+    // A console program; the 16-bit fields above fit in the low halves.
+    put(optional + 68, &3u16.to_le_bytes());
+    let section = optional + 0xE0;
+    put(section, b".text\0\0\0");
+    for (at, value) in [
+        (8, 0x10),
+        (12, 0x1000),
+        (16, 0x200),
+        (20, 0x200),
+        (36, 0x6000_0020),
+    ] {
+        put(section + at, &u32::to_le_bytes(value));
+    }
+    put(0x200, &[0x33, 0xC0, 0xC3]);
+    bytes
+}
+
+/// Runs kiewtai's MicrosoftPe parser, item 69 of its menu, and leaves each
+/// window it shows with Escape until the review comes.
+fn parse_with_kiewtai<S: ByteSource>(ui: &mut Ui<S>) -> String {
+    ui.editor
+        .dispatch(Command::GotoFileTarget(FileOffset::new(0)))
+        .unwrap();
+    select_first_module(ui);
+    key(ui, KeyCode::Enter);
+    if matches!(hem_dialog(ui), Some(HemDialog::Consent { .. })) {
+        alt(ui, KeyCode::F(5));
+    }
+    run_until_settled(ui);
+    for _ in 1..69 {
+        key(ui, KeyCode::Down);
+    }
+    let text = screen(ui, 100, 30);
+    assert!(text.contains("MicrosoftPe"), "{text}");
+    key(ui, KeyCode::Enter);
+    for _ in 0..8 {
+        run_until_settled(ui);
+        if matches!(hem_dialog(ui), Some(HemDialog::Review(_))) {
+            break;
+        }
+        key(ui, KeyCode::Esc);
+    }
+    screen(ui, 120, 30)
+}
+
+#[test]
+fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
+    use hiewbie_core::annotations::MarkColor;
+    use ratatui::style::Color;
+    let Some(module) = user_module(
+        "HIEWBIE_HEM_KIEWTAI",
+        "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
+    ) else {
+        return;
+    };
+    let pe = generated_pe();
+    let (_directory, mut ui) = with_modules(&pe, &[("kiewtai.hem", &module)]);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let text = parse_with_kiewtai(&mut ui);
+    assert!(text.contains("colored ranges (shown)"), "{text}");
+    // Its fields alternate between white and light blue backgrounds, which
+    // become yellow and cyan. The MZ signature that it checks has no color.
+    let at = FileOffset::new;
+    let field = |ui: &Ui<MemorySource>, offset| ui.editor.extension_color(at(offset));
+    let (cyan, yellow) = (Some(MarkColor::Cyan), Some(MarkColor::Yellow));
+    for (offsets, color) in [
+        (0..2, None),
+        (2..0x3C, cyan),
+        (0x3C..0x40, yellow),
+        (0x40..0x46, cyan),
+        (0x46..0x48, yellow),
+    ] {
+        for offset in offsets {
+            assert_eq!(field(&ui, offset), color, "{offset:X}");
+        }
+    }
+    assert_eq!(
+        ui.editor.extension_label(at(0x3C)),
+        Some(("hem:Kiewtai", "MicrosoftPe.mz.ofsPe"))
+    );
+    // Closed without F4, the fields stay underlined in their colors.
+    close_review(&mut ui);
+    ui.editor.dispatch(Command::GotoFileTarget(at(0))).unwrap();
+    // Hex shows the headers of an executable at their virtual addresses.
+    let row = ".00400030:";
+    assert_eq!(hex_cell(&mut ui, row, 0x0B), (Color::LightCyan, true));
+    assert_eq!(hex_cell(&mut ui, row, 0x0C), (Color::LightYellow, true));
+    assert_eq!(
+        hex_cell(&mut ui, ".00400000:", 1),
+        (Color::LightCyan, false)
+    );
+    assert!(ui.editor.annotations().entries().is_empty());
+
+    // Run again, F4 keeps the comments and colors, and the kept colors
+    // show without underline.
+    parse_with_kiewtai(&mut ui);
+    key(&mut ui, KeyCode::F(4));
+    let text = screen(&mut ui, 120, 30);
+    assert!(text.contains("(kept)"), "{text}");
+    close_review(&mut ui);
+    ui.editor.dispatch(Command::GotoFileTarget(at(0))).unwrap();
+    assert_eq!(ui.editor.annotation_color(at(0x3C)), yellow);
+    assert_eq!(hex_cell(&mut ui, row, 0x0C), (Color::LightYellow, false));
+    assert!(ui.annotation_visit.dirty);
+    assert_eq!(bytes(&mut ui), pe);
 }
 
 #[test]

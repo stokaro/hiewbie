@@ -3318,11 +3318,14 @@ back for the dialog and then returns the module's screen and console modes to
 it. Escape reaches the module's key check. An Escape that the module leaves
 unread for half a second asks it to stop and shows the run, and a second Escape
 ends the helper. When the module returns, a review
-shows its result, notes, the edit it proposes and the names and comments it adds.
-**F4** keeps the names and comments as the module's own entries in Names, and
-**F4** again removes them. **F5** applies the edit as one undo step; keep the
-names first. **F8** or Escape discards what is left. Colors are listed but not
-kept. A module that fails, crashes or is stopped leaves the document as it was,
+shows its result, notes, the edit it proposes and the names, comments and colored
+ranges it adds. As in HIEW, they show in the views at once: each range underlined
+in its color, and a name or comment on the status line at its byte. They stay
+until the document changes, another extension shows its own, or **F3** hides them;
+**F3** again shows them. **F4** keeps them as the module's own entries in Names
+and as color marks, and **F4** again removes them. **F5** applies the edit as one
+undo step; keep the results first. **F8** or Escape closes the review and discards
+the edit. A module that fails, crashes or is stopped leaves the document as it was,
 and the next run starts a new helper. A module can also change the file on disk
 itself, as PE CheckSum Adjuster does. When the file's length, modification time
 or contents differ after the run, the review says so and drops the module's
@@ -3439,12 +3442,17 @@ and offset; Windows asks for consent first, and the running editor stays open.
 
 A module can name and comment bytes and color ranges through the Names and
 ColorMarker services, as kiewtai does for each field it parses. In HIEW they go
-straight into the names list. Here the report lists them, and nothing reaches the
-[annotation sidecar](annotations.md): the module sees its own entries and your
-names and comments, but it cannot delete yours. A local address is a virtual
-address in an executable. A color is the console attribute the module gave, shown
-as the nearest of the four mark colors by its background. A module that returns an
-error loses its names and colors, like its writes. See
+straight into the names list. Here they show until the document changes, and only
+F4 in the review puts them in Names and the
+[annotation sidecar](annotations.md). The module sees its own entries and your
+names and comments, but it cannot delete yours, and what F4 keeps never replaces
+your entries: where your color covers the same bytes, yours shows. A local address
+is a virtual address in an executable. A color is the console attribute the module
+gave, shown as the nearest of the four mark colors by its background. Cyan is also
+the color of the Hex body, so a kept cyan range looks like its neighbors there; the
+underline shows it while the review's results are shown. `--run-hem` lists the
+names and colors and keeps nothing. A module that returns an error loses its names
+and colors, like its writes. See
 [ADR 0012](adr/0012-windows-hem-helper.md#names-and-colors) for the limits.
 
 A `file` gives a module more than fits in a field, such as a list of patterns. The
