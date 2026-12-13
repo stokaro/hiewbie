@@ -3277,9 +3277,18 @@ shows its result, notes, the edit it proposes and the names and comments it adds
 **F4** again removes them. **F5** applies the edit as one undo step; keep the
 names first. **F8** or Escape discards what is left. Colors are listed but not
 kept. A module that fails, crashes or is stopped leaves the document as it was,
-and the next run starts a new helper. F11 does not load Hem2Hem peers yet; such a
-request gets "not found" and a note. On other hosts the rows say why they cannot
-run.
+and the next run starts a new helper.
+
+A module may ask for another module by its short name (Hem2Hem), as CalcLuator
+asks for SciView and HiewLua. F11 then looks in the `Hem` folder for a module
+whose file name without `.hem` is that short name, ignoring case. A file with a
+saved grant loads at once; otherwise a dialog names the asking module, the file
+and its SHA-256: **F5** loads it once, **Alt+F5** always allows the file, and
+**F8** or Escape answers "not found". The peer runs in the same helper until the
+module ends. A module whose short name differs from its file name, such as the
+SDK's Sample2 ("Sample TWO"), is found only after a rename. Without a matching
+file, the request gets "not found" and a note. On other hosts the rows say why
+they cannot run.
 
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. It needs Windows and the 32-bit

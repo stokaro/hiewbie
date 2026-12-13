@@ -258,6 +258,8 @@ pub(super) enum HemDialog {
 /// One running module.
 pub(super) struct HemRun {
     name: String,
+    /// The module's file, which never loads again as its own peer.
+    module: PathBuf,
     session: Session,
     gateway: Gateway,
     revision: Option<DocumentRevision>,
@@ -301,6 +303,29 @@ enum Asking {
         hex: bool,
         field: TextField,
     },
+    /// The module asked for the Hem2Hem gate of a module in the folder that
+    /// has no grant: load it as a peer?
+    Peer {
+        short_name: String,
+        file: HemFile,
+        sha256: String,
+    },
+}
+
+/// The reply that loads `file` as a peer.
+fn load_peer(file: &HemFile) -> Reply {
+    Reply::Text {
+        status: status::OK,
+        text: file.path.to_string_lossy().into_owned(),
+    }
+}
+
+/// The reply for a peer that is not loaded.
+fn no_peer() -> Reply {
+    Reply::Text {
+        status: status::MODULE_NOT_FOUND,
+        text: String::new(),
+    }
 }
 
 /// What a finished module proposes, and what happened.
@@ -542,6 +567,12 @@ impl Asking {
                 })),
                 _ => field.edit(key).map(|_| None),
             },
+            // Alt+F5 also saves a grant; the dialog's owner handles it.
+            Self::Peer { file, .. } => Ok(match key.code {
+                KeyCode::F(5) => Some(load_peer(file)),
+                KeyCode::F(8) | KeyCode::Esc => Some(no_peer()),
+                _ => None,
+            }),
         }
     }
 }
@@ -576,6 +607,7 @@ impl HemRun {
             .map_err(|error| format!("cannot reach the helper: {error}"))?;
         Ok(Self {
             name,
+            module: file.path.clone(),
             session,
             gateway,
             revision,
@@ -592,6 +624,8 @@ impl HemRun {
 enum Stepped {
     Working,
     Asking,
+    /// The module asked for a module that is not loaded, by short name.
+    Peer(String),
     Returned(Returned),
     Failed(String),
 }
@@ -671,6 +705,10 @@ impl<S: ByteSource> Ui<S> {
                     std::mem::replace(&mut run.shown, seconds) != seconds
                 }
                 Stepped::Asking => true,
+                Stepped::Peer(short_name) => {
+                    self.want_peer(short_name);
+                    true
+                }
                 Stepped::Returned(returned) => {
                     self.finish_hem(Some(returned), None);
                     true
@@ -681,6 +719,62 @@ impl<S: ByteSource> Ui<S> {
                 }
             },
             _ => false,
+        }
+    }
+
+    /// Answers a module that asked for a module that is not loaded. A file in
+    /// the folder whose name without `.hem` is the short name, ignoring ASCII
+    /// case, loads at once with a grant; otherwise the user decides.
+    fn want_peer(&mut self, short_name: String) {
+        let running = match self.hem_dialog() {
+            Some(HemDialog::Running(run)) => run.module.clone(),
+            _ => return,
+        };
+        let candidate = self
+            .hem
+            .files
+            .iter()
+            .find(|file| {
+                file.path != running
+                    && Path::new(&file.file)
+                        .file_stem()
+                        .is_some_and(|stem| stem.eq_ignore_ascii_case(&short_name))
+            })
+            .cloned();
+        let checked = candidate.map(|file| match read_module(&file) {
+            Ok((bytes, _)) => Ok((sha256(&bytes), file)),
+            Err(error) => Err(error),
+        });
+        let granted = match &checked {
+            Some(Ok((sha256, _))) => self.hem.granted(sha256),
+            _ => false,
+        };
+        let Some(HemDialog::Running(run)) = self.hem_dialog() else {
+            return;
+        };
+        let reply = match checked {
+            None => {
+                run.gateway.notes.push(format!(
+                    "it asked for the module \"{short_name}\"; no file in the Hem folder has that name"
+                ));
+                no_peer()
+            }
+            Some(Err(error)) => {
+                run.gateway.notes.push(error);
+                no_peer()
+            }
+            Some(Ok((_, file))) if granted => load_peer(&file),
+            Some(Ok((sha256, file))) => {
+                run.asking = Some(Asking::Peer {
+                    short_name,
+                    file,
+                    sha256,
+                });
+                return;
+            }
+        };
+        if let Err(error) = run.session.reply(reply) {
+            self.finish_hem(None, Some(format!("cannot reach the helper: {error}")));
         }
     }
 
@@ -803,6 +897,15 @@ impl<S: ByteSource> Ui<S> {
                 },
                 HemDialog::Starting { .. } => After::Nothing,
                 HemDialog::Running(run) => match &mut run.asking {
+                    Some(Asking::Peer { file, sha256, .. })
+                        if key.code == KeyCode::F(5)
+                            && key.modifiers.contains(KeyModifiers::ALT) =>
+                    {
+                        After::GrantPeer {
+                            file: file.clone(),
+                            sha256: sha256.clone(),
+                        }
+                    }
                     Some(asking) => match asking.key(key) {
                         Ok(Some(reply)) => {
                             run.asking = None;
@@ -860,6 +963,18 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => self.set_picker_error(error),
             },
             After::Start(file) => self.set_hem(HemDialog::Starting { file }),
+            After::GrantPeer { file, sha256 } => {
+                let granted = self.hem.grant(&sha256, &file.file);
+                if let Some(HemDialog::Running(run)) = self.hem_dialog() {
+                    if let Err(error) = granted {
+                        run.gateway.notes.push(error);
+                    }
+                    run.asking = None;
+                    if let Err(error) = run.session.reply(load_peer(&file)) {
+                        self.finish_hem(None, Some(format!("cannot reach the helper: {error}")));
+                    }
+                }
+            }
             After::Close(message) => self.close_hem(message),
             After::Finish(reason) => self.finish_hem(None, Some(reason)),
             After::Apply(edit, name) => {
@@ -905,7 +1020,15 @@ impl<S: ByteSource> Ui<S> {
 /// borrowed.
 enum After {
     Nothing,
-    Grant { file: HemFile, sha256: String },
+    Grant {
+        file: HemFile,
+        sha256: String,
+    },
+    /// Load a peer and always allow its file.
+    GrantPeer {
+        file: HemFile,
+        sha256: String,
+    },
     Start(HemFile),
     Close(String),
     Finish(String),
@@ -964,6 +1087,10 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
                     Served::User(Request::KeyBreak) => {
                         let stop = std::mem::take(&mut run.break_requested);
                         Reply::Status(if stop { status::KEY_BREAK } else { status::OK })
+                    }
+                    // The folder and the grants decide; the caller has them.
+                    Served::User(Request::Peer { short_name }) => {
+                        return Stepped::Peer(short_name);
                     }
                     Served::User(request) => match Asking::new(request) {
                         Ok(asking) => {
@@ -1141,6 +1268,34 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 body_lines.push((String::new(), false));
                 field = Some(text);
                 (title.clone(), "Enter | Esc".to_owned())
+            }
+            Some(Asking::Peer {
+                short_name,
+                file,
+                sha256,
+            }) => {
+                body_lines.push((
+                    format!(
+                        "{} asks for the module \"{}\".",
+                        run.name,
+                        escaped_text(short_name)
+                    ),
+                    false,
+                ));
+                body_lines.push((format!("Load {} as a peer?", file.file), false));
+                body_lines.push(("  SHA-256".into(), false));
+                body_lines.push((format!("  {sha256}"), false));
+                body_lines.push((String::new(), false));
+                body_lines.push((
+                    "It is native code too: it runs with your rights,".into(),
+                    false,
+                ));
+                body_lines.push(("in the same helper, until the module ends.".into(), false));
+                (
+                    "HEM peer".to_owned(),
+                    "F5 load once | Alt+F5 always allow this file | F8 or Esc: not found"
+                        .to_owned(),
+                )
             }
             Some(Asking::Dual {
                 title,
