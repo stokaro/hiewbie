@@ -62,6 +62,21 @@ unsafe extern "system" {
         overlapped: *mut c_void,
     ) -> i32;
     fn CloseHandle(handle: *mut c_void) -> i32;
+    fn WriteConsoleOutputCharacterA(
+        output: *mut c_void,
+        text: *const u8,
+        length: u32,
+        at: u32,
+        written: *mut u32,
+    ) -> i32;
+    fn ReadConsoleOutputCharacterA(
+        output: *mut c_void,
+        text: *mut u8,
+        length: u32,
+        at: u32,
+        read: *mut u32,
+    ) -> i32;
+    fn ReadConsoleInputA(input: *mut c_void, records: *mut u8, length: u32, read: *mut u32) -> i32;
 }
 
 const GENERIC_READ_WRITE: u32 = 0xC000_0000;
@@ -70,6 +85,98 @@ const OPEN_EXISTING: u32 = 3;
 const INVALID_HANDLE: *mut c_void = usize::MAX as *mut c_void;
 const PAGE_READWRITE: u32 = 4;
 const FILE_MAP_WRITE: u32 = 2;
+
+/// What the console item draws at column 20 of each of the first rows, so
+/// that a dialog of the host covers some of it.
+const CONSOLE_TEXT: &[u8] = b"HIEWBIE CONSOLE FIXTURE";
+const CONSOLE_ROWS: u32 = 25;
+
+/// A console position as Windows passes it: the column, then the row.
+fn console_at(row: u32) -> u32 {
+    20 | (row << 16)
+}
+const KEY_EVENT: u16 = 1;
+
+fn open_console(name: &[u8]) -> Option<*mut c_void> {
+    // SAFETY: the name ends with a zero; the other arguments are plain.
+    let handle = unsafe {
+        CreateFileA(
+            name.as_ptr(),
+            GENERIC_READ_WRITE,
+            SHARE_READ_WRITE,
+            std::ptr::null_mut(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    (handle != INVALID_HANDLE).then_some(handle)
+}
+
+/// Draws on the console and waits there for a key, as Map and Jump does.
+/// Then it asks through the host and checks that its drawing came back.
+fn draw_on_console() -> i32 {
+    let (Some(output), Some(input)) = (open_console(b"CONOUT$\0"), open_console(b"CONIN$\0"))
+    else {
+        return message("", "No console");
+    };
+    let mut done = 0;
+    for row in 0..CONSOLE_ROWS {
+        // SAFETY: the text and the count are valid for the call.
+        unsafe {
+            WriteConsoleOutputCharacterA(
+                output,
+                CONSOLE_TEXT.as_ptr(),
+                CONSOLE_TEXT.len() as u32,
+                console_at(row),
+                &mut done,
+            )
+        };
+    }
+    let key = loop {
+        // An INPUT_RECORD: the event type, then a key event with its key
+        // state at 4 and its character at 14.
+        let mut record = [0u8; 20];
+        let mut count = 0;
+        // SAFETY: the buffer holds one record.
+        if unsafe { ReadConsoleInputA(input, record.as_mut_ptr(), 1, &mut count) } == 0 {
+            break 0;
+        }
+        let event = u16::from_le_bytes([record[0], record[1]]);
+        let down = record[4..8] != [0; 4];
+        if count == 1 && event == KEY_EVENT && down && record[14] != 0 {
+            break record[14];
+        }
+    };
+    message("", &format!("Console key: {}", key as char));
+    let kept = (0..CONSOLE_ROWS).all(|row| {
+        let mut back = [0u8; CONSOLE_TEXT.len()];
+        // SAFETY: the buffer holds the requested count.
+        unsafe {
+            ReadConsoleOutputCharacterA(
+                output,
+                back.as_mut_ptr(),
+                back.len() as u32,
+                console_at(row),
+                &mut done,
+            )
+        };
+        back == CONSOLE_TEXT
+    });
+    // SAFETY: both handles are open and closed once.
+    unsafe {
+        CloseHandle(input);
+        CloseHandle(output);
+    }
+    message(
+        "",
+        if kept {
+            "Console drawing kept"
+        } else {
+            "Console drawing lost"
+        },
+    )
+}
 
 /// Opens the file the host has open, as CheckSumAdjust does.
 fn open_document(data: &Data) -> Option<*mut c_void> {
@@ -854,6 +961,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Free an invalid pointer",
         "Change the file and ask for a reload",
         "Change the file quietly",
+        "Draw on the console",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -895,6 +1003,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         13 => invalid_free(),
         14 => change_mapped(&data, call),
         15 => change_quietly(&data),
+        16 => draw_on_console(),
         _ => OK,
     }
 }
