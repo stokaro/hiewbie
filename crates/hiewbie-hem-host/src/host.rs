@@ -4,16 +4,20 @@
 //! keeps its state in a thread-local slot and never holds it while module
 //! code runs, so a menu callback may call the gateway again.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString, c_void};
 use std::fs::File;
 use std::io::{self, Read};
+use std::marker::PhantomData;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::FromRawHandle;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::ptr::null_mut;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::thread::{self, ThreadId};
 
 use hiewbie_hem::abi::{
     self, CALL_SIZE, DUAL_INPUT_MAX, FILENAME_SIZE, HEADER, Header, Invocation, Packet,
@@ -92,24 +96,103 @@ struct Hosted {
     hem2hem: u32,
 }
 
-thread_local! {
-    static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };
+struct State {
+    gate: Option<Gate>,
     /// Peers loaded during a run because a module asked for them. They
     /// unload with the others.
-    static LATE_PEERS: RefCell<Vec<Loaded>> = const { RefCell::new(Vec::new()) };
-    /// This run turned data execution prevention on, which Windows does not
-    /// let a process turn off again.
-    static DEP_ON: Cell<bool> = const { Cell::new(false) };
+    late_peers: Vec<Loaded>,
+}
+
+/// The gateway state belongs to the process: a module may call the gateway
+/// from a thread it started, as HiewLua does when it reads the file for
+/// TempLuator from SciView's window thread.
+struct Shared(RefCell<State>);
+
+// SAFETY: only the thread that holds `TURN` touches the cell (see
+// `with_state`), so two threads never use it at once. The heap and pipe
+// handles in it belong to the process, not to a thread.
+unsafe impl Sync for Shared {}
+
+static STATE: Shared = Shared(RefCell::new(State {
+    gate: None,
+    late_peers: Vec::new(),
+}));
+
+/// One thread at a time uses the gateway state, for a whole gateway call, so
+/// that a request and its reply never interleave with another thread's. The
+/// thread that holds the turn may take it again: a menu's line function runs
+/// inside a call and may call the gateway itself.
+struct Turn {
+    holder: Mutex<(Option<ThreadId>, usize)>,
+    released: Condvar,
+}
+
+static TURN: Turn = Turn {
+    holder: Mutex::new((None, 0)),
+    released: Condvar::new(),
+};
+
+/// The turn, until it drops on the thread that took it.
+struct Held(PhantomData<*const ()>);
+
+impl Turn {
+    fn take(&self) -> Held {
+        let me = thread::current().id();
+        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        while holder.0.is_some_and(|owner| owner != me) {
+            holder = self
+                .released
+                .wait(holder)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        holder.0 = Some(me);
+        holder.1 += 1;
+        Held(PhantomData)
+    }
+
+    /// The turn, unless another thread holds it.
+    fn try_take(&self) -> Option<Held> {
+        let me = thread::current().id();
+        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        if holder.0.is_some_and(|owner| owner != me) {
+            return None;
+        }
+        holder.0 = Some(me);
+        holder.1 += 1;
+        Some(Held(PhantomData))
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let mut holder = TURN.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        holder.1 -= 1;
+        if holder.1 == 0 {
+            holder.0 = None;
+            TURN.released.notify_all();
+        }
+    }
+}
+
+/// This run turned data execution prevention on, which Windows does not let
+/// a process turn off again.
+static DEP_ON: AtomicBool = AtomicBool::new(false);
+
+fn with_state<T>(work: impl FnOnce(&mut State) -> io::Result<T>) -> io::Result<T> {
+    let _turn = TURN.take();
+    let mut state = STATE
+        .0
+        .try_borrow_mut()
+        .map_err(|_| io::Error::other("gateway busy"))?;
+    work(&mut state)
 }
 
 fn with_gate<T>(work: impl FnOnce(&mut Gate) -> io::Result<T>) -> io::Result<T> {
-    GATE.with(|cell| {
-        let mut slot = cell
-            .try_borrow_mut()
-            .map_err(|_| io::Error::other("gateway busy"))?;
-        let gate = slot
+    with_state(|state| {
+        let gate = state
+            .gate
             .as_mut()
-            .ok_or_else(|| io::Error::other("gateway called from another thread"))?;
+            .ok_or_else(|| io::Error::other("the gateway is closed"))?;
         work(gate)
     })
 }
@@ -128,6 +211,8 @@ fn receive() -> io::Result<Option<ToHelper>> {
 /// Sends a request and waits for its reply. The editor going away ends the
 /// helper: the module cannot continue without it.
 fn ask(request: Request) -> Reply {
+    // The reply to this request, not to another thread's.
+    let _turn = TURN.take();
     let answer = send(&FromHelper::Request(request)).and_then(|()| receive());
     match answer {
         Ok(Some(ToHelper::Reply(reply))) => reply,
@@ -909,6 +994,7 @@ const fn writes_back(service: Service) -> bool {
 }
 
 fn serve(address: u32) -> i32 {
+    let _turn = TURN.take();
     if address == 0 {
         return status::POINTER_NULL;
     }
@@ -1006,7 +1092,7 @@ fn data_execution(images: &[&OsStr]) -> Option<String> {
         // SAFETY: changes this process's DEP setting only. The helper is
         // linked without the compatible mark, so the call can still do it.
         if unsafe { SetProcessDEPPolicy(PROCESS_DEP_ENABLE) } != 0 {
-            DEP_ON.set(true);
+            DEP_ON.store(true, Ordering::Relaxed);
         }
         return None;
     };
@@ -1309,7 +1395,7 @@ fn load_wanted_peer(short_name: &[u8]) -> Option<u32> {
         .file_name()
         .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
         .into_owned();
-    if DEP_ON.get() && !nx_compatible(Path::new(&path)) {
+    if DEP_ON.load(Ordering::Relaxed) && !nx_compatible(Path::new(&path)) {
         note(format!(
             "{file} is not marked compatible with data execution prevention, which this run turned on, so it was not loaded"
         ));
@@ -1319,7 +1405,10 @@ fn load_wanted_peer(short_name: &[u8]) -> Option<u32> {
         Ok(peer) => {
             let registered = peer.registration.short_name.clone();
             let gate = peer.registration.hem2hem;
-            LATE_PEERS.with(|peers| peers.borrow_mut().push(peer));
+            let _ = with_state(|state| {
+                state.late_peers.push(peer);
+                Ok(())
+            });
             if abi::same_short_name(short_name, &registered) {
                 Some(gate)
             } else {
@@ -1341,7 +1430,7 @@ fn load_wanted_peer(short_name: &[u8]) -> Option<u32> {
 /// The result is the module's; a peer's failure becomes a note.
 fn unload_all(loaded: &Loaded, peers: &[Loaded]) -> i32 {
     let result = unload(loaded);
-    let late = LATE_PEERS.with(|late| std::mem::take(&mut *late.borrow_mut()));
+    let late = with_state(|state| Ok(std::mem::take(&mut state.late_peers))).unwrap_or_default();
     for peer in late.iter().rev().chain(peers.iter().rev()) {
         let returned = unload(peer);
         if returned < 0 {
@@ -1445,9 +1534,11 @@ unsafe extern "system" fn report_crash(pointers: *const EXCEPTION_POINTERS) -> i
                 record.ExceptionInformation[1]
             ));
         }
-        // A crash while the gateway is in use cannot send; the editor then
-        // reports the exit code alone.
-        let _ = send(&FromHelper::Crashed { code, place });
+        // A crash while this or another thread uses the gateway cannot send;
+        // the editor then reports the exit code alone.
+        if let Some(_turn) = TURN.try_take() {
+            let _ = send(&FromHelper::Crashed { code, place });
+        }
     }
     EXCEPTION_CONTINUE_SEARCH
 }
@@ -1505,13 +1596,14 @@ pub fn main() -> ExitCode {
     };
     // SAFETY: returns the handle of the heap every process has.
     let heap = unsafe { GetProcessHeap() };
-    GATE.with(|cell| {
-        *cell.borrow_mut() = Some(Gate {
+    let _ = with_state(|state| {
+        state.gate = Some(Gate {
             channel,
             heap,
             blocks: HashSet::new(),
             modules: Vec::new(),
         });
+        Ok(())
     });
     let hello = FromHelper::Hello {
         protocol: wire::PROTOCOL,
