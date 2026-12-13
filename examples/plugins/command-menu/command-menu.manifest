@@ -1,0 +1,10 @@
+hiewbie-extension 4
+kind=plugin
+id=command-menu
+name=Command menu
+version=1.0.0
+input=window
+command=open:-:Command menu:Open the editor command menu
+placement=open:index,main,context
+applies=open:document,idle
+shortcut=open:Alt+Shift+G

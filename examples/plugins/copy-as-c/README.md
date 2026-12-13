@@ -15,11 +15,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the files
 
-Download [copy-as-c.hxe](copy-as-c.hxe) and [copy-as-c.wasm](copy-as-c.wasm).
-On GitHub, open each file and use **Download raw file**. Keep their filenames
-unchanged and use the same repository revision for both files. The manifest
-names the module and checks its SHA-256. Keep the pair in one directory; the
-module is prebuilt, so no Rust installation is needed.
+Download [copy-as-c.hxe](copy-as-c.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Example
 
@@ -48,10 +46,8 @@ it in the exported text if necessary.
 
 1. Open the file in [Hiewbie online](https://online.hiewbie.com/), switch to
    **Hex** or **Code**, and mark the first and last bytes of the block with `*`.
-2. Choose **Extensions → Load manifest**. Select **both** `copy-as-c.hxe` and
-   `copy-as-c.wasm` in **one file-chooser selection**; use Command-click on macOS
-   or Ctrl-click on Windows/Linux, then click **Open**. Do not load them in
-   separate selections.
+2. Choose **Extensions → Load extension** and select `copy-as-c.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.copy-as-c.copy-as-c`, and click **Run**. It has no argument form.
    Extensions is the one-time registration route; the shared command index is
@@ -68,11 +64,11 @@ which exports the document itself. Close the results with **Esc**.
 
 Run `hiewbie sample.bin`, switch to Hex or Decode, and mark the block with `*`
 at its first and last bytes. Install the plugin once with **F11** or
-**Ctrl+N**, then **F2**: enter the path to `copy-as-c.hxe` and keep
-`copy-as-c.wasm` beside it. Return to the editor with **Esc**. For ordinary use
+**Ctrl+N**, then **F2**: enter the path to `copy-as-c.hxe` and press **Enter**.
+Return to the editor with **Esc**. For ordinary use
 press **F1**, then **/**, type `extension.copy-as-c.copy-as-c`, and press
 **Enter**. In the results, **F2 Save** asks where to write the generated text.
-Enter a destination such as `data.h`. Installed manifests are discovered by
+Enter a destination such as `data.h`. Installed extensions are discovered by
 the command index without opening F11 in later sessions.
 
 ## Run from the command line

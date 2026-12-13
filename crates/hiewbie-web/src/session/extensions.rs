@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    ActionKey, AnalysisManifest, CommandPlacement, Decision, Descriptor, Entry, Input, Permission,
-    ProposedEdit, ResidentView, RowCommand, SavedDecision,
+    ActionKey, AnalysisManifest, Artifact, CommandPlacement, Decision, Descriptor, Entry, Input,
+    Permission, ProposedEdit, ResidentView, RowCommand, SavedDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -166,7 +166,7 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) arguments: Vec<ExtensionArgumentFrame>,
 }
 
-/// A version 3 command contributed to the ordinary browser command index.
+/// A schema 4 extension command contributed to the browser command index.
 /// Its owner remains the extension catalog row so the existing argument and
 /// result workflows can be reused without a second plugin UI.
 #[derive(Serialize, Debug)]
@@ -493,7 +493,7 @@ impl<S: ByteSource> Session<S> {
                     self.extension_plugins
                         .iter()
                         .find(|loaded| loaded.id == registered.manifest.id)
-                        .map(|loaded| loaded.plugin.abi()),
+                        .and_then(|loaded| loaded.plugin.abi()),
                 ))
             })
             .collect();
@@ -508,7 +508,7 @@ impl<S: ByteSource> Session<S> {
                 let context = self
                     .editor
                     .extension_command_context(&manifest, &command, idle, true);
-                let unavailable = (abi != Some(hiewbie_plugin::INTEGRATED_ABI))
+                let unavailable = (abi == Some(hiewbie_plugin::ABI))
                     .then(|| manifest.legacy_command_blocker(&command))
                     .flatten()
                     .or_else(|| command.unavailable_reason(context))
@@ -559,8 +559,8 @@ impl<S: ByteSource> Session<S> {
             .extension_plugins
             .iter()
             .find(|loaded| loaded.id == manifest.id)
-            .map(|loaded| loaded.plugin.abi());
-        if let Some(reason) = (abi != Some(hiewbie_plugin::INTEGRATED_ABI))
+            .and_then(|loaded| loaded.plugin.abi());
+        if let Some(reason) = (abi == Some(hiewbie_plugin::ABI))
             .then(|| manifest.legacy_command_blocker(&command))
             .flatten()
         {
@@ -629,44 +629,46 @@ impl<S: ByteSource> Session<S> {
             .collect()
     }
 
-    /// Register a version 2 or 3 manifest with the module the user selected
-    /// beside it. The manifest's SHA-256 binds the two.
-    pub(crate) fn register_analysis_extension(&mut self, manifest: &[u8], module: &[u8]) {
+    /// Validate and register one complete binary `.hxe` extension. Plugins
+    /// execute the same bytes whose embedded metadata and identity were read.
+    pub(crate) fn register_extension(&mut self, bytes: &[u8]) {
         self.status.clear();
         self.request_failed = false;
-        match self.load_analysis_extension(manifest, module) {
+        match self.load_extension(bytes) {
             Ok(()) => self.status = "Extension registered".into(),
             Err(error) => self.error(error),
         }
     }
 
-    fn load_analysis_extension(&mut self, manifest: &[u8], module: &[u8]) -> Result<(), String> {
+    fn load_extension(&mut self, bytes: &[u8]) -> Result<(), String> {
         if self.extension_run.is_some() {
             return Err("Wait for the running extension to finish".into());
         }
         self.editor
             .dispatch(Command::OpenExtensions)
             .map_err(|error| error.to_string())?;
-        let text = std::str::from_utf8(manifest)
-            .map_err(|_| "Cannot read the UTF-8 extension manifest".to_owned())?;
-        let Descriptor::Analysis(manifest) =
-            Descriptor::parse(text).map_err(|error| error.to_string())?
-        else {
-            return Err("Load a version 1 manifest without a module".into());
-        };
-        manifest.verify(module).map_err(|error| error.to_string())?;
-        let plugin = Plugin::load(module, &manifest)
-            .map_err(|rejection| format!("Extension module: {rejection}"))?;
-        let id = manifest.id.clone();
-        self.extensions
-            .register_analysis(manifest)
-            .map_err(|error| error.to_string())?;
-        self.extension_plugins.push(LoadedPlugin {
-            id,
-            plugin,
-            arguments: None,
-            files: BTreeMap::new(),
-        });
+        let artifact = Artifact::parse(bytes).map_err(|error| error.to_string())?;
+        match artifact.descriptor {
+            Descriptor::Analysis(manifest) => {
+                let plugin = Plugin::load(bytes, &manifest)
+                    .map_err(|rejection| format!("Extension module: {rejection}"))?;
+                let id = manifest.id.clone();
+                self.extensions
+                    .register_analysis(manifest)
+                    .map_err(|error| error.to_string())?;
+                self.extension_plugins.push(LoadedPlugin {
+                    id,
+                    plugin,
+                    arguments: None,
+                    files: BTreeMap::new(),
+                });
+            }
+            descriptor => {
+                self.extensions
+                    .register_descriptor(descriptor)
+                    .map_err(|error| error.to_string())?;
+            }
+        }
         Ok(())
     }
 

@@ -970,3 +970,32 @@ are independently written implementations of this target contract.
 - [GridCraft FreeBSD packaging](https://github.com/storytold/gridcraft/blob/97f2754c1ddf4caddff865015563d7f342b34c52/packaging/freebsd/package.sh)
 - [GridCraft Web packaging](https://github.com/storytold/gridcraft/blob/97f2754c1ddf4caddff865015563d7f342b34c52/packaging/web/package.sh)
 - [Shared workflow repository at the inspected commit](https://github.com/storytold/craft-common-actions/tree/3fe7aa009c15e57932497b5e6d00bf20f781e5ec)
+
+## Portable extension artifacts
+
+Portable extensions use one binary `.hxe` on every target in the existing
+release matrix. Packaging does not introduce a platform-specific plugin ABI.
+See [ADR 0014](adr/0014-single-file-hxe.md) for the file/identity contract and
+[the command reference](commands.md#portable-extensions) for installation.
+
+```sh
+examples/plugins/build.sh
+examples/plugins/build.sh --check
+cargo xtask extension inspect examples/plugins/block-sum/block-sum.hxe --json
+```
+
+The first command compiles all 25 example guests to intermediates under
+`target/example-plugins`, then uses the shared Rust packer to combine each with
+its `.manifest` source. The three key maps are packed without a guest module.
+The check compares complete `.hxe` bytes and verifies current documentation and
+recording hashes. Run compiler optimizers/stripping before this packaging step;
+post-package tooling must explicitly preserve `hiewbie.manifest` and the final
+artifact must be validated again. Install, publish, and copy only `.hxe` files.
+
+Native guest acceptance (`build/extension-check.sh`) and packaged browser smoke
+report the SHA-256 of the entire final artifact, so metadata differences are
+visible in cross-host evidence. `--run-extension` and `--extension-service`
+consume the same single-file format. Demo recording is documented in
+[plugin-demos.md](plugin-demos.md); changing metadata requires regenerating the
+recording evidence as well as the packaged file. Historical reports remain
+records of their named commits and are not rewritten to claim new executions.

@@ -93,15 +93,19 @@ modules from the F11 catalog in the native editor and in the browser. The
 `hiewbie-plugin` crate holds the Wasmi runtime, so the portable core keeps
 no Wasmi dependency. The core
 parses manifests and copies the selected logical bytes. The
-[command reference](../commands.md#analysis-extensions) gives the version 2
-manifest format and the user workflow.
+[command reference](../commands.md#analysis-extensions) gives the schema 4
+embedded manifest format and the user workflow. [ADR 0014](0014-single-file-hxe.md)
+supersedes the original two-file packaging contract; the guest ABI is unchanged.
 
-Loading reads at most 1 MiB of module data from the manifest's directory and
-compares its SHA-256 with the manifest. The browser cannot read a directory,
-so the user selects the manifest and the module together; the hash still
-binds them. The host then validates the module and instantiates it once to
-check the ABI version. That check runs without a clock, so its 10 million
-fuel units are its only bound on both hosts.
+Loading reads one `.hxe` artifact. The original guest budget is 1 MiB; metadata
+and framing have an additional allowance of 4,123 bytes. The shared reader
+validates the whole Core Wasm file and its one `hiewbie.manifest` section, then
+hashes those same bytes. Native and browser hosts need only this file.
+Metadata inspection and runtime preparation never instantiate it. Preparation
+checks supported guest features, import declarations and export signatures.
+An explicit invocation performs the first instantiation and `hiewbie_abi` call,
+checking ABI and contribution compatibility before any analysis. Catalog
+registration therefore cannot run even the ABI function.
 
 Plugin ABI 1 has no start function. A module has imports only if it
 [reads the document](#reading-the-document) itself, [reads names](#names) or
@@ -322,7 +326,7 @@ permission. The manifest must still declare it: the catalog then says that the
 extension keeps data, and a module whose imports and manifest disagree is
 rejected when it loads.
 
-The data belongs to the ID and not to the module hash, unlike an edit decision.
+The data belongs to the ID and not to the whole-artifact hash, unlike an edit decision.
 Settings should survive an update, and the data grants nothing. A module with the
 same ID can therefore read what an earlier one stored. Only one module with an ID
 can be loaded at a time.
@@ -360,7 +364,8 @@ keeps the permissions of the file. A module cannot declare both an output and
 
 ### Help text
 
-The text for F1 is in `help=` lines at the end of the manifest and not in the module.
+The text for F1 is in `help=` lines at the end of the embedded manifest; the host
+reads it without executing the module.
 The editor can show it before any code runs, also for an extension that cannot run on the
 open file, and without a call into the guest. The limits are 24 lines with 62 characters,
 which fit an 80-column terminal. For this text a manifest can have 4 KiB instead of 1 KiB.

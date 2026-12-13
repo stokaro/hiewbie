@@ -94,7 +94,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | PE symbols | hiewbie-core | Ordinary and delay PE imports, exports, bound DLL and forwarder descriptors, checked raw records for malformed ordinary DLL descriptors, and embedded COFF symbols with documented auxiliary layouts and checked raw spans for incomplete groups | Runtime bindings, external PDB loading, and interpretation of unknown COFF auxiliary layouts |
 | ELF symbols | hiewbie-core | Section-backed and sectionless dynamic symbols with versions, qualified slots, and source records for conflicting slot claims | Runtime bindings and unsupported relocation families |
 | Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, legacy ARM64e threaded binding, indirect symbols, and supported chained fixups including 32-bit firmware and four-byte-stride ARM64e layouts, with bounded zlib name inspection and checked shared-cache and kernel-cache slots. Firmware sections support file and virtual offsets | Cache destinations require external bases. Unknown pointer or name encodings remain raw. The pinned Apple loader rejects the zlib marker |
-| Portable extensions | hiewbie-core, hiewbie-plugin and the native/browser catalogs | Version 1 manifests select two built-in block operations; version 2 manifests run [WebAssembly analysis modules](adr/0008-wasm-plugin-runtime.md) with consent for edits | Section addresses, names from a module, richer views, network and other host services in #82; see [extension coverage](extension-coverage.md) |
+| Portable extensions | hiewbie-core, hiewbie-plugin and the native/browser catalogs | Single binary `.hxe` files embed schema 4 metadata for built-in operations, key maps and [WebAssembly plugins](adr/0008-wasm-plugin-runtime.md), with consent for protected effects | Section addresses, names from a module, richer views, network and other host services in #82; see [extension coverage](extension-coverage.md) |
 | Original Windows HEM binaries | hiewbie-hem, hiewbie-hem-host | Windows x64 only | F11 lists the `Hem` folder next to `hiewbie.exe` and runs a module after a grant for its SHA-256; `--run-hem` runs one without a terminal. Both use the 32-bit helper that the x64 archive carries. Hem2Hem peers from F11 and the ARM64 archive remain in [#253](https://github.com/stokaro/hiewbie/issues/253) |
 | Raw devices | Native Linux, macOS, Windows, and FreeBSD adapters | Explicit read-only inspection and reviewed, same-length in-place writes on supported devices | Access depends on the platform and device class. FreeBSD write access is advisory and limited to DISK, MD, and PART providers. [Device workflow](commands.md#native-devices) · [Storage contract](architecture.md#4-persistence-and-editing) |
 
@@ -267,21 +267,22 @@ Four extension tracks are reported and delivered separately: hiewbie's own
 WebAssembly plugins, the native Windows HEM helper, a portable runtime for
 original HEM modules, and a source-compatible API for rebuilding them.
 
-`extensions.portable` reports limited support in the shared editor. A version 1
-manifest can jump to the first byte of a marked block or invert its bits through
-a bounded transaction. A version 2 manifest runs a hash-pinned WebAssembly
-module with plugin ABI 1. It analyzes the document, shows findings, marks and
+`extensions.portable` reports limited support in the shared editor. Every
+extension is one `.hxe` Core Wasm file with schema 4 metadata in its
+`hiewbie.manifest` custom section. Data-only kinds select bounded operations or
+key maps. Plugin artifacts run WebAssembly with plugin ABI 1 or 2 and a
+host-computed whole-artifact SHA-256 identity. It analyzes the document, shows findings, marks and
 its own view, opens matching formats from F8, can read names and image sections,
 keep private data, derive output, use services of other modules, ask for values,
-and propose edits or resizes that need consent. A version 3 manifest adds
+and propose edits or resizes that need consent. The same schema adds
 namespaced commands to the Advanced commands index, and plugin ABI 2 adds
 resident views that update with the editor
 ([ADR 0013](adr/0013-integrated-plugin-workflows.md)). F11 or Ctrl+N in the
 native editor and Hem in the browser open the catalog, and `--run-extension`
 runs one module without a terminal. The report keeps the real limits: each run
 has bounded memory, fuel and time, marks are never saved, and the browser runs
-no other programs. A test checks that the entry names every manifest version
-and plugin ABI that the editor accepts.
+no other programs. A test checks that the entry names the single-file format
+and both plugin ABIs that the editor accepts.
 [Manifest format and limits](commands.md#portable-extensions)
 
 `extensions.hem` describes original HEM DLLs. The shared core reports it as
@@ -305,7 +306,7 @@ passing workflow on one host does not imply the others.
 | Windows HEM binary compatibility | Run existing modules without recompilation through a compatible Windows host and gateway. The Windows x64 build ships it: a 32-bit helper process hosts the module ([ADR 0012](adr/0012-windows-hem-helper.md)), and F11 and `--run-hem` use it. Windows ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)) and modules that need an interactive desktop ([#574](https://github.com/stokaro/hiewbie/issues/574)) are not qualified. |
 | Portable HEM runtime | Run the same original modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). Not available; [#516](https://github.com/stokaro/hiewbie/issues/516) and [#517](https://github.com/stokaro/hiewbie/issues/517) own the runtime and its integration. |
 | HEM source/API compatibility | Preserve HEM-facing calls and behavior where possible so modules can be rebuilt for macOS, Linux, and FreeBSD with platform-specific changes as needed. The compatible API and host are not designed yet. |
-| hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Delivered in the native editor and the browser: version 1 operations, version 2 WebAssembly modules with formats, findings kept as names, private data and services, and version 3 commands with ABI 2 resident views. Remaining capability and platform rows are tracked by EXT-001, EXT-003 and EXT-004 in the [ledger](compatibility-status.md#ext). |
+| hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Delivered in the native editor and the browser: schema 4 single-file HXE operations and key maps, WebAssembly plugins with formats, findings kept as names, private data and services, and commands with ABI 2 resident views. Remaining capability and platform rows are tracked by EXT-001, EXT-003 and EXT-004 in the [ledger](compatibility-status.md#ext). |
 
 See the [extension decision and ABI matrix](adr/0007-extension-boundary.md)
 and the [compatibility ledger](compatibility-status.md#ext).

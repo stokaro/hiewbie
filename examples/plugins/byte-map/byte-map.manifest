@@ -1,0 +1,27 @@
+hiewbie-extension 4
+kind=plugin
+id=byte-map
+name=Map of the file
+version=1.0.0
+input=document
+reads=view
+command=open:-:File map:Open the resident byte map
+placement=open:index,main,context
+applies=open:document,idle
+view=map:open:File map:map
+subscribe=map:cursor,selection,revision,mode,focus,size
+help=Shows the file as a map that fills the window. Each character
+help=stands for a part of the file and says what its first bytes
+help=are:
+help=
+help=  .  zeros
+help=  f  FF bytes
+help=  t  text
+help=  :  other data
+help=  #  dense data, such as compressed or encrypted bytes
+help=
+help=The arrow keys or a click select a part. Enter or a double
+help=click goes to it.
+help=
+help=+ shows a quarter of the map around the selected part, - shows
+help=four times as much, and 0 shows the whole file.

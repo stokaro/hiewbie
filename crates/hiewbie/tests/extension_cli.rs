@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use hiewbie_core::extensions::{Artifact, MAX_ARTIFACT_BYTES, MAX_MODULE_BYTES, pack};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -34,12 +35,16 @@ fn example(name: &str) -> PathBuf {
         .join(format!("{name}.hxe"))
 }
 
-fn manifest_field(name: &str, field: &str) -> String {
-    fs::read_to_string(example(name))
-        .unwrap()
-        .lines()
-        .find_map(|line| line.strip_prefix(&format!("{field}=")).map(str::to_owned))
-        .unwrap()
+fn artifact_hash(path: &Path) -> String {
+    Sha256::digest(fs::read(path).unwrap())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn repack(manifest: &str, artifact: &[u8]) -> Vec<u8> {
+    let module = Artifact::parse(artifact).unwrap().module_bytes();
+    pack(manifest, Some(&module)).unwrap()
 }
 
 fn report(output: &Output) -> Value {
@@ -75,14 +80,14 @@ fn decide(directory: &Path, id: &str, sha256: &str, decision: &str) {
 /// Copy the example that sends requests, with a server of this test in place of
 /// the one that it expects on this computer.
 fn known_file(directory: &Path, origin: &str) -> String {
-    let text = fs::read_to_string(example("known-file")).unwrap();
+    let bytes = fs::read(example("known-file")).unwrap();
+    let artifact = Artifact::parse(&bytes).unwrap();
     let local = "http://127.0.0.1:5000";
-    assert_eq!(text.matches(local).count(), 2);
+    assert_eq!(artifact.manifest().matches(local).count(), 2);
     let path = directory.join("known-file.hxe");
-    fs::write(&path, text.replace(local, origin)).unwrap();
-    fs::copy(
-        example("known-file").with_extension("wasm"),
-        directory.join("known-file.wasm"),
+    fs::write(
+        &path,
+        repack(&artifact.manifest().replace(local, origin), &bytes),
     )
     .unwrap();
     path.to_str().unwrap().to_owned()
@@ -116,7 +121,7 @@ fn an_analysis_reports_file_offsets_as_text_and_json() {
     assert_eq!(json["schema_version"], 1);
     assert_eq!(
         json["extension"]["sha256"],
-        manifest_field("int3-runs", "sha256")
+        artifact_hash(&example("int3-runs"))
     );
     assert_eq!(
         json["input"],
@@ -223,7 +228,7 @@ fn an_edit_leaves_the_process_only_with_a_saved_decision() {
     // A decision belongs to one module and never to a changed one.
     decide(root, NOP_ID, &"0".repeat(64), "allow");
     assert!(refusal(&invoke(root, &copy)).contains("approval required"));
-    let sha256 = manifest_field("int3-to-nop", "sha256");
+    let sha256 = artifact_hash(&example("int3-to-nop"));
     decide(root, NOP_ID, &sha256, "deny");
     assert!(refusal(&invoke(root, &copy)).contains("edit denied"));
     assert!(!root.join("out.bin").exists());
@@ -288,7 +293,7 @@ fn a_copy_of_a_resized_file_has_the_new_length() {
             "copied": false,
         })
     );
-    let sha256 = manifest_field("hex-to-bytes", "sha256");
+    let sha256 = artifact_hash(&example("hex-to-bytes"));
     decide(root, "hex-to-bytes", &sha256, "allow");
     let copied = invoke(
         root,
@@ -384,27 +389,23 @@ fn invalid_requests_fail_before_the_module_runs() {
         "{outside:?}"
     );
 
-    // A module that does not match its manifest never runs.
-    for extension in ["hxe", "wasm"] {
-        let name = format!("int3-runs.{extension}");
-        fs::copy(
-            example("int3-runs").with_extension(extension),
-            root.join(name),
-        )
-        .unwrap();
-    }
-    let mut module = fs::read(root.join("int3-runs.wasm")).unwrap();
-    *module.last_mut().unwrap() ^= 1;
-    fs::write(root.join("int3-runs.wasm"), module).unwrap();
+    // A corrupt .hxe never reaches execution.
+    let mut artifact = fs::read(example("int3-runs")).unwrap();
+    artifact[0] ^= 1;
+    fs::write(root.join("int3-runs.hxe"), artifact).unwrap();
     let changed = invoke(root, &["--run-extension", "int3-runs.hxe", "in.bin"]);
-    assert!(refusal(&changed).contains("SHA-256"), "{changed:?}");
+    assert!(!changed.status.success(), "{changed:?}");
+    assert!(changed.stdout.is_empty());
 
-    // Version 1 manifests name a built-in command or a key map, not a module.
-    for lines in ["operation=invert-block", "operation=key-map\nmap=a b"] {
-        let manifest = format!("hiewbie-extension 1\nid=one\nname=One\n{lines}\n");
-        fs::write(root.join("data.hxe"), manifest).unwrap();
+    // Data-only artifacts are valid extensions but have no executable CLI entry.
+    for (kind, lines) in [
+        ("operation", "operation=invert-block"),
+        ("key-map", "map=a b"),
+    ] {
+        let manifest = format!("hiewbie-extension 4\nkind={kind}\nid=one\nname=One\n{lines}\n");
+        fs::write(root.join("data.hxe"), pack(&manifest, None).unwrap()).unwrap();
         let data = invoke(root, &["--run-extension", "data.hxe", "in.bin"]);
-        assert!(refusal(&data).contains("names no module"), "{data:?}");
+        assert!(refusal(&data).contains("contains data only"), "{data:?}");
     }
 }
 
@@ -431,16 +432,13 @@ fn private_data_is_shared_with_the_editor() {
         .step_by(2)
         .map(|at| u8::from_str_radix(&STORING_MODULE[at..at + 2], 16).unwrap())
         .collect();
-    fs::write(root.join("storing.wasm"), &module).unwrap();
-    let digest: String = Sha256::digest(&module)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let manifest = format!(
-        "hiewbie-extension 2\nid=storing\nname=Storing\nversion=1\nmodule=storing.wasm\n\
-         sha256={digest}\ninput=window\nstorage=private\n"
-    );
-    fs::write(root.join("storing.hxe"), manifest).unwrap();
+    let manifest = "hiewbie-extension 4\nkind=plugin\nid=storing\nname=Storing\nversion=1\n\
+         input=window\nstorage=private\n";
+    fs::write(
+        root.join("storing.hxe"),
+        pack(manifest, Some(&module)).unwrap(),
+    )
+    .unwrap();
     fs::write(root.join("a.bin"), [0; 4]).unwrap();
     let run = || invoke(root, &["--run-extension", "storing.hxe", "a.bin"]);
 
@@ -730,41 +728,38 @@ fn a_file_for_an_extension_is_named_on_the_command_line() {
 }
 
 #[test]
-fn a_module_can_be_larger_than_one_read() {
+fn an_artifact_can_be_larger_than_one_read_but_stays_bounded() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     fs::write(root.join("data.bin"), [0xcc; 8]).unwrap();
-    let manifest = fs::read_to_string(example("int3-runs")).unwrap();
-    let module = fs::read(example("int3-runs").with_extension("wasm")).unwrap();
+    let original = fs::read(example("int3-runs")).unwrap();
+    let metadata_bytes = original.len() - Artifact::parse(&original).unwrap().module_bytes().len();
+    let module_boundary = MAX_MODULE_BYTES + metadata_bytes;
     let run = |size: usize| {
-        // A custom section without a name fills the module up to this size.
-        let mut module = module.clone();
-        let len = size - module.len() - 4;
-        module.extend([
+        // A custom section with an empty name fills the artifact to this size.
+        let mut bytes = original.clone();
+        let len = size - bytes.len() - 4;
+        bytes.extend([
             0,
             len as u8 | 0x80,
             (len >> 7) as u8 | 0x80,
             (len >> 14) as u8,
         ]);
-        module.resize(size, 0);
-        fs::write(root.join("int3-runs.wasm"), &module).unwrap();
-        let digest: String = Sha256::digest(&module)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        let old = manifest_field("int3-runs", "sha256");
-        fs::write(root.join("large.hxe"), manifest.replace(&old, &digest)).unwrap();
+        bytes.resize(size, 0);
+        fs::write(root.join("large.hxe"), bytes).unwrap();
         invoke(
             root,
             &["--run-extension", "large.hxe", "--json", "data.bin"],
         )
     };
-    for size in [64 * 1024 + 1, 1024 * 1024] {
+    for size in [64 * 1024 + 1, module_boundary] {
         let found = report(&run(size));
         assert_eq!(found["findings"][0]["label"], "int3 padding");
     }
-    let error = refusal(&run(1024 * 1024 + 1));
-    assert!(error.contains("limited to 1024 KiB"), "{error}");
+    let error = refusal(&run(module_boundary + 1));
+    assert!(error.contains("extension module"), "{error}");
+    let error = refusal(&run(MAX_ARTIFACT_BYTES + 1));
+    assert!(error.contains("Extension files are limited"), "{error}");
 }
 
 #[test]
@@ -832,11 +827,11 @@ fn a_service_is_named_on_the_command_line() {
 
     let error = refusal(&run(client, &[]));
     assert!(
-        error.contains("provides base64 1; give its manifest with --extension-service"),
+        error.contains("provides base64 1; give its .hxe file with --extension-service"),
         "{error}"
     );
     let error = refusal(&run(client, &["--extension-service", client]));
-    assert!(error.contains("a provides= line"), "{error}");
+    assert!(error.contains("a provides= declaration"), "{error}");
     let error = refusal(&run(provider, &[]));
     assert!(error.contains("only works for other"), "{error}");
     let error = refusal(&invoke(
@@ -863,7 +858,7 @@ fn the_check_for_release_guests_accepts_the_examples() {
         {
             let file = file.unwrap();
             let name = file.file_name().into_string().unwrap();
-            if name.ends_with(".hxe") || name.ends_with(".wasm") {
+            if name.ends_with(".hxe") {
                 fs::copy(file.path(), directory.path().join(name)).unwrap();
             }
         }
@@ -883,7 +878,7 @@ fn the_check_for_release_guests_accepts_the_examples() {
     );
     assert!(said.contains(&format!(
         "Extension int3-runs {}",
-        manifest_field("int3-runs", "sha256")
+        artifact_hash(&example("int3-runs"))
     )));
     assert!(said.ends_with("HIEWBIE_EXTENSIONS=23\n"), "{said}");
 }
@@ -951,7 +946,7 @@ fn a_request_needs_a_decision_about_its_server() {
     );
 
     // A saved decision allows it too.
-    let sha256 = manifest_field("known-file", "sha256");
+    let sha256 = artifact_hash(Path::new(&manifest));
     let grants = root.join("hiewbie");
     let save = |decision: &str| {
         fs::create_dir_all(&grants).unwrap();
@@ -1012,15 +1007,16 @@ fn a_program_needs_a_decision_too() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     fs::write(root.join("words.txt"), "two\none\n").unwrap();
-    let text = fs::read_to_string(example("file-type")).unwrap();
+    let bytes = fs::read(example("file-type")).unwrap();
+    let artifact = Artifact::parse(&bytes).unwrap();
     let brief = "program=file --brief {document}";
-    assert_eq!(text.matches(brief).count(), 1);
+    assert_eq!(artifact.manifest().matches(brief).count(), 1);
     // Every system has this one.
-    let text = text.replace(brief, "program=sort {document}");
+    let text = artifact
+        .manifest()
+        .replace(brief, "program=sort {document}");
     let manifest = root.join("file-type.hxe");
-    fs::write(&manifest, text).unwrap();
-    let module = example("file-type").with_extension("wasm");
-    fs::copy(module, root.join("file-type.wasm")).unwrap();
+    fs::write(&manifest, repack(&text, &bytes)).unwrap();
     let manifest = manifest.to_str().unwrap();
     let running = |more: &[&str]| {
         let arguments = ["--run-extension", manifest, "words.txt"];
@@ -1045,7 +1041,7 @@ fn a_program_needs_a_decision_too() {
     // A saved decision is for one program, and this is the hash of another.
     let saved = json!({"version": 1, "extensions": [{
         "id": "file-type",
-        "sha256": manifest_field("file-type", "sha256"),
+        "sha256": artifact_hash(Path::new(manifest)),
         "program": {"command": "sort {document}", "sha256": "00".repeat(32)},
         "decision": "allow",
     }]});
@@ -1060,4 +1056,115 @@ fn a_program_needs_a_decision_too() {
     );
     let other = refusal(&running(&["--extension-allow", "rm"]));
     assert!(other.contains("names sort, diec"), "{other}");
+}
+
+#[test]
+fn one_hxe_runs_after_renaming_without_any_sibling_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let installed = root.join("renamed.hxe");
+    fs::copy(example("int3-runs"), &installed).unwrap();
+    assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    fs::write(root.join("input.bin"), [0xcc; 8]).unwrap();
+
+    let first = report(&invoke(
+        root,
+        &["--run-extension", "renamed.hxe", "--json", "input.bin"],
+    ));
+    assert_eq!(first["findings"][0]["label"], "int3 padding");
+    let digest = first["extension"]["sha256"].clone();
+    fs::rename(&installed, root.join("other-name.HXE")).unwrap();
+    let second = report(&invoke(
+        root,
+        &["--run-extension", "other-name.HXE", "--json", "input.bin"],
+    ));
+    assert_eq!(second["extension"]["sha256"], digest);
+    assert_eq!(second["findings"], first["findings"]);
+    assert!(!installed.exists());
+}
+
+#[test]
+fn legacy_text_bare_wasm_and_non_hxe_names_are_rejected() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let bytes = fs::read(example("int3-runs")).unwrap();
+    let artifact = Artifact::parse(&bytes).unwrap();
+    let raw = artifact.module_bytes();
+    fs::write(root.join("legacy.wasm"), &raw).unwrap();
+    let digest: String = Sha256::digest(&raw)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let old = format!(
+        "hiewbie-extension 2\nid=legacy\nname=Legacy\nversion=1\n\
+         module=legacy.wasm\nsha256={digest}\ninput=window\n"
+    );
+    fs::write(root.join("legacy.hxe"), old).unwrap();
+    fs::write(root.join("bare.hxe"), raw).unwrap();
+    fs::write(root.join("wrong.wasm"), &bytes).unwrap();
+    fs::write(root.join("source.hxe"), artifact.manifest()).unwrap();
+    fs::write(root.join("input.bin"), [0xcc; 8]).unwrap();
+
+    for filename in ["legacy.hxe", "bare.hxe", "wrong.wasm", "source.hxe"] {
+        let output = invoke(root, &["--run-extension", filename, "--json", "input.bin"]);
+        let error = refusal(&output);
+        assert!(!error.is_empty(), "{filename}");
+    }
+    assert_eq!(fs::read(root.join("input.bin")).unwrap(), [0xcc; 8]);
+}
+
+#[test]
+fn renamed_artifacts_keep_grants_but_changed_metadata_requires_a_new_decision() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let original = fs::read(example(NOP_ID)).unwrap();
+    let path = root.join("original.hxe");
+    fs::write(&path, &original).unwrap();
+    decide(root, NOP_ID, &artifact_hash(&path), "allow");
+    fs::rename(&path, root.join("renamed.hxe")).unwrap();
+    fs::write(root.join("input.bin"), [0xcc; 8]).unwrap();
+
+    let output = invoke(
+        root,
+        &[
+            "--run-extension",
+            "renamed.hxe",
+            "--extension-block",
+            "0:8",
+            "--extension-copy",
+            "first.bin",
+            "input.bin",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(fs::read(root.join("first.bin")).unwrap(), [0x90; 8]);
+
+    let parsed = Artifact::parse(&original).unwrap();
+    let changed = parsed.manifest().replacen(
+        "name=Int3 padding to NOP",
+        "name=Updated padding converter",
+        1,
+    );
+    assert_ne!(changed, parsed.manifest());
+    let path = root.join("renamed.hxe");
+    fs::write(&path, repack(&changed, &original)).unwrap();
+    let output = invoke(
+        root,
+        &[
+            "--run-extension",
+            "renamed.hxe",
+            "--extension-block",
+            "0:8",
+            "--extension-copy",
+            "second.bin",
+            "input.bin",
+        ],
+    );
+    assert!(refusal(&output).contains("approval required"));
+    assert!(!root.join("second.bin").exists());
+    assert_eq!(fs::read(root.join("input.bin")).unwrap(), [0xcc; 8]);
 }

@@ -1,0 +1,19 @@
+hiewbie-extension 4
+kind=plugin
+id=png-chunks
+name=PNG chunks
+version=1.0.0
+input=document
+format=0:89504E470D0A1A0A
+run=long
+command=inspect:-:PNG chunks:Inspect PNG chunks and their CRCs
+placement=inspect:index,main,context
+applies=inspect:document,idle
+help=Lists the chunks of a PNG image and checks their CRC.
+help=
+help=Enter on a row goes to its chunk. F3 colors the fields in the
+help=views: the length yellow, the type cyan, a correct CRC green
+help=and a wrong one magenta.
+help=
+help=It lists up to 1,000 chunks and checks up to 256 MiB of
+help=data. A CRC that it did not check has no color.

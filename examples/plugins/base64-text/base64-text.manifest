@@ -1,0 +1,10 @@
+hiewbie-extension 4
+kind=plugin
+id=base64-text
+name=Base64 text
+version=1.0.0
+input=window
+uses=base64:1
+command=inspect:-:Base64 text:Inspect printable Base64 text at the cursor
+placement=inspect:index,main,context
+applies=inspect:document,idle,ready

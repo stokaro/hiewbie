@@ -48,6 +48,7 @@ fn section(id: u8, body: &[u8], out: &mut Vec<u8>) {
 /// A hand-encoded plugin module. Tests change one property at a time.
 struct Guest {
     abi: i32,
+    abi_body: Option<Vec<u8>>,
     input: i32,
     analyze: Vec<u8>,
     analyze_locals: u32,
@@ -84,6 +85,7 @@ impl Guest {
     fn returning(len: i32) -> Self {
         Self {
             abi: ABI,
+            abi_body: None,
             input: INPUT,
             analyze: i32_const(len),
             analyze_locals: 0,
@@ -239,7 +241,10 @@ impl Guest {
             section(8, &[base + 4], &mut module);
         }
         let mut bodies: Vec<(u32, Vec<u8>)> = vec![
-            (0, i32_const(self.abi)),
+            (
+                0,
+                self.abi_body.clone().unwrap_or_else(|| i32_const(self.abi)),
+            ),
             (0, i32_const(self.input)),
             (self.analyze_locals, self.analyze.clone()),
             (0, i32_const(0)),
@@ -299,7 +304,7 @@ impl Guest {
             modified_time: self.manifest_modified_time,
             ..manifest(self.manifest_input, false)
         };
-        Plugin::load(&self.encode(), &manifest)
+        Plugin::load_validated(&self.encode(), &manifest)
     }
 
     fn run(&self, input: &[u8]) -> Result<Report, Rejection> {
@@ -693,11 +698,11 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
         assert_eq!(guest.load().err(), Some(expected), "case {index}");
     }
     assert_eq!(
-        Plugin::load(b"not wasm", &manifest(Input::Window, false)).err(),
+        Plugin::load_validated(b"not wasm", &manifest(Input::Window, false)).err(),
         Some(Rejection::InvalidModule)
     );
     assert_eq!(
-        Plugin::load(
+        Plugin::load_validated(
             &vec![0; MAX_MODULE_BYTES + 1],
             &manifest(Input::Window, false)
         )
@@ -707,12 +712,10 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
 }
 
 fn integrated_manifest() -> AnalysisManifest {
-    let text = "hiewbie-extension 3\n\
+    let text = "hiewbie-extension 4\nkind=plugin\n\
                 id=abi-two\n\
                 name=ABI two fixture\n\
                 version=1.0.0\n\
-                module=abi-two.wasm\n\
-                sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\
                 input=window\n\
                 command=open:-:Open map:Open the resident map\n\
                 placement=open:index,main\n\
@@ -723,6 +726,321 @@ fn integrated_manifest() -> AnalysisManifest {
         panic!("expected an analysis manifest");
     };
     *manifest
+}
+
+#[test]
+fn installed_plugins_bind_the_complete_artifact_and_embedded_declarations() {
+    use hiewbie_core::extensions::{Artifact, pack};
+
+    let source =
+        "hiewbie-extension 4\nkind=plugin\nid=fixture\nname=Fixture\nversion=1\ninput=window\n";
+    let raw = Guest::marker().encode();
+    let bytes = pack(source, Some(&raw)).unwrap();
+    let artifact = Artifact::parse(&bytes).unwrap();
+    let Descriptor::Analysis(bound) = artifact.descriptor else {
+        panic!("expected plugin");
+    };
+    let plugin = Plugin::load(&bytes, &bound).unwrap();
+    let mut analysis = plugin.start(&[0xcc, 0x90], Access::Read).unwrap();
+    let report = analysis
+        .run(&AtomicBool::new(false), &mut no_document)
+        .unwrap();
+    assert_eq!(report.findings.len(), 1);
+    assert_eq!(report.findings[0].offset, 0);
+    assert_eq!(report.findings[0].label, "marker");
+
+    // An unannotated module and an unbound source descriptor cannot be loaded.
+    assert!(Plugin::load(&raw, &bound).is_err());
+    let Descriptor::Analysis(unbound) = Descriptor::parse(source).unwrap() else {
+        panic!("expected source declarations");
+    };
+    assert!(Plugin::load(&bytes, &unbound).is_err());
+
+    let mut changed_declaration = (*bound).clone();
+    changed_declaration.edits = Some(EditCapability::Overwrite);
+    assert!(Plugin::load(&bytes, &changed_declaration).is_err());
+    let changed_metadata =
+        pack(&source.replace("name=Fixture", "name=Changed"), Some(&raw)).unwrap();
+    assert!(Plugin::load(&changed_metadata, &bound).is_err());
+    let changed_code = pack(source, Some(&Guest::returning(0).encode())).unwrap();
+    assert!(Plugin::load(&changed_code, &bound).is_err());
+
+    // The container schema remains version 4 while the guest reports its ABI.
+    let future = pack(
+        source,
+        Some(
+            &Guest {
+                abi: 999,
+                ..Guest::returning(0)
+            }
+            .encode(),
+        ),
+    )
+    .unwrap();
+    let Descriptor::Analysis(future_manifest) = Artifact::parse(&future).unwrap().descriptor else {
+        panic!("expected plugin");
+    };
+    let future = Plugin::load(&future, &future_manifest).unwrap();
+    assert_eq!(future.abi(), None);
+    assert_eq!(
+        future
+            .analyze(&[0], Access::Read, &AtomicBool::new(false))
+            .err(),
+        Some(Rejection::UnsupportedVersion(999))
+    );
+}
+
+#[test]
+fn discovery_never_executes_the_abi_function_and_first_run_reports_failure() {
+    use hiewbie_core::extensions::{Artifact, Catalog, pack};
+
+    let source = "hiewbie-extension 4\nkind=plugin\nid=trap-abi\nname=Trap ABI\nversion=1\ninput=window\ncommand=run:-:Run:Run fixture\nplacement=run:index\napplies=run:document\n";
+    let raw = Guest {
+        abi_body: Some(vec![0x00]),
+        ..Guest::returning(0)
+    }
+    .encode();
+    let bytes = pack(source, Some(&raw)).unwrap();
+    let Descriptor::Analysis(manifest) = Artifact::parse(&bytes).unwrap().descriptor else {
+        panic!("expected plugin");
+    };
+    let plugin = Plugin::load(&bytes, &manifest).unwrap();
+    assert_eq!(plugin.abi(), None);
+    let mut catalog = Catalog::default();
+    catalog.register_analysis(manifest).unwrap();
+    assert!(catalog.command("extension.trap-abi.run").is_some());
+    assert_eq!(
+        plugin
+            .analyze(&[1], Access::Read, &AtomicBool::new(false))
+            .err(),
+        Some(Rejection::Trap)
+    );
+}
+
+#[test]
+fn deferred_abi_constraints_fail_before_analysis_is_called() {
+    use hiewbie_core::extensions::{Artifact, pack};
+
+    let source = "hiewbie-extension 4\nkind=plugin\nid=two\nname=Two\nversion=1\ninput=window\ncommand=one:-:One:First command\ncommand=two:-:Two:Second command\nplacement=one:index\nplacement=two:index\napplies=one:document\napplies=two:document\n";
+    let raw = Guest::analyze(&[0x00]).encode();
+    let bytes = pack(source, Some(&raw)).unwrap();
+    let Descriptor::Analysis(manifest) = Artifact::parse(&bytes).unwrap().descriptor else {
+        panic!("expected plugin");
+    };
+    let plugin = Plugin::load(&bytes, &manifest).unwrap();
+    assert_eq!(plugin.abi(), None);
+    assert_eq!(
+        plugin
+            .analyze(&[1], Access::Read, &AtomicBool::new(false))
+            .err(),
+        Some(Rejection::Manifest(
+            "integrated commands and resident views require plugin ABI 2"
+        ))
+    );
+}
+
+#[test]
+fn prepared_artifacts_preserve_the_original_budget_and_validate_static_contracts() {
+    use hiewbie_core::extensions::{Artifact, pack};
+
+    let source =
+        "hiewbie-extension 4\nkind=plugin\nid=fixture\nname=Fixture\nversion=1\ninput=window\n";
+    let mut raw = Guest::marker().encode();
+    // At this size the custom section has a one-byte ID and a three-byte
+    // length. Its zero-length name leaves the rest as opaque padding.
+    let padding = vec![0; MAX_MODULE_BYTES - raw.len() - 4];
+    section(0, &padding, &mut raw);
+    assert_eq!(raw.len(), MAX_MODULE_BYTES);
+    let bytes = pack(source, Some(&raw)).unwrap();
+    assert!(bytes.len() > MAX_MODULE_BYTES);
+    let Descriptor::Analysis(manifest) = Artifact::parse(&bytes).unwrap().descriptor else {
+        panic!("expected plugin");
+    };
+    let plugin = Plugin::load(&bytes, &manifest).unwrap();
+    assert_eq!(plugin.abi(), None);
+    let report = plugin
+        .analyze(&[0xcc], Access::Read, &AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(report.findings.len(), 1);
+
+    let cases = [
+        (
+            Guest {
+                imports: vec![("unsupported", "operation", 2)],
+                ..Guest::returning(0)
+            },
+            Rejection::Import {
+                module: "unsupported".into(),
+                name: "operation".into(),
+            },
+        ),
+        (
+            Guest {
+                start: true,
+                ..Guest::returning(0)
+            },
+            Rejection::InvalidModule,
+        ),
+        (
+            Guest {
+                analyze_export: "unrelated",
+                ..Guest::returning(0)
+            },
+            Rejection::InvalidExports,
+        ),
+        (
+            Guest {
+                memory: (257, None),
+                ..Guest::returning(0)
+            },
+            Rejection::MemoryLimit,
+        ),
+    ];
+    for (guest, expected) in cases {
+        let bytes = pack(source, Some(&guest.encode())).unwrap();
+        let Descriptor::Analysis(manifest) = Artifact::parse(&bytes).unwrap().descriptor else {
+            panic!("expected plugin");
+        };
+        assert_eq!(Plugin::load(&bytes, &manifest).err(), Some(expected));
+    }
+}
+
+#[test]
+fn prepared_artifact_abi_probe_keeps_its_smaller_fuel_budget() {
+    use hiewbie_core::extensions::{Artifact, pack};
+
+    let source =
+        "hiewbie-extension 4\nkind=plugin\nid=fixture\nname=Fixture\nversion=1\ninput=window\n";
+    let raw = Guest {
+        abi_body: Some(Guest::spin().analyze),
+        ..Guest::returning(0)
+    }
+    .encode();
+    let bytes = pack(source, Some(&raw)).unwrap();
+    let Descriptor::Analysis(manifest) = Artifact::parse(&bytes).unwrap().descriptor else {
+        panic!("expected plugin");
+    };
+    let plugin = Plugin::load(&bytes, &manifest).unwrap();
+    let mut analysis = plugin.start(&[1], Access::Read).unwrap();
+    let result = (0..=LOAD_FUEL / FUEL_SLICE + 1)
+        .find_map(|_| analysis.step(Duration::ZERO, &mut no_document));
+    assert_eq!(result, Some(Err(Rejection::Fuel)));
+    assert!(analysis.used <= LOAD_FUEL);
+}
+
+#[test]
+fn all_shipped_plugin_artifacts_load_through_the_public_boundary() {
+    use hiewbie_core::extensions::Artifact;
+
+    let examples: &[(&str, &[u8])] = &[
+        (
+            "base64-decoder",
+            include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.hxe"),
+        ),
+        (
+            "base64-text",
+            include_bytes!("../../../examples/plugins/base64-text/base64-text.hxe"),
+        ),
+        (
+            "block-sum",
+            include_bytes!("../../../examples/plugins/block-sum/block-sum.hxe"),
+        ),
+        (
+            "byte-map",
+            include_bytes!("../../../examples/plugins/byte-map/byte-map.hxe"),
+        ),
+        (
+            "command-menu",
+            include_bytes!("../../../examples/plugins/command-menu/command-menu.hxe"),
+        ),
+        (
+            "copy-as-c",
+            include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.hxe"),
+        ),
+        (
+            "dwords-in-range",
+            include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe"),
+        ),
+        (
+            "entropy-map",
+            include_bytes!("../../../examples/plugins/entropy-map/entropy-map.hxe"),
+        ),
+        (
+            "file-diff",
+            include_bytes!("../../../examples/plugins/file-diff/file-diff.hxe"),
+        ),
+        (
+            "file-type",
+            include_bytes!("../../../examples/plugins/file-type/file-type.hxe"),
+        ),
+        (
+            "hex-to-bytes",
+            include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe"),
+        ),
+        (
+            "int3-runs",
+            include_bytes!("../../../examples/plugins/int3-runs/int3-runs.hxe"),
+        ),
+        (
+            "int3-to-nop",
+            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe"),
+        ),
+        (
+            "known-file",
+            include_bytes!("../../../examples/plugins/known-file/known-file.hxe"),
+        ),
+        (
+            "library-symbols",
+            include_bytes!("../../../examples/plugins/library-symbols/library-symbols.hxe"),
+        ),
+        (
+            "mz-header",
+            include_bytes!("../../../examples/plugins/mz-header/mz-header.hxe"),
+        ),
+        (
+            "names-to-header",
+            include_bytes!("../../../examples/plugins/names-to-header/names-to-header.hxe"),
+        ),
+        (
+            "nm-names",
+            include_bytes!("../../../examples/plugins/nm-names/nm-names.hxe"),
+        ),
+        (
+            "pattern-list",
+            include_bytes!("../../../examples/plugins/pattern-list/pattern-list.hxe"),
+        ),
+        (
+            "pe-checksum",
+            include_bytes!("../../../examples/plugins/pe-checksum/pe-checksum.hxe"),
+        ),
+        (
+            "pe-time",
+            include_bytes!("../../../examples/plugins/pe-time/pe-time.hxe"),
+        ),
+        (
+            "png-chunks",
+            include_bytes!("../../../examples/plugins/png-chunks/png-chunks.hxe"),
+        ),
+        (
+            "same-bytes",
+            include_bytes!("../../../examples/plugins/same-bytes/same-bytes.hxe"),
+        ),
+        (
+            "section-entropy",
+            include_bytes!("../../../examples/plugins/section-entropy/section-entropy.hxe"),
+        ),
+        (
+            "zip-entries",
+            include_bytes!("../../../examples/plugins/zip-entries/zip-entries.hxe"),
+        ),
+    ];
+    for (name, bytes) in examples {
+        let artifact = Artifact::parse(bytes).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let Descriptor::Analysis(manifest) = artifact.descriptor else {
+            panic!("{name}: expected plugin");
+        };
+        Plugin::load(bytes, &manifest).unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
 }
 
 #[test]
@@ -760,8 +1078,8 @@ fn abi_two_reads_invocation_and_context_then_updates_a_resident_view() {
         data: b"M ABI2\n".to_vec(),
         ..Guest::returning(0)
     };
-    let plugin = Plugin::load(&guest.encode(), &integrated_manifest()).unwrap();
-    assert_eq!(plugin.abi(), INTEGRATED_ABI);
+    let plugin = Plugin::load_validated(&guest.encode(), &integrated_manifest()).unwrap();
+    assert_eq!(plugin.abi(), Some(INTEGRATED_ABI));
     let mut analysis = plugin
         .start(&[0], Access::Read)
         .unwrap()
@@ -801,7 +1119,7 @@ fn abi_two_declarations_and_imports_are_not_silently_run_as_abi_one() {
         ..Guest::returning(0)
     };
     assert!(matches!(
-        Plugin::load(&declaration.encode(), &manifest),
+        Plugin::load_validated(&declaration.encode(), &manifest),
         Err(Rejection::Manifest(
             "integrated commands and resident views require plugin ABI 2"
         ))
@@ -813,7 +1131,7 @@ fn abi_two_declarations_and_imports_are_not_silently_run_as_abi_one() {
         ..Guest::returning(0)
     };
     assert!(matches!(
-        Plugin::load(&import.encode(), &manifest),
+        Plugin::load_validated(&import.encode(), &manifest),
         Err(Rejection::Manifest(
             "integrated commands and resident views require plugin ABI 2"
         ))
@@ -1039,7 +1357,7 @@ fn cancellation_stops_a_running_guest_between_fuel_slices() {
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
-const EXAMPLE: &[u8] = include_bytes!("../../../examples/plugins/int3-runs/int3-runs.wasm");
+const EXAMPLE: &[u8] = include_bytes!("../../../examples/plugins/int3-runs/int3-runs.hxe");
 
 #[test]
 fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
@@ -1153,7 +1471,7 @@ impl Guest {
 /// usual ten seconds for some of them, and how long they take is not what their
 /// tests are about.
 fn load(module: &[u8], manifest: &AnalysisManifest) -> Result<Plugin, Rejection> {
-    let mut plugin = Plugin::load(module, manifest)?;
+    let mut plugin = Plugin::load_validated(module, manifest)?;
     plugin.run_time = MAX_LONG_RUN_TIME;
     Ok(plugin)
 }
@@ -1369,12 +1687,12 @@ fn a_module_that_declares_it_knows_the_size_of_the_view() {
     );
 }
 
-const MAP: &[u8] = include_bytes!("../../../examples/plugins/byte-map/byte-map.wasm");
+const MAP: &[u8] = include_bytes!("../../../examples/plugins/byte-map/byte-map.hxe");
 
 #[test]
 fn the_map_example_fills_the_view_and_zooms_around_the_selected_part() {
     let Descriptor::Analysis(manifest) = Descriptor::parse(include_str!(
-        "../../../examples/plugins/byte-map/byte-map.hxe"
+        "../../../examples/plugins/byte-map/byte-map.manifest"
     ))
     .unwrap() else {
         panic!("expected the byte-map manifest");
@@ -1905,7 +2223,7 @@ fn imports_must_match_the_manifest_and_the_abi() {
     );
 }
 
-const ZIP: &[u8] = include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm");
+const ZIP: &[u8] = include_bytes!("../../../examples/plugins/zip-entries/zip-entries.hxe");
 
 /// A ZIP64 archive that starts with `prefix` zero bytes and holds its only
 /// stored bytes as a sparse gap: the headers are at the returned offsets.
@@ -2101,11 +2419,11 @@ fn the_zip_example_survives_damaged_archives() {
     }
 }
 
-const SAME: &[u8] = include_bytes!("../../../examples/plugins/same-bytes/same-bytes.wasm");
+const SAME: &[u8] = include_bytes!("../../../examples/plugins/same-bytes/same-bytes.hxe");
 
 fn same_manifest() -> AnalysisManifest {
     let Descriptor::Analysis(manifest) = Descriptor::parse(include_str!(
-        "../../../examples/plugins/same-bytes/same-bytes.hxe"
+        "../../../examples/plugins/same-bytes/same-bytes.manifest"
     ))
     .unwrap() else {
         panic!("expected the same-bytes manifest");
@@ -2118,8 +2436,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         id: "follow".into(),
         name: "Follow".into(),
         version: "1.0".into(),
-        module: "follow.wasm".into(),
-        sha256: [0; 32],
+        identity: hiewbie_core::extensions::ArtifactIdentity::default(),
         input,
         formats: Vec::new(),
         names: false,
@@ -2384,11 +2701,11 @@ fn private_data_is_bounded_and_needs_its_declaration() {
     );
 }
 
-const HEADERS: &[u8] = include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm");
+const HEADERS: &[u8] = include_bytes!("../../../examples/plugins/mz-header/mz-header.hxe");
 
 #[test]
 fn the_header_example_remembers_its_folded_sections() {
-    let plugin = Plugin::load(
+    let plugin = Plugin::load_validated(
         HEADERS,
         &AnalysisManifest {
             storage: true,
@@ -2744,11 +3061,11 @@ fn an_event_cannot_replace_a_range() {
     );
 }
 
-const HEX: &[u8] = include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.wasm");
+const HEX: &[u8] = include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe");
 
 #[test]
 fn the_hex_example_replaces_the_text_with_its_bytes() {
-    let plugin = Plugin::load(
+    let plugin = Plugin::load_validated(
         HEX,
         &AnalysisManifest {
             edits: Some(EditCapability::Resize),
@@ -2784,11 +3101,11 @@ fn the_hex_example_replaces_the_text_with_its_bytes() {
     }
 }
 
-const C_ARRAY: &[u8] = include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.wasm");
+const C_ARRAY: &[u8] = include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.hxe");
 
 #[test]
 fn the_c_array_example_writes_every_byte_once() {
-    let plugin = Plugin::load(
+    let plugin = Plugin::load_validated(
         C_ARRAY,
         &AnalysisManifest {
             output: Some(OutputKind::Text),
@@ -2972,7 +3289,7 @@ fn the_manifest_and_the_module_agree_about_arguments() {
 }
 
 const DWORDS: &[u8] =
-    include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.wasm");
+    include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe");
 
 #[test]
 fn the_dword_example_reports_values_between_two_arguments() {
@@ -3111,7 +3428,7 @@ fn check_text_import(import: &'static str) {
 }
 
 const HEADER: &[u8] =
-    include_bytes!("../../../examples/plugins/names-to-header/names-to-header.wasm");
+    include_bytes!("../../../examples/plugins/names-to-header/names-to-header.hxe");
 
 #[test]
 fn the_header_example_writes_the_names_as_identifiers() {
@@ -3184,7 +3501,7 @@ fn the_header_example_writes_the_names_as_identifiers() {
 }
 
 const SECTIONS: &[u8] =
-    include_bytes!("../../../examples/plugins/section-entropy/section-entropy.wasm");
+    include_bytes!("../../../examples/plugins/section-entropy/section-entropy.hxe");
 
 #[test]
 fn the_section_example_gets_its_places_from_the_editor() {
@@ -3257,7 +3574,7 @@ fn the_section_example_gets_its_places_from_the_editor() {
 }
 
 const LIBRARY: &[u8] =
-    include_bytes!("../../../examples/plugins/library-symbols/library-symbols.wasm");
+    include_bytes!("../../../examples/plugins/library-symbols/library-symbols.hxe");
 
 /// Members of a static library, each with a name that fits into the header.
 fn library(members: &[(&str, &[u8])]) -> Vec<u8> {
@@ -3388,7 +3705,7 @@ fn the_library_example_filters_its_symbols_with_a_value_of_the_view() {
     }
 }
 
-const NM: &[u8] = include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm");
+const NM: &[u8] = include_bytes!("../../../examples/plugins/nm-names/nm-names.hxe");
 
 #[test]
 fn the_nm_example_names_the_places_of_its_list() {
@@ -3492,11 +3809,11 @@ fn elf_with_sections() -> Vec<u8> {
     file
 }
 
-const BLOCK_SUM: &[u8] = include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm");
+const BLOCK_SUM: &[u8] = include_bytes!("../../../examples/plugins/block-sum/block-sum.hxe");
 
 #[test]
 fn the_checksum_example_computes_the_chosen_sum() {
-    let text = include_str!("../../../examples/plugins/block-sum/block-sum.hxe");
+    let text = include_str!("../../../examples/plugins/block-sum/block-sum.manifest");
     let Ok(Descriptor::Analysis(manifest)) = Descriptor::parse(text) else {
         panic!("expected an analysis manifest");
     };
@@ -3536,7 +3853,7 @@ fn the_checksum_example_computes_the_chosen_sum() {
     );
 }
 
-const PNG: &[u8] = include_bytes!("../../../examples/plugins/png-chunks/png-chunks.wasm");
+const PNG: &[u8] = include_bytes!("../../../examples/plugins/png-chunks/png-chunks.hxe");
 
 /// A PNG image with one pixel.
 const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\n\
@@ -3633,7 +3950,7 @@ fn the_png_example_gives_each_field_a_color() {
     assert_eq!(report.view.len(), 1000);
 }
 
-const DIFF: &[u8] = include_bytes!("../../../examples/plugins/file-diff/file-diff.wasm");
+const DIFF: &[u8] = include_bytes!("../../../examples/plugins/file-diff/file-diff.hxe");
 
 #[test]
 fn the_diff_example_compares_with_a_large_file() {
@@ -3715,7 +4032,7 @@ fn the_diff_example_compares_with_a_large_file() {
     assert_eq!((report.findings.len(), report.view.len()), (1000, 1000));
 }
 
-const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");
+const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.hxe");
 
 #[test]
 fn the_pattern_example_finds_what_the_chosen_file_lists() {
@@ -3979,12 +4296,12 @@ fn progress_that_could_disturb_the_screen_fails_the_run() {
     assert!(message.contains("imports hiewbie.progress"), "{message}");
 }
 
-const ENTROPY: &[u8] = include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm");
+const ENTROPY: &[u8] = include_bytes!("../../../examples/plugins/entropy-map/entropy-map.hxe");
 
 #[test]
 fn the_entropy_example_maps_the_whole_file() {
     let Descriptor::Analysis(manifest) = Descriptor::parse(include_str!(
-        "../../../examples/plugins/entropy-map/entropy-map.hxe"
+        "../../../examples/plugins/entropy-map/entropy-map.manifest"
     ))
     .unwrap() else {
         panic!("expected the entropy-map manifest");
@@ -4437,8 +4754,8 @@ fn a_follower_stops_when_its_service_is_unloaded() {
 }
 
 const DECODER: &[u8] =
-    include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.wasm");
-const BASE64: &[u8] = include_bytes!("../../../examples/plugins/base64-text/base64-text.wasm");
+    include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.hxe");
+const BASE64: &[u8] = include_bytes!("../../../examples/plugins/base64-text/base64-text.hxe");
 
 #[test]
 fn the_base64_example_shows_what_the_decoder_example_returns() {

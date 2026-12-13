@@ -192,8 +192,8 @@ The labels remain visible in those measured states.
 | Raw base entry | H10, H17 | `F1` / `Ctrl+G` Help |
 | Raw base history | H10, H17 | Empty binding table |
 | Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Load<br>`F3` Follow<br>`F5` Rescan<br>`F6` Forget<br>`F8` Unload |
-| Extension manifest entry | H10, H24 | `F1` / `Ctrl+G` Help |
-| Extension manifest history | H10, H24 | Empty binding table |
+| Extension file entry | H10, H24 | `F1` / `Ctrl+G` Help |
+| Extension file history | H10, H24 | Empty binding table |
 | Extension edit review | H24 | `F1` / `Ctrl+G` Help<br>`F5` Allow<br>`F8` Deny |
 | Extension findings | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
 | Extension view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |

@@ -3794,11 +3794,10 @@ fn file_range(at: u64, len: u64) -> crate::formats::FileRange {
 /// A manifest with this capability.
 fn edits(capability: &str) -> AnalysisManifest {
     let text = format!(
-        "hiewbie-extension 2\nid=edits\nname=Edits\nversion=1.0.0\nmodule=edits.wasm\nsha256={}\ninput=block\ncapability={capability}\n",
-        "0".repeat(64)
+        "hiewbie-extension 4\nkind=plugin\nid=edits\nname=Edits\nversion=1.0.0\ninput=block\ncapability={capability}\n"
     );
     let Descriptor::Analysis(manifest) = Descriptor::parse(&text).unwrap() else {
-        panic!("a version 2 manifest names a module");
+        panic!("a plugin source declares its capability");
     };
     *manifest
 }

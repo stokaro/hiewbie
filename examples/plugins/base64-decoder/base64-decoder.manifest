@@ -1,0 +1,7 @@
+hiewbie-extension 4
+kind=plugin
+id=base64-decoder
+name=Base64 decoder
+version=1.0.0
+input=request
+provides=base64:1

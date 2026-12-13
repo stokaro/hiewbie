@@ -16,12 +16,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the files
 
-Download [dwords-in-range.hxe](dwords-in-range.hxe) and
-[dwords-in-range.wasm](dwords-in-range.wasm). On GitHub, open each file and use
-**Download raw file**. Keep the filenames unchanged, obtain both from the same
-repository revision, and keep them in one directory. The manifest names the
-module and checks its SHA-256. The Wasm file is prebuilt; no Rust installation
-is needed.
+Download [dwords-in-range.hxe](dwords-in-range.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Arguments and example
 
@@ -51,10 +48,8 @@ not an automatic jump to address `00401000`.
 
 1. Open the file in [Hiewbie online](https://online.hiewbie.com/) and place the
    cursor at the start of the region to scan.
-2. Choose **Extensions → Load manifest**. Select **both** `dwords-in-range.hxe`
-   and `dwords-in-range.wasm` in **one file-chooser selection**, using
-   Command-click on macOS or Ctrl-click on Windows/Linux, then click **Open**.
-   The loader does not combine files chosen in separate loads.
+2. Choose **Extensions → Load extension** and select `dwords-in-range.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.dwords-in-range.find`, and click **Run**. Loading through
    Extensions is a one-time registration step; ordinary use goes through the
@@ -68,11 +63,10 @@ not an automatic jump to address `00401000`.
 
 Run `hiewbie sample.bin` and move to the desired starting offset. Install the
 plugin once with **F11** or **Ctrl+N**, then **F2**: enter the path to
-`dwords-in-range.hxe`, press **Enter**, and keep `dwords-in-range.wasm` beside
-it. Return to the editor with **Esc**. For ordinary use press **F1**, then
+`dwords-in-range.hxe`, press **Enter**. Return to the editor with **Esc**. For ordinary use press **F1**, then
 **/**, type `extension.dwords-in-range.find`, and press **Enter**. Enter the two
 bounds in the form and press **Enter** to run it. **Enter** on a finding jumps
-to the bytes; **F3** marks the findings in the document. An installed manifest
+to the bytes; **F3** marks the findings in the document. An installed extension
 is discovered when the command index first opens in later sessions.
 
 ## Run from the command line

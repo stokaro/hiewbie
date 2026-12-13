@@ -648,8 +648,8 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Version 1 manifests select two bounded block operations. Version 2 manifests run hash-pinned WebAssembly modules with plugin ABI 1: findings, marks and views, F8 formats, names and image sections, private data, derived output, long runs, services of other modules, values, requests, links, programs and function keys, and edits or resizes that need consent.",
-            "Version 3 manifests add namespaced commands to the Advanced commands index, menu placements and suggested shortcuts. Plugin ABI 2 adds invocation and context imports and resident views that update with the editor.",
+            "Single-file .hxe artifacts embed schema 4 metadata in hiewbie.manifest. They select bounded block operations or key maps, or run WebAssembly plugins identified by the whole artifact SHA-256 with plugin ABI 1: findings, marks and views, F8 formats, names and image sections, private data, derived output, long runs, services of other modules, values, requests, links, programs and function keys, and edits or resizes that need consent.",
+            "Schema 4 plugin manifests add namespaced commands to the Advanced commands index, menu placements and suggested shortcuts. Plugin ABI 2 adds invocation and context imports and resident views that update with the editor.",
             "Each run gets a fresh instance with at most 16 MiB of memory, 200 million fuel units and 10 seconds, unless the manifest asks for a long run. Marks are never saved; F4 keeps findings as Names entries, which are saved with the annotations.",
             "The browser runs no other programs and keeps private data in its local storage. Native DLLs do not load; original HEM modules are reported as extensions.hem.",
         ],

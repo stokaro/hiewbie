@@ -53,7 +53,7 @@ impl Permission<'_> {
 #[serde(deny_unknown_fields)]
 pub struct SavedDecision {
     pub id: String,
-    /// Lowercase hexadecimal SHA-256 of the module.
+    /// Lowercase hexadecimal SHA-256 of the complete `.hxe` artifact.
     pub sha256: String,
     /// The server a decision about requests is for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -114,14 +114,14 @@ impl Grant {
     fn new(manifest: &AnalysisManifest, permission: Permission<'_>, decision: Decision) -> Self {
         Self {
             id: manifest.id.clone(),
-            sha256: manifest.sha256,
+            sha256: manifest.identity.sha256,
             effect: permission.into(),
             decision,
         }
     }
 
     fn is_about(&self, manifest: &AnalysisManifest) -> bool {
-        self.id == manifest.id && self.sha256 == manifest.sha256
+        self.id == manifest.id && self.sha256 == manifest.identity.sha256
     }
 
     fn is_for(&self, manifest: &AnalysisManifest, permission: Permission<'_>) -> bool {
@@ -137,18 +137,17 @@ impl Grant {
     }
 
     /// Whether a new decision for the same ID takes the place of this one:
-    /// the same effect, or another module under that ID.
+    /// the same effect, or another artifact under that ID.
     fn is_replaced_by(&self, new: &Self) -> bool {
         self.id == new.id && (self.sha256 != new.sha256 || self.effect.same_subject(&new.effect))
     }
 }
 
-/// Decisions about protected effects. Each belongs to one module artifact,
-/// the extension ID together with the module SHA-256, and to one effect. So a
-/// changed module asks again, and so does another server or a changed program. A
-/// session decision
-/// ends on unload or when the session ends. A saved decision lasts until it is
-/// forgotten; the frontend stores it.
+/// Decisions about protected effects. Each belongs to one complete artifact,
+/// the extension ID together with its SHA-256, and to one effect. Changed code
+/// or metadata asks again, and so does another server or a changed program.
+/// A session decision ends on unload or when the session ends. A saved decision
+/// lasts until it is forgotten; the frontend stores it.
 #[derive(Clone, Debug, Default)]
 pub struct Grants {
     session: Vec<Grant>,
@@ -352,14 +351,15 @@ mod tests {
     const TOOL: Permission<'_> = Permission::Program(COMMAND, &[1; 32]);
 
     fn manifest(digest: &str) -> AnalysisManifest {
-        let text = format!(
-            "hiewbie-extension 2\nid=asks\nname=Asks\nversion=1\nmodule=asks.wasm\n\
-             sha256={digest}\ninput=document\nhttp=https://one.example\n\
-             http=https://two.example:8443\nprogram=tool --brief {{document}}\n\
-             capability=resize\n"
-        );
-        match Descriptor::parse(&text).unwrap() {
-            Descriptor::Analysis(manifest) => *manifest,
+        let text = "hiewbie-extension 4\nkind=plugin\nid=asks\nname=Asks\nversion=1\n\
+             input=document\nhttp=https://one.example\n\
+             http=https://two.example:8443\nprogram=tool --brief {document}\n\
+             capability=resize\n";
+        match Descriptor::parse(text).unwrap() {
+            Descriptor::Analysis(mut manifest) => {
+                manifest.identity.sha256 = super::super::parse_digest(digest).unwrap();
+                *manifest
+            }
             _ => panic!("expected an analysis manifest"),
         }
     }

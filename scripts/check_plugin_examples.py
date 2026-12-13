@@ -11,6 +11,8 @@ import re
 import sys
 from typing import Any, Callable
 
+from hxe import fields, manifest as embedded_manifest
+
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = Path("examples/plugins/inventory.json")
@@ -35,20 +37,6 @@ def scenario_name(scenario: Callable[..., Any]) -> str:
 
 def scenario_digest(scenario: Callable[..., Any]) -> str:
     return hashlib.sha256(inspect.getsource(scenario).encode("utf-8")).hexdigest()
-
-
-def fields(path: Path) -> tuple[int, dict[str, list[str]]]:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    try:
-        schema = int(lines[0].removeprefix("hiewbie-extension "))
-    except (IndexError, ValueError) as error:
-        raise ValueError(f"{path}: invalid manifest header") from error
-    result: dict[str, list[str]] = {}
-    for line in lines[1:]:
-        if "=" in line:
-            key, value = line.split("=", 1)
-            result.setdefault(key, []).append(value)
-    return schema, result
 
 
 def expected_paths(plugin: str) -> tuple[str, list[str]]:
@@ -144,6 +132,13 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             errors.append(str(error))
             continue
         _, manifest_fields = parsed[plugin]
+        source = manifest.with_suffix(".manifest")
+        if not source.is_file() or source.read_text(encoding="utf-8") != embedded_manifest(manifest):
+            errors.append(f"{plugin}: embedded metadata differs from its source manifest")
+        if manifest.with_suffix(".wasm").exists():
+            errors.append(f"{plugin}: distribute only .hxe, not a companion .wasm")
+        if manifest_fields.get("kind") != ["plugin"]:
+            errors.append(f"{plugin}: expected kind=plugin")
         for service in manifest_fields.get("provides", []):
             name = service.split(":", 1)[0]
             if name in providers:
@@ -205,10 +200,10 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
         if entry.get("views") != views:
             errors.append(f"{plugin}: view inventory does not match the manifest")
         if role == "service":
-            if schema != 2 or commands or views or not entry.get("demonstrated_by"):
-                errors.append(f"{plugin}: a service needs a v2 manifest and a consumer demo")
-        elif schema != 3 or not commands:
-            errors.append(f"{plugin}: an integrated example needs a v3 command")
+            if schema != 4 or commands or views or not entry.get("demonstrated_by"):
+                errors.append(f"{plugin}: a service needs a v4 artifact and a consumer demo")
+        elif schema != 4 or not commands:
+            errors.append(f"{plugin}: an integrated example needs a v4 command")
         dependencies = []
         for service in manifest.get("uses", []):
             provider = providers.get(service.split(":", 1)[0])
@@ -242,7 +237,7 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             readme_requirements = {
                 "a browser workflow": r"^## .*browser",
                 "a native workflow": r"^## .*native",
-                "installation/loading instructions": r"F11|Ctrl\+N|Load manifest",
+                "installation/loading instructions": r"F11|Ctrl\+N|Load extension",
                 "a visible result description": r"result|report|finding|row|map|output",
                 "close/reopen/unload lifecycle": r"close|reopen|unload|reload",
             }
@@ -294,11 +289,8 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             errors.append(f"{plugin}: recording omits its module or dependency")
         for module in required_modules & modules.keys():
             module_manifest = actual[module]
-            _, module_fields = parsed[module]
-            module_path = module_manifest.parent / module_fields["module"][0]
             expected_module = {
-                "manifest_sha256": digest(module_manifest),
-                "module_sha256": digest(module_path),
+                "artifact_sha256": digest(module_manifest),
             }
             if modules[module] != expected_module:
                 errors.append(f"{plugin}: recorded {module} bytes are stale")
@@ -334,7 +326,7 @@ def main() -> None:
     errors = validate(ROOT, scenarios())
     if errors:
         raise SystemExit("Plugin example acceptance failed:\n- " + "\n- ".join(errors))
-    print("Plugin example acceptance passed: 25 manifests, READMEs, scenarios, and recording sets")
+    print("Plugin example acceptance passed: 25 HXE artifacts, READMEs, scenarios, and recording sets")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+hiewbie-extension 4
+kind=plugin
+id=block-sum
+name=Checksum of the block
+version=1.0.0
+input=block
+argument=sum:choice:Checksum:CRC-32|CRC-16|Adler-32|Sum of bytes|XOR of bytes
+command=checksum:sum:Checksum block:Compute a checksum of the marked block
+placement=checksum:index,main,context
+applies=checksum:document,block,ready
+help=Computes one checksum of the marked block.
+help=
+help=CRC-32    polynomial EDB88320, as in ZIP and PNG
+help=CRC-16    polynomial A001, as in LHA and ARC
+help=Adler-32  as in zlib
+help=
+help=The sum of the bytes is a 32-bit number, the XOR has 8 bits.

@@ -19,12 +19,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download both [file-type.hxe](file-type.hxe) and
-[file-type.wasm](file-type.wasm) from this directory. On each GitHub file page,
-use **Download raw file**. Keep the two files together, with these exact names,
-and download them from the same revision. The manifest contains the module's
-checksum. The module is already built; Rust is needed only if you want to
-[rebuild it](../README.md#build).
+Download [file-type.hxe](file-type.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 Install either `file` or `diec` separately and make sure its executable is in
 `PATH`. Check the chosen program from the same terminal in which you launch
@@ -32,7 +29,7 @@ Hiewbie. The plugin does not include either program.
 
 ## Browser availability
 
-Loading the manifest in [Hiewbie online](https://online.hiewbie.com/) registers
+Loading the .hxe file in [Hiewbie online](https://online.hiewbie.com/) registers
 `extension.file-type.identify`, but a browser cannot start a native `file` or
 `diec` process. Running it there produces the existing unavailable response and
 does not upload the document or start an external tool. Use the native editor
@@ -43,7 +40,7 @@ for the identification action.
 1. Open a file, for example `hiewbie hello.txt`. A text file, image or executable
    is suitable; the cursor position does not matter.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to `file-type.hxe`
-   and press **Enter**. Hiewbie reads the adjacent `file-type.wasm` itself.
+   and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.file-type.identify`, and press **Enter**. Installation is a
    one-time step; everyday use goes through this shared command index.
@@ -82,7 +79,7 @@ hiewbie --run-extension examples/plugins/file-type/file-type.hxe \
 ```
 
 `--extension-allow` approves that program for this run. Choosing `program=diec`
-alone does not approve it. Replace the manifest path if you downloaded the pair
+alone does not approve it. Replace the extension path if you downloaded the file
 outside a checkout.
 
 ## Limits and troubleshooting

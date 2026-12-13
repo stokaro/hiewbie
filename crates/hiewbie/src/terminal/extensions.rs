@@ -12,7 +12,7 @@ use std::{
 
 use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
-    Action, ActionKey, AnalysisManifest, ArgumentKind, Catalog, DOCUMENT_WORD, Decision,
+    Action, ActionKey, AnalysisManifest, ArgumentKind, Artifact, Catalog, DOCUMENT_WORD, Decision,
     Descriptor, Entry, Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
     ResidentView,
 };
@@ -36,7 +36,7 @@ use crate::clipboard::{self, Copied};
 use crate::extension_program::program_name;
 use crate::extension_run::{
     Choice, Outside, PendingRun, Question, ResidentRunTarget, RunError, load_module,
-    read_argument_file, read_manifest,
+    read_argument_file, read_artifact,
 };
 use crate::settings::extension_data;
 
@@ -76,12 +76,12 @@ const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionActi
 const CATALOG_FOOTER_HEIGHT: u16 = 4;
 const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
-    Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
+    Binding::new(2, "Load", ExtensionAction::Load).documented("Load a binary .hxe extension"),
     Binding::new(3, "Follow", ExtensionAction::Follow).documented(
         "Run the selected extension again as the cursor moves and mark its findings; F3 again stops it",
     ),
     Binding::new(5, "Rescan", ExtensionAction::Rescan)
-        .documented("Reload the manifests in the extension directory"),
+        .documented("Reload the .hxe files in the extension directory"),
     Binding::new(6, "Forget", ExtensionAction::Forget)
         .documented("Remove the decisions about the selected extension and its private data"),
     Binding::new(8, "Unload", ExtensionAction::Unload)
@@ -149,7 +149,7 @@ pub(super) struct Discovery {
     done: bool,
     /// Ids of catalog rows that came from the directory.
     loaded: Vec<String>,
-    /// File name and error of each manifest that did not load.
+    /// File name and error of each extension that did not load.
     pub(super) failures: Vec<(String, String)>,
 }
 
@@ -157,7 +157,7 @@ pub(super) struct Discovery {
 pub(super) struct ExtensionPicker {
     pub(super) help: Option<Help>,
     selected: usize,
-    /// The manifest to load or, over results, the file to save output to.
+    /// The extension to load or, over results, the file to save output to.
     path: Option<TextField>,
     /// The values to enter before the selected extension runs.
     form: Option<Box<ArgumentForm>>,
@@ -916,7 +916,7 @@ impl ExtensionPicker {
                     let copy = if text { "; * copies" } else { "" };
                     format!("Enter creates a file with {summary}{copy}")
                 }
-                None => "Enter loads a local .hxe manifest".into(),
+                None => "Enter loads a binary .hxe extension".into(),
             };
             let history = if saving.is_some() {
                 save_history
@@ -2023,7 +2023,7 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// Catalog rows plus the manifests that failed to load.
+    /// Catalog rows plus the extensions that failed to load.
     pub(super) fn extension_rows(&self) -> usize {
         self.extensions.len() + self.extension_discovery.failures.len() + self.hem.len()
     }
@@ -2067,7 +2067,7 @@ impl<S: ByteSource> Ui<S> {
         true
     }
 
-    /// Reload the directory's manifests. Manifests loaded by path stay.
+    /// Reload the directory's extensions. Extensions loaded by path stay.
     fn rescan_extensions(&mut self) {
         for id in std::mem::take(&mut self.extension_discovery.loaded) {
             if let Some(index) = (0..self.extensions.len())
@@ -2088,7 +2088,7 @@ impl<S: ByteSource> Ui<S> {
         let Some(directory) = self.extension_directory.clone() else {
             return;
         };
-        let manifests = match manifest_paths(&directory) {
+        let artifacts = match artifact_paths(&directory) {
             Ok(paths) => paths,
             Err(error) => {
                 self.extension_discovery
@@ -2097,7 +2097,7 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
         };
-        for path in manifests {
+        for path in artifacts {
             let file = escaped_text(&path.file_name().unwrap_or_default().to_string_lossy());
             match self.load_extension(&path) {
                 Ok(index) => {
@@ -2249,7 +2249,7 @@ impl<S: ByteSource> Ui<S> {
     /// Remove a local row and its module. Returns the removed name.
     fn unload_extension(&mut self, index: usize) -> Result<String, String> {
         if index >= self.extensions.len() {
-            return Err("Fix the manifest, then press F5 to rescan".into());
+            return Err("Fix the extension, then press F5 to rescan".into());
         }
         let descriptor = self
             .extensions
@@ -2279,20 +2279,21 @@ impl<S: ByteSource> Ui<S> {
         Ok(descriptor.name().to_owned())
     }
 
-    /// Register a version 1 manifest, or load, verify, and register the
-    /// module a version 2 manifest names.
+    /// Register one binary .hxe. Data extensions need no guest instance;
+    /// executable extensions compile the same bytes that supplied metadata.
     fn load_extension(&mut self, path: &Path) -> Result<usize, String> {
-        let input = read_manifest(path)?;
-        let manifest = match Descriptor::parse(&input).map_err(|error| error.to_string())? {
-            Descriptor::Operation(_) | Descriptor::Keys(_) => {
+        let bytes = read_artifact(path)?;
+        let artifact = Artifact::parse(&bytes).map_err(|error| error.to_string())?;
+        let manifest = match artifact.descriptor {
+            descriptor @ (Descriptor::Operation(_) | Descriptor::Keys(_)) => {
                 return self
                     .extensions
-                    .register(&input)
+                    .register_descriptor(descriptor)
                     .map_err(|error| error.to_string());
             }
             Descriptor::Analysis(manifest) => manifest,
         };
-        let plugin = load_module(path, &manifest)?;
+        let plugin = load_module(&bytes, &manifest)?;
         let id = manifest.id.clone();
         let index = self
             .extensions
@@ -2383,8 +2384,8 @@ impl<S: ByteSource> Ui<S> {
             .extension_plugins
             .iter()
             .find(|loaded| loaded.id == manifest.id)
-            .map(|loaded| loaded.plugin.abi());
-        (abi != Some(hiewbie_plugin::INTEGRATED_ABI))
+            .and_then(|loaded| loaded.plugin.abi());
+        (abi == Some(hiewbie_plugin::ABI))
             .then(|| manifest.legacy_command_blocker(command))
             .flatten()
     }
@@ -3620,7 +3621,7 @@ fn row_style(style: RowStyle) -> Style {
 }
 
 /// The `.hxe` files of a directory, sorted by name.
-fn manifest_paths(directory: &Path) -> Result<Vec<PathBuf>, String> {
+fn artifact_paths(directory: &Path) -> Result<Vec<PathBuf>, String> {
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),

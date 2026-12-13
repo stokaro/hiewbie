@@ -1,0 +1,18 @@
+hiewbie-extension 4
+kind=plugin
+id=entropy-map
+name=Entropy map
+version=1.0.0
+input=document
+run=long
+command=open:-:Entropy map:Open the resident entropy map
+placement=open:index,main,context
+applies=open:document,idle
+view=map:open:Entropy map:map
+subscribe=map:revision,size
+help=Shows the entropy of consecutive parts of the open document.
+help=Text and code have less entropy than compressed, encrypted, or
+help=packed data. The view stays open while the editor is usable.
+help=
+help=Enter or a double click goes to the selected part. Editing the
+help=document or resizing the view recalculates the map.

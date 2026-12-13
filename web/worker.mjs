@@ -4,8 +4,8 @@ const PAGE_BYTES = 64 * 1024;
 const CACHE_PAGES = 8;
 const MAX_MACRO_BYTES = 512 * 1024;
 const MAX_SIDECAR_BYTES = 8 * 1024 * 1024;
-const MAX_MANIFEST_BYTES = 4096;
-const MAX_MODULE_BYTES = 1024 * 1024;
+// Matches hiewbie_core::extensions::MAX_ARTIFACT_BYTES, including metadata.
+const MAX_ARTIFACT_BYTES = 1024 * 1024 + 4096 + 27;
 const MAX_LARGE_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_ANSWER_PART_BYTES = 64 * 1024;
 // How long a server may take to answer a request, and for each part of it.
@@ -739,21 +739,18 @@ self.onmessage = async ({ data: message }) => {
         }
         case "extension_load": {
             if (!source) throw new Error("Open a local file first.");
-            const { manifest, module } = message;
-            if (!(manifest instanceof File) || !(module instanceof File)) {
-                throw new Error("Select the extension manifest with its module.");
+            const { file } = message;
+            if (!(file instanceof File) || !file.name.toLowerCase().endsWith(".hxe")) {
+                throw new Error("Choose one extension file (.hxe).");
             }
-            if (manifest.size > MAX_MANIFEST_BYTES || module.size > MAX_MODULE_BYTES) {
-                throw new Error("Extension manifests are limited to 4 KiB and modules to 1024 KiB.");
+            if (file.size > MAX_ARTIFACT_BYTES) {
+                throw new Error(`Extension files are limited to ${MAX_ARTIFACT_BYTES} bytes, including metadata.`);
             }
-            const text = new Uint8Array(reader.readAsArrayBuffer(manifest));
-            const bytes = new Uint8Array(reader.readAsArrayBuffer(module));
-            const pointer = wasm.hx_reserve_extension(text.length + bytes.length) >>> 0;
+            const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
+            const pointer = wasm.hx_reserve_extension(bytes.length) >>> 0;
             if (!pointer) throw new Error("The extension exceeds the input limit.");
-            const input = new Uint8Array(wasm.memory.buffer, pointer, text.length + bytes.length);
-            input.set(text);
-            input.set(bytes, text.length);
-            wasm.hx_register_extension(text.length);
+            new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+            wasm.hx_register_extension();
             publish();
             break;
         }

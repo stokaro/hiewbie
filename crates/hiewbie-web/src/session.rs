@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use hiewbie_core::codepage::{encode_cp437, pc_glyph};
 use hiewbie_core::encoding;
-use hiewbie_core::extensions::{Catalog, Decision, Descriptor, Entry};
+use hiewbie_core::extensions::{Catalog, Decision, Entry};
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use hiewbie_core::formats::{
     DecodeLinearRange, DecodedLinearRange, Endian, FileRange, HeaderFieldValue, LinearRangeBacking,
@@ -400,9 +400,6 @@ pub(crate) enum Request {
         operation: String,
         #[serde(default)]
         slot: Option<u8>,
-    },
-    RegisterExtension {
-        input: String,
     },
     RunExtension {
         index: usize,
@@ -2073,17 +2070,6 @@ impl<S: ByteSource> Session<S> {
             }
             Request::Cycle => Command::CycleMode,
             Request::MarkBlock => Command::ToggleBlock,
-            Request::RegisterExtension { input } => {
-                self.editor.dispatch(Command::OpenExtensions)?;
-                if matches!(Descriptor::parse(&input)?, Descriptor::Analysis(_)) {
-                    return Err(hiewbie_core::Error::Analysis(
-                        "Select the manifest together with its .wasm module".into(),
-                    ));
-                }
-                self.extensions.register(&input)?;
-                self.status = "Extension registered".into();
-                return Ok(());
-            }
             Request::RunExtension { index, arguments } => match self.extensions.entry(index) {
                 Some(Entry::Operation { operation, .. }) => Command::RunExtension(operation),
                 Some(Entry::Keys { .. }) => {
@@ -5928,9 +5914,14 @@ mod tests {
         panic!("file-set search did not finish within the bounded test steps");
     }
 
-    const PLUGIN_MANIFEST: &str = include_str!("../../../examples/plugins/int3-runs/int3-runs.hxe");
-    const PLUGIN_MODULE: &[u8] =
-        include_bytes!("../../../examples/plugins/int3-runs/int3-runs.wasm");
+    const PLUGIN_ARTIFACT: &[u8] =
+        include_bytes!("../../../examples/plugins/int3-runs/int3-runs.hxe");
+
+    fn repack_extension(bytes: &[u8], update: impl FnOnce(&str) -> String) -> Vec<u8> {
+        let artifact = hiewbie_core::extensions::Artifact::parse(bytes).unwrap();
+        hiewbie_core::extensions::pack(&update(artifact.manifest()), Some(&artifact.module_bytes()))
+            .unwrap()
+    }
 
     fn padding_sample() -> Vec<u8> {
         let mut bytes = vec![0x90; 0x40];
@@ -5942,18 +5933,105 @@ mod tests {
 
     fn session_with_plugin() -> Session<MemorySource> {
         let mut session = Session::new(MemorySource::new(padding_sample()));
-        session.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), PLUGIN_MODULE);
+        session.register_extension(PLUGIN_ARTIFACT);
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         session
     }
 
     #[test]
-    fn version_three_command_uses_the_browser_command_index_contract() {
-        let manifest = include_str!("../../../examples/plugins/block-sum/block-sum.hxe").as_bytes();
-        let module = include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm");
+    fn browser_data_only_artifact_uses_the_built_in_operation_without_a_guest() {
+        let artifact = hiewbie_core::extensions::pack(
+            "hiewbie-extension 4\nkind=operation\nid=local-invert\nname=Local invert\noperation=invert-block\n",
+            None,
+        )
+        .unwrap();
+        let mut session = Session::new(MemorySource::new(vec![0x0f, 0x55]));
+        session.register_extension(&artifact);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        assert_eq!(frame.extensions[index].name, "Local invert");
+        assert!(session.extension_plugins.is_empty());
+        session.request(Request::Mode { mode: "hex".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Goto { input: "1".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        assert!(
+            !session.frame().request_failed,
+            "{}",
+            session.frame().status
+        );
+        assert_eq!(current_bytes(&mut session), [0xf0, 0xaa]);
+
+        // Even a valid standard Wasm section makes a data-only artifact invalid.
+        let mut executable = artifact;
+        executable.extend([1, 1, 0]); // Empty type section.
+        let mut other = Session::new(MemorySource::new(vec![0]));
+        let before = other.frame().extensions.len();
+        other.register_extension(&executable);
+        assert!(other.frame().request_failed);
+        assert_eq!(other.frame().extensions.len(), before);
+        assert!(other.extension_plugins.is_empty());
+    }
+
+    #[test]
+    fn browser_registers_metadata_without_executing_the_guest_abi_probe() {
+        // A valid module whose hiewbie_abi function traps. The other exports
+        // return zero, but are never reached because the ABI probe fails.
+        let module = b"\0asm\x01\0\0\0\
+            \x01\x0a\x02\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\
+            \x03\x05\x04\0\x01\x01\0\x05\x04\x01\x01\x01\x02\
+            \x07\x4b\x05\x06memory\x02\0\x0bhiewbie_abi\0\0\
+            \x0dhiewbie_input\0\x01\x0fhiewbie_analyze\0\x02\x0ehiewbie_output\0\x03\
+            \x0a\x14\x04\x03\0\0\x0b\x04\0\x41\0\x0b\
+            \x04\0\x41\0\x0b\x04\0\x41\0\x0b";
+        let artifact = hiewbie_core::extensions::pack(
+            "hiewbie-extension 4\nkind=plugin\nid=trap-probe\nname=Trap probe\nversion=1\ninput=window\n\
+            command=inspect:-:Inspect:Inspect the fixture\nplacement=inspect:index,main\napplies=inspect:document,idle\n",
+            Some(module),
+        )
+        .unwrap();
+        let mut session = Session::new(MemorySource::new(vec![0x90]));
+        session.register_extension(&artifact);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.extensions.last().unwrap().name, "Trap probe");
+        assert_eq!(
+            frame.extension_commands[0].id,
+            "extension.trap-probe.inspect"
+        );
+        assert_eq!(frame.extension_commands[0].unavailable, None);
+        assert_eq!(session.extension_plugins.len(), 1);
+
+        session.request(Request::RunExtensionCommand {
+            id: "extension.trap-probe.inspect".into(),
+            arguments: Vec::new(),
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let ticket = frame.extension_run.unwrap().ticket;
+        session.request(Request::ExtensionStep {
+            ticket,
+            elapsed_ms: 0,
+        });
+        let frame = session.frame();
+        assert!(frame.request_failed);
+        assert!(frame.status.contains("module trapped"), "{}", frame.status);
+        assert!(frame.extension_run.is_none());
+        assert_eq!(current_bytes(&mut session), [0x90]);
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn packaged_command_uses_the_browser_command_index_contract() {
+        let artifact = include_bytes!("../../../examples/plugins/block-sum/block-sum.hxe");
         let mut session = Session::new(MemorySource::new(b"123456789".to_vec()));
-        session.register_analysis_extension(manifest, module);
+        session.register_extension(artifact);
 
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
@@ -5996,45 +6074,39 @@ mod tests {
     fn migrated_examples_publish_checked_browser_commands() {
         let cases = [
             (
-                include_str!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe"),
-                include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.wasm")
+                include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe")
                     .as_slice(),
                 "extension.hex-to-bytes.decode",
                 0,
                 Some("Mark a block first"),
             ),
             (
-                include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe"),
-                include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm").as_slice(),
+                include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe").as_slice(),
                 "extension.int3-to-nop.replace",
                 0,
                 Some("Mark a block first"),
             ),
             (
-                include_str!("../../../examples/plugins/pe-checksum/pe-checksum.hxe"),
-                include_bytes!("../../../examples/plugins/pe-checksum/pe-checksum.wasm").as_slice(),
+                include_bytes!("../../../examples/plugins/pe-checksum/pe-checksum.hxe").as_slice(),
                 "extension.pe-checksum.inspect",
                 1,
                 None,
             ),
             (
-                include_str!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe"),
-                include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.wasm")
+                include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe")
                     .as_slice(),
                 "extension.dwords-in-range.find",
                 2,
                 None,
             ),
             (
-                include_str!("../../../examples/plugins/int3-runs/int3-runs.hxe"),
-                include_bytes!("../../../examples/plugins/int3-runs/int3-runs.wasm").as_slice(),
+                include_bytes!("../../../examples/plugins/int3-runs/int3-runs.hxe").as_slice(),
                 "extension.int3-runs.find",
                 0,
                 None,
             ),
             (
-                include_str!("../../../examples/plugins/pattern-list/pattern-list.hxe"),
-                include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm")
+                include_bytes!("../../../examples/plugins/pattern-list/pattern-list.hxe")
                     .as_slice(),
                 "extension.pattern-list.find",
                 1,
@@ -6042,9 +6114,9 @@ mod tests {
             ),
         ];
 
-        for (manifest, module, id, arguments, unavailable) in cases {
+        for (artifact, id, arguments, unavailable) in cases {
             let mut session = Session::new(MemorySource::new(vec![0x90; 0x100]));
-            session.register_analysis_extension(manifest.as_bytes(), module);
+            session.register_extension(artifact);
             let frame = session.frame();
             assert!(!frame.request_failed, "{}: {}", id, frame.status);
             assert_eq!(frame.extension_commands.len(), 1, "{id}");
@@ -6069,10 +6141,9 @@ mod tests {
     /// Load the edit example, mark 8h..=3Fh in Hex, and step the run to its
     /// end. Returns the results ticket.
     fn propose_in_browser(session: &mut Session<MemorySource>, mode: &str) -> u32 {
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/int3-to-nop/int3-to-nop.hxe"
+        ));
         assert!(
             !session.frame().request_failed,
             "{}",
@@ -6120,10 +6191,9 @@ mod tests {
     fn browser_resizes_the_document_after_consent() {
         let original = b"4D 5A 90 00 tail".to_vec();
         let mut session = Session::new(MemorySource::new(original.clone()));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe"
+        ));
         session.request(Request::Mode { mode: "hex".into() });
         session.request(Request::Goto { input: "0".into() });
         session.request(Request::MarkBlock);
@@ -6371,6 +6441,39 @@ mod tests {
         });
         assert!(second.frame().request_failed);
         assert!(second.frame().extensions[index].decided.is_some());
+
+        // A metadata-only change gets a new identity, even when id, version,
+        // guest code and requested permissions are unchanged.
+        let updated = repack_extension(
+            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe"),
+            |manifest| {
+                manifest.replace(
+                    "Replace marked Int3 padding runs with NOP bytes",
+                    "Replace the selected Int3 padding with NOP bytes",
+                )
+            },
+        );
+        let mut changed = Session::new(MemorySource::new(padding_sample()));
+        changed.request(Request::ExtensionDecisionsRestore { records });
+        changed.register_extension(&updated);
+        let frame = changed.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.extensions.last().unwrap().decided, None);
+        changed.request(Request::Mode { mode: "hex".into() });
+        changed.request(Request::Goto { input: "8".into() });
+        changed.request(Request::MarkBlock);
+        changed.request(Request::Goto { input: "3F".into() });
+        changed.request(Request::MarkBlock);
+        rerun_in_browser(&mut changed);
+        assert!(
+            changed
+                .frame()
+                .extension_results
+                .unwrap()
+                .proposal
+                .is_some()
+        );
+        assert_eq!(browser_bytes(&mut changed), padding_sample());
     }
 
     #[test]
@@ -6715,13 +6818,15 @@ mod tests {
 
         let mut text = Session::new(MemorySource::new(padding_sample()));
         // The block input needs Hex or Decode, so Text uses a window manifest.
-        text.register_analysis_extension(
-            include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe")
-                .replace("input=block", "input=window")
-                .replace("id=int3-to-nop", "id=int3-window")
-                .as_bytes(),
-            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm"),
+        let artifact = repack_extension(
+            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe"),
+            |manifest| {
+                manifest
+                    .replace("input=block", "input=window")
+                    .replace("id=int3-to-nop", "id=int3-window")
+            },
         );
+        text.register_extension(&artifact);
         assert!(!text.frame().request_failed, "{}", text.frame().status);
         text.request(Request::Mode {
             mode: "text".into(),
@@ -6819,10 +6924,9 @@ mod tests {
         file[0x40..0x42].copy_from_slice(b"PE");
         file[0x48..0x4c].copy_from_slice(&951_827_696_u32.to_le_bytes());
         let mut session = Session::new(MemorySource::new(file));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/pe-time/pe-time.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/pe-time/pe-time.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/pe-time/pe-time.hxe"
+        ));
         let index = session.frame().extensions.len() - 1;
         session.request(Request::RunExtension {
             index,
@@ -6865,10 +6969,9 @@ mod tests {
     #[test]
     fn browser_passes_a_plain_row_command_to_the_page_once() {
         let mut session = Session::new(MemorySource::new(vec![0x90; 0x40]));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/command-menu/command-menu.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/command-menu/command-menu.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/command-menu/command-menu.hxe"
+        ));
         let frame = session.frame();
         assert_eq!(frame.extension_commands.len(), 1);
         assert_eq!(
@@ -6950,10 +7053,9 @@ mod tests {
         bytes[0x3c] = 0x80;
         bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
         let mut session = Session::new(MemorySource::new(bytes.clone()));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/mz-header/mz-header.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/mz-header/mz-header.hxe"
+        ));
         session
             .editor
             .dispatch(Command::SetMode(ViewMode::Hex))
@@ -7064,10 +7166,9 @@ mod tests {
         bytes[0x90..0x94].copy_from_slice(b"PE\0\0");
         bytes[0x94..0x96].copy_from_slice(&0x8664_u16.to_le_bytes());
         let mut session = Session::new(MemorySource::new(bytes.clone()));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/mz-header/mz-header.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/mz-header/mz-header.hxe"
+        ));
         session
             .editor
             .dispatch(Command::GotoFileTarget(FileOffset::new(0x10)))
@@ -7154,10 +7255,9 @@ mod tests {
         bytes[0x3c..0x40].copy_from_slice(&0x80_u32.to_le_bytes());
         bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
         let mut session = Session::new(MemorySource::new(bytes));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/mz-header/mz-header.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/mz-header/mz-header.hxe"
+        ));
         let index = session
             .frame()
             .extensions
@@ -7182,13 +7282,11 @@ mod tests {
         }
         let mut session = Session::new(MemorySource::new(file));
         // The value is hexadecimal here, so that a wrong one is possible.
-        let manifest =
-            include_str!("../../../examples/plugins/library-symbols/library-symbols.hxe")
-                .replace("filter:text:", "filter:hex:");
-        session.register_analysis_extension(
-            manifest.as_bytes(),
-            include_bytes!("../../../examples/plugins/library-symbols/library-symbols.wasm"),
+        let artifact = repack_extension(
+            include_bytes!("../../../examples/plugins/library-symbols/library-symbols.hxe"),
+            |manifest| manifest.replace("filter:text:", "filter:hex:"),
         );
+        session.register_extension(&artifact);
         let index = session.frame().extensions.len() - 1;
         session.request(Request::RunExtension {
             index,
@@ -7311,10 +7409,9 @@ mod tests {
     #[test]
     fn browser_offers_derived_output_until_the_results_close() {
         let mut session = Session::new(MemorySource::new(vec![0xde, 0xad, 0xbe, 0xef]));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/copy-as-c/copy-as-c.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/copy-as-c/copy-as-c.hxe"
+        ));
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let index = frame.extensions.len() - 1;
@@ -7354,11 +7451,9 @@ mod tests {
         let mut bytes = vec![0; 32];
         bytes[8..12].copy_from_slice(&0x40_1000_u32.to_le_bytes());
         let mut session = Session::new(MemorySource::new(bytes));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe")
-                .as_bytes(),
-            include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/dwords-in-range/dwords-in-range.hxe"
+        ));
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let index = frame.extensions.len() - 1;
@@ -7409,10 +7504,9 @@ mod tests {
     #[test]
     fn browser_offers_the_listed_values_of_a_choice() {
         let mut session = Session::new(MemorySource::new(b"123456789".to_vec()));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/block-sum/block-sum.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/block-sum/block-sum.hxe"
+        ));
         let range = hiewbie_core::formats::FileRange {
             offset: FileOffset::new(0),
             len: 9,
@@ -7486,10 +7580,9 @@ mod tests {
         let mut session = Session::new(MemorySource::new(
             b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0".to_vec(),
         ));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/base64-text/base64-text.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/base64-text/base64-text.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/base64-text/base64-text.hxe"
+        ));
         let client = session.frame().extensions.len() - 1;
         assert_eq!(
             session.frame().extension_commands[0].unavailable.as_deref(),
@@ -7509,10 +7602,9 @@ mod tests {
             "{}",
             frame.status
         );
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/base64-decoder/base64-decoder.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/base64-decoder/base64-decoder.hxe"
+        ));
         assert_eq!(session.frame().extension_commands[0].unavailable, None);
         run(&mut session, client + 1);
         assert!(session.frame().status.contains("only works for other"));
@@ -7527,10 +7619,9 @@ mod tests {
         // Step a fresh run of the example until it has shown some parts.
         let running = || {
             let mut session = Session::new(MemorySource::new(vec![b'A'; 0x18_0000]));
-            session.register_analysis_extension(
-                include_str!("../../../examples/plugins/entropy-map/entropy-map.hxe").as_bytes(),
-                include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm"),
-            );
+            session.register_extension(include_bytes!(
+                "../../../examples/plugins/entropy-map/entropy-map.hxe"
+            ));
             let index = session.frame().extensions.len() - 1;
             session.request(Request::RunExtension {
                 index,
@@ -7601,10 +7692,9 @@ mod tests {
     #[test]
     fn browser_shows_what_a_long_run_says() {
         let mut session = Session::new(MemorySource::new(vec![b'A'; 0x18_0000]));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/entropy-map/entropy-map.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/entropy-map/entropy-map.hxe"
+        ));
         let index = session.frame().extensions.len() - 1;
         session.request(Request::RunExtension {
             index,
@@ -7655,10 +7745,9 @@ mod tests {
     #[test]
     fn browser_keeps_the_file_the_user_chose_for_an_extension() {
         let mut session = Session::new(MemorySource::new(b"\x90\x55\x8b\xec".to_vec()));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/pattern-list/pattern-list.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/pattern-list/pattern-list.hxe"
+        ));
         let frame = session.frame();
         let index = frame.extensions.len() - 1;
         assert_eq!(
@@ -7700,11 +7789,9 @@ mod tests {
         use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
 
         let mut session = Session::new(MemorySource::new(vec![0; 32]));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/names-to-header/names-to-header.hxe")
-                .as_bytes(),
-            include_bytes!("../../../examples/plugins/names-to-header/names-to-header.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/names-to-header/names-to-header.hxe"
+        ));
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let index = frame.extensions.len() - 1;
@@ -7758,11 +7845,9 @@ mod tests {
         session.request(Request::FileName {
             name: "tool.elf".into(),
         });
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/section-entropy/section-entropy.hxe")
-                .as_bytes(),
-            include_bytes!("../../../examples/plugins/section-entropy/section-entropy.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/section-entropy/section-entropy.hxe"
+        ));
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let index = frame.extensions.len() - 1;
@@ -7782,10 +7867,9 @@ mod tests {
 
         // With the mapped range a module can name places by their address.
         session.request(Request::ExtensionResultsClose);
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/nm-names/nm-names.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/nm-names/nm-names.hxe"
+        ));
         let index = session.frame().extensions.len() - 1;
         session.set_extension_file(index, 0, b"400010 T run_once\n400040 D table\n".to_vec());
         session.request(Request::RunExtension {
@@ -7989,10 +8073,9 @@ mod tests {
         let mut bytes = vec![0; 0x1000];
         bytes.extend([0xff; 0x1000]);
         let mut session = Session::new(MemorySource::new(bytes));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/byte-map/byte-map.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/byte-map/byte-map.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/byte-map/byte-map.hxe"
+        ));
         let index = session.frame().extensions.len() - 1;
         let start = |session: &mut Session<MemorySource>| {
             session.request(Request::RunExtension {
@@ -8063,10 +8146,9 @@ mod tests {
         let mut bytes = vec![0; 0x1000];
         bytes.extend([0xff; 0x1000]);
         let mut session = Session::new(MemorySource::new(bytes));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/byte-map/byte-map.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/byte-map/byte-map.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/byte-map/byte-map.hxe"
+        ));
 
         session.request(Request::RunExtensionCommand {
             id: "extension.byte-map.open".into(),
@@ -8136,10 +8218,9 @@ mod tests {
     #[test]
     fn browser_resizes_the_resident_entropy_map() {
         let mut session = Session::new(MemorySource::new(vec![0; 8 * 1024]));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/entropy-map/entropy-map.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/entropy-map/entropy-map.hxe"
+        ));
         let registered = session.frame();
         assert!(
             !registered.request_failed,
@@ -8233,10 +8314,9 @@ mod tests {
         bytes.extend([9, 8, 7, 6]);
         let unique = bytes.len() - 4;
         let mut session = Session::new(MemorySource::new(bytes));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/same-bytes/same-bytes.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/same-bytes/same-bytes.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/same-bytes/same-bytes.hxe"
+        ));
         let registered = session.frame();
         assert!(
             !registered.request_failed,
@@ -8343,10 +8423,9 @@ mod tests {
         bytes.extend(30_u32.to_le_bytes());
         bytes.extend([0, 0]);
         let mut session = Session::new(MemorySource::new(bytes));
-        session.register_analysis_extension(
-            include_str!("../../../examples/plugins/zip-entries/zip-entries.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/zip-entries/zip-entries.hxe"
+        ));
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let index = frame
@@ -8390,10 +8469,9 @@ mod tests {
     #[test]
     fn browser_refuses_a_program_and_the_module_goes_on() {
         let mut session = Session::new(MemorySource::new(b"abc".to_vec()));
-        session.register_analysis_extension(
-            include_bytes!("../../../examples/plugins/file-type/file-type.hxe"),
-            include_bytes!("../../../examples/plugins/file-type/file-type.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/file-type/file-type.hxe"
+        ));
         let index = session.frame().extensions.len() - 1;
         for program in ["file", "diec"] {
             request(
@@ -8414,10 +8492,9 @@ mod tests {
     #[test]
     fn browser_asks_before_the_worker_sends_a_request() {
         let mut session = Session::new(MemorySource::new(b"abc".to_vec()));
-        session.register_analysis_extension(
-            include_bytes!("../../../examples/plugins/known-file/known-file.hxe"),
-            include_bytes!("../../../examples/plugins/known-file/known-file.wasm"),
-        );
+        session.register_extension(include_bytes!(
+            "../../../examples/plugins/known-file/known-file.hxe"
+        ));
         let index = session.frame().extensions.len() - 1;
         assert!(
             session.frame().extensions[index]
@@ -8587,11 +8664,9 @@ mod tests {
         let reader = |bytes: &[u8], load: bool| {
             let mut session = Session::new(MemorySource::new(bytes.to_vec()));
             if load {
-                session.register_analysis_extension(
-                    include_str!("../../../examples/plugins/zip-entries/zip-entries.hxe")
-                        .as_bytes(),
-                    include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm"),
-                );
+                session.register_extension(include_bytes!(
+                    "../../../examples/plugins/zip-entries/zip-entries.hxe"
+                ));
             }
             let frame = session.frame();
             frame.format_reader.map(|index| {
@@ -8608,7 +8683,7 @@ mod tests {
     }
 
     #[test]
-    fn browser_cancels_or_times_out_an_analysis_and_verifies_the_module() {
+    fn browser_cancels_or_times_out_an_analysis_and_rejects_bad_artifacts() {
         let mut session = session_with_plugin();
         let index = analysis_index(&mut session);
         session.request(Request::RunExtension {
@@ -8650,28 +8725,31 @@ mod tests {
         assert!(!session.dirty());
 
         let before = session.frame().extensions.len();
-        let mut tampered = PLUGIN_MODULE.to_vec();
-        *tampered.last_mut().unwrap() ^= 1;
         let mut other = Session::new(MemorySource::new(padding_sample()));
-        other.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), &tampered);
+        other.register_extension(&PLUGIN_ARTIFACT[..PLUGIN_ARTIFACT.len() - 1]);
         let frame = other.frame();
         assert!(frame.request_failed);
-        assert!(frame.status.contains("SHA-256"), "{}", frame.status);
         assert_eq!(frame.extensions.len(), before - 1);
         // A second copy of a registered extension is refused.
-        session.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), PLUGIN_MODULE);
+        session.register_extension(PLUGIN_ARTIFACT);
         assert!(session.frame().request_failed);
         assert_eq!(session.frame().extensions.len(), before);
-        // The text-only request cannot carry a module.
-        session.request(Request::RegisterExtension {
-            input: PLUGIN_MANIFEST.into(),
-        });
-        let frame = session.frame();
-        assert!(frame.request_failed);
+        // Neither the metadata text nor the bare module is installable.
+        let artifact = hiewbie_core::extensions::Artifact::parse(PLUGIN_ARTIFACT).unwrap();
+        let module = artifact.module_bytes();
+        for bytes in [artifact.manifest().as_bytes(), &module] {
+            other.register_extension(bytes);
+            let frame = other.frame();
+            assert!(frame.request_failed, "{}", frame.status);
+            assert_eq!(frame.extensions.len(), before - 1);
+            assert!(other.extension_plugins.is_empty());
+        }
+        // There is no text-only registration path in the JSON protocol.
         assert!(
-            frame.status.contains("together with its .wasm module"),
-            "{}",
-            frame.status
+            serde_json::from_str::<Request>(
+                r#"{"action":"register_extension","input":"hiewbie-extension 1"}"#,
+            )
+            .is_err()
         );
     }
 
@@ -10853,9 +10931,10 @@ mod tests {
     #[test]
     fn browser_types_through_the_key_map_that_is_on() {
         let mut session = Session::new(MemorySource::new(b"........".to_vec()));
-        session.request(Request::RegisterExtension {
-            input: include_str!("../../../examples/key-maps/russian-keys.hxe").into(),
-        });
+        session.register_extension(include_bytes!(
+            "../../../examples/key-maps/russian-keys.hxe"
+        ));
+        assert!(session.extension_plugins.is_empty());
         let toggle = |session: &mut Session<MemorySource>| {
             let index = session.frame().extensions.len() - 1;
             assert!(!session.frame().extensions[index].block);
@@ -10894,9 +10973,7 @@ mod tests {
         toggle(&mut session);
         assert_eq!(session.status, "Russian keyboard: off");
 
-        session.request(Request::RegisterExtension {
-            input: include_str!("../../../examples/key-maps/box-drawing.hxe").into(),
-        });
+        session.register_extension(include_bytes!("../../../examples/key-maps/box-drawing.hxe"));
         toggle(&mut session);
         // The next edit starts in the column of the last one.
         request(&mut session, r#"{"action":"begin"}"#);

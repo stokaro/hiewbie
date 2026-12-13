@@ -8,10 +8,10 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use hiewbie_core::extensions::{
-    Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, CommandPlacement, ContextEvent,
-    Descriptor, EditCapability, Edited, Input, KeyMap, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS,
-    MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, ResidentViewKind, Service, Signature,
-    is_printable,
+    Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, Artifact, ArtifactIdentity,
+    CommandPlacement, ContextEvent, Descriptor, EditCapability, Edited, Input, KeyMap, MAX_ACTIONS,
+    MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind,
+    ResidentViewKind, Service, Signature, is_printable, pack,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES, ViewMode};
 use hiewbie_plugin::{
@@ -37,11 +37,12 @@ pub(super) fn check(input: &[u8]) {
     let Some((&choice, data)) = input.split_first() else {
         return;
     };
-    match choice % 4 {
+    match choice % 5 {
         0 => check_manifest(data),
         1 => check_report(data),
         2 => check_calls(data),
-        _ => check_module(data),
+        3 => check_module(data),
+        _ => check_artifact(data),
     }
 }
 
@@ -141,7 +142,7 @@ fn check_manifest(data: &[u8]) {
 /// can show.
 fn check_key_map(map: &KeyMap) {
     let mut lines = format!(
-        "hiewbie-extension 1\nid={}\nname={}\noperation=key-map\n",
+        "hiewbie-extension 4\nkind=key-map\nid={}\nname={}\n",
         map.id, map.name
     );
     for keys in ('!'..='~').collect::<Vec<_>>().chunks(16) {
@@ -183,7 +184,7 @@ fn check_request(origins: &[String], data: &[u8]) {
         Import::Read,
     ];
     let wasm = module(&imports, 0, &[], &body, 0);
-    let mut analysis = guest_with(&Plugin::load(&wasm, &manifest).unwrap(), text, 0);
+    let mut analysis = guest_with(&load_module(&wasm, &manifest).unwrap(), text, 0);
 
     let expected = Request::parse(text, origins);
     let mut sent = 0;
@@ -236,17 +237,48 @@ fn request_text(request: &Request) -> Vec<u8> {
     [lines.as_bytes(), &request.body].concat()
 }
 
+/// Package generated runtime fixtures through the same public boundary as an
+/// installed extension. The manifest generator remains an independent oracle.
+fn load_module(module: &[u8], manifest: &AnalysisManifest) -> Result<Plugin, Rejection> {
+    let source = manifest_text(manifest);
+    Descriptor::parse(&source)
+        .map_err(|_| Rejection::Manifest("invalid generated declarations"))?;
+    let bytes = pack(&source, Some(module)).map_err(|_| Rejection::InvalidModule)?;
+    let Descriptor::Analysis(bound) = Artifact::parse(&bytes)
+        .map_err(|_| Rejection::InvalidModule)?
+        .descriptor
+    else {
+        return Err(Rejection::Manifest("generated artifact is not a plugin"));
+    };
+    Plugin::load(&bytes, &bound)
+}
+
+/// Arbitrary installed bytes are parsed as one immutable artifact. Repacking
+/// keeps the manifest and all non-manifest sections, independent of placement.
+fn check_artifact(bytes: &[u8]) {
+    let Ok(artifact) = Artifact::parse(bytes) else {
+        return;
+    };
+    assert_eq!(artifact.bytes(), bytes);
+    if let Descriptor::Analysis(manifest) = &artifact.descriptor {
+        assert_eq!(manifest.identity.sha256, artifact.sha256());
+        manifest.verify_artifact(bytes).unwrap();
+    }
+    let module = artifact.module_bytes();
+    let repacked = pack(artifact.manifest(), Some(&module)).unwrap();
+    let parsed = Artifact::parse(&repacked).unwrap();
+    assert_eq!(parsed.manifest(), artifact.manifest());
+    assert_eq!(parsed.module_bytes(), module);
+    assert_eq!(parsed.descriptor.id(), artifact.descriptor.id());
+}
+
 fn manifest_text(manifest: &AnalysisManifest) -> String {
     let mut lines = vec![
-        format!(
-            "hiewbie-extension {}",
-            if manifest.integration.is_some() { 3 } else { 2 }
-        ),
+        "hiewbie-extension 4".into(),
+        "kind=plugin".into(),
         format!("id={}", manifest.id),
         format!("name={}", manifest.name),
         format!("version={}", manifest.version),
-        format!("module={}", manifest.module),
-        format!("sha256={}", hex(&manifest.sha256)),
         format!(
             "input={}",
             match manifest.input {
@@ -577,7 +609,7 @@ static SERVICE: LazyLock<Plugin> = LazyLock::new(|| {
         name: "echo".into(),
         version: 1,
     });
-    Plugin::load(&module(&[], 0, &[], &[0x20, 0], 0), &manifest).unwrap()
+    load_module(&module(&[], 0, &[], &[0x20, 0], 0), &manifest).unwrap()
 });
 
 fn echo(early: bool) -> Plugin {
@@ -603,7 +635,7 @@ fn echo(early: bool) -> Plugin {
     body.extend([0x20, 0]);
     let event = i32_const(0);
     let module = module_with_event(imports, 0, &[], &body, 0, Some(&event));
-    Plugin::load(&module, &manifest).unwrap()
+    load_module(&module, &manifest).unwrap()
 }
 
 /// The function keys of every view here.
@@ -887,8 +919,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         id: "fuzz".into(),
         name: "Fuzz".into(),
         version: "1".into(),
-        module: "fuzz.wasm".into(),
-        sha256: [0; 32],
+        identity: ArtifactIdentity::default(),
         input,
         formats: Vec::new(),
         names: false,
@@ -903,8 +934,12 @@ fn manifest(input: Input) -> AnalysisManifest {
         arguments: Vec::new(),
         origins: Vec::new(),
         programs: Vec::new(),
-        links: vec![SERVER.into()],
-        modified_time: true,
+        links: if input == Input::Request {
+            Vec::new()
+        } else {
+            vec![SERVER.into()]
+        },
+        modified_time: input != Input::Request,
         actions: Vec::new(),
         integration: None,
         help: Vec::new(),
@@ -1101,7 +1136,7 @@ fn check_calls(data: &[u8]) {
     analyze.extend(i32_const(output_len));
 
     let bytes = module(imports, input_at, contents, &analyze, output_at);
-    let plugin = Plugin::load(&bytes, &manifest).unwrap();
+    let plugin = load_module(&bytes, &manifest).unwrap();
     check_withheld(&bytes, &manifest, byte(1) >> 2);
     let access = if manifest.edits == Some(EditCapability::Overwrite) {
         Access::Edit
@@ -1167,7 +1202,7 @@ fn check_withheld(module: &[u8], manifest: &AnalysisManifest, choice: u8) {
         _ => manifest.input = Input::Document,
     }
     assert!(matches!(
-        Plugin::load(module, &manifest),
+        load_module(module, &manifest),
         Err(Rejection::Manifest(_))
     ));
 }
@@ -1477,7 +1512,7 @@ fn check_module(data: &[u8]) {
     if bytes.windows(EVENT.len()).any(|bytes| bytes == EVENT) {
         manifest.actions = actions();
     }
-    let Ok(plugin) = Plugin::load(bytes, &manifest) else {
+    let Ok(plugin) = load_module(bytes, &manifest) else {
         return;
     };
     let input = b"MZ\x90\0\x03\0\0\0U\x8b\xec\xcc\xcc\xe8\x01\x02\x03\x04Y\xc3 aGVsbG8gd29ybGQh";
@@ -1493,8 +1528,14 @@ fn check_module(data: &[u8]) {
         assert_eq!(started.err(), Some(Rejection::InputSize));
         return;
     }
-    let mut analysis = started
-        .unwrap()
+    // Preparation never instantiates arbitrary input. Bounds on active data
+    // segments and other instance resources are enforced at this first run.
+    let analysis = match started {
+        Ok(analysis) => analysis,
+        Err(Rejection::MemoryLimit | Rejection::Fuel) => return,
+        Err(rejection) => panic!("unexpected invocation-start rejection: {rejection}"),
+    };
+    let mut analysis = analysis
         .with_names("N 1000 - start\n".into())
         .with_image("input 0\nview hex\nsection 0 16 4096 16 .text\n".into())
         .with_state(b"state".to_vec())
@@ -1580,8 +1621,7 @@ fn run_slices(analysis: &mut Analysis, extent: u64) -> Result<Report, Rejection>
     panic!("the deadline did not end the run");
 }
 
-const SERVERS: &str = "hiewbie-extension 2\nid=ask\nname=Ask\nversion=1\nmodule=ask.wasm\n\
-     sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
+const SERVERS: &str = "hiewbie-extension 4\nkind=plugin\nid=ask\nname=Ask\nversion=1\n\
      input=document\nhttp=https://one.example\nhttp=http://localhost:8080\n\
      link=https://one.example:8443\nprogram=file --brief {document}\n\
      key=F5:Again:Ask again\nwrites=modified-time\n";
@@ -1598,21 +1638,21 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
                     $name,
                     "/",
                     $name,
-                    ".hxe"
+                    ".manifest"
                 ))[..],
                 &include_bytes!(concat!(
                     "../../../examples/plugins/",
                     $name,
                     "/",
                     $name,
-                    ".wasm"
+                    ".hxe"
                 ))[..],
                 [3, $choice, $flags],
             )
         };
     }
     let mut seeds = Vec::new();
-    for (name, manifest, module, header) in [
+    for (name, manifest, artifact, header) in [
         example!("base64-decoder", 3, 0),
         example!("base64-text", 1, 0x80),
         example!("block-sum", 0, 0x20),
@@ -1635,8 +1675,15 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
             format!("manifest-{name}"),
             [&[0], manifest, b"\0" as &[u8], b"10\n20\n"].concat(),
         ));
+        if artifact.len() < super::MAX_INPUT_BYTES {
+            seeds.push((format!("artifact-{name}"), [&[4], artifact].concat()));
+        }
+        let module = Artifact::parse(artifact).unwrap().module_bytes();
         if module.len() + header.len() <= super::MAX_INPUT_BYTES {
-            seeds.push((format!("module-{name}"), [&header, module].concat()));
+            seeds.push((
+                format!("module-{name}"),
+                [&header, module.as_slice()].concat(),
+            ));
         }
     }
     // Send a request, read its answer, and report the answer as a view row.
@@ -1684,8 +1731,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
             [&[0], SERVERS.as_bytes(), b"\0", rest.as_bytes()].concat(),
         ));
     }
-    let every_line = "hiewbie-extension 2\nid=all\nname=All lines\nversion=1.2\nmodule=all.wasm\n\
-         sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
+    let every_line = "hiewbie-extension 4\nkind=plugin\nid=all\nname=All lines\nversion=1.2\n\
          input=document\nreads=names\nreads=image\nreads=view\nstorage=private\noutput=text\nrun=long\n\
          argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n\
          argument=other:large-file:Other:\nhttp=https://one.example\nhttp=http://[::1]:8080\n\
@@ -1705,7 +1751,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         ($name:literal) => {
             (
                 concat!("manifest-", $name),
-                &include_bytes!(concat!("../../../examples/key-maps/", $name, ".hxe"))[..],
+                &include_bytes!(concat!("../../../examples/key-maps/", $name, ".manifest"))[..],
             )
         };
     }
@@ -1715,6 +1761,22 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         key_map!("ukrainian-keys"),
     ] {
         seeds.push((name.into(), [&[0], manifest].concat()));
+        let bytes = pack(std::str::from_utf8(manifest).unwrap(), None).unwrap();
+        seeds.push((
+            format!("artifact-{name}"),
+            [&[4], bytes.as_slice()].concat(),
+        ));
+    }
+    for (name, bytes) in [
+        ("artifact-empty-core", &b"\0asm\x01\0\0\0"[..]),
+        ("artifact-component", &b"\0asm\x0d\0\x01\0"[..]),
+        (
+            "artifact-legacy-text",
+            &b"hiewbie-extension 2\nid=old\n"[..],
+        ),
+        ("artifact-truncated-section", &b"\0asm\x01\0\0\0\0\xff"[..]),
+    ] {
+        seeds.push((name.into(), [&[4], bytes].concat()));
     }
 
     let report = |text: &str| [&[1], &0x1000_u64.to_le_bytes()[..], &[0], text.as_bytes()].concat();
@@ -1784,10 +1846,11 @@ mod tests {
     #[test]
     fn the_written_manifests_parse() {
         let seeds = seeds();
-        let written = seeds.iter().filter(|(name, _)| {
-            name.starts_with("manifest-request")
-                || name == "manifest-every-line"
-                || name.ends_with("-keys")
+        let written = seeds.iter().filter(|(name, seed)| {
+            seed.first() == Some(&0)
+                && (name.starts_with("manifest-request")
+                    || name == "manifest-every-line"
+                    || name.ends_with("-keys"))
         });
         let mut count = 0;
         for (name, seed) in written {
@@ -1798,6 +1861,18 @@ mod tests {
             count += 1;
         }
         assert_eq!(count, 6);
+    }
+
+    #[test]
+    fn installed_artifact_seeds_replay_the_envelope_invariants() {
+        let artifacts: Vec<_> = seeds()
+            .into_iter()
+            .filter(|(_, seed)| seed.first() == Some(&4))
+            .collect();
+        assert!(artifacts.len() > 4);
+        for (_, seed) in artifacts {
+            check(&seed);
+        }
     }
 
     /// Host calls from a fixed sequence of numbers. Most are well formed, so

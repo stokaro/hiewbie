@@ -101,9 +101,11 @@ fn extensions_and_their_decisions_stay_loaded_across_files() {
     let installed = root.path().join("extensions");
     fs::create_dir(&installed).unwrap();
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/int3-to-nop");
-    for name in ["int3-to-nop.hxe", "int3-to-nop.wasm"] {
-        fs::copy(example.join(name), installed.join(name)).unwrap();
-    }
+    fs::copy(
+        example.join("int3-to-nop.hxe"),
+        installed.join("int3-to-nop.hxe"),
+    )
+    .unwrap();
     let grants = root.path().join("extension-grants.json");
     let data = root.path().join("data");
     let mut ui = open(&first, false);
@@ -176,9 +178,11 @@ fn an_extension_follows_the_cursor_into_the_next_file() {
     let installed = root.path().join("extensions");
     fs::create_dir(&installed).unwrap();
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/int3-runs");
-    for name in ["int3-runs.hxe", "int3-runs.wasm"] {
-        fs::copy(example.join(name), installed.join(name)).unwrap();
-    }
+    fs::copy(
+        example.join("int3-runs.hxe"),
+        installed.join("int3-runs.hxe"),
+    )
+    .unwrap();
     let mut ui = open(&first, false);
     ui.extension_directory = Some(installed);
     let mut files = FileSession::new(

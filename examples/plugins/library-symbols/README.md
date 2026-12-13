@@ -16,11 +16,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [library-symbols.hxe](library-symbols.hxe) and
-[library-symbols.wasm](library-symbols.wasm) using **Download raw file** on
-their GitHub file pages. Save both in one directory, keep the exact filenames,
-and use files from the same revision so the manifest checksum matches. The
-module is prebuilt; no Rust toolchain is needed to run it.
+Download [library-symbols.hxe](library-symbols.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 Use a static library that contains a symbol table. If you have a C compiler and
 `ar`, this creates a small example on a Unix-like system:
@@ -38,10 +36,8 @@ on the toolchain, associated with `demo.o`.
 
 1. Open [online.hiewbie.com](https://online.hiewbie.com/) and open `libdemo.a`
    or your own static library as the file to inspect.
-2. Choose **Extensions → Load manifest**. In the **same file chooser**, select
-   **both** `library-symbols.hxe` and `library-symbols.wasm`: hold **Command**
-   on macOS or **Ctrl** on Windows/Linux while clicking the two files. Then
-   choose **Open**. Loading them in separate steps does not work.
+2. Choose **Extensions → Load extension** and select `library-symbols.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.library-symbols.inspect`, and click **Run**. Loading is the
    one-time registration step; ordinary inspection uses the command index.
@@ -55,7 +51,7 @@ on the toolchain, associated with `demo.o`.
 
 1. Run `hiewbie libdemo.a`.
 2. Press **F11** or **Ctrl+N**, then **F2**. Enter the path to
-   `library-symbols.hxe` and press **Enter**; its `.wasm` must be beside it.
+   `library-symbols.hxe` and press **Enter**.
 3. Return to the editor with **Esc**. Press **F1**, then **/**, type
    `extension.library-symbols.inspect`, and press **Enter**. Enter a substring
    or leave the field empty, then press **Enter** again.
@@ -78,7 +74,7 @@ hiewbie --run-extension examples/plugins/library-symbols/library-symbols.hxe \
 ```
 
 Omit `--extension-argument filter=...` for the unfiltered first result. Adjust the
-manifest path if you downloaded the plugin elsewhere.
+extension path if you downloaded the plugin elsewhere.
 
 ## Limits and troubleshooting
 

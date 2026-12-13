@@ -1,5 +1,10 @@
 # 0013. Integrated plugin commands and resident views
 
+> Packaging update: [ADR 0014](0014-single-file-hxe.md) supersedes this record's
+> schema-version compatibility clauses. Current loaders accept only schema 4
+> embedded in a single `.hxe`. Operations, key maps, commands, views and plugin
+> ABI 1/2 retain their behavior. The old schema 1–3 files are no longer accepted.
+
 **Status: Accepted by #503.** This ADR defines the portable extension contract
 proved by the shared implementation, the complete example migration, and the
 native and browser acceptance evidence. It extends, rather than replaces, the

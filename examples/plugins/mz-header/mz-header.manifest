@@ -1,0 +1,16 @@
+hiewbie-extension 4
+kind=plugin
+id=mz-header
+name=MZ and PE headers
+version=1.0.0
+input=window
+storage=private
+key=F5:Fold:Fold both sections
+key=F6:Unfold:Unfold both sections
+command=inspect:-:MZ and PE headers:Inspect MZ and PE header fields
+placement=inspect:index,main,context
+applies=inspect:document,idle
+help=Shows the fields of the MZ and PE headers.
+help=
+help=Space or Enter on a title folds its section, and the extension
+help=remembers that. Enter on a field goes to its bytes.

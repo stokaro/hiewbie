@@ -1,0 +1,10 @@
+hiewbie-extension 4
+kind=plugin
+id=pattern-list
+name=Patterns from a file
+version=1.0.0
+input=window
+argument=patterns:file:Pattern file:
+command=find:patterns:Find listed patterns:Find byte patterns from a selected text file
+placement=find:index,main,context
+applies=find:document,idle

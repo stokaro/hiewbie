@@ -42,6 +42,7 @@ import zipfile
 import zlib
 
 from patch_verify import apply_patch as reproduce_patch
+from hxe import manifest as hxe_manifest, module_bytes as hxe_module, pack_fixture
 
 if TYPE_CHECKING:
     from terminal_screen import TerminalScreen
@@ -3697,10 +3698,9 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
 
 def extensions(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
-    (directory / "local.hxe").write_text(
-        "hiewbie-extension 1\nid=demo\nname=Local complement\noperation=invert-block\n",
-        encoding="ascii",
-    )
+    (directory / "local.hxe").write_bytes(pack_fixture(
+        "hiewbie-extension 4\nkind=operation\nid=demo\nname=Local complement\noperation=invert-block\n",
+    ))
     with PtySession(binary, path, "portable extension catalog and exact save") as session:
         session.send(F5 + b"1\r*" + RIGHT * 2 + b"*", "Mark bytes 1 through 3")
         session.send(F11, "Open the catalog with F11",
@@ -3789,15 +3789,13 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     path.write_bytes(source)
     os.utime(path, ns=(mtime_ns, mtime_ns))
     example = Path(__file__).resolve().parents[1] / "examples/plugins/int3-runs"
-    for file in ("int3-runs.hxe", "int3-runs.wasm"):
+    for file in ("int3-runs.hxe",):
         shutil.copyfile(example / file, directory / file)
     spin = spinning_plugin()
-    (directory / "spin.wasm").write_bytes(spin)
-    (directory / "spin.hxe").write_text(
-        "hiewbie-extension 2\nid=spin\nname=Spinning analysis\nversion=1.0.0\n"
-        f"module=spin.wasm\nsha256={hashlib.sha256(spin).hexdigest()}\ninput=window\n",
-        encoding="ascii",
-    )
+    (directory / "spin.hxe").write_bytes(pack_fixture(
+        "hiewbie-extension 4\nkind=plugin\nid=spin\nname=Spinning analysis\nversion=1.0.0\ninput=window\n",
+        spin,
+    ))
     def on_screen(session: PtySession, marker: str, message: str,
                   seconds: float = ACTION_SECONDS, *,
                   size: tuple[int, int] = (WIDTH, HEIGHT), start: int = 0) -> list[str]:
@@ -3870,7 +3868,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     pe_path.write_bytes(header)
     os.utime(pe_path, ns=(mtime_ns, mtime_ns))
     view_example = Path(__file__).resolve().parents[1] / "examples/plugins/mz-header"
-    for file in ("mz-header.hxe", "mz-header.wasm"):
+    for file in ("mz-header.hxe",):
         shutil.copyfile(view_example / file, directory / file)
     # The module keeps its folded sections. Do not touch the user's own state.
     state = {"XDG_STATE_HOME": str(directory / "state")}
@@ -3960,7 +3958,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         last = entries.getinfo("entry-399.txt").header_offset
     os.utime(archive, ns=(mtime_ns, mtime_ns))
     zip_example = Path(__file__).resolve().parents[1] / "examples/plugins/zip-entries"
-    for file in ("zip-entries.hxe", "zip-entries.wasm"):
+    for file in ("zip-entries.hxe",):
         shutil.copyfile(zip_example / file, directory / file)
     with PtySession(binary, archive, "Wasm module that reads the whole document") as session:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
@@ -3984,7 +3982,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     # The header command opens the installed extension that names the format.
     readers = directory / "reader-config" / "hiewbie" / "extensions"
     readers.mkdir(parents=True)
-    for file in ("zip-entries.hxe", "zip-entries.wasm"):
+    for file in ("zip-entries.hxe",):
         shutil.copyfile(zip_example / file, readers / file)
     with PtySession(binary, archive, "Wasm module opened by the header command",
                     editor_options=("--mode", "hex"),
@@ -4010,7 +4008,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     image.write_bytes(image_bytes)
     os.utime(image, ns=(mtime_ns, mtime_ns))
     png_example = Path(__file__).resolve().parents[1] / "examples/plugins/png-chunks"
-    for file in ("png-chunks.hxe", "png-chunks.wasm"):
+    for file in ("png-chunks.hxe",):
         shutil.copyfile(png_example / file, readers / file)
     with PtySession(binary, image, "Wasm module that colors fields",
                     editor_options=("--mode", "hex"),
@@ -4043,7 +4041,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     repeated.write_bytes(repeated_bytes)
     os.utime(repeated, ns=(mtime_ns, mtime_ns))
     same_example = Path(__file__).resolve().parents[1] / "examples/plugins/same-bytes"
-    for file in ("same-bytes.hxe", "same-bytes.wasm"):
+    for file in ("same-bytes.hxe",):
         shutil.copyfile(same_example / file, directory / file)
     with PtySession(binary, repeated, "Wasm module that follows the cursor") as session:
         session.send(F4 + F2, "Open Hex")
@@ -4068,7 +4066,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # What a module derives goes only to the new file the user names.
     output_example = Path(__file__).resolve().parents[1] / "examples/plugins/copy-as-c"
-    for file in ("copy-as-c.hxe", "copy-as-c.wasm"):
+    for file in ("copy-as-c.hxe",):
         shutil.copyfile(output_example / file, directory / file)
     header_path = directory / "block.h"
     with PtySession(binary, path, "Wasm module output, refused and saved") as session:
@@ -4102,7 +4100,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A module that declares arguments runs only after the user entered them.
     values_example = Path(__file__).resolve().parents[1] / "examples/plugins/dwords-in-range"
-    for file in ("dwords-in-range.hxe", "dwords-in-range.wasm"):
+    for file in ("dwords-in-range.hxe",):
         shutil.copyfile(values_example / file, directory / file)
     addresses = directory / "addresses.bin"
     address_bytes = bytes(8) + struct.pack("<I", 0x401000) + bytes(4) + struct.pack("<I", 0x402000)
@@ -4134,7 +4132,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A choice changes with the arrows.
     choice_example = Path(__file__).resolve().parents[1] / "examples/plugins/block-sum"
-    for file in ("block-sum.hxe", "block-sum.wasm"):
+    for file in ("block-sum.hxe",):
         shutil.copyfile(choice_example / file, directory / file)
     with PtySession(binary, addresses, "Wasm module with a choice") as session:
         session.send(b"*" + RIGHT * 3 + b"*", "Mark a block")
@@ -4160,7 +4158,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     # One module calls the service of another one.
     for name in ("base64-text", "base64-decoder"):
         service_example = Path(__file__).resolve().parents[1] / "examples/plugins" / name
-        for file in (f"{name}.hxe", f"{name}.wasm"):
+        for file in (f"{name}.hxe",):
             shutil.copyfile(service_example / file, directory / file)
     encoded = directory / "encoded.bin"
     encoded.write_bytes(b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0")
@@ -4183,7 +4181,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A long run says how far it is, and Escape still ends it.
     entropy_example = Path(__file__).resolve().parents[1] / "examples/plugins/entropy-map"
-    for file in ("entropy-map.hxe", "entropy-map.wasm"):
+    for file in ("entropy-map.hxe",):
         shutil.copyfile(entropy_example / file, directory / file)
     huge = directory / "huge.bin"
     with huge.open("wb") as file:
@@ -4235,7 +4233,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A value can be a file. The module gets its content.
     list_example = Path(__file__).resolve().parents[1] / "examples/plugins/pattern-list"
-    for file in ("pattern-list.hxe", "pattern-list.wasm"):
+    for file in ("pattern-list.hxe",):
         shutil.copyfile(list_example / file, directory / file)
     patterns = directory / "patterns.txt"
     patterns.write_text("low address: 00 10 40 ??\n", encoding="ascii")
@@ -4260,7 +4258,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A larger file is read in parts.
     diff_example = Path(__file__).resolve().parents[1] / "examples/plugins/file-diff"
-    for file in ("file-diff.hxe", "file-diff.wasm"):
+    for file in ("file-diff.hxe",):
         shutil.copyfile(diff_example / file, directory / file)
     other = directory / "other.bin"
     other.write_bytes(address_bytes[:4] + bytes([address_bytes[4] ^ 0xff]) + address_bytes[5:]
@@ -4284,7 +4282,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A map fits the window, and each of its characters goes to its own bytes.
     map_example = Path(__file__).resolve().parents[1] / "examples/plugins/byte-map"
-    for file in ("byte-map.hxe", "byte-map.wasm"):
+    for file in ("byte-map.hxe",):
         shutil.copyfile(map_example / file, directory / file)
     mapped = directory / "mapped.bin"
     # Two bytes in each of the 61 x 17 characters that an 80 x 25 window shows.
@@ -4335,7 +4333,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A module that declares reads=names gets the names of the open document.
     names_example = Path(__file__).resolve().parents[1] / "examples/plugins/names-to-header"
-    for file in ("names-to-header.hxe", "names-to-header.wasm"):
+    for file in ("names-to-header.hxe",):
         shutil.copyfile(names_example / file, directory / file)
     names_path = directory / "names.h"
     with PtySession(binary, addresses, "Wasm module that reads the names",
@@ -4367,7 +4365,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A module that declares reads=image gets the sections of an executable.
     section_example = Path(__file__).resolve().parents[1] / "examples/plugins/section-entropy"
-    for file in ("section-entropy.hxe", "section-entropy.wasm"):
+    for file in ("section-entropy.hxe",):
         shutil.copyfile(section_example / file, directory / file)
     program = directory / "sections.exe"
     program_bytes = pe_goto_alignment_fixture(pe32_plus=True)
@@ -4392,7 +4390,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
 
     # A module can suggest names. F4 keeps them, and the sidecar saves them.
     nm_example = Path(__file__).resolve().parents[1] / "examples/plugins/nm-names"
-    for file in ("nm-names.hxe", "nm-names.wasm"):
+    for file in ("nm-names.hxe",):
         shutil.copyfile(nm_example / file, directory / file)
     symbols = directory / "symbols.txt"
     symbols.write_text("0000000140001010 T run_once\n0000000140002004 D lookup\n                 U exit\n",
@@ -4431,7 +4429,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"
     installed.mkdir(parents=True)
-    for file in ("int3-runs.hxe", "int3-runs.wasm"):
+    for file in ("int3-runs.hxe",):
         shutil.copyfile(example / file, installed / file)
     (installed / "zz-broken.hxe").write_text("not a manifest\n", encoding="ascii")
     with PtySession(binary, path, "Extension directory discovery, unload, and rescan",
@@ -4456,7 +4454,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     # An edit extension proposes bytes; nothing changes until the user
     # confirms, and the confirmed bytes stay pending until F9.
     edit_example = Path(__file__).resolve().parents[1] / "examples/plugins/int3-to-nop"
-    for file in ("int3-to-nop.hxe", "int3-to-nop.wasm"):
+    for file in ("int3-to-nop.hxe",):
         shutil.copyfile(edit_example / file, directory / file)
     expected = bytearray(source)
     expected[0x10:0x14] = b"\x90" * 4
@@ -7419,7 +7417,7 @@ def clipboard(binary: Path, directory: Path) -> None:
     mtime_ns = path.stat().st_mtime_ns
     examples = Path(__file__).resolve().parents[1] / "examples/plugins"
     for name in ("copy-as-c", "file-diff"):
-        for suffix in (".hxe", ".wasm"):
+        for suffix in (".hxe",):
             shutil.copyfile(examples / name / (name + suffix), directory / (name + suffix))
     with PtySession(binary, path, "Clipboard programs", editor_environment=environment) as session:
         def shows(marker: str) -> None:
@@ -7488,12 +7486,13 @@ def extension_requests(binary: Path, directory: Path) -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}"
     example = Path(__file__).resolve().parents[1] / "examples/plugins/known-file"
-    text = (example / "known-file.hxe").read_text(encoding="utf-8")
+    text = hxe_manifest(example / "known-file.hxe")
     manifest = directory / "known-file.hxe"
-    manifest.write_text(re.sub(r"(?m)^argument=.*$", f"argument=server:choice:Server:{origin}|https://other.example",
-                               text.replace("http=http://127.0.0.1:5000", f"http={origin}\nhttp=https://other.example")),
-                        encoding="utf-8")
-    shutil.copyfile(example / "known-file.wasm", directory / "known-file.wasm")
+    manifest.write_bytes(pack_fixture(
+        re.sub(r"(?m)^argument=.*$", f"argument=server:choice:Server:{origin}|https://other.example",
+               text.replace("http=http://127.0.0.1:5000", f"http={origin}\nhttp=https://other.example")),
+        hxe_module((example / "known-file.hxe").read_bytes()),
+    ))
     environment = {
         "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
         # Nothing listens there. A server on this computer needs no proxy.

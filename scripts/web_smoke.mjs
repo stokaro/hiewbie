@@ -12,6 +12,58 @@ import { fileURLToPath } from "node:url";
 
 import online from "../online-worker.mjs";
 
+// Independent fixture encoder. The application always uses the Rust HXE parser.
+const wasmHeader = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
+const manifestSection = Buffer.from("hiewbie.manifest");
+function uleb(value) {
+    const bytes = [];
+    do {
+        const low = value & 0x7f;
+        value >>>= 7;
+        bytes.push(low | (value ? 0x80 : 0));
+    } while (value);
+    return Buffer.from(bytes);
+}
+function packHxe(metadata, module = wasmHeader) {
+    const payload = Buffer.concat([uleb(manifestSection.length), manifestSection, Buffer.from(metadata)]);
+    return Buffer.concat([module, Buffer.from([0]), uleb(payload.length), payload]);
+}
+function hxeModule(artifact) {
+    assert.deepEqual(artifact.subarray(0, 8), wasmHeader);
+    let offset = 8;
+    const sections = [wasmHeader];
+    let found = 0;
+    const readLength = () => {
+        let value = 0;
+        for (let shift = 0; shift < 35; shift += 7) {
+            assert(offset < artifact.length);
+            const byte = artifact[offset++];
+            if (shift === 28) assert.equal(byte & 0xf0, 0);
+            value += (byte & 0x7f) * 2 ** shift;
+            if (!(byte & 0x80)) return value;
+        }
+        throw new Error("Invalid fixture section length");
+    };
+    while (offset < artifact.length) {
+        const start = offset;
+        const id = artifact[offset++];
+        const length = readLength();
+        const end = offset + length;
+        assert(end <= artifact.length);
+        let own = false;
+        if (id === 0) {
+            const nameLength = readLength();
+            assert(offset + nameLength <= end);
+            own = artifact.subarray(offset, offset + nameLength).equals(manifestSection);
+        }
+        if (own) found++;
+        else sections.push(artifact.subarray(start, end));
+        offset = end;
+    }
+    assert.equal(found, 1);
+    return Buffer.concat(sections);
+}
+
 const [archive, chrome = "google-chrome", screenshot, sandboxOption] = process.argv.slice(2);
 if (!archive) {
     throw new Error("Usage: node scripts/web_smoke.mjs ARCHIVE [CHROME [SCREENSHOT [--no-sandbox]]]");
@@ -3857,16 +3909,32 @@ try {
     await click("#extension-menu");
     assert((await text("#dialog-form")).includes("Original Windows HEM loader unavailable"));
     const manifest = join(directory, "extension.hxe");
-    const manifestText = "hiewbie-extension 1\nid=smoke\nname=Local complement\noperation=invert-block\n";
-    const loadManifest = async (content) => {
+    const manifestText = "hiewbie-extension 4\nkind=operation\nid=smoke\nname=Local complement\noperation=invert-block\n";
+    const loadArtifact = async (content) => {
         await writeFile(manifest, content);
         await selectFile('#dialog-form input[type="file"]', manifest);
     };
-    await loadManifest("\ufeff" + manifestText);
-    await waitStatus("Extension manifest: missing header");
+    await loadArtifact("hiewbie-extension 1\nid=smoke\nname=Old text\noperation=invert-block\n");
+    await waitStatus(".hxe must be a version 1 Core Wasm binary");
+    await click("#extension-menu");
+    await loadArtifact(wasmHeader);
+    await waitStatus(".hxe has no hiewbie.manifest section");
+    await click("#extension-menu");
+    await loadArtifact(packHxe("\ufeff" + manifestText));
+    await waitStatus("Extension manifest: missing hiewbie-extension 4 header");
     assert(!(await text("#position")).includes("EDITMODE"));
     await click("#extension-menu");
-    await loadManifest(manifestText);
+    // Unknown suffixes often have an empty MIME. A generic MIME also works;
+    // renaming the artifact does not change its embedded ID or identity.
+    await evaluate(`(() => {
+        const picker = document.querySelector('#dialog-form input[type="file"]');
+        if (picker.multiple || picker.accept !== ".hxe") throw new Error("Expected a single HXE chooser");
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([Uint8Array.from(${JSON.stringify([...packHxe(manifestText)])})],
+            "renamed-extension.HXE", {type: "application/octet-stream"}));
+        picker.files = transfer.files;
+        picker.dispatchEvent(new Event("change", {bubbles: true}));
+    })()`);
     await waitStatus("Extension registered");
     await key("F11");
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]
@@ -3936,17 +4004,15 @@ try {
     const pluginExample = fileURLToPath(new URL("../examples/plugins/int3-runs/", import.meta.url));
     const pluginDirectory = join(directory, "plugins");
     await mkdir(pluginDirectory);
-    for (const name of ["int3-runs.hxe", "int3-runs.wasm"]) {
+    for (const name of ["int3-runs.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(pluginExample, name)));
     }
     // This module's analysis loops forever: loop br 0 end.
     const spinModule = Buffer.from("0061736d01000000010a026000017f60017f017f03050400010100050401010102074b05066d656d6f72790200"
         + "0b686965776269655f61626900000d686965776269655f696e70757400010f686965776269655f616e616c797a6500020e6869657762"
         + "69655f6f757470757400030a1c04040041010b0600418080020b090003400c000b41000b040041000b", "hex");
-    await writeFile(join(pluginDirectory, "spin.wasm"), spinModule);
-    await writeFile(join(pluginDirectory, "spin.hxe"), "hiewbie-extension 2\nid=spin\nname=Spinning analysis\n"
-        + "version=1.0.0\nmodule=spin.wasm\nsha256=" + createHash("sha256").update(spinModule).digest("hex")
-        + "\ninput=window\n");
+    await writeFile(join(pluginDirectory, "spin.hxe"), packHxe(
+        "hiewbie-extension 4\nkind=plugin\nid=spin\nname=Spinning analysis\nversion=1.0.0\ninput=window\n", spinModule));
     const paddingFixture = join(directory, "int3-padding.bin");
     const padding = Buffer.alloc(0x40, 0x90);
     padding.fill(0xcc, 0x10, 0x14);
@@ -3957,9 +4023,9 @@ try {
     // The checked-in modules that ran here, with the SHA-256 of the bytes.
     const modulesRun = new Map();
     const loadPlugin = async (...names) => {
-        for (const name of names.filter((file) => file.endsWith(".wasm"))) {
+        for (const name of names.filter((file) => file.endsWith(".hxe"))) {
             const hash = createHash("sha256").update(await readFile(join(pluginDirectory, name))).digest("hex");
-            modulesRun.set(basename(name, ".wasm"), hash);
+            modulesRun.set(basename(name, ".hxe"), hash);
         }
         // A command opened from Help returns to Help when its own panel closes.
         // Loading a module must start at the editor, or the Extensions button is
@@ -3995,8 +4061,6 @@ try {
     const runEntry = (name) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
     await loadPlugin("int3-runs.hxe");
-    await waitStatus("Select int3-runs.wasm together with the manifest.");
-    await loadPlugin("int3-runs.hxe", "int3-runs.wasm");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.int3-runs.find"), "completed");
     await poll("the Wasm analysis findings", async () =>
@@ -4046,7 +4110,7 @@ try {
     assert(!((await text("#dialog-form")).includes("F4 Keep in Names")));
     await key("Escape");
     await poll("the closed empty rerun", () => evaluate('document.querySelector("#popup").hidden'));
-    await loadPlugin("spin.hxe", "spin.wasm");
+    await loadPlugin("spin.hxe");
     await waitStatus("Extension registered");
     await key("F11");
     await runEntry("Spinning analysis");
@@ -4059,7 +4123,7 @@ try {
 
     // A module's own view lists parsed fields; a row with an address goes there.
     const viewExample = fileURLToPath(new URL("../examples/plugins/mz-header/", import.meta.url));
-    for (const name of ["mz-header.hxe", "mz-header.wasm"]) {
+    for (const name of ["mz-header.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(viewExample, name)));
     }
     const peFixture = join(directory, "pe-header.bin");
@@ -4070,7 +4134,7 @@ try {
     peHeader.writeUInt16LE(0x8664, 0x84);
     await writeFile(peFixture, peHeader);
     await selectFile("#file", peFixture);
-    await loadPlugin("mz-header.hxe", "mz-header.wasm");
+    await loadPlugin("mz-header.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.mz-header.inspect"), "completed");
     await poll("the extension view", async () =>
@@ -4121,10 +4185,10 @@ try {
 
     // A row without an address opens a command, here a dialog of the page.
     const menuExample = fileURLToPath(new URL("../examples/plugins/command-menu/", import.meta.url));
-    for (const name of ["command-menu.hxe", "command-menu.wasm"]) {
+    for (const name of ["command-menu.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(menuExample, name)));
     }
-    await loadPlugin("command-menu.hxe", "command-menu.wasm");
+    await loadPlugin("command-menu.hxe");
     await waitStatus("Extension registered");
     await cdpKey("G", "KeyG", 9);
     await poll("the command menu from its suggested shortcut", async () =>
@@ -4155,10 +4219,10 @@ try {
     // A row with a link shows it first. The test keeps the URL instead of
     // opening a page of another server.
     const timeExample = fileURLToPath(new URL("../examples/plugins/pe-time/", import.meta.url));
-    for (const name of ["pe-time.hxe", "pe-time.wasm"]) {
+    for (const name of ["pe-time.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(timeExample, name)));
     }
-    await loadPlugin("pe-time.hxe", "pe-time.wasm");
+    await loadPlugin("pe-time.hxe");
     await waitStatus("Extension registered");
     await evaluate("window.openedLinks = []; window.open = (...link) => { window.openedLinks.push(link); return null; }");
     const pressRow = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
@@ -4199,7 +4263,7 @@ try {
     await cdpKey(" ", "Space", 0, " ");
     await poll("the stored private data", async () => (await extensionData()) === "0101");
     await selectFile("#file", peFixture);
-    await loadPlugin("mz-header.hxe", "mz-header.wasm");
+    await loadPlugin("mz-header.hxe");
     await waitStatus("Extension registered");
     await openHeaderView();
     assert.equal(await firstRow(), "+ DOS header");
@@ -4216,7 +4280,7 @@ try {
     // A module with input=document reads the directory at the end of the File.
     // The bytes before it exceed the 64 KiB window of the other modules.
     const archiveExample = fileURLToPath(new URL("../examples/plugins/zip-entries/", import.meta.url));
-    for (const name of ["zip-entries.hxe", "zip-entries.wasm"]) {
+    for (const name of ["zip-entries.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(archiveExample, name)));
     }
     const archiveFixture = join(directory, "entries.zip");
@@ -4239,7 +4303,7 @@ try {
     const archiveBytes = Buffer.concat([archivePrefix, localHeader, entryName, directoryEntry, entryName, endRecord]);
     await writeFile(archiveFixture, archiveBytes);
     await selectFile("#file", archiveFixture);
-    await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
+    await loadPlugin("zip-entries.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.zip-entries.browse"), "completed");
     await poll("the archive entries", async () => (await text("#dialog-title")) === "Extensions · ZIP entries");
@@ -4256,7 +4320,7 @@ try {
     const plainArchive = join(directory, "plain.zip");
     await writeFile(plainArchive, archiveBytes.subarray(archivePrefix.length));
     await selectFile("#file", plainArchive);
-    await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
+    await loadPlugin("zip-entries.hxe");
     await waitStatus("Extension registered");
     await mode("Hex");
     await key("F8");
@@ -4273,7 +4337,7 @@ try {
 
     // A module can give each finding a color.
     const imageExample = fileURLToPath(new URL("../examples/plugins/png-chunks/", import.meta.url));
-    for (const name of ["png-chunks.hxe", "png-chunks.wasm"]) {
+    for (const name of ["png-chunks.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(imageExample, name)));
     }
     const imageFixture = join(directory, "pixel.png");
@@ -4282,7 +4346,7 @@ try {
     await writeFile(imageFixture, image);
     await selectFile("#file", imageFixture);
     await mode("Hex");
-    await loadPlugin("png-chunks.hxe", "png-chunks.wasm");
+    await loadPlugin("png-chunks.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.png-chunks.inspect"), "completed");
     await poll("the chunks of the image", async () =>
@@ -4305,7 +4369,7 @@ try {
     // An extension that follows the cursor marks copies of the bytes there. The
     // worker runs it again after each move, without a request from the page.
     const followExample = fileURLToPath(new URL("../examples/plugins/same-bytes/", import.meta.url));
-    for (const name of ["same-bytes.hxe", "same-bytes.wasm"]) {
+    for (const name of ["same-bytes.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(followExample, name)));
     }
     const repeatedFixture = join(directory, "repeated.bin");
@@ -4316,7 +4380,7 @@ try {
     await writeFile(repeatedFixture, repeated);
     await selectFile("#file", repeatedFixture);
     await mode("Hex");
-    await loadPlugin("same-bytes.hxe", "same-bytes.wasm");
+    await loadPlugin("same-bytes.hxe");
     await waitStatus("Extension registered");
     // Marked bytes in the hexadecimal column, as text.
     const markedText = () => evaluate(`[...document.querySelectorAll("#viewport .extension_mark")]
@@ -4381,11 +4445,11 @@ try {
 
     // What a module derives waits in the results until the user asks for it.
     const outputExample = fileURLToPath(new URL("../examples/plugins/copy-as-c/", import.meta.url));
-    for (const name of ["copy-as-c.hxe", "copy-as-c.wasm"]) {
+    for (const name of ["copy-as-c.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(outputExample, name)));
     }
     await selectFile("#file", repeatedFixture);
-    await loadPlugin("copy-as-c.hxe", "copy-as-c.wasm");
+    await loadPlugin("copy-as-c.hxe");
     await waitStatus("Extension registered");
     await mode("Hex");
     for (const offset of ["18", "1b"]) {
@@ -4430,7 +4494,7 @@ try {
 
     // A module that declares arguments runs only after the user entered them.
     const valuesExample = fileURLToPath(new URL("../examples/plugins/dwords-in-range/", import.meta.url));
-    for (const name of ["dwords-in-range.hxe", "dwords-in-range.wasm"]) {
+    for (const name of ["dwords-in-range.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(valuesExample, name)));
     }
     const addressFixture = join(directory, "addresses.bin");
@@ -4439,7 +4503,7 @@ try {
     addresses.writeUInt32LE(0x402000, 16);
     await writeFile(addressFixture, addresses);
     await selectFile("#file", addressFixture);
-    await loadPlugin("dwords-in-range.hxe", "dwords-in-range.wasm");
+    await loadPlugin("dwords-in-range.hxe");
     await waitStatus("Extension registered");
     const openValues = async () => {
         assert.equal(await runNamed("extension.dwords-in-range.find"), "completed");
@@ -4480,10 +4544,10 @@ try {
 
     // A choice is a list in the form.
     const choiceExample = fileURLToPath(new URL("../examples/plugins/block-sum/", import.meta.url));
-    for (const name of ["block-sum.hxe", "block-sum.wasm"]) {
+    for (const name of ["block-sum.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(choiceExample, name)));
     }
-    await loadPlugin("block-sum.hxe", "block-sum.wasm");
+    await loadPlugin("block-sum.hxe");
     await waitStatus("Extension registered");
     await openApplicationMenu("Tools");
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction("extension.block-sum.checksum"))})
@@ -4539,7 +4603,7 @@ try {
 
     // One module calls the service of another one in the same session.
     for (const name of ["base64-text", "base64-decoder"]) {
-        for (const file of [`${name}.hxe`, `${name}.wasm`]) {
+        for (const file of [`${name}.hxe`]) {
             const source = fileURLToPath(new URL(`../examples/plugins/${name}/${file}`, import.meta.url));
             await writeFile(join(pluginDirectory, file), await readFile(source));
         }
@@ -4547,12 +4611,12 @@ try {
     const encodedFixture = join(directory, "encoded.bin");
     await writeFile(encodedFixture, "\0aHR0cDovL2V4YW1wbGUuY29tLw==\0");
     await selectFile("#file", encodedFixture);
-    await loadPlugin("base64-text.hxe", "base64-text.wasm");
+    await loadPlugin("base64-text.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.base64-text.inspect"), "failed");
     assert((await text('#dialog-form [role="alert"]')).includes("base64 1"));
     await key("Escape");
-    await loadPlugin("base64-decoder.hxe", "base64-decoder.wasm");
+    await loadPlugin("base64-decoder.hxe");
     await waitPlugin("Base64 decoder");
     assert.equal(await runNamed("extension.base64-text.inspect"), "completed");
     await poll("the decoded text", async () =>
@@ -4568,17 +4632,29 @@ try {
     await once(lookup, "listening");
     const lookupServer = `http://127.0.0.1:${lookup.address().port}`;
     const knownExample = fileURLToPath(new URL("../examples/plugins/known-file/", import.meta.url));
-    const knownManifest = await readFile(join(knownExample, "known-file.hxe"), "utf8");
-    await writeFile(join(pluginDirectory, "known-file.hxe"),
-        knownManifest.replaceAll("http://127.0.0.1:5000", lookupServer));
-    await writeFile(join(pluginDirectory, "known-file.wasm"),
-        await readFile(join(knownExample, "known-file.wasm")));
+    const knownManifest = await readFile(join(knownExample, "known-file.manifest"), "utf8");
+    const knownArtifact = await readFile(join(knownExample, "known-file.hxe"));
+    await writeFile(join(pluginDirectory, "known-file.hxe"), knownArtifact);
+    await writeFile(join(pluginDirectory, "known-file-local.hxe"), packHxe(
+        knownManifest.replaceAll("http://127.0.0.1:5000", lookupServer), hxeModule(knownArtifact)));
     const knownFixture = join(directory, "known.bin");
     const known = Buffer.from("known file");
     const knownPath = `/lookup/sha256/${createHash("sha256").update(known).digest("hex").toUpperCase()}`;
     await writeFile(knownFixture, known);
     await selectFile("#file", knownFixture);
-    await loadPlugin("known-file.hxe", "known-file.wasm");
+    await loadPlugin("known-file.hxe");
+    await waitStatus("Extension registered");
+    // Run the exact published artifact as well as the local-server fixture.
+    // Declining the request exercises the guest without relying on port 5000.
+    assert.equal(await runNamed("extension.known-file.lookup"), "completed");
+    await poll("the published lookup arguments", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
+    await runEntry("Run");
+    await poll("the published lookup permission", () => evaluate('Boolean(document.querySelector("#dialog-form .extension-request"))'));
+    await key("Escape");
+    await poll("the published lookup denial", async () => (await text("#dialog-form")).includes("The server was not asked"));
+    await key("Escape");
+    await selectFile("#file", knownFixture);
+    await loadPlugin("known-file-local.hxe");
     await waitStatus("Extension registered");
     const knownTitle = "Extensions · Look up the file by its hash";
     const askKnown = async () => {
@@ -4672,11 +4748,11 @@ try {
     console.log("PASS: Chromium gave a Wasm module the status of an answer, and no answer of a server that does not allow this site.");
 
     // A browser has no programs, so the module gets a refusal without a question.
-    for (const name of ["file-type.hxe", "file-type.wasm"]) {
+    for (const name of ["file-type.hxe"]) {
         const source = fileURLToPath(new URL(`../examples/plugins/file-type/${name}`, import.meta.url));
         await writeFile(join(pluginDirectory, name), await readFile(source));
     }
-    await loadPlugin("file-type.hxe", "file-type.wasm");
+    await loadPlugin("file-type.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.file-type.identify"), "completed");
     await poll("the program field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
@@ -4689,14 +4765,14 @@ try {
 
     // A long run says how far it is, and Escape still ends it.
     const entropyExample = fileURLToPath(new URL("../examples/plugins/entropy-map/", import.meta.url));
-    for (const name of ["entropy-map.hxe", "entropy-map.wasm"]) {
+    for (const name of ["entropy-map.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(entropyExample, name)));
     }
     const hugeFixture = join(directory, "huge.bin");
     await writeFile(hugeFixture, "");
     await truncate(hugeFixture, 2 ** 32);
     await selectFile("#file", hugeFixture);
-    await loadPlugin("entropy-map.hxe", "entropy-map.wasm");
+    await loadPlugin("entropy-map.hxe");
     await waitStatus("Extension registered");
     await key("F11");
     await runEntry("Entropy map");
@@ -4708,7 +4784,7 @@ try {
     // The parts that are done appear while the run goes on, and stay after it.
     await truncate(hugeFixture, 2 ** 26);
     await selectFile("#file", hugeFixture);
-    await loadPlugin("entropy-map.hxe", "entropy-map.wasm");
+    await loadPlugin("entropy-map.hxe");
     await waitStatus("Extension registered");
     await key("F11");
     await runEntry("Entropy map");
@@ -4726,7 +4802,7 @@ try {
     console.log("PASS: Chromium showed the parts of a running Wasm analysis and kept them after it was stopped.");
 
     await selectFile("#file", addressFixture);
-    await loadPlugin("entropy-map.hxe", "entropy-map.wasm");
+    await loadPlugin("entropy-map.hxe");
     await waitStatus("Extension registered");
     await key("F11");
     await runEntry("Entropy map");
@@ -4737,14 +4813,14 @@ try {
 
     // A value can be a file. The page reads it, and the module gets its content.
     const listExample = fileURLToPath(new URL("../examples/plugins/pattern-list/", import.meta.url));
-    for (const name of ["pattern-list.hxe", "pattern-list.wasm"]) {
+    for (const name of ["pattern-list.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(listExample, name)));
     }
     const patternFixture = join(directory, "patterns.txt");
     const largeFixture = join(directory, "large.txt");
     await writeFile(patternFixture, "low address: 00 10 40 ??\n");
     await writeFile(largeFixture, Buffer.alloc(1024 * 1024 + 1));
-    await loadPlugin("pattern-list.hxe", "pattern-list.wasm");
+    await loadPlugin("pattern-list.hxe");
     await waitStatus("Extension registered");
     const submitForm = () => evaluate('document.querySelector("#dialog-form button[type=submit]").click()');
     const openPatterns = async () => {
@@ -4778,7 +4854,7 @@ try {
 
     // A larger file is read in parts. This one has the highest size there is.
     const diffExample = fileURLToPath(new URL("../examples/plugins/file-diff/", import.meta.url));
-    for (const name of ["file-diff.hxe", "file-diff.wasm"]) {
+    for (const name of ["file-diff.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(diffExample, name)));
     }
     const startFixture = join(directory, "opened.bin");
@@ -4792,7 +4868,7 @@ try {
     await writeFile(tooLargeFixture, "");
     await truncate(tooLargeFixture, 64 * 1024 * 1024 + 1);
     await selectFile("#file", startFixture);
-    await loadPlugin("file-diff.hxe", "file-diff.wasm");
+    await loadPlugin("file-diff.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.file-diff.compare"), "completed");
     await poll("the field for the other file", () => evaluate(
@@ -4833,13 +4909,13 @@ try {
 
     // A map fits the dialog, and each of its characters goes to its own bytes.
     const mapExample = fileURLToPath(new URL("../examples/plugins/byte-map/", import.meta.url));
-    for (const name of ["byte-map.hxe", "byte-map.wasm"]) {
+    for (const name of ["byte-map.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(mapExample, name)));
     }
     const mapFixture = join(directory, "mapped.bin");
     await writeFile(mapFixture, Buffer.concat([Buffer.alloc(0x8000), Buffer.alloc(0x8000, 0xff)]));
     await selectFile("#file", mapFixture);
-    await loadPlugin("byte-map.hxe", "byte-map.wasm");
+    await loadPlugin("byte-map.hxe");
     await waitStatus("Extension registered");
     await key("F11");
     await runEntry("Map of the file");
@@ -4907,7 +4983,7 @@ try {
 
     // A module that declares reads=names gets the names of the open document.
     const namesExample = fileURLToPath(new URL("../examples/plugins/names-to-header/", import.meta.url));
-    for (const name of ["names-to-header.hxe", "names-to-header.wasm"]) {
+    for (const name of ["names-to-header.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(namesExample, name)));
     }
     await runNamed("view.set-mode", '{"mode":"hex"}');
@@ -4919,7 +4995,7 @@ try {
         (await namesRows()).some((row) => row.includes("lookup table")));
     await key("Escape");
     await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
-    await loadPlugin("names-to-header.hxe", "names-to-header.wasm");
+    await loadPlugin("names-to-header.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.names-to-header.export"), "completed");
     await poll("the header from the names", async () =>
@@ -4936,7 +5012,7 @@ try {
 
     // A module that declares reads=image gets the sections and the file name.
     const sectionExample = fileURLToPath(new URL("../examples/plugins/section-entropy/", import.meta.url));
-    for (const name of ["section-entropy.hxe", "section-entropy.wasm"]) {
+    for (const name of ["section-entropy.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(sectionExample, name)));
     }
     const mappedFixture = join(directory, "mapped.elf");
@@ -4952,7 +5028,7 @@ try {
     mapped.writeUInt32LE(0x80, 0x68);
     await writeFile(mappedFixture, mapped);
     await selectFile("#file", mappedFixture);
-    await loadPlugin("section-entropy.hxe", "section-entropy.wasm");
+    await loadPlugin("section-entropy.hxe");
     await waitStatus("Extension registered");
     await goto("40");
     assert.equal(await runNamed("extension.section-entropy.analyze"), "completed");
@@ -4968,12 +5044,12 @@ try {
 
     // A module can suggest names, and F4 keeps them in Names.
     const nmExample = fileURLToPath(new URL("../examples/plugins/nm-names/", import.meta.url));
-    for (const name of ["nm-names.hxe", "nm-names.wasm"]) {
+    for (const name of ["nm-names.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(nmExample, name)));
     }
     const symbolFixture = join(directory, "symbols.txt");
     await writeFile(symbolFixture, "0000000000400010 T run_once\n                 U exit\n");
-    await loadPlugin("nm-names.hxe", "nm-names.wasm");
+    await loadPlugin("nm-names.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.nm-names.import"), "completed");
     await poll("the field for the list", () => evaluate(
@@ -5008,16 +5084,14 @@ try {
         Buffer.from([0x0b, report.length + 6, 1, 0, 0x41, 0, 0x0b, report.length]),
         report,
     ]);
-    await writeFile(join(pluginDirectory, "callers.wasm"), callersModule);
-    await writeFile(join(pluginDirectory, "callers.hxe"), "hiewbie-extension 2\nid=callers\nname=Callers\n"
-        + "version=1.0.0\nmodule=callers.wasm\nsha256=" + createHash("sha256").update(callersModule).digest("hex")
-        + "\ninput=window\n");
+    await writeFile(join(pluginDirectory, "callers.hxe"), packHxe(
+        "hiewbie-extension 4\nkind=plugin\nid=callers\nname=Callers\nversion=1.0.0\ninput=window\n", callersModule));
     const jumpFixture = join(directory, "jump.bin");
     const jump = Buffer.alloc(0x40, 0x90);
     jump.set([0xeb, 0x0a], 4);
     await writeFile(jumpFixture, jump);
     await selectFile("#file", jumpFixture);
-    await loadPlugin("callers.hxe", "callers.wasm");
+    await loadPlugin("callers.hxe");
     await waitStatus("Extension registered");
     await runNamed("view.set-mode", '{"mode":"hex"}');
     const openCallers = async () => {
@@ -5045,10 +5119,10 @@ try {
 
     // An edit extension proposes bytes; the browser asks before staging them.
     const editExample = fileURLToPath(new URL("../examples/plugins/int3-to-nop/", import.meta.url));
-    for (const name of ["int3-to-nop.hxe", "int3-to-nop.wasm"]) {
+    for (const name of ["int3-to-nop.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(editExample, name)));
     }
-    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await loadPlugin("int3-to-nop.hxe");
     await waitStatus("Extension registered");
     await mode("Hex");
     await goto("8");
@@ -5092,13 +5166,13 @@ try {
     await poll("discarded proposal", async () => !(await text("#position")).includes("EDITMODE"));
     // With capability=resize a proposal can change the length of the document.
     const resizeExample = fileURLToPath(new URL("../examples/plugins/hex-to-bytes/", import.meta.url));
-    for (const name of ["hex-to-bytes.hxe", "hex-to-bytes.wasm"]) {
+    for (const name of ["hex-to-bytes.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(resizeExample, name)));
     }
     const hexFixture = join(directory, "hex.txt");
     await writeFile(hexFixture, "4D 5A 90 00 tail");
     await selectFile("#file", hexFixture);
-    await loadPlugin("hex-to-bytes.hxe", "hex-to-bytes.wasm");
+    await loadPlugin("hex-to-bytes.hxe");
     await waitStatus("Extension registered");
     await mode("Hex");
     for (const offset of ["0", "A"]) {
@@ -5125,7 +5199,7 @@ try {
     console.log("PASS: Chromium let a Wasm module shorten the document after consent.");
     // One module shows a field, marks it, leads to its bytes and corrects them.
     const checksumExample = fileURLToPath(new URL("../examples/plugins/pe-checksum/", import.meta.url));
-    for (const name of ["pe-checksum.hxe", "pe-checksum.wasm"]) {
+    for (const name of ["pe-checksum.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(checksumExample, name)));
     }
     const checksumFixture = join(directory, "checksum.exe");
@@ -5144,7 +5218,7 @@ try {
     await writeFile(checksumFixture, wrongChecksum);
     await selectFile("#file", checksumFixture);
     await mode("Hex");
-    await loadPlugin("pe-checksum.hxe", "pe-checksum.wasm");
+    await loadPlugin("pe-checksum.hxe");
     await waitStatus("Extension registered");
     const runChecksum = async (action) => {
         assert.equal(await runNamed("extension.pe-checksum.inspect"), "completed");
@@ -5186,7 +5260,7 @@ try {
     console.log("PASS: Chromium let one Wasm module show, mark, visit and correct a field, and undid the change.");
     // A function key of a view asks for a value before the module gets it.
     const libraryExample = fileURLToPath(new URL("../examples/plugins/library-symbols/", import.meta.url));
-    for (const name of ["library-symbols.hxe", "library-symbols.wasm"]) {
+    for (const name of ["library-symbols.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(libraryExample, name)));
     }
     const libraryFixture = join(directory, "symbols.a");
@@ -5198,7 +5272,7 @@ try {
         member("b.o/", Buffer.from("code"))]));
     await selectFile("#file", libraryFixture);
     await mode("Hex");
-    await loadPlugin("library-symbols.hxe", "library-symbols.wasm");
+    await loadPlugin("library-symbols.hxe");
     await waitStatus("Extension registered");
     assert.equal(await runNamed("extension.library-symbols.inspect"), "completed");
     await poll("the form of the module", () => evaluate('Boolean(document.querySelector("#dialog-form label input"))'));
@@ -5224,7 +5298,7 @@ try {
     await waitPosition("0000000000000062");
     console.log("PASS: Chromium asked for a value over the view of a Wasm module.");
     await selectFile("#file", paddingFixture);
-    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await loadPlugin("int3-to-nop.hxe");
     await waitStatus("Extension registered");
     await mode("Hex");
     for (const offset of ["8", "3F"]) {
@@ -5262,7 +5336,7 @@ try {
     await discardEdits();
     await poll("discarded saved proposal", async () => !(await text("#position")).includes("EDITMODE"));
     await selectFile("#file", paddingFixture);
-    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await loadPlugin("int3-to-nop.hxe");
     await waitStatus("Extension registered");
     await mode("Hex");
     await goto("8");
@@ -5285,7 +5359,7 @@ try {
     const examples = fileURLToPath(new URL("../examples/plugins/", import.meta.url));
     const directories = (await readdir(examples, { withFileTypes: true })).filter((entry) => entry.isDirectory());
     for (const { name } of directories) {
-        const hash = createHash("sha256").update(await readFile(join(examples, name, `${name}.wasm`))).digest("hex");
+        const hash = createHash("sha256").update(await readFile(join(examples, name, `${name}.hxe`))).digest("hex");
         assert.equal(modulesRun.get(name), hash, `the browser did not run ${name}`);
         console.log(`Extension ${name} ${hash}`);
     }

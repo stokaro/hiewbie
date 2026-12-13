@@ -17,11 +17,9 @@ The GIF adds reading time between the captured actions.
 
 ## Get the plugin
 
-Download [same-bytes.hxe](same-bytes.hxe) and [same-bytes.wasm](same-bytes.wasm)
-using **Download raw file** on each GitHub file page. Put both in one
-directory with these exact names and take both from the same revision. The
-manifest contains the module's filename and SHA-256. The module is already
-built, so you do not need to install Rust.
+Download [same-bytes.hxe](same-bytes.hxe) using **Download raw file** on GitHub.
+This one file contains the compiled plugin and its metadata. Rust is only
+needed to rebuild it. You can rename the file while keeping the `.hxe` suffix.
 
 ## Try a small input
 
@@ -38,10 +36,8 @@ The original four bytes at the cursor are not reported as a copy.
 1. Open `same-demo.bin` in [online.hiewbie.com](https://online.hiewbie.com/),
    choose **Hex** (or **Code**) in the view controls, and place the cursor at
    offset 0. The browser's **Text** view does not display extension marks.
-2. Choose **Extensions → Load manifest**. Select **both `same-bytes.hxe`
-   and `same-bytes.wasm` in one chooser**, then open them. Hold **Command**
-   on macOS or **Ctrl** on Windows/Linux to select both files.
-   Selecting them in separate dialogs does not work.
+2. Choose **Extensions → Load extension** and select `same-bytes.hxe`.
+   Click **Open** to load it.
 3. Open **Commands → Advanced commands**, select
    `extension.same-bytes.open`, and click **Run**.
 4. Move the cursor through the bytes. The resident list is replaced with the
@@ -58,9 +54,9 @@ the resident command.
 
 1. Run `hiewbie --offset 0 same-demo.bin`.
 2. Install it once with **F11** or **Ctrl+N**, then **F2**. Enter the path to
-   `same-bytes.hxe`, keep the `.wasm` beside it, and return with **Esc**.
+   `same-bytes.hxe`, press **Enter**, and return with **Esc**.
 3. Press **F1**, then **/**, type `extension.same-bytes.open`, and press
-   **Enter**. Installed manifests are discovered by this command index without
+   **Enter**. Installed extensions are discovered by this command index without
    opening F11 in later sessions.
 4. Move the cursor in Hex or Decode. The resident list follows the cursor;
    document edits update it too. **Enter** on a row navigates to that copy.
