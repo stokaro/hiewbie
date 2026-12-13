@@ -1,9 +1,15 @@
 # 0007. Portable manifests and the Windows HEM ABI
 
-> **Portable runtime research:** [ADR 0011](0011-portable-hem-runtime.md)
-> accepts a narrow restricted-interpreter direction with explicit unsupported
-> service and continuation boundaries. The defer decision below remains the
-> shipped product state: hiewbie still has no production HEM adapter.
+> **Current state:** the defer decision below is historical.
+> [ADR 0012](0012-windows-hem-helper.md) records the adapter that shipped later:
+> the Windows x64 build hosts original x86 HEM DLLs in a separate 32-bit helper
+> process for F11 and `--run-hem`. [ADR 0011](0011-portable-hem-runtime.md)
+> accepts a narrow restricted-interpreter direction for other hosts; that
+> portable runtime is not shipped yet (#516, #517). The portable plugin system
+> grew past the version 1 interface described first: version 2 WebAssembly
+> modules ([ADR 0008](0008-wasm-plugin-runtime.md)) and version 3 commands
+> with plugin ABI 2 resident views ([ADR 0013](0013-integrated-plugin-workflows.md)).
+> The rest of this record describes the state when it was decided.
 
 The portable extension interface starts with a declarative version 1 manifest.
 The host parses an explicitly selected local file and resolves one operation
@@ -76,8 +82,10 @@ and implemented.
 
 hiewbie's own cross-platform plugin system remains a separate direction.
 The data-only manifests were its first supported extension workflow.
-Version 2 manifests add read-only WebAssembly analysis modules; ADR 0008
-records their [ABI and limits](0008-wasm-plugin-runtime.md#production-analysis-abi).
+Version 2 manifests add WebAssembly analysis modules, which may propose edits
+that the user reviews; ADR 0008 records their
+[ABI and limits](0008-wasm-plugin-runtime.md#production-analysis-abi), and
+ADR 0013 the version 3 commands and resident views.
 The general-purpose API and catalog work are tracked in
 [#82](https://github.com/stokaro/hiewbie/issues/82) and
 [#83](https://github.com/stokaro/hiewbie/issues/83).
