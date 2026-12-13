@@ -2307,9 +2307,9 @@ impl<S: ByteSource> Ui<S> {
         Ok(index)
     }
 
-    /// Invoke a version 3 command through the same analysis runner as F11.
+    /// Invoke a contributed command through the same analysis runner as F11.
     /// ABI 1 is intentionally limited to one command whose argument list is
-    /// the complete legacy list; ABI 2 will remove those two restrictions.
+    /// the complete legacy list; ABI 2 supports per-command arguments.
     pub(super) fn invoke_extension_command(&mut self, id: &str) -> Result<UiAction, String> {
         let registered = self
             .extensions

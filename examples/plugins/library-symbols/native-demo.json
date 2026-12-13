@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "library-symbols",
   "title": "Hiewbie native: Symbols of a library",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "library-symbols": {
-      "manifest_sha256": "6a0a40b289437d57d0b2aff401123c2b33dcc198864a7e030149f1ce2fc31c70",
-      "module_sha256": "8539af4a5639eb1576e4ba1a907ee401305d621e908d761959180117267341c4"
+      "artifact_sha256": "0f73b0ed492d3e7ad421424109736110037df77f9e72867388b0685e332c1596"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "21212545919dd15db80090846d41042c6c378e1c355ee0aee8bce3a0d1a08b17"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type library-symbols.hxe; keep its Wasm module beside it",
+      "caption": "Type library-symbols.hxe; this file contains code and metadata",
       "visible": "library-symbols.hxe"
     },
     {
@@ -93,7 +92,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "821af2ed2b1e3abcc7d5dbcda4581b6eb14d7f06d0c9c52794a8495bf679a077"
+    "sha256": "c5bc585593c4b742ed132fd21d1c11972a19249fb8997e40d6208e57c6e012e0"
   },
   "rendering": {
     "frames": 12,
@@ -101,85 +100,85 @@
     "height": 733,
     "duration_ms": 26400,
     "hold_ms": 2200,
-    "capture_duration_ms": 2287,
-    "selected_until_ms": 2252,
+    "capture_duration_ms": 3262,
+    "selected_until_ms": 3223,
     "source_cast": "native-demo.cast",
-    "source_sha256": "821af2ed2b1e3abcc7d5dbcda4581b6eb14d7f06d0c9c52794a8495bf679a077",
+    "source_sha256": "c5bc585593c4b742ed132fd21d1c11972a19249fb8997e40d6208e57c6e012e0",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Browse a generated static-library symbol table",
-        "marker_time_ms": 368,
-        "capture_time_ms": 368,
-        "last_output_time_ms": 267
+        "marker_time_ms": 919,
+        "capture_time_ms": 929,
+        "last_output_time_ms": 807
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 368,
-        "capture_time_ms": 522,
-        "last_output_time_ms": 369
+        "marker_time_ms": 929,
+        "capture_time_ms": 1097,
+        "last_output_time_ms": 933
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 522,
-        "capture_time_ms": 677,
-        "last_output_time_ms": 523
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 1097,
+        "capture_time_ms": 1271,
+        "last_output_time_ms": 1099
       },
       {
-        "caption": "Type library-symbols.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 677,
-        "capture_time_ms": 831,
-        "last_output_time_ms": 678
+        "caption": "Type library-symbols.hxe; this file contains code and metadata",
+        "marker_time_ms": 1271,
+        "capture_time_ms": 1431,
+        "last_output_time_ms": 1274
       },
       {
         "caption": "Enter: load Symbols of a library",
-        "marker_time_ms": 831,
-        "capture_time_ms": 999,
-        "last_output_time_ms": 832
+        "marker_time_ms": 1431,
+        "capture_time_ms": 1601,
+        "last_output_time_ms": 1440
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 999,
-        "capture_time_ms": 1160,
-        "last_output_time_ms": 1034
+        "marker_time_ms": 1601,
+        "capture_time_ms": 1765,
+        "last_output_time_ms": 1637
       },
       {
         "caption": "Command index: leave the initial name filter empty",
-        "marker_time_ms": 1160,
-        "capture_time_ms": 1331,
-        "last_output_time_ms": 1173
+        "marker_time_ms": 1765,
+        "capture_time_ms": 2064,
+        "last_output_time_ms": 1779
       },
       {
         "caption": "Enter: list both symbols and their defining member",
-        "marker_time_ms": 1331,
-        "capture_time_ms": 1546,
-        "last_output_time_ms": 1428
+        "marker_time_ms": 2064,
+        "capture_time_ms": 2329,
+        "last_output_time_ms": 2164
       },
       {
         "caption": "F5: filter the existing result view",
-        "marker_time_ms": 1546,
-        "capture_time_ms": 1708,
-        "last_output_time_ms": 1547
+        "marker_time_ms": 2329,
+        "capture_time_ms": 2530,
+        "last_output_time_ms": 2334
       },
       {
         "caption": "Type SEC: filtering ignores letter case",
-        "marker_time_ms": 1708,
-        "capture_time_ms": 1868,
-        "last_output_time_ms": 1708
+        "marker_time_ms": 2530,
+        "capture_time_ms": 2750,
+        "last_output_time_ms": 2533
       },
       {
         "caption": "Enter: keep only the symbol named second",
-        "marker_time_ms": 1868,
-        "capture_time_ms": 2079,
-        "last_output_time_ms": 1965
+        "marker_time_ms": 2750,
+        "capture_time_ms": 3013,
+        "last_output_time_ms": 2855
       },
       {
         "caption": "Enter: jump to the defining member header at 62h",
-        "marker_time_ms": 2079,
-        "capture_time_ms": 2252,
-        "last_output_time_ms": 2079
+        "marker_time_ms": 3013,
+        "capture_time_ms": 3223,
+        "last_output_time_ms": 3019
       }
     ],
-    "sha256": "75d4478e0193b38fefa7480c199a6841a9564397f00db5b34e270607ca984bf3"
+    "sha256": "67b8e9c7fede880713cc27b45cc6ba78acc834026a741d1c4dd497f99f2d5b81"
   }
 }

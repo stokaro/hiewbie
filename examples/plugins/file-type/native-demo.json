@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "file-type",
   "title": "Hiewbie native: Ask a program for the file type",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "file-type": {
-      "manifest_sha256": "eebdfeca87ebd52eaa1b154c2fab76f839d5971db553e538f41ff1419b2d608f",
-      "module_sha256": "a8639b78f4ff561f15d4c79ee63346277bc4f55ff2bf91a5e9ed47dac3380e96"
+      "artifact_sha256": "6ab532bd15bdf6f0aaa86dd86f00ddca49cccab570e935fceb5ed2de2039e1f6"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "b7334448baa86f2818e92c03e6fd76ff65b26d1966bd578958407e73a70fa14f"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type file-type.hxe; keep its Wasm module beside it",
+      "caption": "Type file-type.hxe; this file contains code and metadata",
       "visible": "file-type.hxe"
     },
     {
@@ -89,7 +88,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "cd8503e0bc064b02d0e0bdf2c1a92ab10750046925ece6ab0ff8b42e5ff5db67"
+    "sha256": "b988bd95458c5173b956f1098d0474f8cfc3966d1bb7cf246120631adc7fff05"
   },
   "rendering": {
     "frames": 11,
@@ -97,79 +96,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2314,
-    "selected_until_ms": 2118,
+    "capture_duration_ms": 3487,
+    "selected_until_ms": 3288,
     "source_cast": "native-demo.cast",
-    "source_sha256": "cd8503e0bc064b02d0e0bdf2c1a92ab10750046925ece6ab0ff8b42e5ff5db67",
+    "source_sha256": "b988bd95458c5173b956f1098d0474f8cfc3966d1bb7cf246120631adc7fff05",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Identify a generated text file with the real /usr/bin/file",
-        "marker_time_ms": 404,
-        "capture_time_ms": 404,
-        "last_output_time_ms": 303
+        "marker_time_ms": 1188,
+        "capture_time_ms": 1189,
+        "last_output_time_ms": 1084
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 404,
-        "capture_time_ms": 560,
-        "last_output_time_ms": 407
+        "marker_time_ms": 1189,
+        "capture_time_ms": 1348,
+        "last_output_time_ms": 1190
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 560,
-        "capture_time_ms": 713,
-        "last_output_time_ms": 560
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 1348,
+        "capture_time_ms": 1507,
+        "last_output_time_ms": 1351
       },
       {
-        "caption": "Type file-type.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 713,
-        "capture_time_ms": 867,
-        "last_output_time_ms": 713
+        "caption": "Type file-type.hxe; this file contains code and metadata",
+        "marker_time_ms": 1507,
+        "capture_time_ms": 1667,
+        "last_output_time_ms": 1508
       },
       {
         "caption": "Enter: load Ask a program for the file type",
-        "marker_time_ms": 867,
-        "capture_time_ms": 1021,
-        "last_output_time_ms": 868
+        "marker_time_ms": 1667,
+        "capture_time_ms": 1826,
+        "last_output_time_ms": 1668
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1021,
-        "capture_time_ms": 1182,
-        "last_output_time_ms": 1056
+        "marker_time_ms": 1826,
+        "capture_time_ms": 1988,
+        "last_output_time_ms": 1861
       },
       {
         "caption": "Command index: choose the installed identification program",
-        "marker_time_ms": 1182,
-        "capture_time_ms": 1350,
-        "last_output_time_ms": 1191
+        "marker_time_ms": 1988,
+        "capture_time_ms": 2188,
+        "last_output_time_ms": 1998
       },
       {
         "caption": "Review the command before any program starts",
-        "marker_time_ms": 1350,
-        "capture_time_ms": 1556,
-        "last_output_time_ms": 1447
+        "marker_time_ms": 2188,
+        "capture_time_ms": 2654,
+        "last_output_time_ms": 2293
       },
       {
         "caption": "Enter: allow file --brief on a temporary document copy",
-        "marker_time_ms": 1556,
-        "capture_time_ms": 1771,
-        "last_output_time_ms": 1653
+        "marker_time_ms": 2654,
+        "capture_time_ms": 2921,
+        "last_output_time_ms": 2908
       },
       {
         "caption": "F1: read the plugin's program and PATH requirements",
-        "marker_time_ms": 1771,
-        "capture_time_ms": 1936,
-        "last_output_time_ms": 1772
+        "marker_time_ms": 2921,
+        "capture_time_ms": 3102,
+        "last_output_time_ms": 2922
       },
       {
         "caption": "Esc: return to the real program's result",
-        "marker_time_ms": 1936,
-        "capture_time_ms": 2118,
-        "last_output_time_ms": 1972
+        "marker_time_ms": 3102,
+        "capture_time_ms": 3288,
+        "last_output_time_ms": 3138
       }
     ],
-    "sha256": "2fa596ab94c97411eb3071fb7343de45e28c1554f88aa35cf9197862a13ec432"
+    "sha256": "53273f970cf7e37bb6d7e5faf4d7d846c0df0f8d4cb188029f6cb8ab94205ee9"
   }
 }

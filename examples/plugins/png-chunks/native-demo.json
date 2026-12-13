@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "png-chunks",
   "title": "Hiewbie native: PNG chunks",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "png-chunks": {
-      "manifest_sha256": "75859d8b6ed247624a526ac89f9b787982447097f1acb81b0b3d1967a2c08b22",
-      "module_sha256": "edad62210931c65c4f549d5adfc35970fbf8e8e127002d1310301f3bb0fc1f3c"
+      "artifact_sha256": "01f42c140a56bb1292405c6685454b9f6972c0f8d60e9d90bf24a72198fcb09d"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "27d38a5b1ea3081b147a780bab772b1e6ca7355837e2037086291ce5b3e02c76"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type png-chunks.hxe; keep its Wasm module beside it",
+      "caption": "Type png-chunks.hxe; this file contains code and metadata",
       "visible": "png-chunks.hxe"
     },
     {
@@ -81,7 +80,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "6391a5641c2161f799ea873d3af22c9f7401197f66f1d339dc677b68aed4753d"
+    "sha256": "1b1a7e3f0f7fed3a296bc3e2f70ca36d5bb6ee8822d89c39b51beff501dc2f48"
   },
   "rendering": {
     "frames": 9,
@@ -89,67 +88,67 @@
     "height": 733,
     "duration_ms": 19800,
     "hold_ms": 2200,
-    "capture_duration_ms": 1782,
-    "selected_until_ms": 1746,
+    "capture_duration_ms": 2019,
+    "selected_until_ms": 1983,
     "source_cast": "native-demo.cast",
-    "source_sha256": "6391a5641c2161f799ea873d3af22c9f7401197f66f1d339dc677b68aed4753d",
+    "source_sha256": "1b1a7e3f0f7fed3a296bc3e2f70ca36d5bb6ee8822d89c39b51beff501dc2f48",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Inspect a generated PNG with one deliberately wrong CRC",
-        "marker_time_ms": 402,
-        "capture_time_ms": 403,
-        "last_output_time_ms": 302
+        "marker_time_ms": 592,
+        "capture_time_ms": 593,
+        "last_output_time_ms": 491
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 403,
-        "capture_time_ms": 560,
-        "last_output_time_ms": 404
+        "marker_time_ms": 593,
+        "capture_time_ms": 750,
+        "last_output_time_ms": 594
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 560,
-        "capture_time_ms": 714,
-        "last_output_time_ms": 561
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 750,
+        "capture_time_ms": 943,
+        "last_output_time_ms": 751
       },
       {
-        "caption": "Type png-chunks.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 714,
-        "capture_time_ms": 871,
-        "last_output_time_ms": 715
+        "caption": "Type png-chunks.hxe; this file contains code and metadata",
+        "marker_time_ms": 943,
+        "capture_time_ms": 1098,
+        "last_output_time_ms": 944
       },
       {
         "caption": "Enter: load PNG chunks",
-        "marker_time_ms": 871,
-        "capture_time_ms": 1025,
-        "last_output_time_ms": 872
+        "marker_time_ms": 1098,
+        "capture_time_ms": 1261,
+        "last_output_time_ms": 1099
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1025,
-        "capture_time_ms": 1187,
-        "last_output_time_ms": 1061
+        "marker_time_ms": 1261,
+        "capture_time_ms": 1427,
+        "last_output_time_ms": 1299
       },
       {
         "caption": "Command index: inspect the PNG signature, chunks, and CRCs",
-        "marker_time_ms": 1187,
-        "capture_time_ms": 1413,
-        "last_output_time_ms": 1296
+        "marker_time_ms": 1427,
+        "capture_time_ms": 1650,
+        "last_output_time_ms": 1537
       },
       {
         "caption": "F3: color lengths, types and checked CRC fields",
-        "marker_time_ms": 1413,
-        "capture_time_ms": 1579,
-        "last_output_time_ms": 1414
+        "marker_time_ms": 1650,
+        "capture_time_ms": 1813,
+        "last_output_time_ms": 1651
       },
       {
         "caption": "Enter on IDAT: inspect its bytes and colored CRC",
-        "marker_time_ms": 1579,
-        "capture_time_ms": 1746,
-        "last_output_time_ms": 1580
+        "marker_time_ms": 1813,
+        "capture_time_ms": 1983,
+        "last_output_time_ms": 1814
       }
     ],
-    "sha256": "ca2e8549d7f5bec76a33535216cd872f66ed8c49545c906249cfce9ddf82e88e"
+    "sha256": "b684b2032c9202fbe6ef663efedf1de0b82eec112e29f6a67b0912b60751bac8"
   }
 }

@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "dwords-in-range",
   "title": "Hiewbie native: Dwords in a range",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "dwords-in-range": {
-      "manifest_sha256": "7a11104ec85959b4a4738d283062537a472d5b5da87effcc15bf82d81eee66b5",
-      "module_sha256": "cccf980b5b8d9accdf4e748c730ab58c8197aede0d7cfb835eaaf8a9490c1a0e"
+      "artifact_sha256": "3e774471dc5ba79c1132e7d5ac9eaf05760c9f11ae5f90942a079cd93ca43e7c"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "adc616a235ef4b27620fc9b8f37b988874355f1dab73adb2c283674ca99ce762"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type dwords-in-range.hxe; keep its Wasm module beside it",
+      "caption": "Type dwords-in-range.hxe; this file contains code and metadata",
       "visible": "dwords-in-range.hxe"
     },
     {
@@ -97,7 +96,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "d977f56cad91d0c76be9bbf9136f6213b970c94414d36ddea13f2c4804566b05"
+    "sha256": "20c273efccee719d5c6a7aae28602c0075f06fed455c76af9c7f7001df68a5bc"
   },
   "rendering": {
     "frames": 13,
@@ -105,91 +104,91 @@
     "height": 733,
     "duration_ms": 28600,
     "hold_ms": 2200,
-    "capture_duration_ms": 2355,
-    "selected_until_ms": 2319,
+    "capture_duration_ms": 2950,
+    "selected_until_ms": 2914,
     "source_cast": "native-demo.cast",
-    "source_sha256": "d977f56cad91d0c76be9bbf9136f6213b970c94414d36ddea13f2c4804566b05",
+    "source_sha256": "20c273efccee719d5c6a7aae28602c0075f06fed455c76af9c7f7001df68a5bc",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Dwords in a range: enter bounds and inspect matching values",
-        "marker_time_ms": 404,
-        "capture_time_ms": 405,
-        "last_output_time_ms": 304
+        "marker_time_ms": 542,
+        "capture_time_ms": 545,
+        "last_output_time_ms": 440
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 405,
-        "capture_time_ms": 559,
-        "last_output_time_ms": 406
+        "marker_time_ms": 545,
+        "capture_time_ms": 701,
+        "last_output_time_ms": 546
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 559,
-        "capture_time_ms": 716,
-        "last_output_time_ms": 560
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 701,
+        "capture_time_ms": 858,
+        "last_output_time_ms": 702
       },
       {
-        "caption": "Type dwords-in-range.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 716,
-        "capture_time_ms": 870,
-        "last_output_time_ms": 716
+        "caption": "Type dwords-in-range.hxe; this file contains code and metadata",
+        "marker_time_ms": 858,
+        "capture_time_ms": 1014,
+        "last_output_time_ms": 859
       },
       {
         "caption": "Enter: load Dwords in a range",
-        "marker_time_ms": 870,
-        "capture_time_ms": 1026,
-        "last_output_time_ms": 871
+        "marker_time_ms": 1014,
+        "capture_time_ms": 1179,
+        "last_output_time_ms": 1019
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1026,
-        "capture_time_ms": 1187,
-        "last_output_time_ms": 1062
+        "marker_time_ms": 1179,
+        "capture_time_ms": 1346,
+        "last_output_time_ms": 1216
       },
       {
         "caption": "Command index: open the lowest and highest value fields",
-        "marker_time_ms": 1187,
-        "capture_time_ms": 1378,
-        "last_output_time_ms": 1198
+        "marker_time_ms": 1346,
+        "capture_time_ms": 1623,
+        "last_output_time_ms": 1423
       },
       {
         "caption": "401000, Tab, 401FFF, Enter: find values in the first range",
-        "marker_time_ms": 1378,
-        "capture_time_ms": 1597,
-        "last_output_time_ms": 1478
+        "marker_time_ms": 1623,
+        "capture_time_ms": 1975,
+        "last_output_time_ms": 1735
       },
       {
         "caption": "The little-endian value 00401000 is at file offset 08h",
-        "marker_time_ms": 1597,
-        "capture_time_ms": 1597,
-        "last_output_time_ms": 1478
+        "marker_time_ms": 1975,
+        "capture_time_ms": 1975,
+        "last_output_time_ms": 1735
       },
       {
         "caption": "Esc: close the command results and return to the editor",
-        "marker_time_ms": 1597,
-        "capture_time_ms": 1759,
-        "last_output_time_ms": 1633
+        "marker_time_ms": 1975,
+        "capture_time_ms": 2142,
+        "last_output_time_ms": 2012
       },
       {
         "caption": "Command index: reopen the form with its remembered values",
-        "marker_time_ms": 1759,
-        "capture_time_ms": 1937,
-        "last_output_time_ms": 1768
+        "marker_time_ms": 2142,
+        "capture_time_ms": 2518,
+        "last_output_time_ms": 2401
       },
       {
         "caption": "401000, Tab, 402FFF, Enter: include the second value",
-        "marker_time_ms": 1937,
-        "capture_time_ms": 2152,
-        "last_output_time_ms": 2037
+        "marker_time_ms": 2518,
+        "capture_time_ms": 2745,
+        "last_output_time_ms": 2625
       },
       {
         "caption": "Down, Enter: follow 00402000 to file offset 10h",
-        "marker_time_ms": 2152,
-        "capture_time_ms": 2319,
-        "last_output_time_ms": 2152
+        "marker_time_ms": 2745,
+        "capture_time_ms": 2914,
+        "last_output_time_ms": 2746
       }
     ],
-    "sha256": "4a0aa3c47244f708d1d6e7fd971fcecfdfc78b438a8842fdcffd234fbacc3d2e"
+    "sha256": "796d6d00d93365b73625c0db2a8a3f8f83fb4a4d129ee0edd591e0f448c50d78"
   }
 }

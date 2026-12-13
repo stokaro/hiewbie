@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "base64-decoder",
   "title": "Hiewbie native: Base64 decoder",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,12 +24,10 @@
   },
   "modules": {
     "base64-decoder": {
-      "manifest_sha256": "0d2701c200334cfd8617ddd0fd57b15b7bf5492d8152c6b09e19afe4c6c9fe80",
-      "module_sha256": "578a300903bda470ad49d929164ce4be42eb54b864fb0042969ca0d110333982"
+      "artifact_sha256": "ec02b446ce52ce10bb1c729751f89eea9bfa50b8a46b961e8166dc3ca2651015"
     },
     "base64-text": {
-      "manifest_sha256": "f68adb616ceae80aa1bafc1e355355a82bbcf1217f97734e036668f7dc2a6880",
-      "module_sha256": "04b622c73bb158139487bad94a28f349461f9b986f9102ca2892d6ed0b09d3ab"
+      "artifact_sha256": "4daa01f294d07074682714d5384892b1c6e826ac369820affbbfef096f610e84"
     }
   },
   "scenario": {
@@ -37,7 +35,7 @@
     "sha256": "c33c4c6a106427669cbeddbfdc3c02764324218942ca5433d9f96b12abb35f84"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -50,11 +48,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type base64-decoder.hxe; keep its Wasm module beside it",
+      "caption": "Type base64-decoder.hxe; this file contains code and metadata",
       "visible": "base64-decoder.hxe"
     },
     {
@@ -66,11 +64,11 @@
       "visible": "Serves other extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type base64-text.hxe; keep its Wasm module beside it",
+      "caption": "Type base64-text.hxe; this file contains code and metadata",
       "visible": "base64-text.hxe"
     },
     {
@@ -101,7 +99,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "30ca09e5e636209b24338651aa2aa8272a67549f4053b40f0c63670d7482f42e"
+    "sha256": "9660aa947bec21224f95002ff03f8d9d4affc0c288f3e5688369f567cb7a181c"
   },
   "rendering": {
     "frames": 13,
@@ -109,91 +107,91 @@
     "height": 733,
     "duration_ms": 28600,
     "hold_ms": 2200,
-    "capture_duration_ms": 2076,
-    "selected_until_ms": 2041,
+    "capture_duration_ms": 2313,
+    "selected_until_ms": 2273,
     "source_cast": "native-demo.cast",
-    "source_sha256": "30ca09e5e636209b24338651aa2aa8272a67549f4053b40f0c63670d7482f42e",
+    "source_sha256": "9660aa947bec21224f95002ff03f8d9d4affc0c288f3e5688369f567cb7a181c",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Base64 decoder: provide a service to another extension",
-        "marker_time_ms": 394,
-        "capture_time_ms": 395,
-        "last_output_time_ms": 294
+        "marker_time_ms": 579,
+        "capture_time_ms": 584,
+        "last_output_time_ms": 496
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 395,
-        "capture_time_ms": 554,
-        "last_output_time_ms": 396
+        "marker_time_ms": 584,
+        "capture_time_ms": 756,
+        "last_output_time_ms": 591
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 554,
-        "capture_time_ms": 713,
-        "last_output_time_ms": 554
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 756,
+        "capture_time_ms": 913,
+        "last_output_time_ms": 758
       },
       {
-        "caption": "Type base64-decoder.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 713,
-        "capture_time_ms": 869,
-        "last_output_time_ms": 714
+        "caption": "Type base64-decoder.hxe; this file contains code and metadata",
+        "marker_time_ms": 913,
+        "capture_time_ms": 1069,
+        "last_output_time_ms": 913
       },
       {
         "caption": "Enter: load Base64 decoder",
-        "marker_time_ms": 869,
-        "capture_time_ms": 1027,
-        "last_output_time_ms": 870
+        "marker_time_ms": 1069,
+        "capture_time_ms": 1234,
+        "last_output_time_ms": 1072
       },
       {
         "caption": "The decoder serves other extensions; it has no analysis of its own",
-        "marker_time_ms": 1027,
-        "capture_time_ms": 1028,
-        "last_output_time_ms": 870
+        "marker_time_ms": 1234,
+        "capture_time_ms": 1235,
+        "last_output_time_ms": 1072
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 1028,
-        "capture_time_ms": 1181,
-        "last_output_time_ms": 1028
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 1235,
+        "capture_time_ms": 1392,
+        "last_output_time_ms": 1236
       },
       {
-        "caption": "Type base64-text.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 1181,
-        "capture_time_ms": 1335,
-        "last_output_time_ms": 1182
+        "caption": "Type base64-text.hxe; this file contains code and metadata",
+        "marker_time_ms": 1392,
+        "capture_time_ms": 1550,
+        "last_output_time_ms": 1394
       },
       {
         "caption": "Enter: load Base64 text",
-        "marker_time_ms": 1335,
-        "capture_time_ms": 1491,
-        "last_output_time_ms": 1337
+        "marker_time_ms": 1550,
+        "capture_time_ms": 1711,
+        "last_output_time_ms": 1554
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1491,
-        "capture_time_ms": 1653,
-        "last_output_time_ms": 1527
+        "marker_time_ms": 1711,
+        "capture_time_ms": 1877,
+        "last_output_time_ms": 1748
       },
       {
         "caption": "Command index: inspect text through the loaded decoder service",
-        "marker_time_ms": 1653,
-        "capture_time_ms": 1880,
-        "last_output_time_ms": 1764
+        "marker_time_ms": 1877,
+        "capture_time_ms": 2100,
+        "last_output_time_ms": 2087
       },
       {
         "caption": "The consumer received decoded text from the base64 version 1 service",
-        "marker_time_ms": 1880,
-        "capture_time_ms": 1880,
-        "last_output_time_ms": 1764
+        "marker_time_ms": 2100,
+        "capture_time_ms": 2100,
+        "last_output_time_ms": 2087
       },
       {
         "caption": "Enter: jump to the encoded bytes at 10h",
-        "marker_time_ms": 1880,
-        "capture_time_ms": 2041,
-        "last_output_time_ms": 1881
+        "marker_time_ms": 2100,
+        "capture_time_ms": 2273,
+        "last_output_time_ms": 2101
       }
     ],
-    "sha256": "2fe59eaccb42f849644ba4b458a0056b56a8514758559fcad541f85ee8ad2e27"
+    "sha256": "9e7064ea0ad056702eafdb61b99d2e53251cc95185dca250b6fd6fd1c46f5b22"
   }
 }

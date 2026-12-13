@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "zip-entries",
   "title": "Hiewbie native: ZIP entries",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "zip-entries": {
-      "manifest_sha256": "12a6f3be3c3ed6229ebe3cd0409ef64faeab19c503aaaa52c77474c18c939cf8",
-      "module_sha256": "28b898bfa7c9c1df5f3c714ee97d39fbc85eab16f3fdd861862ae1ffa7450551"
+      "artifact_sha256": "208a52911c505b30f48b8cd4e47d3d4e78ddf54f3703345bab24b7d1f6c1d8f8"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "9751850f20301aebbe06db18ee9c4b11a0586534b20c34ca993ff50d3a983752"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type zip-entries.hxe; keep its Wasm module beside it",
+      "caption": "Type zip-entries.hxe; this file contains code and metadata",
       "visible": "zip-entries.hxe"
     },
     {
@@ -89,7 +88,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "45d3e02136d51ef897503bf6ba0c1711fac0bdbe7424aa92dca121eaf186a52a"
+    "sha256": "2cfecd15d404625c0315f56459299701a99230793d4985d2cc891e67b3d12c27"
   },
   "rendering": {
     "frames": 11,
@@ -97,79 +96,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2258,
-    "selected_until_ms": 2223,
+    "capture_duration_ms": 2799,
+    "selected_until_ms": 2763,
     "source_cast": "native-demo.cast",
-    "source_sha256": "45d3e02136d51ef897503bf6ba0c1711fac0bdbe7424aa92dca121eaf186a52a",
+    "source_sha256": "2cfecd15d404625c0315f56459299701a99230793d4985d2cc891e67b3d12c27",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Browse the directory of a generated ZIP containing 400 entries",
-        "marker_time_ms": 385,
-        "capture_time_ms": 385,
-        "last_output_time_ms": 284
+        "marker_time_ms": 830,
+        "capture_time_ms": 831,
+        "last_output_time_ms": 729
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 385,
-        "capture_time_ms": 541,
-        "last_output_time_ms": 387
+        "marker_time_ms": 831,
+        "capture_time_ms": 988,
+        "last_output_time_ms": 832
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 541,
-        "capture_time_ms": 699,
-        "last_output_time_ms": 541
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 988,
+        "capture_time_ms": 1160,
+        "last_output_time_ms": 990
       },
       {
-        "caption": "Type zip-entries.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 699,
-        "capture_time_ms": 863,
-        "last_output_time_ms": 702
+        "caption": "Type zip-entries.hxe; this file contains code and metadata",
+        "marker_time_ms": 1160,
+        "capture_time_ms": 1321,
+        "last_output_time_ms": 1161
       },
       {
         "caption": "Enter: load ZIP entries",
-        "marker_time_ms": 863,
-        "capture_time_ms": 1020,
-        "last_output_time_ms": 864
+        "marker_time_ms": 1321,
+        "capture_time_ms": 1484,
+        "last_output_time_ms": 1324
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1020,
-        "capture_time_ms": 1182,
-        "last_output_time_ms": 1056
+        "marker_time_ms": 1484,
+        "capture_time_ms": 1647,
+        "last_output_time_ms": 1520
       },
       {
         "caption": "Command index: list names, sizes, and compression methods",
-        "marker_time_ms": 1182,
-        "capture_time_ms": 1421,
-        "last_output_time_ms": 1311
+        "marker_time_ms": 1647,
+        "capture_time_ms": 1903,
+        "last_output_time_ms": 1768
       },
       {
         "caption": "n: read the next page of directory entries",
-        "marker_time_ms": 1421,
-        "capture_time_ms": 1630,
-        "last_output_time_ms": 1518
+        "marker_time_ms": 1903,
+        "capture_time_ms": 2134,
+        "last_output_time_ms": 2001
       },
       {
         "caption": "p: return to the first page",
-        "marker_time_ms": 1630,
-        "capture_time_ms": 1838,
-        "last_output_time_ms": 1728
+        "marker_time_ms": 2134,
+        "capture_time_ms": 2376,
+        "last_output_time_ms": 2259
       },
       {
         "caption": "n, End: select the archive's last entry",
-        "marker_time_ms": 1838,
-        "capture_time_ms": 2054,
-        "last_output_time_ms": 1935
+        "marker_time_ms": 2376,
+        "capture_time_ms": 2593,
+        "last_output_time_ms": 2474
       },
       {
         "caption": "Enter: jump to its local ZIP header, without extracting it",
-        "marker_time_ms": 2054,
-        "capture_time_ms": 2223,
-        "last_output_time_ms": 2055
+        "marker_time_ms": 2593,
+        "capture_time_ms": 2763,
+        "last_output_time_ms": 2594
       }
     ],
-    "sha256": "f3e257b4efe6df482ff5a199a15acd57785d464550c3bc42a1b3aaadc5ec3897"
+    "sha256": "6c3e4c664164610cfc7d9e4a2077b5435c39e33836797c4ae8f82a83ec834e33"
   }
 }

@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "file-diff",
   "title": "Hiewbie native: Differences from a file",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "file-diff": {
-      "manifest_sha256": "0ad21531cd6427e1984bd301c727dd67eeece3d45e0520ef1c091b7337caa3d4",
-      "module_sha256": "1bca0e2ff96c9b99c4a3e19ddac1a580cdbc831c4825b6e7176eba4fe54d0012"
+      "artifact_sha256": "1f64a2945f30662b0e66fbe7545105ca99ea8f413816ae54be100dc84ec0d865"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "f0f12f41c6df1ed8eed2f63f0a7ed4ada9477cbd6c14197fe96756b2c451901d"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type file-diff.hxe; keep its Wasm module beside it",
+      "caption": "Type file-diff.hxe; this file contains code and metadata",
       "visible": "file-diff.hxe"
     },
     {
@@ -89,7 +88,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "adef716fdd39623da9509ebbde326c1bd83a4c41428014b1a49555cb5e221409"
+    "sha256": "f2606a85503b8a1c25c9bb614fe04684a284d0816a2438ffa4ff2b9015b21dfb"
   },
   "rendering": {
     "frames": 11,
@@ -97,79 +96,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2171,
-    "selected_until_ms": 2135,
+    "capture_duration_ms": 2741,
+    "selected_until_ms": 2705,
     "source_cast": "native-demo.cast",
-    "source_sha256": "adef716fdd39623da9509ebbde326c1bd83a4c41428014b1a49555cb5e221409",
+    "source_sha256": "f2606a85503b8a1c25c9bb614fe04684a284d0816a2438ffa4ff2b9015b21dfb",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Compare two generated files at the same offsets",
-        "marker_time_ms": 458,
-        "capture_time_ms": 458,
-        "last_output_time_ms": 357
+        "marker_time_ms": 1010,
+        "capture_time_ms": 1014,
+        "last_output_time_ms": 907
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 458,
-        "capture_time_ms": 619,
-        "last_output_time_ms": 459
+        "marker_time_ms": 1014,
+        "capture_time_ms": 1193,
+        "last_output_time_ms": 1016
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 619,
-        "capture_time_ms": 773,
-        "last_output_time_ms": 619
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 1193,
+        "capture_time_ms": 1357,
+        "last_output_time_ms": 1197
       },
       {
-        "caption": "Type file-diff.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 773,
-        "capture_time_ms": 927,
-        "last_output_time_ms": 774
+        "caption": "Type file-diff.hxe; this file contains code and metadata",
+        "marker_time_ms": 1357,
+        "capture_time_ms": 1512,
+        "last_output_time_ms": 1358
       },
       {
         "caption": "Enter: load Differences from a file",
-        "marker_time_ms": 927,
-        "capture_time_ms": 1087,
-        "last_output_time_ms": 928
+        "marker_time_ms": 1512,
+        "capture_time_ms": 1669,
+        "last_output_time_ms": 1513
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1087,
-        "capture_time_ms": 1249,
-        "last_output_time_ms": 1123
+        "marker_time_ms": 1669,
+        "capture_time_ms": 1831,
+        "last_output_time_ms": 1704
       },
       {
         "caption": "Command index: choose the second file to compare",
-        "marker_time_ms": 1249,
-        "capture_time_ms": 1426,
-        "last_output_time_ms": 1267
+        "marker_time_ms": 1831,
+        "capture_time_ms": 2005,
+        "last_output_time_ms": 1845
       },
       {
         "caption": "Choose other-build.bin: two changed ranges",
-        "marker_time_ms": 1426,
-        "capture_time_ms": 1591,
-        "last_output_time_ms": 1427
+        "marker_time_ms": 2005,
+        "capture_time_ms": 2165,
+        "last_output_time_ms": 2006
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 1591,
-        "capture_time_ms": 1806,
-        "last_output_time_ms": 1689
+        "marker_time_ms": 2165,
+        "capture_time_ms": 2377,
+        "last_output_time_ms": 2265
       },
       {
         "caption": "F3: mark both changed ranges in the byte views",
-        "marker_time_ms": 1806,
-        "capture_time_ms": 1969,
-        "last_output_time_ms": 1807
+        "marker_time_ms": 2377,
+        "capture_time_ms": 2541,
+        "last_output_time_ms": 2377
       },
       {
         "caption": "Enter: jump to the second difference at offset 40h",
-        "marker_time_ms": 1969,
-        "capture_time_ms": 2135,
-        "last_output_time_ms": 1970
+        "marker_time_ms": 2541,
+        "capture_time_ms": 2705,
+        "last_output_time_ms": 2542
       }
     ],
-    "sha256": "173e8abcd4be0dd039dddee2afacde4d87b4aa8bfbe91ae8d21fd07ca79da96e"
+    "sha256": "1e6d268bbe6c2f736a911b3f8b7eecdf3d82198108f672a83c04ef579b73a864"
   }
 }

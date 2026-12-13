@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "pe-time",
   "title": "Hiewbie native: PE link time",
-  "source_commit": "3729872df2a6e69b7ef5d0dc3b04fc222b03447e",
-  "binary_sha256": "872b3e071dbbdb50548566e99b73180aa6e81185ae4ef5521c33b58f658c250b",
+  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
+  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "6.18.64"
   },
   "terminal": {
     "width": 80,
@@ -24,8 +24,7 @@
   },
   "modules": {
     "pe-time": {
-      "manifest_sha256": "20f183fd7611827745f0854d1a06f35d7b17ad38d8388db801798e5710ca7c00",
-      "module_sha256": "2c6b527a95f288593bab8a1e6aaec5fab276fe56c4269facf72ad70f3b861181"
+      "artifact_sha256": "31cf8293bea3c9cee2ceec850c51f3bd38b35916bbc8a4d40734fe64cae57957"
     }
   },
   "scenario": {
@@ -33,7 +32,7 @@
     "sha256": "e2682c4a12569f6b8b2ad84f0f554df1b80cb240a1010afd6138220a13f0f5e2"
   },
   "producer": {
-    "recorder_sha256": "7b641d687c277695a5c5fd840cddb283654fcd0ff37e332fab9d49fa907ddc43",
+    "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
     "renderer_sha256": "bf1a76ec5ba986c3c85368f790be932d4726d013ba1e93f3c8d39765d2f09a90"
   },
   "checks": [
@@ -46,11 +45,11 @@
       "visible": "Extensions"
     },
     {
-      "caption": "F2: choose the plugin manifest",
+      "caption": "F2: choose the HXE extension",
       "visible": "Path:"
     },
     {
-      "caption": "Type pe-time.hxe; keep its Wasm module beside it",
+      "caption": "Type pe-time.hxe; this file contains code and metadata",
       "visible": "pe-time.hxe"
     },
     {
@@ -89,7 +88,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "7b76e296bf1723522c53e00642114e39e2189834f421cd5fba6b18ffc026a3b3"
+    "sha256": "934eca3195a50a59333dd4f1402a3dcea436ef41855ac7b2ebae7464b74bccbb"
   },
   "rendering": {
     "frames": 11,
@@ -97,79 +96,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2256,
-    "selected_until_ms": 2058,
+    "capture_duration_ms": 2480,
+    "selected_until_ms": 2280,
     "source_cast": "native-demo.cast",
-    "source_sha256": "7b76e296bf1723522c53e00642114e39e2189834f421cd5fba6b18ffc026a3b3",
+    "source_sha256": "934eca3195a50a59333dd4f1402a3dcea436ef41855ac7b2ebae7464b74bccbb",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Read a generated PE link time and review its optional actions",
-        "marker_time_ms": 376,
-        "capture_time_ms": 376,
-        "last_output_time_ms": 275
+        "marker_time_ms": 560,
+        "capture_time_ms": 563,
+        "last_output_time_ms": 457
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 376,
-        "capture_time_ms": 531,
-        "last_output_time_ms": 377
+        "marker_time_ms": 563,
+        "capture_time_ms": 729,
+        "last_output_time_ms": 568
       },
       {
-        "caption": "F2: choose the plugin manifest",
-        "marker_time_ms": 531,
-        "capture_time_ms": 685,
-        "last_output_time_ms": 531
+        "caption": "F2: choose the HXE extension",
+        "marker_time_ms": 729,
+        "capture_time_ms": 887,
+        "last_output_time_ms": 730
       },
       {
-        "caption": "Type pe-time.hxe; keep its Wasm module beside it",
-        "marker_time_ms": 685,
-        "capture_time_ms": 842,
-        "last_output_time_ms": 686
+        "caption": "Type pe-time.hxe; this file contains code and metadata",
+        "marker_time_ms": 887,
+        "capture_time_ms": 1045,
+        "last_output_time_ms": 889
       },
       {
         "caption": "Enter: load PE link time",
-        "marker_time_ms": 842,
-        "capture_time_ms": 1002,
-        "last_output_time_ms": 844
+        "marker_time_ms": 1045,
+        "capture_time_ms": 1204,
+        "last_output_time_ms": 1047
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1002,
-        "capture_time_ms": 1163,
-        "last_output_time_ms": 1037
+        "marker_time_ms": 1204,
+        "capture_time_ms": 1367,
+        "last_output_time_ms": 1240
       },
       {
         "caption": "Command index: read the COFF TimeDateStamp as UTC",
-        "marker_time_ms": 1163,
-        "capture_time_ms": 1382,
-        "last_output_time_ms": 1273
+        "marker_time_ms": 1367,
+        "capture_time_ms": 1598,
+        "last_output_time_ms": 1485
       },
       {
         "caption": "Review the documentation URL without opening it",
-        "marker_time_ms": 1382,
-        "capture_time_ms": 1545,
-        "last_output_time_ms": 1383
+        "marker_time_ms": 1598,
+        "capture_time_ms": 1764,
+        "last_output_time_ms": 1600
       },
       {
         "caption": "Esc: cancel the link request; no external page is opened",
-        "marker_time_ms": 1545,
-        "capture_time_ms": 1717,
-        "last_output_time_ms": 1581
+        "marker_time_ms": 1764,
+        "capture_time_ms": 1942,
+        "last_output_time_ms": 1801
       },
       {
         "caption": "Review the modification-time change for this generated file",
-        "marker_time_ms": 1717,
-        "capture_time_ms": 1879,
-        "last_output_time_ms": 1718
+        "marker_time_ms": 1942,
+        "capture_time_ms": 2110,
+        "last_output_time_ms": 1944
       },
       {
         "caption": "Enter: give the fixture its displayed link time",
-        "marker_time_ms": 1879,
-        "capture_time_ms": 2058,
-        "last_output_time_ms": 1881
+        "marker_time_ms": 2110,
+        "capture_time_ms": 2280,
+        "last_output_time_ms": 2113
       }
     ],
-    "sha256": "bc7205d580a35d77a8ee066b709eaeae04cdf2e03411fb00d21f3d120e12390c"
+    "sha256": "82d1976d06412e4241687ca1f47b473d79ddeac712c4c60635c476435de5221b"
   }
 }
