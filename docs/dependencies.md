@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`11ce9622881a316723059af8568a55903800c53c`, derived from the upstream revision
+`fc654bde7cbb14045d0f0713528bb8fb2d319262`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
@@ -71,6 +71,9 @@ syscall stacks, and an exhausted scheduler as stable machine errors instead of
 entering incomplete handlers or panicking. The original-module profile retains
 the measured 22-service allowlist; a separate generated-fixture profile adds
 only the 16 deterministic compiler-runtime services its regression reaches.
+Guest heap exhaustion and invalid, duplicate, or oversized allocation requests
+return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation
+when it cannot reserve a replacement.
 
 The generated DLL regression is intentionally ignored by an ordinary host
 test because its `i686-pc-windows-msvc` artifact is not present on every host.

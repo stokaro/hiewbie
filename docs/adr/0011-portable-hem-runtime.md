@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`11ce9622881a316723059af8568a55903800c53c`. Maintaining the narrow fork
+`fc654bde7cbb14045d0f0713528bb8fb2d319262`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -279,6 +279,13 @@ and targets. Invalid or overlapping external layout is rejected before guest
 memory is changed. The Windows fibers API-set contract reached by the generated
 fixture is resolved internally to the existing `kernel32` implementation; it
 does not grant a filesystem read for the API-set DLL name.
+
+The fork's process heap records exact live allocations. Exhaustion, oversized
+requests, invalid pointers, and double frees now return Win32 failure values
+without panicking or reading an attacker-selected header. A failed
+`HeapReAlloc` preserves the old allocation, and released neighbors coalesce for
+reuse. This bounds the original-module `HeapAlloc`/`HeapFree` path and the
+generated fixture's `HeapReAlloc` path to the configured guest memory.
 
 ### Host matrix
 
