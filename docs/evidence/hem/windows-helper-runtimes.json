@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "purpose": "Public HEM modules that need the Visual C++ 2010 runtime or Python 2.7, through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
-  "source_commit": "ccb1edd79e3f0dd8de80818de65e828cca9c8c5d",
+  "purpose": "Public HEM modules that need the Visual C++ 2010 runtime, Python 2.7 or Python 3, through the native 32-bit hiewbie helper on Windows x64 (WOW64)",
+  "source_commit": "e597287b5b3751fc09549cac8948214f2dd65e35",
   "reproduction": "scripts/hem_windows_reference.py",
   "host": {
     "os": [
@@ -10,13 +10,16 @@
       "    UBR    REG_DWORD    0x157b",
       "AMD64 "
     ],
-    "container": "hiewbie-hem-rt5 (buster-home-win, Hyper-V isolation, servercore:ltsc2022)",
+    "container": "hiewbie-hem-rt6 (buster-home-win, Hyper-V isolation, servercore:ltsc2022)",
     "programs": {
       "hiewbie.exe": {
-        "sha256": "aa11958a6a132b339e017c1dcd8a986943e6caa10a5af7450212d21162e6901f"
+        "sha256": "ac21910db1cd7ec08308b0e5617fd880c9b660e9420baac57516fc582ac18d48"
       },
       "hiewbie-hem-host.exe": {
-        "sha256": "a854c9bdbc4f957d898fb2b5cdf79fedd8e66ce0ee8c34afb5e0d1baf1a298be"
+        "sha256": "759bf5862a84922cec92f41e65b35a71c0bc5195adfc641935bbaff88e40cdc3"
+      },
+      "hiewbie_hem_host.pdb": {
+        "sha256": "a96c62c9f5fc946f7d27edb0f0ddcb711d42e6323a3ce3218ecd0bac3c03e807"
       }
     }
   },
@@ -29,14 +32,43 @@
     },
     "pe.exe": {
       "description": "PE32 copy of the helper built for this run",
-      "size": 307712,
-      "sha256": "a854c9bdbc4f957d898fb2b5cdf79fedd8e66ce0ee8c34afb5e0d1baf1a298be",
+      "size": 317952,
+      "sha256": "759bf5862a84922cec92f41e65b35a71c0bc5195adfc641935bbaff88e40cdc3",
+      "unchanged": true
+    },
+    "files.zip": {
+      "description": "ZIP with hiewbie.txt stored and lines.txt deflated",
+      "size": 263,
+      "sha256": "074665aca251e71fba267e6e5861d806ed97bdc4ba4d0bd5495d9dedd0148fed",
+      "unchanged": true
+    },
+    "boot.iso": {
+      "description": "ISO 9660 image with an El Torito catalog in sector 20 and a boot image at RBA 21",
+      "size": 45056,
+      "sha256": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0",
+      "unchanged": true
+    },
+    "probe.lib": {
+      "description": "COFF library with both linker members and one i386 object with two symbols",
+      "size": 404,
+      "sha256": "99b7eb5e04268071407ececb0de30f46a817d24a457b4aea757402d7ebb20bf4",
+      "unchanged": true
+    },
+    "orig.bin": {
+      "description": "data.bin with bytes 10, 20 and 30 XORed with 5A",
+      "size": 256,
+      "sha256": "59979d7372d9b6eb18503b17e5c9b94983ae91d7cc545c76a1838f72488a27eb",
       "unchanged": true
     },
     "zlib.bin": {
       "description": "zlib stream of 64 copies of one test line",
       "size": 48,
       "sha256": "79d659cdacd82adab17ace2142a2f1d59168b7421eaa924d28009ca0e4b9af4a",
+      "unchanged": true
+    },
+    "ver.dll": {
+      "description": "%SystemRoot%\\SysWOW64\\version.dll of the container",
+      "sha256": "31aeb78ac5969642d7785f7edb3c7860f7430618cf6bc9b21c63e6a77c328f22",
       "unchanged": true
     }
   },
@@ -50,12 +82,21 @@
       "install_exit_code": 0
     },
     "python-2.7.18.msi": {
-      "description": "Python 2.7.18 (32-bit), for pyhiew",
+      "description": "Python 2.7.18 (32-bit), for pyhiew 0.30",
       "url": "https://www.python.org/ftp/python/2.7.18/python-2.7.18.msi",
       "sha256": "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
       "expected_sha256": "d901802e90026e9bad76b8a81f8dd7e43c7d7e8269d9281c9e9df7a9c40480a9",
       "signature": "Valid",
       "install_exit_code": 0
+    },
+    "python-3.15.3-embed-win32.zip": {
+      "description": "Python 3.15.3 embeddable package (32-bit), for pyhiew 0.5.1",
+      "url": "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-win32.zip",
+      "sha256": "182d117abedca7bc2741039fef538c4048c144262ea421cff82bf3252b6db55c",
+      "expected_sha256": "182d117abedca7bc2741039fef538c4048c144262ea421cff82bf3252b6db55c",
+      "signature": "Valid",
+      "install_exit_code": 0,
+      "signed_file": "py3\\python315.dll"
     }
   },
   "modules": {
@@ -148,6 +189,127 @@
       "archive_sha256": "39eac30142872470e3601498caf9f7ef78b6cccf00f36e4b594afbaf99ed7686",
       "member": "pyhiew.hem",
       "sha256": "92e94fbc920f5f6e8b5405751bca8ea2fcd2fdb8c6291d96d66192e2afd1ec0d"
+    },
+    "PeVerify": {
+      "archive": "https://www.hiew.ru/files/PeVerify043.zip",
+      "archive_sha256": "c5264cbf372fcc4048d87bd19b6178038130caa4a79f9b44107b29febb60fbb3",
+      "member": "PeVerify.hem",
+      "sha256": "921681e852ce8b04f6e1fb7de5b9bcd9b21ea7ee4f5159874fd7a090788e2be6"
+    },
+    "NamesPeMap": {
+      "archive": "https://www.hiew.ru/files/NamesPeMap130.zip",
+      "archive_sha256": "a8d38166b0839884066e6816128628d2326dbd527dffec60d923e3addb0da0a9",
+      "member": "NamesPeMap.hem",
+      "sha256": "bffa3c45e75bad390ef86aadab0779d60a3825abfed07d5d61496757118fb069"
+    },
+    "WhereComesFrom": {
+      "archive": "https://www.hiew.ru/files/WhereComesFrom202.zip",
+      "archive_sha256": "919f47b89a6df40c3aee71ba3cb25a7b99a3f9288449944747afb5b1862f7983",
+      "member": "WhereComesFrom.hem",
+      "sha256": "07abae769ab2f4915a9b57bf8e63f5e2459c54dfa491a2e8e6ee775c73b01af6"
+    },
+    "PESniffer": {
+      "archive": "https://www.hiew.ru/files/PESniffer102.zip",
+      "archive_sha256": "149551cdcd9c75e789c68cc16baaeb50603faa2bd8c687bce4d25bc33b8e189c",
+      "member": "Hem/PESniffer.hem",
+      "sha256": "c1658fdbbd320e2591b8518064d080cc321d63512a125b0c1ac809b9a3fbe49f"
+    },
+    "LoadMapEx": {
+      "archive": "https://www.hiew.ru/files/LoadMapEx100.zip",
+      "archive_sha256": "5e1a564282bedbfe42b47df838098a34ef249a4cca454dc1531e0203e5e53575",
+      "member": "LoadMapEx.hem",
+      "sha256": "944007c19d896f93427d93b48ce06426096510e05d258bcd0feb02f75bddf036"
+    },
+    "CheckSumAdjust": {
+      "archive": "https://www.hiew.ru/files/CheckSumAdjust133.zip",
+      "archive_sha256": "54afa4a7cd8446bf4bb79ac2643776f6aa397704e7e377d69bad8c51a9a074ac",
+      "member": "CheckSumAdjust.hem",
+      "sha256": "34ff7652b7904c2986673f7418ef3c4706b3e0eb31933aad05949078592feeed"
+    },
+    "AddBlock": {
+      "archive": "https://www.hiew.ru/files/AddBlock.zip",
+      "archive_sha256": "e53381d777b6a835c5c302ee1dfebf44db47ae974cfea2cb1796e7e064ee7e8d",
+      "member": "AddBlock.hem",
+      "sha256": "1e4eb4d3bd9894ed5f6899e0cd40e2bd8dbbc2a2a5e4a4d8b8cecc40ee3253eb"
+    },
+    "SubBlock": {
+      "archive": "https://www.hiew.ru/files/AddBlock.zip",
+      "archive_sha256": "e53381d777b6a835c5c302ee1dfebf44db47ae974cfea2cb1796e7e064ee7e8d",
+      "member": "SubBlock.hem",
+      "sha256": "782dfef53b29871944d726fc2c0baf7334b69cf61323b688015c87f64ec53495"
+    },
+    "DSymLoad": {
+      "archive": "https://www.hiew.ru/files/DSymLoad0105.zip",
+      "archive_sha256": "45f99e1521a9def14b0a7afb965f8ba2563a279479d17215a812d3fd77447cc3",
+      "member": "DSymLoad.hem",
+      "sha256": "e1291839697386548f55a601321b574311a0f7d2267a09a27985fd5c137fb338"
+    },
+    "ElTorito": {
+      "archive": "https://www.hiew.ru/files/ElTorito100.zip",
+      "archive_sha256": "241fcdd3373af61c11b2d88cf4f3cfd3c88c64011b6ae708ebfc708274b3f4ae",
+      "member": "ElTorito.hem",
+      "sha256": "25e2369e47857ea947a985169769d7aeeb1b76cd27f5dcf6fd81f56119c96f5f"
+    },
+    "FileWalker": {
+      "archive": "https://www.hiew.ru/files/FileWalker112.zip",
+      "archive_sha256": "01d60abd35d925bc2bf73ef8ffe9f65acdc37007f3e266a6ec217d5665775e5c",
+      "member": "FileWalker.hem",
+      "sha256": "0850763db03154ec5930d9fcdf9ff9b4cadc458349850924c582e1093f056d42"
+    },
+    "HashCalc": {
+      "archive": "https://www.hiew.ru/files/HashCalc.zip",
+      "archive_sha256": "ef9940d04b8601576502974e71433557209f2dd2a24ff5e817a1ab89d8cc9983",
+      "member": "HashCalc.hem",
+      "sha256": "7ee478f9968713e145c056701e7b9916ce5784a649bae0cfd64ade3e5b367cec"
+    },
+    "LibView": {
+      "archive": "https://www.hiew.ru/files/LibView101.zip",
+      "archive_sha256": "09e2b48ec0429671188ba0f675a5e71afda4d60d6ec47abbb00445fc92c3b536",
+      "member": "LibView.hem",
+      "sha256": "d160390cb7cc40bb331a5bab83adfb416c5a49523a96b7b0a4d496a8dec4c2fc"
+    },
+    "MSVCUndec": {
+      "archive": "https://www.hiew.ru/files/MSVCUndec10.zip",
+      "archive_sha256": "abbd4aaa74bc2126d0f0ddcbf4e50ae308d631a1370fe5940d7a9c1d51b1489a",
+      "member": "MSVCUndec.hem",
+      "sha256": "f193901a9266a4188dcae7f0bb95ee688e3b6fe76de78ad8b200bba0e485c74f"
+    },
+    "MapAndJump": {
+      "archive": "https://www.hiew.ru/files/MapAndJump.zip",
+      "archive_sha256": "48ef98f36b6f61c27961e1b96849e8317849b9faba5bd185d4c3fd8231de9d7f",
+      "member": "MapAndJump.hem",
+      "sha256": "72722c1b59bb6ad2a37c0315db3a9154cbbd0d0fbded7309926860de5ebe302a"
+    },
+    "mbytes2csrc": {
+      "archive": "https://www.hiew.ru/files/mbytes2csrc.zip",
+      "archive_sha256": "081549f91643d72c87f66734e0671ab3a30741a9641b2ffeecccabef0f581f4c",
+      "member": "mbytes2csrc.hem",
+      "sha256": "805d732704aa414c42b846f552b78aa5e3109901eb22c906506c92a3c06ddc69"
+    },
+    "TempLuator": {
+      "archive": "https://www.hiew.ru/files/TempLuator103.zip",
+      "archive_sha256": "c05219045023b63bb0a63ae41c8da83322b9f4f709a6185379eff833f9db20f1",
+      "member": "Hem/TempLuator.hem",
+      "sha256": "ec5f149ba98ccc6fa020695cc9a61fc4e822041ce9a1f1490f81525a69ff1e8e"
+    },
+    "VerInfoX": {
+      "archive": "https://www.hiew.ru/files/VerInfoX.zip",
+      "archive_sha256": "194130e9b71d37e12d6f4d6685bee40ed9a7e6d7334dd3a9183d343e5496aa85",
+      "member": "verinfox.hem",
+      "sha256": "7b87fe9b55f20587a9f362e1b1bd2112c81e181ff5588df174812804e2f4081f"
+    },
+    "KeyHelp": {
+      "archive": "https://github.com/taviso/hiewkey/releases/download/v0.1/hiewkey.zip",
+      "archive_sha256": "0f161b5f665665dcaa8d54632db69503a12804caa50fb6bae7e553c4292a55d7",
+      "member": "keyhelp.hem",
+      "sha256": "afb84a43da6a499e9c6571eb8fddcd0f1b05d47153420e2a230716d7ce2d6901"
+    },
+    "pyhiew-0.5.1": {
+      "archive": "https://github.com/0xeb/pyhiew/releases/download/v0.5.1/pyhiew-v0.5.1.zip",
+      "archive_sha256": "9e515cbb584ba1a68913725c9bec0ea49eb74a1bcc4ab7d07bb41f2fdee21757",
+      "member": "pyhiew.hem",
+      "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+      "programs_folder": "py3"
     }
   },
   "scenarios": [
@@ -217,7 +379,7 @@
           "message": "Showing a modal dialog box or form when the application is not running in UserInteractive mode is not a valid operation. Specify the ServiceNotification or DefaultDesktopOnly style to display a notification from a service application."
         },
         {
-          "count": 1202,
+          "count": 1242,
           "type": "System.NullReferenceException",
           "message": "Object reference not set to an instance of an object."
         }
@@ -529,12 +691,1504 @@
         "proposed_edit": null
       },
       "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-browser",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "Esc"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "Esc",
+            "result": 0
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-hello",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "10",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "10",
+            "result": 10
+          },
+          {
+            "service": "Message",
+            "title": "Hello",
+            "text": [
+              "Hello from PyHiew!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-read",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "14",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "14",
+            "result": 14
+          },
+          {
+            "service": "Message",
+            "title": "First 16 bytes",
+            "text": [
+              "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-getstring",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "8",
+        "--hem-answer",
+        "text:hiewbie",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "8",
+            "result": 8
+          },
+          {
+            "service": "GetString",
+            "title": "Enter your name:",
+            "text": [
+              "Anonymous"
+            ],
+            "answer": "text:hiewbie",
+            "result": 1
+          },
+          {
+            "service": "Message",
+            "title": "Hello",
+            "text": [
+              "Hello, hiewbie!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-version",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "16",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "16",
+            "result": 16
+          },
+          {
+            "service": "Window",
+            "title": "Version Info",
+            "text": [
+              "Hiew: 8.63",
+              "SDK: 0.54",
+              "PyHiew: 0.5.1"
+            ],
+            "answer": "Enter",
+            "result": 0
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-getdata",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--offset",
+        "20",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "7",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "7",
+            "result": 7
+          },
+          {
+            "service": "Window",
+            "title": "File Data",
+            "text": [
+              "Filename: C:\\probe\\data.bin",
+              "Length: 256",
+              "Offset: 0x20",
+              "Mark1: 0xFFFFFFFFFFFFFFFF",
+              "Mark2: 0xFFFFFFFFFFFFFFFF",
+              "Selection size: 0"
+            ],
+            "answer": "Enter",
+            "result": 0
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-names",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--offset",
+        "20",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "12",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "12",
+            "result": 12
+          },
+          {
+            "service": "Window",
+            "title": "Names Demo",
+            "text": [
+              "Local names: 3",
+              "Global names: 3",
+              "Total: 3",
+              "",
+              "LocalName at 0x85 (local=True)",
+              "GlobalName at 0x84",
+              "LocalName (local) at 0x85",
+              "LocalName not found as global (correct!)",
+              "GlobalName not found as local (correct!)"
+            ],
+            "answer": "Enter",
+            "result": 0
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null,
+        "labels": [
+          {
+            "kind": "name",
+            "offset": "20",
+            "text": "mark_20"
+          },
+          {
+            "kind": "comment",
+            "offset": "20",
+            "text": "This is a global comment"
+          },
+          {
+            "kind": "comment",
+            "offset": "21",
+            "local": "21",
+            "text": "This is a local comment"
+          },
+          {
+            "kind": "name",
+            "offset": "84",
+            "text": "GlobalName"
+          },
+          {
+            "kind": "name",
+            "offset": "85",
+            "local": "85",
+            "text": "LocalName"
+          }
+        ]
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-block",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "5",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "5",
+            "result": 5
+          },
+          {
+            "service": "Message",
+            "title": "Done",
+            "text": [
+              "Marked bytes 0x00-0xFF"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-find",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "6",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "6",
+            "result": 6
+          },
+          {
+            "service": "Message",
+            "title": "Found",
+            "text": [
+              "First match at 0x421"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Message",
+            "title": "Found",
+            "text": [
+              "Next match at 0x422"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Message",
+            "title": "Found",
+            "text": [
+              "Previous match at 0x422"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-menu",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "11",
+        "--hem-answer",
+        "3",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "Esc",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "11",
+            "result": 11
+          },
+          {
+            "service": "Menu",
+            "title": "Menu title",
+            "text": [
+              "Line 0",
+              "Line 1",
+              "Line 2",
+              "Line 3",
+              "Line 4",
+              "Line 5",
+              "Line 6",
+              "Line 7",
+              "Line 8",
+              "Line 9"
+            ],
+            "answer": "3",
+            "result": 3
+          },
+          {
+            "service": "Message",
+            "title": "Selection",
+            "text": [
+              "n=2 k=0"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Menu",
+            "title": "Menu title",
+            "text": [
+              "Line 0",
+              "Line 1",
+              "Line 2",
+              "Line 3",
+              "Line 4",
+              "Line 5",
+              "Line 6",
+              "Line 7",
+              "Line 8",
+              "Line 9"
+            ],
+            "answer": "Esc",
+            "result": 0
+          },
+          {
+            "service": "Message",
+            "title": "Selection",
+            "text": [
+              "n=-1 k=0"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-window",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "18",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "F1",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "F10"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "18",
+            "result": 18
+          },
+          {
+            "service": "Window",
+            "title": "Window Title",
+            "text": [
+              "This is a simple window.",
+              "With multiple lines.",
+              "Press any key to close."
+            ],
+            "answer": "Enter",
+            "result": 0
+          },
+          {
+            "service": "Window",
+            "title": "Window with Keys",
+            "text": [
+              "Line 0",
+              "Line 1",
+              "Line 2",
+              "Line 3",
+              "Line 4",
+              "Line 5",
+              "Line 6",
+              "Line 7",
+              "Line 8",
+              "Line 9"
+            ],
+            "answer": "F1",
+            "result": 0
+          },
+          {
+            "service": "Message",
+            "title": "Help",
+            "text": [
+              "This is help!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          },
+          {
+            "service": "Window",
+            "title": "Window with Keys",
+            "text": [
+              "Line 0",
+              "Line 1",
+              "Line 2",
+              "Line 3",
+              "Line 4",
+              "Line 5",
+              "Line 6",
+              "Line 7",
+              "Line 8",
+              "Line 9"
+            ],
+            "answer": "F10",
+            "result": 0
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-write",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "19",
+        "--hem-answer",
+        "F1",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "data.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "reload": true,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "19",
+            "result": 19
+          },
+          {
+            "service": "Window",
+            "title": "Please confirm",
+            "text": [
+              "Write 'TEST' at offset 0?",
+              "",
+              "This will modify the file!"
+            ],
+            "answer": "F1",
+            "result": 0
+          },
+          {
+            "service": "Message",
+            "title": "Done",
+            "text": [
+              "Wrote 4 bytes at offset 0"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": {
+          "summary": "-4 +4 bytes in 1 range, 00000000-00000003",
+          "ranges": 1,
+          "changed_bytes": "4",
+          "copied": true
+        }
+      },
+      "console": "the console of run.cmd, which has no window",
+      "copy": {
+        "size": 256,
+        "sha256": "f346e40c7d858f8ceca6ec6f165b80d6591cec112612abacb05157bd6cda800c",
+        "changed": [
+          {
+            "offset": "0",
+            "before": "00",
+            "after": "54"
+          },
+          {
+            "offset": "1",
+            "before": "01",
+            "after": "45"
+          },
+          {
+            "offset": "2",
+            "before": "02",
+            "after": "53"
+          },
+          {
+            "offset": "3",
+            "before": "03",
+            "after": "54"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pyhiew3-decompress",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--extension-block",
+        "0:30",
+        "--hem-answer",
+        "2",
+        "--hem-answer",
+        "C:\\probe\\out\\decompressed3.bin",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "zlib.bin",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "2",
+            "result": 2
+          },
+          {
+            "service": "GetString",
+            "title": "Save decompressed data to:",
+            "text": [
+              ""
+            ],
+            "answer": "C:\\probe\\out\\decompressed3.bin",
+            "result": 1
+          },
+          {
+            "service": "Message",
+            "title": "Success",
+            "text": [
+              "Wrote 1600 bytes to file"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-peid",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "22",
+        "--hem-answer",
+        "Enter",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "22",
+            "result": 22
+          },
+          {
+            "service": "Window",
+            "title": "Error",
+            "text": [
+              "Exception while reading or updating signature files:",
+              "Traceback (most recent call last):",
+              "  File \"C:\\probe\\py3\\pyhiew\\PEiD.py\", line 350, in <module>",
+              "    PEID_SCRIPT",
+              "NameError: name 'PEID_SCRIPT' is not defined",
+              "",
+              "During handling of the above exception, another exception occurred:",
+              "",
+              "Traceback (most recent call last):",
+              "  File \"C:\\probe\\py3\\pyhiew\\PEiD.py\", line 293, in FixSigFiles",
+              "    f = open(fn, 'r')",
+              "FileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\probe\\\\py3\\\\pyhiew\\\\UserDB.TXT'",
+              ""
+            ],
+            "answer": "Enter",
+            "result": 0
+          },
+          {
+            "service": "Message",
+            "title": "Error",
+            "text": [
+              "Failed to load signature database!"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
+    },
+    {
+      "name": "pyhiew3-entropy",
+      "module": "pyhiew-0.5.1",
+      "arguments": [
+        "--mode",
+        "hex",
+        "--hem-timeout",
+        "30",
+        "--hem-answer",
+        "3",
+        "--hem-answer",
+        "Enter"
+      ],
+      "input": "pe.exe",
+      "exit_code": 0,
+      "stderr": "",
+      "report": {
+        "schema_version": 2,
+        "module": {
+          "path": "py3\\pyhiew.hem",
+          "sha256": "c50b51d39b9fc44708d59d9349da40c6e1112b6062b54a88518d99d4655791d9",
+          "name": "Python Hiew",
+          "short_name": "PyHiew",
+          "version": "0.05",
+          "sdk": "0.54",
+          "flags": "0003FFDF",
+          "about": [
+            "******************************************",
+            "PyHiew v0.5.1 (c) Elias Bachaalany",
+            "******************************************"
+          ]
+        },
+        "result": 0,
+        "set_offset": null,
+        "set_mode": null,
+        "exchanges": [
+          {
+            "service": "Menu",
+            "title": " Script browser  ",
+            "text": [
+              "ClipText",
+              "Decompress",
+              "EntropyView",
+              "example_basic",
+              "example_block",
+              "example_find",
+              "example_getdata",
+              "example_getstring",
+              "example_getstringdual",
+              "example_hello",
+              "example_menu",
+              "example_names",
+              "example_pyshell",
+              "example_read",
+              "example_return",
+              "example_version",
+              "example_wait",
+              "example_window",
+              "example_write",
+              "fsPlus",
+              "IDA-Names-Server",
+              "PEiD",
+              "Strings"
+            ],
+            "answer": "3",
+            "result": 3
+          },
+          {
+            "service": "Message",
+            "title": "Error",
+            "text": [
+              "PyQt5 not installed.\npip install PyQt5"
+            ],
+            "answer": "Enter",
+            "result": 13
+          }
+        ],
+        "notes": [],
+        "proposed_edit": null
+      },
+      "console": "the console of run.cmd, which has no window"
     }
   ],
   "dynamic_win32_trace": null,
-  "decompressed": {
-    "file": "out\\decompressed.bin, written by pyhiew's Decompress script",
-    "sha256": "2e445949ffdc5836d9f97f9b92171c770dade9f38cee1c4432eacb5859ffbc22",
-    "matches_the_compressed_text": true
-  }
+  "decompressed": [
+    {
+      "file": "out\\decompressed.bin, written by the Decompress script of pyhiew 0.30",
+      "sha256": "2e445949ffdc5836d9f97f9b92171c770dade9f38cee1c4432eacb5859ffbc22",
+      "matches_the_compressed_text": true
+    },
+    {
+      "file": "out\\decompressed3.bin, written by the Decompress script of pyhiew 0.5.1",
+      "sha256": "2e445949ffdc5836d9f97f9b92171c770dade9f38cee1c4432eacb5859ffbc22",
+      "matches_the_compressed_text": true
+    }
+  ]
 }
