@@ -15,7 +15,8 @@ interpreter at upstream revision
 `7c9243072755da54054bcaa9e1351371af638ded`, which is the upstream project's
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
-pinned at `b791f836e0f637bbf401734b933e5cd16c28c170`. Maintaining the narrow fork
+pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
+`e08995c9c055aaa3dcac4c5d56a23471b853e63a`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -24,9 +25,13 @@ becomes smaller and its file-level provenance is complete.
 The fork enters the workspace only through the separate
 `hiewbie-hem-portable` crate. The ordinary editor does not depend on that crate
 or on retrowin32. The crate is an implementation checkpoint, not a packaged or
-selectable feature; process supervision, gateway services, editor transactions,
-frontend integration, notices, and the complete target matrix remain production
-gates.
+selectable feature. The checkpoint loads, registers, and invokes the generated
+PE32 fixture on macOS arm64. The native Windows helper and portable interpreter
+now share the checked SDK packet translator in `hiewbie-hem`; the restricted
+portable policy rejects each recognized service before its service-specific
+pointers are followed. Process supervision, allowed gateway services, editor
+transactions, frontend integration, notices, and the complete target matrix
+remain production gates.
 
 The first profile is explicitly limited to PeEntryPointHere 1.05 and XorBlock
 1.00 and the HEM/Win32 services their recorded scenarios exercised. Adding a

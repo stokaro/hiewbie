@@ -505,9 +505,11 @@ native/browser transaction and UI integration remain separately owned by
 [#516](https://github.com/stokaro/hiewbie/issues/516) and
 [#517](https://github.com/stokaro/hiewbie/issues/517). The separate, unshipped
 `hiewbie-hem-portable` crate now loads and registers the generated PE32 fixture
-through the selected hiewbie-owned retrowin32 fork on macOS arm64. Its gateway
-still denies every HEM service, so this implementation checkpoint does not make
-the adapter a shipped capability. The
+through the selected hiewbie-owned retrowin32 fork on macOS arm64. It also
+invokes the fixture and reaches the common checked packet translator shared
+with the native Windows helper. Its restricted policy still denies every HEM
+service before service-specific pointers are followed, so this implementation
+checkpoint does not make the adapter a shipped capability. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 

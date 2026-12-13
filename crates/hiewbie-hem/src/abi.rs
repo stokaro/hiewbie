@@ -547,7 +547,7 @@ impl Header {
     }
 
     /// As [`Header::check`], for a host whose modules have several handles.
-    pub fn check_with(&self, known: impl Fn(i32) -> bool) -> Result<(Service, usize), i32> {
+    pub fn check_with(&self, mut known: impl FnMut(i32) -> bool) -> Result<(Service, usize), i32> {
         let service = Service::from_id(self.service).ok_or(status::SERVICE_INVALID)?;
         let (smallest, current) = service.sizes();
         let size = self.size as usize;
