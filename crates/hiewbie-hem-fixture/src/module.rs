@@ -29,6 +29,128 @@ unsafe extern "system" {
     fn GetProcessHeap() -> *mut c_void;
     fn HeapAlloc(heap: *mut c_void, flags: u32, bytes: usize) -> *mut c_void;
     fn HeapFree(heap: *mut c_void, flags: u32, block: *mut c_void) -> i32;
+    fn CreateFileA(
+        name: *const u8,
+        access: u32,
+        share: u32,
+        security: *mut c_void,
+        disposition: u32,
+        attributes: u32,
+        template: *mut c_void,
+    ) -> *mut c_void;
+    fn CreateFileMappingA(
+        file: *mut c_void,
+        security: *mut c_void,
+        protect: u32,
+        size_high: u32,
+        size_low: u32,
+        name: *const u8,
+    ) -> *mut c_void;
+    fn MapViewOfFile(
+        mapping: *mut c_void,
+        access: u32,
+        offset_high: u32,
+        offset_low: u32,
+        bytes: usize,
+    ) -> *mut c_void;
+    fn UnmapViewOfFile(view: *const c_void) -> i32;
+    fn WriteFile(
+        file: *mut c_void,
+        buffer: *const u8,
+        bytes: u32,
+        written: *mut u32,
+        overlapped: *mut c_void,
+    ) -> i32;
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
+const GENERIC_READ_WRITE: u32 = 0xC000_0000;
+const SHARE_READ_WRITE: u32 = 3;
+const OPEN_EXISTING: u32 = 3;
+const INVALID_HANDLE: *mut c_void = usize::MAX as *mut c_void;
+const PAGE_READWRITE: u32 = 4;
+const FILE_MAP_WRITE: u32 = 2;
+
+/// Opens the file the host has open, as CheckSumAdjust does.
+fn open_document(data: &Data) -> Option<*mut c_void> {
+    let mut name = data.name.clone();
+    name.push(0);
+    // SAFETY: the name ends with a zero; the other arguments are plain.
+    let file = unsafe {
+        CreateFileA(
+            name.as_ptr(),
+            GENERIC_READ_WRITE,
+            SHARE_READ_WRITE,
+            std::ptr::null_mut(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    (file != INVALID_HANDLE).then_some(file)
+}
+
+/// Writes A5 to the first byte of the file through a mapped view and asks
+/// the host to read the file again, as CheckSumAdjust does.
+fn change_mapped(data: &Data, call: *mut u8) -> i32 {
+    let Some(file) = open_document(data) else {
+        return message("", "CreateFileA failed");
+    };
+    // SAFETY: the handles are checked before use and closed once.
+    let mapped = unsafe {
+        let mapping = CreateFileMappingA(
+            file,
+            std::ptr::null_mut(),
+            PAGE_READWRITE,
+            0,
+            0,
+            std::ptr::null(),
+        );
+        let view = if mapping.is_null() {
+            std::ptr::null_mut()
+        } else {
+            MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, 0)
+        };
+        if !view.is_null() {
+            view.cast::<u8>().write(0xA5);
+            UnmapViewOfFile(view);
+        }
+        if !mapping.is_null() {
+            CloseHandle(mapping);
+        }
+        CloseHandle(file);
+        !view.is_null()
+    };
+    if !mapped {
+        return message("", "MapViewOfFile failed");
+    }
+    // SAFETY: the host passes a call structure of at least 140 bytes.
+    unsafe { set_return(call, RETURN_RELOAD, 0, 0) };
+    OK
+}
+
+/// Writes 5A to the first byte of the file and says nothing about it.
+fn change_quietly(data: &Data) -> i32 {
+    let Some(file) = open_document(data) else {
+        return message("", "CreateFileA failed");
+    };
+    let mut written = 0;
+    // SAFETY: the handle is open; the buffer holds one byte.
+    let wrote = unsafe {
+        let wrote = WriteFile(
+            file,
+            [0x5Au8].as_ptr(),
+            1,
+            &mut written,
+            std::ptr::null_mut(),
+        );
+        CloseHandle(file);
+        wrote
+    };
+    if wrote == 0 || written != 1 {
+        return message("", "WriteFile failed");
+    }
+    OK
 }
 
 /// The lines of the long menu, as many as WhereComesFrom lists for a large
@@ -153,6 +275,7 @@ const FLAG_FILES: u32 = 0x0003_FFD8;
 const FIND_NEXT: i32 = 1;
 const FNKEY_F2: u32 = 0xFF3C;
 const RETURN_SET_OFFSET: u32 = 1;
+const RETURN_RELOAD: u32 = 2;
 const RETURN_SET_MODE: u32 = 4;
 const RETURN_MODE_HEX: u8 = 2;
 const NOT_FOUND: u64 = u64::MAX;
@@ -280,6 +403,8 @@ fn set_error(text: &str) -> i32 {
 }
 
 struct Data {
+    /// The file name in the ANSI code page, without the terminating zero.
+    name: Vec<u8>,
     length: u64,
     cursor: u64,
     block: Option<(u64, u64)>,
@@ -294,7 +419,13 @@ fn get_data() -> Result<Data, i32> {
     let base = 12 + 260;
     let first = packet.get_u64(base + 16);
     let last = packet.get_u64(base + 24);
+    let name = &packet.0[12..base];
+    let end = name
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(name.len());
     Ok(Data {
+        name: name[..end].to_vec(),
         length: packet.get_u64(base),
         cursor: packet.get_u64(base + 8),
         block: (packet.get_u64(base + 32) != 0).then_some((first, last)),
@@ -717,6 +848,8 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Crash",
         "Long menu",
         "Free an invalid pointer",
+        "Change the file and ask for a reload",
+        "Change the file quietly",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -756,6 +889,8 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         11 => crash(),
         12 => long_menu(),
         13 => invalid_free(),
+        14 => change_mapped(&data, call),
+        15 => change_quietly(&data),
         _ => OK,
     }
 }
