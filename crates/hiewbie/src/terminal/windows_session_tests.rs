@@ -209,6 +209,7 @@ struct HemCase {
     file: &'static str,
     module: Vec<u8>,
     document: Vec<u8>,
+    mode: Option<ViewMode>,
     /// The fixture's menu item, chosen when its menu shows.
     item: Option<usize>,
     /// Virtual keys and characters typed once the module has the console.
@@ -369,7 +370,10 @@ fn exercise_hem(case: HemCase) -> String {
     let document = root.path().join("hem.bin");
     fs::write(&document, &case.document).unwrap();
     let source = FileSource::open(&document).unwrap();
-    let (editor, recovery) = open_document(source, false);
+    let (mut editor, recovery) = open_document(source, false);
+    if let Some(mode) = case.mode {
+        editor.dispatch(Command::SetMode(mode)).unwrap();
+    }
 
     // Each step waits for text on the screen and sends keys. The last of the
     // first steps also has the typist wait for the module to get the console.
@@ -515,6 +519,7 @@ fn windows_hem_module_has_the_console_while_it_works() {
         file: "hiewbie-console-fixture.hem",
         module: fixture.clone(),
         document: b"0123456789abcdef".to_vec(),
+        mode: None,
         item: Some(item),
         typed,
         ready: None,
@@ -562,9 +567,11 @@ fn windows_hem_module_has_the_console_while_it_works() {
 }
 
 /// Map and Jump 1.00 (FSC) draws a map of the file with WriteConsoleOutputA
-/// and reads arrow keys and Enter with ReadConsoleInputA. The repository does
-/// not carry it; the test runs when HIEWBIE_HEM_MAPANDJUMP names a copy with
-/// the hash in `docs/evidence/hem/windows-helper-reference.json`.
+/// and reads arrow keys and Enter with ReadConsoleInputA, in code mode as in
+/// hex mode; for a file under 2 KiB it shows a message instead. The repository
+/// does not carry it. The test runs when HIEWBIE_HEM_MAPANDJUMP names the
+/// module from <https://www.hiew.ru/files/MapAndJump.zip> (archive SHA-256
+/// 48ef98f36b6f61c27961e1b96849e8317849b9faba5bd185d4c3fd8231de9d7f).
 #[test]
 #[ignore = "requires an attached Windows console, the HEM helper and Map and Jump"]
 fn windows_map_and_jump_draws_its_map_and_jumps() {
@@ -593,10 +600,23 @@ fn windows_map_and_jump_draws_its_map_and_jumps() {
     const VK_DOWN: u16 = 0x28;
     const VK_RETURN: u16 = 0x0D;
     let screen = exercise_hem(HemCase {
+        name: "MapAndJump in code mode",
+        file: "MapAndJump.hem",
+        module: module.clone(),
+        document: document.clone(),
+        mode: Some(ViewMode::Code),
+        item: None,
+        typed: vec![(VK_DOWN, 0), (VK_RETURN, 0x0D)],
+        ready: Some("Block #0: 0x00000000...0x000003FF"),
+        steps: vec![("00010000", vec![])],
+    });
+    println!("{screen}");
+    let screen = exercise_hem(HemCase {
         name: "MapAndJump",
         file: "MapAndJump.hem",
         module,
         document,
+        mode: None,
         item: None,
         // The map shows 64 blocks of 1 KiB a row: Down selects block 64.
         typed: vec![(VK_DOWN, 0), (VK_RETURN, 0x0D)],

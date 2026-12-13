@@ -353,9 +353,12 @@ Windows CI with fixture item 16, which draws on every row, reads a key from the
 console, asks through the host and checks that its drawing came back. The
 same test stops a silent module with an unread Escape and lets IsKeyBreak see
 one. Before the loan, the fixture reported its drawing lost. With Map and Jump
-supplied in `HIEWBIE_HEM_MAPANDJUMP`, another test opens a 1 MiB file, waits
-for the map, presses Down and Enter, and sees the editor at 0x10000: the map
-shows 64 blocks of 1 KiB a row, and block 64 starts there. A crash, a protocol error or
+from <https://www.hiew.ru/files/MapAndJump.zip> supplied in
+`HIEWBIE_HEM_MAPANDJUMP`, another test opens a 1 MiB file in code
+mode and then in hex mode, waits for the map, presses Down and Enter, and sees
+the editor at 0x10000 in the same mode: the map shows 64 blocks of 1 KiB a
+row, and block 64 starts there. For a file under 2 KiB Map and Jump shows a
+message and draws no map. A crash, a protocol error or
 a stop drops the module's writes, and the next run starts a new helper.
 
 ## Consequences
