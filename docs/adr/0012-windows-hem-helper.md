@@ -121,13 +121,19 @@ in the `Hem` folder plays a peer that F11 loads on request: refused, once, and
 always allowed. With `HIEWBIE_HEM_CALCLUATOR`, `HIEWBIE_HEM_SCIVIEW` and
 `HIEWBIE_HEM_HIEWLUA`, CalcLuator 1.02 runs from F11 with SciView and HiewLua
 in the folder: F11 asks for each, both load, and SciView's window then waits
-until the test stops the module.
+until the test stops the module. With `HIEWBIE_HEM_KIEWTAI`, kiewtai 0.5 parses a
+PE32 file that the test generates: its MicrosoftPe fields show in the Hex view
+in cyan and yellow, underlined, from `data1` at offset 2 to `numberOfSections` at
+0x46, with the comment `MicrosoftPe.mz.ofsPe` at 0x3C; the MZ signature it checks
+has no color. Closing the review keeps nothing, and F4 in a second run keeps the
+colors, which then show without underline. The fixture's names and colors show,
+stay after closing, are kept by F4, and go with F4 and F3 again.
 
 Public third-party modules may not be redistributed, so they are not in the
-repository or CI. The records are reference runs of hiewbie alone: licensed
-HIEW 8.63 has not been run with the same modules and inputs, so they show what
-hiewbie does and make no parity claim. Statements about what HIEW does with a
-module are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
+repository or CI. The records are reference runs of hiewbie.
+[Comparison with HIEW 8.63](#comparison-with-hiew-863) replays most of their
+scenarios in licensed HIEW; other statements about what HIEW does with a module
+are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
 checks the downloaded archives by SHA-256 and builds a kit for a Windows host.
 The kit generates its inputs: bytes 00..FF, a copy of the helper as a PE32
 file, a ZIP, an ISO 9660 image with an El Torito boot catalog, a COFF
@@ -226,6 +232,67 @@ there. The package has no signature of its own; the record has the one of its
 
 No interactive Windows desktop was available, so the viewers themselves have not
 been seen working.
+
+## Comparison with HIEW 8.63
+
+[scripts/hem_hiew_reference.py](../../scripts/hem_hiew_reference.py) replays
+scenarios of the reference record in licensed HIEW 8.63 on a Windows host where
+the operator supplies HIEW; nothing in the repository copies, hashes or packages
+it. From the record and the kit that produced it, the script builds a kit with
+the same inputs and modules and turns each scenario into keys: the start mode,
+the block marked with `*`, the cursor, F11 and Enter, then the answers the helper
+gave, such as a menu item, a mask in the hex field of a dual input, or text.
+Each scenario runs in its own folder with an INI whose `HemPath` names only its
+modules. Files that the helper's kit puts next to `hiewbie.exe`, such as
+`HiewLua.dll`, `PESniffer.dll` and `Signs.txt`, go next to HIEW for the run.
+[scripts/hiew_reference_probe.ps1](../../scripts/hiew_reference_probe.ps1)
+runs HIEW in an 80×25 ConPTY and reads the screen after each key.
+
+[The comparison record](../evidence/hem/windows-hiew-comparison.json) keeps for
+each scenario the keys, the hash of the input afterward, the hashes of the files
+the module wrote, the cursor offset after the module, and how many lines of the
+texts in the helper's report HIEW showed. The helper ran in `C:\probe`, so the
+scenario folder reads as `C:\probe\` before texts and written files are
+compared. In a PE file HIEW shows the cursor as a local address, which the
+script compares through the section table. HIEW clips a menu line at the width
+of its frame and shows only the rows of a long list that the keys scroll to;
+the record counts rows that were not scrolled to apart from missing ones. No
+screen goes into the repository. `scripts/test_hem_hiew_reference.py` checks the
+key plans and the reduction, and that the record's keys are the plans of the
+reference record.
+
+In a Hyper-V isolated container of the same image (build 20348.5499), 35 of the
+37 replayed scenarios agree with the helper's record:
+
+| What was compared | Scenarios |
+| --- | --- |
+| The same bytes in the file afterward | XorBlock, AddBlock and SubBlock with their masks; PeEntryPointHere's three header bytes; CheckSumAdjust, which writes the file itself; and every run that leaves the file as it was, including the canceled and declined ones |
+| The same written files, with the folder read as the helper's | BL_FILE's `00000000`, CRACK's `orig.bin.CRK`, Locate's `Locate.txt`, and PE_SPLIT's DOS stub, six sections and `pe.exe.pe` |
+| The same cursor offset after the module | Sample3's end of block, FileWalker at 42, El Torito at A800 and the COFF library viewer at 150 |
+| Every line of the module's texts that HIEW's frames show | All 35, among them Hashes' digests, CopyAs' six notations, PE_TIME's dialogs, PE Sniffer's verdict with 638 signatures, CalcLuator's error without SciView, LoadMapEx's error, the KeyHelp list, and the first rows of WhereComesFrom, kiewtai and VerInfoX |
+
+Two scenarios do not:
+
+- Sample1's first item shows "Hiew 8.63, SDK 0.52" in HIEW and "Hiew 8.63, SDK
+  0.54" with the helper. The helper offers modules the SDK version of the
+  header it was written from, which the SDK ties to HIEW 8.86;
+  [#570](https://github.com/stokaro/hiewbie/issues/570) makes it report 0.52.
+- HIEW 8.63 has no read-only session to compare with `--read-only`. With the
+  file's read-only attribute set, HIEW wrote PeEntryPointHere's three bytes into
+  the file as it does without the attribute and showed no message; the helper
+  refuses the write, and the module reports "File is read-only".
+
+For the Hem2Hem pair both modules share one folder. F11 lists only Sample1:
+Sample2 has no entry point of its own, and hiewbie refuses to run it alone for
+the same reason. Sample1's item 4 then reaches Sample2 by name, as through
+`--hem-peer`.
+
+The script does not replay scenarios that need a module's own dialogs (HashCalc,
+MSVC Demangler, TempLuator, CalcLuator with SciView), a runtime (EntropyAnalyzer,
+PInvoker, pyhiew), raw disk access (SECTOR), a process that the module starts
+(Elevate), HIEW's own process (CURSOR), or the names that DSymLoad proposes;
+nor the runs that hiewbie refuses before a module starts: Sample2, HiewLua and
+SciView on their own, and XorBlock without a block.
 
 ## Program path
 
@@ -333,9 +400,10 @@ such a call's questions with an error.
 ## Names and colors
 
 Modules that parse a file label what they find: kiewtai comments each field and
-colors its bytes. HIEW adds such labels to its names list at once. hiewbie keeps
-them as proposals of the run and stores nothing in the annotation sidecar without
-the user, the same rule as for [extension findings](0008-wasm-plugin-runtime.md).
+colors its bytes. HIEW adds such labels to its names list at once. hiewbie shows
+them at once too, but as marks of the run, and stores nothing in the annotation
+sidecar without the user, the same rule as for
+[extension findings](0008-wasm-plugin-runtime.md).
 
 A global offset is a file offset. A local one goes through the same map as
 Local2Global, so in an executable it is a virtual address and in a raw file it is
@@ -356,8 +424,36 @@ yellow, the default highlight. The report keeps the byte the module gave.
 
 `--run-hem` loads the sidecar so that lookups see the user's names; a sidecar
 for another revision is skipped with a note. The report lists what the module
-proposes only when it returns without an error. Offering the proposals with
-keep and drop in the editor belongs to the F11 integration.
+proposes only when it returns without an error.
+
+In F11 the results of a completed run become extension marks of the owner
+`hem:` and the module's short name, bound to the revision the module saw. A
+colored range is a mark without a label and a name or comment one at its byte, so
+a view takes the color of the shortest colored mark and the label of the shortest
+labeled mark over a byte: a name inside a field does not hide the field's color.
+Marks never change the document. They go when the document changes, when another
+extension shows marks, or when F3 hides them, and only one run's marks show at a
+time. A run that fails, crashes or is stopped shows nothing.
+
+F4 keeps the results as annotations of the same owner: names and comments at
+their byte, colors over their range. They go into the sidecar with the user's
+next save, and leaving asks first, as for other unsaved annotations. F4 on the
+same results removes them; F4 on other results of the same module replaces
+them. The user's entries and those of other extensions stay: a byte with
+another name or comment keeps it, and the user's colors come before the
+module's, whatever their order. Keeping is all or nothing: a result past the
+limits, or a document that changed after the run, leaves the annotations as they
+were and says why. The owner is checked when the sidecar loads: `hem:` and 1 to
+15 printable ASCII characters, other characters of a short name becoming `_`.
+One run shows at most 16,384 names and comments and 1,024 colors, so the editor
+holds up to 17,408 marks for one extension.
+
+An edit and colors from one run work together when the results are kept first:
+F5 applies the edit as one undo step, which changes the revision, so the marks
+hide and F4 refuses afterward. Undo and Redo do not touch kept annotations.
+
+The shared core takes the colors as an `ExtensionMark` with an empty label and a
+color, so the portable HEM runtime of #517 can use the same marks and keeping.
 
 ## Data execution prevention
 

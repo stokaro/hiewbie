@@ -9,6 +9,8 @@ param(
     [Parameter(Mandatory = $true)][string] $Binary,
     [Parameter(Mandatory = $true)][string] $Fixture,
     [Parameter(Mandatory = $true)][string[]] $Actions,
+    # Arguments placed before the fixture, such as a separate HIEW INI.
+    [string[]] $Arguments = @(),
     [string] $Output,
     # The title text that shows the program has drawn its first screen.
     [string] $ReadyText = 'Hiew 8.63',
@@ -136,6 +138,16 @@ public static class HiewReferenceConsole {
         }
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern short VkKeyScanW(char character);
+
+    // The virtual key of a character in the low byte; 0x100 when it needs Shift.
+    public static int Scan(char character) {
+        int scan = VkKeyScanW(character);
+        if (scan == -1) throw new InvalidOperationException("No key types the character.");
+        return scan & 0x1ff;
+    }
+
     public static void Key(ushort key, ushort text, uint state) {
         var down = new InputRecord { type = 1, down = 1, repeat = 1, key = key,
             scan = (ushort)MapVirtualKeyW(key, 0), text = text, state = state };
@@ -187,6 +199,15 @@ $keyMap = @{
 $modifierState = @{ Shift = 0x10; Ctrl = 0x08; Alt = 0x02 }
 
 function Send-ReferenceKey([string] $Action) {
+    # Text=abc types each character with the key that produces it.
+    if ($Action.StartsWith('Text=')) {
+        foreach ($character in $Action.Substring(5).ToCharArray()) {
+            $scan = [HiewReferenceConsole]::Scan($character)
+            $state = if ($scan -band 0x100) { 0x10 } else { 0 }
+            [HiewReferenceConsole]::Key([uint16]($scan -band 0xff), [uint16][int]$character, [uint32]$state)
+        }
+        return
+    }
     # A single letter or digit types that character with its own virtual key.
     if ($Action -cmatch '^[0-9A-Za-z]$') {
         $text = [int][char]$Action
@@ -253,7 +274,7 @@ function Snapshot([string] $Action, [string] $Screen) {
 $process = $null
 $frames = [Collections.Generic.List[object]]::new()
 try {
-    $process = Start-Process -FilePath $Binary -ArgumentList @($Fixture) -PassThru -NoNewWindow
+    $process = Start-Process -FilePath $Binary -ArgumentList (@($Arguments) + @('"' + $Fixture + '"')) -PassThru -NoNewWindow
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
         Start-Sleep -Milliseconds 50

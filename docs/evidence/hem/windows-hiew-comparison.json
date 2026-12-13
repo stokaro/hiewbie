@@ -1,0 +1,1697 @@
+{
+  "schema_version": 1,
+  "purpose": "HEM reference scenarios replayed in licensed HIEW 8.63 and compared with the hiewbie helper",
+  "reproduction": "scripts/hem_hiew_reference.py",
+  "helper_record": "docs/evidence/hem/windows-helper-reference.json",
+  "helper_source_commit": "82a9f4db92d16e873975ef9165e3bfecc3c0fc5f",
+  "reference": {
+    "product": "HIEW 8.63, registered",
+    "host": "Windows Server 2022 (build 20348), Hyper-V isolated container of mcr.microsoft.com/windows/servercore:ltsc2022",
+    "terminal": "ConPTY, 80x25, keys as console input records"
+  },
+  "scenarios": [
+    {
+      "name": "xor",
+      "module": "XorBlock",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Tab",
+        "F",
+        "F",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "54692e6048b75b345a1ee51b9d8b5cafb2788d3f48a33a55bdfe94fd25cbfdb7",
+        "changed": true,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetStringDual",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "xor-cancel",
+      "module": "XorBlock",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetStringDual",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "add-block",
+      "module": "AddBlock",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Tab",
+        "0",
+        "1",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "83bbbb5f01d38c61edd8716bfc06fef6015d4cc0d6b9ae3f9895d06375887e59",
+        "changed": true,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetStringDual",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "sub-block",
+      "module": "SubBlock",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Tab",
+        "0",
+        "1",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "9fafec49607265b125e09a64834c3c1c01b72190ce0fb53fd036dcd5581e7710",
+        "changed": true,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetStringDual",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "pe-entry",
+      "module": "PeEntryPointHere",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "5",
+        "0",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "y"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "e0d485126e316695c4c5bc2e749ece51597d2ecf29a17fb112dde2f64415bfd5",
+        "changed": true,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Message",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "pe-entry-declined",
+      "module": "PeEntryPointHere",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "5",
+        "0",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "n"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Message",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "pe-entry-read-only",
+      "module": "PeEntryPointHere",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "5",
+        "0",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "y",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "e0d485126e316695c4c5bc2e749ece51597d2ecf29a17fb112dde2f64415bfd5",
+        "changed": true,
+        "same_as_helper": false
+      },
+      "texts": [
+        {
+          "service": "Message",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 1,
+          "shown": 0,
+          "missing": [
+            "File is read-only"
+          ]
+        }
+      ],
+      "agrees": null,
+      "not_comparable": "HIEW 8.63 has no read-only session like --read-only; the run sets the file's read-only attribute instead"
+    },
+    {
+      "name": "pe-win9x",
+      "module": "PE_Win9x",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "1d80904b53b1044133e72b1929ed44446ef00ab995f9b9fb8240b856ed164bf4",
+        "changed": true,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "sample1",
+      "module": "Sample1",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Enter",
+        "Enter",
+        "Home",
+        "Down",
+        "Enter",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Enter",
+        "Text=Probe",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Down",
+        "Enter",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Enter",
+        "Escape",
+        "F2",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Enter",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 1,
+          "missing": [
+            "Hiew 8.63, SDK 0.54"
+          ]
+        },
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Window",
+          "lines": 8,
+          "shown": 8,
+          "missing": []
+        },
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        },
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        },
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        },
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "offset": {
+        "helper": "0",
+        "hiew": "0",
+        "same": true
+      },
+      "agrees": false
+    },
+    {
+      "name": "sample1-sample2",
+      "module": "Sample1",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Down",
+        "Enter",
+        "Enter",
+        "Escape",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        },
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "sample3-sum",
+      "module": "Sample3",
+      "input": "pe.exe",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "4",
+        "0",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "4",
+        "0",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "4",
+        "0",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Enter",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "sample3-end",
+      "module": "Sample3",
+      "input": "pe.exe",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "4",
+        "0",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "4",
+        "0",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "4",
+        "0",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        }
+      ],
+      "offset": {
+        "helper": "40F",
+        "hiew": "40100F",
+        "helper_address": "40100F",
+        "same": true
+      },
+      "agrees": true
+    },
+    {
+      "name": "hashes",
+      "module": "Hashes",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 5,
+          "shown": 5,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "copyas",
+      "module": "CopyAs",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "kiewtai-pe",
+      "module": "kiewtai",
+      "input": "pe.exe",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 134,
+          "shown": 70,
+          "missing": [],
+          "not_scrolled_to": 64
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "calcluator",
+      "module": "CalcLuator",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "peverify",
+      "module": "PeVerify",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Window",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "names-pe-map",
+      "module": "NamesPeMap",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "where-comes-from",
+      "module": "WhereComesFrom",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 201,
+          "shown": 18,
+          "missing": [],
+          "not_scrolled_to": 183
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "pe-sniffer",
+      "module": "PESniffer",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Window",
+          "lines": 5,
+          "shown": 5,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "loadmapex",
+      "module": "LoadMapEx",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "checksum-adjust",
+      "module": "CheckSumAdjust",
+      "input": "pe-checksum.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "05969c0cac19ea7f7350a554fc4836a56a1c08add7eca82cf015567b4e6ba369",
+        "changed": true,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "mbytes2csrc",
+      "module": "mbytes2csrc",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "1",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "mbytes2",
+      "module": "MBYTES2",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "3",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Enter",
+        "Home",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        },
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "keyhelp",
+      "module": "KeyHelp",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 7,
+          "shown": 7,
+          "missing": []
+        },
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "filewalker-zip",
+      "module": "FileWalker",
+      "input": "files.zip",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "074665aca251e71fba267e6e5861d806ed97bdc4ba4d0bd5495d9dedd0148fed",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 5,
+          "shown": 5,
+          "missing": []
+        }
+      ],
+      "offset": {
+        "helper": "42",
+        "hiew": "42",
+        "same": true
+      },
+      "agrees": true
+    },
+    {
+      "name": "eltorito-iso",
+      "module": "ElTorito",
+      "input": "boot.iso",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Down",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 4,
+          "shown": 4,
+          "missing": []
+        }
+      ],
+      "offset": {
+        "helper": "A800",
+        "hiew": "A800",
+        "same": true
+      },
+      "agrees": true
+    },
+    {
+      "name": "libview-lib",
+      "module": "LibView",
+      "input": "probe.lib",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "99b7eb5e04268071407ececb0de30f46a817d24a457b4aea757402d7ebb20bf4",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        }
+      ],
+      "offset": {
+        "helper": "150",
+        "hiew": "150",
+        "same": true
+      },
+      "agrees": true
+    },
+    {
+      "name": "verinfox-dll",
+      "module": "VerInfoX",
+      "input": "ver.dll",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "31aeb78ac5969642d7785f7edb3c7860f7430618cf6bc9b21c63e6a77c328f22",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Window",
+          "lines": 29,
+          "shown": 18,
+          "missing": [],
+          "not_scrolled_to": 11
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "mapandjump-small",
+      "module": "MapAndJump",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Message",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "base64",
+      "module": "BASE64",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "3",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "bl-file",
+      "module": "BL_FILE",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "Multiply",
+        "F5",
+        "3",
+        "F",
+        "Enter",
+        "Multiply",
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "written": [
+        {
+          "name": "00000000",
+          "size": 64,
+          "sha256": "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+          "sha256_as_helper": "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+          "same_as_helper": true
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "crack",
+      "module": "CRACK",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Text={work}orig.bin",
+        "Enter",
+        "Enter",
+        "Text=Differences between orig.bin and data.bin",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetString",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "written": [
+        {
+          "name": "orig.bin.CRK",
+          "size": 152,
+          "sha256": "b11aa3f820c1f44fb2e3aa5bfeb57a09db7215fedd86353c886ba04516d059e3",
+          "sha256_as_helper": "b11aa3f820c1f44fb2e3aa5bfeb57a09db7215fedd86353c886ba04516d059e3",
+          "same_as_helper": true
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "locate",
+      "module": "Locate",
+      "input": "data.bin",
+      "start_mode": "Hex",
+      "keys": [
+        "F5",
+        "2",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Down",
+        "Enter",
+        "Text=hiewbie probe",
+        "Enter"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 1,
+          "shown": 1,
+          "missing": []
+        }
+      ],
+      "written": [
+        {
+          "name": "Locate.txt",
+          "size": 65,
+          "sha256": "b6d313b5b7fe8c87262dae3e72d08bebcef1e269e3e6065c784491bf54a0674d",
+          "sha256_as_helper": "84c1f40b4e2188fdf40c22bb129ead83395f89a9eb559977097955a123b0b14a",
+          "same_as_helper": true
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "pe-split",
+      "module": "PE_SPLIT",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 3,
+          "shown": 3,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "written": [
+        {
+          "name": "dosstub.bin",
+          "size": 120,
+          "sha256": "bbec96f83a7ebfe16114934dab38b796ae296bfcc8ff6c8bc97511f872dec86d",
+          "sha256_as_helper": "bbec96f83a7ebfe16114934dab38b796ae296bfcc8ff6c8bc97511f872dec86d",
+          "same_as_helper": true
+        },
+        {
+          "name": "pe.exe.pe",
+          "size": 1633,
+          "sha256": "5b17e852fb8f468997584141ed4542b2a34f7520d772b406ad9d67e4943d5eb6",
+          "sha256_as_helper": "5b17e852fb8f468997584141ed4542b2a34f7520d772b406ad9d67e4943d5eb6",
+          "same_as_helper": true
+        },
+        {
+          "name": "section0.bin",
+          "size": 259584,
+          "sha256": "d2d457f9c37b8c01611728baea4f1f993eae12c664fad69c45992afd6fb8e884",
+          "sha256_as_helper": "d2d457f9c37b8c01611728baea4f1f993eae12c664fad69c45992afd6fb8e884",
+          "same_as_helper": true
+        },
+        {
+          "name": "section1.bin",
+          "size": 54784,
+          "sha256": "ed08a2dea7375081e9786dd27581e34b119dfefd63bb660832ccbd1c99da69fd",
+          "sha256_as_helper": "ed08a2dea7375081e9786dd27581e34b119dfefd63bb660832ccbd1c99da69fd",
+          "same_as_helper": true
+        },
+        {
+          "name": "section2.bin",
+          "size": 2560,
+          "sha256": "6ffb50c5054f044a8f797206c23e202474f92f18f23b91df9ed17daf2d1c19ea",
+          "sha256_as_helper": "6ffb50c5054f044a8f797206c23e202474f92f18f23b91df9ed17daf2d1c19ea",
+          "same_as_helper": true
+        },
+        {
+          "name": "section3.bin",
+          "size": 512,
+          "sha256": "700ac1e751503ce3f2b979f92d02d20982383aee775cd46d73c4ea8f40e41475",
+          "sha256_as_helper": "700ac1e751503ce3f2b979f92d02d20982383aee775cd46d73c4ea8f40e41475",
+          "same_as_helper": true
+        },
+        {
+          "name": "section4.bin",
+          "size": 512,
+          "sha256": "c9c6150b2eef58b8fad1111c2adcd4620845c359d839a9fe3d1f4b84983283fd",
+          "sha256_as_helper": "c9c6150b2eef58b8fad1111c2adcd4620845c359d839a9fe3d1f4b84983283fd",
+          "same_as_helper": true
+        },
+        {
+          "name": "section5.bin",
+          "size": 12800,
+          "sha256": "80e02ea5b2b8ccc1a3586450e6f3922b2f6a652e5d34f88b6f77ce896d11d3dd",
+          "sha256_as_helper": "80e02ea5b2b8ccc1a3586450e6f3922b2f6a652e5d34f88b6f77ce896d11d3dd",
+          "same_as_helper": true
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "pe-time",
+      "module": "PE_TIME",
+      "input": "pe-time.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Home",
+        "Enter",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "Menu",
+          "lines": 5,
+          "shown": 5,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        },
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    },
+    {
+      "name": "pe-tail",
+      "module": "PE_TAIL",
+      "input": "pe.exe",
+      "start_mode": "Code",
+      "keys": [
+        "F5",
+        "3",
+        "F",
+        "9",
+        "7",
+        "0",
+        "Enter",
+        "F11",
+        "Enter",
+        "Escape"
+      ],
+      "hiew_status": "ok",
+      "input_after": {
+        "sha256": "955f34941265b35e313984b87a81fcc4d65c0e984dd9222851be042d28c1036d",
+        "changed": false,
+        "same_as_helper": true
+      },
+      "texts": [
+        {
+          "service": "GetString",
+          "lines": 2,
+          "shown": 2,
+          "missing": []
+        }
+      ],
+      "agrees": true
+    }
+  ]
+}
