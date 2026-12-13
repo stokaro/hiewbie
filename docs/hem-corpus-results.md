@@ -44,7 +44,7 @@ the result of every scenario is verified; a module that loads is not counted as 
 
 ## Windows x64, native helper
 
-hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `cd8ebfe1ad83`.
+hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `6d5bef921fda`.
 
 24 of 24 supported variants passed.
 

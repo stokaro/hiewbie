@@ -520,7 +520,7 @@
     },
     {
       "program": "hiewbie",
-      "source_commit": "123a2d35995a04f13a5d58d8150a9f1dbec9ccbf",
+      "source_commit": "6b937eb810e4f6fce5398c4f91e1e5c4bbf9a962",
       "keys": [
         "Enter",
         "F11",
@@ -559,7 +559,7 @@
     },
     {
       "program": "hiewbie, switch on and off",
-      "source_commit": "123a2d35995a04f13a5d58d8150a9f1dbec9ccbf",
+      "source_commit": "6b937eb810e4f6fce5398c4f91e1e5c4bbf9a962",
       "keys": [
         "Enter",
         "F11",
@@ -838,7 +838,7 @@
       },
       {
         "program": "hiewbie",
-        "source_commit": "cd8ebfe1ad83f69305191ff12ff8af839c28710e",
+        "source_commit": "6d5bef921fda5f85bf3ca0174c42bd91c18bdb8b",
         "keys": [
           "Enter",
           "F11",
