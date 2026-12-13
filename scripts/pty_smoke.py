@@ -7511,8 +7511,20 @@ def extension_requests(binary: Path, directory: Path) -> None:
                 session.send(ESC, "Finish one-time installation")
 
                 def open_command() -> None:
-                    session.send(F1 + b"/extension.known-file.lookup\r",
+                    # A canceled worker defers ordinary keys until its pending
+                    # I/O has unwound. Seeing contextual Help proves that F1
+                    # crossed that boundary before the filter is submitted.
+                    session.send(F1, "Open contextual Help")
+                    session.wait_until(
+                        lambda rows, _: any("[Hex]" in row for row in rows),
+                        "contextual Help did not appear",
+                    )
+                    session.send(b"/extension.known-file.lookup\r",
                                  "Open the lookup through the contributed command")
+                    # The command index can close and redraw the catalog before
+                    # the argument form is published. Do not let the next Enter
+                    # merely open that form on a loaded runner.
+                    shows(origin)
 
                 if number:
                     # The decision was saved, so there is no question.
@@ -7521,7 +7533,6 @@ def extension_requests(binary: Path, directory: Path) -> None:
                     shows("The server knows this file")
                 else:
                     open_command()
-                    shows(origin)
                     session.send(b"\r", "Run the example")
                     shows(question)
                     shows("Enter sends it once")
@@ -7539,6 +7550,12 @@ def extension_requests(binary: Path, directory: Path) -> None:
                     session.send(ESC, "Cancel the run")
                     shows("Extension canceled")
                     answers.set()
+                    session.expect_current_frame(
+                        b"Extension canceled; the document is unchanged",
+                        "the canceled request did not return to the extension catalog",
+                    )
+                    session.send(ESC, "Return to the editor after cancellation",
+                                 expect_output=b"PutBlk")
                     open_command()
                     session.send(b"\r", "Run the example a third time")
                     shows(question)
@@ -7843,6 +7860,12 @@ def extension_programs(binary: Path, directory: Path) -> None:
                         return False
 
                     session.wait_until(lambda _rows, _caret: ended(), f"the process {process} is still there")
+                session.expect_current_frame(
+                    b"Extension canceled; the document is unchanged",
+                    "the canceled program did not return to the extension catalog",
+                )
+                session.send(ESC, "Return to the editor after cancellation",
+                             expect_output=b"PutBlk")
                 run_once("read answer </dev/tty; echo $answer", "file wants to use the terminal")
                 run_once("echo; echo bad option >&2; exit 2", "file ended with 2: bad option")
                 install('sort "$2"; echo complaint >&2')
