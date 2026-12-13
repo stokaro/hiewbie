@@ -277,6 +277,8 @@ SCENARIOS = [
     ("copyas", "CopyAs", ["--mode", "hex", "--extension-block", "10:20", *answers("2")], "data.bin", None),
     # Item 69 of kiewtai's parser menu is MicrosoftPe.
     ("kiewtai-pe", "kiewtai", ["--mode", "hex", *answers("69", "Esc", "Esc", "Esc")], "pe.exe", None),
+    # Without a console window Elevate stops at its own breakpoint; with one,
+    # see DIALOG_SCENARIOS.
     ("elevate", "Elevate", ["--mode", "hex"], "data.bin", None),
     # HiewLua.hem finds HiewLua.dll in the kit folder; it only serves Hem2Hem.
     ("hiewlua", "HiewLua", ["--mode", "hex"], "data.bin", None),
@@ -345,6 +347,12 @@ DIALOG_SCENARIOS = [
      "window:SciView:;wait:3;key:SciView:35,13;type:SciView:print(6*7, hiew.filesizelo, hiew.offsetlo);"
      "key:SciView:116;wait:2;describe;key:SciView:13;type:SciView:hiew.setoffset(64);key:SciView:116;"
      "key:SciView:13;type:SciView:hiew.exit();key:SciView:116;wait:4"),
+    # Elevate starts the program GetModuleFileName(NULL) names again with the
+    # runas verb, which the container's administrator account gets without a
+    # question. The plan records the command lines of the programs it started
+    # and stops them.
+    ("elevate-console", "Elevate", ["--mode", "hex", "--hem-timeout", "30"], "data.bin",
+     "wait:5;started:hiewbie.exe;started:hiewbie-hem-host.exe"),
 ]
 
 # The dosprog scenarios run when the kit has the dosprog modules. `{tail}`
@@ -495,6 +503,13 @@ def crc32_mpeg2(data: bytes) -> int:
 
 def dialog_checks(name: str, steps: str, inputs: dict[str, bytes], report: dict | None) -> dict[str, bool]:
     """What the dialogs showed, compared with values computed here."""
+    if name == "elevate-console":
+        return {
+            "started the editor at the mode and offset":
+                'started hiewbie.exe: "C:\\probe\\hiewbie.exe" /Oh=00000000 "C:\\probe\\data.bin"' in steps,
+            "started no helper": "started hiewbie-hem-host.exe: none" in steps,
+            "returned what ShellExecuteEx returned": (report or {}).get("result") == 1,
+        }
     if name == "calcluator-dialog":
         # Lua's print separates values with tabs, which the steps show as spaces.
         return {
@@ -816,6 +831,14 @@ foreach ($step in $Plan -split ';') {
                 [Ui]::PostMessage($target, 0x0100, [IntPtr][int]$key, [IntPtr]1) | Out-Null
                 [Ui]::PostMessage($target, 0x0101, [IntPtr][int]$key, [IntPtr][long]3221225473) | Out-Null
                 Start-Sleep -Milliseconds 300
+            }
+        }
+        'started' {
+            $found = @(Get-CimInstance Win32_Process -Filter "Name='$($parts[1])'" | Where-Object { $_.ProcessId -ne $editor.Id })
+            if ($found.Count -eq 0) { $log += "started $($parts[1]): none" }
+            foreach ($process in $found) {
+                $log += "started $($parts[1]): $($process.CommandLine)"
+                Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
             }
         }
         'wait' { Start-Sleep -Seconds ([int]$parts[1]) }

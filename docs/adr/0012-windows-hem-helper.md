@@ -164,7 +164,7 @@ files kept their hashes and:
 | WhereComesFrom 2.02 | Lists the 27,871 references it finds in the generated PE input as one menu; the record keeps the first 200 lines. DEP is off, as for PeVerify |
 | CheckSumAdjust 1.33 | On a copy of the generated PE whose CheckSum is set, it rewrites `TimeDateStamp` in the file and asks for a reload; the report says that the file changed, and the record lists the three bytes of `TimeDateStamp` that changed |
 | LoadMapEx 1.00 | Asks for a map file, reports that it cannot load `pe.map`, and returns 0. It then makes a heap call that Windows reports as heap corruption, which the helper survives (see "Long lists and heap corruption") |
-| Elevate 1.03 | Stops at its own breakpoint: it needs a console window. A manual run with a console window, in a container where the account is already elevated, returned 1 without a message. It restarts the host program, which is the helper, so it cannot elevate the editor |
+| Elevate 1.03 | Stops at its own breakpoint: it needs a console window. With a console window, it starts `"C:\probe\hiewbie.exe" /Oh=00000000 "C:\probe\data.bin"` with the `runas` verb and returns 1, and the editor ends normally. The container's account is already an administrator, so Windows asked nothing; the scenario stops the new editor. Before the helper named the editor to modules, Elevate started an elevated helper with these arguments, which exited at once |
 | AddBlock 1.00, SubBlock 1.00 | Add or subtract the entered mask in the marked block; with mask 01 the copies hold the expected bytes |
 | Marked bytes to C-Source 1.00 | Item 1, Byte, copies the block as C source to the clipboard, which the record does not show |
 | Hiew Keyboard Helper | Lists keys in a menu; Esc gives its own "Action was cancelled." |
@@ -220,12 +220,33 @@ there. The package has no signature of its own; the record has the one of its
 | --- | --- |
 | pyhiew 0.30 | Its script browser lists the eight scripts of the `PyHiew` folder. `hello` shows its message. `PEiD` reads its signature file and checks the cursor offset of a PE file. `Decompress` takes the marked zlib stream, asks for a file name and writes the decompressed bytes, which match the compressed text |
 | pyhiew 0.30, Python 2.5 module | The script browser lists the same eight scripts, `hello` shows its message, and `Decompress` writes the same bytes as the Python 2.7 module. A manual run before the install was refused with an error that names `python25.dll` |
-| pyhiew 0.5.1 | Its script browser lists the 23 scripts of the `pyhiew` folder. The examples show messages and windows with function keys, read the first 16 bytes, take a string, show the HIEW and SDK versions the editor reports, show the file name, length and cursor offset, mark a block and run a menu. The names example adds two global names, one local name and two comments, and finds each name by its kind. In the record its counts read 3 local, 3 global and 3 in all: that build answered each count with the number of all names. Since [#560](https://github.com/stokaro/hiewbie/issues/560) a local and a global count follow the kinds `FIND_NAME` reports, and a manual run of the example shows 1 local, 2 global and 3 in all. The search example finds a run of CC bytes in a PE file at 421, the next match at 422, and searching backward from 422 finds 422 again: hiewbie counts a match that starts at the offset given, and HIEW's choice there has not been observed. `example_write` asks for confirmation; after F1, hiewbie proposes `TEST` at offset 0 and the copy has it. `Decompress` writes the same bytes as pyhiew 0.30's. `PEiD` finds no signature file, which the 0.5.1 archive does not include, and `EntropyView` reports that PyQt5 is not installed |
+| pyhiew 0.5.1 | Its script browser lists the 23 scripts of the `pyhiew` folder. The examples show messages and windows with function keys, read the first 16 bytes, take a string, show the HIEW and SDK versions the editor reports, show the file name, length and cursor offset, mark a block and run a menu. The names example adds two global names, one local name and two comments, and finds each name by its kind. Its counts read 1 local, 2 global and 3 in all; before [#560](https://github.com/stokaro/hiewbie/issues/560) each count answered the number of all names. The search example finds a run of CC bytes in a PE file at 421, the next match at 422, and searching backward from 422 finds 422 again: hiewbie counts a match that starts at the offset given, and HIEW's choice there has not been observed. `example_write` asks for confirmation; after F1, hiewbie proposes `TEST` at offset 0 and the copy has it. `Decompress` writes the same bytes as pyhiew 0.30's. `PEiD` finds no signature file, which the 0.5.1 archive does not include, and `EntropyView` reports that PyQt5 is not installed |
 | EntropyAnalyzer 1.02 | With a console window, it finds the editor's window and starts its .NET viewer. Windows Forms then refuses a modal form outside an interactive desktop, and Server Core has no TrueType fonts, so the viewer reports "an [un]expected exception in managed code" in a message box. The record lists those exceptions from an ETW trace of the helper. Without a console window, it reports "Could not find Hiew console window handle", its own message for that case |
 | PInvoker 1.00 | With a console window, it finds the editor's window and shows its warning about loading assemblies, owned by that window. A manual run with the warning turned off read a .NET assembly and failed to create its viewer: Server Core has no WebBrowser control |
 
 No interactive Windows desktop was available, so the viewers themselves have not
 been seen working.
+
+## Program path
+
+A module runs in HIEW's process, and `GetModuleFileName(NULL)` names HIEW.
+Elevate starts that program again with the `runas` verb and HIEW's
+`/O<mode>=<offset> "<file>"` arguments; its Hem2Hem gate starts any program the
+same way. Other modules look for files next to the program.
+
+The editor gives the helper its own path in an environment variable, which the
+helper removes before loading anything. After loading a module or a peer, and
+before `Hem_Load`, the helper points the image's import address slots for
+`GetModuleFileNameA` and `GetModuleFileNameW` at its own functions. For a null
+handle, or the helper's own handle, they copy the editor's path with the same
+truncation, result and last error as Windows; for other handles they call
+Windows. Only the module images change. The DLLs a module loads, such as a
+Python runtime, still see the helper, which lives in the editor's folder, so
+paths relative to the folder do not change. A module that finds the function
+another way, through `GetProcAddress`, also sees the helper.
+
+This adds no access the module did not have: it could start the editor itself.
+Windows asks the user through UAC before an elevated start, as it does for HIEW.
 
 ## Shared console
 

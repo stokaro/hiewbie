@@ -15,6 +15,11 @@ use crate::abi::{Invocation, KeyRow};
 /// Changes when a message changes its meaning or layout.
 pub const PROTOCOL: u32 = 4;
 
+/// The variable in which the editor gives the helper its own path. A module
+/// that asks for the path of its program gets the editor's, as a module in
+/// HIEW gets HIEW's.
+pub const EDITOR_VARIABLE: &str = "HIEWBIE_HEM_EDITOR";
+
 /// The most bytes one read or write request carries. The helper splits
 /// larger transfers.
 pub const CHUNK: usize = 1 << 20;

@@ -142,6 +142,11 @@ impl Session {
             .map(|peer| absolute(peer))
             .collect::<Result<Vec<_>, _>>()?;
         let mut process = Process::new(helper);
+        // Elevate starts the program a module runs in again, as administrator,
+        // with HIEW's /O option; the helper names the editor to the module.
+        if let Ok(editor) = std::env::current_exe() {
+            process.env(wire::EDITOR_VARIABLE, editor);
+        }
         process
             .arg(&module)
             .args(&peer_paths)

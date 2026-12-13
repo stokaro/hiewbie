@@ -608,6 +608,36 @@ fn a_module_may_call_the_gateway_from_a_thread_of_its_own() {
 }
 
 #[test]
+fn a_module_sees_the_editor_as_its_program() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    // Elevate restarts the program GetModuleFileName(NULL) names, which in
+    // HIEW is HIEW. In the helper the call named the helper.
+    let answers = ["--hem-answer", "18", "--hem-answer", "Enter"];
+    let output = report(&run(&host, &module, &answers, &file));
+    let shown = output["exchanges"][1]["text"][0]
+        .as_str()
+        .unwrap_or_default();
+    let parts: Vec<&str> = shown.split(" | ").collect();
+    let editor = std::fs::canonicalize(env!("CARGO_BIN_EXE_hiewbie")).unwrap();
+    assert_eq!(parts.len(), 3, "{output}");
+    for path in &parts[..2] {
+        assert_eq!(
+            std::fs::canonicalize(path).ok().as_ref(),
+            Some(&editor),
+            "{output}"
+        );
+    }
+    // A short buffer gets what fits and a terminating zero; the result is
+    // its size and the last error ERROR_INSUFFICIENT_BUFFER.
+    let start = &parts[0][..3];
+    assert_eq!(parts[2], format!("4 {start} 00 122"), "{output}");
+}
+
+#[test]
 fn a_module_that_changes_the_file_itself_is_reported_and_gets_no_copy() {
     let Some((host, module)) = fixture() else {
         return;

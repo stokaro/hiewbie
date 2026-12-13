@@ -77,6 +77,9 @@ unsafe extern "system" {
         read: *mut u32,
     ) -> i32;
     fn ReadConsoleInputA(input: *mut c_void, records: *mut u8, length: u32, read: *mut u32) -> i32;
+    fn GetModuleFileNameA(module: *mut c_void, buffer: *mut u8, size: u32) -> u32;
+    fn GetModuleFileNameW(module: *mut c_void, buffer: *mut u16, size: u32) -> u32;
+    fn GetLastError() -> u32;
 }
 
 const GENERIC_READ_WRITE: u32 = 0xC000_0000;
@@ -790,6 +793,29 @@ fn read_on_thread() -> i32 {
     message("", &text)
 }
 
+/// Shows the path of the program the module runs in, as Elevate asks for it,
+/// and what a buffer of four bytes receives.
+fn program_path() -> i32 {
+    let mut ansi = [0u8; 1024];
+    let mut wide = [0u16; 1024];
+    let mut short = [0xFFu8; 4];
+    // SAFETY: each buffer holds the number of units passed.
+    let (ansi_length, wide_length, short_length, short_error) = unsafe {
+        let ansi_length = GetModuleFileNameA(std::ptr::null_mut(), ansi.as_mut_ptr(), 1024);
+        let wide_length = GetModuleFileNameW(std::ptr::null_mut(), wide.as_mut_ptr(), 1024);
+        let short_length = GetModuleFileNameA(std::ptr::null_mut(), short.as_mut_ptr(), 4);
+        (ansi_length, wide_length, short_length, GetLastError())
+    };
+    let ansi = String::from_utf8_lossy(&ansi[..(ansi_length as usize).min(1024)]).into_owned();
+    let wide = String::from_utf16_lossy(&wide[..(wide_length as usize).min(1024)]);
+    let short = format!(
+        "{short_length} {} {:02X} {short_error}",
+        String::from_utf8_lossy(&short[..3]),
+        short[3]
+    );
+    message("", &format!("{ansi} | {wide} | {short}"))
+}
+
 fn wait_for_escape() -> i32 {
     let text = c_text("Waiting, press Esc...");
     if Packet::new(WAIT_OPEN, 16)
@@ -986,6 +1012,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Change the file quietly",
         "Draw on the console",
         "Read on another thread",
+        "Program path",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1029,6 +1056,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         15 => change_quietly(&data),
         16 => draw_on_console(),
         17 => read_on_thread(),
+        18 => program_path(),
         _ => OK,
     }
 }
