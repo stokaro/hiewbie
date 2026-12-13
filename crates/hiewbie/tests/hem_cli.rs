@@ -590,6 +590,24 @@ fn an_invalid_free_fails_the_call_and_the_module_goes_on() {
 }
 
 #[test]
+fn a_module_may_call_the_gateway_from_a_thread_of_its_own() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, _) = input(directory.path());
+    // HiewLua reads the file for TempLuator from SciView's window thread.
+    // A gateway that served only the thread that called the module refused
+    // the read with -8, "another module's handle".
+    let answers = ["--hem-answer", "17", "--hem-answer", "Enter"];
+    let output = report(&run(&host, &module, &answers, &file));
+    assert_eq!(
+        output["exchanges"][1]["text"][0], "Read on another thread: 00 01 02 03",
+        "{output}"
+    );
+}
+
+#[test]
 fn a_module_that_changes_the_file_itself_is_reported_and_gets_no_copy() {
     let Some((host, module)) = fixture() else {
         return;

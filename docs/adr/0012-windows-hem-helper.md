@@ -277,6 +277,20 @@ time given with `--hem-timeout`, is stopped. CalcLuator does this when SciView
 opens its graphical window and no one closes it. The report keeps the questions,
 the Hem2Hem requests and the notes, has no result, and the writes are dropped.
 
+## Calls from other threads
+
+A module may call the gateway from a thread it started. TempLuator runs its
+template inside SciView's window, and HiewLua reads the file for it from that
+window's thread with TempLuator's handle. The gateway state therefore belongs
+to the helper process, not to the thread that called the module. One thread at
+a time holds it for a whole call, so a request to the editor and its reply never
+mix with another thread's; the thread that holds it may call again, as a menu's
+line function does. A call from another thread waits while a call is in
+progress, including one that waits for the user. The helper reads the editor's
+next message the same way, so a call from a module's thread after the module
+returned waits for that message. Once unloading has begun, the editor answers
+such a call's questions with an error.
+
 ## Names and colors
 
 Modules that parse a file label what they find: kiewtai comments each field and
