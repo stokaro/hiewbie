@@ -62,6 +62,15 @@ never reads the helper's memory.
 A read returns at most 1 MiB per message and a write at most 1 MiB, so a large
 transfer becomes several messages. A frame is limited to 1 MiB plus 64 KiB.
 
+Global2Local maps a file offset to a local address: in an executable, the
+virtual address. Local2Global maps back. In an executable with an image base, a
+local address below the base is relative to it, so a module can pass an RVA
+from a PE header as it is: PE_HINTS passes the RVA of the import directory. An
+address that does not map gets the offset -1 with a status of 0. HIEW 8.63 does
+both: item 20 of the fixture module shows the answers for fixed values, and on
+the reference kit's `pe.exe` HIEW and hiewbie give the same ones (for example
+2010 and 402010 both map to 810, and 9000 to -1).
+
 ## Writes
 
 FileWrite does not change the document. The editor keeps the writes of one
@@ -447,8 +456,8 @@ sidecar without the user, the same rule as for
 [extension findings](0008-wasm-plugin-runtime.md).
 
 A global offset is a file offset. A local one goes through the same map as
-Local2Global, so in an executable it is a virtual address and in a raw file it is
-the offset. Each byte has at most one name and one comment; a new one replaces
+Local2Global, so in an executable it is a virtual address (or an RVA, below the
+image base) and in a raw file it is the offset. Each byte has at most one name and one comment; a new one replaces
 the module's earlier one. Lookups (get, count and find) see the module's own
 entries first, then the user's names and comments that are not stale. A module
 can delete or clear only its own entries; a request to delete one of the user's

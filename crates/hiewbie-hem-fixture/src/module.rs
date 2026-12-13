@@ -399,6 +399,7 @@ const GET_STRING_DUAL: u32 = 16;
 const MARK_BLOCK: u32 = 19;
 const NAMES: u32 = 20;
 const GLOBAL_TO_LOCAL: u32 = 21;
+const LOCAL_TO_GLOBAL: u32 = 22;
 const FIND: u32 = 23;
 const COLOR_MARKER: u32 = 24;
 
@@ -739,7 +740,8 @@ fn find_text(data: &Data, call: *mut u8) -> i32 {
 fn report(data: &Data, flags: u32) -> i32 {
     let mut local = Packet::new(GLOBAL_TO_LOCAL, 28);
     local.u64(12, data.cursor);
-    let local = if local.call() < 0 {
+    // HIEW answers an address it cannot map with -1 and a status of 0.
+    let local = if local.call() < 0 || local.get_u64(20) == u64::MAX {
         "none".to_owned()
     } else {
         format!("{:08X}", local.get_u64(20))
@@ -824,6 +826,50 @@ fn read_on_thread() -> i32 {
 
 /// Shows the path of the program the module runs in, as Elevate asks for it,
 /// and what a buffer of four bytes receives.
+/// Shows what Local2Global and Global2Local answer for relative and virtual
+/// addresses and file offsets, so that a run in HIEW shows its address maps.
+fn address_maps() -> i32 {
+    let map = |service: u32, value: u64| {
+        let mut packet = Packet::new(service, 28);
+        packet.u64(12, value).u64(20, 0x8000_0000);
+        let result = packet.call();
+        let mapped = packet.get_u64(20);
+        if mapped == u64::MAX {
+            format!("{value:X}>-1/{result}")
+        } else {
+            format!("{value:X}>{mapped:X}/{result}")
+        }
+    };
+    let join = |service: u32, values: &[u64]| {
+        values
+            .iter()
+            .map(|&value| map(service, value))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    message(
+        "L2G",
+        &join(
+            LOCAL_TO_GLOBAL,
+            &[0x2010, 0x40_2010, 0x1100, 0x40_1100, 0x10, 0x40_0010],
+        ),
+    );
+    message(
+        "L2G",
+        &join(
+            LOCAL_TO_GLOBAL,
+            &[0x9000, 0x40_9000, 0x3F_F000, 0x1FFF, 0x5000],
+        ),
+    );
+    message(
+        "G2L",
+        &join(
+            GLOBAL_TO_LOCAL,
+            &[0x500, 0x410, 0x10, 0xDFF, 0xE00, 0x10000],
+        ),
+    )
+}
+
 fn program_path() -> i32 {
     let mut ansi = [0u8; 1024];
     let mut wide = [0u16; 1024];
@@ -946,7 +992,7 @@ fn label(data: &Data) -> i32 {
     let (count, _) = names(NAMES_COUNT_GLOBAL, 0, false, &mut [0]);
     let mut local = Packet::new(GLOBAL_TO_LOCAL, 28);
     local.u64(12, at + 2);
-    let local_text = if local.call() < 0 {
+    let local_text = if local.call() < 0 || local.get_u64(20) == u64::MAX {
         "none".to_owned()
     } else {
         let address = local.get_u64(20);
@@ -1043,6 +1089,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         "Read on another thread",
         "Program path",
         "Write through the gateway and a view",
+        "Address maps",
     ];
     let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
     let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
@@ -1088,6 +1135,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         17 => read_on_thread(),
         18 => program_path(),
         19 => change_mapped_quietly(&data),
+        20 => address_maps(),
         _ => OK,
     }
 }
