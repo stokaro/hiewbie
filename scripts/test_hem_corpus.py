@@ -191,6 +191,43 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(self.variant["archive"]["sha256"], corpus.sha256(changed))
         self.assertEqual(sorted(path.name for path in pinned.parent.iterdir()), ["plugin.zip"])
 
+    def test_a_failed_source_falls_back_to_a_mirror_that_matches_the_pin(self):
+        self.fetch_serving(self.archive)
+        corpus.pin(self.arguments(), self.manifest)
+        mirror = Path(self.folder.name) / "mirror"
+        self.assertEqual(corpus.mirror(self.arguments(output=mirror), self.manifest), [])
+        sources = json.loads((mirror / "sources.json").read_text())
+        self.assertEqual(sources["variants"][0]["archive"]["sha256"], corpus.sha256(self.archive))
+        cached = corpus.archive_path(self.cache, self.variant)
+        cached.unlink()
+        with mock.patch.object(corpus, "download", side_effect=OSError("gone")):
+            self.assertEqual(corpus.fetch(self.arguments(mirror=mirror), self.manifest), [])
+        self.assertEqual(cached.read_bytes(), self.archive)
+        cached.unlink()
+        with mock.patch.object(corpus, "download", side_effect=AssertionError("network")):
+            self.assertEqual(corpus.fetch(self.arguments(mirror=mirror, offline=True), self.manifest), [])
+        self.assertEqual(cached.read_bytes(), self.archive)
+
+    def test_a_mirror_cannot_change_a_byte_or_hide_a_changed_source(self):
+        self.fetch_serving(self.archive)
+        corpus.pin(self.arguments(), self.manifest)
+        mirror = Path(self.folder.name) / "mirror"
+        corpus.mirror(self.arguments(output=mirror), self.manifest)
+        cached = corpus.archive_path(self.cache, self.variant)
+        cached.unlink()
+        changed = zip_of({"plugin/TEST.HEM": tiny_dll(exports=("Hem_Load", "Hem_Unload"))})
+        with mock.patch.object(corpus, "download", return_value=(changed, "plugin.zip")):
+            errors = corpus.fetch(self.arguments(mirror=mirror), self.manifest)
+        self.assertIn("not the pinned", errors[0])
+        self.assertEqual(cached.read_bytes(), self.archive)
+        cached.unlink()
+        mirrored = mirror / "archives/test-plugin/plugin.zip"
+        mirrored.write_bytes(changed)
+        with mock.patch.object(corpus, "download", side_effect=OSError("gone")):
+            errors = corpus.fetch(self.arguments(mirror=mirror), self.manifest)
+        self.assertIn("does not match its pin", errors[0])
+        self.assertFalse(cached.exists())
+
     def test_a_missing_or_altered_archive_is_a_preparation_error(self):
         self.fetch_serving(self.archive)
         corpus.pin(self.arguments(), self.manifest)

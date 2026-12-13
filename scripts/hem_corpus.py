@@ -6,9 +6,10 @@ archive comes from, who made it, and the version its source declares. `pin`
 adds what was measured: the archive and file hashes and what the modules'
 PE headers say. The archives and the files in them stay in an ignored cache.
 
-    hem_corpus.py fetch   [--cache DIR] [--refresh] [--variant ID ...]
+    hem_corpus.py fetch   [--cache DIR] [--refresh] [--mirror DIR [--offline]] [--variant ID ...]
     hem_corpus.py prepare [--cache DIR] [--arcforge PATH] [--variant ID ...]
     hem_corpus.py pin     [--cache DIR] [--arcforge PATH] [--variant ID ...]
+    hem_corpus.py mirror  [--cache DIR] --output DIR [--variant ID ...]
 
 `fetch` is the only command that uses the network. It downloads each archive
 that the cache lacks; with `--refresh` it downloads them all again and compares
@@ -21,6 +22,13 @@ takes `NAME.new` in place of the cached archive and rewrites the measured parts
 of the manifest. ZIP archives are read with Python; RAR archives, among them the
 RAR 2.0 archives of the dosprog collection, need `arcforge-cli` from
 https://github.com/stokaro/arcforge (`--arcforge`, `HIEWBIE_ARCFORGE` or PATH).
+
+A mirror keeps the pinned archives in case a source disappears: `mirror`
+writes them from the cache as `archives/ID/NAME` with `sources.json`, and
+`fetch --mirror DIR` takes an archive from there when its source fails, or
+with `--offline` without the network. The pins decide in both cases, so the
+mirror cannot change a byte. Most archives carry no license that allows
+redistribution, so the project keeps its mirror private.
 """
 
 from __future__ import annotations
@@ -390,6 +398,21 @@ def archive_path(cache: Path, variant: dict, name: str | None = None) -> Path:
     return cache / "archives" / variant["id"] / (name or variant["archive"]["name"])
 
 
+def from_mirror(arguments: argparse.Namespace, variant: dict) -> bytes | None:
+    """The pinned archive from the mirror, or None when the mirror lacks it."""
+    mirror = getattr(arguments, "mirror", None)
+    pinned = variant.get("archive")
+    if not mirror or not pinned:
+        return None
+    path = mirror / "archives" / variant["id"] / pinned["name"]
+    if not path.is_file():
+        return None
+    data = path.read_bytes()
+    if sha256(data) != pinned["sha256"]:
+        raise CorpusError(f"the mirror's {path.name} does not match its pin")
+    return data
+
+
 def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
     errors = []
     for variant in selected(manifest, arguments):
@@ -398,10 +421,33 @@ def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
         if cached and cached.is_file() and not arguments.refresh:
             print(f"{variant['id']}: cached")
             continue
+        if getattr(arguments, "offline", False):
+            try:
+                data = from_mirror(arguments, variant)
+            except CorpusError as error:
+                errors.append(f"{variant['id']}: {error}")
+                continue
+            if data is None:
+                errors.append(f"{variant['id']}: not in the mirror")
+                continue
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(data)
+            print(f"{variant['id']}: taken from the mirror")
+            continue
         try:
             data, name = download(variant["url"])
         except (CorpusError, OSError) as error:
-            errors.append(f"{variant['id']}: {error}")
+            try:
+                kept = from_mirror(arguments, variant)
+            except CorpusError as mirror_error:
+                errors.append(f"{variant['id']}: {error}; {mirror_error}")
+                continue
+            if kept is None:
+                errors.append(f"{variant['id']}: {error}")
+                continue
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(kept)
+            print(f"{variant['id']}: warning: {variant['url']} failed ({error}); taken from the mirror")
             continue
         if pinned and sha256(data) == pinned["sha256"]:
             cached.parent.mkdir(parents=True, exist_ok=True)
@@ -415,6 +461,14 @@ def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
             errors.append(f"{variant['id']}: {variant['url']} now serves {len(data)} bytes with SHA-256 "
                           f"{sha256(data)}, not the pinned {pinned['sha256']}; kept as {target.name}. "
                           "Run pin to accept it")
+            try:
+                kept = None if cached.is_file() else from_mirror(arguments, variant)
+            except CorpusError as error:
+                errors.append(f"{variant['id']}: {error}")
+                kept = None
+            if kept is not None:
+                cached.write_bytes(kept)
+                print(f"{variant['id']}: the pinned archive is taken from the mirror")
         else:
             errors.append(f"{variant['id']}: not pinned yet; downloaded {name} as {target.name}. Run pin")
     return errors
@@ -501,23 +555,70 @@ def pin(arguments: argparse.Namespace, manifest: dict) -> list[str]:
     return errors
 
 
+MIRROR_README = """# Mirror of the hiewbie HEM corpus archives
+
+The archives of the HEM corpus as their sources served them when they were
+pinned. hiewbie's `scripts/hem_corpus.py fetch --mirror DIR` falls back to
+this folder when a source fails, and `--offline` reads only from here; the
+SHA-256 pins in hiewbie's `docs/evidence/hem/corpus.json` decide in both
+cases. `sources.json` lists each archive with its source and license.
+
+The files are third-party. Most carry no license that allows redistribution,
+so this mirror stays private. It is written by `hem_corpus.py mirror`.
+"""
+
+
+def mirror(arguments: argparse.Namespace, manifest: dict) -> list[str]:
+    errors = []
+    output: Path = arguments.output
+    sources = []
+    for variant in selected(manifest, arguments):
+        pinned = variant.get("archive")
+        if not pinned:
+            errors.append(f"{variant['id']}: not pinned")
+            continue
+        cached = archive_path(arguments.cache, variant)
+        if not cached.is_file() or sha256(cached.read_bytes()) != pinned["sha256"]:
+            errors.append(f"{variant['id']}: the cache lacks the pinned archive; run fetch")
+            continue
+        target = output / "archives" / variant["id"] / pinned["name"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(cached, target)
+        sources.append({key: variant.get(key) for key in ("id", "plugin", "name", "author", "url", "support",
+                                                          "license")} | {"archive": pinned})
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "sources.json").write_text(json.dumps({"variants": sources}, indent=2, ensure_ascii=False) + "\n",
+                                         encoding="utf-8")
+    (output / "README.md").write_text(MIRROR_README, encoding="utf-8")
+    print(f"{len(sources)} archives in {output}")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (("fetch", "download the archives (network)"),
                        ("prepare", "check and unpack the cached archives"),
-                       ("pin", "accept the cached archives and rewrite the measured manifest fields")):
+                       ("pin", "accept the cached archives and rewrite the measured manifest fields"),
+                       ("mirror", "copy the pinned archives into a mirror folder")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--cache", type=Path, default=CACHE)
         command.add_argument("--variant", action="append", help="limit to this variant id")
         if name == "fetch":
             command.add_argument("--refresh", action="store_true",
                                  help="download every archive again and compare it with its pin")
+            command.add_argument("--mirror", type=Path, help="a mirror folder to fall back to")
+            command.add_argument("--offline", action="store_true", help="take the archives only from the mirror")
+        elif name == "mirror":
+            command.add_argument("--output", type=Path, required=True)
         else:
             command.add_argument("--arcforge", help="path of arcforge-cli, for RAR archives")
     arguments = parser.parse_args()
     manifest = load_manifest()
-    errors = {"fetch": fetch, "prepare": prepare, "pin": pin}[arguments.command](arguments, manifest)
+    if getattr(arguments, "offline", False) and not arguments.mirror:
+        parser.error("--offline needs --mirror")
+    errors = {"fetch": fetch, "prepare": prepare, "pin": pin, "mirror": mirror}[arguments.command](
+        arguments, manifest)
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     return 1 if errors else 0
