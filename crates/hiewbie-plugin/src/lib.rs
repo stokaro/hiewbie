@@ -79,6 +79,7 @@ use wasmi::{
 
 mod host;
 mod network;
+mod probe;
 
 use network::Asked;
 
@@ -86,6 +87,7 @@ pub use host::{FollowStep, Follower, Given, StartError, Started, context, marks,
 pub use network::{Answer, Failure, Job, MAX_REQUESTS, Method, Request, Wanted};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub use network::{Exchanged, Network, NoNetwork};
+pub use probe::{AbiProbeError, MAX_ABI_PROBE_TABLE_ELEMENTS};
 
 /// The original analysis ABI version. Version 1 remains supported unchanged.
 pub const ABI: i32 = 1;
@@ -709,7 +711,7 @@ pub struct Plugin {
     run_time: Duration,
 }
 
-/// Conditions checked only after a real invocation reports its guest ABI.
+/// Conditions checked after an invocation or explicit probe reports its ABI.
 #[derive(Clone, Copy)]
 struct AbiContract {
     needs_two: bool,
@@ -719,6 +721,9 @@ struct AbiContract {
 
 impl AbiContract {
     fn check(self, abi: i32) -> Result<(), Rejection> {
+        if !matches!(abi, ABI | INTEGRATED_ABI) {
+            return Err(Rejection::UnsupportedVersion(abi));
+        }
         if self.needs_two && abi != INTEGRATED_ABI {
             return Err(Rejection::Manifest(
                 "integrated commands and resident views require plugin ABI 2",
@@ -1342,8 +1347,9 @@ impl Plugin {
         self.provides.as_ref()
     }
 
-    /// The ABI if explicitly probed, or `None` for a prepared artifact. Catalog
-    /// discovery does not run the version function; each invocation validates it.
+    /// The recorded ABI, or `None` for a prepared artifact. Catalog discovery
+    /// does not run the version function; each invocation validates it.
+    /// [`Self::probe_abi`] returns its result without changing this value.
     #[must_use]
     pub const fn abi(&self) -> Option<i32> {
         if self.abi == 0 { None } else { Some(self.abi) }
@@ -2351,7 +2357,7 @@ impl Analysis {
     fn finish_call(&mut self, value: i32) -> Result<Option<Report>, Rejection> {
         let pointer = || usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
         self.phase = match self.phase {
-            Phase::Version if matches!(value, ABI | INTEGRATED_ABI) => {
+            Phase::Version => {
                 self.abi_contract.check(value)?;
                 self.abi = value;
                 if self.exports.input.is_none() {
@@ -2360,7 +2366,6 @@ impl Analysis {
                     Phase::Input
                 }
             }
-            Phase::Version => return Err(Rejection::UnsupportedVersion(value)),
             Phase::Input => {
                 self.input_at = pointer()?;
                 self.exports

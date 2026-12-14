@@ -82,14 +82,37 @@ fn raw_artifact(manifest: &[u8], module: &[u8]) -> Vec<u8> {
 }
 
 /// A small, valid guest with the ABI signatures used by the loader. Its ABI
-/// probe can trap to prove inspection/validation never executes that probe.
+/// probe can trap to prove default inspection/validation never executes it.
 fn guest(trapping_abi: bool, start: bool) -> Vec<u8> {
+    let abi: &[u8] = if trapping_abi {
+        &[0, 0x00, 0x0b]
+    } else {
+        &[0, 0x41, 1, 0x0b]
+    };
+    guest_with_abi(abi, start, false)
+}
+
+/// Bodies include the local declaration count and final end instruction.
+/// Every non-ABI entry point traps, so a successful probe also proves that
+/// the host did not invoke the plugin's input, analysis or output exports.
+fn guest_with_abi(abi: &[u8], start: bool, imports_cursor: bool) -> Vec<u8> {
     let mut module = HEADER.to_vec();
     section(
         1,
-        &[3, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0],
+        &[
+            4, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0, 0x60, 0, 1, 0x7e,
+        ],
         &mut module,
     );
+    if imports_cursor {
+        let mut import = vec![1];
+        for name in ["hiewbie", "cursor"] {
+            leb(name.len(), &mut import);
+            import.extend_from_slice(name.as_bytes());
+        }
+        import.extend([0, 3]); // function import, () -> i64
+        section(2, &import, &mut module);
+    }
     let mut functions = vec![4 + u8::from(start), 0, 1, 1, 0];
     if start {
         functions.push(2);
@@ -106,23 +129,21 @@ fn guest(trapping_abi: bool, start: bool) -> Vec<u8> {
     ] {
         leb(name.len(), &mut exports);
         exports.extend_from_slice(name.as_bytes());
-        exports.extend([kind, index]);
+        exports.extend([
+            kind,
+            index
+                + if kind == 0 {
+                    u8::from(imports_cursor)
+                } else {
+                    0
+                },
+        ]);
     }
     section(7, &exports, &mut module);
     if start {
-        section(8, &[4], &mut module);
+        section(8, &[4 + u8::from(imports_cursor)], &mut module);
     }
-    let abi: &[u8] = if trapping_abi {
-        &[0, 0x00, 0x0b]
-    } else {
-        &[0, 0x41, 1, 0x0b]
-    };
-    let mut bodies = vec![
-        abi,
-        &[0, 0x41, 0, 0x0b],
-        &[0, 0x41, 0, 0x0b],
-        &[0, 0x41, 0, 0x0b],
-    ];
+    let mut bodies: Vec<&[u8]> = vec![abi, &[0, 0x00, 0x0b], &[0, 0x00, 0x0b], &[0, 0x00, 0x0b]];
     if start {
         bodies.push(&[0, 0x00, 0x0b]);
     }
@@ -281,7 +302,27 @@ fn info_json_and_raw_manifest_preserve_declarations_without_abi_execution() {
     let module = guest(true, false);
     let bytes = pack(&source, Some(&module)).unwrap();
     let path = file(directory.path(), "trapping-abi.hxe", &bytes);
-    run(hxe().arg("validate").arg(&path), 0);
+    let validation = json(hxe().arg("validate").arg(&path).arg("--json"), 0);
+    assert_eq!(
+        validation["files"][0]["abi_probe"]["status"],
+        "not_requested"
+    );
+    assert!(validation["files"][0]["abi_probe"]["guest_abi"].is_null());
+    let manifest = file(directory.path(), "source.manifest", &source);
+    let wasm = file(directory.path(), "source.wasm", &module);
+    let packed = directory.path().join("packed.hxe");
+    run(
+        hxe()
+            .arg("pack")
+            .arg("--manifest")
+            .arg(manifest)
+            .arg("--module")
+            .arg(wasm)
+            .arg("--output")
+            .arg(&packed),
+        0,
+    );
+    assert_eq!(fs::read(packed).unwrap(), bytes);
     let info = json(hxe().arg("info").arg(&path).arg("--json"), 0);
     assert_eq!(info["kind"], "plugin");
     assert_eq!(info["id"], "fixture");
@@ -305,6 +346,213 @@ fn info_json_and_raw_manifest_preserve_declarations_without_abi_execution() {
     assert_eq!(alias, info);
     let checksum = json(hxe().arg("checksum").arg(path).arg("--json"), 0);
     assert_eq!(info["artifact_sha256"], checksum["sha256"]);
+}
+
+#[test]
+fn explicit_abi_probe_reports_versions_failures_and_later_batch_results() {
+    let directory = tempfile::tempdir().unwrap();
+    let integrated = PLUGIN.replace(
+        "input=window\n",
+        "input=window\ncommand=run:-:Run:Run fixture\nplacement=run:index\napplies=run:document,idle\n",
+    );
+    let multiple = integrated
+        .replace(
+            "command=run:-:Run:Run fixture\n",
+            "command=run:-:Run:Run fixture\ncommand=again:-:Again:Run again\n",
+        )
+        .replace(
+            "placement=run:index\n",
+            "placement=run:index\nplacement=again:index\n",
+        )
+        .replace(
+            "applies=run:document,idle\n",
+            "applies=run:document,idle\napplies=again:document,idle\n",
+        );
+    let abi_two = guest_with_abi(&[0, 0x41, 2, 0x0b], false, false);
+    let mut invalid_initial_data = guest(false, false);
+    // A one-byte active data segment just beyond the initial memory. This
+    // validates structurally but cannot be instantiated.
+    section(
+        11,
+        &[1, 0, 0x41, 0x80, 0x80, 4, 0x0b, 1, 42],
+        &mut invalid_initial_data,
+    );
+    let cases = [
+        (
+            "abi-one",
+            guest(false, false),
+            PLUGIN.to_owned(),
+            "supported",
+            Some(1),
+        ),
+        (
+            "unsupported",
+            guest_with_abi(&[0, 0x41, 3, 0x0b], false, false),
+            PLUGIN.to_owned(),
+            "unsupported",
+            Some(3),
+        ),
+        (
+            "negative",
+            guest_with_abi(&[0, 0x41, 0x7f, 0x0b], false, false),
+            PLUGIN.to_owned(),
+            "unsupported",
+            Some(-1),
+        ),
+        (
+            "abi-two-no-commands",
+            abi_two.clone(),
+            PLUGIN.to_owned(),
+            "incompatible",
+            Some(2),
+        ),
+        (
+            "abi-one-multiple-commands",
+            guest(false, false),
+            multiple,
+            "incompatible",
+            Some(1),
+        ),
+        ("trap", guest(true, false), PLUGIN.to_owned(), "trap", None),
+        // loop { br 0 }; the trailing return is structurally valid but unreachable.
+        (
+            "loop",
+            guest_with_abi(&[0, 0x03, 0x40, 0x0c, 0, 0x0b, 0x41, 1, 0x0b], false, false),
+            PLUGIN.to_owned(),
+            "fuel_exhausted",
+            None,
+        ),
+        // memory.grow 2 exceeds this fixture's declared two-page maximum.
+        (
+            "memory",
+            guest_with_abi(&[0, 0x41, 2, 0x40, 0, 0x1a, 0x41, 1, 0x0b], false, false),
+            PLUGIN.to_owned(),
+            "resource_limit",
+            None,
+        ),
+        // Even a normally direct read-only host getter must trap during a probe.
+        (
+            "host-cursor",
+            guest_with_abi(&[0, 0x10, 0, 0x1a, 0x41, 1, 0x0b], false, true),
+            PLUGIN.replace("input=window", "input=document"),
+            "host_call",
+            None,
+        ),
+        (
+            "initial-data",
+            invalid_initial_data,
+            PLUGIN.to_owned(),
+            "instantiation_failed",
+            None,
+        ),
+        ("abi-two", abi_two, integrated, "supported", Some(2)),
+    ];
+    let files: Vec<_> = cases
+        .iter()
+        .map(|(name, module, manifest, _, _)| {
+            file(
+                directory.path(),
+                &format!("{name}.hxe"),
+                pack(manifest, Some(module)).unwrap(),
+            )
+        })
+        .collect();
+    let static_report = json(hxe().arg("validate").args(&files).arg("--json"), 0);
+    let report = json(
+        hxe()
+            .arg("validate")
+            .args(&files)
+            .args(["--probe-abi", "--json"]),
+        1,
+    );
+    assert_eq!(report["valid"], false);
+    let rows = report["files"].as_array().unwrap();
+    assert_eq!(rows.len(), cases.len());
+    for (index, ((name, _, _, status, abi), row)) in cases.iter().zip(rows).enumerate() {
+        assert_eq!(row["abi_probe"]["status"], *status, "{name}: {row}");
+        assert_eq!(
+            row["abi_probe"]["guest_abi"],
+            serde_json::json!(abi),
+            "{name}: {row}"
+        );
+        assert_eq!(row["valid"], *status == "supported", "{name}: {row}");
+        assert_eq!(
+            row["error"].is_null(),
+            *status == "supported",
+            "{name}: {row}"
+        );
+        assert_eq!(
+            row["artifact_sha256"],
+            static_report["files"][index]["artifact_sha256"]
+        );
+        assert!(row["artifact_sha256"].is_string());
+    }
+    let text = run(
+        hxe()
+            .arg("validate")
+            .arg(files.last().unwrap())
+            .arg("--probe-abi"),
+        0,
+    );
+    assert!(
+        String::from_utf8(text.stdout)
+            .unwrap()
+            .contains("ABI 2 supported")
+    );
+    assert!(text.stderr.is_empty());
+}
+
+#[test]
+fn abi_probe_skips_data_only_and_reports_failures_before_execution() {
+    let directory = tempfile::tempdir().unwrap();
+    let malformed = file(directory.path(), "malformed.hxe", HEADER);
+    let no_exports = file(
+        directory.path(),
+        "no-exports.hxe",
+        pack(PLUGIN, Some(HEADER)).unwrap(),
+    );
+    let start = file(
+        directory.path(),
+        "start.hxe",
+        pack(PLUGIN, Some(&guest(false, true))).unwrap(),
+    );
+    let operation = file(
+        directory.path(),
+        "operation.hxe",
+        pack(OPERATION, None).unwrap(),
+    );
+    let keys = file(directory.path(), "keys.hxe", pack(KEY_MAP, None).unwrap());
+    let missing = directory.path().join("missing.hxe");
+    let inputs = [&malformed, &no_exports, &start, &missing, &operation, &keys];
+    let report = json(
+        hxe()
+            .arg("validate")
+            .args(inputs)
+            .args(["--probe-abi", "--json"]),
+        1,
+    );
+    let rows = report["files"].as_array().unwrap();
+    assert_eq!(rows.len(), inputs.len());
+    for row in &rows[..4] {
+        assert_eq!(row["valid"], false);
+        assert_eq!(row["abi_probe"]["status"], "not_run");
+        assert!(row["abi_probe"]["guest_abi"].is_null());
+        assert!(row["artifact_sha256"].is_null());
+    }
+    for row in &rows[4..] {
+        assert_eq!(row["valid"], true);
+        assert_eq!(row["abi_probe"]["status"], "not_applicable");
+        assert!(row["abi_probe"]["guest_abi"].is_null());
+        assert!(row["artifact_sha256"].is_string());
+    }
+    let text = run(hxe().arg("validate").arg(&operation).arg("--probe-abi"), 0);
+    assert!(
+        String::from_utf8(text.stdout)
+            .unwrap()
+            .contains("ABI not applicable")
+    );
+    let default = json(hxe().arg("validate").arg(&malformed).arg("--json"), 1);
+    assert_eq!(default["files"][0]["abi_probe"]["status"], "not_requested");
 }
 
 #[test]
@@ -355,7 +603,7 @@ fn validation_applies_static_loader_rules_but_info_and_unpack_allow_inspection()
 }
 
 #[test]
-fn every_checked_in_plugin_and_key_map_passes_static_validation() {
+fn every_checked_in_plugin_and_key_map_passes_static_and_abi_validation() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut files = Vec::new();
     for directory in fs::read_dir(examples.join("plugins")).unwrap() {
@@ -385,6 +633,34 @@ fn every_checked_in_plugin_and_key_map_passes_static_validation() {
     for entry in report["files"].as_array().unwrap() {
         assert_eq!(entry["valid"], true);
         assert!(entry["error"].is_null());
+        assert_eq!(entry["abi_probe"]["status"], "not_requested");
+    }
+    let probed = json(
+        hxe()
+            .arg("validate")
+            .args(&files)
+            .args(["--probe-abi", "--json"]),
+        0,
+    );
+    let entries = probed["files"].as_array().unwrap();
+    assert_eq!(entries.len(), files.len());
+    for (path, entry) in files.iter().zip(entries) {
+        assert_eq!(entry["valid"], true);
+        assert!(entry["error"].is_null());
+        let bytes = fs::read(path).unwrap();
+        match Artifact::parse(&bytes).unwrap().descriptor {
+            hiewbie_core::extensions::Descriptor::Analysis(_) => {
+                assert_eq!(entry["abi_probe"]["status"], "supported");
+                assert!(matches!(
+                    entry["abi_probe"]["guest_abi"].as_i64(),
+                    Some(1 | 2)
+                ));
+            }
+            _ => {
+                assert_eq!(entry["abi_probe"]["status"], "not_applicable");
+                assert!(entry["abi_probe"]["guest_abi"].is_null());
+            }
+        }
     }
 }
 
@@ -763,6 +1039,12 @@ fn help_version_usage_errors_and_option_like_unicode_paths() {
         assert!(help.contains(command));
         run(hxe().arg(command).arg("--help"), 0);
     }
+    let help = run(hxe().args(["validate", "--help"]), 0);
+    assert!(
+        String::from_utf8(help.stdout)
+            .unwrap()
+            .contains("--probe-abi")
+    );
     let version = run(hxe().arg("--version"), 0);
     assert!(
         String::from_utf8(version.stdout)
@@ -773,6 +1055,13 @@ fn help_version_usage_errors_and_option_like_unicode_paths() {
         vec![],
         vec!["unknown"],
         vec!["validate"],
+        vec!["validate", "--probe-abi"],
+        vec!["validate", "file.hxe", "--probe-abi", "--probe-abi"],
+        vec!["info", "file.hxe", "--probe-abi"],
+        vec!["inspect", "file.hxe", "--probe-abi"],
+        vec!["pack", "--probe-abi"],
+        vec!["unpack", "file.hxe", "--probe-abi"],
+        vec!["checksum", "file.hxe", "--probe-abi"],
         vec!["info"],
         vec!["pack", "--manifest"],
         vec!["info", "file.hxe", "--json", "--manifest"],
@@ -814,7 +1103,7 @@ fn help_version_usage_errors_and_option_like_unicode_paths() {
     run(
         hxe()
             .current_dir(directory.path())
-            .args(["validate", "--", name]),
+            .args(["validate", "--probe-abi", "--", name]),
         0,
     );
     run(

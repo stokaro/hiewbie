@@ -99,11 +99,14 @@ All frontends use `hiewbie_core::extensions::Artifact::parse`. Its descriptor,
 metadata and SHA-256 come from the same complete snapshot. The plugin runtime
 rechecks the embedded descriptor and whole-file identity before compiling those
 same bytes. Loading checks imports and export signatures without instantiation.
-The reported guest ABI is unknown until an explicit invocation; that invocation
-checks ABI 1/2 and contribution constraints before entering analysis. An ABI
-function that traps cannot run merely because a catalog or command index opens. Source-only descriptors have an unbound identity and cannot stand
-in for an installed artifact. There is no second disk read or sibling-path
-resolution between metadata validation and module execution.
+Each real invocation checks the guest-reported ABI 1/2 and contribution constraints
+before entering analysis. Authors can separately request a bounded ABI probe with
+`hxe validate --probe-abi`; its temporary instance is discarded and its result
+does not replace the check during a later real invocation. An ABI function that
+traps cannot run merely because a catalog or command index opens. Source-only
+descriptors have an unbound identity and cannot stand in for an installed artifact.
+There is no second disk read or sibling-path resolution between metadata validation
+and module execution.
 
 Saved permission decisions bind to the SHA-256 of every byte in the final
 artifact, alongside the existing plugin ID and capability scope. The plugin version is
@@ -126,6 +129,7 @@ shares its implementation with `cargo xtask extension`:
 hxe pack --manifest plugin.manifest --module target/plugin.wasm --output plugin.hxe
 hxe unpack plugin.hxe --output-dir extracted
 hxe validate plugin.hxe
+hxe validate plugin.hxe --probe-abi --json
 hxe info plugin.hxe --json
 hxe checksum plugin.hxe
 ```
@@ -149,19 +153,27 @@ is atomic per file, not a transaction covering both files. Existing outputs
 require `--force`; source aliases and symlink destinations are rejected.
 
 The utility does not replace metadata silently, hash itself into metadata, add
-timestamps or execute plugin code. `info --manifest` emits the exact source
-declarations. `info`, `validate` and `checksum` offer versioned JSON reports;
-`inspect` is an alias of `info`. Schema 4 and the unevaluated guest ABI remain
-separate report fields.
+timestamps or execute plugin code implicitly. `info --manifest` emits the exact
+source declarations. `info`, `validate` and `checksum` offer versioned JSON reports;
+`inspect` is an alias of `info`. Schema 4 and the guest ABI remain distinct;
+`info` always reports the guest ABI as unevaluated.
 
 Optimizers and strip tools may remove custom sections. Apply them before
 packaging; if used afterward, explicitly preserve `hiewbie.manifest` and inspect
 the final artifact again. The final bytes are the object identified in grants
 and distribution checksums. `info` checks format and metadata; `validate` also
 checks imports, export signatures and other static loader constraints without
-invoking `hiewbie_abi()`. Neither command establishes runtime success. `checksum`
-streams every file byte independently of parsing, with optional `--expect`
-comparison; it is an integrity check, not an author signature.
+invoking `hiewbie_abi()` by default. The explicit `validate --probe-abi` mode from
+[#611](https://github.com/stokaro/hiewbie/issues/611) additionally calls that export
+in a fresh Wasmi instance with fixed fuel and resource limits. Every host import
+is a rejecting stub, including context getters. The host calls no analysis,
+input, output, event or update entry point. The returned ABI and its declarations
+must satisfy the same compatibility predicate used by normal execution. Data-only
+kinds have no ABI to probe. Neither static validation nor a successful probe
+establishes the correctness of later analysis. See the [command reference](../hxe.md#validate)
+for probe limits and structured results. `checksum` streams every file byte
+independently of parsing, with optional `--expect` comparison; it is an integrity
+check, not an author signature.
 
 `examples/plugins/build.sh` compiles all 25 guests and packs each from its
 source manifest with the Rust packer. It also packages all three key maps.
@@ -177,6 +189,10 @@ evidence. Standalone guest `.wasm` files remain intermediate build outputs in
   envelopes, size limits, schema/kind validation and deterministic packaging.
 - All 25 executable examples load through the public runtime boundary; ABI 1
   and ABI 2, services, commands, edits and resident views remain covered.
+- Explicit ABI-probe regressions cover supported and incompatible versions,
+  guest traps, forbidden host calls, fixed fuel and resource limits, fresh
+  instances and mixed JSON batches. Ordinary validation and inspection remain
+  non-executing even when the ABI export would trap.
 - Native CLI, installed discovery and terminal tests load a single copied or
   renamed artifact. Permission tests preserve decisions on a rename and require
   another decision after a metadata-only change.

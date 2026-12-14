@@ -2,6 +2,8 @@ use super::*;
 use hiewbie_core::Command;
 use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 
+mod probe;
+
 const INPUT: i32 = 32768;
 
 fn uleb(mut value: u64, out: &mut Vec<u8>) {
@@ -50,11 +52,15 @@ struct Guest {
     abi: i32,
     abi_body: Option<Vec<u8>>,
     input: i32,
+    input_body: Option<Vec<u8>>,
+    output_body: Option<Vec<u8>>,
     analyze: Vec<u8>,
     analyze_locals: u32,
     analyze_export: &'static str,
     data: Vec<u8>,
     memory: (u32, Option<u32>),
+    /// Minimum sizes of unbounded function tables.
+    tables: Vec<u32>,
     /// Module, name and type index of each import.
     imports: Vec<(&'static str, &'static str, u8)>,
     /// What the manifest declares.
@@ -87,11 +93,14 @@ impl Guest {
             abi: ABI,
             abi_body: None,
             input: INPUT,
+            input_body: None,
+            output_body: None,
             analyze: i32_const(len),
             analyze_locals: 0,
             analyze_export: "hiewbie_analyze",
             data: Vec::new(),
             memory: (1, Some(2)),
+            tables: Vec::new(),
             imports: Vec::new(),
             manifest_input: Input::Window,
             manifest_storage: false,
@@ -199,6 +208,15 @@ impl Guest {
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);
         section(3, &declared, &mut module);
+        if !self.tables.is_empty() {
+            let mut tables = Vec::new();
+            uleb(self.tables.len() as u64, &mut tables);
+            for minimum in &self.tables {
+                tables.extend([0x70, 0]);
+                uleb((*minimum).into(), &mut tables);
+            }
+            section(4, &tables, &mut module);
+        }
         let mut memory = vec![1];
         match self.memory {
             (minimum, None) => {
@@ -245,9 +263,14 @@ impl Guest {
                 0,
                 self.abi_body.clone().unwrap_or_else(|| i32_const(self.abi)),
             ),
-            (0, i32_const(self.input)),
+            (
+                0,
+                self.input_body
+                    .clone()
+                    .unwrap_or_else(|| i32_const(self.input)),
+            ),
             (self.analyze_locals, self.analyze.clone()),
-            (0, i32_const(0)),
+            (0, self.output_body.clone().unwrap_or_else(|| i32_const(0))),
         ];
         if self.start {
             bodies.push((0, Vec::new()));
