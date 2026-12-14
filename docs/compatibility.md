@@ -556,8 +556,10 @@ and FreeBSD packages carry a same-target helper next to the editor, and ordinary
 F11 and `--run-hem` startup select it without an environment override. Their
 minimum-runtime guests check the helper architecture and typed child protocol;
 only macOS arm64 currently has passing public-module workflows. The child
-provides a hard failure and user-cancellation boundary, while automatic parent
-execution and prompt deadlines remain open. Qualification remains
+provides a hard failure and user-cancellation boundary. On native Unix
+frontends, registration is polled in bounded steps behind a visible
+stage-and-time dialog; Escape stops and waits for the child before returning to
+the catalog. Automatic parent execution remains open. Qualification remains
 identity-bound and limited to the recorded workflows; other platform/module
 combinations, the browser worker, repeated prompts, and recursive callbacks
 that re-enter HiewGate remain open. The

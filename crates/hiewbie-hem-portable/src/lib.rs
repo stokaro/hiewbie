@@ -41,6 +41,7 @@ const DEFAULT_PHASE_STEPS: usize = DEFAULT_INSTRUCTION_LIMIT + DEFAULT_HOST_CALL
 const MAX_PHASE_STEPS: usize = KIEWTAI_INSTRUCTION_LIMIT + KIEWTAI_HOST_CALL_LIMIT + 1;
 const DEFAULT_GUEST_MEMORY_BYTES: usize = portable::DEFAULT_MEMORY_BYTES as usize;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
+    "DeleteCriticalSection",
     "EnterCriticalSection",
     "FreeEnvironmentStringsW",
     "GetACP",
@@ -56,16 +57,17 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "GetVersionExA",
     "HeapAlloc",
     "HeapCreate",
+    "HeapDestroy",
     "HeapFree",
     "InitializeCriticalSection",
     "LeaveCriticalSection",
     "SetHandleCount",
     "TlsAlloc",
+    "TlsFree",
     "TlsSetValue",
     "WideCharToMultiByte",
 ];
 const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
-    "DeleteCriticalSection",
     "FlsAlloc",
     "FlsFree",
     "FlsGetValue",
@@ -89,7 +91,6 @@ const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "LoadLibraryExW",
     "QueryPerformanceCounter",
     "SetLastError",
-    "TlsFree",
     "TlsGetValue",
     "VirtualProtect",
 ];
@@ -111,6 +112,11 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "VirtualProtect",
 ];
 const KIEWTAI_WIN32_SERVICES: &[&str] = &[
+    "FlsAlloc",
+    "FlsFree",
+    "FlsGetValue",
+    "FlsSetValue",
+    "FreeLibrary",
     "GetCommandLineW",
     "GetCurrentProcessId",
     "GetLastError",
@@ -123,6 +129,7 @@ const KIEWTAI_WIN32_SERVICES: &[&str] = &[
     "HeapReAlloc",
     "InitializeCriticalSectionEx",
     "InitializeSListHead",
+    "InterlockedFlushSList",
     "IsDebuggerPresent",
     "IsProcessorFeaturePresent",
     "IsValidCodePage",
@@ -146,7 +153,6 @@ const SDK_SAMPLE_WIN32_SERVICES: &[&str] = &[
     "GetLastError",
     "GetModuleHandleA",
     "GetOEMCP",
-    "HeapDestroy",
     "HeapReAlloc",
     "InterlockedDecrement",
     "InterlockedIncrement",
@@ -3607,7 +3613,7 @@ mod tests {
             OriginalPolicy::Cancel,
             OriginalPolicy::ReadOnly,
         ] {
-            let (result, record, loaded) = run_original_module(&pe, false, policy);
+            let (result, record, mut loaded) = run_original_module(&pe, false, policy);
             let record = record.borrow();
             assert!(loaded.denied_gateway_services().is_empty());
             assert!(record.notes.is_empty(), "{:?}", record.notes);
@@ -3630,6 +3636,13 @@ mod tests {
                     assert_eq!(record.document, original_document());
                 }
             }
+            drop(record);
+            assert_eq!(
+                loaded
+                    .unload()
+                    .expect("unload the original PeEntryPointHere module"),
+                status::OK
+            );
         }
 
         for policy in [
@@ -3637,7 +3650,7 @@ mod tests {
             OriginalPolicy::Cancel,
             OriginalPolicy::ReadOnly,
         ] {
-            let (result, record, loaded) = run_original_module(&xor, true, policy);
+            let (result, record, mut loaded) = run_original_module(&xor, true, policy);
             let record = record.borrow();
             assert!(loaded.denied_gateway_services().is_empty());
             assert!(record.notes.is_empty(), "{:?}", record.notes);
@@ -3660,6 +3673,13 @@ mod tests {
                     assert_eq!(record.document, original_document());
                 }
             }
+            drop(record);
+            assert_eq!(
+                loaded
+                    .unload()
+                    .expect("unload the original XorBlock module"),
+                status::OK
+            );
         }
 
         let limits = Limits {

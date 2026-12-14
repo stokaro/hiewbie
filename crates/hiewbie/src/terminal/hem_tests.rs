@@ -231,6 +231,59 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     assert!(error.starts_with("zz.hem: "), "{error}");
 }
 
+#[cfg(not(windows))]
+#[test]
+fn portable_loading_is_visible_and_escape_stops_the_helper() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let module = dll(b"loading");
+    let (directory, mut ui) = with_modules(b"data", &[("slow.hem", &module)]);
+    ui.hem.scan(false);
+    ui.hem.unavailable = None;
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(5));
+
+    let helper = directory.path().join("slow-helper");
+    std::fs::write(&helper, "#!/bin/sh\nexec sleep 60\n").unwrap();
+    let mut permissions = std::fs::metadata(&helper).unwrap().permissions();
+    permissions.set_mode(0o700);
+    std::fs::set_permissions(&helper, permissions).unwrap();
+    let loading = crate::hem_run::LoadingSession::start(
+        &helper,
+        &directory.path().join("Hem").join("slow.hem"),
+        &[],
+        &hiewbie_hem::portable::ResourcePolicy::default(),
+    )
+    .unwrap();
+    match hem_dialog(&mut ui) {
+        Some(HemDialog::Starting {
+            loading: pending, ..
+        }) => *pending = Some(Box::new(loading)),
+        _ => panic!("the module is not loading"),
+    }
+
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Load"), "{text}");
+    assert!(text.contains("Loading slow.hem"), "{text}");
+    assert!(text.contains("Starting the isolated helper"), "{text}");
+    assert!(text.contains("Elapsed: 0 seconds"), "{text}");
+    assert!(text.contains("Esc cancels"), "{text}");
+
+    let started = std::time::Instant::now();
+    key(&mut ui, KeyCode::Esc);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "Escape waited for the helper instead of stopping it"
+    );
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(
+        picker(&mut ui).error.as_deref(),
+        Some("slow.hem: loading canceled; the document is unchanged")
+    );
+    assert_eq!(bytes(&mut ui), b"data");
+}
+
 /// The helper and the fixture, when Windows CI built them.
 fn fixture() -> Option<Vec<u8>> {
     std::env::var_os("HIEWBIE_HEM_HOST")?;

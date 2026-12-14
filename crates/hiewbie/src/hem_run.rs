@@ -103,45 +103,21 @@ pub(crate) struct Session {
     pub(crate) gates: Vec<(String, i32)>,
 }
 
-/// Describes an exception that ended the helper, with the place the helper
-/// reported when it could.
-fn crash_text(code: u32, place: Option<&str>) -> String {
-    let exception = match place {
-        Some(place) => format!("exception {code:08X} at {place}"),
-        None => format!("exception {code:08X}"),
-    };
-    // A breakpoint is how some modules stop when the host lacks what they
-    // expect, such as a console window.
-    if code == 0x8000_0003 {
-        format!("the module stopped itself at a breakpoint ({exception})")
-    } else {
-        format!("the module crashed ({exception})")
-    }
+/// A helper whose module and peers are still registering.
+///
+/// Keeping this separate from [`Session`] lets the terminal redraw and accept
+/// cancellation while legacy guest initialization is running. Dropping it
+/// stops the child, so a canceled or failed load cannot publish a late reply.
+pub(crate) struct LoadingSession {
+    session: Option<Session>,
+    peer_count: usize,
+    hello: bool,
+    loaded: bool,
+    deadline: Instant,
 }
 
-fn describe_exit(child: &mut Child) -> String {
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        match child.try_wait() {
-            Ok(Some(exit)) => {
-                return match exit.code() {
-                    // NTSTATUS exception codes have the high bit set.
-                    Some(code) if code < 0 => crash_text(code as u32, None),
-                    Some(code) => format!("the helper exited with status {code}"),
-                    None => "the helper was stopped".into(),
-                };
-            }
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
-            Ok(None) => return "the helper stopped answering".into(),
-            Err(error) => return format!("the helper state is unknown: {error}"),
-        }
-    }
-}
-
-impl Session {
-    /// Starts the helper and loads the module, then each peer that may serve
-    /// its Hem2Hem calls. Calls during loading get an error result, because no
-    /// invocation is under way.
+impl LoadingSession {
+    /// Starts the helper without waiting for the module to register.
     pub(crate) fn start(
         helper: &Path,
         module: &Path,
@@ -218,27 +194,64 @@ impl Session {
                 }
             }
         });
-        let mut session = Self {
-            child,
-            input,
-            events,
-            module: Module::default(),
-            peers: Vec::new(),
-            load_notes: Vec::new(),
-            unload_notes: Vec::new(),
-            gates: Vec::new(),
-        };
-        let deadline = Instant::now() + LOAD_TIME;
-        let mut hello = false;
-        let mut loaded = false;
+        Ok(Self {
+            session: Some(Session {
+                child,
+                input,
+                events,
+                module: Module::default(),
+                peers: Vec::new(),
+                load_notes: Vec::new(),
+                unload_notes: Vec::new(),
+                gates: Vec::new(),
+            }),
+            peer_count: peer_paths.len(),
+            hello: false,
+            loaded: false,
+            deadline: Instant::now() + LOAD_TIME,
+        })
+    }
+
+    /// A short, user-facing description of the current registration stage.
+    pub(crate) fn stage(&self) -> String {
+        let peers = self
+            .session
+            .as_ref()
+            .map_or(0, |session| session.peers.len());
+        if !self.hello {
+            "Starting the isolated helper".into()
+        } else if !self.loaded {
+            "Registering the module".into()
+        } else {
+            format!("Loading companion modules: {peers}/{}", self.peer_count)
+        }
+    }
+
+    /// Advances registration for at most `timeout` and returns a ready
+    /// session. Loading requests cannot reach an editor invocation yet.
+    pub(crate) fn poll(&mut self, timeout: Duration) -> Result<Option<Session>, String> {
+        let until = Instant::now() + timeout;
         loop {
-            if loaded && session.peers.len() == peer_paths.len() {
-                return Ok(session);
+            let session = self.session.as_mut().ok_or("the helper was canceled")?;
+            if self.loaded && session.peers.len() == self.peer_count {
+                return Ok(self.session.take());
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            let event = match session.events.recv_timeout(left) {
-                Ok(event) => event,
-                Err(_) => return Err("the module did not finish loading in 20 seconds".into()),
+            let now = Instant::now();
+            if now >= self.deadline {
+                return Err("the module did not finish loading in 20 seconds".into());
+            }
+            let left = self
+                .deadline
+                .saturating_duration_since(now)
+                .min(until.saturating_duration_since(now));
+            if left.is_zero() {
+                return Ok(None);
+            }
+            let Some(event) = session.next(left) else {
+                if Instant::now() >= self.deadline {
+                    return Err("the module did not finish loading in 20 seconds".into());
+                }
+                return Ok(None);
             };
             match event {
                 Event::Message(FromHelper::Hello {
@@ -251,13 +264,13 @@ impl Session {
                             wire::PROTOCOL
                         ));
                     }
-                    hello = true;
+                    self.hello = true;
                 }
-                Event::Message(FromHelper::Loaded(module)) if hello && !loaded => {
+                Event::Message(FromHelper::Loaded(module)) if self.hello && !self.loaded => {
                     session.module = module;
-                    loaded = true;
+                    self.loaded = true;
                 }
-                Event::Message(FromHelper::PeerLoaded(module)) if loaded => {
+                Event::Message(FromHelper::PeerLoaded(module)) if self.loaded => {
                     session.peers.push(module);
                 }
                 Event::Message(FromHelper::LoadFailed { detail, .. }) => {
@@ -268,7 +281,7 @@ impl Session {
                     }
                     return Err(detail);
                 }
-                Event::Message(FromHelper::Request(_)) if hello => {
+                Event::Message(FromHelper::Request(_)) if self.hello => {
                     session
                         .reply(Reply::Status(status::ERROR))
                         .map_err(|error| error.to_string())?;
@@ -286,6 +299,68 @@ impl Session {
                 Event::Message(other) => {
                     return Err(format!("the helper sent {other:?} before loading"));
                 }
+            }
+        }
+    }
+
+    /// Stops a registration that the user canceled.
+    pub(crate) fn cancel(mut self) {
+        if let Some(session) = &mut self.session {
+            session.stop();
+        }
+        self.session = None;
+    }
+}
+
+/// Describes an exception that ended the helper, with the place the helper
+/// reported when it could.
+fn crash_text(code: u32, place: Option<&str>) -> String {
+    let exception = match place {
+        Some(place) => format!("exception {code:08X} at {place}"),
+        None => format!("exception {code:08X}"),
+    };
+    // A breakpoint is how some modules stop when the host lacks what they
+    // expect, such as a console window.
+    if code == 0x8000_0003 {
+        format!("the module stopped itself at a breakpoint ({exception})")
+    } else {
+        format!("the module crashed ({exception})")
+    }
+}
+
+fn describe_exit(child: &mut Child) -> String {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(exit)) => {
+                return match exit.code() {
+                    // NTSTATUS exception codes have the high bit set.
+                    Some(code) if code < 0 => crash_text(code as u32, None),
+                    Some(code) => format!("the helper exited with status {code}"),
+                    None => "the helper was stopped".into(),
+                };
+            }
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            Ok(None) => return "the helper stopped answering".into(),
+            Err(error) => return format!("the helper state is unknown: {error}"),
+        }
+    }
+}
+
+impl Session {
+    /// Starts the helper and loads the module, then each peer that may serve
+    /// its Hem2Hem calls. Calls during loading get an error result, because no
+    /// invocation is under way.
+    pub(crate) fn start(
+        helper: &Path,
+        module: &Path,
+        peers: &[PathBuf],
+        policy: &ResourcePolicy,
+    ) -> Result<Self, String> {
+        let mut loading = LoadingSession::start(helper, module, peers, policy)?;
+        loop {
+            if let Some(session) = loading.poll(LOAD_TIME)? {
+                return Ok(session);
             }
         }
     }
@@ -1265,6 +1340,31 @@ pub(crate) fn failure(result: i32, error: Option<&str>) -> String {
 mod tests {
     use super::*;
     use hiewbie_core::MemorySource;
+
+    #[cfg(unix)]
+    #[test]
+    fn canceling_a_loading_session_stops_the_child_without_waiting_for_it() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let helper = directory.path().join("slow-helper");
+        let module = directory.path().join("module.hem");
+        std::fs::write(&helper, "#!/bin/sh\nexec sleep 60\n").unwrap();
+        let mut permissions = std::fs::metadata(&helper).unwrap().permissions();
+        permissions.set_mode(0o700);
+        std::fs::set_permissions(&helper, permissions).unwrap();
+        std::fs::write(&module, b"fixture").unwrap();
+
+        let loading =
+            LoadingSession::start(&helper, &module, &[], &ResourcePolicy::default()).unwrap();
+        assert_eq!(loading.stage(), "Starting the isolated helper");
+        let started = Instant::now();
+        loading.cancel();
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "cancel waited for the helper instead of stopping it"
+        );
+    }
 
     fn editor(bytes: &[u8]) -> Editor<MemorySource> {
         Editor::new(

@@ -871,6 +871,13 @@ does not claim enforcement until #517 supplies that path.
 | EXT-007 | Verified | The investigation recorded a defer decision with x64 native and x86 WOW64 loader evidence. [ADR 0011](adr/0011-portable-hem-runtime.md) accepts the narrow portable-runtime direction, ships identity-bound profiles and same-target helpers in qualified Unix packages, retains explicit untested per-module matrix rows, and assigns the remaining production follow-ups. [ADR 0012](adr/0012-windows-hem-helper.md) records the implementation decision for Windows x64, a 32-bit helper process and gateway. The browser remains under #517, and per-module platform evidence remains under #609. |
 | EXT-008 | Implemented | [Extensions], [P], [Web test], [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md): terminal and browser load portable manifests and stage shared changes. Packaged Chromium exercises the portable extension route before and after the capability panel explicitly reports that Windows HEM DLL loading is unavailable. |
 
+The EXT-005 portable terminal evidence also covers nonblocking registration:
+`portable_loading_is_visible_and_escape_stops_the_helper`
+checks the visible stage, elapsed-time dialog, Escape, unchanged document and
+return to F11, while
+`canceling_a_loading_session_stops_the_child_without_waiting_for_it` checks the
+process boundary itself. Native Windows keeps lending the console during load.
+
 The #503 integration contributes commands from all 24 non-service examples;
 #603 packages all 25 as schema 4 `.hxe` artifacts. `base64-decoder` is a service exercised by
 `base64-text`. Both frontends place every contributed command in the shared

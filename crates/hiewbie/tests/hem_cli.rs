@@ -664,6 +664,36 @@ fn two_section_pe(directory: &Path) -> PathBuf {
 }
 
 #[test]
+fn portable_kiewtai_parses_and_unloads_without_runtime_notes() {
+    let (Some(host), Some(module)) = (
+        std::env::var("HIEWBIE_HEM_HOST").ok(),
+        std::env::var("HIEWBIE_HEM_KIEWTAI").ok(),
+    ) else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let file = two_section_pe(directory.path());
+    let output = report(&run(
+        &host,
+        &module,
+        &["--mode", "hex", "--hem-answer", "69"],
+        &file,
+    ));
+    assert_eq!(output["result"], 0, "{output}");
+    assert_eq!(output["notes"], serde_json::json!([]), "{output}");
+    assert_eq!(
+        output["labels"].as_array().map(Vec::len),
+        Some(93),
+        "{output}"
+    );
+    assert_eq!(
+        output["colors"].as_array().map(Vec::len),
+        Some(92),
+        "{output}"
+    );
+}
+
+#[test]
 fn local_to_global_takes_an_address_below_the_image_base_as_relative() {
     let Some((host, module)) = fixture() else {
         return;
