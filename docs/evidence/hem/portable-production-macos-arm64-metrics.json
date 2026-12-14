@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "purpose": "Production portable HEM runtime regression baseline (#576)",
+  "source_commit": "c108c2cd7e0a6863cc365e7337f7caa022c41e74",
+  "platform": "macos",
+  "architecture": "aarch64",
+  "module_sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
+  "samples": 100,
+  "cold_helper_ready_us": {
+    "count": 100,
+    "p50": 7703,
+    "p95": 20831,
+    "min": 6898,
+    "max": 23784
+  },
+  "retained_invocation_us": {
+    "count": 100,
+    "p50": 3,
+    "p95": 5,
+    "min": 3,
+    "max": 49
+  },
+  "retained_work": {
+    "instructions": 48500,
+    "host_calls": 700,
+    "gateway_calls": 700,
+    "gateway_io_bytes": 3200,
+    "wall_ns_per_host_call": 548,
+    "wall_ns_per_gateway_io_byte": 120
+  },
+  "process_rss_before_bytes": 5947392,
+  "process_rss_with_runtime_bytes": 75005952,
+  "cancellation_us": {
+    "count": 100,
+    "p50": 769,
+    "p95": 1005,
+    "min": 599,
+    "max": 3008
+  }
+}

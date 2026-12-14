@@ -48,7 +48,10 @@ fn host_rejects_an_unqualified_module_without_echoing_its_fingerprint() {
         panic!("the helper did not report a load failure");
     };
     assert_eq!(code, status::LOAD_DLL);
-    assert!(detail.contains("not a qualified"), "{detail}");
+    assert!(
+        detail.contains("no qualified portable HEM profile"),
+        "{detail}"
+    );
     assert!(!detail.contains("4D5A"), "{detail}");
     assert!(!detail.contains("MZ-unqualified"), "{detail}");
 

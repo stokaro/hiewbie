@@ -118,7 +118,14 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     key(&mut ui, KeyCode::Enter);
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("Run the HEM module one.hem?"), "{text}");
+    #[cfg(windows)]
     assert!(text.contains("does not contain it"), "{text}");
+    #[cfg(not(windows))]
+    {
+        assert!(text.contains("separate restricted interpreter"), "{text}");
+        assert!(text.contains("qualified for this exact file"), "{text}");
+        assert!(text.contains("still wait for your review"), "{text}");
+    }
     assert!(
         text.contains("predates data execution prevention"),
         "{text}"
