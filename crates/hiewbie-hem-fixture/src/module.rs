@@ -2,6 +2,51 @@ use std::ffi::{CString, c_void};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+#[repr(C)]
+struct DllLifecycle {
+    process_attach: AtomicU32,
+    process_detach: AtomicU32,
+}
+
+static DLL_LIFECYCLE: DllLifecycle = DllLifecycle {
+    process_attach: AtomicU32::new(0),
+    process_detach: AtomicU32::new(0),
+};
+
+/// Records the Windows DLL lifecycle independently from the HEM callbacks.
+///
+/// # Safety
+///
+/// Windows calls this function with the loader lock held and valid loader
+/// arguments. The implementation uses only lock-free atomics.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub unsafe extern "system" fn DllMain(
+    _instance: *mut c_void,
+    reason: u32,
+    _reserved: *mut c_void,
+) -> i32 {
+    match reason {
+        0 => {
+            DLL_LIFECYCLE.process_detach.fetch_add(1, Ordering::SeqCst);
+        }
+        1 => {
+            DLL_LIFECYCLE.process_attach.fetch_add(1, Ordering::SeqCst);
+        }
+        _ => {}
+    }
+    1
+}
+
+/// Returns the address of two little-endian `u32` counters: process attach,
+/// then process detach. The portable runtime regression retains the address
+/// before unloading and reads it after the image has been unregistered.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "C" fn Hem_Lifecycle_State() -> *const c_void {
+    std::ptr::addr_of!(DLL_LIFECYCLE).cast()
+}
+
 // One import from an ordinary system DLL. The tests rename it in a copy of
 // this module to check how the helper finds a module's dependencies.
 #[link(name = "version", kind = "raw-dylib", import_name_type = "undecorated")]
