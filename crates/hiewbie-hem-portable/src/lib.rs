@@ -113,6 +113,11 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "VirtualProtect",
 ];
 const KIEWTAI_WIN32_SERVICES: &[&str] = &[
+    "FlsAlloc",
+    "FlsFree",
+    "FlsGetValue",
+    "FlsSetValue",
+    "FreeLibrary",
     "GetCommandLineW",
     "GetCurrentProcessId",
     "GetLastError",
@@ -125,6 +130,7 @@ const KIEWTAI_WIN32_SERVICES: &[&str] = &[
     "HeapReAlloc",
     "InitializeCriticalSectionEx",
     "InitializeSListHead",
+    "InterlockedFlushSList",
     "IsDebuggerPresent",
     "IsProcessorFeaturePresent",
     "IsValidCodePage",

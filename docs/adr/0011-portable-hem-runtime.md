@@ -197,6 +197,12 @@ clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
 Sample1 obtains Sample2's gate by short name and invokes it through the checked
 packet translator. A process regression proves that provider path through the
 same framed protocol used by the editor.
+Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
+SList operations through `GetProcAddress`; its measured profile admits those
+late-bound calls and `FreeLibrary` through clean process detach. Apple Silicon
+CI downloads the digest-pinned public artifact and repeats both its headless
+MicrosoftPe result and its F11 names/color workflow instead of trusting an
+older corpus record after the engine revision changes.
 
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
@@ -361,6 +367,10 @@ process detach; the generated fixture's additional services live in a separate
 named profile. The other six historical panic-stub imports therefore
 remain unsupported and unreachable in the original-module profile; they are
 not qualified as implementations.
+The newer fork also makes its implemented fibers, SList, and DLL-lifecycle
+services visible to guests that probe them dynamically. Kiewtai therefore takes
+that modern CRT route instead of the legacy fallback used by the earlier fork
+revision; the exact-artifact regression covers both the result and unload.
 
 Before mapping an external PE image, the fork validates the DOS and PE headers,
 optional header, data directories, section raw and image ranges, entry point,
