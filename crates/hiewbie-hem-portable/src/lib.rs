@@ -1327,6 +1327,29 @@ impl Runtime {
                 limits.bulk_memory_bytes
             )));
         }
+        for (resource, value, maximum) in [
+            (
+                "guest memory",
+                limits.memory_bytes,
+                DEFAULT_GUEST_MEMORY_BYTES,
+            ),
+            (
+                "guest instruction",
+                limits.instructions,
+                KIEWTAI_INSTRUCTION_LIMIT,
+            ),
+            (
+                "guest host-call",
+                limits.host_calls,
+                KIEWTAI_HOST_CALL_LIMIT,
+            ),
+        ] {
+            if value == 0 || value > maximum {
+                return Err(Error::Create(format!(
+                    "{resource} limit is {value}; supported range is 1..={maximum}"
+                )));
+            }
+        }
         for (phase, steps) in [
             ("initialization", limits.initialization_steps),
             ("execution", limits.execution_steps),
@@ -2723,6 +2746,63 @@ mod tests {
             .expect("an invalid per-module limit must fail");
             assert!(
                 error.to_string().contains("per-module image limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn machine_limits_are_checked_before_machine_creation() {
+        let cases = [
+            (
+                Limits {
+                    memory_bytes: 0,
+                    ..Limits::default()
+                },
+                "guest memory",
+            ),
+            (
+                Limits {
+                    memory_bytes: DEFAULT_GUEST_MEMORY_BYTES + 1,
+                    ..Limits::default()
+                },
+                "guest memory",
+            ),
+            (
+                Limits {
+                    instructions: 0,
+                    ..Limits::default()
+                },
+                "guest instruction",
+            ),
+            (
+                Limits {
+                    instructions: KIEWTAI_INSTRUCTION_LIMIT + 1,
+                    ..Limits::default()
+                },
+                "guest instruction",
+            ),
+            (
+                Limits {
+                    host_calls: 0,
+                    ..Limits::default()
+                },
+                "guest host-call",
+            ),
+            (
+                Limits {
+                    host_calls: KIEWTAI_HOST_CALL_LIMIT + 1,
+                    ..Limits::default()
+                },
+                "guest host-call",
+            ),
+        ];
+        for (limits, resource) in cases {
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid machine limit must fail");
+            assert!(
+                error.to_string().contains(&format!("{resource} limit is")),
                 "{error}"
             );
         }
