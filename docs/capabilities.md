@@ -309,7 +309,11 @@ public-corpus workflows pass end to end on macOS arm64. The GNU/Linux and
 FreeBSD release guests qualify the package, helper architecture and typed child
 protocol with an unqualified generated module; they do not qualify a public
 module workflow. Those per-module rows remain untested under #609. The browser
-keeps the unavailable entry until its worker is qualified.
+keeps the unavailable entry until its worker is qualified. Native settings can
+raise or lower the portable child's per-file, aggregate, module-count, and
+guest-memory budgets within the documented engine ranges. F11 and `--run-hem`
+use one immutable policy; exact artifact overrides do not widen qualification.
+The native Windows helper does not use those interpreter limits.
 
 | Direction | Intended outcome and current boundary |
 | --- | --- |

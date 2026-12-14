@@ -18,6 +18,7 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark, FileNavigation};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
 use hiewbie_hem::imports;
+use hiewbie_hem::portable::{self, EffectivePolicy, ResourcePolicy};
 use hiewbie_hem::wire::{self, FromHelper, Keys, Reply, Request};
 use ratatui::{
     Frame,
@@ -38,8 +39,6 @@ use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
 
 /// Files examined in one scan of the module folder.
 const MAX_FOLDER_ENTRIES: usize = 1024;
-/// The largest module file that is hashed for a grant.
-const MAX_MODULE_BYTES: u64 = 64 * 1024 * 1024;
 /// How long one step waits for the helper before the editor draws again.
 const STEP: Duration = Duration::from_millis(20);
 /// Lines of a message, window or menu that fit into the dialog.
@@ -79,6 +78,11 @@ pub(super) struct HemModules {
     grants: Vec<HemGrant>,
     /// Where grants are saved; `None` keeps them for the session.
     pub(super) grants_path: Option<PathBuf>,
+    /// One immutable portable-runtime policy resolved at editor startup.
+    pub(super) policy: ResourcePolicy,
+    /// Invalid portable-resource settings fall back to defaults; keep that
+    /// fact visible in the HEM catalog after the startup notice disappears.
+    pub(super) policy_warning: Option<String>,
     /// Set when a module ends. It shared the console and may have written
     /// to it, so the next frame repaints the whole screen.
     pub(super) repaint: bool,
@@ -280,6 +284,9 @@ impl HemModules {
         if let Some(problem) = &self.folder_problem {
             return escaped_text(problem);
         }
+        if let Some(warning) = &self.policy_warning {
+            return escaped_text(warning);
+        }
         match (&self.unavailable, self.files.len(), &self.directory) {
             // The line the catalog showed before modules could run.
             (Some(_), 0, _) => "Original Windows HEM loader unavailable".into(),
@@ -289,7 +296,16 @@ impl HemModules {
                 escaped_text(&directory.display().to_string())
             ),
             (None, 0, None) => "No folder for HEM modules".into(),
-            (None, count, _) => format!("{count} HEM modules run through the 32-bit helper"),
+            (None, count, _) => {
+                #[cfg(windows)]
+                {
+                    format!("{count} HEM modules run through the 32-bit helper")
+                }
+                #[cfg(not(windows))]
+                {
+                    format!("{count} HEM modules run through the restricted interpreter")
+                }
+            }
         }
     }
 
@@ -298,7 +314,22 @@ impl HemModules {
         let file = self.files.get(index)?;
         Some(match &self.unavailable {
             Some(reason) => format!("{}: {reason}", file.file),
-            None => "Native HEM module: it runs with your rights, outside any sandbox".into(),
+            None => {
+                #[cfg(windows)]
+                {
+                    "Native HEM module: it runs with your rights, outside any sandbox".into()
+                }
+                #[cfg(not(windows))]
+                {
+                    format!(
+                        "HEM {}/file · {}/total · {} mods · {}/guest",
+                        budget(self.policy.module_bytes),
+                        budget(self.policy.total_module_bytes),
+                        self.policy.module_count,
+                        budget(self.policy.memory_bytes)
+                    )
+                }
+            }
         })
     }
 }
@@ -331,19 +362,33 @@ fn list_modules(directory: &Path) -> std::io::Result<Vec<HemFile>> {
 /// helper: a PE32 DLL for x86. Missing DLLs show when the helper loads it.
 /// Reads a module file and checks that the helper can load it. The flag says
 /// whether the module is marked compatible with data execution prevention.
-fn read_module(file: &HemFile) -> Result<(Vec<u8>, bool), String> {
+fn read_module(
+    file: &HemFile,
+    policy: &ResourcePolicy,
+    primary: bool,
+) -> Result<(String, bool, EffectivePolicy), String> {
     let path = &file.path;
     let opened = fs::File::open(path).map_err(|error| format!("{}: {error}", file.file))?;
     let mut bytes = Vec::new();
     opened
-        .take(MAX_MODULE_BYTES + 1)
+        .take(portable::MAX_MODULE_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| format!("{}: {error}", file.file))?;
-    if bytes.len() as u64 > MAX_MODULE_BYTES {
+    if bytes.len() as u64 > portable::MAX_MODULE_BYTES {
         return Err(format!(
-            "{}: larger than {} MiB",
+            "{}: larger than the supported {} MiB implementation limit",
             file.file,
-            MAX_MODULE_BYTES >> 20
+            portable::MAX_MODULE_BYTES >> 20
+        ));
+    }
+    let digest: [u8; 32] = Sha256::digest(&bytes).into();
+    let effective = policy.effective(&digest, primary);
+    if bytes.len() as u64 > effective.module_bytes {
+        return Err(format!(
+            "{}: {} bytes, effective per-module limit is {} bytes; increase hem.portable.module_bytes or its artifact override",
+            file.file,
+            bytes.len(),
+            effective.module_bytes
         ));
     }
     let image = imports::read(&bytes).map_err(|error| format!("{}: {error}", file.file))?;
@@ -353,14 +398,20 @@ fn read_module(file: &HemFile) -> Result<(Vec<u8>, bool), String> {
             file.file
         ));
     }
-    Ok((bytes, image.is_nx_compatible()))
+    Ok((hex_digest(&digest), image.is_nx_compatible(), effective))
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+fn hex_digest(digest: &[u8; 32]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(not(windows))]
+fn budget(bytes: u64) -> String {
+    if bytes.is_multiple_of(1 << 20) {
+        format!("{}MiB", bytes >> 20)
+    } else {
+        format!("{bytes}B")
+    }
 }
 
 /// What the F11 dialog shows for an original module.
@@ -369,6 +420,9 @@ pub(super) enum HemDialog {
     Consent {
         file: HemFile,
         sha256: String,
+        /// Portable-emulator limits selected by this exact artifact. Native
+        /// Windows runs retain this value only for a common dialog shape.
+        resources: EffectivePolicy,
         /// The module lacks the DEP-compatible mark, so the helper turns
         /// data execution prevention off for it.
         without_dep: bool,
@@ -750,6 +804,7 @@ impl HemRun {
         editor: &mut hiewbie_core::Editor<S>,
         document: &str,
         path: &Path,
+        policy: &ResourcePolicy,
         resident: Option<Resident>,
     ) -> Result<Self, (String, Option<Box<Resident>>)> {
         // Taken before the module loads, since its load code runs too.
@@ -758,8 +813,8 @@ impl HemRun {
             Some(resident) => (resident.session, resident.hooks),
             None => {
                 let helper = hem_run::helper_path().map_err(|error| (error, None))?;
-                let session =
-                    Session::start(&helper, &file.path, &[]).map_err(|error| (error, None))?;
+                let session = Session::start(&helper, &file.path, &[], policy)
+                    .map_err(|error| (error, None))?;
                 (session, 0)
             }
         };
@@ -929,14 +984,14 @@ impl<S: ByteSource> Ui<S> {
             .get(index)
             .cloned()
             .ok_or("The module is no longer listed")?;
-        let (bytes, nx_compatible) = read_module(&file)?;
-        let sha256 = sha256(&bytes);
+        let (sha256, nx_compatible, resources) = read_module(&file, &self.hem.policy, true)?;
         Ok(if self.hem.granted(&sha256) {
             HemDialog::Starting { file }
         } else {
             HemDialog::Consent {
                 file,
                 sha256,
+                resources,
                 without_dep: !nx_compatible,
             }
         })
@@ -1007,6 +1062,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn step_hem(&mut self) -> bool {
         let document = self.label.clone();
         let path = self.source_path.clone();
+        let policy = self.hem.policy.clone();
         let Some(super::Dialog::Extensions(picker)) = &mut self.dialog else {
             return false;
         };
@@ -1017,7 +1073,7 @@ impl<S: ByteSource> Ui<S> {
             HemDialog::Starting { file } => {
                 let file = file.clone();
                 let resident = self.hem.take_resident(&file.path);
-                match HemRun::start(&file, &mut self.editor, &document, &path, resident) {
+                match HemRun::start(&file, &mut self.editor, &document, &path, &policy, resident) {
                     Ok(run) => picker.hem = Some(Box::new(HemDialog::Running(Box::new(run)))),
                     Err((error, resident)) => {
                         self.hem.resident.extend(resident.map(|resident| *resident));
@@ -1073,8 +1129,8 @@ impl<S: ByteSource> Ui<S> {
                         .is_some_and(|stem| stem.eq_ignore_ascii_case(&short_name))
             })
             .cloned();
-        let checked = candidate.map(|file| match read_module(&file) {
-            Ok((bytes, _)) => Ok((sha256(&bytes), file)),
+        let checked = candidate.map(|file| match read_module(&file, &self.hem.policy, false) {
+            Ok((sha256, _, _)) => Ok((sha256, file)),
             Err(error) => Err(error),
         });
         let granted = match &checked {
@@ -1710,8 +1766,11 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
         HemDialog::Consent {
             file,
             sha256,
+            resources,
             without_dep,
         } => {
+            #[cfg(windows)]
+            let _ = resources;
             body_lines.push((format!("Run the HEM module {}?", file.file), false));
             let path: Vec<char> = escaped_text(&file.path.display().to_string())
                 .chars()
@@ -1721,6 +1780,17 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             }
             body_lines.push(("  SHA-256".into(), false));
             body_lines.push((format!("  {sha256}"), false));
+            #[cfg(not(windows))]
+            body_lines.push((
+                format!(
+                    "  limits {}/file · {} total · {} mods · {} guest",
+                    budget(resources.module_bytes),
+                    budget(resources.total_module_bytes),
+                    resources.module_count,
+                    budget(resources.memory_bytes)
+                ),
+                false,
+            ));
             body_lines.push((String::new(), false));
             #[cfg(windows)]
             body_lines.extend([
