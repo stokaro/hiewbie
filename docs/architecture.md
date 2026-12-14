@@ -109,7 +109,11 @@ owned gateway heap; the default profile denies every service. The
 `hiewbie-hem-portable-host` binary keeps the interpreter and module globals in
 one child process and uses the native helper's owned request/reply wire
 protocol. On macOS, normal F11 and `--run-hem` startup select the helper next
-to the editor; ending that process discards guest memory and module state. A
+to the editor. The terminal starts registration without waiting for it, polls
+the typed load events in bounded steps, and keeps a progress dialog responsive.
+Canceling that dialog ends and waits for the child before returning to the
+catalog, so a late load event cannot publish state. Ending that process
+discards guest memory and module state. A
 qualified primary module and its qualified HEM-to-HEM peers remain in the same
 guest instance until the run ends. Every profile admits only its measured
 Win32 services; a separate fixture profile adds only its 27 deterministic

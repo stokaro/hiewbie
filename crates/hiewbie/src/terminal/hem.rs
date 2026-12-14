@@ -33,7 +33,9 @@ use super::{Ui, UiAction, escaped_text};
 use crate::clipboard;
 use crate::hem_labels::{Colored, Label};
 use crate::hem_output::pressable;
-use crate::hem_run::{self, Event, FileCheck, FileStamp, Gateway, Returned, Served, Session};
+use crate::hem_run::{
+    self, Event, FileCheck, FileStamp, Gateway, LoadingSession, Returned, Served, Session,
+};
 use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
 
 /// Files examined in one scan of the module folder.
@@ -376,9 +378,27 @@ pub(super) enum HemDialog {
     /// Granted; the main loop starts the helper.
     Starting {
         file: HemFile,
+        started: Instant,
+        shown: u64,
+        stage: String,
+        loading: Option<Box<LoadingSession>>,
+        stamp: Option<FileStamp>,
     },
     Running(Box<HemRun>),
     Review(Box<HemReview>),
+}
+
+impl HemDialog {
+    fn starting(file: HemFile) -> Self {
+        Self::Starting {
+            file,
+            started: Instant::now(),
+            shown: 0,
+            stage: "Starting the isolated helper".into(),
+            loading: None,
+            stamp: None,
+        }
+    }
 }
 
 /// One running module.
@@ -742,27 +762,18 @@ impl HemRun {
         self.asking.is_none() && !self.break_requested
     }
 
-    /// Starts a run: in the helper of a resident module, which stays loaded
-    /// as in HIEW, or in a new helper. A failure gives the resident module
-    /// back.
-    fn start<S: ByteSource>(
+    /// Starts a run in a ready helper. A resident module stays loaded as in
+    /// HIEW; a newly loaded module owns a fresh helper. A failure gives a
+    /// resident module back.
+    fn start_loaded<S: ByteSource>(
         file: &HemFile,
         editor: &mut hiewbie_core::Editor<S>,
         document: &str,
         path: &Path,
-        resident: Option<Resident>,
+        mut session: Session,
+        hooks: u32,
+        stamp: Option<FileStamp>,
     ) -> Result<Self, (String, Option<Box<Resident>>)> {
-        // Taken before the module loads, since its load code runs too.
-        let stamp = FileStamp::read(path);
-        let (mut session, hooks) = match resident {
-            Some(resident) => (resident.session, resident.hooks),
-            None => {
-                let helper = hem_run::helper_path().map_err(|error| (error, None))?;
-                let session =
-                    Session::start(&helper, &file.path, &[]).map_err(|error| (error, None))?;
-                (session, 0)
-            }
-        };
         editor.refresh_analysis();
         let flags = hem_run::state_flags(editor);
         let name = session.module.name.clone();
@@ -932,7 +943,7 @@ impl<S: ByteSource> Ui<S> {
         let (bytes, nx_compatible) = read_module(&file)?;
         let sha256 = sha256(&bytes);
         Ok(if self.hem.granted(&sha256) {
-            HemDialog::Starting { file }
+            HemDialog::starting(file)
         } else {
             HemDialog::Consent {
                 file,
@@ -1014,13 +1025,98 @@ impl<S: ByteSource> Ui<S> {
             return false;
         };
         match dialog {
-            HemDialog::Starting { file } => {
+            HemDialog::Starting {
+                file,
+                started,
+                shown,
+                stage,
+                loading,
+                stamp,
+            } => {
                 let file = file.clone();
-                let resident = self.hem.take_resident(&file.path);
-                match HemRun::start(&file, &mut self.editor, &document, &path, resident) {
-                    Ok(run) => picker.hem = Some(Box::new(HemDialog::Running(Box::new(run)))),
-                    Err((error, resident)) => {
-                        self.hem.resident.extend(resident.map(|resident| *resident));
+                if loading.is_none() {
+                    // Taken before the module loads, since its load code runs too.
+                    *stamp = FileStamp::read(&path);
+                    if let Some(resident) = self.hem.take_resident(&file.path) {
+                        match HemRun::start_loaded(
+                            &file,
+                            &mut self.editor,
+                            &document,
+                            &path,
+                            resident.session,
+                            resident.hooks,
+                            stamp.take(),
+                        ) {
+                            Ok(run) => {
+                                picker.hem = Some(Box::new(HemDialog::Running(Box::new(run))))
+                            }
+                            Err((error, resident)) => {
+                                self.hem.resident.extend(resident.map(|resident| *resident));
+                                picker.hem = None;
+                                picker.error = Some(format!(
+                                    "{}: {}; the document is unchanged",
+                                    file.file,
+                                    escaped_text(&error)
+                                ));
+                            }
+                        }
+                        return true;
+                    }
+                    let loaded = hem_run::helper_path()
+                        .and_then(|helper| LoadingSession::start(&helper, &file.path, &[]));
+                    match loaded {
+                        Ok(session) => {
+                            *stage = session.stage();
+                            *loading = Some(Box::new(session));
+                        }
+                        Err(error) => {
+                            picker.hem = None;
+                            picker.error = Some(format!(
+                                "{}: {}; the document is unchanged",
+                                file.file,
+                                escaped_text(&error)
+                            ));
+                        }
+                    }
+                    return true;
+                }
+                let advanced = loading
+                    .as_mut()
+                    .expect("the loading session was checked")
+                    .poll(STEP);
+                match advanced {
+                    Ok(Some(session)) => match HemRun::start_loaded(
+                        &file,
+                        &mut self.editor,
+                        &document,
+                        &path,
+                        session,
+                        0,
+                        stamp.take(),
+                    ) {
+                        Ok(run) => picker.hem = Some(Box::new(HemDialog::Running(Box::new(run)))),
+                        Err((error, resident)) => {
+                            self.hem.resident.extend(resident.map(|resident| *resident));
+                            picker.hem = None;
+                            picker.error = Some(format!(
+                                "{}: {}; the document is unchanged",
+                                file.file,
+                                escaped_text(&error)
+                            ));
+                        }
+                    },
+                    Ok(None) => {
+                        let next_stage = loading
+                            .as_ref()
+                            .expect("the loading session was checked")
+                            .stage();
+                        let seconds = started.elapsed().as_secs();
+                        let changed = *stage != next_stage || *shown != seconds;
+                        *stage = next_stage;
+                        *shown = seconds;
+                        return changed;
+                    }
+                    Err(error) => {
                         picker.hem = None;
                         picker.error = Some(format!(
                             "{}: {}; the document is unchanged",
@@ -1301,6 +1397,14 @@ impl<S: ByteSource> Ui<S> {
                     }
                     _ => After::Nothing,
                 },
+                HemDialog::Starting { file, loading, .. }
+                    if matches!(key.code, KeyCode::F(8) | KeyCode::Esc) =>
+                {
+                    After::CancelStart {
+                        file: file.file.clone(),
+                        loading: loading.take(),
+                    }
+                }
                 HemDialog::Starting { .. } => After::Nothing,
                 HemDialog::Running(run) => match &mut run.asking {
                     Some(Asking::Peer { file, sha256, .. })
@@ -1375,10 +1479,10 @@ impl<S: ByteSource> Ui<S> {
         match after {
             After::Nothing => {}
             After::Grant { file, sha256 } => match self.hem.grant(&sha256, &file.file) {
-                Ok(()) => self.set_hem(HemDialog::Starting { file }),
+                Ok(()) => self.set_hem(HemDialog::starting(file)),
                 Err(error) => self.set_picker_error(error),
             },
-            After::Start(file) => self.set_hem(HemDialog::Starting { file }),
+            After::Start(file) => self.set_hem(HemDialog::starting(file)),
             After::GrantPeer { file, sha256 } => {
                 let granted = self.hem.grant(&sha256, &file.file);
                 if let Some(HemDialog::Running(run)) = self.hem_dialog() {
@@ -1388,6 +1492,14 @@ impl<S: ByteSource> Ui<S> {
                     run.asking = None;
                     run.answer = Some(load_peer(&file));
                 }
+            }
+            After::CancelStart { file, loading } => {
+                if let Some(loading) = loading {
+                    (*loading).cancel();
+                }
+                self.close_hem(format!(
+                    "{file}: loading canceled; the document is unchanged"
+                ));
             }
             After::Close(message) => self.close_hem(message),
             After::Reread => {
@@ -1448,6 +1560,10 @@ enum After {
         sha256: String,
     },
     Start(HemFile),
+    CancelStart {
+        file: String,
+        loading: Option<Box<LoadingSession>>,
+    },
     Close(String),
     /// Close the review and read the file again.
     Reread,
@@ -1764,8 +1880,24 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 "F5 run once | Alt+F5 always run this file | F8 or Esc cancel".to_owned(),
             )
         }
-        // HIEW shows nothing while a module loads and works.
+        #[cfg(windows)]
+        // Native HEM load code owns HIEW's console while it registers.
         HemDialog::Starting { .. } => return,
+        #[cfg(not(windows))]
+        HemDialog::Starting {
+            file,
+            started,
+            stage,
+            ..
+        } => {
+            body_lines.push((format!("Loading {}", file.file), false));
+            body_lines.push((stage.clone(), false));
+            body_lines.push((
+                format!("Elapsed: {} seconds", started.elapsed().as_secs()),
+                false,
+            ));
+            ("Load".to_owned(), "Esc cancels".to_owned())
+        }
         // The screen is the module's, as in HIEW; only its wait message shows.
         HemDialog::Running(run) if run.lends_console() => {
             let Some(waiting) = &run.waiting else {
