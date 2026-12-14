@@ -142,7 +142,7 @@ HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
 `.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
 check to every tracked file.
 
-The macOS arm64 and x86_64 rows also carry
+The macOS, GNU/Linux, and FreeBSD rows also carry
 `hiewbie-hem-portable-host`, built for the same target as the editor. Packaging
 requires it as `--helper`, verifies that its executable header matches the
 package target, includes the helper's complete locked dependency graph and
@@ -150,10 +150,12 @@ retained Apache-2.0 notices, and records its size and digest in `package.json`.
 The signed macOS flow signs and notarizes the editor and helper separately;
 the universal candidate must preserve the tested arm64 and x86_64 slices of
 both executables. Runtime verification extracts them together and requires the
-editor to report the restricted portable backend as `limited`. Linux, FreeBSD,
-other native targets, and the browser do not package that helper yet. Their
-target and publication gates remain owned by #516 and #517; broader module
-qualification remains owned by #609.
+editor to report the restricted portable backend as `limited`. The GNU/Linux
+and FreeBSD minimum-runtime guests also start the helper through the editor's
+typed protocol and require a stable rejection of an unqualified generated
+module. That startup check is not a public-module replay: their per-module rows
+remain untested under #609. Windows ARM64 and the browser remain owned by #572
+and #517.
 
 `cargo xtask verify-release` checks one assembled release candidate against
 the manifest; [section 10](#10-delivery-phases-and-release-gates) describes it.

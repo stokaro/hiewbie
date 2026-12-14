@@ -35,7 +35,7 @@ def inspected(out: Path) -> dict:
         "guest_input_inventory_sha256": hashlib.sha256(
             (out / "guest-inputs.sha256").read_bytes()
         ).hexdigest(),
-    }, ["decode.x86-32"])
+    }, ["decode.x86-32", "extensions.hem"])
 
 
 if __name__ == "__main__":

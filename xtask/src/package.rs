@@ -388,7 +388,7 @@ impl ZipFields {
 
 /// The editor and any helper program are executable; everything else is text.
 pub(crate) fn mode(name: &str) -> u32 {
-    if name == "hiewbie" || name.ends_with(".exe") {
+    if matches!(name, "hiewbie" | "hiewbie-hem-portable-host") || name.ends_with(".exe") {
         0o755
     } else {
         0o644
@@ -579,6 +579,7 @@ mod tests {
         files.insert("hiew32.ini".into(), b"[HiewIni]".to_vec());
         assert!(reject_unexpected_content(&files, &["hiewbie", "hiewbie-hem-host.exe"]).is_err());
         assert_eq!(mode("hiewbie-hem-host.exe"), 0o755);
+        assert_eq!(mode("hiewbie-hem-portable-host"), 0o755);
         assert_eq!(mode("README.txt"), 0o644);
     }
 

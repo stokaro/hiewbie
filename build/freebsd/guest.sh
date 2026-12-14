@@ -123,7 +123,20 @@ esac
 test "$(sha256 -q "$binary")" = "$digest"
 test "$("$binary" --version)" = "hiewbie $version"
 "$binary" --help | grep -q -- '--dump'
-"$binary" --capabilities --json | grep -q '"id": "decode.aarch64"'
+"$binary" --capabilities --json >capabilities.json
+grep -q '"id": "decode.aarch64"' capabilities.json
+grep -q '"id": "extensions.hem"' capabilities.json
+awk '/"id":/ { hem = /"extensions.hem"/ } hem && /"status": "limited"/ { found = 1 } END { exit !found }' capabilities.json
+helper=$(dirname -- "$binary")/hiewbie-hem-portable-host
+test -x "$helper"
+printf 'portable HEM helper probe' >hem-input.bin
+printf 'MZ-unqualified portable HEM probe' >unqualified.hem
+if "$binary" --run-hem "$PWD/unqualified.hem" --json hem-input.bin >hem-unqualified.json 2>hem-unqualified.txt; then
+    echo "The packaged helper accepted an unqualified HEM module" >&2
+    exit 1
+fi
+grep -q 'no qualified portable HEM profile' hem-unqualified.txt
+printf '%s\n' HIEWBIE_PORTABLE_HEM_HELPER_PASSED
 /mnt/core-tests --test-threads=2
 /mnt/encoding-tests --test-threads=2 --nocapture
 /mnt/encoding-consumers-tests --test-threads=2
@@ -179,4 +192,4 @@ printf 'Sparse logical bytes %s, allocated bytes %s\n' "$(stat -f %z sparse.bin)
 run_in_pty SPARSE sparse.bin
 test "$(stat -f %z sparse.bin)" -eq "$((offset + ${#marker}))"
 
-printf '%s\n' "HIEWBIE_RUNTIME_JSON={\"sha256\":\"$digest\",\"machine\":\"$machine\",\"versions\":{\"os\":\"14.5\"},\"features\":[\"FreeBSD ELF ABI\"],\"checks\":[\"startup\",\"version\",\"help\",\"open\",\"navigation\",\"edit\",\"save\",\"reopen\",\"cancel\",\"terminal-cleanup\",\"cross-isa\",\"archive-extract\",\"sparse-4g\",\"file-identity-permissions\",\"core-fixtures\",\"geom-device-selection\",\"geom-device-advisory-access\",\"geom-device-edit-flush-reopen\"],\"verified_capabilities\":[\"decode.aarch64\",\"decode.x86-32\"]}"
+printf '%s\n' "HIEWBIE_RUNTIME_JSON={\"sha256\":\"$digest\",\"machine\":\"$machine\",\"versions\":{\"os\":\"14.5\"},\"features\":[\"FreeBSD ELF ABI\"],\"checks\":[\"startup\",\"version\",\"help\",\"open\",\"navigation\",\"edit\",\"save\",\"reopen\",\"cancel\",\"terminal-cleanup\",\"cross-isa\",\"archive-extract\",\"sparse-4g\",\"file-identity-permissions\",\"core-fixtures\",\"portable-hem-helper\",\"geom-device-selection\",\"geom-device-advisory-access\",\"geom-device-edit-flush-reopen\"],\"verified_capabilities\":[\"decode.aarch64\",\"decode.x86-32\",\"extensions.hem\"]}"

@@ -92,13 +92,15 @@ export "CC_${target_env}=$work/freebsd-clang"
 cargo fetch --locked
 export CARGO_NET_OFFLINE=true
 cargo xtask build --target "$target" 2>&1 | tee "$out/build.log"
+helper="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie-hem-portable-host"
 version=$(cargo metadata --no-deps --locked --format-version 1 |
     python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "hiewbie"))')
 archive="$out/hiewbie-$version-$target.tar.gz"
-args=(--target "$target" --artifact "$binary" --commit "$commit")
+inspect_args=(--target "$target" --artifact "$binary" --commit "$commit")
+package_args=("${inspect_args[@]}" --helper "$helper")
 readelf -W -h -l -d -V "$binary" > "$out/readelf.txt"
 grep -F 'Requesting program interpreter: /libexec/ld-elf.so.1]' "$out/readelf.txt"
-cargo xtask inspect "${args[@]}" > "$out/inspection.json"
+cargo xtask inspect "${inspect_args[@]}" > "$out/inspection.json"
 python3 build/freebsd/evidence.py inspected "$out"
 
 # Build normal fixture binaries for the target and select their Cargo artifact paths.
@@ -126,7 +128,7 @@ PY
     install -m 755 "$test_executable" "$work/guest/$suite-tests"
 done
 
-cargo xtask package "${args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
+cargo xtask package "${package_args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
     tee "$out/package.log"
 install -m 644 "$archive" "$work/guest/release.tar.gz"
 install -m 644 build/freebsd/guest.sh "$work/guest/guest.sh"
@@ -144,7 +146,7 @@ fi
 grep -aE '^HIEWBIE_RUNTIME_JSON=|^test result:|^Portable encoding golden corpus passed:|^Persistence (control|suite)|^Publication ' "$out/runtime.log"
 
 python3 build/freebsd/evidence.py runtime-verified "$out"
-cargo xtask validate-evidence "${args[@]}" --evidence "$out/runtime-verified.json"
-cargo xtask verify-package "${args[@]}" --evidence "$out/runtime-verified.json" \
+cargo xtask validate-evidence "${inspect_args[@]}" --evidence "$out/runtime-verified.json"
+cargo xtask verify-package "${package_args[@]}" --evidence "$out/runtime-verified.json" \
     --archive "$archive" | tee "$out/verification.json"
 (cd "$out" && sha256sum "${archive##*/}" > SHA256SUMS)

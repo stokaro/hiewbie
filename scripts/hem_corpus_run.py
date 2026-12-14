@@ -87,27 +87,27 @@ BACKENDS = {
     "linux-x86_64": {
         "title": "Linux x86-64",
         "description": "hiewbie for Linux x86-64 with the restricted portable emulated HEM runtime",
-        "missing": ("blocked", "the Linux package does not yet carry a qualified portable HEM helper (#516)"),
+        "missing": ("not_run", "the package carries the helper, but this evidence update has no Linux x86-64 per-module run (#609)"),
     },
     "linux-arm64": {
         "title": "Linux arm64",
         "description": "hiewbie for Linux arm64 with the restricted portable emulated HEM runtime",
-        "missing": ("blocked", "the Linux package does not yet carry a qualified portable HEM helper (#516)"),
+        "missing": ("not_run", "the package carries the helper, but this evidence update has no Linux arm64 per-module run (#609)"),
     },
     "linux-riscv64": {
         "title": "Linux RISC-V 64",
         "description": "hiewbie for Linux RISC-V 64 with the restricted portable emulated HEM runtime",
-        "missing": ("blocked", "the Linux package does not yet carry a qualified portable HEM helper (#516)"),
+        "missing": ("not_run", "the package carries the helper, but this evidence update has no Linux RISC-V 64 per-module run (#609)"),
     },
     "freebsd-x86_64": {
         "title": "FreeBSD x86-64",
         "description": "hiewbie for FreeBSD x86-64 with the restricted portable emulated HEM runtime",
-        "missing": ("blocked", "the FreeBSD package does not yet carry a qualified portable HEM helper (#516)"),
+        "missing": ("not_run", "the package carries the helper, but this evidence update has no FreeBSD x86-64 per-module run (#609)"),
     },
     "freebsd-arm64": {
         "title": "FreeBSD arm64",
         "description": "hiewbie for FreeBSD arm64 with the restricted portable emulated HEM runtime",
-        "missing": ("blocked", "the FreeBSD package does not yet carry a qualified portable HEM helper (#516)"),
+        "missing": ("not_run", "the package carries the helper, but this evidence update has no FreeBSD arm64 per-module run (#609)"),
     },
     "browser": {
         "title": "Packaged browser",

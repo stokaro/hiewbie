@@ -175,7 +175,31 @@ fn helper_rows_distinguish_the_windows_host_and_same_target_interpreter() {
     assert_eq!(mac.build.helpers.len(), 1);
     assert_eq!(mac.build.helpers[0].file, "hiewbie-hem-portable-host");
     assert_eq!(mac.build.helpers[0].kind, HelperKind::PortableNative);
-    let portable_helper = mac.build.helpers[0].clone();
+    for triple in [
+        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
+        "riscv64gc-unknown-linux-gnu",
+        "x86_64-unknown-freebsd",
+        "aarch64-unknown-freebsd",
+    ] {
+        let target = manifest.target(triple).unwrap();
+        assert_eq!(target.build.helpers.len(), 1, "{triple}");
+        assert_eq!(target.build.helpers[0].file, "hiewbie-hem-portable-host");
+        assert_eq!(target.build.helpers[0].kind, HelperKind::PortableNative);
+        assert_eq!(target.build.helpers[0].target, triple);
+    }
+
+    let mut missing_helper_check = fixture();
+    let linux = missing_helper_check
+        .targets
+        .iter_mut()
+        .find(|target| target.triple == "x86_64-unknown-linux-gnu")
+        .unwrap();
+    linux
+        .runtime
+        .runtime_checks
+        .retain(|check| check != "portable-hem-helper");
+    assert!(missing_helper_check.validate().is_err());
 
     let mut linux = fixture();
     let index = linux
@@ -189,11 +213,15 @@ fn helper_rows_distinguish_the_windows_host_and_same_target_interpreter() {
         .push(windows_helper.clone());
     assert!(linux.validate().unwrap_err().to_string().contains("helper"));
 
-    let mut linux = fixture();
-    let mut linux_helper = portable_helper;
-    linux_helper.target = "x86_64-unknown-linux-gnu".into();
-    linux.targets[index].build.helpers.push(linux_helper);
-    linux.validate().unwrap();
+    let mut wrong_portable = fixture();
+    wrong_portable.targets[index].build.helpers[0].target = "aarch64-unknown-linux-gnu".into();
+    assert!(
+        wrong_portable
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("helper")
+    );
 
     let index = manifest
         .targets

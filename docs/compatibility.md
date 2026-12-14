@@ -548,13 +548,16 @@ service before service-specific pointers are followed. The
 as the native helper; process regressions cover XorBlock load, one prompt,
 reads, writes, return, and unload, plus Sample1 loading and calling Sample2 as
 a HEM-to-HEM peer in the same guest. A headless editor run produced the
-expected 16-byte XorBlock proposal through that process. The macOS arm64 and x86_64
-packages carry the helper next to the editor, and ordinary F11 and `--run-hem`
-startup select it without an environment override. The child provides a hard
-failure and user-cancellation boundary, while automatic parent execution and
-prompt deadlines remain open. Qualification remains identity-bound and limited
-to the recorded workflows; other native targets, the browser worker, repeated
-prompts, and recursive callbacks that re-enter HiewGate remain open. The
+expected 16-byte XorBlock proposal through that process. The macOS, GNU/Linux,
+and FreeBSD packages carry a same-target helper next to the editor, and ordinary
+F11 and `--run-hem` startup select it without an environment override. Their
+minimum-runtime guests check the helper architecture and typed child protocol;
+only macOS arm64 currently has passing public-module workflows. The child
+provides a hard failure and user-cancellation boundary, while automatic parent
+execution and prompt deadlines remain open. Qualification remains
+identity-bound and limited to the recorded workflows; other platform/module
+combinations, the browser worker, repeated prompts, and recursive callbacks
+that re-enter HiewGate remain open. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 
