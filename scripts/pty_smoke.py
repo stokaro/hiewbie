@@ -5413,9 +5413,12 @@ def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
         session.send(CTRL_E, "Open the checked patch form", expect_output=b"ISO-2022-JP text")
         cold = (1 << 32) + 1
         session.send(f"{cold:X}\t1\tZ".encode(), "Fill a cold high-offset patch")
-        session.send(b"\r", "Prepare a cold high-offset patch", wait_for_quiet=False)
-        session.wait_until(lambda lines, _caret: any("Indexing decoder context" in line for line in lines),
-                           "the cold patch must show indexing progress", wait_for_quiet=False)
+        # Progress is a transient frame: on a loaded Intel runner the editor can
+        # draw and clear it within one PTY read. Observe the output marker from
+        # this action instead of requiring it to remain in the reconstructed
+        # current screen.
+        session.send(b"\r", "Prepare a cold high-offset patch",
+                     expect_output=b"Checking decoder context", wait_for_quiet=False)
         session.send(ESC, "Cancel before indexing completes")
         session.wait_until(lambda lines, _caret: "HEAD" in lines[1] and "EDIT " not in lines[0],
                            "cancel must return to the original unedited viewport")

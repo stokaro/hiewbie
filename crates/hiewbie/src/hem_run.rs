@@ -169,7 +169,21 @@ impl Session {
             .arg(hiewbie_hem::portable::ARGUMENT)
             .arg(policy.encode().map_err(|error| error.to_string())?);
         #[cfg(windows)]
-        let _ = policy;
+        {
+            // The product uses the native helper on Windows. The generated
+            // fixture regressions deliberately replace it with the portable
+            // child so the frontend protocol is exercised on the MSVC runner.
+            // That debug-only child still requires the same versioned policy
+            // preamble as every packaged Unix child.
+            #[cfg(debug_assertions)]
+            if std::env::var_os("HIEWBIE_PORTABLE_HEM_TEST_GENERATED_FIXTURE").is_some() {
+                process
+                    .arg(hiewbie_hem::portable::ARGUMENT)
+                    .arg(policy.encode().map_err(|error| error.to_string())?);
+            }
+            #[cfg(not(debug_assertions))]
+            let _ = policy;
+        }
         process
             .arg(&module)
             .args(&peer_paths)
