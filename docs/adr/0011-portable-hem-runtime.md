@@ -124,16 +124,18 @@ authority through the engine host. Its current default ceilings are 16 MiB for
 the selected module, 64 MiB of guest memory, a separate 64 KiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
 instructions, 16,384 total host calls, 64 MiB of cumulative x86 string-operation
-memory work, 16,384 HEM gateway callbacks,
+memory work, 16,384 HEM gateway callbacks, 16,384 guest line callbacks,
 1,000,000 scheduler steps in each of the initialization, command-execution,
 and teardown phases, and 64 KiB of captured stdout. Initialization shares one
 cumulative phase budget between DLL loading and `Hem_Load`; each command gets
 one execution budget, and explicit unload gets a separate teardown budget.
 Limit diagnostics name the phase that stopped. The gateway heap is
 configurable only from one byte through 256 KiB, cumulative I/O only from one
-byte through 256 MiB, and gateway calls from one through 65,536. Gateway
-callback depth is one: a recursive entry is rejected before its packet pointer
-is read. The heap zeroes new and grown storage, tracks exact allocation
+byte through 256 MiB, and both gateway and guest callback calls from one through
+65,536. Gateway callback depth is one: a recursive entry is rejected before its
+packet pointer is read. Guest line callback depth is also one, and an entry
+address outside every registered module image is rejected before execution.
+The heap zeroes new and grown storage, tracks exact allocation
 ownership, preserves a block when reallocation fails, and coalesces released
 space. Guest memory access and callback invocation use checked safe interfaces,
 and the crate forbids unsafe code.
@@ -384,18 +386,28 @@ The browser fixture demonstrates one scripted interactive prompt per original
 module invocation. It suspends guest progress in a worker while a host-owned
 page accepts, cancels, aborts, or withholds the reply until timeout. Cancellation
 resumes the active invocation and publishes no byte proposal; abort and timeout
-retire the worker and a clean successor still completes. A generated PE32
+retire the worker and a clean successor still completes. A research PE32
 fixture also invokes a guest callback before its containing HEM gateway returns
-and validates the callback return and payload. That callback remains entirely
-inside the emulated x86 address space: it is ABI evidence, not evidence that a
-Rust or JavaScript adapter can suspend a host call and re-enter guest code.
+and validates the callback return and payload. That older callback remains
+entirely inside the emulated x86 address space and is retained as ABI evidence.
 [Nested-callback evidence](../evidence/hem-retrowin32-nested-callback.json)
 records the exact generated artifacts and result.
 
-The initial production profile therefore defers repeated prompts and callbacks
-that cross the portable runtime boundary. Its current callback depth of one
+The production generated Rust fixture now exercises the other boundary. Its
+60-byte Menu packet supplies no line table and instead names a guest `_cdecl`
+line callback plus an opaque data value. The shared Rust gateway suspends packet
+translation, asks the maintained retrowin32 machine to run that callback on the
+current guest thread, reads the returned guest string, and then resumes the
+original HiewGate call. The regression obtains all 24 menu lines this way on
+two retained invocations, records 48 calls, unloads the module, and starts a
+clean successor. A separate one-call profile returns a stable service error on
+the second line and unloads normally. The retrowin32 unit regression exercises
+the same host-to-guest path without HEM packet translation.
+
+The initial production profile therefore defers repeated prompts and recursive
+guest callbacks that re-enter HiewGate. Its current callback depth of one
 rejects recursive gateway entry rather than simulating support. #516 and #517
-must add those paths, separate prompt wait time from active execution time,
+must add the remaining paths, separate prompt wait time from active execution time,
 reject a late reply to a retired worker or ticket, qualify deeper callback
 recursion, and retain module state only within an explicit instance. Worker
 termination must reset it. Document rollback must not pretend to roll back
@@ -407,8 +419,8 @@ The research decision adopts a deliberately narrow profile because unchanged
 modules completed useful operations, the single-prompt worker path has explicit
 accept/cancel/abort/timeout evidence, unsupported service and continuation
 boundaries are recorded instead of simulated, and concrete implementation
-ownership is assigned below. Repeated prompts and portable host-to-guest
-callbacks remain deferred production acceptance, so this adoption does not
+ownership is assigned below. Repeated prompts and recursive callbacks remain
+deferred production acceptance, so this adoption does not
 qualify a production backend or relax any untested host-matrix row.
 
 ## Enforced experimental limits

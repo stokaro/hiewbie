@@ -291,6 +291,9 @@ fn delta(after: RuntimeMetrics, before: RuntimeMetrics) -> RuntimeMetrics {
         instructions: after.instructions.saturating_sub(before.instructions),
         host_calls: after.host_calls.saturating_sub(before.host_calls),
         gateway_calls: after.gateway_calls.saturating_sub(before.gateway_calls),
+        guest_callback_calls: after
+            .guest_callback_calls
+            .saturating_sub(before.guest_callback_calls),
         gateway_io_bytes: after
             .gateway_io_bytes
             .saturating_sub(before.gateway_io_bytes),

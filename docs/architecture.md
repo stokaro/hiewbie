@@ -100,8 +100,9 @@ portable crate or retrowin32. PE32 guest addresses, callbacks, Win32 handles,
 private document views, and review tickets stay outside the portable plugin
 ABI. The current restricted interpreter translates checked service packets to
 owned requests and copies owned replies back to guest memory. Its generated
-fixture profile covers six services, repeated invocation, explicit unload, and
-a clean successor instance. The identity-bound profiles cover the exact
+fixture profile covers six services, a callback-backed Menu that crosses the
+Rust/guest boundary, repeated invocation, explicit unload, and a clean
+successor instance. The identity-bound profiles cover the exact
 services used by PeEntryPointHere 1.05, XorBlock 1.00, four dosprog modules,
 Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair, including a bounded
 owned gateway heap; the default profile denies every service. The

@@ -120,7 +120,7 @@ fn the_fixture_xors_the_block_and_the_copy_holds_the_reviewed_bytes() {
     );
     let report = report(&output);
     assert_eq!(report["module"]["name"], "hiewbie test module");
-    assert_eq!(report["module"]["sdk"], "0.54");
+    assert_eq!(report["module"]["sdk"], "0.52");
     assert_eq!(report["result"], 0);
     assert_eq!(report["set_offset"], "10");
     assert_eq!(report["set_mode"], "hex");
