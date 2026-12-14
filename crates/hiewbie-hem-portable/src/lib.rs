@@ -20,6 +20,12 @@ use sha2::{Digest, Sha256};
 
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
+/// Maximum bytes read from one user-supplied HEM image.
+pub const MAX_MODULE_BYTES: usize = 16 << 20;
+/// Maximum number of exact qualified images retained in one guest instance.
+pub const MAX_QUALIFIED_MODULES: usize = OriginalModule::ALL.len();
+/// Maximum aggregate raw image bytes retained before PE mapping begins.
+pub const MAX_TOTAL_MODULE_BYTES: usize = 64 << 20;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
@@ -422,7 +428,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            module_bytes: 16 << 20,
+            module_bytes: MAX_MODULE_BYTES,
             memory_bytes: DEFAULT_GUEST_MEMORY_BYTES,
             gateway_heap_bytes: 64 << 10,
             gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
@@ -1197,6 +1203,28 @@ impl Runtime {
         limits: Limits,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
+        let module_count = peers
+            .len()
+            .checked_add(1)
+            .ok_or_else(|| Error::Create("portable HEM module count overflowed".into()))?;
+        if module_count > MAX_QUALIFIED_MODULES {
+            return Err(Error::Create(format!(
+                "portable HEM instance has {module_count} modules; limit is {MAX_QUALIFIED_MODULES}"
+            )));
+        }
+        let total_module_bytes = peers.iter().try_fold(module.len(), |total, (_, bytes)| {
+            total.checked_add(bytes.len())
+        });
+        let Some(total_module_bytes) = total_module_bytes else {
+            return Err(Error::Create(
+                "portable HEM aggregate module size overflowed".into(),
+            ));
+        };
+        if total_module_bytes > MAX_TOTAL_MODULE_BYTES {
+            return Err(Error::Create(format!(
+                "portable HEM images total {total_module_bytes} bytes; limit is {MAX_TOTAL_MODULE_BYTES}"
+            )));
+        }
         let validate = |profile: OriginalModule, bytes: &[u8]| -> Result<(), Error> {
             if bytes.len() > limits.module_bytes {
                 return Err(Error::Create(format!(
@@ -1254,6 +1282,12 @@ impl Runtime {
         peers: Vec<(String, Vec<u8>)>,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
+        if limits.module_bytes == 0 || limits.module_bytes > MAX_MODULE_BYTES {
+            return Err(Error::Create(format!(
+                "per-module image limit is {} bytes; supported range is 1..={MAX_MODULE_BYTES}",
+                limits.module_bytes
+            )));
+        }
         if module.len() > limits.module_bytes {
             return Err(Error::Create(format!(
                 "module is {} bytes; limit is {}",
@@ -2354,6 +2388,26 @@ mod tests {
         assert_eq!(kiewtai_limits.execution_steps, MAX_PHASE_STEPS);
         assert_eq!(kiewtai_limits.initialization_steps, DEFAULT_PHASE_STEPS);
 
+        let too_many_peers = (0..MAX_QUALIFIED_MODULES)
+            .map(|_| (OriginalModule::SdkSample201, Vec::new()))
+            .collect();
+        let error = Runtime::with_original_peers(
+            OriginalModule::SdkSample1120,
+            Vec::new(),
+            too_many_peers,
+            Limits::default(),
+            RejectAll,
+        )
+        .err()
+        .expect("an oversized module set must fail before identity checks");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "cannot create portable HEM runtime: portable HEM instance has {} modules; limit is {MAX_QUALIFIED_MODULES}",
+                MAX_QUALIFIED_MODULES + 1
+            )
+        );
+
         for profile in OriginalModule::ALL {
             let error = Runtime::with_original_module(
                 profile,
@@ -2655,6 +2709,23 @@ mod tests {
             error.to_string(),
             "cannot create portable HEM runtime: module is 3 bytes; limit is 2"
         );
+
+        for module_bytes in [0, MAX_MODULE_BYTES + 1] {
+            let error = Runtime::new(
+                "probe.hem",
+                Vec::new(),
+                Limits {
+                    module_bytes,
+                    ..Limits::default()
+                },
+            )
+            .err()
+            .expect("an invalid per-module limit must fail");
+            assert!(
+                error.to_string().contains("per-module image limit is"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

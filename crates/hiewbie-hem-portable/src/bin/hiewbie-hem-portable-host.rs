@@ -8,7 +8,8 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
-use std::fs;
+use std::ffi::OsString;
+use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{self, ExitCode};
@@ -20,7 +21,10 @@ use std::time::{Duration, Instant};
 use hiewbie_hem::abi::{self, Registration, status};
 use hiewbie_hem::gateway::TextEncoding;
 use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
-use hiewbie_hem_portable::{GatewayExchange, Limits, OriginalModule, Runtime};
+use hiewbie_hem_portable::{
+    GatewayExchange, Limits, MAX_MODULE_BYTES, MAX_QUALIFIED_MODULES, MAX_TOTAL_MODULE_BYTES,
+    OriginalModule, Runtime,
+};
 use retrowin32::trace;
 
 const PROTOCOL_FAILURE: u8 = 3;
@@ -365,13 +369,58 @@ fn timed_out(sender: &Sender, kind: TimeoutKind) -> ! {
     process::exit(TIMEOUT_FAILURE)
 }
 
-fn module_bytes(path: &Path) -> Result<Vec<u8>, String> {
-    fs::read(path).map_err(|error| {
-        let name = path
-            .file_name()
-            .map_or_else(|| "module".into(), |name| name.to_string_lossy());
-        format!("cannot read {name}: {error}")
-    })
+fn module_name(path: &Path) -> std::borrow::Cow<'_, str> {
+    path.file_name()
+        .map_or_else(|| "module".into(), |name| name.to_string_lossy())
+}
+
+fn module_bytes(path: &Path, aggregate_remaining: usize) -> Result<Vec<u8>, String> {
+    let name = module_name(path);
+    let mut file = File::open(path).map_err(|error| format!("cannot read {name}: {error}"))?;
+    let length = file
+        .metadata()
+        .map_err(|error| format!("cannot inspect {name}: {error}"))?
+        .len();
+    if length > MAX_MODULE_BYTES as u64 {
+        return Err(format!(
+            "{name} is {length} bytes; per-module limit is {MAX_MODULE_BYTES}"
+        ));
+    }
+    if length > aggregate_remaining as u64 {
+        return Err(format!(
+            "portable HEM images exceed the {MAX_TOTAL_MODULE_BYTES}-byte aggregate limit"
+        ));
+    }
+    let read_limit = MAX_MODULE_BYTES.min(aggregate_remaining);
+    let maximum = u64::try_from(read_limit)
+        .expect("the portable HEM image limit fits in u64")
+        .saturating_add(1);
+    let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or(read_limit));
+    Read::by_ref(&mut file)
+        .take(maximum)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read {name}: {error}"))?;
+    if bytes.len() > read_limit {
+        return Err(if read_limit < MAX_MODULE_BYTES {
+            format!("portable HEM images exceed the {MAX_TOTAL_MODULE_BYTES}-byte aggregate limit")
+        } else {
+            format!("{name} exceeds the {MAX_MODULE_BYTES}-byte per-module limit while being read")
+        });
+    }
+    Ok(bytes)
+}
+
+fn module_paths(arguments: impl Iterator<Item = OsString>) -> Result<Vec<OsString>, String> {
+    let paths: Vec<_> = arguments.take(MAX_QUALIFIED_MODULES + 1).collect();
+    if paths.is_empty() {
+        return Err("the portable HEM host needs one module path".into());
+    }
+    if paths.len() > MAX_QUALIFIED_MODULES {
+        return Err(format!(
+            "portable HEM instance has more than {MAX_QUALIFIED_MODULES} modules"
+        ));
+    }
+    Ok(paths)
 }
 
 fn run() -> ExitCode {
@@ -387,50 +436,35 @@ fn run() -> ExitCode {
         return ExitCode::from(PROTOCOL_FAILURE);
     }
 
-    let mut arguments = std::env::args_os().skip(1);
-    let Some(path) = arguments.next() else {
-        return load_failed(
-            &channel,
-            status::LOAD_DLL,
-            "the portable HEM host needs one module path".into(),
-        );
-    };
-    let primary_bytes = match module_bytes(Path::new(&path)) {
-        Ok(module) => module,
-        Err(detail) => return load_failed(&channel, status::LOAD_DLL, detail),
-    };
-    let Some(profile) = OriginalModule::identify(&primary_bytes) else {
-        return load_failed(
-            &channel,
-            status::LOAD_DLL,
-            "the module has no qualified portable HEM profile".into(),
-        );
-    };
-    let mut peers = Vec::new();
-    for path in arguments {
-        let bytes = match module_bytes(Path::new(&path)) {
-            Ok(module) => module,
-            Err(detail) => return load_failed(&channel, status::LOAD_DLL, detail),
-        };
-        let Some(peer) = OriginalModule::identify(&bytes) else {
-            return load_failed(
-                &channel,
-                status::LOAD_DLL,
-                "a peer module has no qualified portable HEM profile".into(),
-            );
-        };
-        peers.push((peer, bytes));
-    }
     let timeout_sender = channel.borrow().sender.clone();
     let watchdog = Watchdog::new(ACTIVE_EXECUTION_TIME, GATEWAY_REPLY_TIME, move |kind| {
         timed_out(&timeout_sender, kind)
     });
     let execution = watchdog.handle();
-    let exchange = ProtocolExchange {
-        channel: Rc::clone(&channel),
-        watchdog: execution.clone(),
-    };
-    let initialized = execution.active(|| {
+    let initialized: Result<_, String> = execution.active(|| {
+        let mut paths = module_paths(std::env::args_os().skip(1))?.into_iter();
+        let path = paths.next().expect("module_paths rejects an empty list");
+        let primary_bytes = module_bytes(Path::new(&path), MAX_TOTAL_MODULE_BYTES)?;
+        let profile = OriginalModule::identify(&primary_bytes)
+            .ok_or_else(|| "the module has no qualified portable HEM profile".to_owned())?;
+        let mut aggregate_bytes = primary_bytes.len();
+        let mut peers = Vec::new();
+        for path in paths {
+            let bytes = module_bytes(
+                Path::new(&path),
+                MAX_TOTAL_MODULE_BYTES.saturating_sub(aggregate_bytes),
+            )?;
+            aggregate_bytes = aggregate_bytes
+                .checked_add(bytes.len())
+                .expect("module_bytes enforces the aggregate limit");
+            let peer = OriginalModule::identify(&bytes)
+                .ok_or_else(|| "a peer module has no qualified portable HEM profile".to_owned())?;
+            peers.push((peer, bytes));
+        }
+        let exchange = ProtocolExchange {
+            channel: Rc::clone(&channel),
+            watchdog: execution.clone(),
+        };
         Runtime::with_original_peers(
             profile,
             primary_bytes,
@@ -439,10 +473,11 @@ fn run() -> ExitCode {
             exchange,
         )
         .and_then(Runtime::initialize)
+        .map_err(|error| error.to_string())
     });
     let mut loaded = match initialized {
         Ok(loaded) => loaded,
-        Err(error) => return load_failed(&channel, status::LOAD_DLL, error.to_string()),
+        Err(detail) => return load_failed(&channel, status::LOAD_DLL, detail),
     };
     if channel
         .borrow_mut()
@@ -545,12 +580,49 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::File;
+    use std::fs::{self, File};
     use std::process::Command;
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
+
+    #[test]
+    fn module_paths_are_bounded_before_any_image_is_read() {
+        assert_eq!(
+            module_paths(std::iter::empty()).unwrap_err(),
+            "the portable HEM host needs one module path"
+        );
+        assert_eq!(
+            module_paths(
+                (0..=MAX_QUALIFIED_MODULES).map(|index| OsString::from(index.to_string()))
+            )
+            .unwrap_err(),
+            format!("portable HEM instance has more than {MAX_QUALIFIED_MODULES} modules")
+        );
+    }
+
+    #[test]
+    fn module_reads_stop_at_the_per_image_and_aggregate_limits() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "hiewbie-hem-bounded-image-{}-{nonce}.hem",
+            process::id()
+        ));
+        let file = File::create(&path).unwrap();
+        file.set_len((MAX_MODULE_BYTES + 1) as u64).unwrap();
+        drop(file);
+        let error = module_bytes(&path, MAX_TOTAL_MODULE_BYTES).unwrap_err();
+        assert!(error.contains("per-module limit"), "{error}");
+
+        fs::write(&path, [0; 2]).unwrap();
+        let error = module_bytes(&path, 1).unwrap_err();
+        assert!(error.contains("aggregate limit"), "{error}");
+        fs::remove_file(path).unwrap();
+    }
 
     fn watchdog(
         active: Duration,
