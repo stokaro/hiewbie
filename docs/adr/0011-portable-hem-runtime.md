@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`fbb8fc5d02ebde7d56a992faee243adf04242f06`. Maintaining the narrow fork
+`c6c479dbd98e6ae6294244ff52dea05dda886125`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -43,9 +43,12 @@ module replay, transaction and failure tests, and target-specific evidence.
 Unknown services fail visibly. The adapter does not grant arbitrary files,
 network, processes, devices, console, GUI, dynamic libraries, HEM-to-HEM calls,
 managed runtimes, or scripting engines merely because a DLL requests them.
-The generated Rust fixture has a separate named Win32 profile. It adds 21
+The generated Rust fixture has a separate named Win32 profile. It adds 27
 deterministic compiler-runtime services to the 22-service XorBlock
-profile; those additions do not broaden the default used for an original DLL.
+profile, including the four fiber-local storage calls and Windows-1252
+character classification reached by the native-link Windows CI artifact, plus
+the fixture's own module path query; those additions do not broaden the default
+used for an original DLL.
 
 Defer static x86-to-Wasm translation. The pinned ARET route failed at its
 shared WASI runtime before producing a Wasm artifact. The pinned Theseus
@@ -156,8 +159,10 @@ creation, and then let that artifact reach only its own declared HEM services.
 The file name does not select or widen a profile. These workflows include the
 bounded guest heap. PeEntryPointHere admits no Win32 service; XorBlock admits
 only the 22 services reached by its measured scenarios. The separate generated
-fixture profile adds 21 deterministic services reached during Rust runtime
-initialization. A service
+fixture profile adds 27 deterministic services reached during Rust runtime
+initialization, including the four fiber-local storage calls and Windows-1252
+character classification reached by the native-link Windows CI artifact, plus
+the fixture's own module path query. A service
 outside the selected profile, a module whose bytes do not match its selected
 profile, an unknown shim reference, or a machine with no runnable CPU produces
 a stable error before an incomplete handler can run. The default gateway

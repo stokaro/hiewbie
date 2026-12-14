@@ -112,8 +112,10 @@ protocol. On macOS, normal F11 and `--run-hem` startup select the helper next
 to the editor; ending that process discards guest memory and module state. A
 qualified primary module and its qualified HEM-to-HEM peers remain in the same
 guest instance until the run ends. Every profile admits only its measured
-Win32 services; a separate fixture profile adds only its 17 deterministic
-compiler-runtime services. Other
+Win32 services; a separate fixture profile adds only its 27 deterministic
+compiler-runtime services, including the four fiber-local storage calls and
+Windows-1252 character classification reached by the native-link Windows CI
+artifact, plus the fixture's own module path query. Other
 services are rejected before dispatch. External PE structure is validated
 before mapping, and the known fibers API-set alias resolves internally rather
 than through an external file. A failed guest call retires its instance without

@@ -69,14 +69,20 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
 ];
 const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "DeleteCriticalSection",
+    "FlsAlloc",
+    "FlsFree",
+    "FlsGetValue",
+    "FlsSetValue",
     "FreeLibrary",
     "GetCommandLineW",
     "GetCurrentProcessId",
     "GetLastError",
+    "GetModuleFileNameW",
     "GetProcessHeap",
     "GetProcAddress",
     "GetSystemTimeAsFileTime",
     "GetStartupInfoW",
+    "GetStringTypeA",
     "HeapReAlloc",
     "InitializeCriticalSectionEx",
     "InitializeSListHead",
@@ -1641,10 +1647,7 @@ fn machine_status(machine: &Machine) -> String {
     match &machine.emu.status {
         Status::Running => "running without a pending task".into(),
         Status::Blocked => "blocked without a task result".into(),
-        Status::Error { message }
-            if message.starts_with("guest instruction limit reached")
-                || message.starts_with("guest host-call limit reached") =>
-        {
+        Status::Error { message } => {
             let instruction_pointer = machine.instruction_pointer();
             let location = instruction_pointer
                 .and_then(|address| machine.module_location(address))
@@ -1676,7 +1679,6 @@ fn machine_status(machine: &Machine) -> String {
                 machine.host_call_count()
             )
         }
-        Status::Error { message } => message.clone(),
         Status::DebugBreak => "guest debug break".into(),
         Status::Exit(code) => format!("guest process exited with {code}"),
     }
@@ -2058,6 +2060,17 @@ impl Drop for Loaded {
 mod tests {
     use super::*;
     use retrowin32::host::FileSystem;
+
+    fn assert_engine_failure(error: &Error, reason: &str) {
+        let text = error.to_string();
+        assert!(
+            text.starts_with(&format!("portable HEM engine stopped: {reason}; eip=")),
+            "{text}"
+        );
+        for field in ["eax=", "esp=", "instructions=", "host_calls="] {
+            assert!(text.contains(field), "missing {field} in {text}");
+        }
+    }
 
     #[derive(Default)]
     struct ExchangeRecord {
@@ -2533,9 +2546,9 @@ mod tests {
             .machine
             .start_guest_call(get_oem_cp, Vec::new())
             .unwrap();
-        assert_eq!(
-            runtime.drive().unwrap_err().to_string(),
-            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        assert_engine_failure(
+            &runtime.drive().unwrap_err(),
+            "unsupported Win32 service: GetOEMCP",
         );
     }
 
@@ -2604,12 +2617,9 @@ mod tests {
             .machine
             .export_address("kernel32.dll", "GetOEMCP")
             .unwrap();
-        assert_eq!(
-            loaded
-                .invoke(abi::Invocation::default())
-                .unwrap_err()
-                .to_string(),
-            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        assert_engine_failure(
+            &loaded.invoke(abi::Invocation::default()).unwrap_err(),
+            "unsupported Win32 service: GetOEMCP",
         );
         loaded.registration.entry = loaded
             .runtime
@@ -2710,9 +2720,9 @@ mod tests {
             .machine
             .export_address("kernel32.dll", "GetOEMCP")
             .unwrap();
-        assert_eq!(
-            loaded.unload().unwrap_err().to_string(),
-            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        assert_engine_failure(
+            &loaded.unload().unwrap_err(),
+            "unsupported Win32 service: GetOEMCP",
         );
         assert!(matches!(
             loaded.invoke(abi::Invocation::default()),

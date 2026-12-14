@@ -517,8 +517,11 @@ licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the MBYTES2 result uses an independent output
 model because HIEW publishes it only in private clipboard formats. Kiewtai and
 the SDK provider scenario match native-helper records that independently match
-licensed HIEW 8.63. A separate generated fixture profile adds only the 21
-deterministic compiler-runtime services reached by that fixture. Its Menu uses
+licensed HIEW 8.63. A separate generated fixture profile adds only the 27
+deterministic compiler-runtime services reached by that fixture, including the
+four fiber-local storage calls and Windows-1252 character classification reached
+by the native-link Windows CI artifact, plus the fixture's own module path query.
+Its Menu uses
 the SDK callback field for all 24 lines, so the shared Rust gateway suspends its
 packet translation, invokes the line callback in guest x86, and resumes with the
 returned guest string. Other services
