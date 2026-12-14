@@ -10,7 +10,7 @@ repository.workspace = true
 [dependencies]
 hiewbie-hem.workspace = true
 chrono = "=0.4.46"
-retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "126ca0b407ceccb7f5aa4fd1caa488c2da354c5e", default-features = false, features = ["x86-emu"] }
+retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "fbb8fc5d02ebde7d56a992faee243adf04242f06", default-features = false, features = ["x86-emu"] }
 sha2 = "=0.11.3"
 
 [dev-dependencies]

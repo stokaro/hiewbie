@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`126ca0b407ceccb7f5aa4fd1caa488c2da354c5e`. Maintaining the narrow fork
+`fbb8fc5d02ebde7d56a992faee243adf04242f06`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -425,20 +425,24 @@ The production generated Rust fixture now exercises the other boundary. Its
 line callback plus an opaque data value. The shared Rust gateway suspends packet
 translation, asks the maintained retrowin32 machine to run that callback on the
 current guest thread, reads the returned guest string, and then resumes the
-original HiewGate call. The regression obtains all 24 menu lines this way on
-two retained invocations, records 48 calls, unloads the module, and starts a
-clean successor. A separate one-call profile returns a stable service error on
-the second line and unloads normally. The retrowin32 unit regression exercises
-the same host-to-guest path without HEM packet translation.
+original HiewGate call. The regression obtains all 25 menu lines this way on
+two retained invocations, records 50 line calls, unloads the module, and starts
+a clean successor. The first line calls HiewGate again while the outer Menu
+request is active. The retrowin32 regression separately proves that the same
+installed host callback can be reentered through guest code. A separate
+one-call profile returns a stable service error on the second line and unloads
+normally.
 
-The initial production profile therefore defers repeated prompts and recursive
-guest callbacks that re-enter HiewGate. Its current callback depth of one
-rejects recursive gateway entry rather than simulating support. #517 owns the
-remaining UI paths, late replies to retired workers or tickets, and deeper
-callback recursion. The restricted runtime already separates gateway wait from
-active execution, retains module state only within an explicit child instance,
-and resets that state when the child ends. Document rollback does not pretend
-to roll back module globals.
+The production profile permits one nested HiewGate entry from one registered
+guest callback and rejects a third gateway depth or a second nested guest
+callback. The generated fixture also asks two sequential questions in one
+invocation through the portable child; the headless adapter and native F11 test
+accept the first and cancel the second without changing the document. #517
+still owns the browser path, late replies to retired workers or tickets, and
+qualification of any deeper callback pattern. The restricted runtime already
+separates gateway wait from active execution, retains module state only within
+an explicit child instance, and resets that state when the child ends. Document
+rollback does not pretend to roll back module globals.
 
 ## Decision adoption
 
@@ -446,8 +450,9 @@ The research decision adopts a deliberately narrow profile because unchanged
 modules completed useful operations, the single-prompt worker path has explicit
 accept/cancel/abort/timeout evidence, unsupported service and continuation
 boundaries are recorded instead of simulated, and concrete implementation
-ownership is assigned below. Repeated prompts and recursive callbacks remain
-deferred production acceptance, so this adoption does not
+ownership is assigned below. Browser prompts and callback patterns beyond the
+single bounded nested gateway entry remain deferred production acceptance, so
+this adoption does not
 qualify a production backend or relax any untested host-matrix row.
 
 ## Enforced experimental limits
@@ -474,8 +479,8 @@ memory in the six original-module cases. The production path uses a smaller
 64 MiB guest address space, rejects malformed loader inputs, bounds callback
 depth, recovers from teardown failures, runs both the HEM unload callback and
 Windows process detach, and packages same-target helpers on the supported Unix
-targets. #517 owns the native/browser UI bridge, repeated prompts, recursive
-gateway reentry, and browser measurements; #609 owns broader corpus and
+targets. #517 owns the remaining native/browser UI bridge, browser prompts,
+deeper gateway reentry, and browser measurements; #609 owns broader corpus and
 per-platform module qualification.
 
 The generated native HEM lifecycle was also measured through the exact

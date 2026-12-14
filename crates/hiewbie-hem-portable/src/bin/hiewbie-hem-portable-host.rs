@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 use hiewbie_hem::abi::{self, Registration, status};
 use hiewbie_hem::gateway::TextEncoding;
 use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+#[cfg(debug_assertions)]
+use hiewbie_hem_portable::Win32Profile;
 use hiewbie_hem_portable::{
     GatewayExchange, Limits, MAX_MODULE_BYTES, MAX_QUALIFIED_MODULES, MAX_TOTAL_MODULE_BYTES,
     OriginalModule, Runtime,
@@ -37,6 +39,11 @@ const ACTIVE_EXECUTION_TIME: Duration = Duration::from_secs(120);
 // A user may legitimately leave a gateway dialog open. Bound that wait
 // separately so it does not consume guest execution time or live forever.
 const GATEWAY_REPLY_TIME: Duration = Duration::from_secs(600);
+#[cfg(debug_assertions)]
+// Test binaries use this path to drive the generated, unredistributed fixture
+// through the real child protocol. Release children accept only hash-qualified
+// original modules.
+const GENERATED_FIXTURE_VARIABLE: &str = "HIEWBIE_PORTABLE_HEM_TEST_GENERATED_FIXTURE";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum TimeoutKind {
@@ -445,6 +452,25 @@ fn run() -> ExitCode {
         let mut paths = module_paths(std::env::args_os().skip(1))?.into_iter();
         let path = paths.next().expect("module_paths rejects an empty list");
         let primary_bytes = module_bytes(Path::new(&path), MAX_TOTAL_MODULE_BYTES)?;
+        #[cfg(debug_assertions)]
+        if std::env::var_os(GENERATED_FIXTURE_VARIABLE).is_some() {
+            if paths.next().is_some() {
+                return Err("the generated portable HEM test fixture accepts no peers".into());
+            }
+            let exchange = ProtocolExchange {
+                channel: Rc::clone(&channel),
+                watchdog: execution.clone(),
+            };
+            return Runtime::with_gateway_profile(
+                "hiewbie_hem_fixture.hem",
+                primary_bytes,
+                Limits::default(),
+                Win32Profile::GeneratedFixture,
+                exchange,
+            )
+            .and_then(Runtime::initialize)
+            .map_err(|error| error.to_string());
+        }
         let profile = OriginalModule::identify(&primary_bytes)
             .ok_or_else(|| "the module has no qualified portable HEM profile".to_owned())?;
         let mut aggregate_bytes = primary_bytes.len();

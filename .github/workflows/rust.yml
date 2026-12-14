@@ -152,6 +152,17 @@ jobs:
           $env:HIEWBIE_PORTABLE_HEM_FIXTURE = $env:HIEWBIE_HEM_FIXTURE
           cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
           if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not qualify the generated ABI fixture.' }
+          $nativeHemHost = $env:HIEWBIE_HEM_HOST
+          cargo build --locked -p hiewbie-hem-portable --bin hiewbie-hem-portable-host
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot build the portable HEM child host.' }
+          $env:HIEWBIE_HEM_HOST = (Resolve-Path -LiteralPath target/debug/hiewbie-hem-portable-host.exe).Path
+          $env:HIEWBIE_PORTABLE_HEM_TEST_GENERATED_FIXTURE = '1'
+          cargo test --locked -p hiewbie --test hem_cli -- --exact one_fixture_invocation_may_ask_two_questions_in_sequence
+          if ($LASTEXITCODE -ne 0) { throw 'The portable HEM adapter did not serve two sequential dialogs.' }
+          cargo test --locked -p hiewbie --bin hiewbie -- --exact terminal::tests::hem_tests::one_f11_run_may_show_two_module_prompts_in_sequence
+          if ($LASTEXITCODE -ne 0) { throw 'Portable HEM F11 did not serve two sequential dialogs.' }
+          Remove-Item Env:HIEWBIE_PORTABLE_HEM_TEST_GENERATED_FIXTURE
+          $env:HIEWBIE_HEM_HOST = $nativeHemHost
           cargo test --locked -p hiewbie --test hem_cli
           if ($LASTEXITCODE -ne 0) { throw 'The HEM fixture tests failed.' }
           # The F11 tests drive the terminal editor with the same fixture.
