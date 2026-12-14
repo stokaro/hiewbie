@@ -547,12 +547,22 @@ impl Target {
         } else {
             &[]
         };
+        let helper_checks: &[&str] = if build
+            .helpers
+            .iter()
+            .any(|helper| helper.kind == HelperKind::PortableNative)
+        {
+            &["portable-hem-helper"]
+        } else {
+            &[]
+        };
         let checks: HashSet<_> = runtime.runtime_checks.iter().map(String::as_str).collect();
         if checks.len() != runtime.runtime_checks.len()
-            || checks.len() != required_checks.len() + platform_checks.len()
+            || checks.len() != required_checks.len() + platform_checks.len() + helper_checks.len()
             || required_checks
                 .iter()
                 .chain(platform_checks)
+                .chain(helper_checks)
                 .any(|check| !checks.contains(check))
         {
             return Err("runtime scenarios must retain the complete named acceptance suite".into());

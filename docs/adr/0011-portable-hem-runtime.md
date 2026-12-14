@@ -61,9 +61,10 @@ sandbox denied its macOS cache-line query. It is not selected for an MIT
 hiewbie distribution.
 
 This ADR accepts and ships only the narrow, identity-bound profiles described
-above on qualified macOS packages. Other native packages and the browser keep
-reporting original HEM loading as unavailable until their production stories
-pass.
+above. Qualified macOS, GNU/Linux, and FreeBSD packages carry their same-target
+helper; only macOS arm64 currently has public-module workflow evidence. The
+other per-module platform rows remain explicitly untested, and the browser
+keeps reporting original HEM loading as unavailable until #517 passes.
 
 ## Evidence
 
@@ -191,15 +192,18 @@ instance, and leaves a clean successor able to complete the operation. A
 separate one-call profile stops XorBlock's next gateway entry before packet
 decoding and likewise publishes no bytes.
 
-The macOS arm64 and x86_64 packages place the child next to the editor. Normal
-F11 and `--run-hem` startup select it without an environment override, use the
-same editor-owned dialogs and transaction review as the Windows helper, and
-let the user terminate the child without terminating the editor. Each thin
-helper is signed and notarized separately; the universal candidate joins and
-revalidates the tested slices. Automatic parent execution and prompt deadlines
-remain open. #516 still owns the remaining native target matrix, #517 owns the
-browser worker and repeated-prompt/cross-boundary callback qualification, and
-#609 owns the remaining corpus expansion and profile accounting.
+The macOS, GNU/Linux, and FreeBSD packages place a same-target child next to the
+editor. Normal F11 and `--run-hem` startup select it without an environment
+override, use the same editor-owned dialogs and transaction review as the
+Windows helper, and let the user terminate the child without terminating the
+editor. Each thin macOS helper is signed and notarized separately; the
+universal candidate joins and revalidates the tested slices. Linux and FreeBSD
+minimum-runtime guests execute the typed child protocol with an unqualified
+generated module, without claiming a public-module replay. Automatic parent
+execution and prompt deadlines remain open. #516 still owns the remaining
+runtime failure classes, #517 owns the browser worker and repeated-prompt/
+cross-boundary callback qualification, and #609 owns per-module platform
+evidence, corpus expansion, and profile accounting.
 
 ### Original-module results
 
@@ -347,14 +351,14 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
 | macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, repeatedly invoked, and unloaded the generated Rust fixture and locally supplied original modules through the shared typed gateway in production Rust code, then started a clean fixture successor | Unicorn native passed PeEntryPointHere; licensed HIEW 8.63 accept-case output matched both original-module runs | Research executed; production loader/lifecycle/gateway checkpoint executed locally |
-| Linux x86-64 | retrowin32 native passed both modules | Unicorn native passed PeEntryPointHere | Executed research |
+| Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
 | macOS x86-64 | None | None | Untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
-| Linux arm64 / RISC-V | None | None | Untested |
-| FreeBSD x86-64 / arm64 | None | None | Untested |
+| Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
+| FreeBSD x86-64 / arm64 | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
 
 An untested portable-interpreter row remains part of #516 qualification. It is not silently removed
 because a dependency or hosted runner lacks support.
@@ -479,8 +483,9 @@ and also excludes `unicorn-engine` and SDL.
 The upstream workspace package manifests do not declare package-level licenses
 and rely on the root Apache-2.0 file. The hiewbie-owned fork retains that root
 license, file-level provenance, and an alteration statement. Each qualified
-macOS package includes the locked target-specific helper graph and retained
-notices; adding another target must pass the same inventory and packaging gates.
+macOS, GNU/Linux, and FreeBSD package includes the locked target-specific helper
+graph and retained notices; every target passes the same inventory and packaging
+gates.
 The browser experiment uses an explicit external patch and does not add its
 source or binary to a hiewbie release.
 
@@ -524,5 +529,6 @@ of #253, #516, or #517.
   dependency of production HEM work.
 - The initial compatibility claim stays narrow and module/service-specific.
   Unsupported modules remain visible with actionable diagnostics.
-- No production capability status changes until the implementation follow-up
-  passes its own acceptance and release gates.
+- A native package reports the production capability as limited only when its
+  same-target helper is installed. Module and platform evidence remains narrower
+  than that installation status and is reported separately.

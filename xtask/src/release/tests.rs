@@ -5,7 +5,7 @@ use flate2::{Crc, GzBuilder};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::package::archive_bytes;
+use crate::package::{archive_bytes, mode};
 
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -23,14 +23,6 @@ fn asset_name(template: &str) -> String {
 fn write_json(path: &Path, value: &Value) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
-}
-
-fn mode(name: &str) -> u32 {
-    if name == "hiewbie" || name.ends_with(".exe") {
-        0o755
-    } else {
-        0o644
-    }
 }
 
 fn recorded(files: &Files, with_mode: bool) -> Value {

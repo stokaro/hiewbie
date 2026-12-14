@@ -88,20 +88,24 @@ cargo fetch --locked
 export CARGO_NET_OFFLINE=true
 cargo xtask build --target "$target" 2>&1 | tee "$out/build.log"
 binary="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie"
-args=(--target "$target" --artifact "$binary" --commit "$commit")
+helper="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie-hem-portable-host"
+inspect_args=(--target "$target" --artifact "$binary" --commit "$commit")
+package_args=("${inspect_args[@]}" --helper "$helper")
 readelf -W -h -l -d -V "$binary" > "$out/readelf.txt"
-cargo xtask inspect "${args[@]}" > "$out/inspection.json"
+cargo xtask inspect "${inspect_args[@]}" > "$out/inspection.json"
 python3 build/linux/evidence.py inspected "$out"
 
 version=$(cargo metadata --no-deps --locked --format-version 1 |
     python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "hiewbie"))')
 archive="$out/hiewbie-$version-$target.tar.gz"
-cargo xtask package "${args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
+cargo xtask package "${package_args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
     tee "$out/package.log"
 package_dir=${archive##*/}
 package_dir=${package_dir%.tar.gz}
-tar -xzf "$archive" -C "$guest/probe" --strip-components=1 --no-same-owner "$package_dir/hiewbie"
+tar -xzf "$archive" -C "$guest/probe" --strip-components=1 --no-same-owner \
+    "$package_dir/hiewbie" "$package_dir/hiewbie-hem-portable-host"
 test -x "$guest/probe/hiewbie"
+test -x "$guest/probe/hiewbie-hem-portable-host"
 install -m 755 build/linux/init "$guest/init"
 install -m 644 scripts/{linux_guest_smoke,pty_smoke,patch_verify,terminal_screen,hxe}.py "$guest/probe/"
 mkdir "$guest/probe/extensions"
@@ -125,8 +129,8 @@ timeout 240 "${qemu[@]}" -accel tcg -m 768 -smp 2 \
     tee "$out/runtime.log"
 
 python3 build/linux/evidence.py runtime-verified "$out"
-cargo xtask validate-evidence "${args[@]}" --evidence "$out/runtime-verified.json"
-cargo xtask verify-package "${args[@]}" --evidence "$out/runtime-verified.json" --archive "$archive" |
+cargo xtask validate-evidence "${inspect_args[@]}" --evidence "$out/runtime-verified.json"
+cargo xtask verify-package "${package_args[@]}" --evidence "$out/runtime-verified.json" --archive "$archive" |
     tee "$out/verification.json"
 (
     cd "$out"

@@ -157,7 +157,7 @@ const NATIVE_DEVICE: Capability<'static> = Capability {
 const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie.exe, and --run-hem runs one without a terminal. A 32-bit helper process, hiewbie-hem-host.exe, loads each original x86 DLL and serves its gateway calls. The Windows x64 archive carries the helper.";
 
 #[cfg(not(windows))]
-const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie, and --run-hem runs one without a terminal. The hiewbie-hem-portable-host child interprets each original x86 DLL and serves its gateway calls. Qualified macOS packages carry the helper next to the editor; other native packages do not yet.";
+const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie, and --run-hem runs one without a terminal. The hiewbie-hem-portable-host child interprets each original x86 DLL and serves its gateway calls. Qualified macOS, GNU/Linux, and FreeBSD packages carry the same-target helper next to the editor.";
 
 #[cfg(windows)]
 const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256. Its native code then runs with the user's rights, outside any sandbox, and can change files itself. The helper turns data execution prevention off for a module not marked compatible with it.";
@@ -169,7 +169,7 @@ const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-25
 const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that ADR 0012 lists in Hyper-V isolated Windows Server 2022 containers. Modules that need an interactive desktop and Windows ARM64 (#572) are not verified. A run notes the services it asked for that hiewbie does not provide.";
 
 #[cfg(not(windows))]
-const HEM_COVERAGE: &str = "The shipped profiles qualify nine exact public module identities: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. Six public-corpus workflows pass end to end on macOS arm64; other identities and services fail closed. Browser delivery, console hooks, repeated prompts, and the remaining corpus stay unverified under #517 and #609.";
+const HEM_COVERAGE: &str = "Nine exact public module identities have shipped profiles: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. Six public-corpus workflows pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other identities and services remain unverified under #517 and #609.";
 
 #[cfg(windows)]
 const HEM_EVIDENCE: &[&str] = &[
@@ -184,6 +184,9 @@ const HEM_EVIDENCE: &[&str] = &[
     "docs/adr/0011-portable-hem-runtime.md",
     "docs/evidence/hem/corpus-results/macos-arm64.json",
     "docs/evidence/hem/portable-hiew-comparison.json",
+    "build/targets.json",
+    "scripts/linux_guest_smoke.py",
+    "build/freebsd/guest.sh",
     "crates/hiewbie-hem-portable/tests/portable_host.rs",
     "crates/hiewbie/tests/hem_cli.rs",
 ];

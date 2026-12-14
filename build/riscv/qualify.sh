@@ -17,6 +17,7 @@ target=riscv64gc-unknown-linux-gnu
 export CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER=riscv64-linux-gnu-gcc
 export LANG=C.UTF-8 CARGO_INCREMENTAL=0
 binary="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie"
+helper="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie-hem-portable-host"
 
 # Record installed host dependencies and pin immutable downloads used by the guest.
 dpkg-query -W -f='${binary:Package}=${Version}\n' | LC_ALL=C sort > "$out/builder-packages.txt"
@@ -56,21 +57,24 @@ cargo xtask build --target "$target" 2>&1 | tee "$out/build.log"
 version=$(cargo metadata --no-deps --locked --format-version 1 |
     python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "hiewbie"))')
 archive="$out/hiewbie-$version-$target.tar.gz"
-args=(--target "$target" --artifact "$binary" --commit "$commit")
+inspect_args=(--target "$target" --artifact "$binary" --commit "$commit")
+package_args=("${inspect_args[@]}" --helper "$helper")
 riscv64-linux-gnu-readelf -W -h -l -d -V "$binary" > "$out/readelf.txt"
 grep -E 'Machine:[[:space:]]+RISC-V' "$out/readelf.txt"
 grep -E 'Flags:.*double-float ABI' "$out/readelf.txt"
 grep -F '/lib/ld-linux-riscv64-lp64d.so.1]' "$out/readelf.txt"
-cargo xtask inspect "${args[@]}" > "$out/inspection.json"
+cargo xtask inspect "${inspect_args[@]}" > "$out/inspection.json"
 python3 build/riscv/evidence.py inspected "$out"
 
-cargo xtask package "${args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
+cargo xtask package "${package_args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
     tee "$out/package.log"
 mkdir "$work/guest/probe"
 package_dir=${archive##*/}
 package_dir=${package_dir%.tar.gz}
-tar -xzf "$archive" -C "$work/guest/probe" --strip-components=1 --no-same-owner "$package_dir/hiewbie"
+tar -xzf "$archive" -C "$work/guest/probe" --strip-components=1 --no-same-owner \
+    "$package_dir/hiewbie" "$package_dir/hiewbie-hem-portable-host"
 test -x "$work/guest/probe/hiewbie"
+test -x "$work/guest/probe/hiewbie-hem-portable-host"
 install -m 755 build/riscv/init "$work/guest/init"
 install -m 644 scripts/{linux_guest_smoke,pty_smoke,patch_verify,hxe}.py "$work/guest/probe/"
 mkdir "$work/guest/probe/extensions"
@@ -90,14 +94,14 @@ timeout 180 qemu-system-riscv64 \
     tee "$out/runtime.log"
 
 python3 build/riscv/evidence.py runtime-verified "$out"
-cargo xtask validate-evidence "${args[@]}" --evidence "$out/runtime-verified.json"
-cargo xtask verify-package "${args[@]}" --evidence "$out/runtime-verified.json" \
+cargo xtask validate-evidence "${inspect_args[@]}" --evidence "$out/runtime-verified.json"
+cargo xtask verify-package "${package_args[@]}" --evidence "$out/runtime-verified.json" \
     --archive "$archive" | tee "$out/verification.json"
 mkdir "$work/altered"
 altered="$work/altered/${archive##*/}"
 cp "$archive" "$altered"
 printf 'altered' >> "$altered"
-if cargo xtask verify-package "${args[@]}" --evidence "$out/runtime-verified.json" \
+if cargo xtask verify-package "${package_args[@]}" --evidence "$out/runtime-verified.json" \
     --archive "$altered" > "$out/altered-package.log" 2>&1; then
     echo "The verifier accepted a modified archive" >&2
     exit 1

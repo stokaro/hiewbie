@@ -16,33 +16,33 @@ the result of every scenario is verified; a module that loads is not counted as 
 
 | Variant | Plugin | Windows x64, native helper | macOS arm64 | macOS x86-64 | Linux x86-64 | Linux arm64 | Linux RISC-V 64 | FreeBSD x86-64 | FreeBSD arm64 | Packaged browser | Windows arm64, native helper |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `dosprog-crack` | crack | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-goto` | goto | `passed` | `passed` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-rwe` | pe-rwe | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-tails` | pe-tails | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-tail` | pe-tail | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-hints` | pe-hints | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-ovl` | pe-ovl | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-aslr` | pe-aslr | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-block` | block | `passed` | `passed` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-bl-md5` | bl-md5 | `passed` | `passed` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-mbytes2` | mbytes2 | `passed` | `passed` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-kbd-cyr` | kbd-cyr | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
+| `dosprog-crack` | crack | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-goto` | goto | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-rwe` | pe-rwe | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-tails` | pe-tails | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-tail` | pe-tail | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-hints` | pe-hints | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-ovl` | pe-ovl | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-aslr` | pe-aslr | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-block` | block | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-bl-md5` | bl-md5 | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-mbytes2` | mbytes2 | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-kbd-cyr` | kbd-cyr | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-sector` | sector | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` |
-| `dosprog-pe-split` | pe-split | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-bl-file` | bl-file | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-time` | pe-time | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-pe-win9x` | pe-win9x | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-locate` | locate | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `dosprog-cursor` | cursor | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `svd-copyas` | copyas | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `svd-hashes` | hashes | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `svd-keyhelp` | keyhelp | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `merces-copyas` | copyas | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `merces-hashes` | hashes | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `taviso-hiewkey` | keyhelp | `passed` | `blocked` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `taviso-kiewtai` | kiewtai | `not_run` | `passed` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
-| `hiew-sdk-samples` | sdk-samples | `not_run` | `passed` | `not_run` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `blocked` | `not_run` |
+| `dosprog-pe-split` | pe-split | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-bl-file` | bl-file | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-time` | pe-time | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-win9x` | pe-win9x | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-locate` | locate | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-cursor` | cursor | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `svd-copyas` | copyas | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `svd-hashes` | hashes | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `svd-keyhelp` | keyhelp | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `merces-copyas` | copyas | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `merces-hashes` | hashes | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `taviso-hiewkey` | keyhelp | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `taviso-kiewtai` | kiewtai | `not_run` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `hiew-sdk-samples` | sdk-samples | `not_run` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 
 ## Windows x64, native helper
 
@@ -66,23 +66,23 @@ No run: `not_run`, the package carries the helper, but this evidence update has 
 
 ## Linux x86-64
 
-No run: `blocked`, the Linux package does not yet carry a qualified portable HEM helper (#516).
+No run: `not_run`, the package carries the helper, but this evidence update has no Linux x86-64 per-module run (#609).
 
 ## Linux arm64
 
-No run: `blocked`, the Linux package does not yet carry a qualified portable HEM helper (#516).
+No run: `not_run`, the package carries the helper, but this evidence update has no Linux arm64 per-module run (#609).
 
 ## Linux RISC-V 64
 
-No run: `blocked`, the Linux package does not yet carry a qualified portable HEM helper (#516).
+No run: `not_run`, the package carries the helper, but this evidence update has no Linux RISC-V 64 per-module run (#609).
 
 ## FreeBSD x86-64
 
-No run: `blocked`, the FreeBSD package does not yet carry a qualified portable HEM helper (#516).
+No run: `not_run`, the package carries the helper, but this evidence update has no FreeBSD x86-64 per-module run (#609).
 
 ## FreeBSD arm64
 
-No run: `blocked`, the FreeBSD package does not yet carry a qualified portable HEM helper (#516).
+No run: `not_run`, the package carries the helper, but this evidence update has no FreeBSD arm64 per-module run (#609).
 
 ## Packaged browser
 

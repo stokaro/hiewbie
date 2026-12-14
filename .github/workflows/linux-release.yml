@@ -3,11 +3,25 @@ name: Linux GNU release
 on:
   pull_request:
     paths:
+      - '.cargo/**'
       - '.github/workflows/linux-release.yml'
-      - 'build/linux/**'
-      - 'build/release_evidence.py'
+      - 'build/**'
+      - 'crates/hiewbie/**'
+      - 'crates/hiewbie-core/**'
+      - 'crates/hiewbie-hem/**'
+      - 'crates/hiewbie-hem-portable/**'
+      - 'crates/hiewbie-plugin/**'
+      - 'examples/plugins/**'
       - 'scripts/linux_guest_smoke.py'
+      - 'scripts/patch_verify.py'
+      - 'scripts/pty_smoke.py'
       - 'xtask/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'LICENSE'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'rust-toolchain.toml'
+      - 'web/notices/**'
   workflow_dispatch:
   workflow_call:
 

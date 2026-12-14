@@ -50,6 +50,12 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
         any(cap["id"] == CAPABILITY and cap["status"] != "unavailable" for cap in capabilities),
         "x86 Decode is not reported as available",
     )
+    hem = next((cap for cap in capabilities if cap["id"] == "extensions.hem"), None)
+    check(hem is not None and hem["status"] == "limited",
+          "the packaged portable HEM backend is not reported as limited")
+    helper = binary.with_name("hiewbie-hem-portable-host")
+    check(helper.is_file() and os.access(helper, os.X_OK),
+          "the packaged portable HEM helper is missing or not executable")
 
     # The same modules run on every other platform.
     probe = Path(__file__).resolve().parent
@@ -63,6 +69,19 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
     pty.ACTION_SECONDS = 10.0
     with tempfile.TemporaryDirectory(prefix="hiewbie-linux-") as temp:
         workspace = Path(temp)
+        hem_input = workspace / "hem-input.bin"
+        hem_input.write_bytes(b"portable HEM helper probe")
+        unqualified = workspace / "unqualified.hem"
+        unqualified.write_bytes(b"MZ-unqualified portable HEM probe")
+        refused = subprocess.run(
+            [str(binary), "--run-hem", str(unqualified), "--json", str(hem_input)],
+            capture_output=True, text=True, timeout=20,
+        )
+        check(refused.returncode != 0
+              and "no qualified portable HEM profile" in refused.stderr,
+              "the packaged editor did not execute the portable HEM helper protocol")
+        print("passed packaged portable HEM helper startup and protocol", flush=True)
+
         pty.decode_x86(binary, workspace / "decode", record=False)
         print("passed x86 Decode and branch navigation", flush=True)
         edit = workspace / "edit"
@@ -122,9 +141,9 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
         "checks": [
             "startup", "version", "help", "open", "navigation", "edit", "save",
             "reopen", "cancel", "terminal-cleanup", "cross-isa", "archive-extract",
-            "sparse-4g",
+            "sparse-4g", "portable-hem-helper",
         ],
-        "verified_capabilities": [CAPABILITY],
+        "verified_capabilities": [CAPABILITY, "extensions.hem"],
     }
 
 

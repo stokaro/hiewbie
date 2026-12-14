@@ -11,7 +11,7 @@ use crate::Result;
 use crate::inspection::{
     ArtifactIdentity, BaselineVerdict, InspectionReport, InspectionStatus, assess,
 };
-use crate::manifest::{Manifest, System, Target, version};
+use crate::manifest::{HelperKind, Manifest, System, Target, version};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -289,7 +289,17 @@ fn validate_capabilities(manifest: &Manifest, target: &Target, ids: &[String]) -
                 target.runtime.system,
                 System::Linux | System::Macos | System::Windows | System::Freebsd
             );
-        if (!native_device && registry.require(id).is_err())
+        // The portable registry describes the core without platform adapters.
+        // A release may claim HEM only when its manifest packages the backend
+        // that the runtime check actually started.
+        let native_hem = id == "extensions.hem"
+            && target.build.helpers.iter().any(|helper| {
+                matches!(
+                    helper.kind,
+                    HelperKind::WindowsX86 | HelperKind::PortableNative
+                )
+            });
+        if (!native_device && !native_hem && registry.require(id).is_err())
             || profile.unavailable_on_target.contains(id)
         {
             return Err(format!(

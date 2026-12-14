@@ -36,7 +36,7 @@ root=$PWD
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export LANG=C.UTF-8 CARGO_INCREMENTAL=0
-binary="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie"
+built_binary="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie"
 dpkg-query -W -f='${binary:Package}=${Version}\n' | LC_ALL=C sort > "$out/builder-packages.txt"
 rustc --version --verbose > "$out/rustc.txt"
 clang-18 --version > "$out/linker.txt"
@@ -92,13 +92,24 @@ export "CC_${target_env}=$work/freebsd-clang"
 cargo fetch --locked
 export CARGO_NET_OFFLINE=true
 cargo xtask build --target "$target" 2>&1 | tee "$out/build.log"
+built_helper="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie-hem-portable-host"
+# Integration-test builds may relink the release binary in Cargo's target
+# directory. Freeze the exact editor and helper before collecting evidence so
+# later fixture builds cannot invalidate the inspected package identity.
+release="$work/release"
+mkdir "$release"
+install -m 755 "$built_binary" "$release/hiewbie"
+install -m 755 "$built_helper" "$release/hiewbie-hem-portable-host"
+binary="$release/hiewbie"
+helper="$release/hiewbie-hem-portable-host"
 version=$(cargo metadata --no-deps --locked --format-version 1 |
     python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "hiewbie"))')
 archive="$out/hiewbie-$version-$target.tar.gz"
-args=(--target "$target" --artifact "$binary" --commit "$commit")
+inspect_args=(--target "$target" --artifact "$binary" --commit "$commit")
+package_args=("${inspect_args[@]}" --helper "$helper")
 readelf -W -h -l -d -V "$binary" > "$out/readelf.txt"
 grep -F 'Requesting program interpreter: /libexec/ld-elf.so.1]' "$out/readelf.txt"
-cargo xtask inspect "${args[@]}" > "$out/inspection.json"
+cargo xtask inspect "${inspect_args[@]}" > "$out/inspection.json"
 python3 build/freebsd/evidence.py inspected "$out"
 
 # Build normal fixture binaries for the target and select their Cargo artifact paths.
@@ -126,7 +137,7 @@ PY
     install -m 755 "$test_executable" "$work/guest/$suite-tests"
 done
 
-cargo xtask package "${args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
+cargo xtask package "${package_args[@]}" --evidence "$out/inspected.json" --archive "$archive" |
     tee "$out/package.log"
 install -m 644 "$archive" "$work/guest/release.tar.gz"
 install -m 644 build/freebsd/guest.sh "$work/guest/guest.sh"
@@ -144,7 +155,7 @@ fi
 grep -aE '^HIEWBIE_RUNTIME_JSON=|^test result:|^Portable encoding golden corpus passed:|^Persistence (control|suite)|^Publication ' "$out/runtime.log"
 
 python3 build/freebsd/evidence.py runtime-verified "$out"
-cargo xtask validate-evidence "${args[@]}" --evidence "$out/runtime-verified.json"
-cargo xtask verify-package "${args[@]}" --evidence "$out/runtime-verified.json" \
+cargo xtask validate-evidence "${inspect_args[@]}" --evidence "$out/runtime-verified.json"
+cargo xtask verify-package "${package_args[@]}" --evidence "$out/runtime-verified.json" \
     --archive "$archive" | tee "$out/verification.json"
 (cd "$out" && sha256sum "${archive##*/}" > SHA256SUMS)

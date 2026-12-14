@@ -67,7 +67,8 @@
           "save",
           "reopen",
           "cancel",
-          "terminal-cleanup"
+          "terminal-cleanup",
+          "portable-hem-helper"
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
@@ -145,7 +146,8 @@
           "save",
           "reopen",
           "cancel",
-          "terminal-cleanup"
+          "terminal-cleanup",
+          "portable-hem-helper"
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
@@ -331,7 +333,16 @@
           "GNU libc",
           "libgcc_s and other actual DT_NEEDED dependencies"
         ],
-        "input_provenance": "Retain rustc verbose output, GCC and binutils versions, pinned builder image and signed snapshot, installed sysroot package versions, and SHA-256 of the complete builder package inventory."
+        "input_provenance": "Retain rustc verbose output, GCC and binutils versions, pinned builder image and signed snapshot, installed sysroot package versions, and SHA-256 of the complete builder package inventory.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-portable-host",
+            "package": "hiewbie-hem-portable",
+            "target": "x86_64-unknown-linux-gnu",
+            "kind": "portable-native",
+            "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
+          }
+        ]
       },
       "ci": {
         "mode": "native",
@@ -370,7 +381,8 @@
           "save",
           "reopen",
           "cancel",
-          "terminal-cleanup"
+          "terminal-cleanup",
+          "portable-hem-helper"
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
@@ -403,7 +415,16 @@
           "GNU libc",
           "libgcc_s and other actual DT_NEEDED dependencies"
         ],
-        "input_provenance": "Record linker --version, sysroot source/version/digest and rustc verbose output; runner label alone does not pin inputs."
+        "input_provenance": "Record linker --version, sysroot source/version/digest and rustc verbose output; runner label alone does not pin inputs.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-portable-host",
+            "package": "hiewbie-hem-portable",
+            "target": "aarch64-unknown-linux-gnu",
+            "kind": "portable-native",
+            "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
+          }
+        ]
       },
       "ci": {
         "mode": "native",
@@ -442,7 +463,8 @@
           "save",
           "reopen",
           "cancel",
-          "terminal-cleanup"
+          "terminal-cleanup",
+          "portable-hem-helper"
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
@@ -475,7 +497,16 @@
           "GNU libc",
           "libgcc_s and other actual DT_NEEDED dependencies"
         ],
-        "input_provenance": "Record linker --version, sysroot source/version/digest and rustc verbose output; runner label alone does not pin inputs."
+        "input_provenance": "Record linker --version, sysroot source/version/digest and rustc verbose output; runner label alone does not pin inputs.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-portable-host",
+            "package": "hiewbie-hem-portable",
+            "target": "riscv64gc-unknown-linux-gnu",
+            "kind": "portable-native",
+            "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
+          }
+        ]
       },
       "ci": {
         "mode": "check",
@@ -512,7 +543,8 @@
           "save",
           "reopen",
           "cancel",
-          "terminal-cleanup"
+          "terminal-cleanup",
+          "portable-hem-helper"
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
@@ -548,7 +580,16 @@
         "native_libraries": [
           "FreeBSD libc, libthr and actual DT_NEEDED dependencies"
         ],
-        "input_provenance": "Record Rust verbose output, exact Clang/lld versions, builder image/snapshot and package inventory, and verified FreeBSD base and guest image digests."
+        "input_provenance": "Record Rust verbose output, exact Clang/lld versions, builder image/snapshot and package inventory, and verified FreeBSD base and guest image digests.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-portable-host",
+            "package": "hiewbie-hem-portable",
+            "target": "x86_64-unknown-freebsd",
+            "kind": "portable-native",
+            "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
+          }
+        ]
       },
       "ci": {
         "mode": "check",
@@ -584,6 +625,7 @@
           "reopen",
           "cancel",
           "terminal-cleanup",
+          "portable-hem-helper",
           "geom-device-selection",
           "geom-device-advisory-access",
           "geom-device-edit-flush-reopen"
@@ -620,7 +662,16 @@
         "native_libraries": [
           "FreeBSD libc, libthr and actual DT_NEEDED dependencies"
         ],
-        "input_provenance": "Use the matching Rust 1.100.1 compiler and target standard library. Record linker versions, builder image/snapshot and package inventory, and verified FreeBSD base and guest image digests."
+        "input_provenance": "Use the matching Rust 1.100.1 compiler and target standard library. Record linker versions, builder image/snapshot and package inventory, and verified FreeBSD base and guest image digests.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-portable-host",
+            "package": "hiewbie-hem-portable",
+            "target": "aarch64-unknown-freebsd",
+            "kind": "portable-native",
+            "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
+          }
+        ]
       },
       "ci": {
         "mode": "check",
@@ -656,6 +707,7 @@
           "reopen",
           "cancel",
           "terminal-cleanup",
+          "portable-hem-helper",
           "geom-device-selection",
           "geom-device-advisory-access",
           "geom-device-edit-flush-reopen"

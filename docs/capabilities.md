@@ -299,19 +299,22 @@ Execution needs a grant for each module's SHA-256, and the native code then
 runs with the user's rights outside any sandbox. Coverage lists what tests run
 and what stays unverified, such as modules that need a desktop and Windows
 ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)). A recording or a
-passing workflow on one host does not imply the others. The macOS arm64 and
-x86_64 packages carry `hiewbie-hem-portable-host` next to the editor. Its
+passing workflow on one host does not imply the others. The macOS, GNU/Linux,
+and FreeBSD packages carry a same-target `hiewbie-hem-portable-host` next to
+the editor. Its
 presence likewise changes the entry to `limited`. Its identity-bound profiles
 cover nine exact public artifacts: PeEntryPointHere 1.05, XorBlock 1.00, four
 dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair. Six
-public-corpus workflows pass end to end on macOS arm64. Linux, FreeBSD, other
-native packages, and the browser keep the unavailable entry until their own
-helper or worker is qualified.
+public-corpus workflows pass end to end on macOS arm64. The GNU/Linux and
+FreeBSD release guests qualify the package, helper architecture and typed child
+protocol with an unqualified generated module; they do not qualify a public
+module workflow. Those per-module rows remain untested under #609. The browser
+keeps the unavailable entry until its worker is qualified.
 
 | Direction | Intended outcome and current boundary |
 | --- | --- |
 | Windows HEM binary compatibility | Run existing modules without recompilation through a compatible Windows host and gateway. The Windows x64 build ships it: a 32-bit helper process hosts the module ([ADR 0012](adr/0012-windows-hem-helper.md)), and F11 and `--run-hem` use it. Windows ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)) and modules that need an interactive desktop ([#574](https://github.com/stokaro/hiewbie/issues/574)) are not qualified. |
-| Portable HEM runtime | Run the same original modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). The macOS arm64 and x86_64 packages ship the child host and integrate it with F11 and `--run-hem`. Nine exact public module identities have bounded profiles, and six public-corpus workflows pass end to end on macOS arm64. [#516](https://github.com/stokaro/hiewbie/issues/516) and [#517](https://github.com/stokaro/hiewbie/issues/517) own the remaining platform and browser boundaries; [#609](https://github.com/stokaro/hiewbie/issues/609) owns the remaining corpus profiles. |
+| Portable HEM runtime | Run the same original modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). The macOS, GNU/Linux, and FreeBSD packages ship a same-target child host and integrate it with F11 and `--run-hem`. Nine exact public module identities have bounded profiles, and six public-corpus workflows pass end to end on macOS arm64; the other package rows currently qualify only child startup and the typed protocol. [#516](https://github.com/stokaro/hiewbie/issues/516) and [#517](https://github.com/stokaro/hiewbie/issues/517) own the remaining runtime and browser boundaries; [#609](https://github.com/stokaro/hiewbie/issues/609) owns per-module platform evidence and the remaining corpus profiles. |
 | HEM source/API compatibility | Preserve HEM-facing calls and behavior where possible so modules can be rebuilt for macOS, Linux, and FreeBSD with platform-specific changes as needed. The compatible API and host are not designed yet. |
 | hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Delivered in the native editor and the browser: schema 4 single-file HXE operations and key maps, WebAssembly plugins with formats, findings kept as names, private data and services, and commands with ABI 2 resident views. Remaining capability and platform rows are tracked by EXT-001, EXT-003 and EXT-004 in the [ledger](compatibility-status.md#ext). |
 

@@ -26,7 +26,7 @@ def inspected(out: Path) -> dict:
         "builder_image": os.environ["HIEWBIE_BUILDER_IMAGE"],
         "builder_snapshot": os.environ["HIEWBIE_BUILDER_SNAPSHOT"],
         "builder_package_inventory_sha256": hashlib.sha256(packages).hexdigest(),
-    }, ["decode.x86-32"])
+    }, ["decode.x86-32", "extensions.hem"])
 
 
 if __name__ == "__main__":

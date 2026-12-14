@@ -88,6 +88,21 @@ fn raw_device_evidence_is_native_only() {
 }
 
 #[test]
+fn hem_evidence_requires_a_packaged_backend() {
+    let (manifest, _, _, _) = fixture();
+    let hem = "extensions.hem".to_owned();
+    for target in &manifest.targets {
+        let accepted = validate_capabilities(&manifest, target, std::slice::from_ref(&hem));
+        assert_eq!(
+            accepted.is_ok(),
+            !target.build.helpers.is_empty(),
+            "{}: {accepted:?}",
+            target.triple
+        );
+    }
+}
+
+#[test]
 fn identity_mismatches_are_rejected_at_every_evidence_stage() {
     let (manifest, target, identity, original) = fixture();
     let mut wrong = original.clone();

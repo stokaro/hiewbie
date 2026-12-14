@@ -163,6 +163,7 @@ class ReduceTests(unittest.TestCase):
             text = run.report(argparse.Namespace(check=False))
         self.assertIn("| `test-goto` | GOTO | `failed` | `not_run` | `not_run` |", text)
         self.assertIn("| `test-sector` | SECTOR | `excluded` | `excluded` | `excluded` |", text)
+        self.assertIn("the package carries the helper, but this evidence update has no Linux x86-64 per-module run (#609)", text)
         self.assertIn("No run: `not_run`, no Windows on Arm host was available (#572).", text)
         self.assertIn("not established", text)
         run.report(argparse.Namespace(check=True))
