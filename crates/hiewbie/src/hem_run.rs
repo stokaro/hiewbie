@@ -1,11 +1,12 @@
-//! Running original HEM modules through the 32-bit helper process.
+//! Running original HEM modules through an isolated helper process.
 //!
-//! A HEM is a 32-bit Windows DLL with full access to the user's account. The
-//! helper loads it and forwards the gateway calls that need the editor. This
-//! module starts the helper, answers document calls from the current logical
-//! document and collects what the module writes. The writes become one
-//! proposed edit that the user reviews; nothing reaches the file before that.
-//! Calls that need the user (messages, menus, input) go to the frontend.
+//! A HEM is a 32-bit Windows DLL. On Windows x64, the helper loads it as native
+//! code; other native hosts use the restricted portable interpreter. Both
+//! helpers forward gateway calls that need the editor. This module starts the
+//! selected helper, answers document calls from the current logical document
+//! and collects what the module writes. The writes become one proposed edit
+//! that the user reviews; nothing reaches the file before that. Calls that need
+//! the user (messages, menus, input) go to the frontend.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,7 +28,12 @@ use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Module, Reply, Request, ToH
 use crate::hem_labels::{Call, Existing, Labels};
 
 /// The helper next to the editor executable.
+#[cfg(windows)]
 pub(crate) const HELPER_NAME: &str = "hiewbie-hem-host.exe";
+
+/// The portable interpreter helper next to the editor executable.
+#[cfg(not(windows))]
+pub(crate) const HELPER_NAME: &str = "hiewbie-hem-portable-host";
 
 /// Names another helper, for tests and for running a module from a checkout.
 pub(crate) const HELPER_VARIABLE: &str = "HIEWBIE_HEM_HOST";
@@ -65,7 +71,9 @@ pub(crate) fn helper_path() -> Result<PathBuf, String> {
             "{HELPER_NAME} is missing next to the editor; reinstall the Windows package"
         ))
     } else {
-        Err("original HEM modules run only on Windows".into())
+        Err(format!(
+            "{HELPER_NAME} is missing next to the editor; reinstall the package for this platform"
+        ))
     }
 }
 
@@ -1023,6 +1031,37 @@ pub(crate) struct Returned {
     pub(crate) hooks: u32,
 }
 
+/// Turn a bounded Windows text clipboard payload into text for the editor.
+/// Portable profiles currently qualify ASCII output for the byte-oriented
+/// formats; Unicode payloads use CF_UNICODETEXT's UTF-16LE representation.
+pub(crate) fn clipboard_text(format: u32, bytes: &[u8]) -> Result<String, String> {
+    match format {
+        1 | 7 => {
+            let bytes = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
+            if !bytes.is_ascii() {
+                return Err(format!(
+                    "clipboard format {format} contains non-ASCII text that this portable profile cannot decode"
+                ));
+            }
+            String::from_utf8(bytes.to_vec()).map_err(|_| "invalid clipboard text".into())
+        }
+        13 => {
+            if !bytes.len().is_multiple_of(2) {
+                return Err("CF_UNICODETEXT has an incomplete UTF-16 code unit".into());
+            }
+            let units = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .take_while(|unit| *unit != 0)
+                .collect::<Vec<_>>();
+            String::from_utf16(&units).map_err(|_| "CF_UNICODETEXT is not valid UTF-16".into())
+        }
+        _ => Err(format!("unsupported clipboard format {format}")),
+    }
+}
+
 impl Returned {
     /// The view mode to switch to, when the module set one.
     pub(crate) fn mode(&self) -> Option<ViewMode> {
@@ -1795,5 +1834,19 @@ mod tests {
                 "unload: gone"
             ]
         );
+    }
+
+    #[test]
+    fn portable_clipboard_text_is_bounded_to_qualified_encodings() {
+        assert_eq!(
+            clipboard_text(7, b"unsigned char x[] = { 0x00 };\0junk"),
+            Ok("unsigned char x[] = { 0x00 };".into())
+        );
+        assert_eq!(
+            clipboard_text(13, &[b'A', 0, 0xA9, 0x03, 0, 0]),
+            Ok("AΩ".into())
+        );
+        assert!(clipboard_text(7, &[0x80, 0]).is_err());
+        assert!(clipboard_text(99, b"x\0").is_err());
     }
 }

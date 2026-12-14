@@ -1,7 +1,7 @@
 # HEM corpus
 
 The corpus is a fixed set of original HEM modules that compatibility checks
-run. It has 25 variants. A plugin that exists as several builds has one
+run. It has 27 variants. A plugin that exists as several builds has one
 variant per build, and each variant is downloaded, unpacked and checked on its
 own.
 
@@ -9,7 +9,8 @@ own.
 | --- | ---: | --- |
 | `dosprog` | 19 | The dosprog collection on old-dos.ru, among them SECTOR; the modules that name an author name .SVD. |
 | `svd-rebuild` | 3 | Compact rebuilds of CopyAs 1.00, Hashes 1.02 and KeyHelp 1.02 (fixed) on old-dos.ru |
-| `author-release` | 3 | merces/hem-copyas 2.00, merces/hem-hashes 2.00 and taviso/hiewkey 0.1 on GitHub |
+| `author-release` | 4 | merces/hem-copyas 2.00, merces/hem-hashes 2.00, taviso/hiewkey 0.1 and taviso/kiewtai 0.5 on GitHub |
+| `official-sdk` | 1 | Sample1 1.20 with its Hem2Hem provider Sample2 1.01 from the official HEM SDK 0.54 |
 
 [The manifest](evidence/hem/corpus.json) lists each variant. These fields are
 written by hand: the plugin and variant ids, the author and where that comes
@@ -142,7 +143,9 @@ questions, and a check compares the outcome with values computed by the script:
   header map, a saved location) and the file after it strips the overlay;
 - texts it shows (MD5, CRC-32, SHA-1, SHA-256, six copy formats, the tail of a
   section), the clipboard text it leaves, and key records it writes to the
-  console input.
+  console input;
+- Kiewtai's complete ordered set of PE field names and color ranges against
+  the checked-in native Windows-helper result for the same generated input.
 
 The runner first probes what the environment lets a check observe: text set on
 the clipboard by a program without a window, and console input written and read
@@ -161,3 +164,25 @@ written as `KIT`.
 stages, the checks and the report offline, and
 `python3 scripts/hem_corpus_run.py report --check` fails when the report differs
 from the result files.
+
+## Measure the portable production runtime
+
+The portable crate includes an opt-in recorder for the production runtime and
+child helper. It uses the exact public XorBlock 1.00 artifact and emits cold
+helper readiness, retained-instance p50/p95, process RSS, cumulative guest
+instruction/host-call/gateway/copy work, and forced child-termination latency.
+Prompt wait is not included in the retained execution samples.
+
+```sh
+cargo build --release --locked -p hiewbie-hem-portable \
+  --bin hiewbie-hem-portable-host --example portable_metrics
+cargo run --release --locked -p hiewbie-hem-portable \
+  --example portable_metrics -- \
+  target/release/hiewbie-hem-portable-host /path/to/XorBlock.hem \
+  "$(git rev-parse HEAD)"
+```
+
+The retained [macOS arm64 record](evidence/hem/portable-production-macos-arm64-metrics.json)
+is a regression baseline, not a promise for unmeasured hosts. The recorder
+checks the artifact identity before the first sample and keeps local paths out
+of its JSON output.

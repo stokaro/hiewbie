@@ -112,7 +112,8 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<ser
         ([], None) => None,
         ([helper], Some(path)) => {
             let bytes = read_file(path, MAX_EXECUTABLE)?;
-            helper::check(&bytes).map_err(|error| format!("{}: {error}", helper.file))?;
+            helper::check(&bytes, helper, target)
+                .map_err(|error| format!("{}: {error}", helper.file))?;
             Some((helper, bytes))
         }
         ([], Some(_)) => {

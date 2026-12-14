@@ -1,6 +1,6 @@
-//! Saved grants to run original HEM modules as native code. A grant names the
-//! SHA-256 of one module file, so a changed file asks again. The file holds
-//! hashes and file names, never document bytes or full paths.
+//! Saved grants to run original HEM modules through an isolated helper. A grant
+//! names the SHA-256 of one module file, so a changed file asks again. The file
+//! holds hashes and file names, never document bytes or full paths.
 
 use std::path::Path;
 

@@ -91,6 +91,10 @@ struct Report {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     file_unverified: bool,
     exchanges: Vec<Exchange>,
+    /// Text that an emulated module published on its process-local clipboard.
+    /// The headless command reports it instead of changing the user's desktop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clipboard: Option<String>,
     /// Key records that waited in the console input when the module ended,
     /// such as keys a module typed for the editor. They are taken, so they
     /// do not reach the shell. None without a console.
@@ -586,6 +590,7 @@ pub(super) fn run(
         .map_err(|error| format!("cannot reach the helper: {error}"))?;
     let mut answers = request.answers.clone().into_iter();
     let mut exchanges = Vec::new();
+    let mut clipboard: Option<(u8, String)> = None;
     // Why the helper ended before the module returned, such as a crash. The
     // report still shows what the module did until then.
     let mut ended: Option<String> = None;
@@ -611,6 +616,24 @@ pub(super) fn run(
                     .map_err(|error| format!("cannot reach the helper: {error}"))?;
             }
             Event::Message(FromHelper::Note(note)) => gateway.notes.push(note),
+            Event::Message(FromHelper::Clipboard { format, bytes }) => {
+                match hem_run::clipboard_text(format, &bytes) {
+                    Ok(text) => {
+                        let priority = match format {
+                            13 => 3,
+                            7 => 2,
+                            _ => 1,
+                        };
+                        if clipboard
+                            .as_ref()
+                            .is_none_or(|(current, _)| priority > *current)
+                        {
+                            clipboard = Some((priority, text));
+                        }
+                    }
+                    Err(note) => gateway.notes.push(note),
+                }
+            }
             // The answers are given here, so nothing passes through the
             // hooks during the call; the return lists them.
             Event::Message(FromHelper::Hooked { .. }) => {}
@@ -781,6 +804,7 @@ pub(super) fn run(
         file_changed: changed,
         file_unverified: unverified,
         exchanges,
+        clipboard: clipboard.map(|(_, text)| text),
         console_keys,
         hooks: hiewbie_hem::wire::hook_names(hooks),
         screen_changes,
@@ -850,6 +874,9 @@ fn write_text(report: &Report, output: &mut impl Write) -> io::Result<()> {
             "{} {:?}: {:?} -> {:?} ({})",
             exchange.service, exchange.title, exchange.text, exchange.answer, exchange.result
         )?;
+    }
+    if let Some(text) = &report.clipboard {
+        writeln!(output, "Clipboard: {} bytes of text", text.len())?;
     }
     for gate in &report.hem2hem {
         writeln!(output, "Hem2Hem {:?}: {}", gate.requested, gate.outcome())?;

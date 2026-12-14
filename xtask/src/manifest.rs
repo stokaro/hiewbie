@@ -71,7 +71,18 @@ pub struct Helper {
     pub file: String,
     pub package: String,
     pub target: String,
+    pub kind: HelperKind,
     pub purpose: String,
+}
+
+/// How packaging validates a helper program.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum HelperKind {
+    /// The i686 Windows process that loads a HEM DLL as native code.
+    WindowsX86,
+    /// A same-target executable that hosts the restricted portable runtime.
+    PortableNative,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -455,23 +466,34 @@ impl Target {
         {
             return Err("native library requirements cannot contain empty entries".into());
         }
-        // Packaging can inspect only a 32-bit x86 Windows helper.
+        // A package carries at most one HEM backend: the i686 native Windows
+        // host, or a same-target portable interpreter on another native host.
         if build.helpers.len() > 1
             || build.helpers.iter().any(|helper| {
-                system != System::Windows
-                    || helper.target != "i686-pc-windows-msvc"
-                    || helper.file != format!("{}.exe", helper.package)
-                    || helper.package.is_empty()
+                helper.package.is_empty()
                     || !helper
                         .package
                         .bytes()
                         .all(|byte| byte.is_ascii_lowercase() || byte == b'-')
                     || helper.package == build.package
                     || helper.purpose.trim().is_empty()
+                    || match helper.kind {
+                        HelperKind::WindowsX86 => {
+                            system != System::Windows
+                                || helper.target != "i686-pc-windows-msvc"
+                                || helper.file != format!("{}.exe", helper.package)
+                        }
+                        HelperKind::PortableNative => {
+                            matches!(system, System::Windows | System::Browser)
+                                || helper.target != self.triple
+                                || helper.package != "hiewbie-hem-portable"
+                                || helper.file != "hiewbie-hem-portable-host"
+                        }
+                    }
             })
         {
             return Err(format!(
-                "{} declares a helper other than one 32-bit x86 Windows program",
+                "{} declares an invalid or multiple helper programs",
                 self.triple
             )
             .into());

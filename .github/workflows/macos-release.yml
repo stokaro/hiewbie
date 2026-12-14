@@ -108,6 +108,16 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: python3 build/macos/sign.py sign "$RUNNER_TEMP/macos-candidate/hiewbie" "$RUNNER_TEMP/macos-candidate/signing"
+      - name: Sign and notarize the portable HEM helper
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: python3 build/macos/sign.py sign "$RUNNER_TEMP/macos-candidate/hiewbie-hem-portable-host" "$RUNNER_TEMP/macos-candidate/helper-signing"
       # The native runners are the selected macOS floor, so this replay is the
       # minimum-runtime evidence of the package.
       - name: Package signed bytes and exercise the extracted command at the macOS floor
@@ -167,6 +177,16 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: python3 build/macos/sign.py sign "$RUNNER_TEMP/universal-candidate/hiewbie" "$RUNNER_TEMP/universal-candidate/signing"
+      - name: Sign and notarize the universal portable HEM helper
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: python3 build/macos/sign.py sign "$RUNNER_TEMP/universal-candidate/hiewbie-hem-portable-host" "$RUNNER_TEMP/universal-candidate/helper-signing"
       - name: Match signed slices with tested inputs, inspect them, and archive
         run: python3 build/macos/candidate.py universal-package --out "$RUNNER_TEMP/universal-candidate"
       - name: Remove temporary signing credentials

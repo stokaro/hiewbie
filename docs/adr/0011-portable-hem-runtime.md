@@ -1,6 +1,6 @@
 # ADR 0011: Restricted portable execution of original HEM modules
 
-- Status: Accepted research decision; production implementation remains unavailable
+- Status: Accepted; restricted macOS product adapter, broader qualification remains open
 - Tracking: [#159](https://github.com/stokaro/hiewbie/issues/159)
 - Production delivery: [#253](https://github.com/stokaro/hiewbie/issues/253),
   [#516](https://github.com/stokaro/hiewbie/issues/516), and
@@ -16,23 +16,24 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`8244f1e5b046b9bb88dc209c3f29cd66837e2e32`. Maintaining the narrow fork
+`1a80f71482789ba7ec15ab3338654610ff0ace4e`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
 becomes smaller and its file-level provenance is complete.
 
 The fork enters the workspace only through the separate
-`hiewbie-hem-portable` crate. The ordinary editor does not depend on that crate
-or on retrowin32. The crate is an implementation checkpoint, not a packaged or
-selectable feature. The checkpoint loads, registers, and invokes the generated
-PE32 fixture and two user-supplied original modules on macOS arm64. The native
+`hiewbie-hem-portable` crate. The ordinary editor library does not depend on
+that crate or on retrowin32; qualified release builds place its child executable
+next to the editor instead. The macOS product adapter loads, registers, and
+invokes the generated PE32 fixture and two user-supplied original modules. The native
 Windows helper and portable interpreter share the checked SDK packet translator
 in `hiewbie-hem`; each original-module test declares the exact services it
 permits. The default portable policy rejects each recognized service before its
-service-specific pointers are followed. Process supervision, editor
-transactions, frontend integration, notices, and the complete target matrix
-remain production gates.
+service-specific pointers are followed. The editor uses the shared transaction
+and F11 paths, while the child process provides the failure and cancellation
+boundary. Broader service profiles, browser integration, and the complete
+target matrix remain production gates.
 
 The first profiles are explicitly limited to PeEntryPointHere 1.05 and XorBlock
 1.00 and the HEM/Win32 services each recorded scenario exercised. PeEntryPointHere
@@ -59,9 +60,10 @@ native library, has no qualified browser path here, and trapped when the test
 sandbox denied its macOS cache-line query. It is not selected for an MIT
 hiewbie distribution.
 
-This ADR accepts the narrow research direction; it does not make a feature
-claim. Native and browser hiewbie continue to report original HEM loading as
-unavailable until the production stories pass.
+This ADR accepts and ships only the narrow, identity-bound profiles described
+above on qualified macOS packages. Other native packages and the browser keep
+reporting original HEM loading as unavailable until their production stories
+pass.
 
 ## Evidence
 
@@ -106,7 +108,7 @@ unobserved; those two portable cases use independently asserted expected state.
 | retrowin32 pure-Rust interpreter | Generated HEM ABI fixture, unchanged PeEntryPointHere and XorBlock, native hosts and Chromium worker; the maintained fork separately loads, registers, invokes, and unloads the generated fixture and user-supplied original modules on macOS arm64 | Selected implementation foundation; production qualification remains open |
 | Unicorn 2.1.4 | Unchanged PeEntryPointHere on macOS arm64 and Linux x86-64 through six implemented gateway operations; an accepted run makes seven calls | Development oracle only |
 
-### Production implementation checkpoint
+### Production implementation
 
 The first production-code checkpoint is deliberately smaller than an editor
 adapter. `hiewbie-hem-portable` loads PE32 `.hem` files, runs `DllMain` and
@@ -136,7 +138,7 @@ ownership, preserves a block when reallocation fails, and coalesces released
 space. Guest memory access and callback invocation use checked safe interfaces,
 and the crate forbids unsafe code.
 
-The gateway in this checkpoint uses the same checked packet translator and
+The first production checkpoint used the same checked packet translator and
 owned `Request`/`Reply` values as the native Windows helper. An explicit test
 profile lets the generated fixture complete seven calls across `GetData`,
 `Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`. Two additional opt-in
@@ -165,6 +167,16 @@ through this child and produced the expected 16-byte XOR proposal. Ending the
 child owns and discards all interpreter state, giving the parent a boundary on
 which to enforce execution and prompt deadlines.
 
+The production profiles have since expanded without widening the default. Nine
+exact public artifact identities now cover PeEntryPointHere 1.05, XorBlock
+1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai
+0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. The helper captures bounded
+text clipboard data as an owned protocol value instead of exposing the host
+clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
+Sample1 obtains Sample2's gate by short name and invokes it through the checked
+packet translator. A process regression proves that provider path through the
+same framed protocol used by the editor.
+
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
 successor instance. The runtime keeps all guest pointers on its side of that
@@ -177,12 +189,15 @@ instance, and leaves a clean successor able to complete the operation. A
 separate one-call profile stops XorBlock's next gateway entry before packet
 decoding and likewise publishes no bytes.
 
-This is lifecycle, process-boundary, and gateway evidence, not a shipped editor
-adapter. The helper is not selected by normal startup, included in an archive,
-or governed by a parent execution or prompt deadline yet. Its headless run used
-scripted answers rather than a real dialog. #516 still owns those supervisor
-deadlines, notices, packaging, and the native target matrix; #517 owns the
-transaction and frontend boundary.
+The macOS arm64 and x86_64 packages place the child next to the editor. Normal
+F11 and `--run-hem` startup select it without an environment override, use the
+same editor-owned dialogs and transaction review as the Windows helper, and
+let the user terminate the child without terminating the editor. Each thin
+helper is signed and notarized separately; the universal candidate joins and
+revalidates the tested slices. Automatic parent execution and prompt deadlines
+remain open. #516 still owns the remaining native target matrix, #517 owns the
+browser worker and repeated-prompt/cross-boundary callback qualification, and
+#609 owns the remaining corpus expansion and profile accounting.
 
 ### Original-module results
 
@@ -198,46 +213,65 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
+The production corpus record adds six passing macOS arm64 workflows: dosprog
+GOTO, BLOCK, BL_MD5 and MBYTES2, Kiewtai 0.5, and the SDK Sample1/Sample2
+provider pair. GOTO, BLOCK and BL_MD5 match direct licensed-HIEW replays.
+HIEW publishes MBYTES2 through private clipboard formats, so its portable
+result is checked against an independent output model rather than claimed as a
+direct clipboard match. Kiewtai and the SDK pair match native-helper records
+that independently match licensed HIEW 8.63. The other corpus rows remain
+blocked or excluded with an explicit reason rather than inheriting support
+from a neighboring profile.
+
+The production [macOS arm64 metrics](../evidence/hem/portable-production-macos-arm64-metrics.json)
+separate child startup from retained execution and prompt wait. They record 100
+samples for cold helper readiness, warm invocation, and forced child
+termination, plus process RSS and cumulative instruction, host-call, gateway,
+and copied-byte counters. The checked-in recorder and exact public artifact
+identity make the baseline reproducible; it is not evidence for another host.
+
 The shared-editor replay starts from a logical snapshot containing pending
 edits. It accepts a PE-header write outside the current section and a bounded
 marked-block write, but only within the host grant. Twenty browser fault cases
 publish no proposal and retire their review tickets; a fresh worker must then
 produce the validated normal result.
 
-### Experimental HEM service matrix
+### HEM service matrix
 
 This matrix covers all 24 meaningful gateway services in SDK 0.54 plus the
 reserved null service. “Fixture exact” means exact only within the generated,
 bounded document model. “Scripted” or “no-op” is an emulation difference, not
-compatibility. Unlisted behavior is never inferred from a zero return value.
+compatibility. Production additions are named only when an identity-bound
+profile and an end-to-end corpus workflow reach them. Unlisted behavior is
+never inferred from a zero return value.
 
 | ID | HEM gateway service | Experimental behavior | Evidence status |
 | ---: | --- | --- | --- |
 | 0 | `Null` | Fixture rejects it with `-1` | Denied by code; not dynamically reached |
 | 1 | `GetData` | Returns bounded synthetic or shared-editor snapshot metadata with 64-bit fields | Fixture exact; both original modules reached it |
-| 2 | `GetHem2HemGate` | Fixture rejects it with `-1` | Deferred; no inter-module runtime evidence |
+| 2 | `GetHem2HemGate` | Returns the checked gate of an already loaded, qualified peer with the requested short name; otherwise reports not found | Production exact for SDK Sample1 1.20 calling Sample2 1.01 in one guest |
 | 3 | `GetMemory` | Returns zeroed, four-byte-aligned storage from a bounded gateway heap; exhaustion and oversized requests fail with `-1` | Production-crate allocator; XorBlock reached it |
 | 4 | `FreeMemory` | Releases only an exact live allocation and coalesces adjacent space; foreign or repeated pointers fail with `-10` | Production-crate allocator; XorBlock reached it |
 | 5 | `FileOpenForWrite` | Grants staged writes or returns `-17` in the read-only case | Fixture exact; both original modules reached it |
 | 6 | `FileRead` | Copies only a checked range from the private staged document; bad ranges and pointers return `-1` | Fixture exact; both original modules reached it |
 | 7 | `FileWrite` | Updates only the private staged document and returns zero; bad range, pointer, or grant returns `-1` | Fixture exact; both original modules reached it |
-| 8 | `Message` | Native fixtures use a compile-time reply; the browser suspends and resumes one worker prompt for a scripted host reply | Emulated with a documented difference; PeEntryPointHere reached it |
-| 9 | `Window` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
-| 10 | `Menu` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
-| 11 | `GetString` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
+| 8 | `Message` | Production profiles forward an owned request to the parent and copy back the typed reply | PeEntryPointHere and both SDK samples reached it; research browser probe remains scripted |
+| 9 | `Window` | Production profiles forward the bounded rows and typed reply | SDK Sample1 reached it |
+| 10 | `Menu` | Production profiles forward the bounded choices and typed reply | dosprog GOTO, BLOCK and MBYTES2, Kiewtai, and SDK Sample1 reached it |
+| 11 | `GetString` | Production profiles forward bounded text input and copy back the reply | dosprog BL_MD5 and SDK Sample1 reached it |
 | 12 | `MessageWaitOpen` | Fixture returns zero without opening or updating a wait UI | Simulated success; XorBlock reached it |
 | 13 | `MessageWaitClose` | Fixture returns zero without closing or updating a wait UI | Simulated success; XorBlock reached it |
 | 14 | `IsKeyBreak` | Fixture always returns zero instead of polling host input | Simulated success; XorBlock reached it |
-| 15 | `SetErrorMsg` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
-| 16 | `GetStringDual` | Native fixtures use compile-time ASCII `A` or cancellation; the browser suspends and resumes one scripted prompt | Emulated with a documented difference; XorBlock reached it |
+| 15 | `SetErrorMsg` | Production profiles forward the bounded error text as an owned note | dosprog GOTO reached it |
+| 16 | `GetStringDual` | Production profiles forward bounded text/byte input and copy back the reply | XorBlock and dosprog BLOCK reached it; research browser probe remains scripted |
 | 17 | `GetFilename` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
 | 18 | `ReallocMemory` | Grows, shrinks, or moves an owned allocation, zeroes growth, preserves the old block on failure, and rejects foreign pointers with `-1` | Production-crate allocator; not dynamically reached by the two original modules |
 | 19 | `MarkBlock` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
-| 20 | `Names` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
+| 20 | `Names` | Production profiles translate bounded name operations to owned requests and proposals | Kiewtai reached it |
 | 21 | `Global2Local` | Maps only the generated PE section range; outside addresses fail | One direction reached by PeEntryPointHere; generated round-trip only |
 | 22 | `Local2Global` | Maps only the generated PE section range; outside addresses fail | Generated round-trip only |
 | 23 | `Find` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
-| 24 | `ColorMarker` | Fixture rejects it with `-1` | Deferred; not dynamically reached |
+| 24 | `ColorMarker` | Production profiles translate bounded colored ranges to owned proposals | Kiewtai reached it |
 
 The generated ABI fixture separately covers initialization and unload, packed
 structures, `_cdecl` callbacks, retained globals, relocation, and two 64-bit
@@ -431,10 +465,10 @@ the Apache-2.0 license and upstream history. Its initial locked
 and also excludes `unicorn-engine` and SDL.
 
 The upstream workspace package manifests do not declare package-level licenses
-and rely on the root Apache-2.0 file. Packaging therefore remains blocked on a
-file-level provenance review, retained notices, an alteration statement,
-maintenance ownership, and a target-specific notice inventory. The fork is a
-source dependency of an unshipped crate, not permission to omit those gates.
+and rely on the root Apache-2.0 file. The hiewbie-owned fork retains that root
+license, file-level provenance, and an alteration statement. Each qualified
+macOS package includes the locked target-specific helper graph and retained
+notices; adding another target must pass the same inventory and packaging gates.
 The browser experiment uses an explicit external patch and does not add its
 source or binary to a hiewbie release.
 

@@ -285,9 +285,9 @@ no other programs. A test checks that the entry names the single-file format
 and both plugin ABIs that the editor accepts.
 [Manifest format and limits](commands.md#portable-extensions)
 
-`extensions.hem` describes original HEM DLLs. The shared core reports it as
-unavailable, which is what macOS, Linux, FreeBSD and the browser show. The
-Windows build replaces that entry with its helper backend: F11 runs a module
+`extensions.hem` describes original HEM DLLs. The shared core starts with an
+unavailable entry; each native frontend replaces it with the backend that it
+can actually start. The Windows build uses its native helper: F11 runs a module
 from the `Hem` folder next to `hiewbie.exe`, and
 [`--run-hem`](commands.md#original-hem-modules-on-windows) runs one without a
 terminal, both through the 32-bit helper that the x64 archive carries
@@ -299,12 +299,19 @@ Execution needs a grant for each module's SHA-256, and the native code then
 runs with the user's rights outside any sandbox. Coverage lists what tests run
 and what stays unverified, such as modules that need a desktop and Windows
 ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)). A recording or a
-passing workflow on one host does not imply the others.
+passing workflow on one host does not imply the others. The macOS arm64 and
+x86_64 packages carry `hiewbie-hem-portable-host` next to the editor. Its
+presence likewise changes the entry to `limited`. Its identity-bound profiles
+cover nine exact public artifacts: PeEntryPointHere 1.05, XorBlock 1.00, four
+dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair. Six
+public-corpus workflows pass end to end on macOS arm64. Linux, FreeBSD, other
+native packages, and the browser keep the unavailable entry until their own
+helper or worker is qualified.
 
 | Direction | Intended outcome and current boundary |
 | --- | --- |
 | Windows HEM binary compatibility | Run existing modules without recompilation through a compatible Windows host and gateway. The Windows x64 build ships it: a 32-bit helper process hosts the module ([ADR 0012](adr/0012-windows-hem-helper.md)), and F11 and `--run-hem` use it. Windows ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)) and modules that need an interactive desktop ([#574](https://github.com/stokaro/hiewbie/issues/574)) are not qualified. |
-| Portable HEM runtime | Run the same original modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). Not available; [#516](https://github.com/stokaro/hiewbie/issues/516) and [#517](https://github.com/stokaro/hiewbie/issues/517) own the runtime and its integration. |
+| Portable HEM runtime | Run the same original modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). The macOS arm64 and x86_64 packages ship the child host and integrate it with F11 and `--run-hem`. Nine exact public module identities have bounded profiles, and six public-corpus workflows pass end to end on macOS arm64. [#516](https://github.com/stokaro/hiewbie/issues/516) and [#517](https://github.com/stokaro/hiewbie/issues/517) own the remaining platform and browser boundaries; [#609](https://github.com/stokaro/hiewbie/issues/609) owns the remaining corpus profiles. |
 | HEM source/API compatibility | Preserve HEM-facing calls and behavior where possible so modules can be rebuilt for macOS, Linux, and FreeBSD with platform-specific changes as needed. The compatible API and host are not designed yet. |
 | hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Delivered in the native editor and the browser: schema 4 single-file HXE operations and key maps, WebAssembly plugins with formats, findings kept as names, private data and services, and commands with ABI 2 resident views. Remaining capability and platform rows are tracked by EXT-001, EXT-003 and EXT-004 in the [ledger](compatibility-status.md#ext). |
 
@@ -325,9 +332,10 @@ and the [compatibility ledger](compatibility-status.md#ext).
   I/O failure propagation including JSON BrokenPipe, and the portable
   extension entry naming exactly the manifest versions and plugin ABIs that the
   parser and runtime accept.
-- [HEM entry test](../crates/hiewbie/tests/capabilities_cli.rs): on Windows the
-  status follows the helper that F11 would start, and elsewhere the core entry
-  stays unavailable wherever a helper is named.
+- [HEM entry test](../crates/hiewbie/tests/capabilities_cli.rs): on every native
+  host the status follows the helper that F11 would start; the backend name and
+  coverage distinguish the native Windows helper from the restricted portable
+  child.
 - Target build/runtime evidence remains in the target manifest and identified
   CI run. Packaged browser behavior is covered by its separate Chromium
   workflow. Optional ISAs and research assemblers require their own production

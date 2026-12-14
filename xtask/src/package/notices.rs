@@ -298,6 +298,11 @@ const UPSTREAM_NOTICES: &[(&str, &str, &str)] = &[
         "0.228.0",
         "data/notices/wasmparser-0.228.0/LICENSE-Apache-2.0_WITH_LLVM-exception",
     ),
+    (
+        "typed-path",
+        "0.9.3",
+        "data/notices/wasmi-2.0.6/LICENSE-APACHE",
+    ),
 ];
 
 fn package_record(
@@ -321,6 +326,25 @@ fn package_record(
             notice_files.insert(entry.path());
         }
     }
+    // A Git workspace may declare one license for every member while keeping
+    // the license and fork notice only at the repository root. Cargo metadata
+    // still reports the inherited expression for each member. Retain those
+    // root files for each packaged member instead of inventing a per-crate
+    // notice or silently omitting the workspace terms.
+    if source.starts_with("git+") {
+        let checkout = git_checkout_root(directory)?.ok_or_else(|| {
+            format!(
+                "git package {} has no identifiable checkout root",
+                package.name
+            )
+        })?;
+        for entry in fs::read_dir(checkout)? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_notice) {
+                notice_files.insert(entry.path());
+            }
+        }
+    }
     if let Some(path) = &package.license_file {
         notice_files.insert(directory.join(path));
     }
@@ -334,7 +358,11 @@ fn package_record(
         version: package.version.clone(),
         license: license.into(),
         locked_source: source.into(),
-        source_revision: source_revision(directory)?,
+        source_revision: if source.starts_with("git+") {
+            Some(git_source_revision(source)?)
+        } else {
+            source_revision(directory)?
+        },
         notices: Vec::new(),
     };
     let prefix = format!("notices/{}-{}", package.name, package.version);
@@ -360,6 +388,17 @@ fn package_record(
             b"yaxpeax-arm 0.5.0 declares 0BSD at source revision a2723ae2043777472dd373feef4b9c40d52569bb.\nNo standalone license was present in its crate archive or inspected upstream revision.\nhttps://github.com/iximeow/yaxpeax-arm/blob/a2723ae2043777472dd373feef4b9c40d52569bb/Cargo.toml\n".to_vec(),
         )?;
     }
+    if (package.name.as_str(), package.version.as_str(), license)
+        == ("typed-path", "0.9.3", "MIT OR Apache-2.0")
+        && record.source_revision.as_deref() == Some("08cae85913d37b862b1d0e1aa2fa9e3857e9312e")
+    {
+        add_notice(
+            &mut record,
+            files,
+            format!("{prefix}/DECLARED-LICENSE.txt"),
+            b"typed-path 0.9.3 declares MIT OR Apache-2.0 at source revision 08cae85913d37b862b1d0e1aa2fa9e3857e9312e.\nThat revision and its crate archive contain no standalone license file. This distribution selects the Apache-2.0 option and retains its standard text as LICENSE-APACHE.\nhttps://github.com/chipsenkbeil/typed-path/blob/08cae85913d37b862b1d0e1aa2fa9e3857e9312e/Cargo.toml\n".to_vec(),
+        )?;
+    }
     if record.notices.is_empty() {
         return Err(format!(
             "unresolved notices for {} {}",
@@ -368,6 +407,26 @@ fn package_record(
         .into());
     }
     Ok(record)
+}
+
+fn git_checkout_root(directory: &Path) -> Result<Option<&Path>> {
+    for ancestor in directory.ancestors() {
+        if ancestor.join(".git").try_exists()? {
+            return Ok(Some(ancestor));
+        }
+    }
+    Ok(None)
+}
+
+fn git_source_revision(source: &str) -> Result<String> {
+    let revision = source
+        .rsplit_once('#')
+        .map(|(_, revision)| revision)
+        .ok_or("git package source has no locked revision")?;
+    if !crate::inspection::hex_identifier(revision, 40) {
+        return Err("git package source has an invalid locked revision".into());
+    }
+    Ok(revision.to_owned())
 }
 
 fn vendored_record(root: &Path, package: &Package, files: &mut Files) -> Result<Record> {
@@ -558,6 +617,38 @@ mod tests {
         assert_eq!(upstream_revision("no revision /tree/abc"), None);
         let other = "0123456789abcdef0123456789abcdef01234567";
         assert_eq!(upstream_revision(&format!("{link} /commit/{other}")), None);
+    }
+
+    #[test]
+    fn a_git_workspace_member_retains_root_license_and_fork_notice() {
+        let temporary = tempfile::tempdir().unwrap();
+        let checkout = temporary.path();
+        fs::create_dir(checkout.join(".git")).unwrap();
+        fs::create_dir(checkout.join("member")).unwrap();
+        fs::write(checkout.join("LICENSE"), b"license").unwrap();
+        fs::write(checkout.join("NOTICE-FORK.md"), b"changed").unwrap();
+        let manifest = checkout.join("member/Cargo.toml");
+        fs::write(&manifest, b"[package]\n").unwrap();
+        let package = Package {
+            id: "member 0.1.0".into(),
+            name: "member".into(),
+            version: "0.1.0".into(),
+            source: None,
+            license: Some("Apache-2.0".into()),
+            license_file: None,
+            manifest_path: manifest,
+        };
+        let source = format!("git+https://example.invalid/repo#{}", REVISION);
+        let mut files = Files::new();
+        let record = package_record(checkout, &package, &source, &mut files).unwrap();
+        assert_eq!(record.source_revision.as_deref(), Some(REVISION));
+        assert_eq!(
+            record.notices,
+            [
+                "notices/member-0.1.0/LICENSE",
+                "notices/member-0.1.0/NOTICE-FORK.md"
+            ]
+        );
     }
 
     fn notice_set() -> Files {

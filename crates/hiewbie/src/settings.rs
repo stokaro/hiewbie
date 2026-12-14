@@ -662,7 +662,7 @@ pub(crate) fn extension_grants_path() -> Option<PathBuf> {
     config_directory().map(|parent| parent.join("extension-grants.json"))
 }
 
-/// Saved grants to run original HEM modules as native code.
+/// Saved grants to run original HEM modules through an isolated helper.
 pub(crate) fn hem_grants_path() -> Option<PathBuf> {
     config_directory().map(|parent| parent.join("hem-grants.json"))
 }

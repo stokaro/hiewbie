@@ -503,19 +503,22 @@ restricted-interpreter direction under
 [#159](https://github.com/stokaro/hiewbie/issues/159). Production runtime and
 native/browser transaction and UI integration remain separately owned by
 [#516](https://github.com/stokaro/hiewbie/issues/516) and
-[#517](https://github.com/stokaro/hiewbie/issues/517). The separate, unshipped
-`hiewbie-hem-portable` crate now loads, registers, and invokes the generated
-PE32 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
+[#517](https://github.com/stokaro/hiewbie/issues/517). The separate
+`hiewbie-hem-portable` crate loads, registers, and invokes the generated PE32
+fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
-helper. Opt-in local profiles also run user-supplied PeEntryPointHere 1.05 and
-XorBlock 1.00 after matching the selected bytes to the exact public inventory
-identity before guest-machine creation. A matching file name grants nothing;
-each identity owns its exact HEM service allowlist and a bounded guest heap.
-Their accepted byte results match licensed HIEW 8.63 on the same generated
-input. PeEntryPointHere admits no Win32 service; XorBlock admits only the 22
-services dynamically measured for its workflows. A separate generated fixture
-profile adds only the 16 deterministic compiler-runtime services reached by
-that fixture. Other services
+helper. Identity-bound profiles run nine exact public artifacts after matching
+their selected bytes before guest-machine creation: PeEntryPointHere 1.05,
+XorBlock 1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1
+1.20/Sample2 1.01 pair. A matching file name grants nothing; each identity owns
+its exact HEM and Win32 service allowlists and a bounded guest heap. Six corpus
+workflows pass end to end on macOS arm64. PeEntryPointHere and XorBlock match
+licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
+direct licensed-HIEW replays; the MBYTES2 result uses an independent output
+model because HIEW publishes it only in private clipboard formats. Kiewtai and
+the SDK provider scenario match native-helper records that independently match
+licensed HIEW 8.63. A separate generated fixture profile adds only the 16
+deterministic compiler-runtime services reached by that fixture. Other services
 and unknown shim references stop with a stable diagnostic before dispatch. The
 fork rejects malformed external PE section, import, and relocation layouts
 before mapping, and resolves its known fibers API-set alias internally without
@@ -535,14 +538,18 @@ dynamic dependencies. Initialization, each command execution, and teardown
 have independent scheduler ceilings with phase-specific diagnostics;
 initialization shares its ceiling across DLL loading and `Hem_Load`. The
 default restricted policy still denies every HEM
-service before service-specific pointers are followed. The unshipped
+service before service-specific pointers are followed. The
 `hiewbie-hem-portable-host` child speaks the same owned request/reply protocol
-as the native helper; an opt-in XorBlock process regression covers load, one
-prompt, reads, writes, return, and unload, and a headless editor run produced
-the expected 16-byte proposal through that process. The editor does not select
-or package this helper, and no parent execution or prompt deadline is enforced
-yet, so this implementation checkpoint does not make the adapter a shipped
-capability. The
+as the native helper; process regressions cover XorBlock load, one prompt,
+reads, writes, return, and unload, plus Sample1 loading and calling Sample2 as
+a HEM-to-HEM peer in the same guest. A headless editor run produced the
+expected 16-byte XorBlock proposal through that process. The macOS arm64 and x86_64
+packages carry the helper next to the editor, and ordinary F11 and `--run-hem`
+startup select it without an environment override. The child provides a hard
+failure and user-cancellation boundary, while automatic parent execution and
+prompt deadlines remain open. Qualification remains identity-bound and limited
+to the recorded workflows; other native targets, the browser worker, repeated
+prompts, and callbacks that cross the runtime boundary remain open. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 

@@ -17,6 +17,7 @@ use hiewbie_hem::abi::{self, Registration, status};
 use hiewbie_hem::gateway::TextEncoding;
 use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
 use hiewbie_hem_portable::{GatewayExchange, Limits, OriginalModule, Runtime};
+use retrowin32::trace;
 
 const PROTOCOL_FAILURE: u8 = 3;
 const MODULE_FAILURE: u8 = 1;
@@ -106,6 +107,20 @@ impl GatewayExchange for ProtocolExchange {
     fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
         text.as_bytes().to_vec()
     }
+
+    fn gate_requested(&mut self, short_name: &[u8], result: i32) {
+        if self
+            .channel
+            .borrow_mut()
+            .send(&FromHelper::GateRequested {
+                short_name: String::from_utf8_lossy(short_name).into_owned(),
+                result,
+            })
+            .is_err()
+        {
+            Self::fail();
+        }
+    }
 }
 
 fn module(registration: &Registration) -> Module {
@@ -163,40 +178,62 @@ fn run() -> ExitCode {
             "the portable HEM host needs one module path".into(),
         );
     };
-    if arguments.next().is_some() {
-        return load_failed(
-            &channel,
-            status::LOAD_DLL,
-            "the initial portable HEM profile does not load peer modules".into(),
-        );
-    }
-    let module_bytes = match module_bytes(Path::new(&path)) {
+    let primary_bytes = match module_bytes(Path::new(&path)) {
         Ok(module) => module,
         Err(detail) => return load_failed(&channel, status::LOAD_DLL, detail),
     };
-    let Some(profile) = OriginalModule::identify(&module_bytes) else {
+    let Some(profile) = OriginalModule::identify(&primary_bytes) else {
         return load_failed(
             &channel,
             status::LOAD_DLL,
-            "the module is not a qualified PeEntryPointHere 1.05 or XorBlock 1.00 artifact".into(),
+            "the module has no qualified portable HEM profile".into(),
         );
     };
+    let mut peers = Vec::new();
+    for path in arguments {
+        let bytes = match module_bytes(Path::new(&path)) {
+            Ok(module) => module,
+            Err(detail) => return load_failed(&channel, status::LOAD_DLL, detail),
+        };
+        let Some(peer) = OriginalModule::identify(&bytes) else {
+            return load_failed(
+                &channel,
+                status::LOAD_DLL,
+                "a peer module has no qualified portable HEM profile".into(),
+            );
+        };
+        peers.push((peer, bytes));
+    }
     let exchange = ProtocolExchange {
         channel: Rc::clone(&channel),
     };
-    let mut loaded =
-        match Runtime::with_original_module(profile, module_bytes, Limits::default(), exchange)
-            .and_then(Runtime::initialize)
-        {
-            Ok(loaded) => loaded,
-            Err(error) => return load_failed(&channel, status::LOAD_DLL, error.to_string()),
-        };
+    let mut loaded = match Runtime::with_original_peers(
+        profile,
+        primary_bytes,
+        peers,
+        Limits::for_original_module(profile),
+        exchange,
+    )
+    .and_then(Runtime::initialize)
+    {
+        Ok(loaded) => loaded,
+        Err(error) => return load_failed(&channel, status::LOAD_DLL, error.to_string()),
+    };
     if channel
         .borrow_mut()
         .send(&FromHelper::Loaded(module(&loaded.registration)))
         .is_err()
     {
         return ExitCode::from(PROTOCOL_FAILURE);
+    }
+    for peer in &loaded.peers {
+        if channel
+            .borrow_mut()
+            .send(&FromHelper::PeerLoaded(module(peer)))
+            .is_err()
+        {
+            return ExitCode::from(PROTOCOL_FAILURE);
+        }
     }
 
     loop {
@@ -207,11 +244,28 @@ fn run() -> ExitCode {
         match message {
             Some(ToHelper::Invoke(call)) => match loaded.invoke(call) {
                 Ok(returned) => {
+                    let result = returned.result;
+                    let actions = returned.returned.actions;
+                    let offset = returned.returned.offset;
+                    let mode = returned.returned.mode;
+                    for clipboard in returned.clipboard {
+                        if channel
+                            .borrow_mut()
+                            .send(&FromHelper::Clipboard {
+                                format: clipboard.format,
+                                bytes: clipboard.bytes,
+                            })
+                            .is_err()
+                        {
+                            return ExitCode::from(PROTOCOL_FAILURE);
+                        }
+                    }
                     let returned = FromHelper::Returned {
-                        result: returned.result,
-                        actions: returned.returned.actions,
-                        offset: returned.returned.offset,
-                        mode: returned.returned.mode,
+                        result,
+                        actions,
+                        offset,
+                        mode,
+                        hooks: 0,
                     };
                     if channel.borrow_mut().send(&returned).is_err() {
                         return ExitCode::from(PROTOCOL_FAILURE);
@@ -237,7 +291,9 @@ fn run() -> ExitCode {
                 let _ = channel.borrow_mut().send(&FromHelper::Unloaded { result });
                 return ExitCode::SUCCESS;
             }
-            Some(ToHelper::Reply(_)) => return ExitCode::from(PROTOCOL_FAILURE),
+            Some(ToHelper::Reply(_) | ToHelper::Screen { .. } | ToHelper::Key(_)) => {
+                return ExitCode::from(PROTOCOL_FAILURE);
+            }
             None => {
                 let _ = loaded.unload();
                 return ExitCode::SUCCESS;
@@ -246,6 +302,14 @@ fn run() -> ExitCode {
     }
 }
 
+fn write_trace(record: &trace::Record) {
+    eprintln!("{}/{}", record.context, record.msg);
+}
+
 fn main() -> ExitCode {
+    if let Ok(scheme) = std::env::var("HIEWBIE_HEM_TRACE") {
+        trace::set_output(write_trace);
+        trace::set_scheme(&scheme);
+    }
     run()
 }

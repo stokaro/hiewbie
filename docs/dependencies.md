@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`8244f1e5b046b9bb88dc209c3f29cd66837e2e32`, derived from the upstream revision
+`b62ee869521c23f8ad2cd8105f1dd97bc82cf61a`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
@@ -69,12 +69,14 @@ decimal formatter. The x86 dispatcher accepts a host-selected Win32 service
 allowlist and reports unlisted services, unknown shim references, malformed
 syscall stacks, and an exhausted scheduler as stable machine errors instead of
 entering incomplete handlers or panicking. The original-module entry point
-first verifies the selected bytes against the exact public PeEntryPointHere
-1.05 or XorBlock 1.00 inventory identity; a file name grants nothing. Each
-identity supplies its own HEM service allowlist. PeEntryPointHere admits no
-Win32 service; the XorBlock profile retains the measured 22-service allowlist.
-A separate generated fixture profile adds only the 16 deterministic
-compiler-runtime services its regression reaches.
+first verifies the selected bytes against one of nine exact public inventory
+identities; a file name grants nothing. Each identity supplies its own HEM and
+Win32 service allowlists. The profiles cover PeEntryPointHere 1.05, XorBlock
+1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
+pair. The fork also exposes bounded clipboard allocations to the host without
+giving the guest access to the native clipboard. A separate generated fixture
+profile adds only the 16 deterministic compiler-runtime services its regression
+reaches.
 Guest heap exhaustion and invalid, duplicate, or oversized allocation requests
 return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation
 when it cannot reserve a replacement. A shared bulk-memory counter charges each
@@ -111,6 +113,17 @@ that process boundary separately:
 HIEWBIE_PORTABLE_HEM_XOR_BLOCK=/path/to/xorblock.hem \
   cargo test --locked -p hiewbie-hem-portable --test portable_host \
   qualified_host_runs_xor_block_through_the_process_protocol -- --ignored --exact
+```
+
+The provider regression loads the SDK Sample1 1.20 and Sample2 1.01 artifacts
+in one guest and verifies the HEM-to-HEM request and response through that same
+wire protocol:
+
+```console
+HIEWBIE_PORTABLE_HEM_SAMPLE1=/path/to/Sample1.hem \
+HIEWBIE_PORTABLE_HEM_SAMPLE2=/path/to/Sample2.hem \
+  cargo test --locked -p hiewbie-hem-portable --test portable_host \
+  qualified_host_keeps_hem2hem_peers_in_the_same_guest -- --ignored --exact
 ```
 
 This local test is not a distributable fixture or a CI gate. It covers

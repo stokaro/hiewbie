@@ -71,17 +71,17 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("A.HEM (HEM)"), "{text}");
     assert!(text.contains("b.hem (HEM)"), "{text}");
-    if cfg!(all(windows, target_arch = "x86_64")) {
+    if crate::hem_run::helper_path().is_ok() {
         return;
     }
-    assert!(text.contains("run in the Windows x64 build"), "{text}");
+    assert!(text.contains(crate::hem_run::HELPER_NAME), "{text}");
     key(&mut ui, KeyCode::Enter);
     assert!(hem_dialog(&mut ui).is_none());
     assert!(
         picker(&mut ui)
             .error
             .as_deref()
-            .is_some_and(|error| error.contains("Windows x64")),
+            .is_some_and(|error| error.contains(crate::hem_run::HELPER_NAME)),
     );
 }
 

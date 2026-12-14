@@ -147,11 +147,13 @@ fn qualified_host_runs_xor_block_through_the_process_protocol() {
                 actions,
                 offset,
                 mode,
+                hooks,
             } => {
                 assert_eq!(result, status::OK);
                 assert_eq!(actions, action::RELOAD);
                 assert_eq!(offset, 0);
                 assert_eq!(mode, 0);
+                assert_eq!(hooks, 0);
                 break;
             }
             FromHelper::Note(note) => panic!("the helper reported: {note}"),
@@ -163,6 +165,123 @@ fn qualified_host_runs_xor_block_through_the_process_protocol() {
         *byte ^= 0xFF;
     }
     assert_eq!(document, expected);
+
+    send(&mut input, ToHelper::Unload);
+    assert_eq!(
+        receive(&mut output),
+        FromHelper::Unloaded { result: status::OK }
+    );
+    drop(input);
+    assert!(child.wait().expect("wait for the helper").success());
+}
+
+#[test]
+#[ignore = "requires SDK samples named by HIEWBIE_PORTABLE_HEM_SAMPLE1 and HIEWBIE_PORTABLE_HEM_SAMPLE2"]
+fn qualified_host_keeps_hem2hem_peers_in_the_same_guest() {
+    let sample1 = std::env::var_os("HIEWBIE_PORTABLE_HEM_SAMPLE1")
+        .expect("HIEWBIE_PORTABLE_HEM_SAMPLE1 must name Sample1.hem");
+    let sample2 = std::env::var_os("HIEWBIE_PORTABLE_HEM_SAMPLE2")
+        .expect("HIEWBIE_PORTABLE_HEM_SAMPLE2 must name Sample2.hem");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hiewbie-hem-portable-host"))
+        .args([sample1, sample2])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("start the portable HEM host");
+    let mut input = child.stdin.take().expect("open the editor protocol input");
+    let mut output = child
+        .stdout
+        .take()
+        .expect("capture the helper protocol output");
+    assert_eq!(
+        receive(&mut output),
+        FromHelper::Hello {
+            protocol: wire::PROTOCOL,
+            pointer_bits: 32,
+        }
+    );
+    let FromHelper::Loaded(primary) = receive(&mut output) else {
+        panic!("the helper did not load Sample1");
+    };
+    assert_eq!(primary.short_name, "Sample ONE");
+    assert!(primary.unload);
+    assert!(!primary.hem2hem);
+    let FromHelper::PeerLoaded(peer) = receive(&mut output) else {
+        panic!("the helper did not load Sample2 as a peer");
+    };
+    assert_eq!(peer.short_name, "Sample TWO");
+    assert!(!peer.unload);
+    assert!(peer.hem2hem);
+
+    send(
+        &mut input,
+        ToHelper::Invoke(Invocation {
+            flags: abi::flag::HEX | abi::flag::FILE | abi::flag::MARKED_BLOCK,
+            columns: 80,
+            rows: 25,
+            file_hash: 1,
+        }),
+    );
+    let mut menu = 0;
+    let mut messages = Vec::new();
+    let mut requested = None;
+    loop {
+        match receive(&mut output) {
+            FromHelper::Request(Request::GetData) => send(
+                &mut input,
+                ToHelper::Reply(Reply::Data {
+                    path: "data.bin".into(),
+                    length: 256,
+                    cursor: 0x10,
+                    block: Some((0x10, 0x1F)),
+                }),
+            ),
+            FromHelper::Request(Request::Menu { title, lines, .. }) => {
+                assert_eq!(title, " Menu ");
+                assert!(lines.iter().any(|line| line == "Call Sample2"));
+                menu += 1;
+                send(
+                    &mut input,
+                    ToHelper::Reply(Reply::Choice {
+                        status: if menu == 1 { 4 } else { 0 },
+                        key: 0,
+                    }),
+                );
+            }
+            FromHelper::Request(Request::Message { title, text, .. }) => {
+                messages.push((title, text));
+                send(
+                    &mut input,
+                    ToHelper::Reply(Reply::Status(if messages.len() == 1 {
+                        status::INPUT_ENTER
+                    } else {
+                        status::INPUT_ESC
+                    })),
+                );
+            }
+            FromHelper::GateRequested { short_name, result } => {
+                requested = Some((short_name, result))
+            }
+            FromHelper::Returned { result, .. } => {
+                assert_eq!(result, status::OK);
+                break;
+            }
+            FromHelper::Note(note) => panic!("the helper reported: {note}"),
+            other => panic!("unexpected helper message: {other:?}"),
+        }
+    }
+    assert_eq!(requested, Some(("SAMPLE TWO".into(), status::OK)));
+    assert_eq!(
+        messages,
+        [
+            (
+                " SAMPLE NUMBER TWO ".into(),
+                "Hello from sample ONE!".into()
+            ),
+            (" Sample 1 ".into(), "Bye!".into()),
+        ]
+    );
 
     send(&mut input, ToHelper::Unload);
     assert_eq!(

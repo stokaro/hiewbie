@@ -1,10 +1,13 @@
-//! Checks for a 32-bit Windows helper that ships next to the editor.
+//! Checks a helper program that ships next to the editor.
 //!
 //! The editor itself goes through binary inspection and runtime evidence. A
 //! helper is built in the same job from the same commit; packaging checks that
 //! it is a 32-bit x86 executable and that it needs no DLL outside Windows.
 
-use crate::{Result, inspection};
+use crate::{
+    Result, inspection,
+    manifest::{Helper, HelperKind, Target},
+};
 
 const MACHINE_I386: u16 = 0x014C;
 const PE32: u16 = 0x010B;
@@ -16,7 +19,15 @@ const MAX_NAME: usize = 256;
 
 /// The DLLs the helper imports, after checking that it is a 32-bit x86
 /// executable that needs no Visual C++ redistributable.
-pub fn check(bytes: &[u8]) -> Result<Vec<String>> {
+pub fn check(bytes: &[u8], helper: &Helper, target: &Target) -> Result<Vec<String>> {
+    if helper.kind == HelperKind::PortableNative {
+        inspection::validate_helper_header(bytes, target)?;
+        return Ok(Vec::new());
+    }
+    check_windows(bytes)
+}
+
+fn check_windows(bytes: &[u8]) -> Result<Vec<String>> {
     let image = Image::parse(bytes)?;
     let imports = image.imports()?;
     if let Some(name) = imports
@@ -161,6 +172,25 @@ fn to_usize(value: u32) -> Result<usize> {
 mod tests {
     use super::*;
 
+    fn portable_macho(machine: u32) -> Vec<u8> {
+        let mut bytes = vec![0; 64];
+        bytes[..4].copy_from_slice(&[0xCF, 0xFA, 0xED, 0xFE]);
+        bytes[4..8].copy_from_slice(&machine.to_le_bytes());
+        bytes[12..16].copy_from_slice(&2_u32.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn portable_helper_must_match_the_package_target_header() {
+        let manifest: crate::manifest::Manifest =
+            serde_json::from_str(include_str!("../../../build/targets.json")).unwrap();
+        let target = manifest.target("aarch64-apple-darwin").unwrap();
+        let helper = &target.build.helpers[0];
+        assert!(check(&portable_macho(0x0100_000C), helper, target).is_ok());
+        assert!(check(&portable_macho(0x0100_0007), helper, target).is_err());
+        assert!(check(b"not an executable", helper, target).is_err());
+    }
+
     /// A minimal PE32 image: one section at RVA 0x1000, file offset 0x200,
     /// with an import table naming `dlls`.
     fn image(machine: u16, magic: u16, flags: u16, dlls: &[&str]) -> Vec<u8> {
@@ -197,7 +227,10 @@ mod tests {
     #[test]
     fn a_32_bit_executable_lists_its_imports() {
         let bytes = image(MACHINE_I386, PE32, 0x0102, &["KERNEL32.dll", "ntdll.dll"]);
-        assert_eq!(check(&bytes).unwrap(), ["KERNEL32.dll", "ntdll.dll"]);
+        assert_eq!(
+            check_windows(&bytes).unwrap(),
+            ["KERNEL32.dll", "ntdll.dll"]
+        );
     }
 
     #[test]
@@ -209,10 +242,13 @@ mod tests {
             (MACHINE_I386, PE32, 0x0100),
         ] {
             let bytes = image(machine, magic, flags, &["KERNEL32.dll"]);
-            assert!(check(&bytes).is_err(), "{machine:x} {magic:x} {flags:x}");
+            assert!(
+                check_windows(&bytes).is_err(),
+                "{machine:x} {magic:x} {flags:x}"
+            );
         }
-        assert!(check(b"MZ").is_err());
-        assert!(check(&[0; 64]).is_err());
+        assert!(check_windows(b"MZ").is_err());
+        assert!(check_windows(&[0; 64]).is_err());
     }
 
     #[test]
@@ -223,7 +259,7 @@ mod tests {
             0x0102,
             &["KERNEL32.dll", "VCRUNTIME140.dll"],
         );
-        let error = check(&bytes).unwrap_err().to_string();
+        let error = check_windows(&bytes).unwrap_err().to_string();
         assert!(error.contains("VCRUNTIME140.dll"), "{error}");
     }
 
@@ -232,10 +268,10 @@ mod tests {
         let mut bytes = image(MACHINE_I386, PE32, 0x0102, &["KERNEL32.dll"]);
         let optional = 0x84 + 20;
         bytes[optional + 104..optional + 108].copy_from_slice(&0x9000u32.to_le_bytes());
-        assert!(check(&bytes).is_err());
+        assert!(check_windows(&bytes).is_err());
         // A truncated copy fails without panicking.
         for length in [0x90, 0x150, 0x210] {
-            let _ = check(&bytes[..length]);
+            let _ = check_windows(&bytes[..length]);
         }
     }
 }

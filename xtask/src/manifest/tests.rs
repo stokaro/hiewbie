@@ -163,12 +163,19 @@ fn version_comparison_uses_numbers_not_lexical_order() {
 }
 
 #[test]
-fn only_a_windows_row_may_name_one_32_bit_helper() {
+fn helper_rows_distinguish_the_windows_host_and_same_target_interpreter() {
     let manifest = fixture();
     let x64 = manifest.target("x86_64-pc-windows-msvc").unwrap();
     assert_eq!(x64.build.helpers.len(), 1);
     assert_eq!(x64.build.helpers[0].file, "hiewbie-hem-host.exe");
-    let helper = x64.build.helpers[0].clone();
+    assert_eq!(x64.build.helpers[0].kind, HelperKind::WindowsX86);
+    let windows_helper = x64.build.helpers[0].clone();
+
+    let mac = manifest.target("aarch64-apple-darwin").unwrap();
+    assert_eq!(mac.build.helpers.len(), 1);
+    assert_eq!(mac.build.helpers[0].file, "hiewbie-hem-portable-host");
+    assert_eq!(mac.build.helpers[0].kind, HelperKind::PortableNative);
+    let portable_helper = mac.build.helpers[0].clone();
 
     let mut linux = fixture();
     let index = linux
@@ -176,8 +183,17 @@ fn only_a_windows_row_may_name_one_32_bit_helper() {
         .iter()
         .position(|target| target.triple == "x86_64-unknown-linux-gnu")
         .unwrap();
-    linux.targets[index].build.helpers.push(helper.clone());
+    linux.targets[index]
+        .build
+        .helpers
+        .push(windows_helper.clone());
     assert!(linux.validate().unwrap_err().to_string().contains("helper"));
+
+    let mut linux = fixture();
+    let mut linux_helper = portable_helper;
+    linux_helper.target = "x86_64-unknown-linux-gnu".into();
+    linux.targets[index].build.helpers.push(linux_helper);
+    linux.validate().unwrap();
 
     let index = manifest
         .targets
@@ -195,6 +211,6 @@ fn only_a_windows_row_may_name_one_32_bit_helper() {
         assert!(changed.validate().is_err());
     }
     let mut twice = fixture();
-    twice.targets[index].build.helpers.push(helper);
+    twice.targets[index].build.helpers.push(windows_helper);
     assert!(twice.validate().is_err());
 }

@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 7;
+pub const PROTOCOL: u32 = 8;
 
 /// The variable in which the editor gives the helper its own path. A module
 /// that asks for the path of its program gets the editor's, as a module in
@@ -35,6 +35,11 @@ const _: () = assert!(MAX_LIST_TEXT >= CHUNK);
 
 /// The longest text a request carries.
 pub const MAX_TEXT: usize = 4096;
+
+/// The most clipboard data one helper message carries. Clipboard content is
+/// copied out of a guest allocation; a handle or pointer never crosses the
+/// helper boundary.
+pub const MAX_CLIPBOARD_BYTES: usize = 4 << 20;
 
 /// The console functions whose import slots the helper's program offers to
 /// modules, in HIEW's layout: the first import descriptor names
@@ -174,6 +179,12 @@ pub enum FromHelper {
     /// through them, as HIEW draws its dialogs through them.
     Hooked {
         hooks: u32,
+    },
+    /// Bounded clipboard data published by an emulated module. `format` is a
+    /// Windows clipboard format such as CF_TEXT, CF_OEMTEXT or CF_UNICODETEXT.
+    Clipboard {
+        format: u32,
+        bytes: Vec<u8>,
     },
     /// Something the module did wrong, such as an invalid pointer. The call
     /// returns an error to the module and the module continues.
@@ -922,6 +933,9 @@ impl FromHelper {
             Self::Hooked { hooks } => {
                 writer.u8(13).u32(*hooks);
             }
+            Self::Clipboard { format, bytes } => {
+                writer.u8(14).u32(*format).bytes(bytes);
+            }
             Self::Note(text) => {
                 writer.u8(6).text(text);
             }
@@ -979,6 +993,10 @@ impl FromHelper {
             }
             13 => Self::Hooked {
                 hooks: reader.u32()?,
+            },
+            14 => Self::Clipboard {
+                format: reader.u32()?,
+                bytes: reader.bytes(MAX_CLIPBOARD_BYTES)?,
             },
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
@@ -1224,6 +1242,10 @@ mod tests {
             FromHelper::Key {
                 record: None,
                 byte: 0,
+            },
+            FromHelper::Clipboard {
+                format: 7,
+                bytes: b"unsigned char data[] = { 0x00 };\0".to_vec(),
             },
             FromHelper::Note("bad pointer".into()),
             FromHelper::Unloaded { result: 0 },

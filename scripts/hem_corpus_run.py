@@ -53,6 +53,7 @@ def display_path(path: Path) -> str:
     return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
 RESULTS = ROOT / "docs/evidence/hem/corpus-results"
 REPORT = ROOT / "docs/hem-corpus-results.md"
+WINDOWS_HELPER_REFERENCE = ROOT / "docs/evidence/hem/windows-helper-reference.json"
 
 STAGES = (
     "archive received and verified",
@@ -76,10 +77,42 @@ BACKENDS = {
     },
     "macos-arm64": {
         "title": "macOS arm64",
-        "description": "hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated "
-                       "runtime",
-        "missing": ("blocked", "this build has no HEM backend: the portable emulated runtime is #516 and its "
-                    "corpus run is #576"),
+        "description": "hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime",
+    },
+    "macos-x86_64": {
+        "title": "macOS x86-64",
+        "description": "hiewbie for Intel macOS with the restricted portable emulated HEM runtime",
+        "missing": ("not_run", "the package carries the helper, but this evidence update has no Intel Mac run (#609)"),
+    },
+    "linux-x86_64": {
+        "title": "Linux x86-64",
+        "description": "hiewbie for Linux x86-64 with the restricted portable emulated HEM runtime",
+        "missing": ("blocked", "the Linux package does not yet carry a qualified portable HEM helper (#516)"),
+    },
+    "linux-arm64": {
+        "title": "Linux arm64",
+        "description": "hiewbie for Linux arm64 with the restricted portable emulated HEM runtime",
+        "missing": ("blocked", "the Linux package does not yet carry a qualified portable HEM helper (#516)"),
+    },
+    "linux-riscv64": {
+        "title": "Linux RISC-V 64",
+        "description": "hiewbie for Linux RISC-V 64 with the restricted portable emulated HEM runtime",
+        "missing": ("blocked", "the Linux package does not yet carry a qualified portable HEM helper (#516)"),
+    },
+    "freebsd-x86_64": {
+        "title": "FreeBSD x86-64",
+        "description": "hiewbie for FreeBSD x86-64 with the restricted portable emulated HEM runtime",
+        "missing": ("blocked", "the FreeBSD package does not yet carry a qualified portable HEM helper (#516)"),
+    },
+    "freebsd-arm64": {
+        "title": "FreeBSD arm64",
+        "description": "hiewbie for FreeBSD arm64 with the restricted portable emulated HEM runtime",
+        "missing": ("blocked", "the FreeBSD package does not yet carry a qualified portable HEM helper (#516)"),
+    },
+    "browser": {
+        "title": "Packaged browser",
+        "description": "the packaged browser editor with a dedicated restricted portable HEM worker",
+        "missing": ("blocked", "the portable HEM browser worker is not shipped (#517)"),
     },
     "windows-arm64": {
         "title": "Windows arm64, native helper",
@@ -149,6 +182,7 @@ class Scenario:
     arguments: list[str]
     input: str
     check: Callable[[Outcome], list[Check]]
+    peers: list[str] = field(default_factory=list)
     extras: list[str] = field(default_factory=list)
     copy: bool = False
     post: list[str] = field(default_factory=list)
@@ -409,6 +443,34 @@ def check_pe_time(outcome: Outcome) -> list[Check]:
             ("the bytes stay the same", after.get("sha256") == hashlib.sha256(PE).hexdigest(), "")]
 
 
+def reference_report(name: str) -> dict:
+    """The checked-in native-helper result for an exact public module scenario."""
+    document = json.loads(WINDOWS_HELPER_REFERENCE.read_text(encoding="utf-8"))
+    found = [scenario["report"] for scenario in document["scenarios"] if scenario["name"] == name]
+    if len(found) != 1:
+        raise RuntimeError(f"the Windows helper evidence has {len(found)} {name!r} scenarios")
+    return found[0]
+
+
+def check_kiewtai(outcome: Outcome) -> list[Check]:
+    report = outcome.report or {}
+    expected = reference_report("kiewtai-pe")
+    after = outcome.meta.get("input_after") or {}
+    labels = report.get("labels") or []
+    colors = report.get("colors") or []
+    expected_labels = expected.get("labels") or []
+    expected_colors = expected.get("colors") or []
+    return [
+        result_ok(outcome),
+        ("the generated PE stays unchanged", after.get("sha256") == hashlib.sha256(PE).hexdigest(),
+         f"sha256 {after.get('sha256')}"),
+        ("every field name matches the native helper reference", labels == expected_labels,
+         f"{len(labels)} labels, expected {len(expected_labels)}"),
+        ("every field color range matches the native helper reference", colors == expected_colors,
+         f"{len(colors)} colors, expected {len(expected_colors)}"),
+    ]
+
+
 def check_pe_split(outcome: Outcome) -> list[Check]:
     stub = outcome.written("dosstub.bin")
     text = (outcome.written("pe.exe.pe") or b"").decode("latin-1")
@@ -507,6 +569,29 @@ def check_kbd_cyr(outcome: Outcome) -> list[Check]:
             ("after Left Ctrl+Shift the F key types A0h", changes == KBD_CYR_CHANGES, f"changes {changes}")]
 
 
+def check_sdk_hem2hem(outcome: Outcome) -> list[Check]:
+    report = outcome.report or {}
+    peers = report.get("peers") or []
+    calls = report.get("hem2hem") or []
+    message = outcome.exchange(1)
+    return [
+        result_ok(outcome),
+        ("Sample2 is loaded as a Hem2Hem-only peer",
+         len(peers) == 1 and peers[0].get("short_name") == "Sample TWO"
+         and peers[0].get("sha256") == "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d",
+         repr(peers)),
+        ("Sample1 resolves Sample2's gate",
+         calls == [{"requested": "SAMPLE TWO", "result": 0}], repr(calls)),
+        ("Sample2 receives Sample1's text",
+         message.get("service") == "Message"
+         and message.get("title") == " SAMPLE NUMBER TWO "
+         and message.get("text") == ["Hello from sample ONE!"],
+         repr(message)),
+        ("the provider call proposes no edit", report.get("proposed_edit") is None,
+         repr(report.get("proposed_edit"))),
+    ]
+
+
 SCENARIOS = [
     Scenario("crack", "dosprog-crack", ["--mode", "hex", *answers(
         "text:{work}orig.bin", "text:orig.bin.CRK", "text:Differences between orig.bin and data.bin", "Esc")],
@@ -562,6 +647,11 @@ SCENARIOS = [
     Scenario("merces-hashes-file", "merces-hashes", ["--mode", "code", *answers("Esc")], "pe.exe", check_hashes(PE)),
     Scenario("taviso-hiewkey", "taviso-hiewkey", ["--mode", "hex", *answers("2")], "data.bin", check_keys,
              post=["keys"]),
+    Scenario("taviso-kiewtai-pe", "taviso-kiewtai", ["--mode", "hex", *answers("69", "Esc", "Esc", "Esc")],
+             "pe.exe", check_kiewtai),
+    Scenario("hiew-sdk-hem2hem", "hiew-sdk-samples",
+             ["--mode", "hex", "--extension-block", "10:20", *answers("4", "Enter")],
+             "data.bin", check_sdk_hem2hem, peers=["Compliled/Sample2.hem"]),
 ]
 
 
@@ -612,6 +702,12 @@ def manifest() -> dict:
 
 def module_of(variant: dict) -> dict:
     modules = [module for module in variant["modules"] if module.get("kind", "module") == "module"]
+    selected = variant.get("entry_module")
+    if selected:
+        matches = [module for module in modules if module["path"] == selected]
+        if len(matches) != 1:
+            raise SystemExit(f"{variant['id']}: entry module {selected!r} is not unique")
+        return matches[0]
     if len(modules) != 1:
         raise SystemExit(f"{variant['id']}: expected one module, found {len(modules)}")
     return modules[0]
@@ -640,6 +736,7 @@ def scenario_records(variants: dict[str, dict]) -> list[dict]:
             "name": scenario.name,
             "variant": scenario.variant,
             "module": "Hem\\" + scenario.variant + "\\" + module["path"].replace("/", "\\"),
+            "peers": [peer.replace("/", "\\") for peer in scenario.peers],
             "arguments": scenario.arguments,
             "input": scenario.input,
             "extras": scenario.extras,
@@ -816,7 +913,11 @@ foreach ($scenario in $Scenarios) {
     foreach ($area in $areas) { $before[$area[0]] = Snapshot $area[1] $area[2] }
     if ($scenario.post -contains 'clipboard') { [System.Windows.Forms.Clipboard]::Clear() }
     if ($scenario.post -contains 'keys') { [Probe]::Flush() }
-    $arguments = @('--run-hem', $module, '--json') + @($scenario.arguments | ForEach-Object { $_.Replace('{work}', $work + '\') })
+    $arguments = @('--run-hem', $module, '--json')
+    foreach ($peer in @($scenario.peers)) {
+        $arguments += @('--hem-peer', (Join-Path $Root ("Hem\" + $scenario.variant + "\" + $peer)))
+    }
+    $arguments += @($scenario.arguments | ForEach-Object { $_.Replace('{work}', $work + '\') })
     if ($scenario.copy) { $arguments += @('--extension-copy', (Join-Path $dir 'copy.bin')) }
     $arguments += (Join-Path $work $scenario.input)
     $started = Get-Date
@@ -918,8 +1019,9 @@ def local(arguments: argparse.Namespace) -> None:
             "os": f"{os.uname().sysname} {os.uname().release}, {os.uname().machine}",
             "desktop": False,
             "programs": {hiewbie.name: corpus.sha256(hiewbie.read_bytes())},
-            # Not probed here: a check that needs one of them stays blocked.
-            "capabilities": {},
+            # The portable helper copies guest clipboard text into the
+            # headless report instead of mutating the desktop clipboard.
+            "capabilities": {"clipboard_without_window": True},
             "import_hints": {},
         }
         (out / "environment.json").write_text(json.dumps(environment, indent=2), encoding="utf-8")
@@ -932,6 +1034,8 @@ def local(arguments: argparse.Namespace) -> None:
                 shutil.copyfile(root / "inputs" / name, work / name)
             module = folders[record["variant"]] / module_of(variants[record["variant"]])["path"]
             command = [str(hiewbie), "--run-hem", str(module), "--json",
+                       *(item for peer in record["peers"]
+                         for item in ("--hem-peer", str(folders[record["variant"]] / peer.replace("\\", "/")))),
                        *(part.replace("{work}", f"{work}{os.sep}") for part in record["arguments"])]
             if record["copy"]:
                 command += ["--extension-copy", str(directory / "copy.bin")]
@@ -949,6 +1053,12 @@ def local(arguments: argparse.Namespace) -> None:
                     files.append("work/" + path.relative_to(work).as_posix())
             meta = {"name": record["name"], "exit_code": done.returncode,
                     "input_after": {"size": len(after), "sha256": corpus.sha256(after)}, "files": files}
+            try:
+                report = json.loads(done.stdout)
+            except (UnicodeDecodeError, ValueError):
+                report = {}
+            if isinstance(report.get("clipboard"), str):
+                meta["clipboard"] = report["clipboard"]
             (directory / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         reduce(out, arguments.backend, arguments.commit)
 
@@ -983,6 +1093,7 @@ def outcome_of(out: Path, scenario: Scenario, environment: dict) -> Outcome:
 REFUSED = ("does not support", "needs a marked block", "does not accept", "is not offered")
 LOAD_FAILED = ("could not load", "not a 32-bit DLL", "is missing", "exports no Hem_Load", "has no PE header")
 NO_BACKEND = ("run only on Windows", "cannot start", "no HEM backend")
+NO_PORTABLE_PROFILE = ("no qualified portable HEM profile",)
 
 
 def stages_of(variant: dict, outcomes: list[tuple[Scenario, Outcome]], cause: Cause | None) -> tuple[list[dict], dict | None]:
@@ -1001,7 +1112,9 @@ def stages_of(variant: dict, outcomes: list[tuple[Scenario, Outcome]], cause: Ca
         report, error = outcome.report, str((outcome.report or {}).get("error") or outcome.stderr)
         row: list[tuple[str, str]] = []
         if report is None or not (report.get("module") or {}).get("name"):
-            if any(text in outcome.stderr for text in NO_BACKEND):
+            if any(text in outcome.stderr for text in NO_PORTABLE_PROFILE):
+                row.append(("blocked", outcome.stderr))
+            elif any(text in outcome.stderr for text in NO_BACKEND):
                 row.append(("blocked", outcome.stderr))
             elif any(text in outcome.stderr for text in LOAD_FAILED):
                 row.append(("failed", outcome.stderr))
@@ -1130,7 +1243,15 @@ def reduce(out: Path, backend: str, commit: str | None) -> Path:
                                   "established": applied.established, "issues": applied.issues}
         if entry["status"] == "blocked" and "cause" not in entry:
             blocked = next(stage for stage in stages if stage["status"] == "blocked")
-            if any(text in blocked["detail"] for text in NO_BACKEND):
+            if any(text in blocked["detail"] for text in NO_PORTABLE_PROFILE):
+                entry["cause"] = {
+                    "category": "qualification",
+                    "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable "
+                            "service profile. It is denied before execution rather than run with broader authority.",
+                    "established": True,
+                    "issues": [609],
+                }
+            elif any(text in blocked["detail"] for text in NO_BACKEND):
                 entry["cause"] = {"category": "backend", "text": BACKENDS.get(backend, {}).get(
                     "missing", ("", "this build has no HEM backend"))[1], "established": True, "issues": [516, 576]}
         results.append(entry)

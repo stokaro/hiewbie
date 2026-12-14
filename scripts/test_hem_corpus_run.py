@@ -93,6 +93,17 @@ class ReduceTests(unittest.TestCase):
         self.assertEqual(entry["cause"]["category"], "backend")
         self.assertEqual(entry["cause"]["issues"], [516, 576])
 
+    def test_an_unqualified_portable_artifact_is_blocked_before_loading(self):
+        record = self.reduce(
+            stderr="hiewbie: the module has no qualified portable HEM profile",
+            backend="macos-arm64",
+        )
+        entry = self.variant(record)
+        self.assertEqual(entry["status"], "blocked")
+        self.assertEqual(self.statuses(entry), ["passed", "passed", "blocked"] + ["not_run"] * 4)
+        self.assertEqual(entry["cause"]["category"], "qualification")
+        self.assertEqual(entry["cause"]["issues"], [609])
+
     def test_an_unobservable_check_is_blocked(self):
         with mock.patch.object(run, "SCENARIOS", [
                 run.Scenario("goto", "test-goto", ["--mode", "hex"], "data.bin", run.check_keys)]):
@@ -150,7 +161,7 @@ class ReduceTests(unittest.TestCase):
         self.reduce({**PASSING, "set_offset": "90"})
         with mock.patch("builtins.print"):
             text = run.report(argparse.Namespace(check=False))
-        self.assertIn("| `test-goto` | GOTO | `failed` | `blocked` | `not_run` |", text)
+        self.assertIn("| `test-goto` | GOTO | `failed` | `not_run` | `not_run` |", text)
         self.assertIn("| `test-sector` | SECTOR | `excluded` | `excluded` | `excluded` |", text)
         self.assertIn("No run: `not_run`, no Windows on Arm host was available (#572).", text)
         self.assertIn("not established", text)
@@ -239,6 +250,31 @@ class CheckTests(unittest.TestCase):
         late = {"input_after": {**good["input_after"], "modified_utc": "2026-12-13T13:26:02Z"}}
         self.assertFalse(run.check_pe_time(outcome(meta=late))[1][1])
 
+    def test_kiewtai_must_match_every_reference_label_and_color(self):
+        expected = run.reference_report("kiewtai-pe")
+        report = {"result": 0, "labels": expected["labels"], "colors": expected["colors"]}
+        meta = {"input_after": {"sha256": hashlib.sha256(run.PE).hexdigest()}}
+        self.assertTrue(all(passed for _, passed, _ in run.check_kiewtai(outcome(report=report, meta=meta))))
+        changed = {**report, "labels": [*report["labels"][:-1], {**report["labels"][-1], "offset": "BAD"}]}
+        self.assertFalse(run.check_kiewtai(outcome(report=changed, meta=meta))[2][1])
+
+    def test_sdk_samples_must_load_the_peer_and_call_its_gate(self):
+        report = {
+            "result": 0,
+            "peers": [{"short_name": "Sample TWO",
+                       "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d"}],
+            "hem2hem": [{"requested": "SAMPLE TWO", "result": 0}],
+            "exchanges": [
+                {"service": "Menu"},
+                {"service": "Message", "title": " SAMPLE NUMBER TWO ",
+                 "text": ["Hello from sample ONE!"]},
+            ],
+            "proposed_edit": None,
+        }
+        self.assertTrue(all(passed for _, passed, _ in run.check_sdk_hem2hem(outcome(report=report))))
+        broken = {**report, "hem2hem": [{"requested": "SAMPLE TWO", "result": -8}]}
+        self.assertFalse(run.check_sdk_hem2hem(outcome(report=broken))[2][1])
+
 
 class ScenarioTests(unittest.TestCase):
     def test_every_supported_variant_has_a_scenario(self):
@@ -257,6 +293,9 @@ class ScenarioTests(unittest.TestCase):
         crack = next(record for record in records if record["name"] == "crack")
         self.assertEqual(crack["module"], "Hem\\dosprog-crack\\crack.hem")
         self.assertEqual(crack["extras"], ["orig.bin"])
+        samples = next(record for record in records if record["name"] == "hiew-sdk-hem2hem")
+        self.assertEqual(samples["module"], "Hem\\hiew-sdk-samples\\Compliled\\Sample1.hem")
+        self.assertEqual(samples["peers"], ["Compliled\\Sample2.hem"])
         self.assertTrue(all(record["input"] in run.INPUTS for record in records))
         self.assertTrue(run.RUN_COMMAND.endswith("tar -cf out.tar out\r\n"))
 

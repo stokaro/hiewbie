@@ -1,10 +1,11 @@
 //! Original HEM modules in the F11 catalog.
 //!
-//! The rows come from the `Hem` folder next to the program. A module is
-//! native code that the helper process loads with the user's rights, so the
-//! first run of each file asks for a grant that names its SHA-256. The module's
-//! questions become dialogs here, and what it proposes is reviewed when it
-//! returns: the edit as one undo step, its names and comments with Keep.
+//! The rows come from the `Hem` folder next to the program. Windows x64 loads
+//! a module as native code in its helper; other native hosts can use the
+//! restricted portable interpreter when its helper is installed. The first run
+//! of each file asks for a grant that names its SHA-256. The module's questions
+//! become dialogs here, and what it proposes is reviewed when it returns: the
+//! edit as one undo step, its names and comments with Keep.
 
 use std::fs;
 use std::io::Read;
@@ -29,6 +30,7 @@ use sha2::{Digest, Sha256};
 use super::field::TextField;
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Ui, UiAction, escaped_text};
+use crate::clipboard;
 use crate::hem_labels::{Colored, Label};
 use crate::hem_output::pressable;
 use crate::hem_run::{self, Event, FileCheck, FileStamp, Gateway, Returned, Served, Session};
@@ -112,11 +114,6 @@ pub(super) fn default_directory() -> Option<PathBuf> {
 
 /// Why this build cannot run original modules, or `None`.
 fn unavailable_reason() -> Option<String> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
-        return Some(
-            "Original HEM modules run in the Windows x64 build, through its 32-bit helper".into(),
-        );
-    }
     hem_run::helper_path().err()
 }
 
@@ -415,6 +412,9 @@ pub(super) struct HemRun {
     hooks: u32,
     /// Hooks the editor stopped passing through after they failed.
     failed_hooks: u32,
+    /// Highest-fidelity text the emulated module published on its guest
+    /// clipboard during this invocation.
+    clipboard: Option<(u8, String)>,
 }
 
 /// A question of the module that waits for the user.
@@ -811,6 +811,7 @@ impl HemRun {
             shown: 0,
             hooks,
             failed_hooks: 0,
+            clipboard: None,
         })
     }
 }
@@ -1160,6 +1161,21 @@ impl<S: ByteSource> Ui<S> {
             });
         }
         let completed = returned.is_some_and(|returned| returned.result >= 0);
+        let copied = if completed {
+            run.clipboard
+                .take()
+                .and_then(|(_, text)| match clipboard::write(&text) {
+                    Ok(_) => Some(text.len()),
+                    Err(reason) => {
+                        run.gateway
+                            .notes
+                            .push(format!("cannot set the clipboard: {reason}"));
+                        None
+                    }
+                })
+        } else {
+            None
+        };
         // XorBlock and PeEntryPointHere ask for a reload after writing
         // through the gateway, and even when canceled. The stamp shows whether
         // the file changed, so the request alone does not count. When it
@@ -1220,8 +1236,21 @@ impl<S: ByteSource> Ui<S> {
                     .push(format!("cannot go to the offset: {error}"));
             }
         }
-        let quiet = proposal.is_none() && labels.is_empty() && colors.is_empty() && !reread;
+        let quiet = proposal.is_none()
+            && labels.is_empty()
+            && colors.is_empty()
+            && !reread
+            && copied.is_none();
         let notes = run.gateway.notes.lines();
+        if completed && copied.is_some() && notes.is_empty() && error.is_none() {
+            self.dialog = None;
+            self.notice(format!(
+                "{}: copied {} bytes to the clipboard",
+                run.name,
+                copied.unwrap_or_default()
+            ));
+            return;
+        }
         if quiet && completed && notes.is_empty() && error.is_none() {
             self.dialog = None;
             self.notice(format!(
@@ -1598,6 +1627,25 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
                 }
             }
             Event::Message(FromHelper::Note(note)) => run.gateway.notes.push(note),
+            Event::Message(FromHelper::Clipboard { format, bytes }) => {
+                match hem_run::clipboard_text(format, &bytes) {
+                    Ok(text) => {
+                        let priority = match format {
+                            13 => 3,
+                            7 => 2,
+                            _ => 1,
+                        };
+                        if run
+                            .clipboard
+                            .as_ref()
+                            .is_none_or(|(current, _)| priority > *current)
+                        {
+                            run.clipboard = Some((priority, text));
+                        }
+                    }
+                    Err(note) => run.gateway.notes.push(note),
+                }
+            }
             Event::Message(FromHelper::Hooked { hooks }) => run.hooks |= hooks,
             Event::Message(FromHelper::GateRequested { short_name, result }) => {
                 run.session.gates.push((short_name, result));
@@ -1674,18 +1722,36 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             body_lines.push(("  SHA-256".into(), false));
             body_lines.push((format!("  {sha256}"), false));
             body_lines.push((String::new(), false));
-            body_lines.push((
-                "It is native code. The helper process loads it with your".into(),
-                false,
-            ));
-            body_lines.push((
-                "rights and does not contain it: it can read and change your".into(),
-                false,
-            ));
-            body_lines.push((
-                "files and start programs. Its edits to this document and its".into(),
-                false,
-            ));
+            #[cfg(windows)]
+            body_lines.extend([
+                (
+                    "It is native code. The helper process loads it with your".into(),
+                    false,
+                ),
+                (
+                    "rights and does not contain it: it can read and change your".into(),
+                    false,
+                ),
+                (
+                    "files and start programs. Its edits to this document and its".into(),
+                    false,
+                ),
+            ]);
+            #[cfg(not(windows))]
+            body_lines.extend([
+                (
+                    "It is legacy x86 code. A separate restricted interpreter".into(),
+                    false,
+                ),
+                (
+                    "runs only the services qualified for this exact file.".into(),
+                    false,
+                ),
+                (
+                    "A failure stops that helper. Its edits to this document and".into(),
+                    false,
+                ),
+            ]);
             body_lines.push(("names still wait for your review.".into(), false));
             if *without_dep {
                 body_lines.push((
@@ -1780,11 +1846,21 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 body_lines.push(("  SHA-256".into(), false));
                 body_lines.push((format!("  {sha256}"), false));
                 body_lines.push((String::new(), false));
+                #[cfg(windows)]
                 body_lines.push((
                     "It is native code too: it runs with your rights,".into(),
                     false,
                 ));
+                #[cfg(windows)]
                 body_lines.push(("in the same helper, until the module ends.".into(), false));
+                #[cfg(not(windows))]
+                body_lines.extend([
+                    (
+                        "It runs beside the first module in the restricted helper,".into(),
+                        false,
+                    ),
+                    ("until that first module ends.".into(), false),
+                ]);
                 (
                     "HEM peer".to_owned(),
                     "F5 load once | Alt+F5 always allow this file | F8 or Esc: not found"

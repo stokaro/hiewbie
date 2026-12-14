@@ -44,6 +44,8 @@ defines the broader goal.
 
 - **Windows HEM binary compatibility.** Run existing HIEW External Modules
   (HEM) without recompilation through a compatible Windows host.
+- **Portable HEM binary compatibility.** Run qualified original x86 HEM
+  modules through a restricted interpreter on non-Windows hosts.
 - **HEM source and API compatibility.** Preserve the HEM API where possible
   so modules can be rebuilt for macOS, Linux, and FreeBSD, with
   platform-specific adaptations where needed.
@@ -52,12 +54,17 @@ defines the broader goal.
 
 Today the four tracks stand as follows. The Windows x64 build runs original
 x86 HEM modules from F11 or `--run-hem` through a separate 32-bit helper
-process, after the user grants each module by its hash; other hosts and the
-browser cannot load them yet. A portable runtime for original modules on
-other hosts is in development, and the HEM-compatible source API is not
-designed yet. hiewbie's own plugins run in the native editor and the browser:
-WebAssembly modules that analyze files, show views and formats, add commands
-and resident views, and propose edits that the user reviews.
+process, after the user grants each module by its hash. The macOS arm64 and
+x86_64 packages carry a separate restricted interpreter helper; the editor
+selects it automatically. Its identity-bound profiles cover PeEntryPointHere
+1.05, XorBlock 1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1
+1.20/Sample2 1.01 pair. Six public-corpus workflows pass end to end on macOS
+arm64. Linux, FreeBSD, other native targets, and the browser cannot load
+original HEM modules yet. The HEM-compatible
+source API is not designed yet. hiewbie's own plugins run in the native editor
+and the browser: WebAssembly modules that analyze files, show views and
+formats, add commands and resident views, and propose edits that the user
+reviews.
 [Current extension capabilities](docs/capabilities.md#extension-capabilities)
 
 ## Build and run

@@ -142,14 +142,18 @@ HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
 `.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
 check to every tracked file.
 
-The separate `hiewbie-hem-portable` crate, its
-`hiewbie-hem-portable-host` child binary, and its retrowin32 source dependency
-are not included in any package. Shipping that portable HEM worker requires an
-explicit helper manifest row, process-boundary qualification, the complete
-locked target graph, file-level Apache-2.0 provenance and alteration notices,
-and the native target matrix owned by #516. The browser worker and frontend
-publication gates are separately owned by #517. A successful workspace build
-does not authorize packaging this checkpoint.
+The macOS arm64 and x86_64 rows also carry
+`hiewbie-hem-portable-host`, built for the same target as the editor. Packaging
+requires it as `--helper`, verifies that its executable header matches the
+package target, includes the helper's complete locked dependency graph and
+retained Apache-2.0 notices, and records its size and digest in `package.json`.
+The signed macOS flow signs and notarizes the editor and helper separately;
+the universal candidate must preserve the tested arm64 and x86_64 slices of
+both executables. Runtime verification extracts them together and requires the
+editor to report the restricted portable backend as `limited`. Linux, FreeBSD,
+other native targets, and the browser do not package that helper yet. Their
+target and publication gates remain owned by #516 and #517; broader module
+qualification remains owned by #609.
 
 `cargo xtask verify-release` checks one assembled release candidate against
 the manifest; [section 10](#10-delivery-phases-and-release-gates) describes it.

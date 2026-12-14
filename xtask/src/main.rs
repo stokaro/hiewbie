@@ -472,6 +472,11 @@ fn build_arguments(target: &Target) -> Result<Vec<&str>> {
         BuildScope::Application => args.extend(["--bin", "hiewbie"]),
         BuildScope::PortableCore => args.push("--lib"),
     }
+    for helper in &target.build.helpers {
+        if helper.target == target.triple {
+            args.extend(["--package", &helper.package, "--bin", &helper.file]);
+        }
+    }
     Ok(args)
 }
 fn run_cargo(root: &Path, args: &[&str], environment: &BTreeMap<String, String>) -> Result<()> {
@@ -616,6 +621,25 @@ mod tests {
         let arm_freebsd = manifest.target("aarch64-unknown-freebsd").unwrap();
         assert_eq!(arm_freebsd.build.compiler, manifest.compiler);
         assert!(build_arguments(arm_freebsd).is_ok());
+        let mac = manifest.target("aarch64-apple-darwin").unwrap();
+        assert_eq!(
+            build_arguments(mac).unwrap(),
+            [
+                "build",
+                "--release",
+                "--locked",
+                "--package",
+                "hiewbie",
+                "--target",
+                "aarch64-apple-darwin",
+                "--bin",
+                "hiewbie",
+                "--package",
+                "hiewbie-hem-portable",
+                "--bin",
+                "hiewbie-hem-portable-host",
+            ]
+        );
         let mut blocked = arm_freebsd.clone();
         blocked.build.rust_std = RustStd::NotDistributed;
         assert!(
