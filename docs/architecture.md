@@ -112,7 +112,7 @@ protocol. On macOS, normal F11 and `--run-hem` startup select the helper next
 to the editor; ending that process discards guest memory and module state. A
 qualified primary module and its qualified HEM-to-HEM peers remain in the same
 guest instance until the run ends. Every profile admits only its measured
-Win32 services; a separate fixture profile adds only its 16 deterministic
+Win32 services; a separate fixture profile adds only its 17 deterministic
 compiler-runtime services. Other
 services are rejected before dispatch. External PE structure is validated
 before mapping, and the known fibers API-set alias resolves internally rather
@@ -128,9 +128,10 @@ every guest thread, before the next byte is read or written. File reads and
 metadata outside the selected module
 are denied as dynamic dependencies. Guest heap exhaustion, oversized requests,
 and invalid or duplicate frees return failure values without panicking; failed
-reallocation preserves the source block. Process supervision, editor
-transactions, frontends, notices, and the complete target matrix remain
-production work under #516 and #517.
+reallocation preserves the source block. Process supervision, notices, and the
+visible target matrix are part of the restricted runtime delivered by #516.
+Editor transactions and remaining frontends stay under #517; #609 owns broader
+per-module target evidence.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a

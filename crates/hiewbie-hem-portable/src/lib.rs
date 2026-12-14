@@ -66,6 +66,8 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "WideCharToMultiByte",
 ];
 const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
+    "DeleteCriticalSection",
+    "FreeLibrary",
     "GetCommandLineW",
     "GetCurrentProcessId",
     "GetLastError",
@@ -76,11 +78,13 @@ const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "HeapReAlloc",
     "InitializeCriticalSectionEx",
     "InitializeSListHead",
+    "InterlockedFlushSList",
     "IsProcessorFeaturePresent",
     "IsValidCodePage",
     "LoadLibraryExW",
     "QueryPerformanceCounter",
     "SetLastError",
+    "TlsFree",
     "TlsGetValue",
 ];
 const DOSPROG_WIN32_SERVICES: &[&str] = &[
@@ -1966,7 +1970,8 @@ impl Loaded {
         result
     }
 
-    /// Runs the module's optional `_cdecl` unload callback exactly once.
+    /// Runs each module's optional `_cdecl` unload callback and its Windows
+    /// process-detach entry point exactly once, in reverse load order.
     ///
     /// The runtime remains queryable for diagnostics after unloading, but it
     /// refuses later invocations. Dropping a loaded runtime also makes one
@@ -1978,25 +1983,37 @@ impl Loaded {
             LoadedState::Unloaded => return Err(Error::Unloaded),
         }
         self.state = LoadedState::Unloaded;
-        let mut result = status::OK;
-        for unload in self
+        if self.peers.len() != self.runtime.peer_names.len() {
+            return Err(Error::Lifecycle(
+                "portable HEM peer registration count changed during teardown".into(),
+            ));
+        }
+        let mut modules = self
             .peers
             .iter()
+            .zip(&self.runtime.peer_names)
             .rev()
-            .map(|peer| peer.unload)
-            .chain(std::iter::once(self.registration.unload))
-        {
-            if unload == 0 {
-                continue;
+            .map(|(peer, name)| (peer.unload, name.clone()))
+            .collect::<Vec<_>>();
+        modules.push((self.registration.unload, self.runtime.module_name.clone()));
+
+        let mut result = status::OK;
+        for (unload, name) in modules {
+            if unload != 0 {
+                self.runtime
+                    .machine
+                    .start_guest_call(unload, Vec::new())
+                    .map_err(|error| Error::Lifecycle(error.to_string()))?;
+                let current = self.runtime.drive_teardown()? as i32;
+                if result == status::OK && current != status::OK {
+                    result = current;
+                }
             }
             self.runtime
                 .machine
-                .start_guest_call(unload, Vec::new())
+                .start_unload_dll(name)
                 .map_err(|error| Error::Lifecycle(error.to_string()))?;
-            let current = self.runtime.drive_teardown()? as i32;
-            if result == status::OK && current != status::OK {
-                result = current;
-            }
+            self.runtime.drive_teardown()?;
         }
         Ok(result)
     }
@@ -2545,6 +2562,13 @@ mod tests {
             1252
         );
         assert_eq!(successor.unload().unwrap(), status::OK);
+        assert!(
+            successor
+                .runtime
+                .machine
+                .module_image_range("kernel32.dll")
+                .is_none()
+        );
     }
 
     #[test]
@@ -3179,9 +3203,48 @@ mod tests {
         assert_eq!(repeated, invoked);
         assert_eq!(record.borrow().requests.len(), 14);
         assert_eq!(loaded.metrics().guest_callback_calls, 48);
+
+        let lifecycle = loaded
+            .runtime
+            .machine
+            .export_address("hiewbie_hem_fixture.hem", "Hem_Lifecycle_State")
+            .expect("the generated fixture must export its DLL lifecycle state");
+        loaded
+            .runtime
+            .machine
+            .start_guest_call(lifecycle, Vec::new())
+            .expect("start the DLL lifecycle-state call");
+        let lifecycle = loaded
+            .runtime
+            .drive()
+            .expect("read the DLL lifecycle-state address");
+        assert_eq!(
+            loaded
+                .runtime
+                .machine
+                .read_guest_bytes(lifecycle, 8)
+                .expect("read the pre-detach lifecycle state"),
+            [1, 0, 0, 0, 0, 0, 0, 0]
+        );
         assert_eq!(
             loaded.unload().expect("run the unload callback"),
             status::OK
+        );
+        assert_eq!(
+            loaded
+                .runtime
+                .machine
+                .read_guest_bytes(lifecycle, 8)
+                .expect("read the post-detach lifecycle state"),
+            [1, 0, 0, 0, 1, 0, 0, 0]
+        );
+        assert!(
+            loaded
+                .runtime
+                .machine
+                .module_image_range("hiewbie_hem_fixture.hem")
+                .is_none(),
+            "DLL_PROCESS_DETACH must unregister the generated fixture"
         );
         assert!(matches!(
             loaded.invoke(abi::Invocation::default()),

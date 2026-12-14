@@ -53,12 +53,13 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`99cc7ff27aadeddb34bb9c9255599263b927d182`, derived from the upstream revision
+`126ca0b407ceccb7f5aa4fd1caa488c2da354c5e`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,
-`.hem` name preservation, the x86 and SSE operations reached by invoking the
+`.hem` name preservation, bounded `DLL_PROCESS_DETACH` execution before a
+portable machine is discarded, the x86 and SSE operations reached by invoking the
 generated fixture (including complete `SETcc` and 32-bit `CMOVcc`), bounded
 Windows-1252 and UTF-8 conversion, and loaded-module ranges for callback
 validation. It now includes checked external-PE preflight, resolves the fibers
@@ -76,7 +77,7 @@ Win32 service allowlists. The profiles cover PeEntryPointHere 1.05, XorBlock
 1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
 pair. The fork also exposes bounded clipboard allocations to the host without
 giving the guest access to the native clipboard. A separate generated fixture
-profile adds only the 16 deterministic compiler-runtime services its regression
+profile adds only the 17 deterministic compiler-runtime services its regression
 reaches.
 Guest heap exhaustion and invalid, duplicate, or oversized allocation requests
 return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation

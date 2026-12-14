@@ -19,6 +19,9 @@
 //! 7. Sleep for a minute without calling the host.
 //! 8. Name the cursor, comment the next byte, name a local address, color the
 //!    cursor, and show what Names returns.
+//!
+//! The DLL also records `DLL_PROCESS_ATTACH` and `DLL_PROCESS_DETACH` in an
+//! exported test-only state block, independently from its HEM callbacks.
 
 #[cfg(all(windows, target_arch = "x86"))]
 mod module;
