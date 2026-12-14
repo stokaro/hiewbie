@@ -6489,13 +6489,6 @@ document.addEventListener("keydown", (event) => {
             action = () => showLogical(event.shiftKey ? "source" : "default");
         } else if (stringsPanel && key === "F5" && layer === "normal" && !panelStack.length) action = showStringsGoto;
         else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
-        else if (hemPanel?.request?.kind === "message" && !event.ctrlKey && !event.altKey
-            && !event.metaKey && !event.shiftKey && /^[a-z0-9]$/i.test(key)) {
-            action = () => sendHemAnswer(hemPanel.data, {
-                status: key.toUpperCase().codePointAt(0),
-                key: 0,
-            });
-        }
         else if (key === "Escape" && dialogForm.contains(extensionRequestPanel?.refuse ?? null)) {
             action = () => extensionRequestPanel.refuse.click();
         }
@@ -6609,6 +6602,16 @@ document.fonts.ready.then(() => {
     if (frame && !exporting) send("resize", size());
 });
 popup.addEventListener("keydown", (event) => {
+    if (hemPanel?.request?.kind === "message" && !event.ctrlKey && !event.altKey
+        && !event.metaKey && !event.shiftKey && /^[a-z0-9]$/i.test(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        sendHemAnswer(hemPanel.data, {
+            status: event.key.toUpperCase().codePointAt(0),
+            key: 0,
+        });
+        return;
+    }
     if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
     const controls = [...popup.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
         .filter((control) => control.getClientRects().length && !control.closest("[hidden], [inert]"));
