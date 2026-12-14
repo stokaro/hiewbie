@@ -113,10 +113,11 @@ struct ScenarioRecord {
     configured_guest_bytes: u64,
     measured_peak_guest_bytes: Option<u64>,
     measured_peak_guest_note: String,
-    cold_initialize_us: Distribution,
+    first_initialize_us: u64,
+    repeated_initialize_us: Distribution,
     retained_invocation_us: Distribution,
     process_rss_initial_bytes: u64,
-    process_rss_after_cold_bytes: u64,
+    process_rss_after_repeated_initialization_bytes: u64,
     process_rss_loaded_bytes: u64,
     requests_per_invocation: usize,
 }
@@ -207,16 +208,8 @@ fn create(scenario: &Scenario) -> Result<hiewbie_hem_portable::Loaded, String> {
 
 fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
     let rss_initial = rss_bytes()?;
-    let mut cold = Vec::with_capacity(scenario.samples);
-    for _ in 0..scenario.samples {
-        let started = Instant::now();
-        let mut loaded = create(&scenario)?;
-        cold.push(micros(started.elapsed()));
-        loaded.unload().map_err(|error| error.to_string())?;
-    }
-
-    let rss_after_cold = rss_bytes()?;
     let state = Rc::new(RefCell::new(State::default()));
+    let first_started = Instant::now();
     let mut loaded = Runtime::with_generated_fixture_policy(
         scenario.module.clone(),
         scenario.peers.clone(),
@@ -230,6 +223,7 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
     .map_err(|error| error.to_string())?
     .initialize()
     .map_err(|error| error.to_string())?;
+    let first_initialize = micros(first_started.elapsed());
     let rss_loaded = rss_bytes()?;
     let mut retained = Vec::with_capacity(scenario.samples);
     for _ in 0..scenario.samples {
@@ -243,6 +237,14 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
         retained.push(micros(started.elapsed()));
     }
     loaded.unload().map_err(|error| error.to_string())?;
+    let mut repeated = Vec::with_capacity(scenario.samples);
+    for _ in 0..scenario.samples {
+        let started = Instant::now();
+        let mut loaded = create(&scenario)?;
+        repeated.push(micros(started.elapsed()));
+        loaded.unload().map_err(|error| error.to_string())?;
+    }
+    let rss_after_repeated = rss_bytes()?;
     let requests = state.borrow().requests;
     let aggregate_raw_bytes = scenario
         .peers
@@ -261,10 +263,11 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
         configured_guest_bytes: scenario.policy.memory_bytes,
         measured_peak_guest_bytes: None,
         measured_peak_guest_note: "retrowin32 does not expose committed guest pages; configured backing and process RSS are recorded separately".to_owned(),
-        cold_initialize_us: distribution(cold),
+        first_initialize_us: first_initialize,
+        repeated_initialize_us: distribution(repeated),
         retained_invocation_us: distribution(retained),
         process_rss_initial_bytes: rss_initial,
-        process_rss_after_cold_bytes: rss_after_cold,
+        process_rss_after_repeated_initialization_bytes: rss_after_repeated,
         process_rss_loaded_bytes: rss_loaded,
         requests_per_invocation: requests / scenario.samples,
     })
