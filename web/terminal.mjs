@@ -2,6 +2,12 @@ import { createWorkbench } from "./shell.mjs";
 import { createActionPalette } from "./actions.mjs";
 import { createContextMenu, createMenuBar } from "./context-menu.mjs";
 
+const legacyHemAvailable = await fetch(new URL("./build-info.json", import.meta.url), {
+    credentials: "same-origin",
+}).then((response) => response.ok ? response.json() : null)
+    .then((metadata) => metadata?.legacy_hem === true)
+    .catch(() => false);
+
 const terminal = document.querySelector("#terminal");
 const viewport = document.querySelector("#viewport");
 const filename = document.querySelector("#filename");
@@ -3833,9 +3839,11 @@ function showExtensions() {
     });
     const blockNeeded = frame.extensions.some((entry) => entry.block);
     const note = document.createElement("div");
-    note.textContent = frame.block_marked || !blockNeeded
-        ? "Original HEM runs in an isolated portable x86 worker when this package includes it."
-        : "Press * at both ends of a block. Original HEM uses an isolated portable x86 worker.";
+    note.textContent = !legacyHemAvailable
+        ? "This package does not include the opt-in original HEM worker."
+        : frame.block_marked || !blockNeeded
+            ? "Original HEM runs in an isolated portable x86 worker."
+            : "Press * at both ends of a block. Original HEM uses an isolated portable x86 worker.";
     const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
             if (extension.arguments.length) {
@@ -3870,8 +3878,10 @@ function showExtensions() {
         return [entry, forget];
     });
     const hem = button("Load original HEM (.hem)", () => hemLoad.click());
-    hem.disabled = !crossOriginIsolated;
-    hem.title = crossOriginIsolated
+    hem.disabled = !legacyHemAvailable || !crossOriginIsolated;
+    hem.title = !legacyHemAvailable
+        ? "This build was packaged without the opt-in original HEM worker"
+        : crossOriginIsolated
         ? "Run a qualified original x86 HEM module in the portable worker"
         : "This server does not provide the isolation headers required by SharedArrayBuffer";
     openPanel("Extensions", [...entries, button("Load extension (.hxe)", () => load.click()), load,
@@ -5571,12 +5581,17 @@ function showMacro() {
 function showNativeCapabilities() {
     const summary = document.createElement("div");
     summary.className = "context-help";
+    const hem = legacyHemAvailable && crossOriginIsolated
+        ? ["Original HEM DLLs", "Limited", "Run a hash-qualified x86 HEM module in a dedicated restricted worker. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests. Other module identities are denied before execution."]
+        : ["Original HEM DLLs", "Unavailable", legacyHemAvailable
+            ? "This server does not provide the cross-origin isolation required by the dedicated HEM worker."
+            : "This package does not include the opt-in portable HEM worker. The native Windows x64 build uses its separate 32-bit helper."];
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
         ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],
         ["Portable extensions", "Limited", "Load one .hxe file for a built-in operation, key map, or WebAssembly plugin with findings, views, formats, commands, and resident views. The browser runs no other programs."],
         ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
-        ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. The native Windows x64 build runs them through its 32-bit helper; a portable HEM runtime is not available yet."],
+        hem,
     ]) {
         const row = document.createElement("p");
         const heading = document.createElement("strong");

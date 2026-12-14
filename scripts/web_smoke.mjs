@@ -1299,7 +1299,9 @@ try {
     assert.match(capabilityDiagnostic, /Local regular files: Available/);
     assert.match(capabilityDiagnostic, /Portable extensions: Limited/);
     assert.match(capabilityDiagnostic, /Raw disks and devices: Unavailable/);
-    assert.match(capabilityDiagnostic, /Original Windows HEM DLLs: Unavailable/);
+    assert.match(capabilityDiagnostic, hemInputs.peEntry
+        ? /Original HEM DLLs: Limited/
+        : /Original HEM DLLs: Unavailable/);
     assert.equal(await evaluate(`document.querySelectorAll("#dialog-form .dialog-actions button").length`), 3);
     await cdpKey("Escape", "Escape");
     await poll("the browser capability diagnostic to close", () => evaluate(
@@ -4120,7 +4122,9 @@ try {
     await cancelCatalog();
     await key("F11");
     assert.deepEqual(await catalogRows(), listed);
-    assert((await text("#dialog-form")).includes("Original Windows HEM loader unavailable"));
+    assert((await text("#dialog-form")).includes("Original HEM runs in an isolated portable x86 worker"));
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Load original HEM (.hem)").disabled`), false);
     const manifest = join(directory, "extension.hxe");
     const manifestText = "hiewbie-extension 4\nkind=operation\nid=smoke\nname=Local complement\noperation=invert-block\n";
     const loadArtifact = async (content) => {
