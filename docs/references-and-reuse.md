@@ -22,7 +22,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `126ca0b4`](https://github.com/stokaro/retrowin32/tree/126ca0b407ceccb7f5aa4fd1caa488c2da354c5e):
+- [hiewbie-owned retrowin32 fork at `c6c479db`](https://github.com/stokaro/retrowin32/tree/c6c479dbd98e6ae6294244ff52dea05dda886125):
   selected source foundation for the isolated `hiewbie-hem-portable` crate and
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
