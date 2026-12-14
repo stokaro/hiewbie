@@ -1763,7 +1763,10 @@ pub(crate) fn failure(result: i32, error: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hiewbie_core::MemorySource;
+    use hiewbie_core::formats::FileRange;
+    use hiewbie_core::{Command, MAX_READ_BYTES, MemorySource};
+    use hiewbie_hem::abi::{find, names};
+    use hiewbie_hem::wire::Request;
 
     #[test]
     fn a_portable_helper_always_gets_the_portable_policy_preamble() {

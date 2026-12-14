@@ -876,6 +876,7 @@ dependencies = [
  "hiewbie-freebsd-metadata",
  "hiewbie-freebsd-watch",
  "hiewbie-hem",
+ "hiewbie-hem-editor",
  "hiewbie-macos-acl",
  "hiewbie-plugin",
  "hiewbie-unix-device",
@@ -941,6 +942,22 @@ dependencies = [
 [[package]]
 name = "hiewbie-hem"
 version = "0.1.0"
+
+[[package]]
+name = "hiewbie-hem-browser"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-hem",
+ "hiewbie-hem-portable",
+]
+
+[[package]]
+name = "hiewbie-hem-editor"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-core",
+ "hiewbie-hem",
+]
 
 [[package]]
 name = "hiewbie-hem-fixture"
@@ -1010,6 +1027,8 @@ name = "hiewbie-web"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-hem",
+ "hiewbie-hem-editor",
  "hiewbie-plugin",
  "serde",
  "serde_json",
