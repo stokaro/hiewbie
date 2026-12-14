@@ -173,7 +173,13 @@ delegates a Find operation over an 8 GiB logical document. The overlay changes
 bounded raw input without changing the fixture's mapped image. The dedicated
 Windows CI acceptance builds the fixture and runs this workflow; ordinary unit
 tests use small below/at/above budgets. The measured macOS arm64 record reports
-cold initialization, retained invocation, and process RSS. retrowin32 does not
+first and repeated initialization, retained invocation, and process RSS. The
+four-module case initialized first in 63.214 ms, repeated at p50 60.539 ms, and
+served a retained invocation at p50 62 us. Its one loaded runtime used 427,294,720
+bytes of RSS from a 77,742,080-byte process holding the raw inputs; the ordinary
+small case used 94,306,304 bytes from 24,182,784 bytes. The much larger RSS after
+repeated create/destroy loops is recorded as allocator-retention stress evidence,
+not as the production child path, which creates one runtime and exits. retrowin32 does not
 expose committed guest pages, so it records the configured backing rather than
 inventing a peak guest-use measurement.
 
