@@ -86,6 +86,7 @@ const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "SetLastError",
     "TlsFree",
     "TlsGetValue",
+    "VirtualProtect",
 ];
 const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "CloseClipboard",

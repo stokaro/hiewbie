@@ -43,7 +43,7 @@ module replay, transaction and failure tests, and target-specific evidence.
 Unknown services fail visibly. The adapter does not grant arbitrary files,
 network, processes, devices, console, GUI, dynamic libraries, HEM-to-HEM calls,
 managed runtimes, or scripting engines merely because a DLL requests them.
-The generated Rust fixture has a separate named Win32 profile. It adds 20
+The generated Rust fixture has a separate named Win32 profile. It adds 21
 deterministic compiler-runtime services to the 22-service XorBlock
 profile; those additions do not broaden the default used for an original DLL.
 
@@ -156,7 +156,7 @@ creation, and then let that artifact reach only its own declared HEM services.
 The file name does not select or widen a profile. These workflows include the
 bounded guest heap. PeEntryPointHere admits no Win32 service; XorBlock admits
 only the 22 services reached by its measured scenarios. The separate generated
-fixture profile adds 20 deterministic services reached during Rust runtime
+fixture profile adds 21 deterministic services reached during Rust runtime
 initialization. A service
 outside the selected profile, a module whose bytes do not match its selected
 profile, an unknown shim reference, or a machine with no runnable CPU produces
@@ -348,7 +348,7 @@ also implements and unit-tests the fixture-reached XMM operations `MOVUPS`,
 `MOVLHPS`, and `SHUFPS`. Its x86 dispatcher now has a host-selected Win32
 allowlist and turns unlisted services and unknown shim references into stable
 errors before dispatch. The original-module profile admits only the 22
-dynamically measured services; the generated fixture's 20 additions live in a
+dynamically measured services; the generated fixture's 21 additions live in a
 separate named profile. The other six historical panic-stub imports therefore
 remain unsupported and unreachable in the original-module profile; they are
 not qualified as implementations.
