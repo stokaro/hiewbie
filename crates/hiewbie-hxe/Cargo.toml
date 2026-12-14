@@ -1,0 +1,24 @@
+[package]
+name = "hiewbie-hxe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Standalone authoring and inspection tools for Hiewbie extensions"
+publish = false
+
+[[bin]]
+name = "hxe"
+path = "src/main.rs"
+
+[dependencies]
+hiewbie-core.workspace = true
+hiewbie-plugin = { path = "../hiewbie-plugin" }
+serde_json.workspace = true
+sha2 = "=0.11.3"
+tempfile.workspace = true
+same-file.workspace = true
+
+[lints]
+workspace = true

@@ -118,34 +118,57 @@ authority and can survive an update.
 
 Authors keep editable declarations in `<plugin>.manifest`; these source files
 are not installed extensions and are not read by runtime loaders. Compile and
-perform all optimization/stripping first, then embed the manifest:
+perform all optimization/stripping first, then embed the manifest. The standalone
+[`hxe` utility](../hxe.md), delivered by [#606](https://github.com/stokaro/hiewbie/issues/606),
+shares its implementation with `cargo xtask extension`:
 
 ```sh
-cargo xtask extension pack --manifest plugin.manifest \
-  --module target/plugin.wasm --output plugin.hxe
-cargo xtask extension inspect plugin.hxe
-cargo xtask extension inspect plugin.hxe --json
+hxe pack --manifest plugin.manifest --module target/plugin.wasm --output plugin.hxe
+hxe unpack plugin.hxe --output-dir extracted
+hxe validate plugin.hxe
+hxe info plugin.hxe --json
+hxe checksum plugin.hxe
 ```
 
 For data-only extensions omit `--module`. Equal metadata and module inputs give
 byte-identical output. The packer validates both inputs, appends the section,
 preserves the original module and all other sections verbatim, and rejects an
-input already carrying `hiewbie.manifest`. Explicit extraction via
-`Artifact::module_bytes()` supports authoring/tests; packing never silently
-replaces embedded declarations. Packaging does not hash itself into metadata,
-add timestamps, require a compiler for inspection, or execute plugin code.
+input already carrying `hiewbie.manifest`. Before publication it also applies the
+non-executing loader checks used by `validate`. An existing destination requires
+`--force`; `--check` compares expected artifact bytes without changing the output
+and cannot be combined with `--force`.
+
+`unpack` writes `extension.manifest` and `module.wasm`, retaining the exact manifest
+text and every module byte outside the removed metadata section. This includes
+custom sections in data-only artifacts. The canonical packer's roundtrip is
+byte-identical. An external artifact with metadata at another legal position or
+nonminimal section framing still extracts its original module and metadata bytes,
+but canonical repacking may change its complete digest. Extraction preflights
+both fixed output paths and stages complete files before publication. Publication
+is atomic per file, not a transaction covering both files. Existing outputs
+require `--force`; source aliases and symlink destinations are rejected.
+
+The utility does not replace metadata silently, hash itself into metadata, add
+timestamps or execute plugin code. `info --manifest` emits the exact source
+declarations. `info`, `validate` and `checksum` offer versioned JSON reports;
+`inspect` is an alias of `info`. Schema 4 and the unevaluated guest ABI remain
+separate report fields.
 
 Optimizers and strip tools may remove custom sections. Apply them before
 packaging; if used afterward, explicitly preserve `hiewbie.manifest` and inspect
 the final artifact again. The final bytes are the object identified in grants
-and distribution checksums. Inspect validates format and metadata; it does not
-claim that every possible guest will pass the narrower runtime ABI checks.
+and distribution checksums. `info` checks format and metadata; `validate` also
+checks imports, export signatures and other static loader constraints without
+invoking `hiewbie_abi()`. Neither command establishes runtime success. `checksum`
+streams every file byte independently of parsing, with optional `--expect`
+comparison; it is an integrity check, not an author signature.
 
 `examples/plugins/build.sh` compiles all 25 guests and packs each from its
 source manifest with the Rust packer. It also packages all three key maps.
-`--check` compares complete artifacts byte for byte and validates the inventory
-and demonstration evidence. Standalone guest `.wasm` files remain intermediate
-build outputs in `target`; only `.hxe` files are installed or distributed.
+Normal rebuilds pass `--force`; `--check` compares complete artifacts byte for
+byte without rewriting them and validates the inventory and demonstration
+evidence. Standalone guest `.wasm` files remain intermediate build outputs in
+`target`; only `.hxe` files are installed or distributed.
 
 ## Regression and acceptance coverage
 

@@ -20,8 +20,8 @@ Usage:
   cargo xtask check
   cargo xtask build --target <rust-triple>
   cargo xtask targets
-  cargo xtask extension pack --manifest <source.manifest> [--module <built.wasm>] --output <plugin.hxe>
-  cargo xtask extension inspect <plugin.hxe> [--json]
+  cargo xtask extension <pack|unpack|validate|info|checksum> [arguments]
+  cargo xtask extension --help
   cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
   cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
   cargo xtask package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip> [--helper <exe>]
@@ -32,7 +32,7 @@ Usage:
 check: manifest, HIEW distribution file names, format, lint, workspace tests and offline fuzz corpus.
 build: locked target build with the selected environment; no runtime claim.
 targets: validated target/runtime-intent JSON, including pending evidence.
-extension: pack one deterministic HXE file, or inspect its metadata without execution.
+extension: the standalone hxe commands; inspect is an alias of info. No guest execution.
 inspect: hash and inspect metadata without running the artifact; JSON to stdout.
          Unsupported inspection, target mismatch or exceeded baseline fails.
 validate-evidence: compare producer records with exact artifact bytes and commit.
@@ -389,8 +389,6 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
                 | "--output"
                 | "--assets"
                 | "--helper"
-                | "--manifest"
-                | "--module"
         ) || pair[1].is_empty()
             || result.insert(pair[0].clone(), pair[1].clone()).is_some()
         {

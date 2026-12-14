@@ -13,7 +13,10 @@ case ${1-} in
 esac
 
 target_dir=${CARGO_TARGET_DIR:-$root/target}/example-plugins
-mkdir -p "$target_dir/packages"
+pack_mode=--force
+if $check; then
+    pack_mode=--check
+fi
 for manifest in "$root"/examples/plugins/*/Cargo.toml; do
     directory=$(dirname "$manifest")
     plugin=$(basename "$directory")
@@ -22,25 +25,14 @@ for manifest in "$root"/examples/plugins/*/Cargo.toml; do
         --target wasm32-unknown-unknown --target-dir "$target_dir")
     crate=$(printf 'hiewbie_example_%s' "$plugin" | tr '-' '_')
     built="$target_dir/wasm32-unknown-unknown/release/$crate.wasm"
-    packaged="$target_dir/packages/$plugin.hxe"
     (cd "$root" && cargo xtask extension pack \
-        --manifest "$directory/$plugin.manifest" --module "$built" --output "$packaged")
-    if $check; then
-        cmp "$packaged" "$directory/$plugin.hxe"
-    else
-        cp "$packaged" "$directory/$plugin.hxe"
-    fi
+        --manifest "$directory/$plugin.manifest" --module "$built" \
+        --output "$directory/$plugin.hxe" "$pack_mode")
 done
 
 for source in "$root"/examples/key-maps/*.manifest; do
-    name=$(basename "$source" .manifest)
-    packaged="$target_dir/packages/$name.hxe"
-    (cd "$root" && cargo xtask extension pack --manifest "$source" --output "$packaged")
-    if $check; then
-        cmp "$packaged" "${source%.manifest}.hxe"
-    else
-        cp "$packaged" "${source%.manifest}.hxe"
-    fi
+    (cd "$root" && cargo xtask extension pack --manifest "$source" \
+        --output "${source%.manifest}.hxe" "$pack_mode")
 done
 
 if $check; then

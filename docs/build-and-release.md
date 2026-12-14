@@ -991,19 +991,38 @@ Portable extensions use one binary `.hxe` on every target in the existing
 release matrix. Packaging does not introduce a platform-specific plugin ABI.
 See [ADR 0014](adr/0014-single-file-hxe.md) for the file/identity contract and
 [the command reference](commands.md#portable-extensions) for installation.
+The source-installable [`hxe` utility](hxe.md) provides packing, extraction,
+static validation, inspection and SHA-256 comparison without the editor:
+
+```sh
+cargo install --locked --path crates/hiewbie-hxe
+hxe info examples/plugins/block-sum/block-sum.hxe --json
+hxe validate examples/plugins/block-sum/block-sum.hxe
+```
+
+`cargo run --locked -p hiewbie-hxe -- ...` runs it from a checkout.
+`cargo xtask extension ...` delegates to the same command implementation, and
+`inspect` remains an alias of `info`. Native workspace CI includes the utility's
+process-level tests; non-Wasm cross-target jobs check its compilation. The required
+host matrix, editor release archives and per-commit platform evidence requirements
+remain unchanged; adding this source
+install path does not publish prebuilt utility releases.
 
 ```sh
 examples/plugins/build.sh
 examples/plugins/build.sh --check
-cargo xtask extension inspect examples/plugins/block-sum/block-sum.hxe --json
+cargo xtask extension info examples/plugins/block-sum/block-sum.hxe --json
 ```
 
 The first command compiles all 25 example guests to intermediates under
 `target/example-plugins`, then uses the shared Rust packer to combine each with
-its `.manifest` source. The three key maps are packed without a guest module.
-The check compares complete `.hxe` bytes and verifies current documentation and
-recording hashes. Run compiler optimizers/stripping before this packaging step;
-post-package tooling must explicitly preserve `hiewbie.manifest` and the final
+its `.manifest` source, with `--force` explicitly authorizing replacement of
+checked-in artifacts. The three key maps are packed without a guest module.
+The check invokes `pack --check` against the checked-in `.hxe` files and verifies
+current documentation and recording hashes. It still compiles guest intermediates
+but does not rewrite artifact outputs or source manifests. Run compiler
+optimizers/stripping before this packaging step; post-package tooling must
+explicitly preserve `hiewbie.manifest` and the final
 artifact must be validated again. Install, publish, and copy only `.hxe` files.
 
 Native guest acceptance (`build/extension-check.sh`) and packaged browser smoke

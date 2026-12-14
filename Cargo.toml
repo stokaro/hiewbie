@@ -8,6 +8,7 @@ members = [
     "crates/hiewbie-hem-host",
     "crates/hiewbie-hem-portable",
     "crates/hiewbie-hem-fixture",
+    "crates/hiewbie-hxe",
     "crates/hiewbie-macos-acl",
     "crates/hiewbie-plugin",
     "crates/hiewbie-unix-publish",
