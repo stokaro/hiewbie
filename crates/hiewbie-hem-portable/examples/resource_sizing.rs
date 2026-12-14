@@ -15,11 +15,12 @@ use hiewbie_hem::gateway::TextEncoding;
 use hiewbie_hem::portable::ResourcePolicy;
 use hiewbie_hem::wire::{Reply, Request};
 use hiewbie_hem_portable::{GatewayExchange, Limits, Runtime};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const SMALL_SAMPLES: usize = 20;
 const LARGE_SAMPLES: usize = 8;
 const LARGE_RAW_BYTES: usize = (17 << 20) + 1;
+const SCENARIO_COUNT: usize = 3;
 
 #[derive(Default)]
 struct State {
@@ -92,7 +93,7 @@ struct Scenario {
     samples: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct Distribution {
     count: usize,
     p50: u64,
@@ -101,9 +102,9 @@ struct Distribution {
     max: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct ScenarioRecord {
-    name: &'static str,
+    name: String,
     primary_raw_bytes: usize,
     aggregate_raw_bytes: usize,
     mapped_image_bytes_each: u32,
@@ -111,10 +112,11 @@ struct ScenarioRecord {
     document_bytes: u64,
     configured_guest_bytes: u64,
     measured_peak_guest_bytes: Option<u64>,
-    measured_peak_guest_note: &'static str,
+    measured_peak_guest_note: String,
     cold_initialize_us: Distribution,
     retained_invocation_us: Distribution,
-    process_rss_before_bytes: u64,
+    process_rss_initial_bytes: u64,
+    process_rss_after_cold_bytes: u64,
     process_rss_loaded_bytes: u64,
     requests_per_invocation: usize,
 }
@@ -126,6 +128,7 @@ struct Record {
     source_commit: String,
     platform: &'static str,
     architecture: &'static str,
+    os_version: String,
     fixture_source_bytes: usize,
     overlay_qualification: &'static str,
     scenarios: Vec<ScenarioRecord>,
@@ -203,6 +206,7 @@ fn create(scenario: &Scenario) -> Result<hiewbie_hem_portable::Loaded, String> {
 }
 
 fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
+    let rss_initial = rss_bytes()?;
     let mut cold = Vec::with_capacity(scenario.samples);
     for _ in 0..scenario.samples {
         let started = Instant::now();
@@ -211,7 +215,7 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
         loaded.unload().map_err(|error| error.to_string())?;
     }
 
-    let rss_before = rss_bytes()?;
+    let rss_after_cold = rss_bytes()?;
     let state = Rc::new(RefCell::new(State::default()));
     let mut loaded = Runtime::with_generated_fixture_policy(
         scenario.module.clone(),
@@ -248,7 +252,7 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
         })
         .ok_or_else(|| "aggregate fixture bytes overflowed".to_owned())?;
     Ok(ScenarioRecord {
-        name: scenario.name,
+        name: scenario.name.to_owned(),
         primary_raw_bytes: scenario.module.len(),
         aggregate_raw_bytes,
         mapped_image_bytes_each: mapped_image_bytes(&scenario.module)?,
@@ -256,28 +260,18 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
         document_bytes: scenario.document_bytes,
         configured_guest_bytes: scenario.policy.memory_bytes,
         measured_peak_guest_bytes: None,
-        measured_peak_guest_note: "retrowin32 does not expose committed guest pages; configured backing and process RSS are recorded separately",
+        measured_peak_guest_note: "retrowin32 does not expose committed guest pages; configured backing and process RSS are recorded separately".to_owned(),
         cold_initialize_us: distribution(cold),
         retained_invocation_us: distribution(retained),
-        process_rss_before_bytes: rss_before,
+        process_rss_initial_bytes: rss_initial,
+        process_rss_after_cold_bytes: rss_after_cold,
         process_rss_loaded_bytes: rss_loaded,
         requests_per_invocation: requests / scenario.samples,
     })
 }
 
-fn run() -> Result<Record, String> {
-    let mut arguments = std::env::args().skip(1);
-    let fixture = arguments
-        .next()
-        .ok_or_else(|| "usage: resource_sizing FIXTURE SOURCE_COMMIT".to_owned())?;
-    let source_commit = arguments
-        .next()
-        .ok_or_else(|| "usage: resource_sizing FIXTURE SOURCE_COMMIT".to_owned())?;
-    if arguments.next().is_some() {
-        return Err("usage: resource_sizing FIXTURE SOURCE_COMMIT".into());
-    }
-    let small = fs::read(&fixture).map_err(|error| format!("read fixture: {error}"))?;
-    let mut large = small.clone();
+fn scenario(index: usize, small: &[u8]) -> Result<Scenario, String> {
+    let mut large = small.to_vec();
     large.resize(LARGE_RAW_BYTES, 0xA5);
     let large_policy = ResourcePolicy {
         module_bytes: 20 << 20,
@@ -286,24 +280,24 @@ fn run() -> Result<Record, String> {
         memory_bytes: 128 << 20,
         overrides: Vec::new(),
     };
-    let scenarios = vec![
-        Scenario {
+    match index {
+        0 => Ok(Scenario {
             name: "small fixture, small document",
-            module: small.clone(),
+            module: small.to_vec(),
             peers: Vec::new(),
             policy: ResourcePolicy::default(),
             document_bytes: 256,
             samples: SMALL_SAMPLES,
-        },
-        Scenario {
+        }),
+        1 => Ok(Scenario {
             name: "17 MiB fixture overlay, small document",
             module: large.clone(),
             peers: Vec::new(),
             policy: large_policy.clone(),
             document_bytes: 256,
             samples: LARGE_SAMPLES,
-        },
-        Scenario {
+        }),
+        2 => Ok(Scenario {
             name: "four 17 MiB fixture overlays, 8 GiB logical document",
             module: large.clone(),
             peers: vec![
@@ -314,27 +308,99 @@ fn run() -> Result<Record, String> {
             policy: large_policy,
             document_bytes: (8_u64 << 30) + 17,
             samples: LARGE_SAMPLES,
-        },
-    ];
-    let mut records = Vec::with_capacity(scenarios.len());
-    for scenario in scenarios {
-        records.push(measure(scenario)?);
+        }),
+        _ => Err(format!("unknown sizing scenario {index}")),
     }
-    Ok(Record {
+}
+
+fn os_version() -> Result<String, String> {
+    let output = Command::new("sw_vers")
+        .arg("-productVersion")
+        .output()
+        .map_err(|error| format!("run sw_vers: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("sw_vers exited with {}", output.status));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn run_child(mut arguments: impl Iterator<Item = String>) -> Result<String, String> {
+    let fixture = arguments
+        .next()
+        .ok_or_else(|| "resource_sizing --scenario needs a fixture".to_owned())?;
+    let index = arguments
+        .next()
+        .ok_or_else(|| "resource_sizing --scenario needs an index".to_owned())?
+        .parse::<usize>()
+        .map_err(|error| format!("invalid scenario index: {error}"))?;
+    if arguments.next().is_some() {
+        return Err("resource_sizing --scenario accepts only FIXTURE INDEX".into());
+    }
+    let small = fs::read(fixture).map_err(|error| format!("read fixture: {error}"))?;
+    serde_json::to_string(&measure(scenario(index, &small)?)?)
+        .map_err(|error| format!("encode scenario: {error}"))
+}
+
+fn run_parent(mut arguments: impl Iterator<Item = String>) -> Result<String, String> {
+    let fixture = arguments
+        .next()
+        .ok_or_else(|| "usage: resource_sizing FIXTURE SOURCE_COMMIT".to_owned())?;
+    let source_commit = arguments
+        .next()
+        .ok_or_else(|| "usage: resource_sizing FIXTURE SOURCE_COMMIT".to_owned())?;
+    if arguments.next().is_some() {
+        return Err("usage: resource_sizing FIXTURE SOURCE_COMMIT".into());
+    }
+    let small = fs::read(&fixture).map_err(|error| format!("read fixture: {error}"))?;
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("locate resource_sizing executable: {error}"))?;
+    let mut records = Vec::with_capacity(SCENARIO_COUNT);
+    for index in 0..SCENARIO_COUNT {
+        let output = Command::new(&executable)
+            .args(["--scenario", &fixture, &index.to_string()])
+            .output()
+            .map_err(|error| format!("run sizing scenario {index}: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "sizing scenario {index} exited with {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        records.push(
+            serde_json::from_slice::<ScenarioRecord>(&output.stdout)
+                .map_err(|error| format!("decode sizing scenario {index}: {error}"))?,
+        );
+    }
+    serde_json::to_string_pretty(&Record {
         schema_version: 1,
         purpose: "Portable HEM configurable-resource sizing (#623)",
         source_commit,
         platform: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
+        os_version: os_version()?,
         fixture_source_bytes: small.len(),
         overlay_qualification: "the redistributable generated PE32 fixture is unchanged; opaque overlay bytes increase bounded raw input without changing SizeOfImage",
         scenarios: records,
     })
+    .map_err(|error| format!("encode sizing record: {error}"))
+}
+
+fn run() -> Result<String, String> {
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "--scenario")
+    {
+        run_child(arguments.into_iter().skip(1))
+    } else {
+        run_parent(arguments.into_iter())
+    }
 }
 
 fn main() {
     match run() {
-        Ok(record) => println!("{}", serde_json::to_string_pretty(&record).unwrap()),
+        Ok(record) => println!("{record}"),
         Err(error) => {
             eprintln!("resource_sizing: {error}");
             std::process::exit(1);
