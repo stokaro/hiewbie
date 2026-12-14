@@ -38,7 +38,7 @@ Successful verification still belongs to the particular commit and host.
 | --- | --- |
 | `pack` | Combine source declarations and an optional module into a validated HXE |
 | `unpack` | Extract the original declarations and module bytes |
-| `validate` | Check structure, declarations and static loader compatibility |
+| `validate` | Check structure and static loader compatibility, with an optional ABI probe |
 | `info` | Show metadata, size and digest without requiring loader compatibility |
 | `checksum` | Compute or compare the SHA-256 of every byte in a file |
 
@@ -113,6 +113,8 @@ transaction: an I/O failure during publication may leave one file published.
 ```sh
 hxe validate plugin.hxe keys.hxe
 hxe validate plugin.hxe keys.hxe --json
+hxe validate plugin.hxe keys.hxe --probe-abi
+hxe validate plugin.hxe keys.hxe --probe-abi --json
 ```
 
 Every input is examined, and any failure makes the command fail. Validation checks
@@ -122,10 +124,37 @@ the loader's static checks for imports, export signatures, memory and start-func
 rules, and consistency between requested capabilities and module imports. Data-only
 extensions never enter the plugin loader.
 
-No command instantiates a guest or invokes an export. Passing validation therefore
-does not establish runtime success. In particular, the value returned by
-`hiewbie_abi()` cannot be established without execution and remains unevaluated.
-Schema version 4 is independent of the guest ABI and of the author's `version=`.
+Without `--probe-abi`, validation does not instantiate a guest or invoke an export.
+The value returned by `hiewbie_abi()` remains unevaluated. Schema version 4 is
+independent of the guest ABI and of the author's `version=`.
+
+#### ABI probe
+
+`--probe-abi` adds an explicit execution step after static validation. For each
+executable plugin, the runtime creates a fresh temporary Wasmi instance from the
+same validated artifact snapshot and calls `hiewbie_abi() -> i32`. The returned
+version must be supported (1 or 2), and the imports and contribution declarations
+must satisfy the same ABI compatibility checks used before a real analysis.
+For example, resident views require ABI 2. Operations and key maps have no guest
+ABI; they succeed after static validation and report `not_applicable`.
+
+The probe has a fixed budget of 10,000,000 fuel units shared by instantiation and
+the ABI call, with at most one 16 MiB memory, one table of 65,536 elements and one
+instance. `run=long` does not enlarge these limits. Start functions remain
+prohibited. The host calls no input, analysis, output, event or update entry point.
+These are Wasm execution and allocation budgets, not a wall-clock timeout or a
+limit on total process memory.
+All otherwise supported host imports are replaced with rejecting stubs, including
+context getters. No document, stored extension data, service plugins, file access,
+network access or program execution is provided. The temporary instance is
+discarded after the probe; no guest state or cached compatibility result is
+carried into a later real invocation.
+
+A failed probe makes that input invalid without preventing checks of subsequent
+batch inputs. Passing establishes the reported ABI and the checkable interface
+contract; it does not establish that the plugin's analysis will succeed or produce
+correct results. Only `validate` accepts `--probe-abi`. `info`, `pack`, ordinary
+validation and editor catalog discovery continue to execute no guest code.
 
 ### Info
 
@@ -176,16 +205,42 @@ an aggregate `valid` flag, including when some files fail. Checksum comparison
 reports include the actual digest, expected digest and match result. Diagnostics
 go to stderr.
 
+Each validation file also has an `abi_probe` object, for example
+`{"status": "supported", "guest_abi": 2}`. These fields are additive to report
+schema 1; the existing `path`, `valid`, `error` and `artifact_sha256` fields remain.
+
+| `abi_probe.status` | Meaning |
+| --- | --- |
+| `not_requested` | No `--probe-abi` flag, including when an input is invalid |
+| `not_run` | Probing was requested, but reading, format validation or static loader checks failed |
+| `not_applicable` | A valid operation or key map has no guest ABI |
+| `supported` | The returned ABI is supported and its declarations are compatible |
+| `unsupported` | The guest returned a version the runtime does not support |
+| `incompatible` | The returned version conflicts with the manifest or ABI-specific imports |
+| `host_call` | The ABI export attempted to call a host import |
+| `fuel_exhausted` | The fixed probe fuel budget was exhausted |
+| `resource_limit` | A memory, table or instance resource limit prevented the probe |
+| `trap` | Guest execution trapped |
+| `instantiation_failed` | The instance could not be initialized for another reason |
+
+`guest_abi` contains the actual returned integer for `supported`, `unsupported`
+and `incompatible`; it is `null` in every other state. A failed input's `error`
+contains its diagnostic. `artifact_sha256` is retained when static validation
+passed and the probe failed, so that the failure identifies the exact bytes
+checked. Earlier read, format or static loader failures report a null digest.
+The top-level `valid` flag and exit status include probe failures.
+
 | Standalone exit code | Meaning |
 | --- | --- |
 | `0` | Success, including help/version or a matching check |
-| `1` | Invalid artifact, I/O error, checksum mismatch or differing `pack --check` output |
+| `1` | Invalid artifact, failed ABI probe, I/O error, checksum mismatch or differing `pack --check` output |
 | `2` | Invalid command or options |
 
 Artifact reads retain the shared limits: a 1 MiB module, a 4,096-byte manifest and
 a maximum complete artifact of 1,052,699 bytes, including framing. Non-regular
 files are rejected. Commands do not contact a network, install an extension,
-request editor grants or execute guest code.
+or request editor grants. Guest code runs only when `validate --probe-abi` is
+explicitly selected, within the probe limits described above.
 
 The repository's example build uses explicit `--force` when regenerating outputs
 and `--check` when comparing checked-in artifacts:

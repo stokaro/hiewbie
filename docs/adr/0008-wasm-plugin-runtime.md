@@ -103,9 +103,14 @@ validates the whole Core Wasm file and its one `hiewbie.manifest` section, then
 hashes those same bytes. Native and browser hosts need only this file.
 Metadata inspection and runtime preparation never instantiate it. Preparation
 checks supported guest features, import declarations and export signatures.
-An explicit invocation performs the first instantiation and `hiewbie_abi` call,
-checking ABI and contribution compatibility before any analysis. Catalog
-registration therefore cannot run even the ABI function.
+Each real invocation instantiates it and calls `hiewbie_abi`, checking ABI and
+contribution compatibility before any analysis. Catalog registration therefore
+cannot run even the ABI function. Authors may explicitly request
+[`hxe validate --probe-abi`](../hxe.md#validate) to make the same ABI compatibility
+check in a separate temporary instance. That probe calls only the ABI entry point,
+traps every attempted host call and uses fixed fuel and resource limits independent of
+`run=long`. It supplies no document or services and retains no guest state for a
+later invocation. Ordinary `hxe validate`, `info` and `pack` do not execute guests.
 
 Plugin ABI 1 has no start function. A module has imports only if it
 [reads the document](#reading-the-document) itself, [reads names](#names) or
