@@ -20,6 +20,12 @@ use sha2::{Digest, Sha256};
 
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
+/// Maximum bytes read from one user-supplied HEM image.
+pub const MAX_MODULE_BYTES: usize = 16 << 20;
+/// Maximum number of exact qualified images retained in one guest instance.
+pub const MAX_QUALIFIED_MODULES: usize = OriginalModule::ALL.len();
+/// Maximum aggregate raw image bytes retained before PE mapping begins.
+pub const MAX_TOTAL_MODULE_BYTES: usize = 64 << 20;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
@@ -60,22 +66,33 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "WideCharToMultiByte",
 ];
 const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
+    "DeleteCriticalSection",
+    "FlsAlloc",
+    "FlsFree",
+    "FlsGetValue",
+    "FlsSetValue",
+    "FreeLibrary",
     "GetCommandLineW",
     "GetCurrentProcessId",
     "GetLastError",
+    "GetModuleFileNameW",
     "GetProcessHeap",
     "GetProcAddress",
     "GetSystemTimeAsFileTime",
     "GetStartupInfoW",
+    "GetStringTypeA",
     "HeapReAlloc",
     "InitializeCriticalSectionEx",
     "InitializeSListHead",
+    "InterlockedFlushSList",
     "IsProcessorFeaturePresent",
     "IsValidCodePage",
     "LoadLibraryExW",
     "QueryPerformanceCounter",
     "SetLastError",
+    "TlsFree",
     "TlsGetValue",
+    "VirtualProtect",
 ];
 const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "CloseClipboard",
@@ -422,7 +439,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            module_bytes: 16 << 20,
+            module_bytes: MAX_MODULE_BYTES,
             memory_bytes: DEFAULT_GUEST_MEMORY_BYTES,
             gateway_heap_bytes: 64 << 10,
             gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
@@ -1197,6 +1214,28 @@ impl Runtime {
         limits: Limits,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
+        let module_count = peers
+            .len()
+            .checked_add(1)
+            .ok_or_else(|| Error::Create("portable HEM module count overflowed".into()))?;
+        if module_count > MAX_QUALIFIED_MODULES {
+            return Err(Error::Create(format!(
+                "portable HEM instance has {module_count} modules; limit is {MAX_QUALIFIED_MODULES}"
+            )));
+        }
+        let total_module_bytes = peers.iter().try_fold(module.len(), |total, (_, bytes)| {
+            total.checked_add(bytes.len())
+        });
+        let Some(total_module_bytes) = total_module_bytes else {
+            return Err(Error::Create(
+                "portable HEM aggregate module size overflowed".into(),
+            ));
+        };
+        if total_module_bytes > MAX_TOTAL_MODULE_BYTES {
+            return Err(Error::Create(format!(
+                "portable HEM images total {total_module_bytes} bytes; limit is {MAX_TOTAL_MODULE_BYTES}"
+            )));
+        }
         let validate = |profile: OriginalModule, bytes: &[u8]| -> Result<(), Error> {
             if bytes.len() > limits.module_bytes {
                 return Err(Error::Create(format!(
@@ -1254,6 +1293,12 @@ impl Runtime {
         peers: Vec<(String, Vec<u8>)>,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
+        if limits.module_bytes == 0 || limits.module_bytes > MAX_MODULE_BYTES {
+            return Err(Error::Create(format!(
+                "per-module image limit is {} bytes; supported range is 1..={MAX_MODULE_BYTES}",
+                limits.module_bytes
+            )));
+        }
         if module.len() > limits.module_bytes {
             return Err(Error::Create(format!(
                 "module is {} bytes; limit is {}",
@@ -1292,6 +1337,29 @@ impl Runtime {
                 "bulk-memory work limit is {} bytes; supported range is 1..={MAX_BULK_MEMORY_BYTES}",
                 limits.bulk_memory_bytes
             )));
+        }
+        for (resource, value, maximum) in [
+            (
+                "guest memory",
+                limits.memory_bytes,
+                DEFAULT_GUEST_MEMORY_BYTES,
+            ),
+            (
+                "guest instruction",
+                limits.instructions,
+                KIEWTAI_INSTRUCTION_LIMIT,
+            ),
+            (
+                "guest host-call",
+                limits.host_calls,
+                KIEWTAI_HOST_CALL_LIMIT,
+            ),
+        ] {
+            if value == 0 || value > maximum {
+                return Err(Error::Create(format!(
+                    "{resource} limit is {value}; supported range is 1..={maximum}"
+                )));
+            }
         }
         for (phase, steps) in [
             ("initialization", limits.initialization_steps),
@@ -1563,10 +1631,7 @@ fn machine_status(machine: &Machine) -> String {
     match &machine.emu.status {
         Status::Running => "running without a pending task".into(),
         Status::Blocked => "blocked without a task result".into(),
-        Status::Error { message }
-            if message.starts_with("guest instruction limit reached")
-                || message.starts_with("guest host-call limit reached") =>
-        {
+        Status::Error { message } => {
             let instruction_pointer = machine.instruction_pointer();
             let location = instruction_pointer
                 .and_then(|address| machine.module_location(address))
@@ -1598,7 +1663,6 @@ fn machine_status(machine: &Machine) -> String {
                 machine.host_call_count()
             )
         }
-        Status::Error { message } => message.clone(),
         Status::DebugBreak => "guest debug break".into(),
         Status::Exit(code) => format!("guest process exited with {code}"),
     }
@@ -1909,7 +1973,8 @@ impl Loaded {
         result
     }
 
-    /// Runs the module's optional `_cdecl` unload callback exactly once.
+    /// Runs each module's optional `_cdecl` unload callback and its Windows
+    /// process-detach entry point exactly once, in reverse load order.
     ///
     /// The runtime remains queryable for diagnostics after unloading, but it
     /// refuses later invocations. Dropping a loaded runtime also makes one
@@ -1921,25 +1986,37 @@ impl Loaded {
             LoadedState::Unloaded => return Err(Error::Unloaded),
         }
         self.state = LoadedState::Unloaded;
-        let mut result = status::OK;
-        for unload in self
+        if self.peers.len() != self.runtime.peer_names.len() {
+            return Err(Error::Lifecycle(
+                "portable HEM peer registration count changed during teardown".into(),
+            ));
+        }
+        let mut modules = self
             .peers
             .iter()
+            .zip(&self.runtime.peer_names)
             .rev()
-            .map(|peer| peer.unload)
-            .chain(std::iter::once(self.registration.unload))
-        {
-            if unload == 0 {
-                continue;
+            .map(|(peer, name)| (peer.unload, name.clone()))
+            .collect::<Vec<_>>();
+        modules.push((self.registration.unload, self.runtime.module_name.clone()));
+
+        let mut result = status::OK;
+        for (unload, name) in modules {
+            if unload != 0 {
+                self.runtime
+                    .machine
+                    .start_guest_call(unload, Vec::new())
+                    .map_err(|error| Error::Lifecycle(error.to_string()))?;
+                let current = self.runtime.drive_teardown()? as i32;
+                if result == status::OK && current != status::OK {
+                    result = current;
+                }
             }
             self.runtime
                 .machine
-                .start_guest_call(unload, Vec::new())
+                .start_unload_dll(name)
                 .map_err(|error| Error::Lifecycle(error.to_string()))?;
-            let current = self.runtime.drive_teardown()? as i32;
-            if result == status::OK && current != status::OK {
-                result = current;
-            }
+            self.runtime.drive_teardown()?;
         }
         Ok(result)
     }
@@ -1967,6 +2044,17 @@ impl Drop for Loaded {
 mod tests {
     use super::*;
     use retrowin32::host::FileSystem;
+
+    fn assert_engine_failure(error: &Error, reason: &str) {
+        let text = error.to_string();
+        assert!(
+            text.starts_with(&format!("portable HEM engine stopped: {reason}; eip=")),
+            "{text}"
+        );
+        for field in ["eax=", "esp=", "instructions=", "host_calls="] {
+            assert!(text.contains(field), "missing {field} in {text}");
+        }
+    }
 
     #[derive(Default)]
     struct ExchangeRecord {
@@ -2354,6 +2442,26 @@ mod tests {
         assert_eq!(kiewtai_limits.execution_steps, MAX_PHASE_STEPS);
         assert_eq!(kiewtai_limits.initialization_steps, DEFAULT_PHASE_STEPS);
 
+        let too_many_peers = (0..MAX_QUALIFIED_MODULES)
+            .map(|_| (OriginalModule::SdkSample201, Vec::new()))
+            .collect();
+        let error = Runtime::with_original_peers(
+            OriginalModule::SdkSample1120,
+            Vec::new(),
+            too_many_peers,
+            Limits::default(),
+            RejectAll,
+        )
+        .err()
+        .expect("an oversized module set must fail before identity checks");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "cannot create portable HEM runtime: portable HEM instance has {} modules; limit is {MAX_QUALIFIED_MODULES}",
+                MAX_QUALIFIED_MODULES + 1
+            )
+        );
+
         for profile in OriginalModule::ALL {
             let error = Runtime::with_original_module(
                 profile,
@@ -2418,9 +2526,9 @@ mod tests {
             .machine
             .start_guest_call(get_oem_cp, Vec::new())
             .unwrap();
-        assert_eq!(
-            runtime.drive().unwrap_err().to_string(),
-            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        assert_engine_failure(
+            &runtime.drive().unwrap_err(),
+            "unsupported Win32 service: GetOEMCP",
         );
     }
 
@@ -2468,6 +2576,13 @@ mod tests {
             1252
         );
         assert_eq!(successor.unload().unwrap(), status::OK);
+        assert!(
+            successor
+                .runtime
+                .machine
+                .module_image_range("kernel32.dll")
+                .is_none()
+        );
     }
 
     #[test]
@@ -2482,12 +2597,9 @@ mod tests {
             .machine
             .export_address("kernel32.dll", "GetOEMCP")
             .unwrap();
-        assert_eq!(
-            loaded
-                .invoke(abi::Invocation::default())
-                .unwrap_err()
-                .to_string(),
-            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        assert_engine_failure(
+            &loaded.invoke(abi::Invocation::default()).unwrap_err(),
+            "unsupported Win32 service: GetOEMCP",
         );
         loaded.registration.entry = loaded
             .runtime
@@ -2588,9 +2700,9 @@ mod tests {
             .machine
             .export_address("kernel32.dll", "GetOEMCP")
             .unwrap();
-        assert_eq!(
-            loaded.unload().unwrap_err().to_string(),
-            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        assert_engine_failure(
+            &loaded.unload().unwrap_err(),
+            "unsupported Win32 service: GetOEMCP",
         );
         assert!(matches!(
             loaded.invoke(abi::Invocation::default()),
@@ -2655,6 +2767,80 @@ mod tests {
             error.to_string(),
             "cannot create portable HEM runtime: module is 3 bytes; limit is 2"
         );
+
+        for module_bytes in [0, MAX_MODULE_BYTES + 1] {
+            let error = Runtime::new(
+                "probe.hem",
+                Vec::new(),
+                Limits {
+                    module_bytes,
+                    ..Limits::default()
+                },
+            )
+            .err()
+            .expect("an invalid per-module limit must fail");
+            assert!(
+                error.to_string().contains("per-module image limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn machine_limits_are_checked_before_machine_creation() {
+        let cases = [
+            (
+                Limits {
+                    memory_bytes: 0,
+                    ..Limits::default()
+                },
+                "guest memory",
+            ),
+            (
+                Limits {
+                    memory_bytes: DEFAULT_GUEST_MEMORY_BYTES + 1,
+                    ..Limits::default()
+                },
+                "guest memory",
+            ),
+            (
+                Limits {
+                    instructions: 0,
+                    ..Limits::default()
+                },
+                "guest instruction",
+            ),
+            (
+                Limits {
+                    instructions: KIEWTAI_INSTRUCTION_LIMIT + 1,
+                    ..Limits::default()
+                },
+                "guest instruction",
+            ),
+            (
+                Limits {
+                    host_calls: 0,
+                    ..Limits::default()
+                },
+                "guest host-call",
+            ),
+            (
+                Limits {
+                    host_calls: KIEWTAI_HOST_CALL_LIMIT + 1,
+                    ..Limits::default()
+                },
+                "guest host-call",
+            ),
+        ];
+        for (limits, resource) in cases {
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid machine limit must fail");
+            assert!(
+                error.to_string().contains(&format!("{resource} limit is")),
+                "{error}"
+            );
+        }
     }
 
     #[test]
@@ -3028,9 +3214,48 @@ mod tests {
         assert_eq!(repeated, invoked);
         assert_eq!(record.borrow().requests.len(), 14);
         assert_eq!(loaded.metrics().guest_callback_calls, 48);
+
+        let lifecycle = loaded
+            .runtime
+            .machine
+            .export_address("hiewbie_hem_fixture.hem", "Hem_Lifecycle_State")
+            .expect("the generated fixture must export its DLL lifecycle state");
+        loaded
+            .runtime
+            .machine
+            .start_guest_call(lifecycle, Vec::new())
+            .expect("start the DLL lifecycle-state call");
+        let lifecycle = loaded
+            .runtime
+            .drive()
+            .expect("read the DLL lifecycle-state address");
+        assert_eq!(
+            loaded
+                .runtime
+                .machine
+                .read_guest_bytes(lifecycle, 8)
+                .expect("read the pre-detach lifecycle state"),
+            [1, 0, 0, 0, 0, 0, 0, 0]
+        );
         assert_eq!(
             loaded.unload().expect("run the unload callback"),
             status::OK
+        );
+        assert_eq!(
+            loaded
+                .runtime
+                .machine
+                .read_guest_bytes(lifecycle, 8)
+                .expect("read the post-detach lifecycle state"),
+            [1, 0, 0, 0, 1, 0, 0, 0]
+        );
+        assert!(
+            loaded
+                .runtime
+                .machine
+                .module_image_range("hiewbie_hem_fixture.hem")
+                .is_none(),
+            "DLL_PROCESS_DETACH must unregister the generated fixture"
         );
         assert!(matches!(
             loaded.invoke(abi::Invocation::default()),

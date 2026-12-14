@@ -53,12 +53,13 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`99cc7ff27aadeddb34bb9c9255599263b927d182`, derived from the upstream revision
+`c6c479dbd98e6ae6294244ff52dea05dda886125`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,
-`.hem` name preservation, the x86 and SSE operations reached by invoking the
+`.hem` name preservation, bounded `DLL_PROCESS_DETACH` execution before a
+portable machine is discarded, the x86 and SSE operations reached by invoking the
 generated fixture (including complete `SETcc` and 32-bit `CMOVcc`), bounded
 Windows-1252 and UTF-8 conversion, and loaded-module ranges for callback
 validation. It now includes checked external-PE preflight, resolves the fibers
@@ -66,7 +67,8 @@ API-set contract internally without a host filesystem read, and implements the
 fixture-reached `MOVUPS`, `MOVDQA`, `PXOR`, `MOVQ`, `PCMPEQB`, `PAND`, `PANDN`,
 `POR`, `MOVDQU`, `MOVSS`, `MOVLHPS`, and `SHUFPS` operations. The fork also
 corrects the `NEG` sign and overflow flags required by the fixture's signed
-decimal formatter. The x86 dispatcher accepts a host-selected Win32 service
+decimal formatter and implements fiber-local storage used by the MSVC 14.44
+runtime. The x86 dispatcher accepts a host-selected Win32 service
 allowlist and reports unlisted services, unknown shim references, malformed
 syscall stacks, and an exhausted scheduler as stable machine errors instead of
 entering incomplete handlers or panicking. The original-module entry point
@@ -76,8 +78,10 @@ Win32 service allowlists. The profiles cover PeEntryPointHere 1.05, XorBlock
 1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
 pair. The fork also exposes bounded clipboard allocations to the host without
 giving the guest access to the native clipboard. A separate generated fixture
-profile adds only the 16 deterministic compiler-runtime services its regression
-reaches.
+profile adds only the 27 deterministic compiler-runtime services its regression
+reaches, including the four fiber-local storage calls and Windows-1252
+character classification reached by the native-link Windows CI artifact, plus
+the fixture's own module path query.
 Guest heap exhaustion and invalid, duplicate, or oversized allocation requests
 return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation
 when it cannot reserve a replacement. A shared bulk-memory counter charges each
@@ -86,8 +90,9 @@ over-limit iteration, even when another guest thread consumed the earlier work.
 
 The generated DLL regression is intentionally ignored by an ordinary host
 test because its `i686-pc-windows-msvc` artifact is not present on every host.
-After building the fixture with the existing Windows CI command, run it
-explicitly rather than accepting a silent skip:
+The Windows native CI job builds that fixture and explicitly runs the ignored
+test through the portable runtime. After building the fixture with the same
+command locally, run it explicitly rather than accepting a silent skip:
 
 ```console
 HIEWBIE_PORTABLE_HEM_FIXTURE=target/i686-pc-windows-msvc/debug/hiewbie_hem_fixture.dll \

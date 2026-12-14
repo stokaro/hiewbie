@@ -149,6 +149,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot build the 32-bit helper and fixture.' }
           $env:HIEWBIE_HEM_HOST = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie-hem-host.exe).Path
           $env:HIEWBIE_HEM_FIXTURE = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll).Path
+          $env:HIEWBIE_PORTABLE_HEM_FIXTURE = $env:HIEWBIE_HEM_FIXTURE
+          cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
+          if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not qualify the generated ABI fixture.' }
           cargo test --locked -p hiewbie --test hem_cli
           if ($LASTEXITCODE -ne 0) { throw 'The HEM fixture tests failed.' }
           # The F11 tests drive the terminal editor with the same fixture.
@@ -184,6 +187,14 @@ jobs:
           $env:HIEWBIE_HEM_FIXTURE = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/debug/hiewbie_hem_fixture.dll).Path
           cargo test --locked -p hiewbie --test hem_cli
           if ($LASTEXITCODE -ne 0) { throw 'The HEM fixture tests failed with the debug helper.' }
+      - name: Retain the native-link HEM fixture after a failure
+        if: ${{ failure() && matrix.target == 'x86_64-pc-windows-msvc' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hem-fixture-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll
+          if-no-files-found: error
+          retention-days: 3
       - name: Run the text assembler evaluation
         run: |
           cargo fmt --manifest-path experiments/assembler/Cargo.toml -- --check

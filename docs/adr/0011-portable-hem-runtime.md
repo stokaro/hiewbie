@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`1a80f71482789ba7ec15ab3338654610ff0ace4e`. Maintaining the narrow fork
+`c6c479dbd98e6ae6294244ff52dea05dda886125`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -43,9 +43,12 @@ module replay, transaction and failure tests, and target-specific evidence.
 Unknown services fail visibly. The adapter does not grant arbitrary files,
 network, processes, devices, console, GUI, dynamic libraries, HEM-to-HEM calls,
 managed runtimes, or scripting engines merely because a DLL requests them.
-The generated Rust fixture has a separate named Win32 profile. It adds 16
+The generated Rust fixture has a separate named Win32 profile. It adds 27
 deterministic compiler-runtime services to the 22-service XorBlock
-profile; those additions do not broaden the default used for an original DLL.
+profile, including the four fiber-local storage calls and Windows-1252
+character classification reached by the native-link Windows CI artifact, plus
+the fixture's own module path query; those additions do not broaden the default
+used for an original DLL.
 
 Defer static x86-to-Wasm translation. The pinned ARET route failed at its
 shared WASI runtime before producing a Wasm artifact. The pinned Theseus
@@ -106,7 +109,7 @@ unobserved; those two portable cases use independently asserted expected state.
 | --- | --- | --- |
 | ARET static translation | All seven upstream fixtures failed at the shared WASI runtime. The generated HEM DLL was then accepted by the PE loader, but its exported `Hem_Load` was not recovered and the `--entry` Wasm attempt stopped before C generation | Defer |
 | Theseus static translation | Its previously translated WinAPI example printed `hello` in Chromium 159. Feeding the generated HEM DLL to `tc` stopped at the command boundary because `.dll` is not an accepted input suffix | Defer |
-| retrowin32 pure-Rust interpreter | Generated HEM ABI fixture, unchanged PeEntryPointHere and XorBlock, native hosts and Chromium worker; the maintained fork separately loads, registers, invokes, and unloads the generated fixture and user-supplied original modules on macOS arm64 | Selected implementation foundation; production qualification remains open |
+| retrowin32 pure-Rust interpreter | Generated HEM ABI fixture, unchanged PeEntryPointHere and XorBlock, native hosts and Chromium worker; the maintained fork separately loads, registers, invokes, runs the HEM unload callback and `DLL_PROCESS_DETACH`, and retires the generated fixture and user-supplied original modules on macOS arm64 | Selected restricted production foundation; frontend and broader corpus qualification remain open |
 | Unicorn 2.1.4 | Unchanged PeEntryPointHere on macOS arm64 and Linux x86-64 through six implemented gateway operations; an accepted run makes seven calls | Development oracle only |
 
 ### Production implementation
@@ -119,15 +122,20 @@ generated fixture and the two opt-in original modules ran in a native macOS
 arm64 process while the fork interpreted the guest x86-32 code; it used no
 Windows, Wine, Rosetta, or guest OS.
 
-The runtime exposes only an in-memory, read-only copy of the selected module.
-It denies filesystem writes and enumeration, GUI, audio, and other host
-authority through the engine host. Its current default ceilings are 16 MiB for
-the selected module, 64 MiB of guest memory, a separate 64 KiB gateway heap,
+The runtime exposes only in-memory, read-only copies of the selected
+exact-profile modules. It denies filesystem writes and enumeration, GUI,
+audio, and other host authority through the engine host. The child checks the path count before it
+opens an image, reads at most 16 MiB from each image, retains at most nine
+qualified images and 64 MiB of aggregate raw image data, and repeats those
+checks inside the runtime before PE mapping. Its current default ceilings also
+include 64 MiB of guest memory, a separate 64 KiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
 instructions, 16,384 total host calls, 64 MiB of cumulative x86 string-operation
 memory work, 16,384 HEM gateway callbacks, 16,384 guest line callbacks,
-1,000,000 scheduler steps in each of the initialization, command-execution,
-and teardown phases, and 64 KiB of captured stdout. Initialization shares one
+10,016,385 scheduler steps in each of the initialization, command-execution,
+and teardown phases, and 64 KiB of captured stdout. The Kiewtai profile raises
+only its instruction, host-call, and execution-step ceilings to its measured
+requirements. Initialization shares one
 cumulative phase budget between DLL loading and `Hem_Load`; each command gets
 one execution budget, and explicit unload gets a separate teardown budget.
 Limit diagnostics name the phase that stopped. The gateway heap is
@@ -151,8 +159,10 @@ creation, and then let that artifact reach only its own declared HEM services.
 The file name does not select or widen a profile. These workflows include the
 bounded guest heap. PeEntryPointHere admits no Win32 service; XorBlock admits
 only the 22 services reached by its measured scenarios. The separate generated
-fixture profile adds 16 deterministic services reached during Rust runtime
-initialization. A service
+fixture profile adds 27 deterministic services reached during Rust runtime
+initialization, including the four fiber-local storage calls and Windows-1252
+character classification reached by the native-link Windows CI artifact, plus
+the fixture's own module path query. A service
 outside the selected profile, a module whose bytes do not match its selected
 profile, an unknown shim reference, or a machine with no runnable CPU produces
 a stable error before an incomplete handler can run. The default gateway
@@ -161,9 +171,10 @@ profile still denies every HEM service.
 The separate `hiewbie-hem-portable-host` binary now owns the interpreter in a
 child process and speaks the same framed `FromHelper`/`ToHelper` protocol as
 the native Windows helper. It emits only owned requests and blocks the guest
-until the parent sends the corresponding typed reply. The child gives
-initialization, each entry call, and teardown 120 seconds of cumulative active
-guest execution. Typed gateway round trips pause that active budget and have a
+until the parent sends the corresponding typed reply. The child gives image
+selection and bounded reads, initialization, each entry call, and teardown 120
+seconds of cumulative active execution. Typed gateway round trips pause that
+active budget and have a
 separate 600-second reply deadline. Either deadline emits a stable diagnostic
 and exits the child with status 124, so a stuck guest cannot retain the editor's
 runtime boundary. A default regression
@@ -216,8 +227,8 @@ universal candidate joins and revalidates the tested slices. Linux and FreeBSD
 minimum-runtime guests execute the typed child protocol with an unqualified
 generated module, without claiming a public-module replay. The child now owns
 automatic active-execution and gateway-reply deadlines for initialization,
-entry, and teardown. #516 still owns the remaining runtime failure classes,
-#517 owns the browser worker and repeated-prompt/
+entry, and teardown. The #516 runtime regressions cover every admitted failure
+class and the bounded DLL process-detach lifecycle. #517 owns the browser worker and repeated-prompt/
 cross-boundary callback qualification, and #609 owns per-module platform
 evidence, corpus expansion, and profile accounting.
 
@@ -342,7 +353,7 @@ also implements and unit-tests the fixture-reached XMM operations `MOVUPS`,
 `MOVLHPS`, and `SHUFPS`. Its x86 dispatcher now has a host-selected Win32
 allowlist and turns unlisted services and unknown shim references into stable
 errors before dispatch. The original-module profile admits only the 22
-dynamically measured services; the generated fixture's 16 additions live in a
+dynamically measured services; the generated fixture's 21 additions live in a
 separate named profile. The other six historical panic-stub imports therefore
 remain unsupported and unreachable in the original-module profile; they are
 not qualified as implementations.
@@ -376,8 +387,9 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
 | FreeBSD x86-64 / arm64 | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
 
-An untested portable-interpreter row remains part of #516 qualification. It is not silently removed
-because a dependency or hosted runner lacks support.
+Untested portable-interpreter rows remain visible and are not silently removed
+because a dependency or hosted runner lacks support. #609 owns additional
+per-module rows; #572 separately owns Windows ARM64 qualification.
 
 ## Required production adapter and transaction boundary
 
@@ -426,12 +438,12 @@ the same host-to-guest path without HEM packet translation.
 
 The initial production profile therefore defers repeated prompts and recursive
 guest callbacks that re-enter HiewGate. Its current callback depth of one
-rejects recursive gateway entry rather than simulating support. #516 and #517
-must add the remaining paths, separate prompt wait time from active execution time,
-reject a late reply to a retired worker or ticket, qualify deeper callback
-recursion, and retain module state only within an explicit instance. Worker
-termination must reset it. Document rollback must not pretend to roll back
-module globals.
+rejects recursive gateway entry rather than simulating support. #517 owns the
+remaining UI paths, late replies to retired workers or tickets, and deeper
+callback recursion. The restricted runtime already separates gateway wait from
+active execution, retains module state only within an explicit child instance,
+and resets that state when the child ends. Document rollback does not pretend
+to roll back module globals.
 
 ## Decision adoption
 
@@ -453,20 +465,23 @@ prompt wait, 500,000 guest instructions, 64 KiB of combined output/logging,
 reads, and 32 open callbacks. Its Wasm memory maximum is 320 MiB.
 
 These are experiment limits, not automatically sufficient production limits.
-The production-crate checkpoint now separately bounds guest memory, gateway
-heap, cumulative requested document I/O, instructions, host calls, x86 string
-operation memory work, scheduler steps for initialization/execution/teardown,
-gateway callback count/depth, and captured stdout; prompt-wait and
-supervised-process budgets remain open. The bulk-memory counter is shared by
-every guest thread and charges each byte read or written by `REP` string
-instructions before the next iteration. This closes the gap demonstrated by a
+The production-crate checkpoint now separately bounds input images, guest
+memory, gateway heap, cumulative requested document I/O, instructions, host
+calls, x86 string operation memory work, scheduler steps for initialization/execution/teardown,
+gateway callback count/depth, and captured stdout. The child additionally
+enforces separate active-execution and gateway-reply deadlines; frontend
+cancellation and late-ticket handling remain under #517. The bulk-memory
+counter is shared by every guest thread and charges each byte read or written
+by `REP` string instructions before the next iteration. This closes the gap demonstrated by a
 2 MiB `REP STOSB`, which one instruction counter could not bound.
 The browser artifact is 2,075,504 bytes and used about 258 MiB of Wasm linear
-memory in the six original-module cases. #516 and #517 must add smaller guest
-memory, malformed relocation/import coverage, callback depth, teardown, browser
-process measurements, and target packaging before enabling the adapter; #516
-owns the runtime limits and native matrix, while #517 owns the native/browser UI
-bridge and browser measurements.
+memory in the six original-module cases. The production path uses a smaller
+64 MiB guest address space, rejects malformed loader inputs, bounds callback
+depth, recovers from teardown failures, runs both the HEM unload callback and
+Windows process detach, and packages same-target helpers on the supported Unix
+targets. #517 owns the native/browser UI bridge, repeated prompts, recursive
+gateway reentry, and browser measurements; #609 owns broader corpus and
+per-platform module qualification.
 
 The generated native HEM lifecycle was also measured through the exact
 retrowin32 x86-emu CLI on macOS arm64. A cold process took 83.5 ms; 100
@@ -518,9 +533,9 @@ hashes, and retain only metadata and independently generated expected results.
 
 - #253 currently owns the native Windows host and shared request/reply protocol.
   It does not own a portable interpreter backend or a browser worker.
-- [#516](https://github.com/stokaro/hiewbie/issues/516) owns the restricted
-  portable x86/PE runtime, HEM gateway, optional packaging/provenance, and the
-  remaining native-host qualification matrix.
+- [#516](https://github.com/stokaro/hiewbie/issues/516) delivered the restricted
+  portable x86/PE runtime, HEM gateway, optional packaging/provenance, bounded
+  lifecycle, and visible native-host evidence matrix.
 - [#517](https://github.com/stokaro/hiewbie/issues/517) owns the shared native
   terminal and browser transaction/UI bridge, asynchronous dialogs, F11
   diagnostics, browser worker/packaging, and frontend runtime qualification.
@@ -528,10 +543,10 @@ hashes, and retain only metadata and independently generated expected results.
   cited as open implementation owners. Their completed contracts remain inputs
   that any future runtime must preserve.
 
-The two implementation stories have explicit production outcomes and automated
+The implementation stories have explicit production outcomes and automated
 acceptance criteria; they are not research placeholders. #159 owns this
-completed research decision. Its completion does not close or imply completion
-of #253, #516, or #517.
+completed research decision. Completing the restricted #516 runtime does not
+imply completion of #253, #517, or the broader #609 corpus qualification.
 
 ## Consequences
 
