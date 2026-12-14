@@ -224,6 +224,13 @@ def qualify(options: argparse.Namespace) -> dict:
         },
         "result": {"status": "failed", "checks": {}},
     }
+    if artifact["build"].get("legacy_hem"):
+        report["hem_fixture"] = {
+            "id": "packaged-original-hem-replay-v1",
+            "path": "scripts/hem_browser_smoke.mjs",
+            "sha256": digest(ROOT / "scripts/hem_browser_smoke.mjs"),
+            "required_checks": ["legacy_hem"],
+        }
     if hem_evidence:
         report["hem_evidence"] = hem_evidence
     log = options.log or options.output.with_suffix(".log")
@@ -273,46 +280,81 @@ def qualify(options: argparse.Namespace) -> dict:
             command.append("--no-sandbox")
         environment = dict(os.environ)
         environment.update({"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
-        environment.update({name: str(path) for name, path in hem_paths.items() if path is not None})
-        try:
-            replay = subprocess.run(
-                command,
-                cwd=ROOT,
-                env=environment,
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                timeout=options.timeout,
-            )
-        except subprocess.TimeoutExpired as error:
-            output = error.stdout or ""
-            if isinstance(output, bytes):
-                output = output.decode("utf-8", "replace")
-            log.write_text(output)
-            report["result"].update({"log": log.name, "log_sha256": digest(log)})
-            print_log_tail(log, output)
-            raise RuntimeError(
-                f"Packaged replay did not finish in {options.timeout} seconds"
-            ) from error
-        log.write_text(replay.stdout)
+        report["result"]["log"] = log.name
+        report["result"]["replays"] = {}
+
+        def run_replay(name: str, replay_command: list[str], replay_log: pathlib.Path):
+            try:
+                result = subprocess.run(
+                    replay_command,
+                    cwd=ROOT,
+                    env=environment,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    timeout=options.timeout,
+                )
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or ""
+                if isinstance(output, bytes):
+                    output = output.decode("utf-8", "replace")
+                replay_log.write_text(output)
+                report["result"]["replays"][name] = {
+                    "log": replay_log.name,
+                    "log_sha256": digest(replay_log),
+                    "status": "timed_out",
+                }
+                print_log_tail(replay_log, output)
+                raise RuntimeError(
+                    f"{name} replay did not finish in {options.timeout} seconds"
+                ) from error
+            replay_log.write_text(result.stdout)
+            report["result"]["replays"][name] = {
+                "exit_code": result.returncode,
+                "log": replay_log.name,
+                "log_sha256": digest(replay_log),
+                "status": "passed" if result.returncode == 0 else "failed",
+            }
+            if result.returncode:
+                print_log_tail(replay_log, result.stdout)
+                raise RuntimeError(f"{name} replay exited {result.returncode}")
+            return result.stdout
+
+        outputs = [run_replay("editor", command, log)]
+        if artifact["build"].get("legacy_hem"):
+            hem_log = log.with_name(f"{log.stem}.hem{log.suffix}")
+            hem_command = [
+                str(options.node),
+                str(ROOT / "scripts/hem_browser_smoke.mjs"),
+                str(options.archive),
+                str(options.browser),
+                *(str(hem_paths[name]) for name in (
+                    "HIEWBIE_HEM_PE_ENTRY",
+                    "HIEWBIE_HEM_PE_INPUT",
+                    "HIEWBIE_HEM_XOR_BLOCK",
+                    "HIEWBIE_HEM_XOR_INPUT",
+                )),
+            ]
+            if options.disable_browser_sandbox:
+                hem_command.append("--no-sandbox")
+            outputs.append(run_replay("legacy_hem", hem_command, hem_log))
+        combined_output = "\n".join(outputs)
         checks = {
-            name: marker in replay.stdout for name, marker in replay_markers.items()
+            name: marker in combined_output for name, marker in replay_markers.items()
         }
         report["result"].update(
             {
-                "exit_code": replay.returncode,
+                "exit_code": 0,
                 "checks": checks,
                 "log": log.name,
                 "log_sha256": digest(log),
                 "screenshot": options.screenshot.name,
             }
         )
-        if replay.returncode or not all(checks.values()):
-            print_log_tail(log, replay.stdout)
+        if not all(checks.values()):
+            print_log_tail(log, combined_output)
             missing = [name for name, passed in checks.items() if not passed]
-            raise RuntimeError(
-                f"Packaged replay exited {replay.returncode}; missing checks: {missing}"
-            )
+            raise RuntimeError(f"Packaged replay is missing checks: {missing}")
         if not options.screenshot.is_file():
             raise RuntimeError("Packaged replay did not retain its edit screenshot.")
         report["result"].update(

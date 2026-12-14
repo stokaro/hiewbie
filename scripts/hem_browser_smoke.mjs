@@ -1,0 +1,344 @@
+// Replay qualified original HEM modules in the packaged browser editor.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+import online from "../online-worker.mjs";
+
+const [archive, chrome = "google-chrome", peEntry, peInput, xorBlock, xorInput, sandboxOption] =
+    process.argv.slice(2);
+if (![archive, peEntry, peInput, xorBlock, xorInput].every(Boolean)) {
+    throw new Error("Usage: node scripts/hem_browser_smoke.mjs ARCHIVE CHROME PE_ENTRY PE_INPUT XOR_BLOCK XOR_INPUT [--no-sandbox]");
+}
+if (sandboxOption !== undefined && sandboxOption !== "--no-sandbox") {
+    throw new Error(`Unsupported browser launch option: ${sandboxOption}`);
+}
+
+async function poll(label, predicate, timeout = 30_000) {
+    const deadline = Date.now() + timeout;
+    let failure;
+    while (Date.now() < deadline) {
+        try {
+            const result = await predicate();
+            if (result) return result;
+            failure = undefined;
+        } catch (error) {
+            failure = error;
+        }
+        await delay(35);
+    }
+    throw new Error(`Timed out waiting for ${label}${failure ? `: ${failure.message}` : ""}`);
+}
+
+const directory = await mkdtemp(join(tmpdir(), "hiewbie-hem-browser-"));
+const site = join(directory, "site");
+const profile = join(directory, "profile");
+const downloads = join(directory, "downloads");
+const requests = [];
+const assets = new Map([
+    ["/", ["index.html", "text/html"]],
+    ["/terminal.css", ["terminal.css", "text/css"]],
+    ["/terminal.mjs", ["terminal.mjs", "text/javascript"]],
+    ["/shell.mjs", ["shell.mjs", "text/javascript"]],
+    ["/actions.mjs", ["actions.mjs", "text/javascript"]],
+    ["/context-menu.mjs", ["context-menu.mjs", "text/javascript"]],
+    ["/worker.mjs", ["worker.mjs", "text/javascript"]],
+    ["/hem-worker.mjs", ["hem-worker.mjs", "text/javascript"]],
+    ["/edit-spool.mjs", ["edit-spool.mjs", "text/javascript"]],
+    ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
+    ["/hiewbie_hem_browser.wasm", ["hiewbie_hem_browser.wasm", "application/wasm"]],
+    ["/build-info.json", ["build-info.json", "application/json"]],
+    ["/assets/favicon.svg", ["assets/favicon.svg", "image/svg+xml"]],
+    ["/assets/instrument-sans-var-latin.woff2", ["assets/instrument-sans-var-latin.woff2", "font/woff2"]],
+    ["/assets/ibm-plex-mono-400-latin.woff2", ["assets/ibm-plex-mono-400-latin.woff2", "font/woff2"]],
+    ["/assets/ibm-plex-mono-400-symbols.woff2", ["assets/ibm-plex-mono-400-symbols.woff2", "font/woff2"]],
+]);
+const server = createServer(async (request, response) => {
+    requests.push([request.method, request.url]);
+    const asset = assets.get(request.url);
+    if (!asset || request.method !== "GET") {
+        response.writeHead(404).end();
+        return;
+    }
+    try {
+        const [path, mime] = asset;
+        const { headers } = await online.fetch(new Request(`https://online.hiewbie.com${request.url}`),
+            { ASSETS: { fetch: async () => new Response() } });
+        response.writeHead(200, {
+            "Content-Type": mime,
+            "Content-Security-Policy": headers.get("Content-Security-Policy"),
+            "Cross-Origin-Opener-Policy": headers.get("Cross-Origin-Opener-Policy"),
+            "Cross-Origin-Embedder-Policy": headers.get("Cross-Origin-Embedder-Policy"),
+            "Cross-Origin-Resource-Policy": headers.get("Cross-Origin-Resource-Policy"),
+        }).end(await readFile(join(site, path)));
+    } catch (error) {
+        response.writeHead(500).end(String(error));
+    }
+});
+
+let browser;
+let socket;
+let closeBrowser;
+let stderr = "";
+try {
+    await mkdir(site);
+    await mkdir(downloads);
+    execFileSync("unzip", ["-q", resolve(archive), "-d", site], { timeout: 15_000 });
+
+    const peOriginal = await readFile(resolve(peInput));
+    const xorOriginal = await readFile(resolve(xorInput));
+    const peFixture = join(directory, "portable-pe.exe");
+    const xorFixture = join(directory, "portable-xor.bin");
+    await writeFile(peFixture, peOriginal);
+    await writeFile(xorFixture, xorOriginal);
+
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}`;
+    browser = spawn(chrome, [
+        "--headless", ...(sandboxOption ? [sandboxOption] : []),
+        "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+        "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank",
+    ], { stdio: ["ignore", "ignore", "pipe"] });
+    browser.on("error", (error) => { stderr = error.message; });
+    browser.stderr.setEncoding("utf8").on("data", (message) => {
+        stderr = (stderr + message).slice(-4000);
+    });
+    const debugPort = await poll("Chromium's debugging endpoint", async () => {
+        if (browser.exitCode !== null) throw new Error(`Chromium exited with ${browser.exitCode}`);
+        try {
+            return Number((await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]);
+        } catch {
+            return 0;
+        }
+    });
+    const tabs = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
+    const tab = tabs.find((entry) => entry.type === "page");
+    assert(tab, "Chromium opened a page target");
+    const endpoint = new URL(tab.webSocketDebuggerUrl);
+    assert.equal(endpoint.origin, `ws://127.0.0.1:${debugPort}`);
+    socket = new WebSocket(endpoint);
+    await once(socket, "open", { signal: AbortSignal.timeout(15_000) });
+    let nextId = 1;
+    let pending;
+    const browserActions = [];
+    socket.addEventListener("message", ({ data }) => {
+        const message = JSON.parse(data);
+        if (message.method === "Network.requestWillBeSent") browserActions.push(message.params.request);
+        if (!pending || message.id !== pending.id) return;
+        const command = pending;
+        pending = undefined;
+        clearTimeout(command.timer);
+        if (message.error) command.reject(new Error(`${command.method}: ${message.error.message}`));
+        else command.fulfill(message.result);
+    });
+    function cdp(method, params = {}) {
+        assert.equal(pending, undefined, "The smoke test sends one DevTools command at a time");
+        const id = nextId++;
+        return new Promise((fulfill, reject) => {
+            const timer = setTimeout(() => {
+                pending = undefined;
+                reject(new Error(`Chromium did not respond to ${method}`));
+            }, 20_000);
+            pending = { id, method, timer, fulfill, reject };
+            try {
+                socket.send(JSON.stringify({ id, method, params }));
+            } catch (error) {
+                clearTimeout(timer);
+                pending = undefined;
+                reject(error);
+            }
+        });
+    }
+    closeBrowser = () => cdp("Browser.close");
+    async function evaluate(expression) {
+        const result = await cdp("Runtime.evaluate", {
+            expression, awaitPromise: true, returnByValue: true, userGesture: true,
+        });
+        if (result.exceptionDetails) {
+            throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+        }
+        return result.result.value;
+    }
+    const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
+    const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const clickFormButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
+    const clickLabel = (label) => click(`#keys [aria-label="${label}"]`);
+    const key = (value) => evaluate(`(() => {
+        const options = { key: ${JSON.stringify(value)}, bubbles: true, cancelable: true };
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", options));
+        document.activeElement.dispatchEvent(new KeyboardEvent("keyup", options));
+    })()`);
+    const cdpKey = async (value, code, modifiers) => {
+        const windowsVirtualKeyCode = code.charCodeAt(3);
+        const event = { key: value, code, modifiers, windowsVirtualKeyCode };
+        await cdp("Input.dispatchKeyEvent", { ...event, type: "rawKeyDown" });
+        await cdp("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+    };
+    async function setFileInput(selector, paths) {
+        const { root } = await cdp("DOM.getDocument");
+        const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
+        assert(nodeId, `File input ${selector} exists`);
+        await cdp("DOM.setFileInputFiles", { nodeId, files: paths });
+    }
+    async function selectFile(path) {
+        await setFileInput("#file", [path]);
+        const name = basename(path);
+        await poll(`the ready ${name} editor session`, () => evaluate(`
+            document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
+            document.querySelector("#position").textContent.length > 0 &&
+            !document.querySelector("#status").textContent.includes("Opening the local file")
+        `));
+    }
+    async function mode(name) {
+        await clickLabel("F4 Mode");
+        await poll("mode selector", async () => (await text("#dialog-title")) === "Mode");
+        await clickFormButton(name);
+        await poll(`${name} mode`, async () => (await text("#position")).includes(` ${name} `));
+    }
+    async function goTo(offset) {
+        await clickLabel("F5 Goto");
+        await poll("Goto prompt", async () => (await text("#dialog-title")) === "Goto");
+        await evaluate(`(() => {
+            const input = document.querySelector("#dialog-form input");
+            input.value = ${JSON.stringify(offset)};
+            input.form.requestSubmit();
+        })()`);
+        await poll(`offset ${offset}`, async () => (await text("#position"))
+            .includes(offset.toUpperCase().padStart(16, "0")));
+    }
+    async function loadHem(path) {
+        await click("#extension-menu");
+        await poll("the Extensions panel", async () => (await text("#dialog-title")) === "Extensions");
+        assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hem"]').disabled`), false);
+        await setFileInput('#dialog-form input[accept=".hem"]', [resolve(path)]);
+    }
+    async function savePatchedCopy(name, length) {
+        await click("#shell-download");
+        await poll("the patched-copy link", () => evaluate(`(() => {
+            const link = document.querySelector("#download");
+            return !link.hidden && link.download === ${JSON.stringify(`${name}.patched`)};
+        })()`));
+        await click("#download");
+        const path = join(downloads, `${name}.patched`);
+        const bytes = await poll(`downloaded ${name}.patched`, async () => {
+            const value = await readFile(path).catch(() => null);
+            return value?.length >= length ? value : null;
+        });
+        await rm(path);
+        return bytes;
+    }
+    async function applyProposal(moduleName) {
+        await poll(`${moduleName} review`, () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            [...document.querySelectorAll("#dialog-form button")]
+                .some((button) => button.textContent === "Apply")
+        `));
+        await clickFormButton("Apply");
+        await poll(`the applied ${moduleName} transaction`, () => evaluate(`
+            document.querySelector("#popup").hidden &&
+            ["PENDING EDITS", "MODIFIED"].includes(document.querySelector("#edit-state").textContent)
+        `));
+    }
+
+    await cdp("Page.enable");
+    await cdp("Network.enable");
+    await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+    await cdp("Page.navigate", { url: base });
+    await poll("the isolated legacy editor", () => evaluate(`
+        globalThis.crossOriginIsolated === true &&
+        document.querySelector("#status")?.textContent.includes("Choose a local binary")
+    `));
+
+    await selectFile(peFixture);
+    await mode("Code");
+    await goTo("500");
+    await loadHem(peEntry);
+    await poll("PeEntryPointHere confirmation", () => evaluate(`
+        !document.querySelector("#popup").hidden &&
+        [...document.querySelectorAll("#dialog-form button")]
+            .some((button) => button.textContent === "Enter")
+    `));
+    await clickFormButton("Enter");
+    await applyProposal("PeEntryPointHere");
+
+    const expectedPe = Buffer.from(peOriginal);
+    const peHeader = expectedPe.readUInt32LE(0x3c);
+    const optional = peHeader + 24;
+    const sections = optional + expectedPe.readUInt16LE(peHeader + 20);
+    let entryRva;
+    for (let index = 0; index < expectedPe.readUInt16LE(peHeader + 6); index++) {
+        const section = sections + index * 40;
+        const rawSize = expectedPe.readUInt32LE(section + 16);
+        const raw = expectedPe.readUInt32LE(section + 20);
+        if (raw <= 0x500 && 0x500 < raw + rawSize) {
+            entryRva = expectedPe.readUInt32LE(section + 12) + 0x500 - raw;
+            break;
+        }
+    }
+    assert.notEqual(entryRva, undefined, "the PeEntryPointHere cursor is outside every section");
+    expectedPe.writeUInt32LE(entryRva, optional + 16);
+    assert.deepEqual(await savePatchedCopy("portable-pe.exe", peOriginal.length), expectedPe);
+    await cdpKey("z", "KeyZ", 2);
+    assert.deepEqual(await savePatchedCopy("portable-pe.exe", peOriginal.length), peOriginal);
+    await cdpKey("y", "KeyY", 2);
+    assert.deepEqual(await savePatchedCopy("portable-pe.exe", peOriginal.length), expectedPe);
+
+    await selectFile(xorFixture);
+    await mode("Hex");
+    await goTo("10");
+    await key("*");
+    await goTo("1F");
+    await key("*");
+    await poll("the marked XorBlock range", async () => (await text("#status")).includes("Block marked"));
+    await loadHem(xorBlock);
+    await poll("XorBlock input", () => evaluate('Boolean(document.querySelector("#dialog-form input"))'));
+    await evaluate(`(() => {
+        const input = document.querySelector("#dialog-form input");
+        input.value = "FF";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await clickFormButton("Enter");
+    await applyProposal("XorBlock");
+    const expectedXor = Buffer.from(xorOriginal);
+    for (let offset = 0x10; offset < 0x20; offset++) expectedXor[offset] ^= 0xff;
+    assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorOriginal.length), expectedXor);
+    await cdpKey("z", "KeyZ", 2);
+    assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorOriginal.length), xorOriginal);
+    await cdpKey("y", "KeyY", 2);
+    assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorOriginal.length), expectedXor);
+
+    assert.deepEqual(await readFile(peFixture), peOriginal);
+    assert.deepEqual(await readFile(xorFixture), xorOriginal);
+    assert(requests.some(([, url]) => url === "/hem-worker.mjs"));
+    assert(requests.some(([, url]) => url === "/hiewbie_hem_browser.wasm"));
+    assert(browserActions.every(({ method, url }) =>
+        method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
+    assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
+    console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock in the dedicated portable worker, applied exact reference bytes through one review, and preserved one Undo/Redo transaction and both source files.");
+} catch (error) {
+    process.stderr.write(stderr);
+    throw error;
+} finally {
+    if (browser && browser.exitCode === null && browser.signalCode === null && closeBrowser) {
+        await Promise.race([closeBrowser().catch(() => undefined), delay(1000)]);
+    }
+    socket?.close();
+    if (browser && browser.exitCode === null && browser.signalCode === null) {
+        browser.kill();
+        await Promise.race([once(browser, "exit"), delay(3000)]);
+        if (browser.exitCode === null && browser.signalCode === null) {
+            browser.kill("SIGKILL");
+            await Promise.race([once(browser, "exit"), delay(3000)]);
+        }
+    }
+    browser?.stderr?.destroy();
+    server.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}

@@ -179,6 +179,14 @@ function stopHem() {
     hemClosing = undefined;
 }
 
+function unloadHem(ticket) {
+    if (!hemWorker || ticket !== hemTicket || hemClosing !== undefined) {
+        throw new Error("The portable HEM run changed.");
+    }
+    hemClosing = ticket >>> 0;
+    hemWorker.postMessage({ kind: "unload" });
+}
+
 function receiveHemFrame(frame, exchange) {
     const bytes = frame instanceof ArrayBuffer ? new Uint8Array(frame) : frame;
     const state = hemMessage(bytes);
@@ -929,20 +937,18 @@ self.onmessage = async ({ data: message }) => {
                 throw new Error("The portable HEM proposal could not be applied.");
             }
             sessionModified = true;
+            unloadHem(message.ticket);
             publish();
             break;
         case "hem_discard":
             if (!wasm.hx_hem_discard(message.ticket >>> 0)) {
                 throw new Error("The portable HEM proposal could not be discarded.");
             }
+            unloadHem(message.ticket);
             publish();
             break;
         case "hem_close":
-            if (!hemWorker || message.ticket !== hemTicket || hemClosing !== undefined) {
-                throw new Error("The portable HEM run changed.");
-            }
-            hemClosing = message.ticket >>> 0;
-            hemWorker.postMessage({ kind: "unload" });
+            unloadHem(message.ticket);
             break;
         case "extension_file": {
             const { file, index, argument } = message;
