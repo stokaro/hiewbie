@@ -23,6 +23,7 @@ use hiewbie_core::{
     MAX_READ_BYTES, ViewMode,
 };
 use hiewbie_hem::abi::{self, Invocation, action, find, names, status};
+use hiewbie_hem::portable::ResourcePolicy;
 use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Module, Reply, Request, ToHelper};
 
 use crate::hem_labels::{Call, Existing, Labels};
@@ -141,7 +142,12 @@ impl Session {
     /// Starts the helper and loads the module, then each peer that may serve
     /// its Hem2Hem calls. Calls during loading get an error result, because no
     /// invocation is under way.
-    pub(crate) fn start(helper: &Path, module: &Path, peers: &[PathBuf]) -> Result<Self, String> {
+    pub(crate) fn start(
+        helper: &Path,
+        module: &Path,
+        peers: &[PathBuf],
+        policy: &ResourcePolicy,
+    ) -> Result<Self, String> {
         // The loader resolves the module's own DLLs next to an absolute path.
         let absolute = |path: &Path| {
             std::path::absolute(path)
@@ -158,6 +164,12 @@ impl Session {
         if let Ok(editor) = std::env::current_exe() {
             process.env(wire::EDITOR_VARIABLE, editor);
         }
+        #[cfg(not(windows))]
+        process
+            .arg(hiewbie_hem::portable::ARGUMENT)
+            .arg(policy.encode().map_err(|error| error.to_string())?);
+        #[cfg(windows)]
+        let _ = policy;
         process
             .arg(&module)
             .args(&peer_paths)

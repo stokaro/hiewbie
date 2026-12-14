@@ -1,11 +1,12 @@
 //! Run one original HEM module on a file without a terminal.
 //!
-//! The module runs as native Windows code with the user's rights, in the
-//! 32-bit helper. Its questions take the answers given on the command line in
-//! order. What it writes leaves the process only as a new file named with
+//! On Windows x64 the module runs as native code in the 32-bit helper. Other
+//! native hosts use the restricted portable interpreter in a child process.
+//! Its questions take the answers given on the command line in order. What it
+//! writes leaves the process only as a new file named with
 //! `--extension-copy`; the input file is never written.
 
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,6 +14,7 @@ use std::time::Duration;
 use hiewbie::file::{FileSource, SaveJob};
 use hiewbie_core::{Command, Document, Editor, FileOffset};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
+use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request as Asked};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -51,8 +53,9 @@ pub(super) struct Request {
     pub(super) json: bool,
 }
 
-/// The most peers one run loads; the helper enforces the same limit.
-pub(super) const MAX_PEERS: usize = 16;
+/// The most peers the CLI parser accepts. The selected resource policy may
+/// impose a lower effective limit before the helper opens any module.
+pub(super) const MAX_PEERS: usize = portable::MAX_MODULE_COUNT as usize - 1;
 
 /// One question the module asked and what it received.
 #[derive(Serialize)]
@@ -71,6 +74,11 @@ struct Report {
     /// The modules loaded to serve Hem2Hem calls.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     peers: Vec<ModuleRow>,
+    /// Effective portable-emulator limits for this primary artifact. Native
+    /// Windows helper runs omit this field because these settings do not
+    /// constrain native DLL execution.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    portable_resources: Option<ResourceRow>,
     /// The Hem2Hem gates the modules asked for.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hem2hem: Vec<GateRow>,
@@ -123,6 +131,25 @@ struct Report {
     labels: Vec<LabelRow>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     colors: Vec<ColorRow>,
+}
+
+#[derive(Serialize)]
+struct ResourceRow {
+    module_bytes: u64,
+    total_module_bytes: u64,
+    module_count: u32,
+    memory_bytes: u64,
+}
+
+impl From<portable::EffectivePolicy> for ResourceRow {
+    fn from(value: portable::EffectivePolicy) -> Self {
+        Self {
+            module_bytes: value.module_bytes,
+            total_module_bytes: value.total_module_bytes,
+            module_count: value.module_count,
+            memory_bytes: value.memory_bytes,
+        }
+    }
 }
 
 /// A probe key that a module changed: the byte of the character it got, in
@@ -277,13 +304,47 @@ fn waiting_keys(_notes: &mut hem_run::Notes) -> Option<Vec<KeyRow>> {
     None
 }
 
-fn sha256(path: &Path) -> Result<String, String> {
-    let bytes =
-        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    Ok(Sha256::digest(&bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+fn sha256(path: &Path, policy: &ResourcePolicy, primary: bool) -> Result<String, String> {
+    let mut file = std::fs::File::open(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let length = file
+        .metadata()
+        .map_err(|error| format!("cannot inspect {}: {error}", path.display()))?
+        .len();
+    if length > portable::MAX_MODULE_BYTES {
+        return Err(format!(
+            "{} is {length} bytes; supported implementation limit is {} bytes",
+            path.display(),
+            portable::MAX_MODULE_BYTES
+        ));
+    }
+    let mut hash = Sha256::new();
+    let mut copied = 0;
+    let mut buffer = [0; 64 * 1024];
+    let mut limited = Read::by_ref(&mut file).take(portable::MAX_MODULE_BYTES + 1);
+    loop {
+        let read = limited
+            .read(&mut buffer)
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        if read == 0 {
+            break;
+        }
+        copied += read as u64;
+        hash.update(&buffer[..read]);
+    }
+    if copied != length {
+        return Err(format!("{} changed while it was inspected", path.display()));
+    }
+    let digest: [u8; 32] = hash.finalize().into();
+    let effective = policy.effective(&digest, primary);
+    if length > effective.module_bytes {
+        return Err(format!(
+            "{} is {length} bytes; effective per-module limit is {} bytes",
+            path.display(),
+            effective.module_bytes
+        ));
+    }
+    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// The key an answer names, as a module receives it from a message.
@@ -537,14 +598,16 @@ pub(super) fn run(
     editor: &mut Editor<FileSource>,
     file: &Path,
     request: &Request,
+    policy: &ResourcePolicy,
+    settings_warnings: &[String],
     output: &mut impl Write,
 ) -> Result<(), String> {
     let helper = hem_run::helper_path()?;
-    let digest = sha256(&request.module)?;
+    let digest = sha256(&request.module, policy, true)?;
     let peer_digests = request
         .peers
         .iter()
-        .map(|peer| sha256(peer))
+        .map(|peer| sha256(peer, policy, false))
         .collect::<Result<Vec<_>, _>>()?;
     // The state flags and the address services need the file format.
     editor.refresh_analysis();
@@ -563,7 +626,7 @@ pub(super) fn run(
         .into_owned();
     // Taken before the module loads, since its load code runs too.
     let stamp = hem_run::FileStamp::read(file);
-    let mut session = Session::start(&helper, &request.module, &request.peers)?;
+    let mut session = Session::start(&helper, &request.module, &request.peers, policy)?;
     let module = session.module.clone();
     let flags = hem_run::state_flags(editor);
     if let Some(reason) = hem_run::inactive_reason(module.flags, flags) {
@@ -574,6 +637,9 @@ pub(super) fn run(
     // sidecar the run cannot use leaves the lookups with the module's own.
     let sidecar = user_names(editor);
     let mut gateway = Gateway::new(editor, &path);
+    for warning in settings_warnings {
+        gateway.notes.push(warning);
+    }
     for note in std::mem::take(&mut session.load_notes) {
         gateway.notes.push(note);
     }
@@ -768,6 +834,18 @@ pub(super) fn run(
             })
         }
     };
+    let portable_resources = {
+        #[cfg(not(windows))]
+        {
+            let identity = portable::parse_digest(&digest)
+                .expect("the module digest was formatted as 64 hexadecimal digits");
+            Some(policy.effective(&identity, true).into())
+        }
+        #[cfg(windows)]
+        {
+            None
+        }
+    };
     let report = Report {
         schema_version: SCHEMA_VERSION,
         module: ModuleRow::new(&request.module, digest, module),
@@ -778,6 +856,7 @@ pub(super) fn run(
             .zip(peers)
             .map(|((path, digest), peer)| ModuleRow::new(path, digest, peer))
             .collect(),
+        portable_resources,
         hem2hem: std::mem::take(&mut session.gates)
             .into_iter()
             .map(|(requested, result)| GateRow { requested, result })
@@ -1108,5 +1187,25 @@ mod tests {
 
     fn answer_menu(request: Asked, answers: &mut std::vec::IntoIter<String>) -> Reply {
         answer(request, answers).0
+    }
+
+    #[test]
+    fn portable_resource_report_uses_stable_field_names_and_exact_values() {
+        let row: ResourceRow = portable::EffectivePolicy {
+            module_bytes: 32 << 20,
+            total_module_bytes: 96 << 20,
+            module_count: 12,
+            memory_bytes: 128 << 20,
+        }
+        .into();
+        assert_eq!(
+            serde_json::to_value(row).unwrap(),
+            serde_json::json!({
+                "module_bytes": 32 << 20,
+                "total_module_bytes": 96 << 20,
+                "module_count": 12,
+                "memory_bytes": 128 << 20,
+            })
+        );
     }
 }

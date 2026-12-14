@@ -3,7 +3,16 @@ use std::io::{Read, Write};
 use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 
 use hiewbie_hem::abi::{self, Invocation, action, status};
+use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{self, FromHelper, Reply, Request, ToHelper};
+
+fn host_command() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hiewbie-hem-portable-host"));
+    command
+        .arg(portable::ARGUMENT)
+        .arg(ResourcePolicy::default().encode().unwrap());
+    command
+}
 
 fn receive(output: &mut ChildStdout) -> FromHelper {
     let frame = wire::read_frame(output)
@@ -24,7 +33,7 @@ fn host_rejects_an_unqualified_module_without_echoing_its_fingerprint() {
         std::process::id()
     ));
     fs::write(&path, b"MZ-unqualified").expect("write an unqualified module fixture");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hiewbie-hem-portable-host"))
+    let mut child = host_command()
         .arg(&path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -70,7 +79,7 @@ fn host_rejects_an_unqualified_module_without_echoing_its_fingerprint() {
 fn qualified_host_runs_xor_block_through_the_process_protocol() {
     let module = std::env::var_os("HIEWBIE_PORTABLE_HEM_XOR_BLOCK")
         .expect("HIEWBIE_PORTABLE_HEM_XOR_BLOCK must name XorBlock.hem");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hiewbie-hem-portable-host"))
+    let mut child = host_command()
         .arg(module)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -185,7 +194,7 @@ fn qualified_host_keeps_hem2hem_peers_in_the_same_guest() {
         .expect("HIEWBIE_PORTABLE_HEM_SAMPLE1 must name Sample1.hem");
     let sample2 = std::env::var_os("HIEWBIE_PORTABLE_HEM_SAMPLE2")
         .expect("HIEWBIE_PORTABLE_HEM_SAMPLE2 must name Sample2.hem");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hiewbie-hem-portable-host"))
+    let mut child = host_command()
         .args([sample1, sample2])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

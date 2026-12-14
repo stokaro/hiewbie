@@ -12,4 +12,5 @@
 pub mod abi;
 pub mod gateway;
 pub mod imports;
+pub mod portable;
 pub mod wire;
