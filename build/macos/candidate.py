@@ -109,13 +109,16 @@ def build(target, out):
     run(["cargo", "fetch", "--locked"], out / "fetch.log")
     run(["cargo", "xtask", "build", "--target", target], out / "build.log")
     shutil.copy2(ROOT / "target" / target / "release/hiewbie", out / "hiewbie")
+    shutil.copy2(ROOT / "target" / target / "release/hiewbie-hem-portable-host",
+                 out / "hiewbie-hem-portable-host")
 
 
-def signed_identity(out):
-    signing = json.loads((out / "signing/signing.json").read_text())
+def signed_identity(out, binary="hiewbie", reports="signing"):
+    signing = json.loads((out / reports / "signing.json").read_text())
+    path = out / binary
     if (signing["notarization_status"] != "Accepted" or
-            signing["sha256"] != digest(out / "hiewbie") or
-            signing["size"] != (out / "hiewbie").stat().st_size):
+            signing["sha256"] != digest(path) or
+            signing["size"] != path.stat().st_size):
         raise ValueError("Candidate bytes do not match an Accepted notarization")
     return signing
 
@@ -127,6 +130,7 @@ def checksum(archive):
 def package(target, out, *, minimum_runtime=False):
     require_native(target)
     signing = signed_identity(out)
+    helper_signing = signed_identity(out, "hiewbie-hem-portable-host", "helper-signing")
     source = json.loads((out / "source.json").read_text())
     if source["commit"] != commit() or source["target"] != target:
         raise ValueError("The candidate belongs to a different source or target")
@@ -137,13 +141,17 @@ def package(target, out, *, minimum_runtime=False):
         "linker": (out / "linker.txt").read_text().splitlines()[0],
         "sysroot": f'{source["sdk"]}; SDK {source["sdk_version"]}; SDKSettings.json SHA-256 {source["sdk_settings_sha256"]}',
         "xcode": (out / "xcode.txt").read_text().strip(),
-        "signing": f'Developer ID team {signing["team_id"]}; notarization {signing["notarization_id"]}',
+        "signing": (f'Developer ID team {signing["team_id"]}; editor notarization '
+                    f'{signing["notarization_id"]}; portable helper notarization '
+                    f'{helper_signing["notarization_id"]}'),
     }, ["decode.aarch64", "decode.x86-32"])
     write_evidence(out, "inspected", evidence)
     run(["cargo", "xtask", "validate-evidence", *args, "--evidence", out / "inspected.json"], out / "evidence-check.log")
     name = target_config(target)["artifact_template"].replace("{version}", source["version"])
     archive = out / name
-    run(["cargo", "xtask", "package", *args, "--evidence", out / "inspected.json", "--archive", archive], out / "package.log")
+    run(["cargo", "xtask", "package", *args, "--evidence", out / "inspected.json",
+         "--archive", archive, "--helper", out / "hiewbie-hem-portable-host"],
+        out / "package.log")
     checksum(archive)
     verify(target, out, minimum_runtime=minimum_runtime)
 
@@ -195,7 +203,7 @@ def inspect_slice(binary, target, revision):
     return inspection
 
 
-def record_input_slices(universal, provenance, binaries):
+def record_input_slices(universal, provenance, binaries, unsigned_key):
     """Require each unsigned universal slice to be its tested input, byte for byte."""
     with tempfile.TemporaryDirectory(prefix="hiewbie-slices-") as temporary:
         scratch = Path(temporary)
@@ -203,10 +211,11 @@ def record_input_slices(universal, provenance, binaries):
             target = item["target"]
             if thin_slice(universal, target, scratch / target).read_bytes() != binary.read_bytes():
                 raise ValueError(f"The universal {target} slice differs from its tested input")
-            item["unsigned_sha256"] = unsigned_digest(binary, scratch)
+            item[unsigned_key] = unsigned_digest(binary, scratch)
 
 
-def check_signed_slices(universal, source, reports):
+def check_signed_slices(universal, source, reports, *, unsigned_key, slice_key,
+                        inspection_key, report_prefix):
     """Match each signed slice with its tested input and inspect it as that target."""
     reports.mkdir()
     with tempfile.TemporaryDirectory(prefix="hiewbie-slices-") as temporary:
@@ -214,24 +223,28 @@ def check_signed_slices(universal, source, reports):
         for item in source["inputs"]:
             target = item["target"]
             binary = thin_slice(universal, target, scratch / target)
-            if unsigned_digest(binary, scratch) != item["unsigned_sha256"]:
+            if unsigned_digest(binary, scratch) != item[unsigned_key]:
                 raise ValueError(f"The signed universal {target} slice does not match its tested input")
             inspection = inspect_slice(binary, target, source["commit"])
-            write_json(reports / f"{target}-inspection.json", inspection)
-            item["slice_sha256"] = inspection["identity"]["sha256"]
-            item["slice_inspection"] = inspection["status"]
+            write_json(reports / f"{report_prefix}{target}-inspection.json", inspection)
+            item[slice_key] = inspection["identity"]["sha256"]
+            item[inspection_key] = inspection["status"]
 
 
 def universal_inputs(inputs, out):
     out.mkdir(parents=True)
     supplement = next(row for row in manifest()["supplemental_artifacts"] if row["name"] == "macOS universal CLI")
     binaries = []
+    helper_binaries = []
     provenance = []
     resources = {}
     source_version = None
     for target in supplement["inputs"]:
         directory = inputs / f"hiewbie-macos-{target}"
         signed = signed_identity(directory)
+        helper_signed = signed_identity(
+            directory, "hiewbie-hem-portable-host", "helper-signing"
+        )
         source = json.loads((directory / "source.json").read_text())
         if source["commit"] != commit() or source["target"] != target:
             raise ValueError("Universal input has a different commit or target")
@@ -242,21 +255,39 @@ def universal_inputs(inputs, out):
         files = archive_files(directory / name)
         if files["hiewbie"][0] != (directory / "hiewbie").read_bytes():
             raise ValueError("Universal input archive differs from the signed executable")
+        if (files["hiewbie-hem-portable-host"][0] !=
+                (directory / "hiewbie-hem-portable-host").read_bytes()):
+            raise ValueError("Universal input archive differs from the signed portable helper")
         for name, value in files.items():
-            if name in {"hiewbie", "README.txt", "package.json"}:
+            if name in {"hiewbie", "hiewbie-hem-portable-host", "README.txt", "package.json"}:
                 continue
             if name == "notices/inventory.json":
                 name = f"notices/{target}-inventory.json"
             if name in resources and resources[name] != value:
                 raise ValueError(f"Universal input resources disagree: {name}")
             resources[name] = value
-        provenance.append({"target": target, "source_commit": source["commit"], "sha256": signed["sha256"]})
+        provenance.append({
+            "target": target,
+            "source_commit": source["commit"],
+            "sha256": signed["sha256"],
+            "helper_sha256": helper_signed["sha256"],
+        })
         resources[f"inputs/{target}.json"] = ((directory / "inspected.json").read_bytes(), 0o644)
         binaries.append(directory / "hiewbie")
+        helper_binaries.append(directory / "hiewbie-hem-portable-host")
     run(["lipo", "-create", *binaries, "-output", out / "hiewbie"], out / "lipo.log")
     if set(run(["lipo", "-archs", out / "hiewbie"]).split()) != {"arm64", "x86_64"}:
         raise ValueError("Universal executable must contain exactly arm64 and x86_64")
-    record_input_slices(out / "hiewbie", provenance, binaries)
+    record_input_slices(out / "hiewbie", provenance, binaries, "unsigned_sha256")
+    run(["lipo", "-create", *helper_binaries,
+         "-output", out / "hiewbie-hem-portable-host"], out / "helper-lipo.log")
+    if set(run(["lipo", "-archs", out / "hiewbie-hem-portable-host"]).split()) != {
+            "arm64", "x86_64"}:
+        raise ValueError("Universal helper must contain exactly arm64 and x86_64")
+    record_input_slices(
+        out / "hiewbie-hem-portable-host", provenance, helper_binaries,
+        "helper_unsigned_sha256"
+    )
     payload = out / "payload"
     payload.mkdir()
     for name, (data, mode) in resources.items():
@@ -272,16 +303,27 @@ def universal_inputs(inputs, out):
 
 def universal_package(out):
     signing = signed_identity(out)
+    helper_signing = signed_identity(out, "hiewbie-hem-portable-host", "helper-signing")
     source = json.loads((out / "source.json").read_text())
     if source["commit"] != commit():
         raise ValueError("Universal candidate belongs to another commit")
-    check_signed_slices(out / "hiewbie", source, out / "slices")
+    check_signed_slices(
+        out / "hiewbie", source, out / "slices", unsigned_key="unsigned_sha256",
+        slice_key="slice_sha256", inspection_key="slice_inspection", report_prefix=""
+    )
+    check_signed_slices(
+        out / "hiewbie-hem-portable-host", source, out / "helper-slices",
+        unsigned_key="helper_unsigned_sha256", slice_key="helper_slice_sha256",
+        inspection_key="helper_slice_inspection", report_prefix="helper-"
+    )
     write_json(out / "source.json", source)
     payload = out / "payload"
     shutil.copy2(out / "hiewbie", payload / "hiewbie")
+    shutil.copy2(out / "hiewbie-hem-portable-host", payload / "hiewbie-hem-portable-host")
     (payload / "README.txt").write_text(
         f'hiewbie {source["version"]} for macOS arm64 and x86_64\n\n'
-        "Install: put hiewbie on your PATH. Remove: delete that copy.\n"
+        "Install: keep hiewbie-hem-portable-host next to hiewbie and put hiewbie on your PATH. "
+        "Remove: delete both copies.\n"
         "Run hiewbie --help for usage. Developer ID signed and notarized.\n"
         "Apple does not support stapling a CLI; first-launch ticket lookup may require a network connection.\n"
         "Requires macOS 15 or later. This is a signing candidate; the complete release matrix remains unqualified.\n"
@@ -292,7 +334,8 @@ def universal_package(out):
     }
     write_json(payload / "package.json", {
         "schema_version": 1, "kind": "macos-universal-signing-candidate",
-        "source": source, "signing": signing, "minimum_runtime_verified": False, "files": files,
+        "source": source, "signing": signing, "helper_signing": helper_signing,
+        "minimum_runtime_verified": False, "files": files,
     })
     archive = out / source["artifact"]
     stem = archive.name.removesuffix(".tar.gz")
@@ -304,7 +347,9 @@ def universal_package(out):
                     data = path.read_bytes()
                     header = tarfile.TarInfo(f"{stem}/{relative}")
                     header.size = len(data)
-                    header.mode = 0o755 if relative == "hiewbie" else 0o644
+                    header.mode = 0o755 if relative in {
+                        "hiewbie", "hiewbie-hem-portable-host"
+                    } else 0o644
                     tar.addfile(header, io.BytesIO(data))
     checksum(archive)
     shutil.rmtree(payload)
@@ -315,6 +360,7 @@ def verify(target, out, *, minimum_runtime=False):
     macos_version = platform.mac_ver()[0]
     minimum_version = minimum_macos_version(target, macos_version) if minimum_runtime else None
     signing = signed_identity(out)
+    helper_signing = signed_identity(out, "hiewbie-hem-portable-host", "helper-signing")
     archives = list(out.glob("*.tar.gz"))
     if len(archives) != 1:
         raise ValueError("Expected exactly one candidate archive")
@@ -336,6 +382,9 @@ def verify(target, out, *, minimum_runtime=False):
     executable, _ = files["hiewbie"]
     if hashlib.sha256(executable).hexdigest() != signing["sha256"]:
         raise ValueError("Packaged executable differs from notarized bytes")
+    helper, _ = files["hiewbie-hem-portable-host"]
+    if hashlib.sha256(helper).hexdigest() != helper_signing["sha256"]:
+        raise ValueError("Packaged portable helper differs from notarized bytes")
     revision = commit()
     identity = {"target": target, "source_commit": revision,
                 "sha256": signing["sha256"], "size": len(executable)}
@@ -363,24 +412,46 @@ def verify(target, out, *, minimum_runtime=False):
         binary = Path(temporary) / "hiewbie"
         binary.write_bytes(executable)
         binary.chmod(0o755)
+        helper_binary = Path(temporary) / "hiewbie-hem-portable-host"
+        helper_binary.write_bytes(helper)
+        helper_binary.chmod(0o755)
         if universal_input is not None:
             scratch = Path(temporary)
             native_slice = thin_slice(binary, target, scratch / "native-slice")
             if (digest(native_slice) != universal_input.get("slice_sha256") or
                     unsigned_digest(native_slice, scratch) != universal_input.get("unsigned_sha256")):
                 raise ValueError(f"The universal {target} slice does not match its tested input")
+            helper_slice = thin_slice(helper_binary, target, scratch / "helper-native-slice")
+            if (digest(helper_slice) != universal_input.get("helper_slice_sha256") or
+                    unsigned_digest(helper_slice, scratch) !=
+                    universal_input.get("helper_unsigned_sha256")):
+                raise ValueError(
+                    f"The universal helper {target} slice does not match its tested input"
+                )
         run(["codesign", "--verify", "--strict", "--verbose=2", binary], reports / "codesign.log")
+        run(["codesign", "--verify", "--strict", "--verbose=2", helper_binary],
+            reports / "helper-codesign.log")
         arch = NATIVE_ARCHITECTURES[target]
         run(["lipo", binary, "-verify_arch", arch], reports / "architecture.log")
+        run(["lipo", helper_binary, "-verify_arch", arch], reports / "helper-architecture.log")
         run([binary, "--help"], reports / "help.log")
         run([binary, "--version"], reports / "version.log")
-        run([binary, "--capabilities", "--json"], reports / "capabilities.json")
+        capabilities = json.loads(
+            run([binary, "--capabilities", "--json"], reports / "capabilities.json")
+        )
+        hem = next(
+            row for row in capabilities["capabilities"] if row["id"] == "extensions.hem"
+        )
+        if (hem["status"] != "limited" or
+                hem.get("backend", {}).get("name") != "hiewbie-hem-portable-host"):
+            raise ValueError("Packaged editor did not select the packaged portable HEM helper")
         run([sys.executable, "-u", ROOT / "scripts/pty_smoke.py", "--binary", binary], reports / "pty.log")
     if digest(archive) != archive_digest:
         raise ValueError("Candidate archive changed during the runtime replay")
     write_json(reports / "runtime.json", {
         "source_commit": revision, "target": target, "class": "native",
         "macos_version": macos_version, "sha256": signing["sha256"],
+        "helper_sha256": helper_signing["sha256"],
         "archive_sha256": archive_digest, "help_version_capabilities_pty": "passed",
         "minimum_runtime_tested": minimum_runtime,
     })

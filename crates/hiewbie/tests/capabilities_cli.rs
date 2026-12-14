@@ -30,12 +30,12 @@ fn hem_entry(helper: &std::path::Path) -> serde_json::Value {
 #[test]
 fn the_hem_entry_follows_the_helper_that_this_installation_would_start() {
     let directory = tempfile::tempdir().unwrap();
-    let present = directory.path().join("hiewbie-hem-host.exe");
+    let present = directory.path().join("hem-helper");
     std::fs::write(&present, b"MZ").unwrap();
     let missing = directory.path().join("missing.exe");
     let (with, without) = (hem_entry(&present), hem_entry(&missing));
+    assert_eq!(with["status"], "limited", "{with}");
     if cfg!(windows) {
-        assert_eq!(with["status"], "limited", "{with}");
         assert_eq!(with["backend"]["name"], "hiewbie-hem-host");
         let limits = with["limitations"].to_string();
         // Compiled support, authorization and coverage are told apart.
@@ -47,27 +47,26 @@ fn the_hem_entry_follows_the_helper_that_this_installation_would_start() {
         ] {
             assert!(limits.contains(part), "{part}: {limits}");
         }
-        assert_eq!(without["status"], "unavailable", "{without}");
-        assert_eq!(without["backend"], serde_json::Value::Null);
-        assert!(
-            without["limitations"][0]
-                .as_str()
-                .unwrap()
-                .contains("is not next to")
-        );
     } else {
-        // Elsewhere no helper can run, wherever one is named.
-        let core = serde_json::to_value(
-            hiewbie_core::capabilities::current()
-                .get("extensions.hem")
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(with, core);
-        assert_eq!(without, core);
-        assert_eq!(core["status"], "unavailable");
-        assert!(core["limitations"].to_string().contains("#516"));
+        assert_eq!(with["backend"]["name"], "hiewbie-hem-portable-host");
+        let limits = with["limitations"].to_string();
+        for part in [
+            "--run-hem",
+            "identity-bound service profile",
+            "failure boundary",
+            "PeEntryPointHere",
+        ] {
+            assert!(limits.contains(part), "{part}: {limits}");
+        }
     }
+    assert_eq!(without["status"], "unavailable", "{without}");
+    assert_eq!(without["backend"], serde_json::Value::Null);
+    assert!(
+        without["limitations"][0]
+            .as_str()
+            .unwrap()
+            .contains("is not next to")
+    );
 }
 
 #[test]
@@ -150,9 +149,8 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
         )
         .unwrap();
     }
-    #[cfg(windows)]
     {
-        // The Windows entry depends on the helper; see the test above.
+        // The native entry depends on the platform helper; see the test above.
         let hem = rows
             .iter_mut()
             .find(|entry| entry["id"] == "extensions.hem")

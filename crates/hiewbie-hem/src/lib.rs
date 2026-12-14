@@ -4,9 +4,12 @@
 //! A HEM is a 32-bit Windows DLL. A 64-bit editor cannot load it, so a 32-bit
 //! helper loads the module, answers the memory services itself and forwards
 //! every other gateway call to the editor. This crate holds what both sides
-//! share: the packet layouts in [`abi`] and the messages in [`wire`]. It never
-//! touches module memory.
+//! share: the packet layouts in [`abi`], the messages in [`wire`], and the
+//! backend-neutral packet bridge in [`gateway`]. The bridge sees guest memory
+//! only through checked reader and writer traits; it never dereferences a guest
+//! pointer.
 
 pub mod abi;
+pub mod gateway;
 pub mod imports;
 pub mod wire;

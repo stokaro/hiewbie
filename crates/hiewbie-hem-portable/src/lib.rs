@@ -1,0 +1,2922 @@
+//! Restricted portable execution of original x86 HEM modules.
+//!
+//! This module is compiled only for explicit legacy-enabled builds. The x86
+//! interpreter remains outside the ordinary editor dependency graph and sees
+//! only an in-memory copy of the user-selected module.
+
+#![forbid(unsafe_code)]
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read, Seek, Write};
+use std::rc::Rc;
+
+use hiewbie_hem::abi::{self, REGISTRATION_SIZE, Registration, Service, status};
+use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
+use hiewbie_hem::wire::{MAX_CLIPBOARD_BYTES, Reply, Request};
+use retrowin32::host;
+use retrowin32::{GuestCall, Machine, MachineLimits, Status};
+use sha2::{Digest, Sha256};
+
+const MODULE_HANDLE: i32 = 1;
+const STDOUT_LIMIT: usize = 64 * 1024;
+const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
+const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
+const MAX_GATEWAY_CALLS: usize = 65_536;
+const MAX_BULK_MEMORY_BYTES: usize = 1 << 30;
+const DEFAULT_INSTRUCTION_LIMIT: usize = 10_000_000;
+const KIEWTAI_INSTRUCTION_LIMIT: usize = 400_000_000;
+const DEFAULT_HOST_CALL_LIMIT: usize = 16_384;
+const KIEWTAI_HOST_CALL_LIMIT: usize = 200_000;
+// One scheduler step runs either a guest basic block or one host call. Keep the
+// phase guard just above the independent machine budgets so it catches a stuck
+// scheduler without rejecting a valid instruction-heavy module first.
+const DEFAULT_PHASE_STEPS: usize = DEFAULT_INSTRUCTION_LIMIT + DEFAULT_HOST_CALL_LIMIT + 1;
+const MAX_PHASE_STEPS: usize = KIEWTAI_INSTRUCTION_LIMIT + KIEWTAI_HOST_CALL_LIMIT + 1;
+const DEFAULT_GUEST_MEMORY_BYTES: usize = 64 << 20;
+const ALLOWED_WIN32_SERVICES: &[&str] = &[
+    "EnterCriticalSection",
+    "FreeEnvironmentStringsW",
+    "GetACP",
+    "GetCPInfo",
+    "GetCommandLineA",
+    "GetCurrentThreadId",
+    "GetEnvironmentStringsW",
+    "GetFileType",
+    "GetModuleFileNameA",
+    "GetStartupInfoA",
+    "GetStdHandle",
+    "GetVersion",
+    "GetVersionExA",
+    "HeapAlloc",
+    "HeapCreate",
+    "HeapFree",
+    "InitializeCriticalSection",
+    "LeaveCriticalSection",
+    "SetHandleCount",
+    "TlsAlloc",
+    "TlsSetValue",
+    "WideCharToMultiByte",
+];
+const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
+    "GetCommandLineW",
+    "GetCurrentProcessId",
+    "GetLastError",
+    "GetProcessHeap",
+    "GetProcAddress",
+    "GetSystemTimeAsFileTime",
+    "GetStartupInfoW",
+    "HeapReAlloc",
+    "InitializeCriticalSectionEx",
+    "InitializeSListHead",
+    "IsProcessorFeaturePresent",
+    "IsValidCodePage",
+    "LoadLibraryExW",
+    "QueryPerformanceCounter",
+    "SetLastError",
+    "TlsGetValue",
+];
+const DOSPROG_WIN32_SERVICES: &[&str] = &[
+    "CloseClipboard",
+    "EmptyClipboard",
+    "ExitProcess",
+    "GetEnvironmentStrings",
+    "GetProcAddress",
+    "GlobalAlloc",
+    "GlobalFree",
+    "GlobalLock",
+    "GlobalUnlock",
+    "LoadLibraryA",
+    "OpenClipboard",
+    "SetClipboardData",
+    "VirtualAlloc",
+    "VirtualFree",
+    "VirtualProtect",
+];
+const KIEWTAI_WIN32_SERVICES: &[&str] = &[
+    "GetCommandLineW",
+    "GetCurrentProcessId",
+    "GetLastError",
+    "GetModuleFileNameW",
+    "GetProcessHeap",
+    "GetProcAddress",
+    "GetStartupInfoW",
+    "GetSystemTimeAsFileTime",
+    "GetSystemTimePreciseAsFileTime",
+    "HeapReAlloc",
+    "InitializeCriticalSectionEx",
+    "InitializeSListHead",
+    "IsDebuggerPresent",
+    "IsProcessorFeaturePresent",
+    "IsValidCodePage",
+    "LoadLibraryA",
+    "LoadLibraryExW",
+    "PulseEvent",
+    "QueryPerformanceCounter",
+    "SetLastError",
+    "SystemTimeToFileTime",
+    "TlsGetValue",
+];
+const SDK_SAMPLE_WIN32_SERVICES: &[&str] = &[
+    "CloseHandle",
+    "DeleteCriticalSection",
+    "ExitProcess",
+    "FlushFileBuffers",
+    "FreeEnvironmentStringsA",
+    "GetCurrentProcess",
+    "GetEnvironmentStrings",
+    "GetEnvironmentVariableA",
+    "GetLastError",
+    "GetModuleHandleA",
+    "GetOEMCP",
+    "HeapDestroy",
+    "HeapReAlloc",
+    "InterlockedDecrement",
+    "InterlockedIncrement",
+    "LCMapStringA",
+    "LCMapStringW",
+    "MultiByteToWideChar",
+    "RtlUnwind",
+    "SetFilePointer",
+    "SetLastError",
+    "SetStdHandle",
+    "Sleep",
+    "TerminateProcess",
+    "TlsFree",
+    "TlsGetValue",
+    "VirtualAlloc",
+    "VirtualFree",
+    "WriteFile",
+];
+const PE_ENTRY_POINT_HERE_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::Message,
+    Service::GlobalToLocal,
+];
+const XOR_BLOCK_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::WaitOpen,
+    Service::WaitClose,
+    Service::KeyBreak,
+    Service::GetStringDual,
+];
+const DOSPROG_GOTO_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Menu,
+    Service::SetError,
+];
+const DOSPROG_BLOCK_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::Menu,
+    Service::GetStringDual,
+];
+const DOSPROG_BLOCK_MD5_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::GetString,
+];
+const DOSPROG_MBYTES2_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Menu,
+];
+const KIEWTAI_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::Read,
+    Service::Menu,
+    Service::Names,
+    Service::ColorMarker,
+];
+const SDK_SAMPLE1_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::Hem2HemGate,
+    Service::Message,
+    Service::Window,
+    Service::Menu,
+    Service::GetString,
+    Service::WaitOpen,
+    Service::WaitClose,
+    Service::KeyBreak,
+];
+const SDK_SAMPLE2_SERVICES: &[Service] = &[Service::Message];
+
+/// An original module whose exact public artifact and observed service profile
+/// are qualified for the first restricted portable runtime.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OriginalModule {
+    PeEntryPointHere105,
+    XorBlock100,
+    DosprogGoto001a,
+    DosprogBlock100,
+    DosprogBlockMd5100,
+    DosprogMbytes2100,
+    Kiewtai050,
+    SdkSample1120,
+    SdkSample201,
+}
+
+impl OriginalModule {
+    const ALL: [Self; 9] = [
+        Self::PeEntryPointHere105,
+        Self::XorBlock100,
+        Self::DosprogGoto001a,
+        Self::DosprogBlock100,
+        Self::DosprogBlockMd5100,
+        Self::DosprogMbytes2100,
+        Self::Kiewtai050,
+        Self::SdkSample1120,
+        Self::SdkSample201,
+    ];
+
+    /// Returns the qualified profile for these exact public module bytes.
+    ///
+    /// The observed digest is deliberately not returned or included in an
+    /// error. A caller can use the profile name for a stable diagnostic.
+    #[must_use]
+    pub fn identify(module: &[u8]) -> Option<Self> {
+        let digest = Sha256::digest(module);
+        Self::ALL
+            .into_iter()
+            .find(|profile| digest[..] == profile.digest()[..])
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::PeEntryPointHere105 => "PeEntryPointHere 1.05",
+            Self::XorBlock100 => "XorBlock 1.00",
+            Self::DosprogGoto001a => "dosprog GOTO 0.001a",
+            Self::DosprogBlock100 => "dosprog BLOCK 1.00",
+            Self::DosprogBlockMd5100 => "dosprog BL_MD5 1.00",
+            Self::DosprogMbytes2100 => "dosprog MBYTES2 1.00",
+            Self::Kiewtai050 => "Kiewtai 0.5",
+            Self::SdkSample1120 => "HEM SDK Sample1 1.20",
+            Self::SdkSample201 => "HEM SDK Sample2 1.01",
+        }
+    }
+
+    const fn file_name(self) -> &'static str {
+        match self {
+            Self::PeEntryPointHere105 => "PeEntryPointHere.hem",
+            Self::XorBlock100 => "XorBlock.hem",
+            Self::DosprogGoto001a => "GOTO.HEM",
+            Self::DosprogBlock100 => "BLOCK.HEM",
+            Self::DosprogBlockMd5100 => "BL_MD5.HEM",
+            Self::DosprogMbytes2100 => "MBYTES2.HEM",
+            Self::Kiewtai050 => "kiewtai.hem",
+            Self::SdkSample1120 => "Sample1.hem",
+            Self::SdkSample201 => "Sample2.hem",
+        }
+    }
+
+    const fn digest(self) -> &'static [u8; 32] {
+        match self {
+            Self::PeEntryPointHere105 => &[
+                0x8B, 0x8C, 0x67, 0xB8, 0xF5, 0x9D, 0x6B, 0x81, 0x4C, 0xE1, 0xB4, 0xB5, 0x83, 0x8F,
+                0x7D, 0xC6, 0xA0, 0x64, 0xF0, 0x81, 0x86, 0xE3, 0xA1, 0x85, 0x08, 0xE2, 0x19, 0x6B,
+                0xD7, 0x7F, 0x7B, 0x47,
+            ],
+            Self::XorBlock100 => &[
+                0xB1, 0x1F, 0x24, 0x22, 0xF3, 0xF3, 0x26, 0xAF, 0xB1, 0x27, 0x46, 0x15, 0xAA, 0x7D,
+                0xA2, 0x2E, 0x88, 0x9F, 0x38, 0x50, 0x55, 0x10, 0xCF, 0xA8, 0x7C, 0xB3, 0x12, 0x2B,
+                0x8E, 0xAF, 0xC5, 0x4C,
+            ],
+            Self::DosprogGoto001a => &[
+                0xF5, 0x7A, 0x1B, 0x63, 0xDA, 0x1D, 0xFA, 0x5A, 0x69, 0x08, 0x91, 0xC8, 0x43, 0x9E,
+                0xCD, 0x29, 0x78, 0xBE, 0xDE, 0x8D, 0xD3, 0xBA, 0xB9, 0x5C, 0x3A, 0xAF, 0x57, 0x7D,
+                0xA3, 0x33, 0xB2, 0xD9,
+            ],
+            Self::DosprogBlock100 => &[
+                0x68, 0x2F, 0xF6, 0xE2, 0x3E, 0x86, 0xA8, 0x07, 0xCA, 0x86, 0x95, 0xF4, 0x7A, 0x9A,
+                0x22, 0xF9, 0x5C, 0x03, 0x96, 0xF7, 0xF5, 0xF6, 0x98, 0x5F, 0xC6, 0x69, 0x47, 0x5A,
+                0x05, 0x04, 0x87, 0x26,
+            ],
+            Self::DosprogBlockMd5100 => &[
+                0xF2, 0x09, 0x31, 0xF3, 0xF9, 0x39, 0xE0, 0xFB, 0x16, 0xAC, 0xF7, 0xE6, 0x09, 0x64,
+                0xFC, 0x45, 0xB0, 0x86, 0xD8, 0xA2, 0x43, 0xAB, 0xF3, 0xE4, 0xD5, 0x83, 0xB4, 0x77,
+                0xF2, 0x1A, 0xE4, 0x30,
+            ],
+            Self::DosprogMbytes2100 => &[
+                0xD9, 0xC1, 0x76, 0xF9, 0x33, 0xE2, 0x84, 0x0A, 0xDF, 0x2B, 0x36, 0xBE, 0x74, 0xA9,
+                0x9B, 0x19, 0x6B, 0xE3, 0x29, 0xE9, 0x92, 0x7A, 0xA2, 0x1E, 0xC8, 0xF0, 0x5C, 0xF8,
+                0x2A, 0x05, 0x5A, 0xE1,
+            ],
+            Self::Kiewtai050 => &[
+                0xDE, 0xFA, 0x2C, 0xB1, 0xAC, 0xD2, 0xCC, 0x71, 0xFF, 0x94, 0x48, 0x3F, 0x3F, 0x65,
+                0x87, 0xA2, 0x27, 0x7A, 0x4C, 0xAA, 0xC5, 0x94, 0xFA, 0x11, 0x8C, 0x13, 0x52, 0x2A,
+                0xCD, 0xB6, 0x3A, 0xB3,
+            ],
+            Self::SdkSample1120 => &[
+                0x1F, 0x15, 0x5A, 0xEC, 0xB7, 0x17, 0xF1, 0x89, 0x9B, 0x21, 0xE0, 0xE0, 0xA0, 0x7F,
+                0xE8, 0xAD, 0x1A, 0x62, 0xFE, 0x99, 0x6E, 0xFE, 0x45, 0x20, 0x7F, 0xD9, 0xEC, 0xB1,
+                0xAE, 0x55, 0x7B, 0x11,
+            ],
+            Self::SdkSample201 => &[
+                0x8E, 0x92, 0x1D, 0xA3, 0xA7, 0xA1, 0xC6, 0x07, 0xDC, 0x56, 0x2C, 0x6D, 0x86, 0x34,
+                0xFA, 0x76, 0x90, 0x0A, 0x0B, 0x84, 0x06, 0x59, 0x6E, 0x2D, 0xB3, 0x1D, 0x8F, 0xFE,
+                0x2E, 0xAC, 0x6B, 0x0D,
+            ],
+        }
+    }
+
+    const fn services(self) -> &'static [Service] {
+        match self {
+            Self::PeEntryPointHere105 => PE_ENTRY_POINT_HERE_SERVICES,
+            Self::XorBlock100 => XOR_BLOCK_SERVICES,
+            Self::DosprogGoto001a => DOSPROG_GOTO_SERVICES,
+            Self::DosprogBlock100 => DOSPROG_BLOCK_SERVICES,
+            Self::DosprogBlockMd5100 => DOSPROG_BLOCK_MD5_SERVICES,
+            Self::DosprogMbytes2100 => DOSPROG_MBYTES2_SERVICES,
+            Self::Kiewtai050 => KIEWTAI_SERVICES,
+            Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
+            Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
+        }
+    }
+
+    const fn win32_profile(self) -> Win32Profile {
+        match self {
+            Self::PeEntryPointHere105 => Win32Profile::NoServices,
+            Self::XorBlock100 => Win32Profile::RecordedOriginalModules,
+            Self::DosprogGoto001a
+            | Self::DosprogBlock100
+            | Self::DosprogBlockMd5100
+            | Self::DosprogMbytes2100 => Win32Profile::DosprogRuntime,
+            Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
+            Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Win32Profile {
+    /// A module with no imported Win32 service, such as PeEntryPointHere 1.05.
+    NoServices,
+    /// Calls reached by the qualified XorBlock workflow.
+    RecordedOriginalModules,
+    /// Calls reached by the selected dosprog modules and their shared runtime.
+    DosprogRuntime,
+    /// Calls reached by the exact Kiewtai 0.5 structured-parser workflow.
+    KiewtaiRuntime,
+    /// Runtime imports of the exact SDK 0.54 Sample1 and Sample2 binaries.
+    SdkSampleRuntime,
+    /// Additional deterministic runtime initialization used by our generated fixture.
+    GeneratedFixture,
+}
+
+impl Win32Profile {
+    fn additional_services(self) -> &'static [&'static str] {
+        match self {
+            Self::NoServices | Self::RecordedOriginalModules => &[],
+            Self::DosprogRuntime => DOSPROG_WIN32_SERVICES,
+            Self::KiewtaiRuntime => KIEWTAI_WIN32_SERVICES,
+            Self::SdkSampleRuntime => SDK_SAMPLE_WIN32_SERVICES,
+            Self::GeneratedFixture => GENERATED_FIXTURE_WIN32_SERVICES,
+        }
+    }
+
+    const fn includes_recorded_original_services(self) -> bool {
+        !matches!(self, Self::NoServices)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Limits {
+    pub module_bytes: usize,
+    pub memory_bytes: usize,
+    pub gateway_heap_bytes: usize,
+    pub gateway_io_bytes: u64,
+    pub gateway_calls: usize,
+    pub instructions: usize,
+    pub host_calls: usize,
+    pub bulk_memory_bytes: usize,
+    pub initialization_steps: usize,
+    pub execution_steps: usize,
+    pub teardown_steps: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            module_bytes: 16 << 20,
+            memory_bytes: DEFAULT_GUEST_MEMORY_BYTES,
+            gateway_heap_bytes: 64 << 10,
+            gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
+            gateway_calls: 16_384,
+            instructions: DEFAULT_INSTRUCTION_LIMIT,
+            host_calls: DEFAULT_HOST_CALL_LIMIT,
+            bulk_memory_bytes: 64 << 20,
+            initialization_steps: DEFAULT_PHASE_STEPS,
+            execution_steps: DEFAULT_PHASE_STEPS,
+            teardown_steps: DEFAULT_PHASE_STEPS,
+        }
+    }
+}
+
+impl Limits {
+    /// Resource budgets for one exact, qualified original-module profile.
+    #[must_use]
+    pub fn for_original_module(module: OriginalModule) -> Self {
+        let mut limits = Self::default();
+        if module == OriginalModule::Kiewtai050 {
+            limits.instructions = KIEWTAI_INSTRUCTION_LIMIT;
+            limits.host_calls = KIEWTAI_HOST_CALL_LIMIT;
+            limits.execution_steps = MAX_PHASE_STEPS;
+        }
+        limits
+    }
+}
+
+/// The editor-facing side of one portable HEM session.
+///
+/// Guest pointers never cross this boundary. The runtime translates checked
+/// SDK packets into owned [`Request`] values and copies owned [`Reply`] values
+/// back into guest memory.
+pub trait GatewayExchange {
+    /// Whether this module profile exposes one checked SDK service.
+    fn service_allowed(&mut self, service: Service) -> bool;
+    /// Exchange one owned request with the editor or a headless oracle.
+    fn request(&mut self, request: Request) -> Reply;
+    /// Record a stable diagnostic about a malformed or unsupported call.
+    fn note(&mut self, text: String);
+    /// Decode module text into UTF-8 without exposing a guest pointer.
+    fn decode(&mut self, bytes: &[u8], encoding: TextEncoding) -> String;
+    /// Encode UTF-8 text for a checked guest buffer.
+    fn encode(&mut self, text: &str, encoding: TextEncoding) -> Vec<u8>;
+    /// Record one Hem2Hem lookup after the portable runtime has resolved it.
+    fn gate_requested(&mut self, _short_name: &[u8], _result: i32) {}
+}
+
+#[derive(Default)]
+struct RejectAll;
+
+impl GatewayExchange for RejectAll {
+    fn service_allowed(&mut self, _service: Service) -> bool {
+        false
+    }
+
+    fn request(&mut self, _request: Request) -> Reply {
+        Reply::Status(status::SERVICE_INVALID)
+    }
+
+    fn note(&mut self, _text: String) {}
+
+    fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
+        text.as_bytes().to_vec()
+    }
+}
+
+struct GatewayState {
+    exchange: Box<dyn GatewayExchange>,
+    allowed_services: Option<Vec<Service>>,
+    known_handles: Vec<i32>,
+    peer_gates: Vec<(Vec<u8>, u32)>,
+    heap: GuestHeap,
+    io_limit: u64,
+    io_bytes: u64,
+    io_failure: Option<GatewayIoFailure>,
+    call_limit: usize,
+    calls: usize,
+    active: bool,
+    call_failure: Option<GatewayCallFailure>,
+    denied: Vec<String>,
+    notes: Vec<String>,
+}
+
+impl GatewayState {
+    fn new(
+        exchange: Box<dyn GatewayExchange>,
+        allowed_services: Option<Vec<Service>>,
+        heap: GuestHeap,
+        io_limit: u64,
+        call_limit: usize,
+    ) -> Self {
+        Self {
+            exchange,
+            allowed_services,
+            known_handles: vec![MODULE_HANDLE],
+            peer_gates: Vec::new(),
+            heap,
+            io_limit,
+            io_bytes: 0,
+            io_failure: None,
+            call_limit,
+            calls: 0,
+            active: false,
+            call_failure: None,
+            denied: Vec::new(),
+            notes: Vec::new(),
+        }
+    }
+
+    fn note(&mut self, text: String) {
+        self.notes.push(text.clone());
+        self.exchange.note(text);
+    }
+
+    fn charge_io(&mut self, bytes: u64) -> bool {
+        let Some(total) = self.io_bytes.checked_add(bytes) else {
+            self.fail_io(bytes);
+            return false;
+        };
+        if total > self.io_limit {
+            self.fail_io(bytes);
+            return false;
+        }
+        self.io_bytes = total;
+        true
+    }
+
+    fn fail_io(&mut self, requested: u64) {
+        if self.io_failure.is_none() {
+            let failure = GatewayIoFailure {
+                used: self.io_bytes,
+                requested,
+                limit: self.io_limit,
+            };
+            self.note(format!(
+                "cumulative gateway I/O limit reached: used {}, requested {}, limit {} bytes",
+                failure.used, failure.requested, failure.limit
+            ));
+            self.io_failure = Some(failure);
+        }
+    }
+
+    fn begin_call(&mut self) -> bool {
+        if self.active {
+            if self.call_failure.is_none() {
+                self.note("portable HEM gateway callback recursion is not enabled".into());
+                self.call_failure = Some(GatewayCallFailure::Reentrant);
+            }
+            return false;
+        }
+        if self.calls >= self.call_limit {
+            if self.call_failure.is_none() {
+                self.note(format!(
+                    "portable HEM gateway call limit reached: used {}, limit {}",
+                    self.calls, self.call_limit
+                ));
+                self.call_failure = Some(GatewayCallFailure::Count {
+                    used: self.calls,
+                    limit: self.call_limit,
+                });
+            }
+            return false;
+        }
+        self.calls += 1;
+        self.active = true;
+        true
+    }
+
+    fn end_call(&mut self) {
+        self.active = false;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GatewayIoFailure {
+    used: u64,
+    requested: u64,
+    limit: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GatewayCallFailure {
+    Count { used: usize, limit: usize },
+    Reentrant,
+}
+
+#[derive(Debug)]
+struct GuestHeap {
+    free: BTreeMap<u32, u32>,
+    live: BTreeMap<u32, u32>,
+}
+
+impl GuestHeap {
+    fn new(address: u32, bytes: u32) -> Self {
+        Self {
+            free: BTreeMap::from([(address, bytes)]),
+            live: BTreeMap::new(),
+        }
+    }
+
+    fn aligned(bytes: u32) -> Option<u32> {
+        bytes.max(1).checked_add(3).map(|size| size & !3)
+    }
+
+    fn allocate(&mut self, bytes: u32) -> Option<(u32, u32)> {
+        let bytes = Self::aligned(bytes)?;
+        let (&address, &available) = self.free.iter().find(|(_, size)| **size >= bytes)?;
+        let next = address.checked_add(bytes)?;
+        self.free.remove(&address);
+        if available > bytes {
+            self.free.insert(next, available - bytes);
+        }
+        self.live.insert(address, bytes);
+        Some((address, bytes))
+    }
+
+    fn release(&mut self, address: u32) -> Option<u32> {
+        let bytes = self.live.remove(&address)?;
+        self.insert_free(address, bytes);
+        Some(bytes)
+    }
+
+    fn live_bytes(&self, address: u32) -> Option<u32> {
+        self.live.get(&address).copied()
+    }
+
+    fn resize_in_place(&mut self, address: u32, requested: u32) -> Option<(u32, u32)> {
+        let old = self.live_bytes(address)?;
+        let new = Self::aligned(requested)?;
+        if new == old {
+            return Some((old, new));
+        }
+        if new < old {
+            let remainder = address.checked_add(new)?;
+            self.live.insert(address, new);
+            self.insert_free(remainder, old - new);
+            return Some((old, new));
+        }
+
+        let end = address.checked_add(old)?;
+        let available = self.free.get(&end).copied()?;
+        let growth = new - old;
+        if available < growth {
+            return None;
+        }
+        let remainder = end.checked_add(growth)?;
+        self.free.remove(&end);
+        if available > growth {
+            self.free.insert(remainder, available - growth);
+        }
+        self.live.insert(address, new);
+        Some((old, new))
+    }
+
+    fn insert_free(&mut self, mut address: u32, mut bytes: u32) {
+        if let Some((&previous, &previous_bytes)) = self.free.range(..address).next_back()
+            && previous.checked_add(previous_bytes) == Some(address)
+        {
+            self.free.remove(&previous);
+            address = previous;
+            bytes = bytes.saturating_add(previous_bytes);
+        }
+        if let Some((&next, &next_bytes)) = self.free.range(address..).next()
+            && address.checked_add(bytes) == Some(next)
+        {
+            self.free.remove(&next);
+            bytes = bytes.saturating_add(next_bytes);
+        }
+        self.free.insert(address, bytes);
+    }
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Create(String),
+    Lifecycle(String),
+    Load(String),
+    ModuleIdentity(&'static str),
+    MissingExport(&'static str),
+    ModuleStatus(i32),
+    Registration(i32),
+    GuestMemory(String),
+    GuestPointer {
+        purpose: &'static str,
+        address: u32,
+    },
+    DeniedHostOperation(String),
+    GatewayIoLimit {
+        used: u64,
+        requested: u64,
+        limit: u64,
+    },
+    GatewayCallLimit {
+        used: usize,
+        limit: usize,
+    },
+    GatewayReentry,
+    Retired,
+    Unloaded,
+    SchedulerLimit {
+        phase: &'static str,
+        steps: usize,
+    },
+    Engine(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Create(message) => {
+                write!(formatter, "cannot create portable HEM runtime: {message}")
+            }
+            Self::Lifecycle(message) => {
+                write!(formatter, "portable HEM lifecycle failed: {message}")
+            }
+            Self::Load(message) => write!(formatter, "cannot load HEM module: {message}"),
+            Self::ModuleIdentity(profile) => write!(
+                formatter,
+                "portable HEM module does not match the qualified {profile} artifact"
+            ),
+            Self::MissingExport(name) => write!(formatter, "HEM module has no {name} export"),
+            Self::ModuleStatus(code) => write!(formatter, "HEM module returned status {code}"),
+            Self::Registration(code) => write!(formatter, "invalid HEM registration: {code}"),
+            Self::GuestMemory(message) => write!(formatter, "invalid guest memory: {message}"),
+            Self::GuestPointer { purpose, address } => write!(
+                formatter,
+                "HEM {purpose} address {address:#010x} is outside the module image"
+            ),
+            Self::DeniedHostOperation(operation) => {
+                write!(formatter, "portable HEM denied host operation: {operation}")
+            }
+            Self::GatewayIoLimit {
+                used,
+                requested,
+                limit,
+            } => write!(
+                formatter,
+                "portable HEM cumulative gateway I/O limit reached: used {used}, requested {requested}, limit {limit} bytes"
+            ),
+            Self::GatewayCallLimit { used, limit } => write!(
+                formatter,
+                "portable HEM gateway call limit reached: used {used}, limit {limit}"
+            ),
+            Self::GatewayReentry => formatter.write_str(
+                "portable HEM gateway callback recursion is not enabled by this profile",
+            ),
+            Self::Retired => write!(
+                formatter,
+                "portable HEM module is retired after a failed guest call"
+            ),
+            Self::Unloaded => write!(formatter, "portable HEM module is unloaded"),
+            Self::SchedulerLimit { phase, steps } => {
+                write!(
+                    formatter,
+                    "portable HEM {phase} scheduler limit reached at {steps} steps"
+                )
+            }
+            Self::Engine(message) => write!(formatter, "portable HEM engine stopped: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+#[derive(Default)]
+struct HostState {
+    exit: Cell<Option<u32>>,
+    denied: RefCell<Option<String>>,
+    stdout: RefCell<Vec<u8>>,
+}
+
+impl HostState {
+    fn deny(&self, operation: impl Into<String>) {
+        let mut denied = self.denied.borrow_mut();
+        if denied.is_none() {
+            *denied = Some(operation.into());
+        }
+    }
+}
+
+struct RestrictedHost {
+    files: BTreeMap<String, Vec<u8>>,
+    state: Rc<HostState>,
+}
+
+impl RestrictedHost {
+    fn new(
+        module_name: &str,
+        module: Vec<u8>,
+        peers: Vec<(String, Vec<u8>)>,
+        state: Rc<HostState>,
+    ) -> Self {
+        let mut files = BTreeMap::from([(module_name.to_ascii_lowercase(), module)]);
+        files.extend(
+            peers
+                .into_iter()
+                .map(|(name, bytes)| (name.to_ascii_lowercase(), bytes)),
+        );
+        Self { files, state }
+    }
+
+    fn file_name(path: &host::WindowsPath) -> String {
+        String::from_utf8_lossy(path.file_name().unwrap_or(path.as_bytes())).to_ascii_lowercase()
+    }
+
+    fn deny(&self, operation: impl Into<String>) {
+        self.state.deny(operation);
+    }
+}
+
+struct MemoryFile(Cursor<Vec<u8>>);
+
+impl Read for MemoryFile {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer)
+    }
+}
+
+impl Write for MemoryFile {
+    fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "portable HEM module files are read-only",
+        ))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Seek for MemoryFile {
+    fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(position)
+    }
+}
+
+impl host::File for MemoryFile {
+    fn stat(&self) -> Result<host::Stat, host::ERROR> {
+        Ok(file_stat(self.0.get_ref().len()))
+    }
+
+    fn set_len(&self, _length: u64) -> Result<(), host::ERROR> {
+        Err(host::ERROR::ACCESS_DENIED)
+    }
+}
+
+fn file_stat(length: usize) -> host::Stat {
+    host::Stat {
+        kind: host::StatKind::File,
+        size: length as u64,
+        atime: 0,
+        ctime: 0,
+        mtime: 0,
+    }
+}
+
+impl host::FileSystem for RestrictedHost {
+    fn current_dir(&self) -> Result<host::WindowsPathBuf, host::ERROR> {
+        Ok(host::WindowsPathBuf::from("C:\\hiewbie"))
+    }
+
+    fn open(
+        &self,
+        path: &host::WindowsPath,
+        options: host::FileOptions,
+    ) -> Result<Box<dyn host::File>, host::ERROR> {
+        if !options.read
+            || options.write
+            || options.truncate
+            || options.create
+            || options.create_new
+        {
+            self.deny("filesystem write");
+            return Err(host::ERROR::ACCESS_DENIED);
+        }
+        let Some(bytes) = self.files.get(&Self::file_name(path)) else {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        Ok(Box::new(MemoryFile(Cursor::new(bytes.clone()))))
+    }
+
+    fn stat(&self, path: &host::WindowsPath) -> Result<host::Stat, host::ERROR> {
+        let Some(bytes) = self.files.get(&Self::file_name(path)) else {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        Ok(file_stat(bytes.len()))
+    }
+
+    fn read_dir(&self, _path: &host::WindowsPath) -> Result<Box<dyn host::ReadDir>, host::ERROR> {
+        self.deny("directory enumeration");
+        Err(host::ERROR::ACCESS_DENIED)
+    }
+
+    fn create_dir(&self, _path: &host::WindowsPath) -> Result<(), host::ERROR> {
+        self.deny("filesystem write");
+        Err(host::ERROR::ACCESS_DENIED)
+    }
+
+    fn remove_file(&self, _path: &host::WindowsPath) -> Result<(), host::ERROR> {
+        self.deny("filesystem write");
+        Err(host::ERROR::ACCESS_DENIED)
+    }
+
+    fn remove_dir(&self, _path: &host::WindowsPath) -> Result<(), host::ERROR> {
+        self.deny("filesystem write");
+        Err(host::ERROR::ACCESS_DENIED)
+    }
+}
+
+struct DeniedWindow(Rc<HostState>);
+
+impl host::Window for DeniedWindow {
+    fn set_title(&self, _title: &str) {
+        self.0.deny("GUI window");
+    }
+
+    fn set_size(&self, _width: u32, _height: u32) {
+        self.0.deny("GUI window");
+    }
+
+    fn fullscreen(&self) {
+        self.0.deny("GUI window");
+    }
+}
+
+struct DeniedSurface(Rc<HostState>);
+
+impl host::Surface for DeniedSurface {
+    fn write_pixels(&self, _pixels: &[u8]) {
+        self.0.deny("GUI surface");
+    }
+
+    fn show(&self) {
+        self.0.deny("GUI surface");
+    }
+
+    fn bit_blt(
+        &self,
+        _destination: &retrowin32::RECT,
+        _source: &dyn host::Surface,
+        _source_rect: &retrowin32::RECT,
+    ) {
+        self.0.deny("GUI surface");
+    }
+}
+
+struct DeniedAudio(Rc<HostState>);
+
+impl host::Audio for DeniedAudio {
+    fn write(&mut self, _buffer: &[u8]) {
+        self.0.deny("audio");
+    }
+
+    fn pos(&mut self) -> usize {
+        self.0.deny("audio");
+        0
+    }
+}
+
+impl host::Host for RestrictedHost {
+    fn exit(&self, status: u32) {
+        self.state.exit.set(Some(status));
+    }
+
+    fn ticks(&self) -> u32 {
+        0
+    }
+
+    fn system_time(&self) -> chrono::DateTime<chrono::Local> {
+        chrono::DateTime::from_timestamp(0, 0)
+            .expect("the Unix epoch is representable")
+            .with_timezone(&chrono::Local)
+    }
+
+    fn get_message(&self) -> Option<host::Message> {
+        None
+    }
+
+    fn block(&self, _wait: Option<u32>) -> bool {
+        false
+    }
+
+    fn stdout(&self, bytes: &[u8]) {
+        let mut output = self.state.stdout.borrow_mut();
+        let available = STDOUT_LIMIT.saturating_sub(output.len());
+        output.extend_from_slice(&bytes[..bytes.len().min(available)]);
+        if bytes.len() > available {
+            self.deny("stdout limit");
+        }
+    }
+
+    fn create_window(&self, _handle: u32) -> Box<dyn host::Window> {
+        self.deny("GUI window");
+        Box::new(DeniedWindow(Rc::clone(&self.state)))
+    }
+
+    fn create_surface(
+        &self,
+        _handle: u32,
+        _options: &host::SurfaceOptions,
+    ) -> Box<dyn host::Surface> {
+        self.deny("GUI surface");
+        Box::new(DeniedSurface(Rc::clone(&self.state)))
+    }
+
+    fn init_audio(
+        &self,
+        _sample_rate: u32,
+        _callback: host::AudioCallback,
+    ) -> Box<dyn host::Audio> {
+        self.deny("audio");
+        Box::new(DeniedAudio(Rc::clone(&self.state)))
+    }
+}
+
+pub struct Runtime {
+    module_name: String,
+    peer_names: Vec<String>,
+    machine: Machine,
+    host: Rc<HostState>,
+    initialization_steps: usize,
+    initialization_steps_used: usize,
+    execution_steps: usize,
+    teardown_steps: usize,
+    gateway: Rc<RefCell<GatewayState>>,
+}
+
+const TEXT_CLIPBOARD_FORMATS: [u32; 3] = [1, 7, 13];
+
+/// A bounded copy of text data that the guest published on its process-local
+/// Windows clipboard.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClipboardData {
+    pub format: u32,
+    pub bytes: Vec<u8>,
+}
+
+impl Runtime {
+    fn clipboard_data(&self) -> Result<Vec<ClipboardData>, Error> {
+        let mut copied = Vec::new();
+        for (format, handle) in self.machine.clipboard_handles() {
+            if !TEXT_CLIPBOARD_FORMATS.contains(&format) {
+                continue;
+            }
+            let Some(size) = self.machine.guest_allocation_size(handle) else {
+                return Err(Error::GuestMemory(format!(
+                    "clipboard format {format} names unknown allocation {handle:#010x}"
+                )));
+            };
+            if size > MAX_CLIPBOARD_BYTES {
+                return Err(Error::GuestMemory(format!(
+                    "clipboard format {format} is {size} bytes; limit is {MAX_CLIPBOARD_BYTES}"
+                )));
+            }
+            let bytes = self
+                .machine
+                .read_guest_bytes(handle, size)
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+            copied.push(ClipboardData { format, bytes });
+        }
+        Ok(copied)
+    }
+
+    pub fn new(module_name: &str, module: Vec<u8>, limits: Limits) -> Result<Self, Error> {
+        Self::with_gateway_profile(
+            module_name,
+            module,
+            limits,
+            Win32Profile::NoServices,
+            RejectAll,
+        )
+    }
+
+    pub fn with_gateway(
+        module_name: &str,
+        module: Vec<u8>,
+        limits: Limits,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        Self::with_gateway_profile(
+            module_name,
+            module,
+            limits,
+            Win32Profile::NoServices,
+            exchange,
+        )
+    }
+
+    pub fn with_gateway_profile(
+        module_name: &str,
+        module: Vec<u8>,
+        limits: Limits,
+        win32_profile: Win32Profile,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        Self::with_policy(
+            module_name,
+            module,
+            limits,
+            vec![win32_profile],
+            None,
+            Vec::new(),
+            exchange,
+        )
+    }
+
+    /// Creates a runtime only when `module` is the exact public artifact of a
+    /// qualified original module. The profile also narrows its HEM services.
+    pub fn with_original_module(
+        profile: OriginalModule,
+        module: Vec<u8>,
+        limits: Limits,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        Self::with_original_peers(profile, module, Vec::new(), limits, exchange)
+    }
+
+    /// Creates one runtime for a qualified main module and exact qualified
+    /// Hem2Hem peers. The images share one guest address space and gateway.
+    pub fn with_original_peers(
+        profile: OriginalModule,
+        module: Vec<u8>,
+        peers: Vec<(OriginalModule, Vec<u8>)>,
+        limits: Limits,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        let validate = |profile: OriginalModule, bytes: &[u8]| -> Result<(), Error> {
+            if bytes.len() > limits.module_bytes {
+                return Err(Error::Create(format!(
+                    "{} is {} bytes; per-module limit is {}",
+                    profile.name(),
+                    bytes.len(),
+                    limits.module_bytes
+                )));
+            }
+            if Sha256::digest(bytes)[..] != profile.digest()[..] {
+                return Err(Error::ModuleIdentity(profile.name()));
+            }
+            Ok(())
+        };
+        validate(profile, &module)?;
+        let mut names = vec![profile.file_name().to_ascii_lowercase()];
+        let mut allowed_services = profile.services().to_vec();
+        let mut win32_profiles = vec![profile.win32_profile()];
+        let mut peer_files = Vec::new();
+        for (peer, bytes) in peers {
+            validate(peer, &bytes)?;
+            let name = peer.file_name().to_ascii_lowercase();
+            if names.contains(&name) {
+                return Err(Error::Create(format!(
+                    "duplicate portable HEM module file {}",
+                    peer.file_name()
+                )));
+            }
+            names.push(name);
+            for service in peer.services() {
+                if !allowed_services.contains(service) {
+                    allowed_services.push(*service);
+                }
+            }
+            win32_profiles.push(peer.win32_profile());
+            peer_files.push((peer.file_name().to_owned(), bytes));
+        }
+        Self::with_policy(
+            profile.file_name(),
+            module,
+            limits,
+            win32_profiles,
+            Some(allowed_services),
+            peer_files,
+            exchange,
+        )
+    }
+
+    fn with_policy(
+        module_name: &str,
+        module: Vec<u8>,
+        limits: Limits,
+        win32_profiles: Vec<Win32Profile>,
+        allowed_services: Option<Vec<Service>>,
+        peers: Vec<(String, Vec<u8>)>,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        if module.len() > limits.module_bytes {
+            return Err(Error::Create(format!(
+                "module is {} bytes; limit is {}",
+                module.len(),
+                limits.module_bytes
+            )));
+        }
+        if limits.gateway_heap_bytes == 0 || limits.gateway_heap_bytes > MAX_GATEWAY_HEAP_BYTES {
+            return Err(Error::Create(format!(
+                "gateway heap is {} bytes; supported range is 1..={MAX_GATEWAY_HEAP_BYTES}",
+                limits.gateway_heap_bytes
+            )));
+        }
+        if limits.gateway_io_bytes == 0 || limits.gateway_io_bytes > MAX_GATEWAY_IO_BYTES {
+            return Err(Error::Create(format!(
+                "cumulative gateway I/O limit is {} bytes; supported range is 1..={MAX_GATEWAY_IO_BYTES}",
+                limits.gateway_io_bytes
+            )));
+        }
+        if limits.gateway_calls == 0 || limits.gateway_calls > MAX_GATEWAY_CALLS {
+            return Err(Error::Create(format!(
+                "gateway call limit is {}; supported range is 1..={MAX_GATEWAY_CALLS}",
+                limits.gateway_calls
+            )));
+        }
+        if limits.bulk_memory_bytes == 0 || limits.bulk_memory_bytes > MAX_BULK_MEMORY_BYTES {
+            return Err(Error::Create(format!(
+                "bulk-memory work limit is {} bytes; supported range is 1..={MAX_BULK_MEMORY_BYTES}",
+                limits.bulk_memory_bytes
+            )));
+        }
+        for (phase, steps) in [
+            ("initialization", limits.initialization_steps),
+            ("execution", limits.execution_steps),
+            ("teardown", limits.teardown_steps),
+        ] {
+            if steps == 0 || steps > MAX_PHASE_STEPS {
+                return Err(Error::Create(format!(
+                    "{phase} scheduler limit is {steps}; supported range is 1..={MAX_PHASE_STEPS}"
+                )));
+            }
+        }
+        let module_name = module_name
+            .rsplit(['/', '\\'])
+            .next()
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| Error::Create("module name is empty".into()))?
+            .to_string();
+        let peer_names = peers.iter().map(|(name, _)| name.clone()).collect();
+        let host = Rc::new(HostState::default());
+        let engine_host = RestrictedHost::new(&module_name, module, peers, Rc::clone(&host));
+        let mut machine = Machine::with_limits(
+            Box::new(engine_host),
+            MachineLimits {
+                memory_bytes: limits.memory_bytes,
+                instructions: Some(limits.instructions),
+                host_calls: Some(limits.host_calls),
+                bulk_memory_bytes: Some(limits.bulk_memory_bytes),
+            },
+        )
+        .map_err(|error| Error::Create(error.to_string()))?;
+        let mut shims = Vec::new();
+        if win32_profiles
+            .iter()
+            .any(|profile| profile.includes_recorded_original_services())
+        {
+            shims.extend_from_slice(ALLOWED_WIN32_SERVICES);
+        }
+        for profile in win32_profiles {
+            shims.extend_from_slice(profile.additional_services());
+        }
+        shims.sort_unstable();
+        shims.dedup();
+        machine.restrict_shims(shims);
+        machine
+            .prepare_process(format!("C:\\hiewbie\\{module_name}"))
+            .map_err(|error| Error::Lifecycle(error.to_string()))?;
+        let heap_bytes = vec![0; limits.gateway_heap_bytes];
+        let heap_address = machine
+            .allocate_guest_bytes(&heap_bytes)
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let heap_length = u32::try_from(limits.gateway_heap_bytes)
+            .map_err(|_| Error::Create("gateway heap size does not fit the guest ABI".into()))?;
+        let gateway = Rc::new(RefCell::new(GatewayState::new(
+            Box::new(exchange),
+            allowed_services,
+            GuestHeap::new(heap_address, heap_length),
+            limits.gateway_io_bytes,
+            limits.gateway_calls,
+        )));
+        Ok(Self {
+            module_name,
+            peer_names,
+            machine,
+            host,
+            initialization_steps: limits.initialization_steps,
+            initialization_steps_used: 0,
+            execution_steps: limits.execution_steps,
+            teardown_steps: limits.teardown_steps,
+            gateway,
+        })
+    }
+
+    pub fn initialize(mut self) -> Result<Loaded, Error> {
+        let gateway = Rc::clone(&self.gateway);
+        let gate = self
+            .machine
+            .install_cdecl_callback(move |call: GuestCall<'_>| serve_gateway(call, &gateway))
+            .map_err(|error| Error::Lifecycle(error.to_string()))?;
+        let module_name = self.module_name.clone();
+        let registration = self.register_image(&module_name, MODULE_HANDLE, gate, false)?;
+        let peer_names = self.peer_names.clone();
+        let mut peers = Vec::new();
+        for (index, name) in peer_names.iter().enumerate() {
+            let handle = i32::try_from(index + 2)
+                .map_err(|_| Error::Create("too many portable HEM peers".into()))?;
+            self.gateway.borrow_mut().known_handles.push(handle);
+            let peer = self.register_image(name, handle, gate, true)?;
+            if peer.hem2hem != 0 {
+                self.gateway
+                    .borrow_mut()
+                    .peer_gates
+                    .push((peer.short_name.clone(), peer.hem2hem));
+            }
+            peers.push(peer);
+        }
+        let call_address = self
+            .machine
+            .allocate_guest_bytes(&abi::Invocation::default().bytes())
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        Ok(Loaded {
+            runtime: self,
+            registration,
+            peers,
+            call_address,
+            state: LoadedState::Active,
+        })
+    }
+
+    fn register_image(
+        &mut self,
+        name: &str,
+        handle: i32,
+        gate: u32,
+        peer: bool,
+    ) -> Result<Registration, Error> {
+        self.load_image(name)?;
+        let image = self
+            .machine
+            .module_image_range(name)
+            .ok_or_else(|| Error::Load("loaded module image range is unavailable".into()))?;
+        let load = self
+            .machine
+            .export_address(name, "Hem_Load")
+            .ok_or(Error::MissingExport("Hem_Load"))?;
+        validate_guest_span(&image, "Hem_Load", load, 1)?;
+        let info = abi::host_info(gate, handle, name.as_bytes());
+        let info_address = self
+            .machine
+            .allocate_guest_bytes(&info)
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        self.machine
+            .start_guest_call(load, vec![info_address])
+            .map_err(|error| Error::Lifecycle(error.to_string()))?;
+        let result = self.drive_initialization()? as i32;
+        if result != status::OK {
+            return Err(Error::ModuleStatus(result));
+        }
+        let info = self
+            .machine
+            .read_guest_bytes(info_address, abi::host_info::SIZE)
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let info: [u8; abi::host_info::SIZE] = info
+            .try_into()
+            .map_err(|_| Error::GuestMemory("truncated host information".into()))?;
+        let registration_address = abi::registration_address(&info);
+        validate_guest_span(
+            &image,
+            "registration",
+            registration_address,
+            REGISTRATION_SIZE,
+        )?;
+        let registration = self
+            .machine
+            .read_guest_bytes(registration_address, REGISTRATION_SIZE)
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let registration: [u8; REGISTRATION_SIZE] = registration
+            .try_into()
+            .map_err(|_| Error::GuestMemory("truncated module registration".into()))?;
+        let parse = if peer {
+            Registration::parse_peer
+        } else {
+            Registration::parse
+        };
+        let registration = parse(&registration).map_err(Error::Registration)?;
+        if registration.entry != 0 {
+            validate_guest_span(&image, "entry callback", registration.entry, 1)?;
+        }
+        if registration.unload != 0 {
+            validate_guest_span(&image, "unload callback", registration.unload, 1)?;
+        }
+        if registration.hem2hem != 0 {
+            validate_guest_span(&image, "Hem2Hem callback", registration.hem2hem, 1)?;
+        }
+        Ok(registration)
+    }
+
+    fn load_image(&mut self, name: &str) -> Result<u32, Error> {
+        self.machine
+            .start_load_dll(name.to_owned())
+            .map_err(|error| Error::Lifecycle(error.to_string()))?;
+        self.drive_initialization().map_err(|error| match error {
+            Error::Engine(message) => Error::Load(message),
+            other => other,
+        })
+    }
+
+    fn drive(&mut self) -> Result<u32, Error> {
+        self.drive_with_limit("execution", self.execution_steps, self.execution_steps)
+            .map(|(result, _)| result)
+    }
+
+    fn drive_initialization(&mut self) -> Result<u32, Error> {
+        let remaining = self
+            .initialization_steps
+            .saturating_sub(self.initialization_steps_used);
+        let (result, used) =
+            self.drive_with_limit("initialization", remaining, self.initialization_steps)?;
+        self.initialization_steps_used = self.initialization_steps_used.saturating_add(used);
+        Ok(result)
+    }
+
+    fn drive_teardown(&mut self) -> Result<u32, Error> {
+        self.drive_with_limit("teardown", self.teardown_steps, self.teardown_steps)
+            .map(|(result, _)| result)
+    }
+
+    fn drive_with_limit(
+        &mut self,
+        phase: &'static str,
+        available: usize,
+        limit: usize,
+    ) -> Result<(u32, usize), Error> {
+        for used in 1..=available {
+            if !self.machine.run() {
+                if let Some(operation) = self.host.denied.borrow().clone() {
+                    return Err(Error::DeniedHostOperation(operation));
+                }
+                if let Some(failure) = self.gateway.borrow().call_failure {
+                    return Err(match failure {
+                        GatewayCallFailure::Count { used, limit } => {
+                            Error::GatewayCallLimit { used, limit }
+                        }
+                        GatewayCallFailure::Reentrant => Error::GatewayReentry,
+                    });
+                }
+                if let Some(failure) = self.gateway.borrow().io_failure {
+                    return Err(Error::GatewayIoLimit {
+                        used: failure.used,
+                        requested: failure.requested,
+                        limit: failure.limit,
+                    });
+                }
+                if let Some(result) = self.machine.take_task_result() {
+                    return result.map(|result| (result, used)).map_err(Error::Engine);
+                }
+                return Err(Error::Engine(machine_status(&self.machine)));
+            }
+        }
+        Err(Error::SchedulerLimit {
+            phase,
+            steps: limit,
+        })
+    }
+}
+
+fn validate_guest_span(
+    image: &std::ops::Range<u32>,
+    purpose: &'static str,
+    address: u32,
+    length: usize,
+) -> Result<(), Error> {
+    let length = u32::try_from(length).map_err(|_| Error::GuestPointer { purpose, address })?;
+    let Some(end) = address.checked_add(length) else {
+        return Err(Error::GuestPointer { purpose, address });
+    };
+    if address < image.start || end > image.end {
+        return Err(Error::GuestPointer { purpose, address });
+    }
+    Ok(())
+}
+
+fn machine_status(machine: &Machine) -> String {
+    match &machine.emu.status {
+        Status::Running => "running without a pending task".into(),
+        Status::Blocked => "blocked without a task result".into(),
+        Status::Error { message }
+            if message.starts_with("guest instruction limit reached")
+                || message.starts_with("guest host-call limit reached") =>
+        {
+            let instruction_pointer = machine.instruction_pointer();
+            let location = instruction_pointer
+                .and_then(|address| machine.module_location(address))
+                .map_or_else(
+                    || "unknown module".into(),
+                    |(module, relative)| format!("{module}+{relative:08X}"),
+                );
+            let instruction_pointer = instruction_pointer
+                .map_or_else(|| "unavailable".into(), |address| format!("{address:08X}"));
+            let registers = machine.guest_registers().map_or_else(
+                || "registers unavailable".into(),
+                |registers| {
+                    format!(
+                        "eax={:08X} ebx={:08X} ecx={:08X} edx={:08X} esi={:08X} edi={:08X} esp={:08X} ebp={:08X}",
+                        registers.eax,
+                        registers.ebx,
+                        registers.ecx,
+                        registers.edx,
+                        registers.esi,
+                        registers.edi,
+                        registers.esp,
+                        registers.ebp
+                    )
+                },
+            );
+            format!(
+                "{message}; eip={instruction_pointer} ({location}); {registers}; instructions={}; host_calls={}",
+                machine.instruction_count(),
+                machine.host_call_count()
+            )
+        }
+        Status::Error { message } => message.clone(),
+        Status::DebugBreak => "guest debug break".into(),
+        Status::Exit(code) => format!("guest process exited with {code}"),
+    }
+}
+
+struct PortableGateway<'a> {
+    call: GuestCall<'a>,
+    state: Rc<RefCell<GatewayState>>,
+}
+
+impl GuestMemory for PortableGateway<'_> {
+    fn readable(&mut self, address: u32, length: usize) -> bool {
+        self.call.read(address, length).is_ok()
+    }
+
+    fn writable(&mut self, address: u32, length: usize) -> bool {
+        self.call.read(address, length).is_ok()
+    }
+
+    fn read(&mut self, address: u32, length: usize) -> Option<Vec<u8>> {
+        self.call.read(address, length).ok().map(<[u8]>::to_vec)
+    }
+
+    fn write(&mut self, address: u32, bytes: &[u8]) -> bool {
+        self.call.write(address, bytes).is_ok()
+    }
+
+    fn read_c_string(&mut self, address: u32, maximum: usize) -> Option<Vec<u8>> {
+        if address == 0 {
+            return Some(Vec::new());
+        }
+        let mut bytes = Vec::new();
+        for offset in 0..maximum {
+            let address = address.checked_add(u32::try_from(offset).ok()?)?;
+            let byte = *self.call.read(address, 1).ok()?.first()?;
+            if byte == 0 {
+                break;
+            }
+            bytes.push(byte);
+        }
+        Some(bytes)
+    }
+}
+
+impl GatewayHost for PortableGateway<'_> {
+    fn known_handle(&mut self, handle: i32) -> bool {
+        self.state.borrow().known_handles.contains(&handle)
+    }
+
+    fn service_allowed(&mut self, service: Service) -> bool {
+        let mut state = self.state.borrow_mut();
+        let implemented = !matches!(service, Service::Null);
+        let profile_allows = state
+            .allowed_services
+            .as_ref()
+            .is_none_or(|allowed| allowed.contains(&service));
+        if implemented && profile_allows && state.exchange.service_allowed(service) {
+            return true;
+        }
+        state.denied.push(service.name().into());
+        state.note(format!(
+            "{} is not enabled by this portable HEM profile",
+            service.name()
+        ));
+        false
+    }
+
+    fn request(&mut self, request: Request) -> Reply {
+        let io_bytes = match &request {
+            Request::Read { length, .. } => u64::from(*length),
+            Request::Write { bytes, .. } => u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+            _ => 0,
+        };
+        if io_bytes != 0 && !self.state.borrow_mut().charge_io(io_bytes) {
+            return match request {
+                Request::Read { .. } => Reply::Read {
+                    status: status::ERROR,
+                    bytes: Vec::new(),
+                },
+                _ => Reply::Status(status::ERROR),
+            };
+        }
+        self.state.borrow_mut().exchange.request(request)
+    }
+
+    fn note(&mut self, text: String) {
+        self.state.borrow_mut().note(text);
+    }
+
+    fn decode(&mut self, bytes: &[u8], encoding: TextEncoding) -> String {
+        self.state.borrow_mut().exchange.decode(bytes, encoding)
+    }
+
+    fn encode(&mut self, text: &str, encoding: TextEncoding) -> Vec<u8> {
+        self.state.borrow_mut().exchange.encode(text, encoding)
+    }
+
+    fn allocate(&mut self, bytes: u32) -> u32 {
+        let allocation = self.state.borrow_mut().heap.allocate(bytes);
+        let Some((address, allocated)) = allocation else {
+            return 0;
+        };
+        let Ok(length) = usize::try_from(allocated) else {
+            self.state.borrow_mut().heap.release(address);
+            return 0;
+        };
+        if self.call.write(address, &vec![0; length]).is_err() {
+            self.state.borrow_mut().heap.release(address);
+            return 0;
+        }
+        address
+    }
+
+    fn release(&mut self, pointer: u32) -> i32 {
+        if self.state.borrow_mut().heap.release(pointer).is_some() {
+            status::OK
+        } else {
+            status::PARAMETER_INVALID
+        }
+    }
+
+    fn reallocate(&mut self, pointer: u32, bytes: u32) -> u32 {
+        if pointer == 0 {
+            return self.allocate(bytes);
+        }
+        let Some(old_bytes) = self.state.borrow().heap.live_bytes(pointer) else {
+            return 0;
+        };
+        if let Some((old, new)) = self.state.borrow_mut().heap.resize_in_place(pointer, bytes) {
+            if new > old {
+                let Some(start) = pointer.checked_add(old) else {
+                    return 0;
+                };
+                let Ok(length) = usize::try_from(new - old) else {
+                    return 0;
+                };
+                if self.call.write(start, &vec![0; length]).is_err() {
+                    let restored = self.state.borrow_mut().heap.resize_in_place(pointer, old);
+                    debug_assert_eq!(restored, Some((new, old)));
+                    return 0;
+                }
+            }
+            return pointer;
+        }
+
+        let replacement = self.allocate(bytes);
+        if replacement == 0 {
+            return 0;
+        }
+        let copy = old_bytes.min(GuestHeap::aligned(bytes).unwrap_or(0));
+        let Ok(length) = usize::try_from(copy) else {
+            self.release(replacement);
+            return 0;
+        };
+        let Ok(contents) = self.call.read(pointer, length).map(<[u8]>::to_vec) else {
+            self.release(replacement);
+            return 0;
+        };
+        if self.call.write(replacement, &contents).is_err() {
+            self.release(replacement);
+            return 0;
+        }
+        if self.release(pointer) != status::OK {
+            self.release(replacement);
+            return 0;
+        }
+        replacement
+    }
+
+    fn hem2hem_gate(&mut self, short_name: &[u8]) -> (u32, i32) {
+        let mut state = self.state.borrow_mut();
+        let gate = state
+            .peer_gates
+            .iter()
+            .find(|(registered, _)| abi::same_short_name(short_name, registered))
+            .map(|(_, gate)| *gate);
+        let result = if gate.is_some() {
+            status::OK
+        } else {
+            status::MODULE_NOT_FOUND
+        };
+        state.exchange.gate_requested(short_name, result);
+        (gate.unwrap_or(0), result)
+    }
+
+    fn call_line(&mut self, _callback: u32, _index: i32, _data: u32) -> Result<u32, i32> {
+        self.state.borrow_mut().note(
+            "callback-backed menu and window lines are not enabled by this portable HEM profile"
+                .into(),
+        );
+        Err(status::SERVICE_INVALID)
+    }
+}
+
+fn serve_gateway(call: GuestCall<'_>, state: &Rc<RefCell<GatewayState>>) -> Result<u32, String> {
+    if !state.borrow_mut().begin_call() {
+        return Err("gateway callback limit reached".into());
+    }
+    let result = (|| {
+        let packet = call.argument_u32(0).map_err(|error| error.to_string())?;
+        let mut host = PortableGateway {
+            call,
+            state: Rc::clone(state),
+        };
+        Ok(gateway::serve(&mut host, packet) as u32)
+    })();
+    state.borrow_mut().end_call();
+    if state.borrow().call_failure.is_some() {
+        return Err("gateway callback limit reached".into());
+    }
+    if state.borrow().io_failure.is_some() {
+        return Err("cumulative gateway I/O limit reached".into());
+    }
+    result
+}
+
+pub struct Loaded {
+    runtime: Runtime,
+    pub registration: Registration,
+    pub peers: Vec<Registration>,
+    call_address: u32,
+    state: LoadedState,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LoadedState {
+    Active,
+    Retired,
+    Unloaded,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvocationResult {
+    pub result: i32,
+    pub returned: abi::Return,
+    pub clipboard: Vec<ClipboardData>,
+}
+
+/// Cumulative work performed by one initialized portable runtime.
+///
+/// The counters come from the same bounded machine and gateway instances that
+/// enforce the production limits. Callers may take snapshots around an
+/// invocation to measure its work without exposing guest state.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RuntimeMetrics {
+    pub instructions: usize,
+    pub host_calls: usize,
+    pub gateway_calls: usize,
+    pub gateway_io_bytes: u64,
+}
+
+impl Loaded {
+    #[must_use]
+    pub fn metrics(&self) -> RuntimeMetrics {
+        let gateway = self.runtime.gateway.borrow();
+        RuntimeMetrics {
+            instructions: self.runtime.machine.instruction_count(),
+            host_calls: self.runtime.machine.host_call_count(),
+            gateway_calls: gateway.calls,
+            gateway_io_bytes: gateway.io_bytes,
+        }
+    }
+
+    pub fn invoke(&mut self, invocation: abi::Invocation) -> Result<InvocationResult, Error> {
+        match self.state {
+            LoadedState::Active => {}
+            LoadedState::Retired => return Err(Error::Retired),
+            LoadedState::Unloaded => return Err(Error::Unloaded),
+        }
+        let result = (|| {
+            self.runtime
+                .machine
+                .write_guest_bytes(self.call_address, &invocation.bytes())
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+            self.runtime
+                .machine
+                .start_guest_call(self.registration.entry, vec![self.call_address])
+                .map_err(|error| Error::Lifecycle(error.to_string()))?;
+            let result = self.runtime.drive()? as i32;
+            let bytes = self
+                .runtime
+                .machine
+                .read_guest_bytes(self.call_address, abi::CALL_SIZE)
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+            let bytes: [u8; abi::CALL_SIZE] = bytes
+                .try_into()
+                .map_err(|_| Error::GuestMemory("truncated invocation result".into()))?;
+            Ok(InvocationResult {
+                result,
+                returned: abi::Return::parse(&bytes),
+                clipboard: self.runtime.clipboard_data()?,
+            })
+        })();
+        if result.is_err() {
+            self.state = LoadedState::Retired;
+        }
+        result
+    }
+
+    /// Runs the module's optional `_cdecl` unload callback exactly once.
+    ///
+    /// The runtime remains queryable for diagnostics after unloading, but it
+    /// refuses later invocations. Dropping a loaded runtime also makes one
+    /// bounded best-effort unload attempt.
+    pub fn unload(&mut self) -> Result<i32, Error> {
+        match self.state {
+            LoadedState::Active => {}
+            LoadedState::Retired => return Err(Error::Retired),
+            LoadedState::Unloaded => return Err(Error::Unloaded),
+        }
+        self.state = LoadedState::Unloaded;
+        let mut result = status::OK;
+        for unload in self
+            .peers
+            .iter()
+            .rev()
+            .map(|peer| peer.unload)
+            .chain(std::iter::once(self.registration.unload))
+        {
+            if unload == 0 {
+                continue;
+            }
+            self.runtime
+                .machine
+                .start_guest_call(unload, Vec::new())
+                .map_err(|error| Error::Lifecycle(error.to_string()))?;
+            let current = self.runtime.drive_teardown()? as i32;
+            if result == status::OK && current != status::OK {
+                result = current;
+            }
+        }
+        Ok(result)
+    }
+
+    #[must_use]
+    pub fn denied_gateway_services(&self) -> Vec<String> {
+        self.runtime.gateway.borrow().denied.clone()
+    }
+
+    #[must_use]
+    pub fn gateway_notes(&self) -> Vec<String> {
+        self.runtime.gateway.borrow().notes.clone()
+    }
+}
+
+impl Drop for Loaded {
+    fn drop(&mut self) {
+        if self.state == LoadedState::Active {
+            let _ = self.unload();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use retrowin32::host::FileSystem;
+
+    #[derive(Default)]
+    struct ExchangeRecord {
+        requests: Vec<Request>,
+        notes: Vec<String>,
+    }
+
+    struct FixtureExchange {
+        record: Rc<RefCell<ExchangeRecord>>,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum OriginalPolicy {
+        Accept,
+        Cancel,
+        ReadOnly,
+    }
+
+    struct OriginalRecord {
+        document: Vec<u8>,
+        requests: Vec<Request>,
+        notes: Vec<String>,
+        writable: bool,
+        policy: OriginalPolicy,
+        xor: bool,
+    }
+
+    struct OriginalExchange {
+        record: Rc<RefCell<OriginalRecord>>,
+    }
+
+    impl GatewayExchange for FixtureExchange {
+        fn service_allowed(&mut self, service: Service) -> bool {
+            matches!(
+                service,
+                Service::GetData
+                    | Service::Menu
+                    | Service::GetString
+                    | Service::Find
+                    | Service::MarkBlock
+                    | Service::Message
+            )
+        }
+
+        fn request(&mut self, request: Request) -> Reply {
+            let reply = match &request {
+                Request::GetData => Reply::Data {
+                    path: "fixture.bin".into(),
+                    length: 0x100,
+                    cursor: 0x20,
+                    block: None,
+                },
+                Request::Menu { .. } => Reply::Choice { status: 2, key: 0 },
+                Request::GetString { .. } => Reply::Text {
+                    status: status::INPUT_ENTER,
+                    text: "AA".into(),
+                },
+                Request::Find { flags: 0, .. } => Reply::Offset {
+                    status: status::OK,
+                    offset: 0x40,
+                },
+                Request::Find { .. } => Reply::Offset {
+                    status: status::ERROR,
+                    offset: abi::OFFSET_NOT_FOUND,
+                },
+                Request::MarkBlock { .. } | Request::Message { .. } => Reply::Status(status::OK),
+                _ => Reply::Status(status::SERVICE_INVALID),
+            };
+            self.record.borrow_mut().requests.push(request);
+            reply
+        }
+
+        fn note(&mut self, text: String) {
+            self.record.borrow_mut().notes.push(text);
+        }
+
+        fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+
+        fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
+            text.as_bytes().to_vec()
+        }
+    }
+
+    impl GatewayExchange for OriginalExchange {
+        fn service_allowed(&mut self, _service: Service) -> bool {
+            true
+        }
+
+        fn request(&mut self, request: Request) -> Reply {
+            let mut record = self.record.borrow_mut();
+            record.requests.push(request.clone());
+            match request {
+                Request::GetData => Reply::Data {
+                    path: "fixture.exe".into(),
+                    length: record.document.len() as u64,
+                    cursor: 0x210,
+                    block: record.xor.then_some((0x210, 0x213)),
+                },
+                Request::OpenForWrite if record.policy == OriginalPolicy::ReadOnly => {
+                    Reply::Status(status::READ_ONLY)
+                }
+                Request::OpenForWrite => {
+                    record.writable = true;
+                    Reply::Status(status::OK)
+                }
+                Request::Read { offset, length } => {
+                    let start = usize::try_from(offset).unwrap_or(usize::MAX);
+                    let length = usize::try_from(length).unwrap_or(usize::MAX);
+                    let bytes = start
+                        .checked_add(length)
+                        .and_then(|end| record.document.get(start..end))
+                        .map(<[u8]>::to_vec);
+                    match bytes {
+                        Some(bytes) => Reply::Read {
+                            status: bytes.len() as i32,
+                            bytes,
+                        },
+                        None => Reply::Status(status::ERROR),
+                    }
+                }
+                Request::Write { offset, bytes } if record.writable => {
+                    let start = usize::try_from(offset).unwrap_or(usize::MAX);
+                    let target = start
+                        .checked_add(bytes.len())
+                        .and_then(|end| record.document.get_mut(start..end));
+                    match target {
+                        Some(target) => {
+                            target.copy_from_slice(&bytes);
+                            Reply::Status(status::OK)
+                        }
+                        None => Reply::Status(status::ERROR),
+                    }
+                }
+                Request::Write { .. } => Reply::Status(status::READ_ONLY),
+                Request::Message { .. } => {
+                    Reply::Status(if record.policy == OriginalPolicy::Cancel {
+                        i32::from(b'N')
+                    } else {
+                        i32::from(b'Y')
+                    })
+                }
+                Request::GetStringDual { initial, hex, .. }
+                    if record.policy == OriginalPolicy::Cancel =>
+                {
+                    Reply::Dual {
+                        status: status::INPUT_ESC,
+                        bytes: initial,
+                        hex,
+                    }
+                }
+                Request::GetStringDual { .. } => Reply::Dual {
+                    status: 1,
+                    bytes: vec![b'A'],
+                    hex: false,
+                },
+                Request::WaitOpen { .. } | Request::WaitClose | Request::KeyBreak => {
+                    Reply::Status(status::OK)
+                }
+                Request::GlobalToLocal { offset } if (0x200..0x400).contains(&offset) => {
+                    Reply::Offset {
+                        status: status::OK,
+                        offset: 0x401000 + offset - 0x200,
+                    }
+                }
+                Request::GlobalToLocal { .. } => Reply::Offset {
+                    status: status::ERROR,
+                    offset: abi::OFFSET_NOT_FOUND,
+                },
+                _ => Reply::Status(status::SERVICE_INVALID),
+            }
+        }
+
+        fn note(&mut self, text: String) {
+            self.record.borrow_mut().notes.push(text);
+        }
+
+        fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+
+        fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
+            text.as_bytes().to_vec()
+        }
+    }
+
+    fn original_document() -> Vec<u8> {
+        let mut bytes = vec![0; 1024];
+        let mut field = |offset: usize, value: u32, width: usize| {
+            bytes[offset..offset + width].copy_from_slice(&value.to_le_bytes()[..width]);
+        };
+        field(0, 0x5A4D, 2);
+        field(0x3C, 0x80, 4);
+        field(0x80, 0x4550, 4);
+        field(0x84, 0x14C, 2);
+        field(0x86, 1, 2);
+        field(0x94, 0xE0, 2);
+        field(0x96, 0x0102, 2);
+        field(0x98, 0x10B, 2);
+        field(0x9C, 0x200, 4);
+        field(0xA8, 0x1000, 4);
+        field(0xAC, 0x1000, 4);
+        field(0xB4, 0x400000, 4);
+        field(0xB8, 0x1000, 4);
+        field(0xBC, 0x200, 4);
+        field(0xC0, 4, 2);
+        field(0xC8, 4, 2);
+        field(0xD0, 0x2000, 4);
+        field(0xD4, 0x200, 4);
+        field(0xDC, 3, 2);
+        field(0xE0, 0x100000, 4);
+        field(0xE4, 0x1000, 4);
+        field(0xE8, 0x100000, 4);
+        field(0xEC, 0x1000, 4);
+        field(0xF4, 16, 4);
+        field(0x178, 0x7865742E, 4);
+        field(0x17C, 0x74, 1);
+        field(0x180, 0x200, 4);
+        field(0x184, 0x1000, 4);
+        field(0x188, 0x200, 4);
+        field(0x18C, 0x200, 4);
+        field(0x19C, 0x60000020, 4);
+        field(0x200, 0xC3, 1);
+        field(0x210, 0xDDCCBBAA, 4);
+        bytes
+    }
+
+    fn run_original_module(
+        module: &[u8],
+        xor: bool,
+        policy: OriginalPolicy,
+    ) -> (InvocationResult, Rc<RefCell<OriginalRecord>>, Loaded) {
+        let (result, record, loaded) = try_original_module(module, xor, policy, Limits::default());
+        (
+            result.expect("invoke an original HEM module"),
+            record,
+            loaded,
+        )
+    }
+
+    fn try_original_module(
+        module: &[u8],
+        xor: bool,
+        policy: OriginalPolicy,
+        limits: Limits,
+    ) -> (
+        Result<InvocationResult, Error>,
+        Rc<RefCell<OriginalRecord>>,
+        Loaded,
+    ) {
+        let record = Rc::new(RefCell::new(OriginalRecord {
+            document: original_document(),
+            requests: Vec::new(),
+            notes: Vec::new(),
+            writable: false,
+            policy,
+            xor,
+        }));
+        let exchange = OriginalExchange {
+            record: Rc::clone(&record),
+        };
+        let profile = if xor {
+            OriginalModule::XorBlock100
+        } else {
+            OriginalModule::PeEntryPointHere105
+        };
+        let mut loaded = Runtime::with_original_module(profile, module.to_vec(), limits, exchange)
+            .expect("create an original-module runtime")
+            .initialize()
+            .expect("load and register an original HEM module");
+        let flags = if xor {
+            abi::flag::HEX | abi::flag::PE | abi::flag::MARKED_BLOCK
+        } else {
+            abi::flag::CODE | abi::flag::PE
+        };
+        assert!(abi::active(loaded.registration.flags, flags));
+        let result = loaded.invoke(abi::Invocation {
+            flags,
+            columns: 80,
+            rows: 25,
+            file_hash: 1,
+        });
+        (result, record, loaded)
+    }
+
+    #[test]
+    fn restricted_host_exposes_only_the_selected_module_read_only() {
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Vec::new(), Rc::clone(&state));
+        let mut file = host
+            .open(
+                host::WindowsPath::new("C:\\hiewbie\\PROBE.HEM"),
+                host::FileOptions::read(),
+            )
+            .unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, [1, 2, 3]);
+        assert_eq!(file.stat().unwrap().size, 3);
+        assert!(matches!(
+            host.open(
+                host::WindowsPath::new("another.hem"),
+                host::FileOptions::read()
+            ),
+            Err(host::ERROR::FILE_NOT_FOUND)
+        ));
+        assert_eq!(state.denied.borrow().as_deref(), None);
+
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Vec::new(), Rc::clone(&state));
+        let mut write = host::FileOptions::read();
+        write.write = true;
+        assert!(
+            host.open(host::WindowsPath::new("probe.hem"), write)
+                .is_err()
+        );
+        assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
+
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Vec::new(), Rc::clone(&state));
+        assert!(matches!(
+            host.stat(host::WindowsPath::new("another.hem")),
+            Err(host::ERROR::FILE_NOT_FOUND)
+        ));
+        assert_eq!(state.denied.borrow().as_deref(), None);
+    }
+
+    #[test]
+    fn original_module_profiles_bind_identity_and_services() {
+        assert!(
+            OriginalModule::PeEntryPointHere105
+                .services()
+                .contains(&Service::Message)
+        );
+        assert!(
+            !OriginalModule::PeEntryPointHere105
+                .services()
+                .contains(&Service::GetStringDual)
+        );
+        assert!(
+            OriginalModule::XorBlock100
+                .services()
+                .contains(&Service::GetStringDual)
+        );
+        assert!(
+            !OriginalModule::XorBlock100
+                .services()
+                .contains(&Service::Message)
+        );
+        assert_eq!(
+            OriginalModule::PeEntryPointHere105.win32_profile(),
+            Win32Profile::NoServices
+        );
+        assert_eq!(
+            OriginalModule::XorBlock100.win32_profile(),
+            Win32Profile::RecordedOriginalModules
+        );
+        assert_eq!(
+            OriginalModule::DosprogGoto001a.win32_profile(),
+            Win32Profile::DosprogRuntime
+        );
+        assert!(
+            OriginalModule::DosprogGoto001a
+                .services()
+                .contains(&Service::Menu)
+        );
+        assert!(
+            OriginalModule::DosprogBlock100
+                .services()
+                .contains(&Service::Write)
+        );
+        assert!(
+            OriginalModule::DosprogBlockMd5100
+                .services()
+                .contains(&Service::GetString)
+        );
+        assert_eq!(
+            Limits::for_original_module(OriginalModule::PeEntryPointHere105),
+            Limits::default()
+        );
+        let kiewtai_limits = Limits::for_original_module(OriginalModule::Kiewtai050);
+        assert_eq!(kiewtai_limits.instructions, KIEWTAI_INSTRUCTION_LIMIT);
+        assert_eq!(kiewtai_limits.host_calls, KIEWTAI_HOST_CALL_LIMIT);
+        assert_eq!(kiewtai_limits.execution_steps, MAX_PHASE_STEPS);
+        assert_eq!(kiewtai_limits.initialization_steps, DEFAULT_PHASE_STEPS);
+
+        for profile in OriginalModule::ALL {
+            let error = Runtime::with_original_module(
+                profile,
+                vec![0x4D, 0x5A],
+                Limits::default(),
+                RejectAll,
+            )
+            .err()
+            .expect("an unqualified artifact must fail before machine creation");
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "portable HEM module does not match the qualified {} artifact",
+                    profile.name()
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn scheduler_loads_a_builtin_without_host_authority() {
+        let mut runtime =
+            Runtime::new("retrowin32_test.dll", Vec::new(), Limits::default()).unwrap();
+        let module = runtime.load_image("retrowin32_test.dll").unwrap();
+        assert_ne!(module, 0);
+        assert!(runtime.host.denied.borrow().is_none());
+        assert!(
+            runtime
+                .machine
+                .export_address("retrowin32_test.dll", "retrowin32_test_callback1")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn win32_profile_allows_measured_services_and_rejects_the_rest() {
+        let mut runtime = Runtime::with_gateway_profile(
+            "kernel32.dll",
+            Vec::new(),
+            Limits::default(),
+            Win32Profile::RecordedOriginalModules,
+            RejectAll,
+        )
+        .unwrap();
+        runtime.load_image("kernel32.dll").unwrap();
+
+        let get_acp = runtime
+            .machine
+            .export_address("kernel32.dll", "GetACP")
+            .expect("the builtin kernel32 must export GetACP");
+        runtime
+            .machine
+            .start_guest_call(get_acp, Vec::new())
+            .unwrap();
+        assert_eq!(runtime.drive().unwrap(), 1252);
+
+        let get_oem_cp = runtime
+            .machine
+            .export_address("kernel32.dll", "GetOEMCP")
+            .expect("the builtin kernel32 must export GetOEMCP");
+        runtime
+            .machine
+            .start_guest_call(get_oem_cp, Vec::new())
+            .unwrap();
+        assert_eq!(
+            runtime.drive().unwrap_err().to_string(),
+            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        );
+    }
+
+    #[test]
+    fn a_failed_guest_call_retires_the_instance_and_a_successor_starts_clean() {
+        fn loaded_builtin(entry: &str) -> Loaded {
+            let mut runtime = Runtime::with_gateway_profile(
+                "kernel32.dll",
+                Vec::new(),
+                Limits::default(),
+                Win32Profile::RecordedOriginalModules,
+                RejectAll,
+            )
+            .unwrap();
+            runtime.load_image("kernel32.dll").unwrap();
+            let entry = runtime
+                .machine
+                .export_address("kernel32.dll", entry)
+                .expect("the builtin kernel32 must export the test entry");
+            let call_address = runtime
+                .machine
+                .allocate_guest_bytes(&abi::Invocation::default().bytes())
+                .unwrap();
+            Loaded {
+                runtime,
+                registration: Registration {
+                    sdk: abi::SDK_VERSION,
+                    version: (1, 0),
+                    flags: 0,
+                    entry,
+                    unload: 0,
+                    hem2hem: 0,
+                    short_name: b"test".to_vec(),
+                    name: b"test".to_vec(),
+                    about: std::array::from_fn(|_| Vec::new()),
+                },
+                peers: Vec::new(),
+                call_address,
+                state: LoadedState::Active,
+            }
+        }
+
+        let mut loaded = loaded_builtin("GetACP");
+        assert_eq!(
+            loaded.invoke(abi::Invocation::default()).unwrap().result,
+            1252
+        );
+        loaded.registration.entry = loaded
+            .runtime
+            .machine
+            .export_address("kernel32.dll", "GetOEMCP")
+            .unwrap();
+        assert_eq!(
+            loaded
+                .invoke(abi::Invocation::default())
+                .unwrap_err()
+                .to_string(),
+            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
+        );
+        loaded.registration.entry = loaded
+            .runtime
+            .machine
+            .export_address("kernel32.dll", "GetACP")
+            .unwrap();
+        assert!(matches!(
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Retired)
+        ));
+        assert!(matches!(loaded.unload(), Err(Error::Retired)));
+        drop(loaded);
+
+        let mut successor = loaded_builtin("GetACP");
+        assert_eq!(
+            successor.invoke(abi::Invocation::default()).unwrap().result,
+            1252
+        );
+        assert_eq!(successor.unload().unwrap(), status::OK);
+    }
+
+    #[test]
+    fn module_pointer_validation_rejects_boundaries_and_overflow() {
+        let image = 0x1000..0x2000;
+        assert!(validate_guest_span(&image, "test", 0x1000, 1).is_ok());
+        assert!(validate_guest_span(&image, "test", 0x1FF0, 16).is_ok());
+        assert!(validate_guest_span(&image, "test", 0x0FFF, 1).is_err());
+        assert!(validate_guest_span(&image, "test", 0x2000, 1).is_err());
+        assert!(validate_guest_span(&image, "test", u32::MAX, 2).is_err());
+    }
+
+    #[test]
+    fn module_size_is_bounded_before_machine_creation() {
+        let limits = Limits {
+            module_bytes: 2,
+            ..Limits::default()
+        };
+        let error = Runtime::new("probe.hem", vec![1, 2, 3], limits)
+            .err()
+            .expect("an oversized module must fail");
+        assert_eq!(
+            error.to_string(),
+            "cannot create portable HEM runtime: module is 3 bytes; limit is 2"
+        );
+    }
+
+    #[test]
+    fn gateway_heap_tracks_ownership_reuses_space_and_coalesces_blocks() {
+        let mut heap = GuestHeap::new(0x1000, 0x20);
+        assert_eq!(heap.allocate(3), Some((0x1000, 4)));
+        assert_eq!(heap.allocate(5), Some((0x1004, 8)));
+        assert_eq!(heap.live_bytes(0x1000), Some(4));
+        assert_eq!(heap.release(0x1000), Some(4));
+        assert_eq!(heap.release(0x1000), None);
+        assert_eq!(heap.allocate(4), Some((0x1000, 4)));
+        assert_eq!(heap.release(0x1004), Some(8));
+        assert_eq!(heap.release(0x1000), Some(4));
+        assert_eq!(heap.free, BTreeMap::from([(0x1000, 0x20)]));
+        assert!(heap.live.is_empty());
+    }
+
+    #[test]
+    fn gateway_heap_grows_shrinks_and_moves_without_losing_the_old_block() {
+        let mut heap = GuestHeap::new(0x2000, 0x20);
+        let (first, _) = heap.allocate(4).unwrap();
+        assert_eq!(heap.resize_in_place(first, 9), Some((4, 12)));
+        assert_eq!(heap.live_bytes(first), Some(12));
+        assert_eq!(heap.resize_in_place(first, 3), Some((12, 4)));
+        assert_eq!(heap.live_bytes(first), Some(4));
+
+        let (second, _) = heap.allocate(4).unwrap();
+        let (_third, _) = heap.allocate(0x18).unwrap();
+        assert_eq!(heap.resize_in_place(second, 8), None);
+        assert_eq!(heap.live_bytes(second), Some(4));
+    }
+
+    #[test]
+    fn gateway_heap_limit_is_checked_before_machine_creation() {
+        for gateway_heap_bytes in [0, MAX_GATEWAY_HEAP_BYTES + 1] {
+            let limits = Limits {
+                gateway_heap_bytes,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid gateway heap must fail");
+            assert!(error.to_string().contains("gateway heap is"), "{error}");
+        }
+    }
+
+    #[test]
+    fn cumulative_gateway_io_is_bounded_and_reports_the_first_excess() {
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            7,
+            1,
+        );
+        assert!(state.charge_io(3));
+        assert!(state.charge_io(4));
+        assert!(!state.charge_io(1));
+        assert_eq!(
+            state.io_failure,
+            Some(GatewayIoFailure {
+                used: 7,
+                requested: 1,
+                limit: 7,
+            })
+        );
+        assert_eq!(
+            state.notes,
+            ["cumulative gateway I/O limit reached: used 7, requested 1, limit 7 bytes"]
+        );
+        assert!(!state.charge_io(u64::MAX));
+        assert_eq!(state.notes.len(), 1);
+
+        for gateway_io_bytes in [0, MAX_GATEWAY_IO_BYTES + 1] {
+            let limits = Limits {
+                gateway_io_bytes,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid cumulative I/O limit must fail");
+            assert!(
+                error
+                    .to_string()
+                    .contains("cumulative gateway I/O limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn gateway_call_count_and_reentry_are_bounded_before_packet_decoding() {
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            1,
+            1,
+        );
+        assert!(state.begin_call());
+        assert!(!state.begin_call());
+        assert_eq!(state.call_failure, Some(GatewayCallFailure::Reentrant));
+        state.end_call();
+
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            1,
+            1,
+        );
+        assert!(state.begin_call());
+        state.end_call();
+        assert!(!state.begin_call());
+        assert_eq!(
+            state.call_failure,
+            Some(GatewayCallFailure::Count { used: 1, limit: 1 })
+        );
+
+        for gateway_calls in [0, MAX_GATEWAY_CALLS + 1] {
+            let limits = Limits {
+                gateway_calls,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid gateway call limit must fail");
+            assert!(
+                error.to_string().contains("gateway call limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn bulk_memory_work_limit_is_bounded_before_machine_creation() {
+        for bulk_memory_bytes in [0, MAX_BULK_MEMORY_BYTES + 1] {
+            let limits = Limits {
+                bulk_memory_bytes,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid bulk-memory work limit must fail");
+            assert!(
+                error.to_string().contains("bulk-memory work limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn scheduler_budgets_are_validated_and_name_the_stopped_phase() {
+        for (phase, limits) in [
+            (
+                "initialization",
+                Limits {
+                    initialization_steps: 0,
+                    ..Limits::default()
+                },
+            ),
+            (
+                "execution",
+                Limits {
+                    execution_steps: MAX_PHASE_STEPS + 1,
+                    ..Limits::default()
+                },
+            ),
+            (
+                "teardown",
+                Limits {
+                    teardown_steps: 0,
+                    ..Limits::default()
+                },
+            ),
+        ] {
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid phase budget must fail");
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("{phase} scheduler limit is")),
+                "{error}"
+            );
+        }
+
+        let mut runtime = Runtime::with_gateway_profile(
+            "kernel32.dll",
+            Vec::new(),
+            Limits::default(),
+            Win32Profile::RecordedOriginalModules,
+            RejectAll,
+        )
+        .unwrap();
+        runtime.load_image("kernel32.dll").unwrap();
+        let get_acp = runtime
+            .machine
+            .export_address("kernel32.dll", "GetACP")
+            .unwrap();
+        runtime
+            .machine
+            .start_guest_call(get_acp, Vec::new())
+            .unwrap();
+        assert_eq!(
+            runtime
+                .drive_with_limit("execution", 0, 7)
+                .unwrap_err()
+                .to_string(),
+            "portable HEM execution scheduler limit reached at 7 steps"
+        );
+    }
+
+    #[test]
+    #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
+    fn generated_fixture_registers_through_the_portable_runtime() {
+        let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
+            .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
+        let bytes = std::fs::read(path).expect("read the generated HEM fixture");
+        let mut loaded = Runtime::with_gateway_profile(
+            "hiewbie_hem_fixture.hem",
+            bytes.clone(),
+            Limits::default(),
+            Win32Profile::GeneratedFixture,
+            RejectAll,
+        )
+        .expect("create the portable runtime")
+        .initialize()
+        .expect("load and register the HEM fixture");
+
+        assert_eq!(loaded.registration.sdk, abi::SDK_VERSION);
+        assert_eq!(loaded.registration.version, (1, 0));
+        assert_eq!(loaded.registration.short_name, b"hiewbie fixture");
+        assert_eq!(loaded.registration.name, b"hiewbie test module");
+        assert_ne!(loaded.registration.entry, 0);
+        assert_ne!(loaded.registration.unload, 0);
+        assert_ne!(loaded.registration.hem2hem, 0);
+        assert!(loaded.denied_gateway_services().is_empty());
+
+        let invoked = loaded
+            .invoke(abi::Invocation::default())
+            .expect("invoke the registered entry point");
+        assert_eq!(invoked.result, status::SERVICE_INVALID);
+        assert_eq!(invoked.returned, abi::Return::default());
+        assert_eq!(loaded.denied_gateway_services(), ["GetData"]);
+
+        let record = Rc::new(RefCell::new(ExchangeRecord::default()));
+        let exchange = FixtureExchange {
+            record: Rc::clone(&record),
+        };
+        let mut loaded = Runtime::with_gateway_profile(
+            "hiewbie_hem_fixture.hem",
+            bytes.clone(),
+            Limits::default(),
+            Win32Profile::GeneratedFixture,
+            exchange,
+        )
+        .expect("create a portable runtime with a typed gateway")
+        .initialize()
+        .expect("load and register the fixture with a typed gateway");
+        let invoked = loaded
+            .invoke(abi::Invocation::default())
+            .expect("run the fixture report through owned requests and replies");
+        assert_eq!(invoked.result, status::OK);
+        assert_eq!(
+            invoked.returned,
+            abi::Return {
+                actions: abi::action::SET_OFFSET,
+                offset: 0x40,
+                mode: 0,
+            }
+        );
+        assert!(loaded.denied_gateway_services().is_empty());
+        assert!(loaded.gateway_notes().is_empty());
+
+        {
+            let record = record.borrow();
+            assert_eq!(record.requests.len(), 7);
+            assert!(matches!(record.requests[0], Request::GetData));
+            assert!(matches!(record.requests[1], Request::Menu { .. }));
+            assert!(matches!(
+                record.requests[2],
+                Request::GetString { ref title, .. } if title == " Find "
+            ));
+            assert!(matches!(
+                record.requests[3],
+                Request::Find {
+                    flags: 0,
+                    offset: 0x20,
+                    ref data,
+                    mask: None,
+                } if data == b"AA"
+            ));
+            assert!(matches!(
+                record.requests[4],
+                Request::MarkBlock {
+                    start: 0x40,
+                    end: 0x41,
+                }
+            ));
+            assert!(matches!(
+                record.requests[5],
+                Request::Find { flags: 1, ref data, .. } if data.is_empty()
+            ));
+            let Request::Message { text, .. } = &record.requests[6] else {
+                panic!(
+                    "expected a completion message, got {:?}",
+                    record.requests[6]
+                );
+            };
+            assert_eq!(text, "Found 1 times, first at 00000040");
+            assert!(record.notes.is_empty());
+        }
+
+        let repeated = loaded
+            .invoke(abi::Invocation::default())
+            .expect("invoke the same initialized module a second time");
+        assert_eq!(repeated, invoked);
+        assert_eq!(record.borrow().requests.len(), 14);
+        assert_eq!(
+            loaded.unload().expect("run the unload callback"),
+            status::OK
+        );
+        assert!(matches!(
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Unloaded)
+        ));
+        assert!(matches!(loaded.unload(), Err(Error::Unloaded)));
+
+        let successor_record = Rc::new(RefCell::new(ExchangeRecord::default()));
+        let successor_exchange = FixtureExchange {
+            record: Rc::clone(&successor_record),
+        };
+        let mut successor = Runtime::with_gateway_profile(
+            "hiewbie_hem_fixture.hem",
+            bytes,
+            Limits::default(),
+            Win32Profile::GeneratedFixture,
+            successor_exchange,
+        )
+        .expect("create a successor portable runtime")
+        .initialize()
+        .expect("initialize a successor after unloading the first runtime");
+        let successor_result = successor
+            .invoke(abi::Invocation::default())
+            .expect("invoke the clean successor runtime");
+        assert_eq!(successor_result, invoked);
+        assert_eq!(successor_record.borrow().requests.len(), 7);
+        assert_eq!(
+            successor.unload().expect("unload the successor runtime"),
+            status::OK
+        );
+    }
+
+    #[test]
+    #[ignore = "requires original HEM modules named by HIEWBIE_PORTABLE_HEM_PE_ENTRY and HIEWBIE_PORTABLE_HEM_XOR_BLOCK"]
+    fn original_modules_match_the_restricted_gateway_scenarios() {
+        let pe = std::fs::read(
+            std::env::var_os("HIEWBIE_PORTABLE_HEM_PE_ENTRY")
+                .expect("HIEWBIE_PORTABLE_HEM_PE_ENTRY must name PeEntryPointHere.hem"),
+        )
+        .expect("read PeEntryPointHere.hem");
+        let xor = std::fs::read(
+            std::env::var_os("HIEWBIE_PORTABLE_HEM_XOR_BLOCK")
+                .expect("HIEWBIE_PORTABLE_HEM_XOR_BLOCK must name XorBlock.hem"),
+        )
+        .expect("read XorBlock.hem");
+
+        for policy in [
+            OriginalPolicy::Accept,
+            OriginalPolicy::Cancel,
+            OriginalPolicy::ReadOnly,
+        ] {
+            let (result, record, loaded) = run_original_module(&pe, false, policy);
+            let record = record.borrow();
+            assert!(loaded.denied_gateway_services().is_empty());
+            assert!(record.notes.is_empty(), "{:?}", record.notes);
+            match policy {
+                OriginalPolicy::Accept => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned.actions, abi::action::RELOAD);
+                    let mut expected = original_document();
+                    expected[0xA8] = 0x10;
+                    assert_eq!(record.document, expected);
+                }
+                OriginalPolicy::Cancel => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned, abi::Return::default());
+                    assert_eq!(record.document, original_document());
+                }
+                OriginalPolicy::ReadOnly => {
+                    assert_eq!(result.result, 302);
+                    assert_eq!(result.returned, abi::Return::default());
+                    assert_eq!(record.document, original_document());
+                }
+            }
+        }
+
+        for policy in [
+            OriginalPolicy::Accept,
+            OriginalPolicy::Cancel,
+            OriginalPolicy::ReadOnly,
+        ] {
+            let (result, record, loaded) = run_original_module(&xor, true, policy);
+            let record = record.borrow();
+            assert!(loaded.denied_gateway_services().is_empty());
+            assert!(record.notes.is_empty(), "{:?}", record.notes);
+            match policy {
+                OriginalPolicy::Accept => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned.actions, abi::action::RELOAD);
+                    let mut expected = original_document();
+                    expected[0x210..0x214].copy_from_slice(&[0xEB, 0xFA, 0x8D, 0x9C]);
+                    assert_eq!(record.document, expected);
+                }
+                OriginalPolicy::Cancel => {
+                    assert_eq!(result.result, status::OK);
+                    assert_eq!(result.returned.actions, abi::action::RELOAD);
+                    assert_eq!(record.document, original_document());
+                }
+                OriginalPolicy::ReadOnly => {
+                    assert_eq!(result.result, status::READ_ONLY);
+                    assert_eq!(result.returned, abi::Return::default());
+                    assert_eq!(record.document, original_document());
+                }
+            }
+        }
+
+        let limits = Limits {
+            gateway_io_bytes: 3,
+            ..Limits::default()
+        };
+        let (limited, record, mut loaded) =
+            try_original_module(&xor, true, OriginalPolicy::Accept, limits);
+        assert_eq!(
+            limited.unwrap_err().to_string(),
+            "portable HEM cumulative gateway I/O limit reached: used 0, requested 4, limit 3 bytes"
+        );
+        assert_eq!(record.borrow().document, original_document());
+        assert!(matches!(
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Retired)
+        ));
+        drop(loaded);
+
+        let limits = Limits {
+            gateway_calls: 1,
+            ..Limits::default()
+        };
+        let (limited, record, loaded) =
+            try_original_module(&xor, true, OriginalPolicy::Accept, limits);
+        assert_eq!(
+            limited.unwrap_err().to_string(),
+            "portable HEM gateway call limit reached: used 1, limit 1"
+        );
+        assert_eq!(record.borrow().document, original_document());
+        drop(loaded);
+
+        let (result, record, _successor) = run_original_module(&xor, true, OriginalPolicy::Accept);
+        assert_eq!(result.result, status::OK);
+        let mut expected = original_document();
+        expected[0x210..0x214].copy_from_slice(&[0xEB, 0xFA, 0x8D, 0x9C]);
+        assert_eq!(record.borrow().document, expected);
+    }
+}

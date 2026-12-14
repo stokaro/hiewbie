@@ -2,22 +2,24 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "0ebdabac1c06550160b97bff9f001df222542bd1",
+  "source_commit": "c108c2cd7e0a6863cc365e7337f7caa022c41e74",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
-    "description": "hiewbie for macOS on Apple silicon; original HEM modules need the portable emulated runtime"
+    "description": "hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime"
   },
   "environment": {
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "0abbd67163758d532f46e578577c4d33ce018ec629105dcf3720e63a9dca4bad"
+      "hiewbie": "6397767d9cbc49f1c1ca7006ae40adf417ea2c07bcc6cb8ea8eb6351b2f76690"
     },
-    "capabilities": {},
+    "capabilities": {
+      "clipboard_without_window": true
+    },
     "import_hints": {}
   },
-  "manifest_sha256": "afb715d542effd265c73689f6ebb8a82de23bf7581b7dc4527f04425847811b8",
+  "manifest_sha256": "94fd0c9884104cbaf25477876fc36664e8ee5c5696284bb9432954dd0346ddb6",
   "inputs": {
     "data.bin": {
       "description": "bytes 00..FF",
@@ -62,7 +64,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -107,7 +109,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -116,19 +118,18 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
     {
       "id": "dosprog-goto",
       "plugin": "goto",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -145,32 +146,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Goto 0.01"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the editor is sent to the expected offset"
         }
       ],
       "scenarios": [
@@ -183,14 +184,31 @@
             "2"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
-          "exchanges": [],
-          "set_offset": null,
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Goto PE:",
+              "answer": "2"
+            }
+          ],
+          "set_offset": "80",
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": true,
+              "detail": "set_offset 80, expected 80"
+            }
+          ]
         },
         {
           "name": "goto-checksum",
@@ -201,14 +219,31 @@
             "4"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
-          "exchanges": [],
-          "set_offset": null,
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Goto PE:",
+              "answer": "4"
+            }
+          ],
+          "set_offset": "D8",
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": true,
+              "detail": "set_offset D8, expected D8"
+            }
+          ]
         },
         {
           "name": "goto-sections",
@@ -219,25 +254,33 @@
             "7"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
-          "exchanges": [],
-          "set_offset": null,
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Goto PE:",
+              "answer": "7"
+            }
+          ],
+          "set_offset": "178",
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": true,
+              "detail": "set_offset 178, expected 178"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
-        "established": true,
-        "issues": [
-          516,
-          576
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-rwe",
@@ -260,7 +303,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -301,7 +344,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -310,12 +353,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -340,7 +382,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -381,7 +423,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -390,12 +432,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -420,7 +461,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -461,7 +502,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -470,12 +511,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -500,7 +540,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -541,7 +581,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -550,12 +590,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -580,7 +619,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -619,7 +658,7 @@
           "input": "pe-ovl.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -639,7 +678,7 @@
           "input": "pe-ovl.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -657,7 +696,7 @@
           "input": "pe-ovl.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -666,12 +705,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -696,7 +734,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -737,7 +775,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -746,19 +784,18 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
     {
       "id": "dosprog-block",
       "plugin": "block",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -775,32 +812,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Block Xor Add Sub [file] 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the block is XORed with 5A"
         }
       ],
       "scenarios": [
@@ -817,30 +854,43 @@
             "hex:5A"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Select Operation with Block",
+              "answer": "1"
+            },
+            {
+              "service": "GetStringDual",
+              "title": "Enter Xor mask",
+              "answer": "hex:5A"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the block is XORed with 5A",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
-        "established": true,
-        "issues": [
-          516,
-          576
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-bl-md5",
       "plugin": "bl-md5",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -857,32 +907,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Block MD5 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the MD5 of the block matches"
         }
       ],
       "scenarios": [
@@ -897,30 +947,38 @@
             "Esc"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Block MD5 sum:",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the MD5 of the block matches",
+              "passed": true,
+              "detail": "1BF42E241816BA29FF5F307BB1BC1D16"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
-        "established": true,
-        "issues": [
-          516,
-          576
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-mbytes2",
       "plugin": "mbytes2",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -937,32 +995,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Marked bytes to C/Asm/Raw Source 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the clipboard holds the block as C bytes"
         }
       ],
       "scenarios": [
@@ -979,25 +1037,38 @@
             "1"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "1"
+            },
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "1"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the clipboard holds the block as C bytes",
+              "passed": true,
+              "detail": "64 values"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
-        "established": true,
-        "issues": [
-          516,
-          576
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-kbd-cyr",
@@ -1020,7 +1091,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1054,12 +1125,12 @@
             "--mode",
             "hex",
             "--hem-answer",
-            "Esc"
+            "1"
           ],
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1068,12 +1139,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1106,7 +1176,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1147,7 +1217,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1156,12 +1226,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1186,7 +1255,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1229,7 +1298,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1238,12 +1307,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1268,7 +1336,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1311,7 +1379,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1320,12 +1388,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1350,7 +1417,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1391,7 +1458,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1400,12 +1467,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1430,7 +1496,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1473,7 +1539,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1482,12 +1548,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1512,7 +1577,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1546,12 +1611,12 @@
             "--mode",
             "hex",
             "--hem-answer",
-            "Esc"
+            "1"
           ],
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1560,12 +1625,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1590,7 +1654,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1631,7 +1695,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1640,12 +1704,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1670,7 +1733,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1711,7 +1774,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1729,7 +1792,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1738,12 +1801,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1768,7 +1830,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1807,7 +1869,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1816,12 +1878,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1846,7 +1907,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1887,7 +1948,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1896,12 +1957,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -1926,7 +1986,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -1967,7 +2027,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1985,7 +2045,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1994,12 +2054,11 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
     },
@@ -2024,7 +2083,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "blocked",
-          "detail": "hiewbie: original HEM modules run only on Windows"
+          "detail": "hiewbie: the module has no qualified portable HEM profile"
         },
         {
           "stage": 4,
@@ -2063,7 +2122,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: original HEM modules run only on Windows",
+          "error": "hiewbie: the module has no qualified portable HEM profile",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -2072,14 +2131,235 @@
         }
       ],
       "cause": {
-        "category": "backend",
-        "text": "this build has no HEM backend: the portable emulated runtime is #516 and its corpus run is #576",
+        "category": "qualification",
+        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
         "established": true,
         "issues": [
-          516,
-          576
+          609
         ]
       }
+    },
+    {
+      "id": "taviso-kiewtai",
+      "plugin": "kiewtai",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Kiewtai: Kaitai Struct format parsers 0.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; the generated PE stays unchanged; every field name matches the native helper reference; every field color range matches the native helper reference"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "taviso-kiewtai-pe",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "69",
+            "--hem-answer",
+            "Esc",
+            "--hem-answer",
+            "Esc",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Select Parser",
+              "answer": "69"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the generated PE stays unchanged",
+              "passed": true,
+              "detail": "sha256 e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+            },
+            {
+              "name": "every field name matches the native helper reference",
+              "passed": true,
+              "detail": "115 labels, expected 115"
+            },
+            {
+              "name": "every field color range matches the native helper reference",
+              "passed": true,
+              "detail": "114 colors, expected 114"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hiew-sdk-samples",
+      "plugin": "sdk-samples",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Hiew External Module: sample 1 1.20"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "module returned without an error; Sample2 is loaded as a Hem2Hem-only peer; Sample1 resolves Sample2's gate; Sample2 receives Sample1's text; the provider call proposes no edit"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "hiew-sdk-hem2hem",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "4",
+            "--hem-answer",
+            "Enter"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Menu",
+              "answer": "4"
+            },
+            {
+              "service": "Message",
+              "title": "SAMPLE NUMBER TWO",
+              "answer": "Enter"
+            },
+            {
+              "service": "Menu",
+              "title": "Menu",
+              "answer": ""
+            },
+            {
+              "service": "Message",
+              "title": "Sample 1",
+              "answer": ""
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "Sample2 is loaded as a Hem2Hem-only peer",
+              "passed": true,
+              "detail": "[{'path': '/Volumes/apfs-p7/hiewbie-cache/hem-corpus/variants/hiew-sdk-samples/Compliled/Sample2.hem', 'sha256': '8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d', 'name': 'Hiew External Module: sample 2', 'short_name': 'Sample TWO', 'version': '1.01', 'sdk': '0.46', 'flags': '00000"
+            },
+            {
+              "name": "Sample1 resolves Sample2's gate",
+              "passed": true,
+              "detail": "[{'requested': 'SAMPLE TWO', 'result': 0}]"
+            },
+            {
+              "name": "Sample2 receives Sample1's text",
+              "passed": true,
+              "detail": "{'service': 'Message', 'title': ' SAMPLE NUMBER TWO ', 'text': ['Hello from sample ONE!'], 'answer': 'Enter', 'result': 13}"
+            },
+            {
+              "name": "the provider call proposes no edit",
+              "passed": true,
+              "detail": "None"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

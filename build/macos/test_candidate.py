@@ -39,6 +39,11 @@ def fake_apple_tools(inspection_status="complete"):
                 "source_commit": args[args.index("--commit") + 1],
                 "sha256": candidate.digest(binary), "size": binary.stat().st_size,
             }})
+        elif "--capabilities" in args:
+            return json.dumps({"capabilities": [{
+                "id": "extensions.hem", "status": "limited",
+                "backend": {"name": "hiewbie-hem-portable-host"},
+            }]})
         return ""
     return command
 
@@ -56,7 +61,9 @@ class CandidateTests(unittest.TestCase):
             for name, data, kind in entries:
                 header = tarfile.TarInfo(name)
                 header.type = kind
-                header.mode = 0o755 if name.endswith("/hiewbie") else 0o644
+                header.mode = 0o755 if name.endswith((
+                    "/hiewbie", "/hiewbie-hem-portable-host"
+                )) else 0o644
                 header.size = len(data)
                 tar.addfile(header, io.BytesIO(data))
 
@@ -94,10 +101,23 @@ class CandidateTests(unittest.TestCase):
         (self.root / "signing/signing.json").write_text(json.dumps({
             "notarization_status": "Accepted", "sha256": candidate.digest(self.root / "hiewbie"), "size": 6,
         }))
+        helper = b"signed helper"
+        (self.root / "hiewbie-hem-portable-host").write_bytes(helper)
+        (self.root / "helper-signing").mkdir()
+        (self.root / "helper-signing/signing.json").write_text(json.dumps({
+            "notarization_status": "Accepted", "sha256": hashlib.sha256(helper).hexdigest(),
+            "size": len(helper),
+        }))
         changed = b"different executable"
-        metadata = {"files": {"hiewbie": {"sha256": hashlib.sha256(changed).hexdigest(), "size": len(changed)}}}
+        metadata = {"files": {
+            "hiewbie": {"sha256": hashlib.sha256(changed).hexdigest(), "size": len(changed)},
+            "hiewbie-hem-portable-host": {
+                "sha256": hashlib.sha256(helper).hexdigest(), "size": len(helper)
+            },
+        }}
         self.archive_with([
             (self.stem + "/hiewbie", changed, tarfile.REGTYPE),
+            (self.stem + "/hiewbie-hem-portable-host", helper, tarfile.REGTYPE),
             (self.stem + "/package.json", json.dumps(metadata).encode(), tarfile.REGTYPE),
         ])
         candidate.checksum(self.archive)
@@ -108,20 +128,34 @@ class CandidateTests(unittest.TestCase):
 
     def make_signed_fixture(self, target, *, universal=False, tested_code=b"code"):
         binary = b"code|sig:universal" if universal else b"signed executable"
+        helper = b"helper|sig:universal" if universal else b"signed helper"
         sha256 = hashlib.sha256(binary).hexdigest()
+        helper_sha256 = hashlib.sha256(helper).hexdigest()
         (self.root / "hiewbie").write_bytes(binary)
+        (self.root / "hiewbie-hem-portable-host").write_bytes(helper)
         (self.root / "signing").mkdir()
+        (self.root / "helper-signing").mkdir()
         (self.root / "signing/signing.json").write_text(json.dumps({
             "notarization_status": "Accepted", "sha256": sha256, "size": len(binary),
         }))
+        (self.root / "helper-signing/signing.json").write_text(json.dumps({
+            "notarization_status": "Accepted", "sha256": helper_sha256, "size": len(helper),
+        }))
         identity = {"target": target, "source_commit": REVISION, "sha256": sha256, "size": len(binary)}
         baseline = candidate.target_config(target)["runtime"]["id"]
-        metadata = {"files": {"hiewbie": {"sha256": sha256, "size": len(binary), "mode": 0o755}}}
+        metadata = {"files": {
+            "hiewbie": {"sha256": sha256, "size": len(binary), "mode": 0o755},
+            "hiewbie-hem-portable-host": {
+                "sha256": helper_sha256, "size": len(helper), "mode": 0o755
+            },
+        }}
         if universal:
             metadata.update({"kind": "macos-universal-signing-candidate", "source": {
                 "commit": REVISION, "inputs": [{
                     "target": target, "source_commit": REVISION, "slice_sha256": sha256,
                     "unsigned_sha256": hashlib.sha256(tested_code).hexdigest(),
+                    "helper_slice_sha256": helper_sha256,
+                    "helper_unsigned_sha256": hashlib.sha256(b"helper").hexdigest(),
                 }],
             }})
         else:
@@ -131,6 +165,7 @@ class CandidateTests(unittest.TestCase):
             }))
         self.archive_with([
             (self.stem + "/hiewbie", binary, tarfile.REGTYPE),
+            (self.stem + "/hiewbie-hem-portable-host", helper, tarfile.REGTYPE),
             (self.stem + "/package.json", json.dumps(metadata).encode(), tarfile.REGTYPE),
         ])
         candidate.checksum(self.archive)
@@ -147,15 +182,23 @@ class CandidateTests(unittest.TestCase):
                 # Apple's option consumes all following arguments as architectures.
                 self.assertEqual(args[option + 1:], ["arm64"])
                 self.assertEqual(len(args[1:option]), 1)
-                self.assertEqual(Path(args[1]).read_bytes(), b"signed executable")
+                self.assertIn(
+                    Path(args[1]).read_bytes(),
+                    {b"signed executable", b"signed helper"},
+                )
                 architecture_checks.append(args[option + 1])
+            if "--capabilities" in args:
+                return json.dumps({"capabilities": [{
+                    "id": "extensions.hem", "status": "limited",
+                    "backend": {"name": "hiewbie-hem-portable-host"},
+                }]})
             return ""
 
         with (mock.patch.object(candidate, "require_native"),
               mock.patch.object(candidate, "commit", return_value=REVISION),
               mock.patch.object(candidate, "run", side_effect=native_command)):
             candidate.verify(target, self.root)
-        self.assertEqual(architecture_checks, ["arm64"])
+        self.assertEqual(architecture_checks, ["arm64", "arm64"])
         report = json.loads((self.root / f"runtime-{target}/runtime.json").read_text())
         self.assertFalse(report["minimum_runtime_tested"])
 
@@ -176,6 +219,12 @@ class CandidateTests(unittest.TestCase):
         def fail_pty(args, log=None):
             if args[0] == candidate.sys.executable:
                 raise RuntimeError("failed PTY replay")
+            if "--capabilities" in args:
+                return json.dumps({"capabilities": [{
+                    "id": "extensions.hem", "status": "limited",
+                    "backend": {"name": "hiewbie-hem-portable-host"},
+                }]})
+            return ""
 
         with (mock.patch.object(candidate, "require_native"),
               mock.patch.object(candidate.platform, "mac_ver", return_value=("15.8.3", (), "arm64")),
@@ -186,7 +235,12 @@ class CandidateTests(unittest.TestCase):
                 candidate.verify(target, self.root, minimum_runtime=True)
             reports = self.root / f"runtime-{target}-minimum"
             self.assertFalse((reports / "runtime-verified.json").exists())
-            native.side_effect = None
+            native.side_effect = lambda args, log=None: (
+                json.dumps({"capabilities": [{
+                    "id": "extensions.hem", "status": "limited",
+                    "backend": {"name": "hiewbie-hem-portable-host"},
+                }]}) if "--capabilities" in args else ""
+            )
             candidate.verify(target, self.root, minimum_runtime=True)
         summary = json.loads((reports / "runtime.json").read_text())
         self.assertTrue(summary["minimum_runtime_tested"])
@@ -242,12 +296,14 @@ class CandidateTests(unittest.TestCase):
                                          "x86_64": inputs["x86_64-apple-darwin"]}))
         provenance = [{"target": target} for target in inputs]
         with mock.patch.object(candidate, "run", side_effect=fake_apple_tools()):
-            candidate.record_input_slices(universal, provenance, binaries)
+            candidate.record_input_slices(universal, provenance, binaries, "unsigned_sha256")
             self.assertEqual([item["unsigned_sha256"] for item in provenance],
                              [hashlib.sha256(b"arm code").hexdigest(), hashlib.sha256(b"x86 code").hexdigest()])
             universal.write_text(json.dumps({"arm64": inputs["aarch64-apple-darwin"], "x86_64": "rebuilt"}))
             with self.assertRaisesRegex(ValueError, "x86_64-apple-darwin slice differs"):
-                candidate.record_input_slices(universal, provenance, binaries)
+                candidate.record_input_slices(
+                    universal, provenance, binaries, "unsigned_sha256"
+                )
 
     def test_signed_universal_slices_match_inputs_without_signatures_and_pass_inspection(self):
         universal = self.root / "hiewbie"
@@ -257,7 +313,11 @@ class CandidateTests(unittest.TestCase):
             {"target": "x86_64-apple-darwin", "unsigned_sha256": hashlib.sha256(b"x86 code").hexdigest()},
         ]}
         with mock.patch.object(candidate, "run", side_effect=fake_apple_tools()):
-            candidate.check_signed_slices(universal, source, self.root / "slices")
+            candidate.check_signed_slices(
+                universal, source, self.root / "slices",
+                unsigned_key="unsigned_sha256", slice_key="slice_sha256",
+                inspection_key="slice_inspection", report_prefix=""
+            )
         self.assertEqual([item["slice_sha256"] for item in source["inputs"]],
                          [hashlib.sha256(b"arm code|sig:u").hexdigest(), hashlib.sha256(b"x86 code|sig:u").hexdigest()])
         report = json.loads((self.root / "slices/x86_64-apple-darwin-inspection.json").read_text())
@@ -271,7 +331,11 @@ class CandidateTests(unittest.TestCase):
                 with (tempfile.TemporaryDirectory() as reports,
                       mock.patch.object(candidate, "run", side_effect=tools)):
                     with self.assertRaisesRegex(ValueError, message):
-                        candidate.check_signed_slices(universal, source, Path(reports) / "slices")
+                        candidate.check_signed_slices(
+                            universal, source, Path(reports) / "slices",
+                            unsigned_key="unsigned_sha256", slice_key="slice_sha256",
+                            inspection_key="slice_inspection", report_prefix=""
+                        )
 
     def test_verifier_refuses_to_attribute_the_package_to_another_checkout(self):
         target = "aarch64-apple-darwin"

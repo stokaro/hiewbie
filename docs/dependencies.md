@@ -20,6 +20,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. ureq sends the [HTTP requests of extensions](#http-requests-of-extensions), and nothing else in the editor uses the network. The application depends on the local MIT-licensed `hiewbie-core`. |
 | `hiewbie-plugin` | Wasmi 2.0.6 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
+| `hiewbie-hem-portable` | An unshipped, opt-in implementation boundary for interpreted x86 PE32 HEM modules. It depends on `hiewbie-hem` and the exact hiewbie-owned retrowin32 fork revision recorded below. The ordinary editor and portable core do not depend on it. |
 | `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
 | `fuzz/replay` | Development-only portable invariant handlers and generated corpus, depending on the local core and `hiewbie-plugin`. Isolated libFuzzer and WASM adapters reuse this helper; no fuzz engine enters the application dependency graph. |
 
@@ -46,8 +47,100 @@ external tools and user-supplied original modules under
 
 Original HEM modules are neither dependencies nor redistributable fixtures.
 The probes accept user-supplied paths and retain only metadata and independently
-generated results. A production selection must first add the exact locked graph
-and notices to this inventory.
+generated results.
+
+## Selected portable HEM dependency
+
+`hiewbie-hem-portable` pins the hiewbie-owned
+[`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
+`b62ee869521c23f8ad2cd8105f1dd97bc82cf61a`, derived from the upstream revision
+in the research table. The fork retains upstream history and the root
+Apache-2.0 license. Its first changes add checked guest access and execution
+budgets, safe DLL callback lifecycle and reusable guest-packet operations,
+`.hem` name preservation, the x86 and SSE operations reached by invoking the
+generated fixture (including complete `SETcc` and 32-bit `CMOVcc`), bounded
+Windows-1252 and UTF-8 conversion, and loaded-module ranges for callback
+validation. It now includes checked external-PE preflight, resolves the fibers
+API-set contract internally without a host filesystem read, and implements the
+fixture-reached `MOVUPS`, `MOVDQA`, `PXOR`, `MOVQ`, `PCMPEQB`, `PAND`, `PANDN`,
+`POR`, `MOVDQU`, `MOVSS`, `MOVLHPS`, and `SHUFPS` operations. The fork also
+corrects the `NEG` sign and overflow flags required by the fixture's signed
+decimal formatter. The x86 dispatcher accepts a host-selected Win32 service
+allowlist and reports unlisted services, unknown shim references, malformed
+syscall stacks, and an exhausted scheduler as stable machine errors instead of
+entering incomplete handlers or panicking. The original-module entry point
+first verifies the selected bytes against one of nine exact public inventory
+identities; a file name grants nothing. Each identity supplies its own HEM and
+Win32 service allowlists. The profiles cover PeEntryPointHere 1.05, XorBlock
+1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
+pair. The fork also exposes bounded clipboard allocations to the host without
+giving the guest access to the native clipboard. A separate generated fixture
+profile adds only the 16 deterministic compiler-runtime services its regression
+reaches.
+Guest heap exhaustion and invalid, duplicate, or oversized allocation requests
+return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation
+when it cannot reserve a replacement. A shared bulk-memory counter charges each
+byte touched by x86 string instructions and stops `REP` before the next
+over-limit iteration, even when another guest thread consumed the earlier work.
+
+The generated DLL regression is intentionally ignored by an ordinary host
+test because its `i686-pc-windows-msvc` artifact is not present on every host.
+After building the fixture with the existing Windows CI command, run it
+explicitly rather than accepting a silent skip:
+
+```console
+HIEWBIE_PORTABLE_HEM_FIXTURE=target/i686-pc-windows-msvc/debug/hiewbie_hem_fixture.dll \
+  cargo test --locked -p hiewbie-hem-portable \
+  -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
+```
+
+Original modules remain private, user-supplied qualification inputs. The opt-in
+test runs PeEntryPointHere 1.05 and XorBlock 1.00 through the same production
+runtime and checked gateway without recording their paths or fingerprints:
+
+```console
+HIEWBIE_PORTABLE_HEM_PE_ENTRY=/path/to/peentrypointhere.hem \
+HIEWBIE_PORTABLE_HEM_XOR_BLOCK=/path/to/xorblock.hem \
+  cargo test --locked -p hiewbie-hem-portable \
+  -- --ignored --exact tests::original_modules_match_the_restricted_gateway_scenarios
+```
+
+The portable helper process uses the native helper's framed protocol without
+putting guest pointers on the wire. The same public XorBlock input qualifies
+that process boundary separately:
+
+```console
+HIEWBIE_PORTABLE_HEM_XOR_BLOCK=/path/to/xorblock.hem \
+  cargo test --locked -p hiewbie-hem-portable --test portable_host \
+  qualified_host_runs_xor_block_through_the_process_protocol -- --ignored --exact
+```
+
+The provider regression loads the SDK Sample1 1.20 and Sample2 1.01 artifacts
+in one guest and verifies the HEM-to-HEM request and response through that same
+wire protocol:
+
+```console
+HIEWBIE_PORTABLE_HEM_SAMPLE1=/path/to/Sample1.hem \
+HIEWBIE_PORTABLE_HEM_SAMPLE2=/path/to/Sample2.hem \
+  cargo test --locked -p hiewbie-hem-portable --test portable_host \
+  qualified_host_keeps_hem2hem_peers_in_the_same_guest -- --ignored --exact
+```
+
+This local test is not a distributable fixture or a CI gate. It covers
+accepted, canceled, and read-only outcomes against an independently generated
+PE32 document. It also forces XorBlock past a three-byte cumulative I/O limit,
+checks that the first four-byte read publishes nothing, and runs a clean
+successor. A one-call gateway profile separately stops its next callback before
+packet decoding. Only the two accepted byte results have also been observed in
+licensed HIEW 8.63; private runtime files, license material, and fingerprints
+stay outside the repository.
+
+The exact locked normal/build graph of the new crate has 59 unique
+package/version lines and excludes `unicorn-engine` and SDL. This is a source
+dependency of an unshipped implementation crate, not a completed distribution
+review. File-level provenance, retained notices, an alteration statement, the
+target-specific notice inventory, packaging, and release qualification remain
+open under #516. No original HEM module is vendored or redistributed.
 
 ## Direct native dependencies
 
@@ -86,15 +179,18 @@ and [user extended attributes](https://github.com/freebsd/freebsd-src/blob/1e85e
 It uses the existing locked `libc` bindings for extended attributes and ships
 no FreeBSD source.
 
-The first-party HEM crates add no registry dependency. `hiewbie-hem` holds
-the module layouts and the helper protocol without unsafe code. The 32-bit
+`hiewbie-hem` holds the module layouts and the helper protocol without unsafe
+code and adds no registry dependency. The 32-bit
 `hiewbie-hem-host` helper uses the existing locked `windows-sys` 0.101.0
 bindings for
 [LoadLibraryExW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw),
 [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery),
 the process heap and the code page conversions. `hiewbie-hem-fixture` is an MIT
-module built only for the tests. The editor and the core keep the workspace-level
-unsafe-code prohibition. See [ADR 0012](adr/0012-windows-hem-helper.md).
+module built only for the tests. The separate `hiewbie-hem-portable` crate uses
+the selected dependency boundary above and forbids unsafe code; it is not in the
+ordinary editor graph. The editor and the core keep the workspace-level
+unsafe-code prohibition. See [ADR 0011](adr/0011-portable-hem-runtime.md) and
+[ADR 0012](adr/0012-windows-hem-helper.md).
 
 The first-party `hiewbie-windows-metadata` crate uses the existing locked
 `windows-sys` 0.101.0 bindings. It reads

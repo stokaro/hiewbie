@@ -84,13 +84,52 @@ original Windows HEM DLLs: the Windows x64 build hosts them in a separate
 32-bit helper process, so their native code never runs in the editor process,
 and the editor reviews their gateway writes as one transaction. The
 [extension boundary](adr/0007-extension-boundary.md) records the earlier defer
-decision. [ADR 0011](adr/0011-portable-hem-runtime.md)
-accepts a restricted pure-Rust interpreter direction for other hosts.
-Its PE32 guest addresses, callbacks, Win32 handles, private document view, and
-review tickets stay outside the portable plugin ABI. No legacy engine enters
-the normal editor dependency graph until the production follow-ups qualify its
-isolation, memory model, notices, and complete target
-matrix.
+decision. [ADR 0011](adr/0011-portable-hem-runtime.md) accepts a restricted
+pure-Rust interpreter direction for other hosts. The isolated
+`hiewbie-hem-portable` crate owns the selected retrowin32 fork dependency and
+builds the child host carried by the macOS arm64 and x86_64 packages. It can
+load, register, and invoke the generated PE32 fixture and qualified
+user-supplied original modules without placing the interpreter in the editor
+process. Its original-module entry point binds the selected bytes to one of
+nine exact public inventory identities before guest-machine creation. The
+profile, rather than the file name or frontend, supplies that module's HEM and
+Win32 service allowlists.
+`hiewbie-hem` owns one checked packet-to-request gateway used by both the native
+Windows helper and the interpreter. The normal editor does not depend on the
+portable crate or retrowin32. PE32 guest addresses, callbacks, Win32 handles,
+private document views, and review tickets stay outside the portable plugin
+ABI. The current restricted interpreter translates checked service packets to
+owned requests and copies owned replies back to guest memory. Its generated
+fixture profile covers six services, repeated invocation, explicit unload, and
+a clean successor instance. The identity-bound profiles cover the exact
+services used by PeEntryPointHere 1.05, XorBlock 1.00, four dosprog modules,
+Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair, including a bounded
+owned gateway heap; the default profile denies every service. The
+`hiewbie-hem-portable-host` binary keeps the interpreter and module globals in
+one child process and uses the native helper's owned request/reply wire
+protocol. On macOS, normal F11 and `--run-hem` startup select the helper next
+to the editor; ending that process discards guest memory and module state. A
+qualified primary module and its qualified HEM-to-HEM peers remain in the same
+guest instance until the run ends. Every profile admits only its measured
+Win32 services; a separate fixture profile adds only its 16 deterministic
+compiler-runtime services. Other
+services are rejected before dispatch. External PE structure is validated
+before mapping, and the known fibers API-set alias resolves internally rather
+than through an external file. A failed guest call retires its instance without
+running more guest code, and a new instance starts from clean machine and
+gateway state. Requested
+document reads and writes share a cumulative 256 MiB ceiling; exceeding it stops
+before the exchange can publish bytes and retires the instance. HEM gateway
+calls have an independent count ceiling and depth one; excess or recursive calls
+stop before packet decoding. A runtime-wide 64 MiB work budget charges every
+byte touched by x86 string instructions, including each `REP` iteration and
+every guest thread, before the next byte is read or written. File reads and
+metadata outside the selected module
+are denied as dynamic dependencies. Guest heap exhaustion, oversized requests,
+and invalid or duplicate frees return failure values without panicking; failed
+reallocation preserves the source block. Process supervision, editor
+transactions, frontends, notices, and the complete target matrix remain
+production work under #516 and #517.
 
 Native and browser Hex searches parse the same byte and nibble masks in the
 core. Literal queries use the existing KMP matcher. Masked queries use a

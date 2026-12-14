@@ -19,10 +19,35 @@ implementation choices; they are not evidence that hiewbie already implements it
 - [Official HEM documentation](https://www.hiew.ru/hem.html): extension interface
   and Windows DLL model; not a promise of portable binary ABI compatibility.
 - [retrowin32 at `7c92430`](https://github.com/evmar/retrowin32/tree/7c9243072755da54054bcaa9e1351371af638ded):
-  Apache-2.0 PE/x86 interpreter used only in the external portable-HEM research.
-  The checked-in experiment patch is independently reviewable; no upstream
-  source or binary is shipped. [ADR 0011](adr/0011-portable-hem-runtime.md)
-  requires a maintained, notice-complete production selection before delivery.
+  Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
+  baseline. The checked-in experiment patch is independently reviewable; no
+  upstream source or binary is shipped from the experiment.
+- [hiewbie-owned retrowin32 fork at `b62ee869`](https://github.com/stokaro/retrowin32/tree/b62ee869521c23f8ad2cd8105f1dd97bc82cf61a):
+  selected source foundation for the isolated `hiewbie-hem-portable` crate and
+  the child host packaged for qualified macOS targets. The fork retains the
+  upstream Apache-2.0 history, records hiewbie changes as separate commits, and
+  supplies checked execution limits, safe reusable guest-call packets, and the
+  loader/interpreter corrections reached by invoking the generated HEM fixture,
+  including complete `SETcc` and 32-bit `CMOVcc`, plus legacy scalar `MOVSD`
+  semantics, exact `NEG` condition flags, the required XMM moves and packed
+  integer-to-double conversion and scalar double addition, `LFENCE`, Boolean,
+  comparison, and shuffle operations, checked external-PE preflight, an
+  internal fibers API-set redirect, and bounded Win32 shim dispatch that
+  rejects services outside the host-selected profile before entering a handler.
+  Hiewbie admits a qualified original module only after matching its bytes to
+  the exact public inventory identity; each profile supplies its own HEM and
+  Win32 service allowlists. Nine exact identities cover PeEntryPointHere,
+  XorBlock, four dosprog modules, Kiewtai, and the SDK Sample1/Sample2 pair.
+  Generated fixture runtime services are added only by its separate named
+  profile. The fork also exposes bounded guest clipboard allocations to the
+  child host without granting the guest access to the native clipboard, and
+  records live guest-heap allocations so exhaustion and invalid frees return
+  Win32 failure values without panicking or trusting guest header bytes. Its
+  runtime-wide bulk-memory counter also bounds every byte touched by x86 string
+  operations across guest threads.
+  [ADR 0011](adr/0011-portable-hem-runtime.md)
+  keeps file-level provenance, notices, packaging, and platform qualification
+  as delivery gates.
 - [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4):
   GPLv2 CPU engine used only as an external development oracle. Its wrapper
   license does not replace the engine license, and it is not selected for an

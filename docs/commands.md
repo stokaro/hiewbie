@@ -3381,22 +3381,32 @@ file, the request gets "not found" and a note. On other hosts the rows say why
 they cannot run.
 
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
-file without a terminal and prints its report. It needs Windows and the 32-bit
-helper `hiewbie-hem-host.exe`. The editor looks for the helper next to
-`hiewbie.exe`, or uses the path in `HIEWBIE_HEM_HOST`. The Windows x64 archive
-includes the helper; the ARM64 archive does not yet. To build it yourself, run
-`cargo build --release --target i686-pc-windows-msvc -p hiewbie-hem-host`.
+file without a terminal and prints its report. The editor looks next to itself
+for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
+x64 archive carries the native 32-bit `hiewbie-hem-host.exe`. Qualified macOS
+arm64 and x86_64 packages carry `hiewbie-hem-portable-host`, which interprets
+only exact identified artifacts under restricted service profiles. The shipped
+profiles cover PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a,
+BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and the SDK Sample1
+1.20/Sample2 1.01 pair. A primary module may name one or more peers with
+`--hem-peer`; all qualified peers stay in the same interpreter instance, as
+HEM-to-HEM calls require. Other packages do not yet carry a HEM helper.
+Build the Windows helper with
+`cargo build --release --target i686-pc-windows-msvc -p hiewbie-hem-host`, or
+build the same-target portable helper with
+`cargo build --release -p hiewbie-hem-portable --bin hiewbie-hem-portable-host`.
 
 ```sh
 hiewbie --run-hem XorBlock.hem --mode hex --extension-block 10:20 --hem-answer hex:FF --extension-copy out.bin data.bin
 hiewbie --run-hem PeEntryPointHere.hem --mode code --offset 500 --hem-answer y --json program.exe
 ```
 
-Install modules as for HIEW, with the folder of `hiewbie.exe` in the place of the
-HIEW folder: modules in a `Hem` folder below it, and companion DLLs, settings and
-scripts next to `hiewbie.exe` (for example `HiewLua.dll` and the `LuaScripts`
-folder). Windows looks for a module's DLLs in the module's folder, then in that
-folder, then in the system folders. When a DLL is missing, the error names it,
+Install modules as for HIEW, with the folder of the `hiewbie` executable in the
+place of the HIEW folder and modules in a `Hem` folder below it. On Windows,
+put companion DLLs, settings and scripts next to `hiewbie.exe` (for example
+`HiewLua.dll` and the `LuaScripts` folder). Windows looks for a module's DLLs in
+the module's folder, then in that folder, then in the system folders. When a
+DLL is missing, the error names it,
 for example `MSVCR100.dll` from the Visual C++ 2010 runtime (x86). pyhiew 0.30
 needs a 32-bit Python 2.7, or Python 2.5 for its `python25` module, and its
 `PyHiew` folder next to `hiewbie.exe`.
@@ -3404,20 +3414,25 @@ pyhiew 0.5.1 needs a 32-bit Python 3, such as the embeddable package from
 python.org unpacked next to `hiewbie.exe`, and its `pyhiew` folder there. Windows
 names ignore case, so the two versions need separate copies of hiewbie.
 
-The module shares the editor's console, as it shares HIEW's. EntropyAnalyzer and
-PInvoker find the editor's window through the console title and open their .NET
-viewers over it; without a console window they report that they cannot find it.
+On Windows, the module shares the editor's console, as it shares HIEW's.
+EntropyAnalyzer and PInvoker find the editor's window through the console title
+and open their .NET viewers over it; without a console window they report that
+they cannot find it. The restricted portable profiles do not expose console or
+GUI services.
 
-A HEM is native code. It runs with your rights and can read and change anything
-your account can, outside the editor. Run only modules you trust. The helper keeps
-the module out of the editor's process, but it is not a sandbox, and the module
-shares the editor's console.
+A HEM contains native x86 code. The Windows helper executes it with your rights,
+so it can read and change anything your account can; run only modules you trust.
+The portable helper instead interprets an exact qualified artifact and admits
+only its identity-bound HEM and Win32 service profile. Both helpers keep the
+module out of the editor process, but the child process is a failure boundary,
+not an operating-system sandbox.
 
-Most published modules predate data execution prevention (DEP), and some run
-code that DEP stops, such as modules packed with ASPack. The helper keeps DEP on
-when the module and every `--hem-peer` are marked compatible with it, as current
-linkers mark them. Otherwise DEP is off for that run, and the report says so and
-names the file; the F11 grant dialog says so before the first run.
+On Windows, most published modules predate data execution prevention (DEP), and
+some run code that DEP stops, such as modules packed with ASPack. The native
+helper keeps DEP on when the module and every `--hem-peer` are marked compatible
+with it, as current linkers mark them. Otherwise DEP is off for that run, and
+the report says so and names the file; the F11 grant dialog says so before the
+first run.
 
 The module runs only when its registration accepts the view mode, the kind of
 file and the block, as in the F11 menu of HIEW; otherwise the command names what is

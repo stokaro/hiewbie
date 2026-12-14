@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "purpose": "Selected portable HEM profiles replayed in licensed HIEW 8.63",
+  "reproduction": "scripts/hem_portable_hiew_reference.py",
+  "reference": {
+    "product": "HIEW 8.63, registered",
+    "host": "Windows Server 2022, Hyper-V isolated container",
+    "terminal": "ConPTY, 80x25",
+    "privacy": "the HIEW executable, license and their fingerprints are not retained"
+  },
+  "modules": {
+    "dosprog-goto": {
+      "file": "GOTO.HEM",
+      "sha256": "f57a1b63da1dfa5a690891c8439ecd2978bede8dd3bab95c3aaf577da333b2d9"
+    },
+    "dosprog-block": {
+      "file": "BLOCK.HEM",
+      "sha256": "682ff6e23e86a807ca8695f47a9a22f95c0396f7f5f6985fc669475a05048726"
+    },
+    "dosprog-bl-md5": {
+      "file": "BL_MD5.HEM",
+      "sha256": "f20931f3f939e0fb16acf7e60964fc45b086d8a243abf3e4d583b477f21ae430"
+    },
+    "dosprog-mbytes2": {
+      "file": "MBYTES2.HEM",
+      "sha256": "d9c176f933e2840adf2b36be74a99b196be329e9927aa21ec8f05cf82a055ae1"
+    }
+  },
+  "inputs": {
+    "data.bin": {
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+    },
+    "pe.exe": {
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "goto-pe-header",
+      "variant": "dosprog-goto",
+      "status": "ok",
+      "input_before": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "input_after": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "offset": {
+        "address": "400080",
+        "expected": "400080"
+      },
+      "matches": true
+    },
+    {
+      "name": "block-xor",
+      "variant": "dosprog-block",
+      "status": "ok",
+      "input_before": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+      "input_after": "f08bd1d0be0d129343b445da3d3f4d1ee94a55626c7c5cfc74d269c2817b4185",
+      "changed": [
+        {
+          "offset": "10",
+          "before": "10",
+          "after": "4A"
+        },
+        {
+          "offset": "11",
+          "before": "11",
+          "after": "4B"
+        },
+        {
+          "offset": "12",
+          "before": "12",
+          "after": "48"
+        },
+        {
+          "offset": "13",
+          "before": "13",
+          "after": "49"
+        },
+        {
+          "offset": "14",
+          "before": "14",
+          "after": "4E"
+        },
+        {
+          "offset": "15",
+          "before": "15",
+          "after": "4F"
+        },
+        {
+          "offset": "16",
+          "before": "16",
+          "after": "4C"
+        },
+        {
+          "offset": "17",
+          "before": "17",
+          "after": "4D"
+        },
+        {
+          "offset": "18",
+          "before": "18",
+          "after": "42"
+        },
+        {
+          "offset": "19",
+          "before": "19",
+          "after": "43"
+        },
+        {
+          "offset": "1A",
+          "before": "1A",
+          "after": "40"
+        },
+        {
+          "offset": "1B",
+          "before": "1B",
+          "after": "41"
+        },
+        {
+          "offset": "1C",
+          "before": "1C",
+          "after": "46"
+        },
+        {
+          "offset": "1D",
+          "before": "1D",
+          "after": "47"
+        },
+        {
+          "offset": "1E",
+          "before": "1E",
+          "after": "44"
+        },
+        {
+          "offset": "1F",
+          "before": "1F",
+          "after": "45"
+        }
+      ],
+      "expected_after": "f08bd1d0be0d129343b445da3d3f4d1ee94a55626c7c5cfc74d269c2817b4185",
+      "matches": true
+    },
+    {
+      "name": "bl-md5",
+      "variant": "dosprog-bl-md5",
+      "status": "ok",
+      "input_before": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+      "input_after": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+      "digest": "1BF42E241816BA29FF5F307BB1BC1D16",
+      "expected_digest": "1BF42E241816BA29FF5F307BB1BC1D16",
+      "matches": true
+    },
+    {
+      "name": "mbytes2",
+      "variant": "dosprog-mbytes2",
+      "status": "ok",
+      "input_before": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+      "input_after": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+      "clipboard_values": 0,
+      "clipboard_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected_sha256": "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+      "clipboard_formats": [
+        49161,
+        49171
+      ],
+      "matches": false
+    }
+  ]
+}

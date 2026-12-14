@@ -156,11 +156,20 @@ const NATIVE_DEVICE: Capability<'static> = Capability {
 #[cfg(windows)]
 const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie.exe, and --run-hem runs one without a terminal. A 32-bit helper process, hiewbie-hem-host.exe, loads each original x86 DLL and serves its gateway calls. The Windows x64 archive carries the helper.";
 
+#[cfg(not(windows))]
+const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie, and --run-hem runs one without a terminal. The hiewbie-hem-portable-host child interprets each original x86 DLL and serves its gateway calls. Qualified macOS packages carry the helper next to the editor; other native packages do not yet.";
+
 #[cfg(windows)]
 const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256. Its native code then runs with the user's rights, outside any sandbox, and can change files itself. The helper turns data execution prevention off for a module not marked compatible with it.";
 
+#[cfg(not(windows))]
+const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256 and an identity-bound service profile. The interpreter exposes only that profile. Its child process is a failure boundary, not an operating-system sandbox; document edits still wait for review.";
+
 #[cfg(windows)]
 const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that ADR 0012 lists in Hyper-V isolated Windows Server 2022 containers. Modules that need an interactive desktop and Windows ARM64 (#572) are not verified. A run notes the services it asked for that hiewbie does not provide.";
+
+#[cfg(not(windows))]
+const HEM_COVERAGE: &str = "The shipped profiles qualify nine exact public module identities: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. Six public-corpus workflows pass end to end on macOS arm64; other identities and services fail closed. Browser delivery, console hooks, repeated prompts, and the remaining corpus stay unverified under #517 and #609.";
 
 #[cfg(windows)]
 const HEM_EVIDENCE: &[&str] = &[
@@ -170,14 +179,34 @@ const HEM_EVIDENCE: &[&str] = &[
     "crates/hiewbie/src/terminal/hem_tests.rs",
 ];
 
-/// Original HEM DLLs, where the helper is present.
+#[cfg(not(windows))]
+const HEM_EVIDENCE: &[&str] = &[
+    "docs/adr/0011-portable-hem-runtime.md",
+    "docs/evidence/hem/corpus-results/macos-arm64.json",
+    "docs/evidence/hem/portable-hiew-comparison.json",
+    "crates/hiewbie-hem-portable/tests/portable_host.rs",
+    "crates/hiewbie/tests/hem_cli.rs",
+];
+
 #[cfg(windows)]
-const NATIVE_HEM: Capability<'static> = Capability {
+const HEM_BACKEND: &str = "hiewbie-hem-host";
+
+#[cfg(not(windows))]
+const HEM_BACKEND: &str = "hiewbie-hem-portable-host";
+
+#[cfg(windows)]
+const HEM_MISSING: &str = "hiewbie-hem-host.exe is not next to hiewbie.exe, so original HEM DLLs cannot run in this installation. Only the Windows x64 archive carries the helper.";
+
+#[cfg(not(windows))]
+const HEM_MISSING: &str = "hiewbie-hem-portable-host is not next to hiewbie, so original HEM DLLs cannot run in this installation. Reinstall the native package for this platform.";
+
+/// Original HEM DLLs, where the helper is present.
+const INSTALLED_HEM: Capability<'static> = Capability {
     id: "extensions.hem",
     category: Category::Extensions,
     status: Status::Limited,
     backend: Some(Backend {
-        name: "hiewbie-hem-host",
+        name: HEM_BACKEND,
         version: env!("CARGO_PKG_VERSION"),
     }),
     modes: &[],
@@ -187,36 +216,28 @@ const NATIVE_HEM: Capability<'static> = Capability {
 };
 
 /// Original HEM DLLs, where the helper is missing.
-#[cfg(windows)]
-const NATIVE_HEM_MISSING: Capability<'static> = Capability {
+const MISSING_HEM: Capability<'static> = Capability {
     id: "extensions.hem",
     category: Category::Extensions,
     status: Status::Unavailable,
     backend: None,
     modes: &[],
     byte_orders: &[],
-    limitations: &[
-        "hiewbie-hem-host.exe is not next to hiewbie.exe, so original HEM DLLs cannot run in this installation. Only the Windows x64 archive carries the helper.",
-        HEM_SCOPE,
-        HEM_AUTHORIZATION,
-        HEM_COVERAGE,
-    ],
+    limitations: &[HEM_MISSING, HEM_SCOPE, HEM_AUTHORIZATION, HEM_COVERAGE],
     evidence: HEM_EVIDENCE,
 };
 
 /// The HEM entry of this installation: the helper that F11 and `--run-hem`
 /// would start, if it is there.
-#[cfg(windows)]
-fn native_hem() -> Capability<'static> {
+fn hem() -> Capability<'static> {
     match crate::hem_run::helper_path() {
-        Ok(path) if path.is_file() => NATIVE_HEM,
-        _ => NATIVE_HEM_MISSING,
+        Ok(path) if path.is_file() => INSTALLED_HEM,
+        _ => MISSING_HEM,
     }
 }
 
 pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
-    #[cfg(windows)]
-    let hem = native_hem();
+    let hem = hem();
     let mut registry = Registry::new();
     for capability in capabilities::current().capabilities {
         #[cfg(any(
@@ -230,7 +251,6 @@ pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
         } else {
             capability
         };
-        #[cfg(windows)]
         let capability = if capability.id == hem.id {
             &hem
         } else {

@@ -63,13 +63,13 @@ def zip_of(files: dict[str, bytes]) -> bytes:
 
 
 class ManifestTests(unittest.TestCase):
-    def test_the_manifest_pins_the_25_variants(self):
+    def test_the_manifest_pins_the_27_variants(self):
         manifest = corpus.load_manifest()
         variants = manifest["variants"]
-        self.assertEqual(len(variants), 25)
+        self.assertEqual(len(variants), 27)
         collections = [variant["collection"] for variant in variants]
         self.assertEqual((collections.count("dosprog"), collections.count("svd-rebuild"),
-                          collections.count("author-release")), (19, 3, 3))
+                          collections.count("author-release"), collections.count("official-sdk")), (19, 3, 4, 1))
         for variant in variants:
             with self.subTest(variant=variant["id"]):
                 self.assertRegex(variant["archive"]["sha256"], r"^[0-9a-f]{64}$")

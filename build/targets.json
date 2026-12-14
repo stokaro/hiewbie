@@ -13,6 +13,15 @@
         "scope": "application",
         "rust_std": "rustup",
         "prerequisites": "Native Apple Silicon macOS with the pinned Rust toolchain and Xcode command-line tools.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-portable-host",
+            "package": "hiewbie-hem-portable",
+            "target": "aarch64-apple-darwin",
+            "kind": "portable-native",
+            "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
+          }
+        ],
         "compiler": "1.100.1",
         "msrv": "1.100",
         "environment": {
@@ -82,6 +91,15 @@
         "scope": "application",
         "rust_std": "rustup",
         "prerequisites": "Native Intel macOS with the pinned Rust toolchain and Xcode command-line tools.",
+        "helpers": [
+          {
+            "file": "hiewbie-hem-portable-host",
+            "package": "hiewbie-hem-portable",
+            "target": "x86_64-apple-darwin",
+            "kind": "portable-native",
+            "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
+          }
+        ],
         "compiler": "1.100.1",
         "msrv": "1.100",
         "environment": {
@@ -156,6 +174,7 @@
             "file": "hiewbie-hem-host.exe",
             "package": "hiewbie-hem-host",
             "target": "i686-pc-windows-msvc",
+            "kind": "windows-x86",
             "purpose": "it runs original 32-bit HEM modules for hiewbie --run-hem."
           }
         ],

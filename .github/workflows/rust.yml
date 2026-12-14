@@ -396,6 +396,10 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          # Notice generation resolves the complete target-filtered graph
+          # offline, including packages not compiled by this host build.
+          cargo fetch --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch the locked notice graph.' }
           $commit = git rev-parse HEAD
           $metadata = cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json
           $version = ($metadata.packages | Where-Object { $_.name -eq 'hiewbie' }).version

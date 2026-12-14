@@ -71,17 +71,17 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("A.HEM (HEM)"), "{text}");
     assert!(text.contains("b.hem (HEM)"), "{text}");
-    if cfg!(all(windows, target_arch = "x86_64")) {
+    if crate::hem_run::helper_path().is_ok() {
         return;
     }
-    assert!(text.contains("run in the Windows x64 build"), "{text}");
+    assert!(text.contains(crate::hem_run::HELPER_NAME), "{text}");
     key(&mut ui, KeyCode::Enter);
     assert!(hem_dialog(&mut ui).is_none());
     assert!(
         picker(&mut ui)
             .error
             .as_deref()
-            .is_some_and(|error| error.contains("Windows x64")),
+            .is_some_and(|error| error.contains(crate::hem_run::HELPER_NAME)),
     );
 }
 
@@ -118,7 +118,14 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     key(&mut ui, KeyCode::Enter);
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("Run the HEM module one.hem?"), "{text}");
+    #[cfg(windows)]
     assert!(text.contains("does not contain it"), "{text}");
+    #[cfg(not(windows))]
+    {
+        assert!(text.contains("separate restricted interpreter"), "{text}");
+        assert!(text.contains("qualified for this exact file"), "{text}");
+        assert!(text.contains("still wait for your review"), "{text}");
+    }
     assert!(
         text.contains("predates data execution prevention"),
         "{text}"

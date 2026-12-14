@@ -1,7 +1,7 @@
 //! Artifact metadata inspection never executes the supplied binary.
 use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -305,6 +305,22 @@ pub fn validate_actual_header(path: &Path, report: &InspectionReport) -> Result<
         || actual.executable_kind != claimed.executable_kind
     {
         return Err("recorded binary header does not match the actual artifact".into());
+    }
+    Ok(())
+}
+
+/// Check that an in-memory helper is an executable for the package target.
+/// This deliberately performs header inspection only; runtime evidence stays
+/// a separate release requirement.
+pub(crate) fn validate_helper_header(bytes: &[u8], target: &Target) -> Result<()> {
+    let length = u64::try_from(bytes.len())?;
+    let actual = read_header(&mut Cursor::new(bytes), length)?;
+    if actual.format != target.runtime.binary_format
+        || actual.machine != target.runtime.machine
+        || actual.byte_order != "little"
+        || !matches!(actual.executable_kind.as_str(), "executable" | "dynamic")
+    {
+        return Err(format!("the helper header does not match target {}", target.triple).into());
     }
     Ok(())
 }

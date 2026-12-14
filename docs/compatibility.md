@@ -503,9 +503,55 @@ restricted-interpreter direction under
 [#159](https://github.com/stokaro/hiewbie/issues/159). Production runtime and
 native/browser transaction and UI integration remain separately owned by
 [#516](https://github.com/stokaro/hiewbie/issues/516) and
-[#517](https://github.com/stokaro/hiewbie/issues/517); the decision does not
-make the adapter a shipped capability. The [compatibility ledger](compatibility-status.md#ext)
-tracks the manifest support already available and the remaining work.
+[#517](https://github.com/stokaro/hiewbie/issues/517). The separate
+`hiewbie-hem-portable` crate loads, registers, and invokes the generated PE32
+fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
+It reaches the common checked packet translator shared with the native Windows
+helper. Identity-bound profiles run nine exact public artifacts after matching
+their selected bytes before guest-machine creation: PeEntryPointHere 1.05,
+XorBlock 1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1
+1.20/Sample2 1.01 pair. A matching file name grants nothing; each identity owns
+its exact HEM and Win32 service allowlists and a bounded guest heap. Six corpus
+workflows pass end to end on macOS arm64. PeEntryPointHere and XorBlock match
+licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
+direct licensed-HIEW replays; the MBYTES2 result uses an independent output
+model because HIEW publishes it only in private clipboard formats. Kiewtai and
+the SDK provider scenario match native-helper records that independently match
+licensed HIEW 8.63. A separate generated fixture profile adds only the 16
+deterministic compiler-runtime services reached by that fixture. Other services
+and unknown shim references stop with a stable diagnostic before dispatch. The
+fork rejects malformed external PE section, import, and relocation layouts
+before mapping, and resolves its known fibers API-set alias internally without
+opening another file. Such a failed guest call retires its module
+instance without attempting another guest entry or unload call; a successor
+starts from clean machine and gateway state. Document reads and writes share a
+cumulative 256 MiB requested-byte ceiling, and an over-limit request stops
+before it reaches the exchange. A 64 MiB lifetime budget charges every byte
+touched by x86 string instructions across all guest threads, so `REP` loops
+cannot hide unbounded work inside one decoded instruction. Guest heap
+exhaustion and invalid frees return
+Win32 failure values without panicking, and failed reallocation preserves the
+source block. Gateway callbacks have their own count ceiling
+and depth one; excess or recursive entries stop before packet decoding. Reads
+or metadata probes outside the selected module are denied as unqualified
+dynamic dependencies. Initialization, each command execution, and teardown
+have independent scheduler ceilings with phase-specific diagnostics;
+initialization shares its ceiling across DLL loading and `Hem_Load`. The
+default restricted policy still denies every HEM
+service before service-specific pointers are followed. The
+`hiewbie-hem-portable-host` child speaks the same owned request/reply protocol
+as the native helper; process regressions cover XorBlock load, one prompt,
+reads, writes, return, and unload, plus Sample1 loading and calling Sample2 as
+a HEM-to-HEM peer in the same guest. A headless editor run produced the
+expected 16-byte XorBlock proposal through that process. The macOS arm64 and x86_64
+packages carry the helper next to the editor, and ordinary F11 and `--run-hem`
+startup select it without an environment override. The child provides a hard
+failure and user-cancellation boundary, while automatic parent execution and
+prompt deadlines remain open. Qualification remains identity-bound and limited
+to the recorded workflows; other native targets, the browser worker, repeated
+prompts, and callbacks that cross the runtime boundary remain open. The
+[compatibility ledger](compatibility-status.md#ext) tracks the manifest support
+already available and the remaining work.
 
 ## 10. Dependency candidates and licensing
 

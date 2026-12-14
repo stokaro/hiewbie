@@ -80,12 +80,11 @@ Options:
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --extension-service FILE.hxe   Load a service the extension uses (repeatable)
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
-      --run-hem MODULE  Run an original 32-bit HEM module on Windows and print its report;
-                        it runs as native code with your rights, outside any sandbox
+      --run-hem MODULE  Run an original 32-bit HEM module through the installed isolated helper
       --hem-answer TEXT Answer its next question: a key, a menu item, text, text:TEXT,
                         hex:BYTES, Esc, or Break for a waiting loop (repeatable, in order)
-      --hem-peer MODULE Load another HEM module that the first one calls through Hem2Hem;
-                        it also runs as native code with your rights (repeatable)
+      --hem-peer MODULE Load another HEM module that the first one calls through Hem2Hem
+                        (repeatable)
       --hem-timeout SECONDS  Stop a module that does not answer for SECONDS (default 120)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports

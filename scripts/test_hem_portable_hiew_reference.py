@@ -1,0 +1,51 @@
+import json
+import base64
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hem_portable_hiew_reference as oracle
+
+
+class PortableHiewReferenceTests(unittest.TestCase):
+    def test_block_marks_inclusive_range_and_returns_to_start(self):
+        self.assertEqual(
+            oracle.block(0x10, 0x1F),
+            ("F5", "1", "0", "Enter", "Multiply", "F5", "1", "F", "Enter", "Multiply",
+             "F5", "1", "0", "Enter"),
+        )
+
+    def test_top_address_uses_last_local_header(self):
+        self.assertEqual(
+            oracle.top_address(["no address", "▲ pe.exe  PE .00400080│Hiew 8.63\nbody"]),
+            "400080",
+        )
+
+    def test_c_bytes_ignores_declaration_and_braces(self):
+        self.assertEqual(oracle.c_bytes("unsigned char x[] = { 0x00, 0x7f, 0xFF };"), b"\x00\x7f\xff")
+
+    def test_clipboard_text_prefers_the_raw_legacy_format(self):
+        raw = base64.b64encode(b"{ 0x00, 0x01 }\0ignored").decode()
+        self.assertEqual(oracle.clipboard_text({"clipboard": "", "clipboard_format": 1,
+                                                "clipboard_base64": raw}), "{ 0x00, 0x01 }")
+
+    def test_md5_result_needs_the_reference_screen_and_unchanged_input(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            digest = "1BF42E241816BA29FF5F307BB1BC1D16"
+            (root / "frames.json").write_text(json.dumps({"frames": [{"screen": digest}]}))
+            entry = {
+                "name": "bl-md5",
+                "status": "ok",
+                "input": "data.bin",
+                "input_before": oracle.sha256(oracle.DATA),
+                "input_after": oracle.sha256(oracle.DATA),
+                "frames": "frames.json",
+            }
+            self.assertTrue(oracle.result(entry, root)["matches"])
+
+
+if __name__ == "__main__":
+    unittest.main()

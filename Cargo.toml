@@ -6,6 +6,7 @@ members = [
     "crates/hiewbie-freebsd-watch",
     "crates/hiewbie-hem",
     "crates/hiewbie-hem-host",
+    "crates/hiewbie-hem-portable",
     "crates/hiewbie-hem-fixture",
     "crates/hiewbie-hxe",
     "crates/hiewbie-macos-acl",

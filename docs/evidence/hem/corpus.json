@@ -9,7 +9,8 @@
     "http://old-dos.ru/files/file_184.html",
     "http://old-dos.ru/files/file_3110.html",
     "http://old-dos.ru/files/file_6179.html",
-    "https://www.hiew.ru/hem.html"
+    "https://www.hiew.ru/hem.html",
+    "https://github.com/taviso/kiewtai/releases/tag/v0.5"
   ],
   "variants": [
     {
@@ -1632,6 +1633,288 @@
       ],
       "documents": [
         "README.md"
+      ],
+      "license": "none found"
+    },
+    {
+      "id": "taviso-kiewtai",
+      "plugin": "kiewtai",
+      "name": "kiewtai.hem",
+      "collection": "author-release",
+      "author": "Tavis Ormandy",
+      "author_source": "the release README",
+      "rebuild": "https://github.com/taviso/kiewtai/tree/v0.5",
+      "declared_version": "0.5",
+      "declared_version_source": "GitHub release tag",
+      "url": "https://github.com/taviso/kiewtai/releases/download/v0.5/kiewtai-0.5.zip",
+      "support": "included",
+      "archive": {
+        "name": "kiewtai-0.5.zip",
+        "format": "zip",
+        "size": 824796,
+        "sha256": "2a872490bbfbe3baa7c2614e1bf85d6a767b9e8fa90cd1d64411ee1e6bc122dd"
+      },
+      "files": [
+        {
+          "path": "kiewtai.hem",
+          "size": 4453888,
+          "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
+          "kind": "module"
+        },
+        {
+          "path": "README.md",
+          "size": 5492,
+          "sha256": "9db35773db4582dca878bf1f9620dd5940dcbf6d62c00986c07967e5a4ea037a",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "kiewtai.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "SHLWAPI.dll",
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".idata",
+            ".gfids",
+            ".gljmp",
+            ".00cfg",
+            ".rsrc",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": true,
+          "file_version": "1.0.0.5",
+          "reported": {
+            "name": "Kiewtai: Kaitai Struct format parsers",
+            "version": "0.00",
+            "sdk": "0.53",
+            "about": [
+              "Kaitai Struct is a declarative language used",
+              "to describe various binary data structures.",
+              "Author: Tavis Ormandy <taviso@gmail.com>"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "README.md"
+      ],
+      "license": "none found"
+    },
+    {
+      "id": "hiew-sdk-samples",
+      "plugin": "sdk-samples",
+      "name": "Sample1.hem with Sample2.hem",
+      "collection": "official-sdk",
+      "author": "HIEW",
+      "author_source": "the official HEM SDK",
+      "rebuild": "https://www.hiew.ru/files/HemSdk054.zip",
+      "declared_version": "0.54",
+      "declared_version_source": "the official SDK archive name",
+      "url": "https://www.hiew.ru/files/HemSdk054.zip",
+      "support": "included",
+      "entry_module": "Compliled/Sample1.hem",
+      "archive": {
+        "name": "HemSdk054.zip",
+        "format": "zip",
+        "size": 83038,
+        "sha256": "749900ef350477d444a5afb47e576570d7e5e2478cabc8a0798f60465cc113bc"
+      },
+      "files": [
+        {
+          "path": "Compliled/Sample1.hem",
+          "size": 53248,
+          "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11",
+          "kind": "module"
+        },
+        {
+          "path": "Compliled/Sample2.hem",
+          "size": 45056,
+          "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d",
+          "kind": "module"
+        },
+        {
+          "path": "Compliled/Sample3.hem",
+          "size": 49152,
+          "sha256": "b4ab1860053760d20f8396fc0ccbf538a8b36a629f4ce0eb93ca3a8d56e748ed",
+          "kind": "module"
+        },
+        {
+          "path": "Hem.dsw",
+          "size": 939,
+          "sha256": "0af2b0e66bdc7427e792be123d08d3c5e257e79cb0bf6278cf487a9b363b7d7a",
+          "kind": "file"
+        },
+        {
+          "path": "hem.h",
+          "size": 23420,
+          "sha256": "a5adaf1de5004f5fbe60b171ffab56f64eb33f3912193ebbf02a807f9597f510",
+          "kind": "file"
+        },
+        {
+          "path": "hem.txt",
+          "size": 21516,
+          "sha256": "2e9803b0cfc14937212f931a3ad0422079b8a43a1a200ac61c4533344996dc03",
+          "kind": "document"
+        },
+        {
+          "path": "hem_en.txt",
+          "size": 20750,
+          "sha256": "1c611c845a9f964b7cccd31954be43da398faa73c328eb847338e405ecfe8d37",
+          "kind": "document"
+        },
+        {
+          "path": "HiewGate.c",
+          "size": 17991,
+          "sha256": "1711b5e10fe30d9e75415fabaf7d07a2a7d1e22bee06667bfb3ca12ef7301cd8",
+          "kind": "file"
+        },
+        {
+          "path": "sample1.c",
+          "size": 7465,
+          "sha256": "f68dfce9df14ced0eb96286d434a0529121ea9181ceef407d224329553f495ea",
+          "kind": "file"
+        },
+        {
+          "path": "Sample1/Sample1.dsp",
+          "size": 3492,
+          "sha256": "cf3296542704118d7a74b26a7a0c1d721ba1a1607343e37660ec4902f8e8dfb5",
+          "kind": "file"
+        },
+        {
+          "path": "sample2.c",
+          "size": 1741,
+          "sha256": "75d5093b6bf575fe22c550999346dd74b4b4899b25c8243bd7a3e45b04c48d30",
+          "kind": "file"
+        },
+        {
+          "path": "Sample2/Sample2.dsp",
+          "size": 3488,
+          "sha256": "9abbe8530dd10447e86fa599bfea4fe0eeecc5cdfba42346c9ea5437a2f72c6e",
+          "kind": "file"
+        },
+        {
+          "path": "sample3.c",
+          "size": 3947,
+          "sha256": "af8a8c46b04073c0343dbdf87c50cba6ac923de96d1065ef3a45eba5f723e102",
+          "kind": "file"
+        },
+        {
+          "path": "Sample3/Sample3.dsp",
+          "size": 3488,
+          "sha256": "4f748daaecd68c85522d93de209b17b965b711b342d8d5e28b002964fb382e4d",
+          "kind": "file"
+        }
+      ],
+      "modules": [
+        {
+          "path": "Compliled/Sample1.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Hiew External Module: sample 1",
+            "version": "1.20",
+            "sdk": "0.46",
+            "about": [
+              "******************************************",
+              "This HEM is active for any files and disks",
+              "******************************************"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        },
+        {
+          "path": "Compliled/Sample2.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": null
+        },
+        {
+          "path": "Compliled/Sample3.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Hiew External Module: sample 3",
+            "version": "1.20",
+            "sdk": "0.46",
+            "about": [
+              "Sets new offset / Calculates sum",
+              "Only PE files with MARKed block in HEX mode"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "hem.txt",
+        "hem_en.txt"
       ],
       "license": "none found"
     }
