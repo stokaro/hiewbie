@@ -23,6 +23,7 @@ pub enum Request {
     Validate {
         artifacts: Vec<PathBuf>,
         json: bool,
+        probe_abi: bool,
     },
     Info {
         artifact: PathBuf,
@@ -174,7 +175,7 @@ pub fn parse(args: &[OsString]) -> Result<Request, UsageError> {
             &["--force", "--check"],
         ),
         "unpack" => (&["--output-dir"], &["--force"]),
-        "validate" => (&[], &["--json"]),
+        "validate" => (&[], &["--json", "--probe-abi"]),
         "info" | "inspect" => (&[], &["--json", "--manifest"]),
         "checksum" => (&["--expect"], &["--json"]),
         _ => unreachable!("known_command limits the command set"),
@@ -210,6 +211,7 @@ pub fn parse(args: &[OsString]) -> Result<Request, UsageError> {
             }
             Ok(Request::Validate {
                 json: parsed.flag("--json"),
+                probe_abi: parsed.flag("--probe-abi"),
                 artifacts: parsed.paths,
             })
         }
@@ -261,7 +263,7 @@ pub(crate) fn help(command: Option<&str>) -> &'static str {
             "Usage: hxe unpack HXE --output-dir DIRECTORY [--force]\n\nExtract extension.manifest and module.wasm, preserving their exact bytes.\nBoth output paths are checked before either is published; --force replaces regular files.\nEach publication is atomic, but the pair is not a filesystem transaction.\nRepacking canonical HXE is byte-identical; external section framing may be canonicalized.\n"
         }
         Some("validate") => {
-            "Usage: hxe validate HXE... [--json]\n\nValidate every file using the shared reader and static plugin loader checks.\nNo guest is instantiated or called. Runtime success and the guest-reported ABI\nremain unevaluated. Exit 1 if any file fails. JSON uses output_schema 1.\n"
+            "Usage: hxe validate HXE... [--probe-abi] [--json]\n\nValidate every file using the shared reader and static plugin loader checks.\nBy default no guest is instantiated or called. --probe-abi explicitly executes\nhiewbie_abi in a fresh instance with fixed fuel and resource limits, denying\nall host calls. It checks the returned ABI and declaration compatibility only;\nanalysis is not invoked. Data-only extensions have no guest ABI.\nExit 1 if any file fails. JSON uses output_schema 1 and includes abi_probe\nwith status and guest_abi (null unless the ABI function returned a value).\n"
         }
         Some("info" | "inspect") => {
             "Usage: hxe info HXE [--json | --manifest]\n\nRead metadata, sizes and whole-artifact SHA-256 without executing code.\n--manifest writes only the exact manifest bytes. --json uses output_schema 1.\nInfo accepts structurally valid HXE even when the static plugin loader would reject it.\nThe guest ABI is not evaluated. inspect is an alias of info.\n"
@@ -270,7 +272,7 @@ pub(crate) fn help(command: Option<&str>) -> &'static str {
             "Usage: hxe checksum FILE [--expect SHA256] [--json]\n\nStream SHA-256 over every file byte, independently of HXE validity.\n--expect requires 64 hexadecimal digits; a mismatch exits with status 1.\nJSON uses output_schema 1. A checksum is not an author signature.\n"
         }
         _ => {
-            "Usage: hxe COMMAND [OPTIONS]\n\nCommands:\n  pack       Embed a manifest into a Core Wasm module\n  unpack     Extract the original manifest and module\n  validate   Check HXE and static loader compatibility\n  info       Show metadata and artifact identity (alias: inspect)\n  checksum   Compute or compare whole-file SHA-256\n\nUse hxe COMMAND --help for command details.\n--help, -h       Show help\n--version, -V    Show the utility version\n--               End options before option-like input filenames\n\nExit codes: 0 success, 1 invalid input/check mismatch/I/O failure, 2 usage error.\nNo command executes extension code or installs extensions.\n"
+            "Usage: hxe COMMAND [OPTIONS]\n\nCommands:\n  pack       Embed a manifest into a Core Wasm module\n  unpack     Extract the original manifest and module\n  validate   Check HXE and loader compatibility; optionally probe the guest ABI\n  info       Show metadata and artifact identity (alias: inspect)\n  checksum   Compute or compare whole-file SHA-256\n\nUse hxe COMMAND --help for command details.\n--help, -h       Show help\n--version, -V    Show the utility version\n--               End options before option-like input filenames\n\nExit codes: 0 success, 1 validation/check/I/O failure, 2 usage error.\nOnly validate --probe-abi executes guest code. No command installs extensions.\n"
         }
     }
 }

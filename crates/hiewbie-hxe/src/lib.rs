@@ -1,21 +1,21 @@
 //! Standalone HXE authoring commands, shared with the repository's `xtask`.
 //!
-//! All inspection and loader checks are non-executing. A guest ABI value and
-//! actual runtime behavior are intentionally outside this tool's contract.
+//! Inspection and default validation are non-executing. Only the explicit
+//! `validate --probe-abi` option invokes the guest's ABI export in isolation.
 
 mod cli;
 mod files;
+mod validation;
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::{error::Error, fmt};
 
 use hiewbie_core::extensions::{
     Artifact, Descriptor, MAX_ARTIFACT_BYTES, MAX_MANIFEST_BYTES, MAX_MODULE_BYTES,
 };
-use hiewbie_plugin::Plugin;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -74,7 +74,11 @@ pub fn run(request: Request) -> Result<(), RuntimeError> {
             output_dir,
             force,
         } => unpack(&artifact, &output_dir, force),
-        Request::Validate { artifacts, json } => validate(&artifacts, json),
+        Request::Validate {
+            artifacts,
+            json,
+            probe_abi,
+        } => validation::validate(&artifacts, json, probe_abi),
         Request::Info {
             artifact,
             json,
@@ -100,16 +104,6 @@ fn package<'a>(path: &Path, bytes: &'a [u8]) -> Result<Artifact<'a>, RuntimeErro
     Artifact::parse(bytes).map_err(|cause| error(format!("{}: {cause}", path.display())))
 }
 
-fn static_validation(package: &Artifact<'_>) -> Result<(), RuntimeError> {
-    if let Descriptor::Analysis(manifest) = &package.descriptor {
-        // load prepares/compiles and checks declarations and signatures. It
-        // does not instantiate the guest or call its hiewbie_abi export.
-        Plugin::load(package.bytes(), manifest)
-            .map_err(|cause| error(format!("static plugin validation: {cause}")))?;
-    }
-    Ok(())
-}
-
 fn pack(
     manifest_path: &Path,
     module_path: Option<&Path>,
@@ -131,7 +125,7 @@ fn pack(
     let bytes = hiewbie_core::extensions::pack(manifest, module.as_deref())
         .map_err(|cause| error(format!("{}: {cause}", manifest_path.display())))?;
     let artifact = package(output, &bytes)?;
-    static_validation(&artifact)?;
+    let _ = validation::prepare(&artifact)?;
     if check {
         let actual = files::read_bounded(output, MAX_ARTIFACT_BYTES)?;
         if actual != bytes {
@@ -193,59 +187,6 @@ fn unpack(artifact_path: &Path, output_dir: &Path, force: bool) -> Result<(), Ru
         artifact.manifest().len()
     )?;
     writeln!(stdout, "{} ({} bytes)", module_path.display(), module.len())?;
-    Ok(())
-}
-
-fn validate_one(path: &Path) -> Result<String, RuntimeError> {
-    files::require_hxe(path)?;
-    let bytes = files::read_bounded(path, MAX_ARTIFACT_BYTES)?;
-    let artifact = package(path, &bytes)?;
-    static_validation(&artifact)?;
-    Ok(hex(&artifact.sha256()))
-}
-
-fn validate(paths: &[PathBuf], json_output: bool) -> Result<(), RuntimeError> {
-    let mut failures = 0;
-    let mut reports = Vec::with_capacity(paths.len());
-    for path in paths {
-        match validate_one(path) {
-            Ok(digest) => {
-                if json_output {
-                    reports.push(json!({
-                        "path": path.to_string_lossy(), "valid": true,
-                        "error": null, "artifact_sha256": digest,
-                    }));
-                } else {
-                    writeln!(
-                        io::stdout().lock(),
-                        "{}: valid (static checks; guest not executed)",
-                        path.display()
-                    )?;
-                }
-            }
-            Err(cause) => {
-                failures += 1;
-                writeln!(io::stderr().lock(), "{}: {cause}", path.display())?;
-                if json_output {
-                    reports.push(json!({
-                        "path": path.to_string_lossy(), "valid": false,
-                        "error": cause.to_string(), "artifact_sha256": null,
-                    }));
-                }
-            }
-        }
-    }
-    if json_output {
-        write_json(&json!({
-            "output_schema": 1, "valid": failures == 0, "files": reports,
-        }))?;
-    }
-    if failures > 0 {
-        return Err(error(format!(
-            "static validation failed for {failures} of {} files",
-            paths.len()
-        )));
-    }
     Ok(())
 }
 

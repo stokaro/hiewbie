@@ -123,16 +123,18 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 
 The standalone `hxe` command packs and unpacks portable extensions, validates their
 static loader contract, inspects metadata and computes or compares SHA-256 hashes.
-It uses the same HXE parser as the editor and never runs guest code.
+It uses the same HXE parser as the editor. Validation runs no guest code unless
+`--probe-abi` explicitly requests a bounded call to the guest's ABI export.
 
 ```sh
 cargo install --locked --path crates/hiewbie-hxe
 hxe info examples/plugins/block-sum/block-sum.hxe --json
 hxe validate examples/plugins/block-sum/block-sum.hxe
+hxe validate examples/plugins/block-sum/block-sum.hxe --probe-abi --json
 ```
 
 See the [HXE command reference](docs/hxe.md) for packaging, extraction, overwrite
-protection, reproducible build checks and JSON output.
+protection, reproducible build checks, ABI probing and JSON output.
 
 ## Current controls
 
