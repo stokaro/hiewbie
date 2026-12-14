@@ -86,8 +86,9 @@ over-limit iteration, even when another guest thread consumed the earlier work.
 
 The generated DLL regression is intentionally ignored by an ordinary host
 test because its `i686-pc-windows-msvc` artifact is not present on every host.
-After building the fixture with the existing Windows CI command, run it
-explicitly rather than accepting a silent skip:
+The Windows native CI job builds that fixture and explicitly runs the ignored
+test through the portable runtime. After building the fixture with the same
+command locally, run it explicitly rather than accepting a silent skip:
 
 ```console
 HIEWBIE_PORTABLE_HEM_FIXTURE=target/i686-pc-windows-msvc/debug/hiewbie_hem_fixture.dll \

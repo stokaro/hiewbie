@@ -149,6 +149,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot build the 32-bit helper and fixture.' }
           $env:HIEWBIE_HEM_HOST = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie-hem-host.exe).Path
           $env:HIEWBIE_HEM_FIXTURE = (Resolve-Path -LiteralPath target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll).Path
+          cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
+          if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not qualify the generated ABI fixture.' }
           cargo test --locked -p hiewbie --test hem_cli
           if ($LASTEXITCODE -ne 0) { throw 'The HEM fixture tests failed.' }
           # The F11 tests drive the terminal editor with the same fixture.
