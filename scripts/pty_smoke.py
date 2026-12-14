@@ -3698,13 +3698,20 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
 
 def extensions(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
+    helper_name = (
+        "hiewbie-hem-host.exe" if os.name == "nt" else "hiewbie-hem-portable-host"
+    )
+    helper_status = (
+        b"No HEM modules in"
+        if binary.parent.joinpath(helper_name).is_file()
+        else b"Original Windows HEM loader unavailable"
+    )
     (directory / "local.hxe").write_bytes(pack_fixture(
         "hiewbie-extension 4\nkind=operation\nid=demo\nname=Local complement\noperation=invert-block\n",
     ))
     with PtySession(binary, path, "portable extension catalog and exact save") as session:
         session.send(F5 + b"1\r*" + RIGHT * 2 + b"*", "Mark bytes 1 through 3")
-        session.send(F11, "Open the catalog with F11",
-                     expect_output=b"Original Windows HEM loader unavailable")
+        session.send(F11, "Open the catalog with F11", expect_output=helper_status)
         session.send(ESC, "Close the catalog")
         before = len(session.output)
         session.resize(95, HEIGHT)
@@ -3713,15 +3720,14 @@ def extensions(binary: Path, directory: Path) -> None:
         if caption not in footer:
             session.fail(f"the wide extension slot did not display {caption!r}")
         session.send(mouse_click(94, HEIGHT - 1), "Open Hem at the far right of a 95-column window",
-                     expect_output=b"Original Windows HEM loader unavailable")
+                     expect_output=helper_status)
         session.send(ESC, "Close the catalog at 95 columns")
         session.resize(127, HEIGHT)
         session.send(mouse_click(116, HEIGHT - 1), "Open Hem at the end of its 127-column slot",
-                     expect_output=b"Original Windows HEM loader unavailable")
+                     expect_output=helper_status)
         session.send(ESC, "Close the catalog after mouse activation")
         session.resize(WIDTH, HEIGHT)
-        session.send(b"\x0e", "Open with Ctrl+N at 80 columns",
-                     expect_output=b"Original Windows HEM loader unavailable")
+        session.send(b"\x0e", "Open with Ctrl+N at 80 columns", expect_output=helper_status)
         session.send(F1, "Open extension list Help", expect_output=b"[Extensions]")
         session.send(b" ", "Choose Load from Help", expect_output=b"Path:")
         session.send(bracketed_paste(b"local.hxe"), "Paste the path without loading it")
