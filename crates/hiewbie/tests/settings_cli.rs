@@ -100,3 +100,48 @@ fn cli_refuses_configuration_state_collisions_and_corrupt_replacement() {
     assert!(String::from_utf8_lossy(&bad.stderr).contains("Invalid configuration"));
     assert_eq!(std::fs::read(root.join("corrupt.json")).unwrap(), b"broken");
 }
+
+#[test]
+fn write_config_preserves_portable_hem_resource_policy() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let settings = serde_json::json!({
+        "version": 1,
+        "active": "classic",
+        "profiles": {},
+        "hem": {
+            "portable": {
+                "module_bytes": 33_554_432,
+                "total_module_bytes": 100_663_296,
+                "module_count": 12,
+                "memory_bytes": 134_217_728,
+                "overrides": {
+                    "abababababababababababababababababababababababababababababababab": {
+                        "module_bytes": 50_331_648,
+                        "total_module_bytes": 167_772_160,
+                        "module_count": 20,
+                        "memory_bytes": 268_435_456
+                    }
+                }
+            }
+        }
+    });
+    std::fs::write(
+        root.join("settings.json"),
+        serde_json::to_vec_pretty(&settings).unwrap(),
+    )
+    .unwrap();
+
+    let result = invoke(
+        root,
+        &["--config=settings.json", "--write-config=copy.json"],
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let copy: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("copy.json")).unwrap()).unwrap();
+    assert_eq!(copy["hem"], settings["hem"]);
+}

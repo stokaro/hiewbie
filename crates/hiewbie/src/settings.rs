@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use hiewbie_core::{Command, JumpTable, ViewControl, ViewMode, instructions::DecodeMode};
+use hiewbie_hem::portable::{self, ModuleOverride, ResourcePolicy};
 use serde::{Deserialize, Serialize};
 
 use crate::hiew_ini::{self, CodeColors};
@@ -173,6 +174,62 @@ pub(crate) struct Text {
     pub(crate) newline: Newline,
     pub(crate) wrap: Option<bool>,
     pub(crate) tabs: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+struct HemResourceOverride {
+    module_bytes: Option<u64>,
+    total_module_bytes: Option<u64>,
+    module_count: Option<u32>,
+    memory_bytes: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+struct PortableHemResources {
+    module_bytes: Option<u64>,
+    total_module_bytes: Option<u64>,
+    module_count: Option<u32>,
+    memory_bytes: Option<u64>,
+    overrides: BTreeMap<String, HemResourceOverride>,
+}
+
+impl PortableHemResources {
+    fn policy(&self) -> Result<ResourcePolicy, String> {
+        let defaults = ResourcePolicy::default();
+        let mut overrides = Vec::with_capacity(self.overrides.len());
+        for (identity, limits) in &self.overrides {
+            let digest = portable::parse_digest(identity)
+                .map_err(|error| format!("hem.portable.overrides {identity:?}: {error}"))?;
+            overrides.push(ModuleOverride {
+                digest,
+                module_bytes: limits.module_bytes,
+                total_module_bytes: limits.total_module_bytes,
+                module_count: limits.module_count,
+                memory_bytes: limits.memory_bytes,
+            });
+        }
+        let policy = ResourcePolicy {
+            module_bytes: self.module_bytes.unwrap_or(defaults.module_bytes),
+            total_module_bytes: self
+                .total_module_bytes
+                .unwrap_or(defaults.total_module_bytes),
+            module_count: self.module_count.unwrap_or(defaults.module_count),
+            memory_bytes: self.memory_bytes.unwrap_or(defaults.memory_bytes),
+            overrides,
+        };
+        policy
+            .validate()
+            .map_err(|error| format!("hem.portable: {error}"))?;
+        Ok(policy)
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+struct Hem {
+    portable: PortableHemResources,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -366,6 +423,8 @@ impl Profile {
 struct Preferences {
     version: u32,
     active: String,
+    #[serde(default)]
+    hem: Hem,
     #[serde(deserialize_with = "read_profiles")]
     profiles: BTreeMap<String, Profile>,
 }
@@ -422,6 +481,7 @@ impl Default for Preferences {
         Self {
             version: VERSION,
             active: CLASSIC.into(),
+            hem: Hem::default(),
             profiles: BTreeMap::new(),
         }
     }
@@ -447,6 +507,7 @@ impl Preferences {
                 .keys()
                 .map_err(|error| format!("profile {name:?}: {error}"))?;
         }
+        config.hem.portable.policy()?;
         config.select(&config.active)?;
         Ok(config)
     }
@@ -478,6 +539,7 @@ fn valid_name(name: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct Settings {
     pub(crate) profile: Profile,
+    pub(crate) hem: ResourcePolicy,
     pub(crate) jump_table: JumpTable,
     pub(crate) aliases: Vec<Alias>,
     pub(crate) state_path: Option<PathBuf>,
@@ -587,6 +649,12 @@ fn resolve(
                 .push(format!("{error}. Using the classic profile"));
             active = CLASSIC.into();
         }
+    }
+    match config.hem.portable.policy() {
+        Ok(policy) => settings.hem = policy,
+        Err(error) => settings.warnings.push(format!(
+            "Invalid HEM resource settings: {error}. Using built-in limits"
+        )),
     }
     if let Some(theme) = options.theme {
         settings.profile.theme = theme;

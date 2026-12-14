@@ -20,14 +20,13 @@ use std::time::{Duration, Instant};
 
 use hiewbie_hem::abi::{self, Registration, status};
 use hiewbie_hem::gateway::TextEncoding;
+use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
 #[cfg(debug_assertions)]
 use hiewbie_hem_portable::Win32Profile;
-use hiewbie_hem_portable::{
-    GatewayExchange, Limits, MAX_MODULE_BYTES, MAX_QUALIFIED_MODULES, MAX_TOTAL_MODULE_BYTES,
-    OriginalModule, Runtime,
-};
+use hiewbie_hem_portable::{GatewayExchange, Limits, OriginalModule, Runtime};
 use retrowin32::trace;
+use sha2::{Digest, Sha256};
 
 const PROTOCOL_FAILURE: u8 = 3;
 const MODULE_FAILURE: u8 = 1;
@@ -381,53 +380,82 @@ fn module_name(path: &Path) -> std::borrow::Cow<'_, str> {
         .map_or_else(|| "module".into(), |name| name.to_string_lossy())
 }
 
-fn module_bytes(path: &Path, aggregate_remaining: usize) -> Result<Vec<u8>, String> {
+fn module_bytes(path: &Path, aggregate_remaining: u64) -> Result<(Vec<u8>, [u8; 32]), String> {
     let name = module_name(path);
     let mut file = File::open(path).map_err(|error| format!("cannot read {name}: {error}"))?;
     let length = file
         .metadata()
         .map_err(|error| format!("cannot inspect {name}: {error}"))?
         .len();
-    if length > MAX_MODULE_BYTES as u64 {
+    if length > portable::MAX_MODULE_BYTES {
         return Err(format!(
-            "{name} is {length} bytes; per-module limit is {MAX_MODULE_BYTES}"
+            "{name} is {length} bytes; portable HEM implementation limit is {} bytes and cannot be increased by settings",
+            portable::MAX_MODULE_BYTES
         ));
     }
-    if length > aggregate_remaining as u64 {
+    if length > aggregate_remaining {
         return Err(format!(
-            "portable HEM images exceed the {MAX_TOTAL_MODULE_BYTES}-byte aggregate limit"
+            "{name} is {length} bytes; effective hem.portable.total_module_bytes limit has {aggregate_remaining} bytes remaining; supported session maximum is {} bytes",
+            portable::MAX_TOTAL_MODULE_BYTES
         ));
     }
-    let read_limit = MAX_MODULE_BYTES.min(aggregate_remaining);
-    let maximum = u64::try_from(read_limit)
-        .expect("the portable HEM image limit fits in u64")
-        .saturating_add(1);
-    let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or(read_limit));
+    let read_limit = portable::MAX_MODULE_BYTES.min(aggregate_remaining);
+    let maximum = read_limit.saturating_add(1);
+    let capacity = usize::try_from(length)
+        .unwrap_or_else(|_| usize::try_from(read_limit).expect("the image maximum fits usize"));
+    let mut bytes = Vec::with_capacity(capacity);
     Read::by_ref(&mut file)
         .take(maximum)
         .read_to_end(&mut bytes)
         .map_err(|error| format!("cannot read {name}: {error}"))?;
-    if bytes.len() > read_limit {
-        return Err(if read_limit < MAX_MODULE_BYTES {
-            format!("portable HEM images exceed the {MAX_TOTAL_MODULE_BYTES}-byte aggregate limit")
+    if bytes.len() as u64 > read_limit {
+        return Err(if read_limit < portable::MAX_MODULE_BYTES {
+            format!(
+                "{name} exceeds the effective hem.portable.total_module_bytes remainder of {aggregate_remaining} bytes while being read"
+            )
         } else {
-            format!("{name} exceeds the {MAX_MODULE_BYTES}-byte per-module limit while being read")
+            format!(
+                "{name} exceeds the {}-byte implementation limit while being read",
+                portable::MAX_MODULE_BYTES
+            )
         });
     }
-    Ok(bytes)
+    let digest = Sha256::digest(&bytes).into();
+    Ok((bytes, digest))
 }
 
-fn module_paths(arguments: impl Iterator<Item = OsString>) -> Result<Vec<OsString>, String> {
-    let paths: Vec<_> = arguments.take(MAX_QUALIFIED_MODULES + 1).collect();
+fn startup(
+    mut arguments: impl Iterator<Item = OsString>,
+) -> Result<(ResourcePolicy, Vec<OsString>), String> {
+    let Some(flag) = arguments.next() else {
+        return Err("the portable HEM host needs a versioned resource policy".into());
+    };
+    if flag != portable::ARGUMENT {
+        return Err(format!(
+            "the portable HEM host needs {} before module paths",
+            portable::ARGUMENT
+        ));
+    }
+    let encoded = arguments
+        .next()
+        .ok_or_else(|| "the portable HEM resource policy has no value".to_owned())?;
+    let encoded = encoded
+        .to_str()
+        .ok_or_else(|| "the portable HEM resource policy is not UTF-8".to_owned())?;
+    let policy = ResourcePolicy::decode(encoded).map_err(|error| error.to_string())?;
+    let maximum = usize::try_from(portable::MAX_MODULE_COUNT)
+        .expect("the portable HEM module maximum fits usize");
+    let paths: Vec<_> = arguments.take(maximum + 1).collect();
     if paths.is_empty() {
         return Err("the portable HEM host needs one module path".into());
     }
-    if paths.len() > MAX_QUALIFIED_MODULES {
+    if paths.len() > maximum {
         return Err(format!(
-            "portable HEM instance has more than {MAX_QUALIFIED_MODULES} modules"
+            "portable HEM instance has more than {} modules",
+            portable::MAX_MODULE_COUNT
         ));
     }
-    Ok(paths)
+    Ok((policy, paths))
 }
 
 fn run() -> ExitCode {
@@ -449,9 +477,29 @@ fn run() -> ExitCode {
     });
     let execution = watchdog.handle();
     let initialized: Result<_, String> = execution.active(|| {
-        let mut paths = module_paths(std::env::args_os().skip(1))?.into_iter();
+        let (policy, paths) = startup(std::env::args_os().skip(1))?;
+        let mut paths = paths.into_iter();
         let path = paths.next().expect("module_paths rejects an empty list");
-        let primary_bytes = module_bytes(Path::new(&path), MAX_TOTAL_MODULE_BYTES)?;
+        let (primary_bytes, primary_digest) =
+            module_bytes(Path::new(&path), portable::MAX_TOTAL_MODULE_BYTES)?;
+        let effective = policy.effective(&primary_digest, true);
+        if primary_bytes.len() as u64 > effective.module_bytes {
+            return Err(format!(
+                "{} is {} bytes; effective per-module limit is {} bytes from hem.portable.module_bytes or its artifact override; supported maximum is {} bytes",
+                module_name(Path::new(&path)),
+                primary_bytes.len(),
+                effective.module_bytes,
+                portable::MAX_MODULE_BYTES
+            ));
+        }
+        let module_count = paths.len() + 1;
+        if module_count as u64 > u64::from(effective.module_count) {
+            return Err(format!(
+                "portable HEM instance requests {module_count} modules; effective hem.portable.module_count limit is {}; supported maximum is {} modules",
+                effective.module_count,
+                portable::MAX_MODULE_COUNT
+            ));
+        }
         #[cfg(debug_assertions)]
         if std::env::var_os(GENERATED_FIXTURE_VARIABLE).is_some() {
             if paths.next().is_some() {
@@ -464,7 +512,13 @@ fn run() -> ExitCode {
             return Runtime::with_gateway_profile(
                 "hiewbie_hem_fixture.hem",
                 primary_bytes,
-                Limits::default(),
+                Limits {
+                    module_bytes: usize::try_from(effective.module_bytes)
+                        .expect("the portable HEM per-module maximum fits usize"),
+                    memory_bytes: usize::try_from(effective.memory_bytes)
+                        .expect("the portable HEM guest-memory maximum fits usize"),
+                    ..Limits::default()
+                },
                 Win32Profile::GeneratedFixture,
                 exchange,
             )
@@ -473,15 +527,25 @@ fn run() -> ExitCode {
         }
         let profile = OriginalModule::identify(&primary_bytes)
             .ok_or_else(|| "the module has no qualified portable HEM profile".to_owned())?;
-        let mut aggregate_bytes = primary_bytes.len();
+        let mut aggregate_bytes = primary_bytes.len() as u64;
         let mut peers = Vec::new();
         for path in paths {
-            let bytes = module_bytes(
+            let (bytes, digest) = module_bytes(
                 Path::new(&path),
-                MAX_TOTAL_MODULE_BYTES.saturating_sub(aggregate_bytes),
+                effective.total_module_bytes.saturating_sub(aggregate_bytes),
             )?;
+            let peer_policy = policy.effective(&digest, false);
+            if bytes.len() as u64 > peer_policy.module_bytes {
+                return Err(format!(
+                    "{} is {} bytes; effective per-module limit is {} bytes from hem.portable.module_bytes or its artifact override; supported maximum is {} bytes",
+                    module_name(Path::new(&path)),
+                    bytes.len(),
+                    peer_policy.module_bytes,
+                    portable::MAX_MODULE_BYTES
+                ));
+            }
             aggregate_bytes = aggregate_bytes
-                .checked_add(bytes.len())
+                .checked_add(bytes.len() as u64)
                 .expect("module_bytes enforces the aggregate limit");
             let peer = OriginalModule::identify(&bytes)
                 .ok_or_else(|| "a peer module has no qualified portable HEM profile".to_owned())?;
@@ -491,11 +555,12 @@ fn run() -> ExitCode {
             channel: Rc::clone(&channel),
             watchdog: execution.clone(),
         };
-        Runtime::with_original_peers(
+        Runtime::with_original_peers_policy(
             profile,
             primary_bytes,
             peers,
             Limits::for_original_module(profile),
+            policy,
             exchange,
         )
         .and_then(Runtime::initialize)
@@ -616,15 +681,20 @@ mod tests {
     #[test]
     fn module_paths_are_bounded_before_any_image_is_read() {
         assert_eq!(
-            module_paths(std::iter::empty()).unwrap_err(),
-            "the portable HEM host needs one module path"
+            startup(std::iter::empty()).unwrap_err(),
+            "the portable HEM host needs a versioned resource policy"
         );
+        let encoded = ResourcePolicy::default().encode().unwrap();
+        let maximum = usize::try_from(portable::MAX_MODULE_COUNT).unwrap();
+        let arguments = [OsString::from(portable::ARGUMENT), OsString::from(encoded)]
+            .into_iter()
+            .chain((0..=maximum).map(|index| OsString::from(index.to_string())));
         assert_eq!(
-            module_paths(
-                (0..=MAX_QUALIFIED_MODULES).map(|index| OsString::from(index.to_string()))
+            startup(arguments).unwrap_err(),
+            format!(
+                "portable HEM instance has more than {} modules",
+                portable::MAX_MODULE_COUNT
             )
-            .unwrap_err(),
-            format!("portable HEM instance has more than {MAX_QUALIFIED_MODULES} modules")
         );
     }
 
@@ -639,14 +709,14 @@ mod tests {
             process::id()
         ));
         let file = File::create(&path).unwrap();
-        file.set_len((MAX_MODULE_BYTES + 1) as u64).unwrap();
+        file.set_len(portable::MAX_MODULE_BYTES + 1).unwrap();
         drop(file);
-        let error = module_bytes(&path, MAX_TOTAL_MODULE_BYTES).unwrap_err();
-        assert!(error.contains("per-module limit"), "{error}");
+        let error = module_bytes(&path, portable::MAX_TOTAL_MODULE_BYTES).unwrap_err();
+        assert!(error.contains("implementation limit"), "{error}");
 
         fs::write(&path, [0; 2]).unwrap();
         let error = module_bytes(&path, 1).unwrap_err();
-        assert!(error.contains("aggregate limit"), "{error}");
+        assert!(error.contains("hem.portable.total_module_bytes"), "{error}");
         fs::remove_file(path).unwrap();
     }
 
