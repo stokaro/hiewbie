@@ -30,7 +30,7 @@ async function visit(directory) {
 }
 await visit(site);
 assert.ok(paths.length <= 20_000);
-for (const name of ["index.html", "terminal.css", "terminal.mjs", "shell.mjs", "actions.mjs", "context-menu.mjs", "worker.mjs", "edit-spool.mjs", "LICENSE", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt"]) {
+for (const name of ["index.html", "terminal.css", "terminal.mjs", "shell.mjs", "actions.mjs", "context-menu.mjs", "worker.mjs", "hem-worker.mjs", "edit-spool.mjs", "hiewbie_hem_browser.wasm", "LICENSE", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt"]) {
     assert.ok((await stat(join(site, name))).isFile(), `Missing packaged asset: ${name}`);
 }
 const html = await readFile(join(site, "index.html"), "utf8");
@@ -58,6 +58,9 @@ assert.equal(instance.exports.hx_command_catalog(), 1, "The compiled editor must
 const catalogBytes = new Uint8Array(instance.exports.memory.buffer, instance.exports.hx_output() >>> 0, instance.exports.hx_output_length());
 const catalog = JSON.parse(new TextDecoder().decode(catalogBytes));
 assert.ok(catalog && typeof catalog === "object" && Object.keys(catalog).length > 0);
+const hemWasm = await readFile(join(site, "hiewbie_hem_browser.wasm"));
+assert.equal(createHash("sha256").update(hemWasm).digest("hex"), metadata.hem_wasm_sha256);
+assert.deepEqual([...hemWasm.subarray(0, 8)], [0, 97, 115, 109, 1, 0, 0, 0]);
 
 const etag = '"packaged-module"';
 let assetCalls = 0;
@@ -79,6 +82,9 @@ function security(response) {
     assert.match(response.headers.get("Content-Security-Policy"), /worker-src 'self'/);
     assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
     assert.equal(response.headers.get("X-Frame-Options"), "DENY");
+    assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), "same-origin");
+    assert.equal(response.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+    assert.equal(response.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
     assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000");
 }
 const binary = await serve("/hiewbie_web.wasm");
@@ -90,7 +96,7 @@ assert.equal(binary.headers.get("X-Robots-Tag"), null);
 security(binary);
 assert.deepEqual(Buffer.from(await binary.arrayBuffer()), wasm);
 
-for (const modulePath of ["/worker.mjs", "/edit-spool.mjs", "/shell.mjs", "/actions.mjs", "/context-menu.mjs"]) {
+for (const modulePath of ["/worker.mjs", "/hem-worker.mjs", "/edit-spool.mjs", "/shell.mjs", "/actions.mjs", "/context-menu.mjs"]) {
     const browserModule = await serve(modulePath);
     assert.equal(browserModule.status, 200);
     assert.equal(browserModule.headers.get("Content-Type"), "text/javascript; charset=utf-8");

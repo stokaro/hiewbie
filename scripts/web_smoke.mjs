@@ -71,6 +71,15 @@ if (!archive) {
 if (sandboxOption !== undefined && sandboxOption !== "--no-sandbox") {
     throw new Error(`Unsupported browser launch option: ${sandboxOption}`);
 }
+const hemInputs = {
+    peEntry: process.env.HIEWBIE_HEM_PE_ENTRY,
+    peInput: process.env.HIEWBIE_HEM_PE_INPUT,
+    xorBlock: process.env.HIEWBIE_HEM_XOR_BLOCK,
+    xorInput: process.env.HIEWBIE_HEM_XOR_INPUT,
+};
+if (Object.values(hemInputs).some(Boolean) && !Object.values(hemInputs).every(Boolean)) {
+    throw new Error("Portable HEM replay needs both modules and both exact input files.");
+}
 
 async function poll(label, predicate, timeout = 15_000) {
     const deadline = Date.now() + timeout;
@@ -423,8 +432,10 @@ const assets = new Map([
     ["/actions.mjs", ["actions.mjs", "text/javascript"]],
     ["/context-menu.mjs", ["context-menu.mjs", "text/javascript"]],
     ["/worker.mjs", ["worker.mjs", "text/javascript"]],
+    ["/hem-worker.mjs", ["hem-worker.mjs", "text/javascript"]],
     ["/edit-spool.mjs", ["edit-spool.mjs", "text/javascript"]],
     ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
+    ["/hiewbie_hem_browser.wasm", ["hiewbie_hem_browser.wasm", "application/wasm"]],
     ["/build-info.json", ["build-info.json", "application/json"]],
     ["/assets/favicon.svg", ["assets/favicon.svg", "image/svg+xml"]],
     ["/assets/instrument-sans-var-latin.woff2", ["assets/instrument-sans-var-latin.woff2", "font/woff2"]],
@@ -450,6 +461,9 @@ const server = createServer(async (request, response) => {
             { ASSETS: { fetch: async () => new Response() } });
         response.writeHead(200, {
             "Content-Type": mime, "Content-Security-Policy": headers.get("Content-Security-Policy"),
+            "Cross-Origin-Opener-Policy": headers.get("Cross-Origin-Opener-Policy"),
+            "Cross-Origin-Embedder-Policy": headers.get("Cross-Origin-Embedder-Policy"),
+            "Cross-Origin-Resource-Policy": headers.get("Cross-Origin-Resource-Policy"),
         }).end(await readFile(join(site, path)));
     } catch {
         response.end();
@@ -824,6 +838,19 @@ try {
             }
         }
     }
+
+    const loadHem = async (path) => {
+        await click("#extension-menu");
+        await poll("the Extensions panel", async () => (await text("#dialog-title")) === "Extensions");
+        await setFileInput('#dialog-form input[accept=".hem"]', [path]);
+    };
+
+    const savePatchedCopy = async (name, length) => {
+        await runAction("file.save-copy");
+        await waitStatus("Patched copy ready");
+        await click("#download");
+        return downloadBytes(`${name}.patched`, length);
+    };
     async function playMacro(path) {
         await key("F1");
         await poll("the Help panel", async () => (await text("#dialog-title")) === "Help");
@@ -10439,6 +10466,84 @@ try {
     await runAction("edit.discard");
     await poll("the discarded second file-set transaction", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium searched an explicit file set, revalidated navigation, reported failure and cancellation, applied reviewed exclusions, exported exact independent copies, and left every source File unchanged.");
+
+    if (hemInputs.peEntry) {
+        const peInput = await readFile(hemInputs.peInput);
+        const peFixture = join(directory, "portable-pe.exe");
+        await writeFile(peFixture, peInput);
+        await selectFile("#file", peFixture);
+        await mode("Code");
+        await goto("500");
+        await loadHem(resolve(hemInputs.peEntry));
+        await poll("PeEntryPointHere confirmation", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            [...document.querySelectorAll("#dialog-form button")].some((button) => button.textContent === "Enter")
+        `));
+        await clickFormButton("Enter");
+        await poll("PeEntryPointHere review", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            [...document.querySelectorAll("#dialog-form button")].some((button) => button.textContent === "Apply")
+        `));
+        await clickFormButton("Apply");
+        await poll("the applied PeEntryPointHere transaction", () => evaluate('document.querySelector("#popup").hidden'));
+
+        const expectedPe = Buffer.from(peInput);
+        const peHeader = expectedPe.readUInt32LE(0x3c);
+        const optional = peHeader + 24;
+        const sections = optional + expectedPe.readUInt16LE(peHeader + 20);
+        let entryRva;
+        for (let index = 0; index < expectedPe.readUInt16LE(peHeader + 6); index++) {
+            const section = sections + index * 40;
+            const rawSize = expectedPe.readUInt32LE(section + 16);
+            const raw = expectedPe.readUInt32LE(section + 20);
+            if (raw <= 0x500 && 0x500 < raw + rawSize) {
+                entryRva = expectedPe.readUInt32LE(section + 12) + 0x500 - raw;
+                break;
+            }
+        }
+        assert.notEqual(entryRva, undefined, "the PeEntryPointHere cursor is outside every section");
+        expectedPe.writeUInt32LE(entryRva, optional + 16);
+        assert.deepEqual(await savePatchedCopy("portable-pe.exe", peInput.length), expectedPe);
+        await rm(join(downloads, "portable-pe.exe.patched"));
+        await cdpKey("z", "KeyZ", 2);
+        assert.deepEqual(await savePatchedCopy("portable-pe.exe", peInput.length), peInput);
+        await rm(join(downloads, "portable-pe.exe.patched"));
+        await cdpKey("y", "KeyY", 2);
+        assert.deepEqual(await savePatchedCopy("portable-pe.exe", peInput.length), expectedPe);
+        await rm(join(downloads, "portable-pe.exe.patched"));
+
+        const xorInput = await readFile(hemInputs.xorInput);
+        const xorFixture = join(directory, "portable-xor.bin");
+        await writeFile(xorFixture, xorInput);
+        await selectFile("#file", xorFixture);
+        await mode("Hex");
+        await goto("10");
+        await key("*");
+        await goto("1F");
+        await key("*");
+        await loadHem(resolve(hemInputs.xorBlock));
+        await poll("XorBlock input", () => evaluate('Boolean(document.querySelector("#dialog-form input"))'));
+        await evaluate('document.querySelector("#dialog-form input").value = "FF"');
+        await clickFormButton("Enter");
+        await poll("XorBlock review", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            [...document.querySelectorAll("#dialog-form button")].some((button) => button.textContent === "Apply")
+        `));
+        await clickFormButton("Apply");
+        const expectedXor = Buffer.from(xorInput);
+        for (let offset = 0x10; offset < 0x20; offset++) expectedXor[offset] ^= 0xff;
+        assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorInput.length), expectedXor);
+        await rm(join(downloads, "portable-xor.bin.patched"));
+        await cdpKey("z", "KeyZ", 2);
+        assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorInput.length), xorInput);
+        await rm(join(downloads, "portable-xor.bin.patched"));
+        await cdpKey("y", "KeyY", 2);
+        assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorInput.length), expectedXor);
+        await rm(join(downloads, "portable-xor.bin.patched"));
+        assert.deepEqual(await readFile(peFixture), peInput);
+        assert.deepEqual(await readFile(xorFixture), xorInput);
+        console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock in the dedicated portable worker, applied exact reference bytes through one review, and preserved one Undo/Redo transaction and both source files.");
+    }
 
     // Run the intentionally failed-worker scenario last. A dirty document must
     // keep its beforeunload protection; this isolated browser needs no reload.

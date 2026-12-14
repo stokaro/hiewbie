@@ -28,8 +28,20 @@ jobs:
         run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --component clippy
       - name: Check the browser module and package the local site
         run: |
-          cargo clippy --locked --package hiewbie-web --target wasm32-unknown-unknown -- -D warnings
-          python3 scripts/build_web.py --channel release-candidate
+          cargo clippy --locked --package hiewbie-web --package hiewbie-hem-browser --target wasm32-unknown-unknown -- -D warnings
+          python3 scripts/build_web.py --channel release-candidate --legacy-hem
+      - name: Prepare the qualified original HEM replay inputs
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser-hem"
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/browser-hem/XorBlock.zip" \
+            https://www.hiew.ru/files/XorBlock.zip
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/browser-hem/PeEntryPointHere105.zip" \
+            https://www.hiew.ru/files/PeEntryPointHere105.zip
+          echo "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced  $RUNNER_TEMP/browser-hem/XorBlock.zip" | sha256sum --check --strict
+          echo "d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9  $RUNNER_TEMP/browser-hem/PeEntryPointHere105.zip" | sha256sum --check --strict
+          unzip -p "$RUNNER_TEMP/browser-hem/XorBlock.zip" XorBlock.hem > "$RUNNER_TEMP/browser-hem/XorBlock.hem"
+          unzip -p "$RUNNER_TEMP/browser-hem/PeEntryPointHere105.zip" PeEntryPointHere.hem > "$RUNNER_TEMP/browser-hem/PeEntryPointHere.hem"
+          python3 -c 'from pathlib import Path; import sys; sys.path.insert(0, "scripts"); import hem_windows_reference as h; p=Path(sys.argv[1]); (p / "pe.exe").write_bytes(h.pe_input()); (p / "data.bin").write_bytes(bytes(range(256)))' "$RUNNER_TEMP/browser-hem"
       - name: Qualify the candidate on the runner browser
         run: |
           google-chrome --version
@@ -37,7 +49,11 @@ jobs:
             --archive dist/hiewbie-web.zip \
             --browser google-chrome \
             --output dist/browser-current.json \
-            --screenshot dist/browser-current.png
+            --screenshot dist/browser-current.png \
+            --hem-pe-entry "$RUNNER_TEMP/browser-hem/PeEntryPointHere.hem" \
+            --hem-pe-input "$RUNNER_TEMP/browser-hem/pe.exe" \
+            --hem-xor-block "$RUNNER_TEMP/browser-hem/XorBlock.hem" \
+            --hem-xor-input "$RUNNER_TEMP/browser-hem/data.bin"
       - name: Install the declared minimum Chrome
         env:
           CHROME_FOR_TESTING_URL: https://storage.googleapis.com/chrome-for-testing-public/120.0.6099.109/linux64/chrome-linux64.zip
@@ -57,7 +73,11 @@ jobs:
             --expected-version 120.0.6099.109 \
             --disable-browser-sandbox \
             --output dist/browser-minimum.json \
-            --screenshot dist/browser-minimum.png
+            --screenshot dist/browser-minimum.png \
+            --hem-pe-entry "$RUNNER_TEMP/browser-hem/PeEntryPointHere.hem" \
+            --hem-pe-input "$RUNNER_TEMP/browser-hem/pe.exe" \
+            --hem-xor-block "$RUNNER_TEMP/browser-hem/XorBlock.hem" \
+            --hem-xor-input "$RUNNER_TEMP/browser-hem/data.bin"
       - name: Verify the online hosting package
         run: |
           python3 scripts/test_wasm_deploy_workflow.py

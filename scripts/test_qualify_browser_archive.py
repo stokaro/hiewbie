@@ -21,7 +21,8 @@ class BrowserCandidateTests(unittest.TestCase):
         self.root = pathlib.Path(self.temporary.name)
         self.archive = self.root / "candidate.zip"
 
-    def package(self, *, channel="release-candidate", commit="a" * 40, omit=None, extra=None, record=None):
+    def package(self, *, channel="release-candidate", commit="a" * 40, omit=None, extra=None, record=None,
+                legacy_hem=False):
         assets = {name: b"fixture" for name in build_online.REQUIRED}
         assets.update({name: b"notice" for name in qualifier.FIXED_NOTICES})
         assets["hiewbie_web.wasm"] = b"\x00asm\x01\x00\x00\x00"
@@ -35,9 +36,12 @@ class BrowserCandidateTests(unittest.TestCase):
             }],
         }).encode()
         assets.update(extra or {})
-        assets["build-info.json"] = json.dumps(
-            {"channel": channel, "commit": commit, "branch": "fixture"}
-        ).encode()
+        identity = {"channel": channel, "commit": commit, "branch": "fixture"}
+        if legacy_hem:
+            identity["legacy_hem"] = True
+            assets.update({name: b"fixture" for name in build_online.LEGACY_HEM_REQUIRED})
+            assets["hiewbie_hem_browser.wasm"] = b"\x00asm\x01\x00\x00\x00"
+        assets["build-info.json"] = json.dumps(identity).encode()
         if omit:
             assets.pop(omit)
         with zipfile.ZipFile(self.archive, "w") as package:
@@ -113,6 +117,10 @@ class BrowserCandidateTests(unittest.TestCase):
             disable_browser_sandbox=False,
             require_channel="release-candidate",
             timeout=30,
+            hem_pe_entry=None,
+            hem_pe_input=None,
+            hem_xor_block=None,
+            hem_xor_input=None,
         )
 
     def executable(self, name, script):
@@ -151,6 +159,12 @@ class BrowserCandidateTests(unittest.TestCase):
         report = json.loads(options.output.read_text())
         self.assertEqual(report["result"]["status"], "failed")
         self.assertIn("missing-browser", report["result"]["error"])
+
+    def test_legacy_candidate_requires_exact_original_module_replays(self):
+        self.package(legacy_hem=True)
+        options = self.options(self.root / "missing-browser")
+        with self.assertRaisesRegex(ValueError, "both qualified modules"):
+            qualifier.qualify(options)
 
 
 if __name__ == "__main__":

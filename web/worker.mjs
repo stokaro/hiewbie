@@ -8,6 +8,9 @@ const MAX_SIDECAR_BYTES = 8 * 1024 * 1024;
 const MAX_ARTIFACT_BYTES = 1024 * 1024 + 4096 + 27;
 const MAX_LARGE_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_ANSWER_PART_BYTES = 64 * 1024;
+const MAX_HEM_MODULE_BYTES = 16 * 1024 * 1024;
+const HEM_MAX_FRAME = 4 * 1024 * 1024 + 64 * 1024;
+const HEM_CONTROL_BYTES = 16;
 // How long a server may take to answer a request, and for each part of it.
 const ANSWER_TIMEOUT = 30_000;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
@@ -39,6 +42,14 @@ let pointerView = 0;
 let pointerFrame;
 let acceptedHexEditStart;
 let sessionModified = false;
+let hemWorker;
+let hemChannel;
+let hemControl;
+let hemShared;
+let hemGeneration = 0;
+let hemTicket;
+let hemPending;
+let hemClosing;
 
 function readLocalFile(offset, destination, length) {
     try {
@@ -123,6 +134,143 @@ function request(command) {
     if (!pointer) throw new Error("Browser command exceeds the input limit.");
     new Uint8Array(wasm.memory.buffer, pointer, input.length).set(input);
     if (!wasm.hx_request()) throw new Error("Open a local file first.");
+}
+
+function reserveHem(bytes) {
+    const pointer = wasm.hx_reserve_hem(bytes.length) >>> 0;
+    if (!pointer && bytes.length) throw new Error("The HEM message exceeds the wire limit.");
+    if (bytes.length) new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+}
+
+function hemMessage(bytes) {
+    reserveHem(bytes);
+    return wasm.hx_hem_message();
+}
+
+function resumeHem(bytes) {
+    const pending = hemPending;
+    if (!pending || pending.generation !== hemGeneration || pending.control !== hemControl ||
+        Atomics.load(hemControl, 0) !== 1 || Atomics.load(hemControl, 2) !== hemGeneration) {
+        throw new Error("The portable HEM request changed before its answer arrived.");
+    }
+    if (!bytes.length || bytes.length > hemShared.length) {
+        throw new Error("The portable HEM reply exceeds the wire limit.");
+    }
+    hemShared.set(bytes);
+    Atomics.store(hemControl, 1, bytes.length);
+    Atomics.store(hemControl, 0, 2);
+    hemPending = undefined;
+    Atomics.notify(hemControl, 0, 1);
+}
+
+function stopHem() {
+    hemGeneration = (hemGeneration + 1) >>> 0;
+    if (hemControl && Atomics.load(hemControl, 0) === 1) {
+        Atomics.store(hemControl, 0, -1);
+        Atomics.notify(hemControl, 0, 1);
+    }
+    hemWorker?.terminate();
+    hemWorker = undefined;
+    hemChannel = undefined;
+    hemControl = undefined;
+    hemShared = undefined;
+    hemPending = undefined;
+    hemTicket = undefined;
+    hemClosing = undefined;
+}
+
+function receiveHemFrame(frame, exchange) {
+    const bytes = frame instanceof ArrayBuffer ? new Uint8Array(frame) : frame;
+    const state = hemMessage(bytes);
+    if (exchange) {
+        if (state === 1) resumeHem(output().slice());
+        else if (state === 2) {
+            hemPending = { generation: hemGeneration, control: hemControl };
+            publish();
+        } else {
+            throw new Error("The portable HEM gateway did not produce a reply.");
+        }
+    } else {
+        if (state !== 3) throw new Error("The portable HEM worker sent an unexpected frame.");
+        publish();
+    }
+}
+
+function startHem(file) {
+    if (!source) throw new Error("Open a local file first.");
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith(".hem")) {
+        throw new Error("Choose one original HEM module (.hem). ");
+    }
+    if (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > MAX_HEM_MODULE_BYTES) {
+        throw new Error(`Original HEM modules are limited to ${MAX_HEM_MODULE_BYTES >> 20} MiB.`);
+    }
+    if (typeof SharedArrayBuffer !== "function" || !self.crossOriginIsolated) {
+        throw new Error("Portable HEM needs a cross-origin-isolated browser package.");
+    }
+    stopHem();
+    const path = encoder.encode(file.name);
+    reserveHem(path);
+    hemTicket = wasm.hx_hem_begin();
+    if (!hemTicket) throw new Error("The editor could not begin the portable HEM run.");
+    const start = output().slice();
+    if (start.length !== 20) throw new Error("The portable HEM invocation is invalid.");
+    const view = new DataView(start.buffer, start.byteOffset, start.byteLength);
+    const invocation = {
+        flags: view.getUint32(0, true),
+        columns: view.getUint32(4, true),
+        rows: view.getUint32(8, true),
+        fileHash: view.getUint32(12, true),
+    };
+    hemGeneration = (hemGeneration + 1) >>> 0;
+    hemChannel = new SharedArrayBuffer(HEM_CONTROL_BYTES + HEM_MAX_FRAME);
+    hemControl = new Int32Array(hemChannel, 0, 4);
+    hemShared = new Uint8Array(hemChannel, HEM_CONTROL_BYTES);
+    const worker = new Worker("./hem-worker.mjs", { type: "module" });
+    hemWorker = worker;
+    const generation = hemGeneration;
+    const bytes = reader.readAsArrayBuffer(file);
+    worker.addEventListener("message", ({ data }) => {
+        if (worker !== hemWorker || generation !== hemGeneration) return;
+        try {
+            if (data.kind === "ready") {
+                worker.postMessage({
+                    kind: "initialize", bytes, channel: hemChannel, generation, invocation,
+                }, [bytes]);
+            } else if (data.kind === "exchange") {
+                if (data.generation !== generation || Atomics.load(hemControl, 0) !== 1) {
+                    throw new Error("The portable HEM gateway request is stale.");
+                }
+                const length = Atomics.load(hemControl, 1);
+                if (length <= 0 || length > hemShared.length) {
+                    throw new Error("The portable HEM gateway request is invalid.");
+                }
+                receiveHemFrame(hemShared.slice(0, length), true);
+            } else if (data.kind === "frame") {
+                receiveHemFrame(data.frame, false);
+                if (hemClosing !== undefined) {
+                    const ticket = hemClosing;
+                    if (!wasm.hx_hem_close(ticket)) {
+                        throw new Error("The portable HEM run changed while it was unloading.");
+                    }
+                    stopHem();
+                    publish();
+                }
+            } else if (data.kind === "error") {
+                throw new Error(data.text || "The portable HEM worker failed.");
+            }
+        } catch (error) {
+            if (hemControl && Atomics.load(hemControl, 0) === 1) {
+                Atomics.store(hemControl, 0, -1);
+                Atomics.notify(hemControl, 0, 1);
+            }
+            postMessage({ kind: "error", text: String(error.message ?? error) });
+            publish();
+        }
+    });
+    worker.addEventListener("error", () => {
+        if (worker === hemWorker) postMessage({ kind: "error", text: "The portable HEM worker stopped." });
+    });
+    publish();
 }
 
 function samePointerRow(previous, row) {
@@ -685,6 +833,7 @@ self.onmessage = async ({ data: message }) => {
                 postMessage({ kind: "confirm_open", file, mode });
                 return;
             }
+            if (source) stopHem();
             if (!wasm.hx_open(BigInt(file.size))) throw new Error("The editor could not open the local file.");
             clearTimeout(operationTimer);
             operationTimer = undefined;
@@ -754,6 +903,47 @@ self.onmessage = async ({ data: message }) => {
             publish();
             break;
         }
+        case "hem_load":
+            startHem(message.file);
+            break;
+        case "hem_answer": {
+            if (!hemPending || message.ticket !== hemTicket) {
+                throw new Error("The portable HEM request changed.");
+            }
+            const bytes = message.bytes === undefined
+                ? encoder.encode(message.text ?? "")
+                : Uint8Array.from(message.bytes);
+            reserveHem(bytes);
+            if (!wasm.hx_hem_answer(
+                message.ticket >>> 0,
+                message.status | 0,
+                message.key >>> 0,
+                Number(Boolean(message.hex)),
+            )) throw new Error("The portable HEM answer was refused.");
+            resumeHem(output().slice());
+            publish();
+            break;
+        }
+        case "hem_apply":
+            if (!wasm.hx_hem_apply(message.ticket >>> 0)) {
+                throw new Error("The portable HEM proposal could not be applied.");
+            }
+            sessionModified = true;
+            publish();
+            break;
+        case "hem_discard":
+            if (!wasm.hx_hem_discard(message.ticket >>> 0)) {
+                throw new Error("The portable HEM proposal could not be discarded.");
+            }
+            publish();
+            break;
+        case "hem_close":
+            if (!hemWorker || message.ticket !== hemTicket || hemClosing !== undefined) {
+                throw new Error("The portable HEM run changed.");
+            }
+            hemClosing = message.ticket >>> 0;
+            hemWorker.postMessage({ kind: "unload" });
+            break;
         case "extension_file": {
             const { file, index, argument } = message;
             if (!source || !(file instanceof File)) throw new Error("Choose a file for the extension.");
@@ -815,6 +1005,7 @@ self.onmessage = async ({ data: message }) => {
             clearTimeout(followTimer);
             followTimer = undefined;
             extensionRequest?.controller.abort();
+            stopHem();
             try {
                 await releaseAllSnapshots();
             } finally {

@@ -10,7 +10,7 @@ mod labels;
 pub use labels::{Colored, Label, Labels};
 
 use hiewbie_core::extensions::{Edited, ProposedEdit};
-use hiewbie_core::formats::{FileRange, Rva, VirtualAddress};
+use hiewbie_core::formats::{BinaryFormat, FileRange, Rva, VirtualAddress};
 use hiewbie_core::{
     ByteSource, Command, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
     MAX_READ_BYTES,
@@ -22,6 +22,46 @@ use labels::{Call, Existing};
 
 /// The most bytes one invocation may write before the module gets an error.
 pub const MAX_STAGED_BYTES: u64 = 256 << 20;
+
+/// The current editor state as a module's registration compares it.
+pub fn state_flags<S: ByteSource>(editor: &Editor<S>) -> u32 {
+    let mode = match editor.mode() {
+        hiewbie_core::ViewMode::Text => abi::flag::TEXT,
+        hiewbie_core::ViewMode::Hex => abi::flag::HEX,
+        hiewbie_core::ViewMode::Code => abi::flag::CODE,
+    };
+    let file = match editor.executable().map(|image| image.format) {
+        Some(BinaryFormat::Pe32) => abi::flag::PE,
+        Some(BinaryFormat::Pe64) => abi::flag::PE64,
+        Some(BinaryFormat::Ne) => abi::flag::NE,
+        Some(BinaryFormat::Le) => abi::flag::LE,
+        Some(BinaryFormat::Lx) => abi::flag::LX,
+        Some(BinaryFormat::Elf32) => abi::flag::ELF,
+        Some(BinaryFormat::Elf64) => abi::flag::ELF64,
+        Some(BinaryFormat::MachO32) => abi::flag::MACHO,
+        Some(BinaryFormat::MachO64) => abi::flag::MACHO64,
+        Some(BinaryFormat::Te32) => abi::flag::TE,
+        Some(BinaryFormat::Te64) => abi::flag::TE64,
+        _ => abi::flag::FILE,
+    };
+    let block = if editor
+        .block_selection()
+        .is_some_and(|block| block.range.len > 0)
+    {
+        abi::flag::MARKED_BLOCK
+    } else {
+        0
+    };
+    mode | file | block
+}
+
+/// A short hash of the path, which changes when another file is open.
+pub fn path_hash(path: &str) -> u32 {
+    // FNV-1a: modules compare it, nothing depends on its distribution.
+    path.bytes().fold(0x811C_9DC5, |hash: u32, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
 
 /// The most bytes the find service examines in one call.
 const MAX_FIND_BYTES: u64 = 1 << 30;

@@ -3,6 +3,7 @@ pub(crate) mod blocks;
 mod crypt;
 mod extension_requests;
 mod extensions;
+pub(crate) mod hem;
 mod text_patch;
 
 use std::collections::BTreeMap;
@@ -44,6 +45,7 @@ use extensions::{
     ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame, LoadedPlugin, ResidentExtension,
     ResidentExtensionFrame,
 };
+use hem::{HemFrame, HemRun};
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
 use hiewbie_plugin::ViewSize;
@@ -1367,6 +1369,8 @@ pub(crate) struct Frame {
     /// Private data an extension changed, present once, for the page to store.
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_data: Option<ExtensionDataFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hem: Option<HemFrame>,
     block_marked: bool,
     block_offset: Option<String>,
     block_length: Option<String>,
@@ -1429,6 +1433,8 @@ pub(crate) struct Session<S: ByteSource> {
     extension_ticket: u32,
     /// How much of a view the page shows, for the next run as well.
     extension_view: ViewSize,
+    hem: Option<HemRun>,
+    hem_ticket: u32,
     replay: Option<ScriptPlayback>,
     reference_visible: bool,
     reference_return: Option<(FileOffset, ViewMode)>,
@@ -1498,6 +1504,8 @@ impl<S: ByteSource> Session<S> {
             extension_link: None,
             extension_ticket: 0,
             extension_view: ViewSize::default(),
+            hem: None,
+            hem_ticket: 0,
             replay: None,
             reference_visible: false,
             reference_return: None,
@@ -5579,6 +5587,7 @@ impl<S: ByteSource> Session<S> {
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
             extension_data: self.changed_extension_data(),
+            hem: self.hem_frame(),
             block_marked: block.is_some(),
             block_offset: block.map(|block| format!("{:016X}", block.range.offset.get())),
             block_length: block.map(|block| format!("{:X}", block.range.len)),
