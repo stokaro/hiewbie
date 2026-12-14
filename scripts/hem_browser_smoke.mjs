@@ -198,7 +198,11 @@ try {
     }
     async function mode(name) {
         await clickLabel("F4 Mode");
-        await poll("mode selector", async () => (await text("#dialog-title")) === "Mode");
+        await poll("mode selector", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            [...document.querySelectorAll("#dialog-form button")]
+                .some((button) => button.textContent === ${JSON.stringify(name)})
+        `));
         await clickFormButton(name);
         await poll(`${name} mode`, async () => (await text("#position")).includes(` ${name} `));
     }
@@ -239,7 +243,18 @@ try {
             !document.querySelector("#popup").hidden &&
             [...document.querySelectorAll("#dialog-form button")]
                 .some((button) => button.textContent === "Apply")
-        `));
+        `)).catch(async (error) => {
+            const state = await evaluate(`({
+                popup: document.querySelector("#popup").hidden ? null : {
+                    title: document.querySelector("#dialog-title").textContent,
+                    body: document.querySelector("#dialog-form").textContent,
+                },
+                status: document.querySelector("#status").textContent,
+                position: document.querySelector("#position").textContent,
+                editState: document.querySelector("#edit-state").textContent,
+            })`);
+            throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+        });
         await clickFormButton("Apply");
         await poll(`the applied ${moduleName} transaction`, () => evaluate(`
             document.querySelector("#popup").hidden &&
@@ -257,7 +272,7 @@ try {
     `));
 
     await selectFile(peFixture);
-    await mode("Code");
+    await mode("Decode");
     await goTo("500");
     await loadHem(peEntry);
     await poll("PeEntryPointHere confirmation", () => evaluate(`
@@ -265,7 +280,7 @@ try {
         [...document.querySelectorAll("#dialog-form button")]
             .some((button) => button.textContent === "Enter")
     `));
-    await clickFormButton("Enter");
+    await cdpKey("y", "KeyY", 0);
     await applyProposal("PeEntryPointHere");
 
     const expectedPe = Buffer.from(peOriginal);

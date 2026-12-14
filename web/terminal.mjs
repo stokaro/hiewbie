@@ -4011,7 +4011,7 @@ function renderHem(data) {
         }));
         openPanel(data.module || "Original HEM", controls);
     }
-    hemPanel = { identity };
+    hemPanel = { identity, data, request };
 }
 
 function runExtension(extension, index, values = [], commandId = null) {
@@ -6489,6 +6489,13 @@ document.addEventListener("keydown", (event) => {
             action = () => showLogical(event.shiftKey ? "source" : "default");
         } else if (stringsPanel && key === "F5" && layer === "normal" && !panelStack.length) action = showStringsGoto;
         else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
+        else if (hemPanel?.request?.kind === "message" && !event.ctrlKey && !event.altKey
+            && !event.metaKey && !event.shiftKey && /^[a-z0-9]$/i.test(key)) {
+            action = () => sendHemAnswer(hemPanel.data, {
+                status: key.toUpperCase().codePointAt(0),
+                key: 0,
+            });
+        }
         else if (key === "Escape" && dialogForm.contains(extensionRequestPanel?.refuse ?? null)) {
             action = () => extensionRequestPanel.refuse.click();
         }
