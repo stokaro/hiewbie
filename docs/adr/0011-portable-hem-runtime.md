@@ -119,15 +119,20 @@ generated fixture and the two opt-in original modules ran in a native macOS
 arm64 process while the fork interpreted the guest x86-32 code; it used no
 Windows, Wine, Rosetta, or guest OS.
 
-The runtime exposes only an in-memory, read-only copy of the selected module.
-It denies filesystem writes and enumeration, GUI, audio, and other host
-authority through the engine host. Its current default ceilings are 16 MiB for
-the selected module, 64 MiB of guest memory, a separate 64 KiB gateway heap,
+The runtime exposes only in-memory, read-only copies of the selected
+exact-profile modules. It denies filesystem writes and enumeration, GUI,
+audio, and other host authority through the engine host. The child checks the path count before it
+opens an image, reads at most 16 MiB from each image, retains at most nine
+qualified images and 64 MiB of aggregate raw image data, and repeats those
+checks inside the runtime before PE mapping. Its current default ceilings also
+include 64 MiB of guest memory, a separate 64 KiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
 instructions, 16,384 total host calls, 64 MiB of cumulative x86 string-operation
 memory work, 16,384 HEM gateway callbacks, 16,384 guest line callbacks,
-1,000,000 scheduler steps in each of the initialization, command-execution,
-and teardown phases, and 64 KiB of captured stdout. Initialization shares one
+10,016,385 scheduler steps in each of the initialization, command-execution,
+and teardown phases, and 64 KiB of captured stdout. The Kiewtai profile raises
+only its instruction, host-call, and execution-step ceilings to its measured
+requirements. Initialization shares one
 cumulative phase budget between DLL loading and `Hem_Load`; each command gets
 one execution budget, and explicit unload gets a separate teardown budget.
 Limit diagnostics name the phase that stopped. The gateway heap is
@@ -161,9 +166,10 @@ profile still denies every HEM service.
 The separate `hiewbie-hem-portable-host` binary now owns the interpreter in a
 child process and speaks the same framed `FromHelper`/`ToHelper` protocol as
 the native Windows helper. It emits only owned requests and blocks the guest
-until the parent sends the corresponding typed reply. The child gives
-initialization, each entry call, and teardown 120 seconds of cumulative active
-guest execution. Typed gateway round trips pause that active budget and have a
+until the parent sends the corresponding typed reply. The child gives image
+selection and bounded reads, initialization, each entry call, and teardown 120
+seconds of cumulative active execution. Typed gateway round trips pause that
+active budget and have a
 separate 600-second reply deadline. Either deadline emits a stable diagnostic
 and exits the child with status 124, so a stuck guest cannot retain the editor's
 runtime boundary. A default regression
@@ -453,20 +459,22 @@ prompt wait, 500,000 guest instructions, 64 KiB of combined output/logging,
 reads, and 32 open callbacks. Its Wasm memory maximum is 320 MiB.
 
 These are experiment limits, not automatically sufficient production limits.
-The production-crate checkpoint now separately bounds guest memory, gateway
-heap, cumulative requested document I/O, instructions, host calls, x86 string
-operation memory work, scheduler steps for initialization/execution/teardown,
-gateway callback count/depth, and captured stdout; prompt-wait and
-supervised-process budgets remain open. The bulk-memory counter is shared by
-every guest thread and charges each byte read or written by `REP` string
-instructions before the next iteration. This closes the gap demonstrated by a
+The production-crate checkpoint now separately bounds input images, guest
+memory, gateway heap, cumulative requested document I/O, instructions, host
+calls, x86 string operation memory work, scheduler steps for initialization/execution/teardown,
+gateway callback count/depth, and captured stdout. The child additionally
+enforces separate active-execution and gateway-reply deadlines; frontend
+cancellation and late-ticket handling remain under #517. The bulk-memory
+counter is shared by every guest thread and charges each byte read or written
+by `REP` string instructions before the next iteration. This closes the gap demonstrated by a
 2 MiB `REP STOSB`, which one instruction counter could not bound.
 The browser artifact is 2,075,504 bytes and used about 258 MiB of Wasm linear
-memory in the six original-module cases. #516 and #517 must add smaller guest
-memory, malformed relocation/import coverage, callback depth, teardown, browser
-process measurements, and target packaging before enabling the adapter; #516
-owns the runtime limits and native matrix, while #517 owns the native/browser UI
-bridge and browser measurements.
+memory in the six original-module cases. The production path uses a smaller
+64 MiB guest address space, rejects malformed loader inputs, bounds callback
+depth, recovers from teardown failures, and packages same-target helpers on
+the supported Unix targets. #516 owns the final runtime-limit and native-matrix
+audit, while #517 owns the native/browser UI bridge, repeated prompts,
+recursive gateway reentry, and browser measurements.
 
 The generated native HEM lifecycle was also measured through the exact
 retrowin32 x86-emu CLI on macOS arm64. A cold process took 83.5 ms; 100
