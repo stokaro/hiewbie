@@ -1,8 +1,9 @@
 //! Runs one qualified original HEM module in the portable interpreter process.
 //!
-//! The parent editor owns supervision and can stop this process while a guest
-//! call or a gateway answer is pending. The child owns all interpreter state;
-//! ending it therefore retires the module without retaining guest globals.
+//! The parent editor can stop this process while a guest call or a gateway
+//! answer is pending. The child also enforces its active-execution and reply
+//! deadlines. It owns all interpreter state, so ending it retires the module
+//! without retaining guest globals.
 
 #![forbid(unsafe_code)]
 
@@ -12,6 +13,9 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{self, ExitCode};
 use std::rc::Rc;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use hiewbie_hem::abi::{self, Registration, status};
 use hiewbie_hem::gateway::TextEncoding;
@@ -21,23 +25,219 @@ use retrowin32::trace;
 
 const PROTOCOL_FAILURE: u8 = 3;
 const MODULE_FAILURE: u8 = 1;
+const TIMEOUT_FAILURE: i32 = 124;
+// Kiewtai's qualified registry scan takes about 56 seconds on the reference
+// machine, so the child fallback must allow materially more than a short UI
+// action. Frontends remain free to impose a stricter wall-clock deadline.
+const ACTIVE_EXECUTION_TIME: Duration = Duration::from_secs(120);
+// A user may legitimately leave a gateway dialog open. Bound that wait
+// separately so it does not consume guest execution time or live forever.
+const GATEWAY_REPLY_TIME: Duration = Duration::from_secs(600);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TimeoutKind {
+    ActiveExecution,
+    GatewayReply,
+}
+
+impl TimeoutKind {
+    const fn detail(self) -> &'static str {
+        match self {
+            Self::ActiveExecution => "portable HEM active execution exceeded the 120 second limit",
+            Self::GatewayReply => "portable HEM gateway reply wait exceeded the 600 second limit",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum WatchState {
+    Idle,
+    Active {
+        remaining: Duration,
+        since: Instant,
+    },
+    Waiting {
+        active_remaining: Duration,
+        deadline: Instant,
+    },
+    Stop,
+}
+
+struct Watchdog {
+    shared: Arc<(Mutex<WatchState>, Condvar)>,
+    thread: Option<JoinHandle<()>>,
+    active_limit: Duration,
+    reply_limit: Duration,
+}
+
+#[derive(Clone)]
+struct WatchdogHandle {
+    shared: Arc<(Mutex<WatchState>, Condvar)>,
+    active_limit: Duration,
+    reply_limit: Duration,
+}
+
+impl Watchdog {
+    fn new(
+        active_limit: Duration,
+        reply_limit: Duration,
+        expired: impl FnOnce(TimeoutKind) + Send + 'static,
+    ) -> Self {
+        let shared = Arc::new((Mutex::new(WatchState::Idle), Condvar::new()));
+        let watched = Arc::clone(&shared);
+        let thread = thread::spawn(move || {
+            let (state, changed) = &*watched;
+            let mut state = state.lock().unwrap_or_else(|error| error.into_inner());
+            loop {
+                let (deadline, kind) = match *state {
+                    WatchState::Idle => {
+                        state = changed
+                            .wait(state)
+                            .unwrap_or_else(|error| error.into_inner());
+                        continue;
+                    }
+                    WatchState::Active { remaining, since } => {
+                        (since + remaining, TimeoutKind::ActiveExecution)
+                    }
+                    WatchState::Waiting { deadline, .. } => (deadline, TimeoutKind::GatewayReply),
+                    WatchState::Stop => return,
+                };
+                let now = Instant::now();
+                if now >= deadline {
+                    drop(state);
+                    expired(kind);
+                    return;
+                }
+                let waited = changed.wait_timeout(state, deadline - now);
+                (state, _) = waited.unwrap_or_else(|error| error.into_inner());
+            }
+        });
+        Self {
+            shared,
+            thread: Some(thread),
+            active_limit,
+            reply_limit,
+        }
+    }
+
+    fn handle(&self) -> WatchdogHandle {
+        WatchdogHandle {
+            shared: Arc::clone(&self.shared),
+            active_limit: self.active_limit,
+            reply_limit: self.reply_limit,
+        }
+    }
+}
+
+impl Drop for Watchdog {
+    fn drop(&mut self) {
+        let (state, changed) = &*self.shared;
+        *state.lock().unwrap_or_else(|error| error.into_inner()) = WatchState::Stop;
+        changed.notify_one();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl WatchdogHandle {
+    fn active<T>(&self, operation: impl FnOnce() -> T) -> T {
+        self.start();
+        let result = operation();
+        self.finish();
+        result
+    }
+
+    fn start(&self) {
+        let (state, changed) = &*self.shared;
+        *state.lock().unwrap_or_else(|error| error.into_inner()) = WatchState::Active {
+            remaining: self.active_limit,
+            since: Instant::now(),
+        };
+        changed.notify_one();
+    }
+
+    fn begin_wait(&self) -> Result<bool, TimeoutKind> {
+        let (state, changed) = &*self.shared;
+        let mut state = state.lock().unwrap_or_else(|error| error.into_inner());
+        let WatchState::Active { remaining, since } = *state else {
+            return Ok(false);
+        };
+        let now = Instant::now();
+        let Some(active_remaining) = remaining.checked_sub(now.saturating_duration_since(since))
+        else {
+            return Err(TimeoutKind::ActiveExecution);
+        };
+        *state = WatchState::Waiting {
+            active_remaining,
+            deadline: now + self.reply_limit,
+        };
+        changed.notify_one();
+        Ok(true)
+    }
+
+    fn resume(&self) -> Result<(), TimeoutKind> {
+        let (state, changed) = &*self.shared;
+        let mut state = state.lock().unwrap_or_else(|error| error.into_inner());
+        let WatchState::Waiting {
+            active_remaining,
+            deadline,
+        } = *state
+        else {
+            return Ok(());
+        };
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(TimeoutKind::GatewayReply);
+        }
+        *state = WatchState::Active {
+            remaining: active_remaining,
+            since: now,
+        };
+        changed.notify_one();
+        Ok(())
+    }
+
+    fn finish(&self) {
+        let (state, changed) = &*self.shared;
+        *state.lock().unwrap_or_else(|error| error.into_inner()) = WatchState::Idle;
+        changed.notify_one();
+    }
+}
+
+#[derive(Clone)]
+struct Sender {
+    output: Arc<Mutex<Box<dyn Write + Send>>>,
+}
+
+impl Sender {
+    fn send(&self, message: &FromHelper) -> io::Result<()> {
+        let mut output = self
+            .output
+            .lock()
+            .map_err(|_| io::Error::other("the portable HEM output lock is poisoned"))?;
+        wire::write_frame(&mut *output, &message.encode())?;
+        output.flush()
+    }
+}
 
 struct Channel {
     input: Box<dyn Read>,
-    output: Box<dyn Write>,
+    sender: Sender,
 }
 
 impl Channel {
     fn stdio() -> Self {
         Self {
             input: Box::new(io::stdin()),
-            output: Box::new(io::stdout()),
+            sender: Sender {
+                output: Arc::new(Mutex::new(Box::new(io::stdout()))),
+            },
         }
     }
 
     fn send(&mut self, message: &FromHelper) -> io::Result<()> {
-        wire::write_frame(&mut self.output, &message.encode())?;
-        self.output.flush()
+        self.sender.send(message)
     }
 
     fn receive(&mut self) -> io::Result<Option<ToHelper>> {
@@ -66,6 +266,7 @@ impl Channel {
 #[derive(Clone)]
 struct ProtocolExchange {
     channel: Rc<RefCell<Channel>>,
+    watchdog: WatchdogHandle,
 }
 
 impl ProtocolExchange {
@@ -80,10 +281,21 @@ impl GatewayExchange for ProtocolExchange {
     }
 
     fn request(&mut self, request: Request) -> Reply {
-        self.channel
+        let waiting = self
+            .watchdog
+            .begin_wait()
+            .unwrap_or_else(|kind| timed_out(&self.channel.borrow().sender, kind));
+        let reply = self
+            .channel
             .borrow_mut()
             .ask(request)
-            .unwrap_or_else(|_| Self::fail())
+            .unwrap_or_else(|_| Self::fail());
+        if waiting {
+            self.watchdog
+                .resume()
+                .unwrap_or_else(|kind| timed_out(&self.channel.borrow().sender, kind));
+        }
+        reply
     }
 
     fn note(&mut self, text: String) {
@@ -148,6 +360,11 @@ fn load_failed(channel: &Rc<RefCell<Channel>>, status: i32, detail: String) -> E
     ExitCode::from(MODULE_FAILURE)
 }
 
+fn timed_out(sender: &Sender, kind: TimeoutKind) -> ! {
+    let _ = sender.send(&FromHelper::Note(kind.detail().into()));
+    process::exit(TIMEOUT_FAILURE)
+}
+
 fn module_bytes(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|error| {
         let name = path
@@ -204,18 +421,26 @@ fn run() -> ExitCode {
         };
         peers.push((peer, bytes));
     }
+    let timeout_sender = channel.borrow().sender.clone();
+    let watchdog = Watchdog::new(ACTIVE_EXECUTION_TIME, GATEWAY_REPLY_TIME, move |kind| {
+        timed_out(&timeout_sender, kind)
+    });
+    let execution = watchdog.handle();
     let exchange = ProtocolExchange {
         channel: Rc::clone(&channel),
+        watchdog: execution.clone(),
     };
-    let mut loaded = match Runtime::with_original_peers(
-        profile,
-        primary_bytes,
-        peers,
-        Limits::for_original_module(profile),
-        exchange,
-    )
-    .and_then(Runtime::initialize)
-    {
+    let initialized = execution.active(|| {
+        Runtime::with_original_peers(
+            profile,
+            primary_bytes,
+            peers,
+            Limits::for_original_module(profile),
+            exchange,
+        )
+        .and_then(Runtime::initialize)
+    });
+    let mut loaded = match initialized {
         Ok(loaded) => loaded,
         Err(error) => return load_failed(&channel, status::LOAD_DLL, error.to_string()),
     };
@@ -242,44 +467,48 @@ fn run() -> ExitCode {
             Err(_) => return ExitCode::from(PROTOCOL_FAILURE),
         };
         match message {
-            Some(ToHelper::Invoke(call)) => match loaded.invoke(call) {
-                Ok(returned) => {
-                    let result = returned.result;
-                    let actions = returned.returned.actions;
-                    let offset = returned.returned.offset;
-                    let mode = returned.returned.mode;
-                    for clipboard in returned.clipboard {
-                        if channel
-                            .borrow_mut()
-                            .send(&FromHelper::Clipboard {
-                                format: clipboard.format,
-                                bytes: clipboard.bytes,
-                            })
-                            .is_err()
-                        {
+            Some(ToHelper::Invoke(call)) => {
+                let returned = execution.active(|| loaded.invoke(call));
+                match returned {
+                    Ok(returned) => {
+                        let result = returned.result;
+                        let actions = returned.returned.actions;
+                        let offset = returned.returned.offset;
+                        let mode = returned.returned.mode;
+                        for clipboard in returned.clipboard {
+                            if channel
+                                .borrow_mut()
+                                .send(&FromHelper::Clipboard {
+                                    format: clipboard.format,
+                                    bytes: clipboard.bytes,
+                                })
+                                .is_err()
+                            {
+                                return ExitCode::from(PROTOCOL_FAILURE);
+                            }
+                        }
+                        let returned = FromHelper::Returned {
+                            result,
+                            actions,
+                            offset,
+                            mode,
+                            hooks: 0,
+                        };
+                        if channel.borrow_mut().send(&returned).is_err() {
                             return ExitCode::from(PROTOCOL_FAILURE);
                         }
                     }
-                    let returned = FromHelper::Returned {
-                        result,
-                        actions,
-                        offset,
-                        mode,
-                        hooks: 0,
-                    };
-                    if channel.borrow_mut().send(&returned).is_err() {
-                        return ExitCode::from(PROTOCOL_FAILURE);
+                    Err(error) => {
+                        let _ = channel
+                            .borrow_mut()
+                            .send(&FromHelper::Note(error.to_string()));
+                        return ExitCode::from(MODULE_FAILURE);
                     }
                 }
-                Err(error) => {
-                    let _ = channel
-                        .borrow_mut()
-                        .send(&FromHelper::Note(error.to_string()));
-                    return ExitCode::from(MODULE_FAILURE);
-                }
-            },
+            }
             Some(ToHelper::Unload) => {
-                let result = match loaded.unload() {
+                let unloaded = execution.active(|| loaded.unload());
+                let result = match unloaded {
                     Ok(result) => result,
                     Err(error) => {
                         let _ = channel
@@ -295,7 +524,7 @@ fn run() -> ExitCode {
                 return ExitCode::from(PROTOCOL_FAILURE);
             }
             None => {
-                let _ = loaded.unload();
+                let _ = execution.active(|| loaded.unload());
                 return ExitCode::SUCCESS;
             }
         }
@@ -312,4 +541,107 @@ fn main() -> ExitCode {
         trace::set_scheme(&scheme);
     }
     run()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::process::Command;
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::*;
+
+    fn watchdog(
+        active: Duration,
+        reply: Duration,
+    ) -> (Watchdog, WatchdogHandle, Receiver<TimeoutKind>) {
+        let (expired, observed) = mpsc::channel();
+        let watchdog = Watchdog::new(active, reply, move |kind| {
+            let _ = expired.send(kind);
+        });
+        let handle = watchdog.handle();
+        (watchdog, handle, observed)
+    }
+
+    #[test]
+    fn active_execution_time_is_cumulative_across_gateway_waits() {
+        let (_watchdog, handle, expired) =
+            watchdog(Duration::from_millis(500), Duration::from_secs(1));
+        handle.start();
+        thread::sleep(Duration::from_millis(150));
+        assert!(handle.begin_wait().unwrap());
+        thread::sleep(Duration::from_millis(300));
+        assert!(matches!(expired.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        handle.resume().unwrap();
+        assert_eq!(
+            expired.recv_timeout(Duration::from_millis(800)).unwrap(),
+            TimeoutKind::ActiveExecution
+        );
+    }
+
+    #[test]
+    fn gateway_reply_wait_has_its_own_deadline() {
+        let (_watchdog, handle, expired) =
+            watchdog(Duration::from_secs(2), Duration::from_millis(150));
+        handle.start();
+        assert!(handle.begin_wait().unwrap());
+        assert_eq!(
+            expired.recv_timeout(Duration::from_secs(1)).unwrap(),
+            TimeoutKind::GatewayReply
+        );
+    }
+
+    #[test]
+    fn idle_and_finished_invocations_do_not_arm_the_watchdog() {
+        let (_watchdog, handle, expired) =
+            watchdog(Duration::from_millis(100), Duration::from_millis(100));
+        assert!(!handle.begin_wait().unwrap());
+        handle.start();
+        thread::sleep(Duration::from_millis(30));
+        handle.finish();
+        assert!(matches!(
+            expired.recv_timeout(Duration::from_millis(150)),
+            Err(RecvTimeoutError::Timeout)
+        ));
+    }
+
+    #[test]
+    fn timeout_process_probe() {
+        let Some(path) = std::env::var_os("HIEWBIE_HEM_TIMEOUT_PROBE") else {
+            return;
+        };
+        let output = File::create(path).unwrap();
+        timed_out(
+            &Sender {
+                output: Arc::new(Mutex::new(Box::new(output))),
+            },
+            TimeoutKind::GatewayReply,
+        );
+    }
+
+    #[test]
+    fn timeout_exits_with_a_stable_note() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "hiewbie-hem-timeout-{}-{nonce}.frame",
+            process::id()
+        ));
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::timeout_process_probe", "--nocapture"])
+            .env("HIEWBIE_HEM_TIMEOUT_PROBE", &path)
+            .output()
+            .unwrap();
+        assert_eq!(child.status.code(), Some(TIMEOUT_FAILURE));
+        let frame = fs::read(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        let payload = wire::read_frame(&mut frame.as_slice()).unwrap().unwrap();
+        assert_eq!(
+            FromHelper::decode(&payload).unwrap(),
+            FromHelper::Note(TimeoutKind::GatewayReply.detail().into())
+        );
+    }
 }

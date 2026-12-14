@@ -3395,6 +3395,13 @@ Build the Windows helper with
 `cargo build --release --target i686-pc-windows-msvc -p hiewbie-hem-host`, or
 build the same-target portable helper with
 `cargo build --release -p hiewbie-hem-portable --bin hiewbie-hem-portable-host`.
+The portable helper allows 120 seconds of cumulative guest execution for
+initialization, each command, and unload. Time spent waiting for an editor
+gateway reply does not consume that execution budget, but one reply may wait at
+most 600 seconds. A timeout ends only the helper, reports which limit expired,
+and leaves the editor available for a clean successor run. The editor's
+existing 20-second load and 5-second unload wall-clock limits remain stricter;
+the child limits are the final boundary for other callers and entry commands.
 
 ```sh
 hiewbie --run-hem XorBlock.hem --mode hex --extension-block 10:20 --hem-answer hex:FF --extension-copy out.bin data.bin

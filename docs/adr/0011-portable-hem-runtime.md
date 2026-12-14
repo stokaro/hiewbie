@@ -161,14 +161,19 @@ profile still denies every HEM service.
 The separate `hiewbie-hem-portable-host` binary now owns the interpreter in a
 child process and speaks the same framed `FromHelper`/`ToHelper` protocol as
 the native Windows helper. It emits only owned requests and blocks the guest
-until the parent sends the corresponding typed reply. A default regression
+until the parent sends the corresponding typed reply. The child gives
+initialization, each entry call, and teardown 120 seconds of cumulative active
+guest execution. Typed gateway round trips pause that active budget and have a
+separate 600-second reply deadline. Either deadline emits a stable diagnostic
+and exits the child with status 124, so a stuck guest cannot retain the editor's
+runtime boundary. A default regression
 proves that an unqualified artifact produces `LoadFailed` without echoing its
 bytes or observed fingerprint. An opt-in process regression runs the exact
 XorBlock 1.00 artifact through load, one prompt, document reads and writes,
 return, and unload; the existing headless editor also completed that workflow
 through this child and produced the expected 16-byte XOR proposal. Ending the
-child owns and discards all interpreter state, giving the parent a boundary on
-which to enforce execution and prompt deadlines.
+child owns and discards all interpreter state; the parent can still terminate
+that boundary earlier when the user cancels.
 
 The production profiles have since expanded without widening the default. Nine
 exact public artifact identities now cover PeEntryPointHere 1.05, XorBlock
@@ -209,9 +214,10 @@ Windows helper, and let the user terminate the child without terminating the
 editor. Each thin macOS helper is signed and notarized separately; the
 universal candidate joins and revalidates the tested slices. Linux and FreeBSD
 minimum-runtime guests execute the typed child protocol with an unqualified
-generated module, without claiming a public-module replay. Automatic parent
-execution and prompt deadlines remain open. #516 still owns the remaining
-runtime failure classes, #517 owns the browser worker and repeated-prompt/
+generated module, without claiming a public-module replay. The child now owns
+automatic active-execution and gateway-reply deadlines for initialization,
+entry, and teardown. #516 still owns the remaining runtime failure classes,
+#517 owns the browser worker and repeated-prompt/
 cross-boundary callback qualification, and #609 owns per-module platform
 evidence, corpus expansion, and profile accounting.
 
