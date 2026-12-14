@@ -192,6 +192,16 @@ instance, and leaves a clean successor able to complete the operation. A
 separate one-call profile stops XorBlock's next gateway entry before packet
 decoding and likewise publishes no bytes.
 
+The successor regression additionally injects each error that can escape one
+loaded command through the portable wrapper: an invalid guest span, denied
+host authority, cumulative gateway I/O, gateway call count, gateway reentry,
+the scheduler, and an interpreter error. Every case retires the instance,
+rejects later entry and unload, and leaves a new instance able to run and
+unload. Separate teardown cases cover a rejected Win32 call and a scheduler
+limit; both end the old instance before the same clean-successor check. Empty,
+truncated, and overflowing DOS-header inputs fail during loading before guest
+entry and do not poison a later instance.
+
 The macOS, GNU/Linux, and FreeBSD packages place a same-target child next to the
 editor. Normal F11 and `--run-hem` startup select it without an environment
 override, use the same editor-owned dialogs and transaction review as the
