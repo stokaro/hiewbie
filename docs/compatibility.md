@@ -518,7 +518,10 @@ direct licensed-HIEW replays; the MBYTES2 result uses an independent output
 model because HIEW publishes it only in private clipboard formats. Kiewtai and
 the SDK provider scenario match native-helper records that independently match
 licensed HIEW 8.63. A separate generated fixture profile adds only the 16
-deterministic compiler-runtime services reached by that fixture. Other services
+deterministic compiler-runtime services reached by that fixture. Its Menu uses
+the SDK callback field for all 24 lines, so the shared Rust gateway suspends its
+packet translation, invokes the line callback in guest x86, and resumes with the
+returned guest string. Other services
 and unknown shim references stop with a stable diagnostic before dispatch. The
 fork rejects malformed external PE section, import, and relocation layouts
 before mapping, and resolves its known fibers API-set alias internally without
@@ -531,8 +534,10 @@ touched by x86 string instructions across all guest threads, so `REP` loops
 cannot hide unbounded work inside one decoded instruction. Guest heap
 exhaustion and invalid frees return
 Win32 failure values without panicking, and failed reallocation preserves the
-source block. Gateway callbacks have their own count ceiling
-and depth one; excess or recursive entries stop before packet decoding. Reads
+source block. Gateway callbacks have their own count ceiling and depth one;
+excess or recursive entries stop before packet decoding. Guest line callbacks
+have an independent count ceiling and depth one, and their entry addresses must
+belong to a registered module image. Reads
 or metadata probes outside the selected module are denied as unqualified
 dynamic dependencies. Initialization, each command execution, and teardown
 have independent scheduler ceilings with phase-specific diagnostics;
@@ -549,7 +554,7 @@ startup select it without an environment override. The child provides a hard
 failure and user-cancellation boundary, while automatic parent execution and
 prompt deadlines remain open. Qualification remains identity-bound and limited
 to the recorded workflows; other native targets, the browser worker, repeated
-prompts, and callbacks that cross the runtime boundary remain open. The
+prompts, and recursive callbacks that re-enter HiewGate remain open. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 

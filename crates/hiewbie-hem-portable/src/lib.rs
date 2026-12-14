@@ -23,6 +23,7 @@ const STDOUT_LIMIT: usize = 64 * 1024;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
+const MAX_GUEST_CALLBACK_CALLS: usize = 65_536;
 const MAX_BULK_MEMORY_BYTES: usize = 1 << 30;
 const DEFAULT_INSTRUCTION_LIMIT: usize = 10_000_000;
 const KIEWTAI_INSTRUCTION_LIMIT: usize = 400_000_000;
@@ -409,6 +410,7 @@ pub struct Limits {
     pub gateway_heap_bytes: usize,
     pub gateway_io_bytes: u64,
     pub gateway_calls: usize,
+    pub guest_callback_calls: usize,
     pub instructions: usize,
     pub host_calls: usize,
     pub bulk_memory_bytes: usize,
@@ -425,6 +427,7 @@ impl Default for Limits {
             gateway_heap_bytes: 64 << 10,
             gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
             gateway_calls: 16_384,
+            guest_callback_calls: 16_384,
             instructions: DEFAULT_INSTRUCTION_LIMIT,
             host_calls: DEFAULT_HOST_CALL_LIMIT,
             bulk_memory_bytes: 64 << 20,
@@ -505,6 +508,10 @@ struct GatewayState {
     calls: usize,
     active: bool,
     call_failure: Option<GatewayCallFailure>,
+    callback_ranges: Vec<std::ops::Range<u32>>,
+    callback_limit: usize,
+    callback_calls: usize,
+    callback_depth: usize,
     denied: Vec<String>,
     notes: Vec<String>,
 }
@@ -516,6 +523,7 @@ impl GatewayState {
         heap: GuestHeap,
         io_limit: u64,
         call_limit: usize,
+        callback_limit: usize,
     ) -> Self {
         Self {
             exchange,
@@ -530,6 +538,10 @@ impl GatewayState {
             calls: 0,
             active: false,
             call_failure: None,
+            callback_ranges: Vec::new(),
+            callback_limit,
+            callback_calls: 0,
+            callback_depth: 0,
             denied: Vec::new(),
             notes: Vec::new(),
         }
@@ -596,6 +608,38 @@ impl GatewayState {
 
     fn end_call(&mut self) {
         self.active = false;
+    }
+
+    fn begin_guest_callback(&mut self, callback: u32) -> bool {
+        if !self
+            .callback_ranges
+            .iter()
+            .any(|image| image.contains(&callback))
+        {
+            self.note(format!(
+                "portable HEM guest callback address {callback:#010x} is outside every registered module image"
+            ));
+            return false;
+        }
+        if self.callback_depth != 0 {
+            self.note("portable HEM guest callback depth limit reached: limit 1".into());
+            return false;
+        }
+        if self.callback_calls >= self.callback_limit {
+            self.note(format!(
+                "portable HEM guest callback call limit reached: used {}, limit {}",
+                self.callback_calls, self.callback_limit
+            ));
+            return false;
+        }
+        self.callback_calls += 1;
+        self.callback_depth = 1;
+        true
+    }
+
+    fn end_guest_callback(&mut self) {
+        debug_assert_eq!(self.callback_depth, 1);
+        self.callback_depth = 0;
     }
 }
 
@@ -1235,6 +1279,14 @@ impl Runtime {
                 limits.gateway_calls
             )));
         }
+        if limits.guest_callback_calls == 0
+            || limits.guest_callback_calls > MAX_GUEST_CALLBACK_CALLS
+        {
+            return Err(Error::Create(format!(
+                "guest callback call limit is {}; supported range is 1..={MAX_GUEST_CALLBACK_CALLS}",
+                limits.guest_callback_calls
+            )));
+        }
         if limits.bulk_memory_bytes == 0 || limits.bulk_memory_bytes > MAX_BULK_MEMORY_BYTES {
             return Err(Error::Create(format!(
                 "bulk-memory work limit is {} bytes; supported range is 1..={MAX_BULK_MEMORY_BYTES}",
@@ -1299,6 +1351,7 @@ impl Runtime {
             GuestHeap::new(heap_address, heap_length),
             limits.gateway_io_bytes,
             limits.gateway_calls,
+            limits.guest_callback_calls,
         )));
         Ok(Self {
             module_name,
@@ -1361,6 +1414,10 @@ impl Runtime {
             .machine
             .module_image_range(name)
             .ok_or_else(|| Error::Load("loaded module image range is unavailable".into()))?;
+        self.gateway
+            .borrow_mut()
+            .callback_ranges
+            .push(image.clone());
         let load = self
             .machine
             .export_address(name, "Hem_Load")
@@ -1727,12 +1784,21 @@ impl GatewayHost for PortableGateway<'_> {
         (gate.unwrap_or(0), result)
     }
 
-    fn call_line(&mut self, _callback: u32, _index: i32, _data: u32) -> Result<u32, i32> {
-        self.state.borrow_mut().note(
-            "callback-backed menu and window lines are not enabled by this portable HEM profile"
-                .into(),
-        );
-        Err(status::SERVICE_INVALID)
+    fn call_line(&mut self, callback: u32, index: i32, data: u32) -> Result<u32, i32> {
+        if !self.state.borrow_mut().begin_guest_callback(callback) {
+            return Err(status::SERVICE_INVALID);
+        }
+        let result = self.call.call_cdecl(callback, vec![index as u32, data]);
+        self.state.borrow_mut().end_guest_callback();
+        match result {
+            Ok(address) => Ok(address),
+            Err(error) => {
+                self.state.borrow_mut().note(format!(
+                    "portable HEM guest callback {callback:#010x} failed: {error}"
+                ));
+                Err(status::ERROR)
+            }
+        }
     }
 }
 
@@ -1790,6 +1856,7 @@ pub struct RuntimeMetrics {
     pub instructions: usize,
     pub host_calls: usize,
     pub gateway_calls: usize,
+    pub guest_callback_calls: usize,
     pub gateway_io_bytes: u64,
 }
 
@@ -1801,6 +1868,7 @@ impl Loaded {
             instructions: self.runtime.machine.instruction_count(),
             host_calls: self.runtime.machine.host_call_count(),
             gateway_calls: gateway.calls,
+            guest_callback_calls: gateway.callback_calls,
             gateway_io_bytes: gateway.io_bytes,
         }
     }
@@ -2509,6 +2577,7 @@ mod tests {
             GuestHeap::new(0x1000, 0x20),
             7,
             1,
+            1,
         );
         assert!(state.charge_io(3));
         assert!(state.charge_io(4));
@@ -2553,6 +2622,7 @@ mod tests {
             GuestHeap::new(0x1000, 0x20),
             1,
             1,
+            1,
         );
         assert!(state.begin_call());
         assert!(!state.begin_call());
@@ -2563,6 +2633,7 @@ mod tests {
             Box::new(RejectAll),
             None,
             GuestHeap::new(0x1000, 0x20),
+            1,
             1,
             1,
         );
@@ -2584,6 +2655,48 @@ mod tests {
                 .expect("an invalid gateway call limit must fail");
             assert!(
                 error.to_string().contains("gateway call limit is"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn guest_callback_address_count_and_depth_are_bounded() {
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            1,
+            1,
+            1,
+        );
+        state.callback_ranges.push(0x2000..0x2100);
+
+        assert!(!state.begin_guest_callback(0x1fff));
+        assert!(state.begin_guest_callback(0x2000));
+        assert!(!state.begin_guest_callback(0x2001));
+        state.end_guest_callback();
+        assert!(!state.begin_guest_callback(0x20ff));
+        assert_eq!(state.callback_calls, 1);
+        assert_eq!(
+            state.notes,
+            [
+                "portable HEM guest callback address 0x00001fff is outside every registered module image",
+                "portable HEM guest callback depth limit reached: limit 1",
+                "portable HEM guest callback call limit reached: used 1, limit 1",
+            ]
+        );
+
+        for guest_callback_calls in [0, MAX_GUEST_CALLBACK_CALLS + 1] {
+            let limits = Limits {
+                guest_callback_calls,
+                ..Limits::default()
+            };
+            let error = Runtime::new("probe.hem", Vec::new(), limits)
+                .err()
+                .expect("an invalid guest callback call limit must fail");
+            assert!(
+                error.to_string().contains("guest callback call limit is"),
                 "{error}"
             );
         }
@@ -2734,7 +2847,15 @@ mod tests {
             let record = record.borrow();
             assert_eq!(record.requests.len(), 7);
             assert!(matches!(record.requests[0], Request::GetData));
-            assert!(matches!(record.requests[1], Request::Menu { .. }));
+            let Request::Menu { lines, .. } = &record.requests[1] else {
+                panic!("expected a callback-backed fixture menu");
+            };
+            assert_eq!(lines.len(), 24);
+            assert_eq!(lines.first().map(String::as_str), Some("XOR the block"));
+            assert_eq!(
+                lines.last().map(String::as_str),
+                Some("Hook console input and ask")
+            );
             assert!(matches!(
                 record.requests[2],
                 Request::GetString { ref title, .. } if title == " Find "
@@ -2774,6 +2895,7 @@ mod tests {
             .expect("invoke the same initialized module a second time");
         assert_eq!(repeated, invoked);
         assert_eq!(record.borrow().requests.len(), 14);
+        assert_eq!(loaded.metrics().guest_callback_calls, 48);
         assert_eq!(
             loaded.unload().expect("run the unload callback"),
             status::OK
@@ -2805,6 +2927,42 @@ mod tests {
         assert_eq!(successor_record.borrow().requests.len(), 7);
         assert_eq!(
             successor.unload().expect("unload the successor runtime"),
+            status::OK
+        );
+
+        let limited_record = Rc::new(RefCell::new(ExchangeRecord::default()));
+        let limited_exchange = FixtureExchange {
+            record: Rc::clone(&limited_record),
+        };
+        let mut limited = Runtime::with_gateway_profile(
+            "hiewbie_hem_fixture.hem",
+            std::fs::read(
+                std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
+                    .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must remain set"),
+            )
+            .expect("read the fixture for the callback-limit scenario"),
+            Limits {
+                guest_callback_calls: 1,
+                ..Limits::default()
+            },
+            Win32Profile::GeneratedFixture,
+            limited_exchange,
+        )
+        .expect("create a callback-limited portable runtime")
+        .initialize()
+        .expect("initialize the callback-limited portable runtime");
+        let limited_result = limited
+            .invoke(abi::Invocation::default())
+            .expect("return the bounded service error to the fixture");
+        assert_eq!(limited_result.result, status::OK);
+        assert_eq!(limited.metrics().guest_callback_calls, 1);
+        assert_eq!(limited_record.borrow().requests.len(), 1);
+        assert_eq!(
+            limited.gateway_notes(),
+            ["portable HEM guest callback call limit reached: used 1, limit 1"]
+        );
+        assert_eq!(
+            limited.unload().expect("unload the limited runtime"),
             status::OK
         );
     }

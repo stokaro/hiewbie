@@ -710,7 +710,7 @@ static REGISTRATION: Registration = Registration {
     size: 268,
     int_size: 4,
     reserved: 0,
-    sdk: [0, 54],
+    sdk: [0, 52],
     version: [1, 0],
     flags: FLAG_TEXT | FLAG_HEX | FLAG_CODE | FLAG_FILES,
     reserved2: 0,
@@ -1319,47 +1319,20 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         Ok(data) => data,
         Err(result) => return result,
     };
-    let items = [
-        "XOR the block",
-        "Find text",
-        "Report",
-        "Fail after a write",
-        "Wait for Esc",
-        "Call another module",
-        "Stay silent",
-        "Label the cursor",
-        "Console",
-        "Data execution prevention",
-        "Crash",
-        "Long menu",
-        "Free an invalid pointer",
-        "Change the file and ask for a reload",
-        "Change the file quietly",
-        "Draw on the console",
-        "Read on another thread",
-        "Program path",
-        "Write through the gateway and a view",
-        "Address maps",
-        "Type a key",
-        "Hook console output",
-        "Hook console input",
-        "Hook console input and ask",
-    ];
-    let items: Vec<CString> = items.iter().map(|item| c_text(item)).collect();
-    let pointers: Vec<u32> = items.iter().map(|item| address(item.as_ptr())).collect();
     let title = c_text(" hiewbie fixture ");
     let keys = c_text(&format!("{}|{:<72}", "010000000000", "      Report"));
     let empty = c_text("");
     let mut menu = Packet::new(MENU, 60);
     menu.u32(12, address(title.as_ptr()))
-        .u32(16, address(pointers.as_ptr()))
-        .u32(20, pointers.len() as u32)
+        .u32(20, MENU_ITEMS.len() as u32)
         .u32(24, 24)
         .u32(28, 1)
         .u32(32, address(keys.as_ptr()))
         .u32(36, address(empty.as_ptr()))
         .u32(40, address(empty.as_ptr()))
-        .u32(44, address(empty.as_ptr()));
+        .u32(44, address(empty.as_ptr()))
+        .u32(52, address(menu_line as *const ()))
+        .u32(56, MENU_CALLBACK_DATA);
     let item = menu.call();
     if menu.get_u32(48) == FNKEY_F2 {
         return report(&data, flags);
@@ -1396,6 +1369,48 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         24 => hook_input_and_ask(),
         _ => OK,
     }
+}
+
+const MENU_CALLBACK_DATA: u32 = 0x4845_4D21;
+
+static MENU_ITEMS: [&[u8]; 24] = [
+    b"XOR the block\0",
+    b"Find text\0",
+    b"Report\0",
+    b"Fail after a write\0",
+    b"Wait for Esc\0",
+    b"Call another module\0",
+    b"Stay silent\0",
+    b"Label the cursor\0",
+    b"Console\0",
+    b"Data execution prevention\0",
+    b"Crash\0",
+    b"Long menu\0",
+    b"Free an invalid pointer\0",
+    b"Change the file and ask for a reload\0",
+    b"Change the file quietly\0",
+    b"Draw on the console\0",
+    b"Read on another thread\0",
+    b"Program path\0",
+    b"Write through the gateway and a view\0",
+    b"Address maps\0",
+    b"Type a key\0",
+    b"Hook console output\0",
+    b"Hook console input\0",
+    b"Hook console input and ask\0",
+];
+
+/// Supplies one menu line while the HEM gateway call is suspended.
+unsafe extern "C" fn menu_line(index: i32, data: u32) -> u32 {
+    if data != MENU_CALLBACK_DATA {
+        return 0;
+    }
+    let Ok(index) = usize::try_from(index) else {
+        return 0;
+    };
+    MENU_ITEMS
+        .get(index)
+        .map_or(0, |item| address(item.as_ptr()))
 }
 
 unsafe extern "C" fn unload() -> i32 {
