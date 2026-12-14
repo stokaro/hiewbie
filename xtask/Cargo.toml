@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 hiewbie-core = { path = "../crates/hiewbie-core" }
+hiewbie-hxe = { path = "../crates/hiewbie-hxe" }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "=0.11.3"

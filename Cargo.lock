@@ -533,6 +533,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiewbie-hxe"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-core",
+ "hiewbie-plugin",
+ "same-file",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "hiewbie-macos-acl"
 version = "0.1.0"
 
@@ -1848,6 +1860,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "hiewbie-core",
+ "hiewbie-hxe",
  "libc",
  "serde",
  "serde_json",
