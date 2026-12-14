@@ -16,6 +16,7 @@ use hiewbie_hem::portable::ResourcePolicy;
 use hiewbie_hem::wire::{Reply, Request};
 use hiewbie_hem_portable::{GatewayExchange, Limits, Runtime};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 const SMALL_SAMPLES: usize = 20;
 const LARGE_SAMPLES: usize = 8;
@@ -130,7 +131,12 @@ struct Record {
     platform: &'static str,
     architecture: &'static str,
     os_version: String,
+    rustc_version: String,
+    cargo_version: String,
     fixture_source_bytes: usize,
+    fixture_sha256: String,
+    fixture_build_command: &'static str,
+    measurement_command: &'static str,
     overlay_qualification: &'static str,
     scenarios: Vec<ScenarioRecord>,
 }
@@ -327,6 +333,24 @@ fn os_version() -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
+fn tool_version(program: &str) -> Result<String, String> {
+    let output = Command::new(program)
+        .arg("--version")
+        .output()
+        .map_err(|error| format!("run {program} --version: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("{program} --version exited with {}", output.status));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 fn run_child(mut arguments: impl Iterator<Item = String>) -> Result<String, String> {
     let fixture = arguments
         .next()
@@ -382,7 +406,12 @@ fn run_parent(mut arguments: impl Iterator<Item = String>) -> Result<String, Str
         platform: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
         os_version: os_version()?,
+        rustc_version: tool_version("rustc")?,
+        cargo_version: tool_version("cargo")?,
         fixture_source_bytes: small.len(),
+        fixture_sha256: hex_digest(&small),
+        fixture_build_command: "cargo xwin build --locked --release --target i686-pc-windows-msvc -p hiewbie-hem-fixture",
+        measurement_command: "cargo run --release --locked -p hiewbie-hem-portable --features research-fixtures --example resource_sizing -- FIXTURE SOURCE_COMMIT",
         overlay_qualification: "the redistributable generated PE32 fixture is unchanged; opaque overlay bytes increase bounded raw input without changing SizeOfImage",
         scenarios: records,
     })
