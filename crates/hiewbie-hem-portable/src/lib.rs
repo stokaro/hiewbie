@@ -2424,45 +2424,54 @@ mod tests {
         );
     }
 
+    fn loaded_builtin(entry: &str) -> Loaded {
+        let mut runtime = Runtime::with_gateway_profile(
+            "kernel32.dll",
+            Vec::new(),
+            Limits::default(),
+            Win32Profile::RecordedOriginalModules,
+            RejectAll,
+        )
+        .unwrap();
+        runtime.load_image("kernel32.dll").unwrap();
+        let entry = runtime
+            .machine
+            .export_address("kernel32.dll", entry)
+            .expect("the builtin kernel32 must export the test entry");
+        let call_address = runtime
+            .machine
+            .allocate_guest_bytes(&abi::Invocation::default().bytes())
+            .unwrap();
+        Loaded {
+            runtime,
+            registration: Registration {
+                sdk: abi::SDK_VERSION,
+                version: (1, 0),
+                flags: 0,
+                entry,
+                unload: 0,
+                hem2hem: 0,
+                short_name: b"test".to_vec(),
+                name: b"test".to_vec(),
+                about: std::array::from_fn(|_| Vec::new()),
+            },
+            peers: Vec::new(),
+            call_address,
+            state: LoadedState::Active,
+        }
+    }
+
+    fn assert_clean_successor() {
+        let mut successor = loaded_builtin("GetACP");
+        assert_eq!(
+            successor.invoke(abi::Invocation::default()).unwrap().result,
+            1252
+        );
+        assert_eq!(successor.unload().unwrap(), status::OK);
+    }
+
     #[test]
     fn a_failed_guest_call_retires_the_instance_and_a_successor_starts_clean() {
-        fn loaded_builtin(entry: &str) -> Loaded {
-            let mut runtime = Runtime::with_gateway_profile(
-                "kernel32.dll",
-                Vec::new(),
-                Limits::default(),
-                Win32Profile::RecordedOriginalModules,
-                RejectAll,
-            )
-            .unwrap();
-            runtime.load_image("kernel32.dll").unwrap();
-            let entry = runtime
-                .machine
-                .export_address("kernel32.dll", entry)
-                .expect("the builtin kernel32 must export the test entry");
-            let call_address = runtime
-                .machine
-                .allocate_guest_bytes(&abi::Invocation::default().bytes())
-                .unwrap();
-            Loaded {
-                runtime,
-                registration: Registration {
-                    sdk: abi::SDK_VERSION,
-                    version: (1, 0),
-                    flags: 0,
-                    entry,
-                    unload: 0,
-                    hem2hem: 0,
-                    short_name: b"test".to_vec(),
-                    name: b"test".to_vec(),
-                    about: std::array::from_fn(|_| Vec::new()),
-                },
-                peers: Vec::new(),
-                call_address,
-                state: LoadedState::Active,
-            }
-        }
-
         let mut loaded = loaded_builtin("GetACP");
         assert_eq!(
             loaded.invoke(abi::Invocation::default()).unwrap().result,
@@ -2492,12 +2501,135 @@ mod tests {
         assert!(matches!(loaded.unload(), Err(Error::Retired)));
         drop(loaded);
 
-        let mut successor = loaded_builtin("GetACP");
+        assert_clean_successor();
+    }
+
+    #[test]
+    fn every_runtime_failure_class_retires_the_instance_and_leaves_a_clean_successor() {
+        enum Failure {
+            GuestMemory,
+            DeniedHostOperation,
+            GatewayIo,
+            GatewayCalls,
+            GatewayReentry,
+            Scheduler,
+        }
+
+        let cases = [
+            (
+                Failure::GuestMemory,
+                "invalid guest memory: guest address overflow",
+            ),
+            (
+                Failure::DeniedHostOperation,
+                "portable HEM denied host operation: filesystem write",
+            ),
+            (
+                Failure::GatewayIo,
+                "portable HEM cumulative gateway I/O limit reached: used 0, requested 2, limit 1 bytes",
+            ),
+            (
+                Failure::GatewayCalls,
+                "portable HEM gateway call limit reached: used 1, limit 1",
+            ),
+            (
+                Failure::GatewayReentry,
+                "portable HEM gateway callback recursion is not enabled by this profile",
+            ),
+            (
+                Failure::Scheduler,
+                "portable HEM execution scheduler limit reached at 0 steps",
+            ),
+        ];
+
+        for (failure, expected) in cases {
+            let mut loaded = loaded_builtin("GetACP");
+            match failure {
+                Failure::GuestMemory => loaded.call_address = u32::MAX,
+                Failure::DeniedHostOperation => loaded.runtime.host.deny("filesystem write"),
+                Failure::GatewayIo => {
+                    let mut gateway = loaded.runtime.gateway.borrow_mut();
+                    gateway.io_limit = 1;
+                    gateway.fail_io(2);
+                }
+                Failure::GatewayCalls => {
+                    loaded.runtime.gateway.borrow_mut().call_failure =
+                        Some(GatewayCallFailure::Count { used: 1, limit: 1 });
+                }
+                Failure::GatewayReentry => {
+                    loaded.runtime.gateway.borrow_mut().call_failure =
+                        Some(GatewayCallFailure::Reentrant);
+                }
+                Failure::Scheduler => loaded.runtime.execution_steps = 0,
+            }
+
+            assert_eq!(
+                loaded
+                    .invoke(abi::Invocation::default())
+                    .unwrap_err()
+                    .to_string(),
+                expected
+            );
+            assert!(matches!(
+                loaded.invoke(abi::Invocation::default()),
+                Err(Error::Retired)
+            ));
+            assert!(matches!(loaded.unload(), Err(Error::Retired)));
+            drop(loaded);
+            assert_clean_successor();
+        }
+    }
+
+    #[test]
+    fn teardown_failures_end_the_instance_and_leave_a_clean_successor() {
+        let mut loaded = loaded_builtin("GetACP");
+        loaded.registration.unload = loaded
+            .runtime
+            .machine
+            .export_address("kernel32.dll", "GetOEMCP")
+            .unwrap();
         assert_eq!(
-            successor.invoke(abi::Invocation::default()).unwrap().result,
-            1252
+            loaded.unload().unwrap_err().to_string(),
+            "portable HEM engine stopped: unsupported Win32 service: GetOEMCP"
         );
-        assert_eq!(successor.unload().unwrap(), status::OK);
+        assert!(matches!(
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Unloaded)
+        ));
+        assert!(matches!(loaded.unload(), Err(Error::Unloaded)));
+        drop(loaded);
+        assert_clean_successor();
+
+        let mut loaded = loaded_builtin("GetACP");
+        loaded.registration.unload = loaded.registration.entry;
+        loaded.runtime.teardown_steps = 0;
+        assert_eq!(
+            loaded.unload().unwrap_err().to_string(),
+            "portable HEM teardown scheduler limit reached at 0 steps"
+        );
+        assert!(matches!(loaded.unload(), Err(Error::Unloaded)));
+        drop(loaded);
+        assert_clean_successor();
+    }
+
+    #[test]
+    fn malformed_modules_fail_before_guest_entry_and_leave_a_clean_successor() {
+        let mut bad_lfanew = vec![0; 0x40];
+        bad_lfanew[..2].copy_from_slice(b"MZ");
+        bad_lfanew[0x3c..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
+        let cases = [Vec::new(), b"MZ".to_vec(), bad_lfanew];
+
+        for module in cases {
+            let error = match Runtime::new("malformed.hem", module, Limits::default())
+                .unwrap()
+                .initialize()
+            {
+                Ok(_) => panic!("a malformed module reached guest entry"),
+                Err(error) => error,
+            };
+            assert!(matches!(error, Error::Load(_)), "{error}");
+            assert_clean_successor();
+        }
     }
 
     #[test]
