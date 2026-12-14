@@ -582,7 +582,7 @@ fn main() -> ExitCode {
 mod tests {
     use std::fs::{self, File};
     use std::process::Command;
-    use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+    use std::sync::mpsc::{self, Receiver, TryRecvError};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
@@ -666,15 +666,27 @@ mod tests {
 
     #[test]
     fn idle_and_finished_invocations_do_not_arm_the_watchdog() {
-        let (_watchdog, handle, expired) =
-            watchdog(Duration::from_millis(100), Duration::from_millis(100));
+        // Inspect the state transition directly instead of racing a 100 ms
+        // deadline against a loaded CI runner. The expiration paths have
+        // separate tests; this one proves that idle work never starts a timer
+        // and a completed invocation leaves no timer behind.
+        let (watchdog, handle, expired) =
+            watchdog(Duration::from_secs(60), Duration::from_secs(60));
         assert!(!handle.begin_wait().unwrap());
         handle.start();
-        thread::sleep(Duration::from_millis(30));
         handle.finish();
+        let (state, _) = &*handle.shared;
         assert!(matches!(
-            expired.recv_timeout(Duration::from_millis(150)),
-            Err(RecvTimeoutError::Timeout)
+            *state.lock().unwrap_or_else(|error| error.into_inner()),
+            WatchState::Idle
+        ));
+        assert!(matches!(expired.try_recv(), Err(TryRecvError::Empty)));
+
+        drop(handle);
+        drop(watchdog);
+        assert!(matches!(
+            expired.try_recv(),
+            Err(TryRecvError::Disconnected)
         ));
     }
 
