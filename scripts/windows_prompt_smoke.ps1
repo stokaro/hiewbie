@@ -191,8 +191,12 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     }
     $stamp = [IO.File]::GetLastWriteTimeUtc($file)
     $inheritedInputMode = [PromptConsole]::InputMode()
-    $primary = 'HIEWBIE PROMPT TEST CONSOLE'
-    [PromptConsole]::MarkPrimary($primary)
+    # Shrinking to 64x20 can scroll the top of the primary buffer off screen
+    # when previous PASS lines put the cursor near the bottom. Keep a distinct
+    # marker for this launch in a row visible throughout all three resizes.
+    $primary = "HIEWBIE PROMPT TEST CONSOLE $($script:scenarioResults.Count)."
+    $middleRow = [int][Math]::Floor([PromptConsole]::Dimensions()[1] / 2)
+    [PromptConsole]::MarkPrimary($primary, $middleRow)
     if (![PromptConsole]::Screen().Contains($primary)) { throw 'Unable to mark primary console.' }
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Binary
