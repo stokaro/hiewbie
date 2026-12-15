@@ -15,6 +15,8 @@ class TerminalScreen:
         self.width = width
         self.height = height
         self._cells = self._blank_screen()
+        self._rendered_rows = [" " * width for _ in range(height)]
+        self._dirty_rows: set[int] = set()
         self._row = 0
         self._column = 0
         self._saved_cursor = (0, 0)
@@ -28,6 +30,8 @@ class TerminalScreen:
 
     def _clear(self) -> None:
         self._cells = self._blank_screen()
+        self._rendered_rows = [" " * self.width for _ in range(self.height)]
+        self._dirty_rows.clear()
         self._row = 0
         self._column = 0
 
@@ -46,6 +50,7 @@ class TerminalScreen:
             self._column = 0
             self._line_feed()
         self._cells[self._row][self._column] = character
+        self._dirty_rows.add(self._row)
         width = 2 if unicodedata.east_asian_width(character) in ("F", "W") else 1
         if width == 2 and self._column + 1 < self.width:
             self._cells[self._row][self._column + 1] = " "
@@ -56,6 +61,7 @@ class TerminalScreen:
         if self._row >= self.height:
             self._cells.pop(0)
             self._cells.append([" "] * self.width)
+            self._dirty_rows.update(range(self.height))
             self._row = self.height - 1
 
     @staticmethod
@@ -78,6 +84,7 @@ class TerminalScreen:
         return parameters[index] or default
 
     def _erase_display(self, mode: int) -> None:
+        self._dirty_rows.update(range(self.height))
         if mode in (2, 3):
             self._cells = self._blank_screen()
         elif mode == 1:
@@ -90,6 +97,7 @@ class TerminalScreen:
                 self._cells[row] = [" "] * self.width
 
     def _erase_line(self, mode: int) -> None:
+        self._dirty_rows.add(self._row)
         if mode == 2:
             self._cells[self._row] = [" "] * self.width
         elif mode == 1:
@@ -184,7 +192,10 @@ class TerminalScreen:
 
     def lines(self) -> tuple[str, ...]:
         """Return the rendered rows without exposing mutable cell storage."""
-        return tuple("".join(row) for row in self._cells)
+        for row in self._dirty_rows:
+            self._rendered_rows[row] = "".join(self._cells[row])
+        self._dirty_rows.clear()
+        return tuple(self._rendered_rows)
 
     def cursor(self) -> tuple[int, int]:
         """Return the zero-based row and column of the terminal cursor."""

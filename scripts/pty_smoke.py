@@ -279,6 +279,7 @@ class PtySession:
         self.editor_stopped = False
         self.original_termios: list | None = None
         self.output = bytearray()
+        self.last_action_output_start = 0
         self.last_output = time.monotonic()
         self.events: list[list] = []
         self.steps: list[str] = []
@@ -545,6 +546,7 @@ class PtySession:
         self.event("m", label)
         if self.poll_editor() is not None:
             self.fail("cannot send input to an exited application")
+        self.last_action_output_start = len(self.output)
         commit = (
             None if commit_path is None else (commit_path, file_stat(commit_path), len(self.output))
         )
@@ -675,6 +677,13 @@ class PtySession:
 
         screen = TerminalScreen(WIDTH, HEIGHT)
         fed = 0
+        if observe_transitions:
+            # The prior actions establish the current screen, but their frames
+            # cannot satisfy a transition requested for this action. Replaying
+            # every earlier byte with a full screen snapshot at each position
+            # also makes this wait grow with the whole PTY session.
+            fed = self.last_action_output_start
+            screen.feed(bytes(self.output[:fed]))
         deadline = min(self.deadline, time.monotonic() + action_seconds)
         while True:
             pending = bytes(self.output[fed:])
