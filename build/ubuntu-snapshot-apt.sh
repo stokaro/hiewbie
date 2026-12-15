@@ -44,9 +44,9 @@ verify_release noble-updates 2c6fb8179bb7aca0db04f6617076befca38e3641e29f7d1eaeb
 # APT verifies indexes by hash and checks packages against the verified indexes.
 printf '%s\t%s\n' \
     "file:$metadata/" 'priority:1 type:index' \
-    "$mit/" 'priority:2' \
-    "$archive/" 'priority:3' \
-    "$snapshot/" 'priority:4' > "$mirror_list"
+    "$archive/" 'priority:2' \
+    "$snapshot/" 'priority:3' \
+    "$mit/" 'priority:4' > "$mirror_list"
 rm /etc/apt/sources.list.d/ubuntu.sources
 for suite in noble noble-updates; do
     printf 'deb [arch=amd64 by-hash=force check-valid-until=no signed-by=%s] mirror+file:%s %s main universe\n' \
