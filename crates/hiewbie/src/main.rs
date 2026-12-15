@@ -51,12 +51,15 @@ Options:
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
       --nes-cartridge  Inspect NES header, banks, mappings, tiles, and opt-in assets
+      --nes-json       Write structured cartridge records and selected mappings
       --nes-prg-bank N Select a UxROM PRG bank for CPU mapping (decimal)
       --nes-chr-bank N Select a CNROM CHR bank for PPU mapping (decimal)
       --nes-cpu HEX    Resolve one CPU address under the selected bank context
       --nes-disasm HEX Decode 16 official 2A03 instructions from a CPU address
       --nes-ppu HEX    Resolve one PPU address under the selected bank context
       --nes-tile N     Show one CHR tile's two planes and color indices
+      --nes-extract-tile N  Write exactly 16 CHR bytes to stdout
+      --nes-extract-decoded NAME  Write an explicitly decoded resource
       --nes-profile PATH  Load an explicitly authored JSON resource profile
       --nes-extract NAME  Write one declared resource's exact bytes to stdout
       --ranges        Print file-backed ranges, padding, overlays, and zero-fill
@@ -375,7 +378,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     read_only = true;
                     continue;
                 }
-                Some("--nes-prg-bank" | "--nes-chr-bank" | "--nes-tile") => {
+                Some("--nes-json") => {
+                    if nes.json {
+                        return Err("--nes-json may be supplied only once".into());
+                    }
+                    nes.json = true;
+                    nes_option_seen = true;
+                    continue;
+                }
+                Some("--nes-prg-bank" | "--nes-chr-bank" | "--nes-tile" | "--nes-extract-tile") => {
                     let value = args
                         .next()
                         .and_then(|value| value.to_str()?.parse::<u64>().ok())
@@ -388,6 +399,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         }
                         Some("--nes-chr-bank") => {
                             set_once(&mut nes.chr_bank, value, "--nes-chr-bank")?
+                        }
+                        Some("--nes-extract-tile") => {
+                            set_once(&mut nes.extract_tile, value, "--nes-extract-tile")?
                         }
                         _ => set_once(&mut nes.tile, value, "--nes-tile")?,
                     }
@@ -428,12 +442,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     nes_option_seen = true;
                     continue;
                 }
-                Some("--nes-extract") => {
+                Some("--nes-extract" | "--nes-extract-decoded") => {
                     let name = args
                         .next()
                         .and_then(|value| value.into_string().ok())
                         .filter(|value| !value.is_empty())
                         .ok_or("--nes-extract requires a resource name")?;
+                    nes.decoded = arg == "--nes-extract-decoded";
                     set_once(&mut nes.extract, name, "--nes-extract")?;
                     nes_option_seen = true;
                     continue;
@@ -1141,14 +1156,30 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
     }
-    if nes_option_seen && output != Some(OutputMode::Nes) {
+    if nes_option_seen
+        && output != Some(OutputMode::Nes)
+        && !(matches!(output, Some(OutputMode::Extension(_))) && nes.context_only())
+    {
         return Err("--nes-* options require --nes-cartridge".into());
     }
     if nes.extract.is_some() && nes.profile.is_none() {
         return Err("--nes-extract requires --nes-profile".into());
     }
+    if nes.extract_tile.is_some()
+        && (nes.tile.is_some()
+            || nes.extract.is_some()
+            || nes.profile.is_some()
+            || nes.cpu.is_some()
+            || nes.ppu.is_some()
+            || nes.disasm.is_some()
+            || nes.prg_bank.is_some()
+            || nes.json)
+    {
+        return Err("--nes-extract-tile only accepts an optional --nes-chr-bank".into());
+    }
     if nes.extract.is_some()
         && (nes.tile.is_some()
+            || nes.json
             || nes.cpu.is_some()
             || nes.disasm.is_some()
             || nes.ppu.is_some()
@@ -1440,6 +1471,8 @@ fn run(options: Options) -> Result<(), String> {
             );
         }
         if let OutputMode::Extension(request) = &options.output {
+            nes_output::apply_context(&mut editor, &options.nes)
+                .map_err(|error| error.to_string())?;
             let name = options.path.file_name().unwrap_or_default();
             editor.set_file_name(&name.to_string_lossy());
             return extension_output::run(

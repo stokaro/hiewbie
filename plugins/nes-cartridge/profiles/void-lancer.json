@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "name": "VOID LANCER 1.0.0",
+  "identity": {"mapper": 0, "prg_rom_bytes": 32768, "chr_rom_bytes": 8192, "marker_bank": 0, "marker_offset": 8551, "marker_bytes": [86, 79, 73, 68, 32, 83, 73, 71, 78, 65, 76, 32, 68, 73, 86, 73, 83, 73, 79, 78]},
+  "preview_palette": [[16, 21, 33], [99, 31, 18], [159, 80, 36], [237, 153, 65]],
+  "preview_rgb": [
+    [86, 91, 110], [11, 42, 123], [28, 33, 139], [58, 23, 116],
+    [86, 19, 85], [97, 20, 51], [99, 31, 18], [76, 48, 16],
+    [51, 65, 12], [22, 73, 14], [6, 68, 27], [0, 68, 53],
+    [5, 56, 68], [16, 21, 33], [16, 21, 33], [16, 21, 33],
+    [149, 155, 170], [25, 97, 186], [68, 74, 206], [120, 49, 187],
+    [150, 35, 140], [171, 39, 89], [176, 56, 50], [159, 80, 36],
+    [119, 101, 34], [69, 128, 33], [39, 129, 55], [17, 129, 91],
+    [20, 112, 129], [16, 21, 33], [16, 21, 33], [16, 21, 33],
+    [226, 234, 255], [76, 159, 239], [116, 127, 255], [166, 103, 251],
+    [207, 93, 204], [236, 97, 152], [245, 119, 99], [237, 153, 65],
+    [194, 188, 69], [144, 207, 66], [91, 205, 104], [58, 206, 155],
+    [64, 188, 212], [66, 72, 92], [16, 21, 33], [16, 21, 33],
+    [244, 248, 255], [169, 220, 255], [192, 202, 255], [222, 182, 255],
+    [239, 185, 237], [255, 196, 224], [255, 204, 183], [255, 223, 161],
+    [228, 237, 152], [201, 245, 158], [168, 250, 196], [137, 248, 219],
+    [158, 238, 248], [176, 182, 202], [16, 21, 33], [16, 21, 33]
+  ],
+  "resources": [
+    {"name": "Title", "prg_bank": 0, "bank_offset": 8256, "kind": {"type": "nametable"}},
+    {"name": "Title colors", "prg_bank": 0, "bank_offset": 8096, "kind": {"type": "palette"}},
+    {"name": "Menu text", "prg_bank": 0, "bank_offset": 8843, "kind": {"type": "text", "length": 5}},
+    {"name": "Interrupt vectors", "prg_bank": 1, "bank_offset": 16378, "kind": {"type": "pointer_table", "entries": 3}},
+    {"name": "Stage 1", "prg_bank": 0, "bank_offset": 9280, "kind": {"type": "nametable"}},
+    {"name": "Stage 2", "prg_bank": 0, "bank_offset": 10304, "kind": {"type": "nametable"}},
+    {"name": "Stage 3", "prg_bank": 0, "bank_offset": 11328, "kind": {"type": "nametable"}},
+    {"name": "Game over", "prg_bank": 0, "bank_offset": 12352, "kind": {"type": "nametable"}},
+    {"name": "Victory", "prg_bank": 0, "bank_offset": 13376, "kind": {"type": "nametable"}},
+    {"name": "Stage 1 colors", "prg_bank": 0, "bank_offset": 8128, "kind": {"type": "palette"}},
+    {"name": "Stage 2 colors", "prg_bank": 0, "bank_offset": 8160, "kind": {"type": "palette"}},
+    {"name": "Stage 3 colors", "prg_bank": 0, "bank_offset": 8192, "kind": {"type": "palette"}},
+    {"name": "Victory colors", "prg_bank": 0, "bank_offset": 8224, "kind": {"type": "palette"}}
+  ],
+  "backgrounds": [
+    {"nametable": "Title", "palette": "Title colors", "chr_bank": 0, "pattern_table": 0},
+    {"nametable": "Stage 1", "palette": "Stage 1 colors", "chr_bank": 0, "pattern_table": 0},
+    {"nametable": "Stage 2", "palette": "Stage 2 colors", "chr_bank": 0, "pattern_table": 0},
+    {"nametable": "Stage 3", "palette": "Stage 3 colors", "chr_bank": 0, "pattern_table": 0},
+    {"nametable": "Game over", "palette": "Title colors", "chr_bank": 0, "pattern_table": 0},
+    {"nametable": "Victory", "palette": "Victory colors", "chr_bank": 0, "pattern_table": 0}
+  ]
+}

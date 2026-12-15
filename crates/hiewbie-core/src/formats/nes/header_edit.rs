@@ -13,21 +13,47 @@ pub enum HeaderEditField {
 #[derive(Clone, Debug)]
 pub struct HeaderEdit {
     revision: DocumentRevision,
-    pub field: HeaderEditField,
-    pub offset: FileOffset,
-    pub before: u8,
-    pub after: u8,
+    pub(crate) context: super::BankContext,
+    field: HeaderEditField,
+    offset: FileOffset,
+    before: u8,
+    after: u8,
 }
 
 impl HeaderEdit {
+    #[must_use]
+    pub const fn field(&self) -> HeaderEditField {
+        self.field
+    }
+
+    #[must_use]
+    pub const fn offset(&self) -> FileOffset {
+        self.offset
+    }
+
+    #[must_use]
+    pub const fn before(&self) -> u8 {
+        self.before
+    }
+
+    #[must_use]
+    pub const fn after(&self) -> u8 {
+        self.after
+    }
+
     pub fn preview<S: ByteSource>(
         document: &mut Document<S>,
         cartridge: &Cartridge,
         field: HeaderEditField,
         value: u8,
     ) -> Result<Self, Error> {
-        if cartridge.generation != document.generation() {
+        if !cartridge.is_current(document) {
             return Err(Error::Unavailable("NES header analysis is stale"));
+        }
+        if cartridge.profile == super::MapperProfile::Unqualified {
+            return Err(Error::Unavailable(
+                "Header edits require a qualified NES board layout",
+            ));
         }
         let revision = document.revision()?;
         let (index, mask) = match field {
@@ -36,7 +62,17 @@ impl HeaderEdit {
             {
                 (6, 1)
             }
-            HeaderEditField::Battery if value <= 1 => (6, 2),
+            HeaderEditField::Battery if value <= 1 => {
+                if cartridge.version == Version::Nes2
+                    && (value == 1)
+                        != (cartridge.prg_nvram.is_some() || cartridge.chr_nvram.is_some())
+                {
+                    return Err(Error::Unavailable(
+                        "Battery flag must match the declared NVRAM on this board",
+                    ));
+                }
+                (6, 2)
+            }
             HeaderEditField::Timing if value <= 3 && cartridge.version == Version::Nes2 => (12, 3),
             _ => {
                 return Err(Error::Unavailable(
@@ -60,6 +96,7 @@ impl HeaderEdit {
                 & mask);
         Ok(Self {
             revision,
+            context: cartridge.context,
             field,
             offset: FileOffset::new(index),
             before: current[0],
@@ -67,7 +104,7 @@ impl HeaderEdit {
         })
     }
 
-    pub fn checked_replacement<S: ByteSource>(
+    pub(crate) fn checked_replacement<S: ByteSource>(
         &self,
         document: &mut Document<S>,
     ) -> Result<Option<LiteralReplacement>, Error> {

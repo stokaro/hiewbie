@@ -511,6 +511,11 @@ try {
     for ($index = 16; $index -lt (16 + 32768); $index++) { $nesBytes[$index] = 0xEA }
     $nesBytes[16 + 0x4100] = 0x20; $nesBytes[16 + 0x4101] = 0x10; $nesBytes[16 + 0x4102] = 0xC1
     $nesBytes[16 + 0x4110] = 0x60
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('HB263NES'), 0, $nesBytes, 0x4410, 8)
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('HELLO'), 0, $nesBytes, 0x4510, 5)
+    $nesBytes[0x4515] = 0
+    $nesBytes[0x4C30] = 0
+    $nesBytes[0x4C31] = 0xC5
     $nesBytes[16 + 32768 - 4] = 0x00; $nesBytes[16 + 32768 - 3] = 0xC1
     $chrStart = 16 + 32768
     for ($row = 0; $row -lt 8; $row++) {
@@ -523,10 +528,9 @@ try {
     $null = [IO.Directory]::CreateDirectory($nesRoot)
     Exercise 'nes-cartridge.nes' $nesBytes {
         Send-Key F8
-        Expect-Screen 'iNES / NES 2.0'
-        Send-Key C 99
-        Expect-Screen 'NES cartridge / banks'
-        Send-Key D 100
+        Expect-Screen 'NES 2.0 cartridge'
+        Expect-Screen '0000800C   $C100'
+        Send-Key F5
         Expect-Screen '2A03'
         Expect-Screen 'JSR $C110'
         Send-Key D1 49
@@ -552,7 +556,7 @@ try {
     } -SavedBytes $nesSaved -FixtureDirectory $nesRoot
     Exercise 'nes-read-only.nes' $nesSaved {
         Send-Key F8
-        Expect-Screen 'iNES / NES 2.0'
+        Expect-Screen 'NES 2.0 cartridge'
         Send-Key C 99
         Expect-Screen 'NES cartridge / banks'
         Send-Key Tab 9
@@ -564,6 +568,92 @@ try {
         Assert-Unchanged
         Send-Key Escape 27
     } -HexOptions '--read-only' -FixtureDirectory $nesRoot
+    $nesProfile = @'
+{"version":1,"name":"NES console test","identity":{
+"mapper":0,"prg_rom_bytes":32768,"chr_rom_bytes":8192,
+"marker_bank":1,"marker_offset":1024,"marker_bytes":[72,66,50,54,51,78,69,83]},
+"resources":[
+{"name":"pointers","prg_bank":1,"bank_offset":3104,"kind":{"type":"pointer_table","entries":1}},
+{"name":"message","prg_bank":1,"bank_offset":1280,"kind":{"type":"text","length":6}}
+]}
+'@
+    [IO.File]::WriteAllText((Join-Path $nesRoot 'assets.json'), $nesProfile, [Text.Encoding]::ASCII)
+    $assetSaved = [byte[]] $nesSaved.Clone()
+    $assetSaved[0x4511] = 0x41
+    Exercise 'nes-assets.nes' $nesSaved {
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Send-Key F9
+        Expect-Screen 'NES assets'
+        Send-Key L 108
+        Expect-Screen 'JSON file name'
+        [PromptConsole]::Clipboard('assets.json')
+        Send-Key V 22 $control
+        Expect-Screen 'assets.json'
+        Send-Key Enter 13
+        Expect-Screen 'Loaded 2 declared resources'
+        Send-Key Enter 13
+        Expect-Screen 'Enter  Target'
+        Expect-Screen '00004C30   $C500'
+        Send-Key Enter 13
+        Expect-Screen 'HELLO' 'NES assets'
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Send-Key F9
+        Expect-Screen 'Asset 1/2'
+        Send-Key DownArrow
+        Expect-Screen 'Asset 2/2'
+        Send-Key F3
+        Expect-Screen 'Decimal index=HH'
+        [PromptConsole]::Clipboard('1=41')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen '00004511: 45 -> 41'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen 'NES edit staged'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'Quit' 'EDITMODE'
+        Assert-Bytes $assetSaved
+    } -SavedBytes $assetSaved -FixtureDirectory $nesRoot
+    $uxBytes = New-Object byte[] (16 + 3 * 16384)
+    [Array]::Copy($nesBytes, 0, $uxBytes, 0, 4)
+    $uxBytes[4] = 3
+    $uxBytes[6] = 0x20
+    $uxBytes[$uxBytes.Length - 5] = 0x80
+    $uxBytes[0x4010] = 0xA9
+    $uxBytes[0x4011] = 0x42
+    Exercise 'nes-uxrom.nes' $uxBytes {
+        Send-Key F8
+        Expect-Screen 'iNES cartridge'
+        Send-Key F6
+        Expect-Screen 'unresolved'
+        Send-Key P 112
+        Expect-Screen 'PRG    0    selected'
+        Send-Key P 112
+        Expect-Screen 'PRG    1    selected'
+        Send-Key D1 49
+        Expect-Screen 'LDA #$42'
+    } -FixtureDirectory $nesRoot
+    $cnBytes = New-Object byte[] ($nesBytes.Length + 8192)
+    [Array]::Copy($nesBytes, $cnBytes, $nesBytes.Length)
+    $cnBytes[5] = 2
+    $cnBytes[6] = 0x30
+    Exercise 'nes-cnrom.nes' $cnBytes {
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Send-Key F7
+        Expect-Screen 'Select a CNROM CHR bank'
+        Send-Key C 99
+        Expect-Screen 'FO 00008010'
+        Send-Key C 99
+        Expect-Screen 'FO 0000A010'
+        Send-Key DownArrow
+        Expect-Screen 'H 0000A019'
+        Send-Key H 104
+        Expect-Screen '0000A019' 'NES CHR tiles'
+    } -FixtureDirectory $nesRoot
     $workflowSaved = [byte[]](0x90,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)
     Exercise 'workflow.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
         Send-Key F4; Send-Key F1

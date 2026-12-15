@@ -12,7 +12,28 @@ pub struct Tile {
     pub planes: [u8; 16],
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct PixelSource {
+    pub low: FileOffset,
+    pub high: FileOffset,
+    pub mask: u8,
+}
+
 impl Tile {
+    /// Physical rows for one pixel in a tile read at the given file offset.
+    #[must_use]
+    pub fn pixel_source(offset: FileOffset, x: u8, y: u8) -> Option<PixelSource> {
+        if x >= 8 || y >= 8 {
+            return None;
+        }
+        let row = offset.get().checked_add(u64::from(y))?;
+        Some(PixelSource {
+            low: FileOffset::new(row),
+            high: FileOffset::new(row.checked_add(8)?),
+            mask: 0x80 >> x,
+        })
+    }
+
     #[must_use]
     pub fn pixel(self, x: u8, y: u8) -> Option<u8> {
         if x >= 8 || y >= 8 {
@@ -47,7 +68,7 @@ impl Tile {
         bank: u64,
         tile: u64,
     ) -> Result<(FileOffset, Self), Error> {
-        if tile >= TILES_PER_BANK || cartridge.generation != document.generation() {
+        if tile >= TILES_PER_BANK || !cartridge.is_current(document) {
             return Err(Error::Unavailable(
                 "CHR tile selection is unavailable or stale",
             ));
@@ -71,16 +92,52 @@ impl Tile {
 #[derive(Clone, Debug)]
 pub struct TileEdit {
     revision: DocumentRevision,
-    pub offset: FileOffset,
-    pub bank: u64,
-    pub tile: u64,
-    pub x: u8,
-    pub y: u8,
-    pub before: Tile,
-    pub after: Tile,
+    pub(crate) context: super::BankContext,
+    offset: FileOffset,
+    bank: u64,
+    tile: u64,
+    x: u8,
+    y: u8,
+    before: Tile,
+    after: Tile,
 }
 
 impl TileEdit {
+    #[must_use]
+    pub const fn offset(&self) -> FileOffset {
+        self.offset
+    }
+
+    #[must_use]
+    pub const fn bank(&self) -> u64 {
+        self.bank
+    }
+
+    #[must_use]
+    pub const fn tile(&self) -> u64 {
+        self.tile
+    }
+
+    #[must_use]
+    pub const fn x(&self) -> u8 {
+        self.x
+    }
+
+    #[must_use]
+    pub const fn y(&self) -> u8 {
+        self.y
+    }
+
+    #[must_use]
+    pub const fn before(&self) -> Tile {
+        self.before
+    }
+
+    #[must_use]
+    pub const fn after(&self) -> Tile {
+        self.after
+    }
+
     pub fn preview<S: ByteSource>(
         document: &mut Document<S>,
         cartridge: &Cartridge,
@@ -96,6 +153,7 @@ impl TileEdit {
         after.paint(x, y, color)?;
         Ok(Self {
             revision,
+            context: cartridge.context,
             offset,
             bank,
             tile,
@@ -107,7 +165,7 @@ impl TileEdit {
     }
 
     /// A preview is valid only for the exact document revision it inspected.
-    pub fn checked_replacement<S: ByteSource>(
+    pub(crate) fn checked_replacement<S: ByteSource>(
         &self,
         document: &mut Document<S>,
     ) -> Result<Option<LiteralReplacement>, Error> {

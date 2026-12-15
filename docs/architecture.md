@@ -542,18 +542,21 @@ or a complete generic structure editor.
 The [NES cartridge model](nes-cartridges.md) keeps physical PRG/CHR banks
 separate from CPU/PPU address domains. An explicit analyst bank context
 qualifies switchable mappings without asserting runtime mapper state.
-Revision-bound profile assets carry physical provenance; tile, asset, and safe
-header edits preview exact source bytes before joining the ordinary document
-transaction and patch path. The native panel and headless report consume the
-same parser and resource decoders.
+The [cartridge snapshot](format-records.md#nes-cartridge-records) binds
+profile assets, windows, pointers and physical provenance to a document
+revision and selection. Its records feed the native views, headless JSON
+and existing extension image import. The portable guest contributes a
+navigation index. Tile, asset and safe header edits preview exact source
+bytes before joining the ordinary document transaction and patch path.
 The in-tree 2A03 decoder reads each instruction byte through the selected
 CPU-to-PRG bank context, preserving both CPU and physical file addresses.
 Direct branches are navigable only when the target has a unique file-backed
 mapping. Unknown or truncated instructions advance one raw byte. The decoder
 does not infer code/data boundaries or mapper runtime state. The ordinary Code
 viewport renders qualified PRG instructions and shares its cursor, branch
-labels, and return history with other formats; the panel opens the reset vector
-there. The headless report uses the same decoder.
+labels, and return history with other formats. A row outside mapped PRG
+or across discontiguous bytes stays a data row in the file viewport. The
+CPU-addressed report uses the same decoder and can read across windows.
 
 The [image range map](format-records.md#inspecting-file-and-virtual-ranges)
 derives a partition of the selected member's physical bytes from bounded

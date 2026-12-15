@@ -215,6 +215,14 @@ pub struct DocumentRevision {
     generation: u64,
 }
 
+impl PartialEq for DocumentRevision {
+    fn eq(&self, other: &Self) -> bool {
+        self.generation == other.generation && Arc::ptr_eq(&self.layout, &other.layout)
+    }
+}
+
+impl Eq for DocumentRevision {}
+
 impl DocumentRevision {
     pub(crate) const fn generation(&self) -> u64 {
         self.generation
@@ -293,6 +301,33 @@ impl<S: ByteSource> Document<S> {
     pub fn is_byte_modified(&self, offset: FileOffset) -> bool {
         offset.get() < self.len
             && (self.layout.is_modified(offset.get()) || self.overlay.contains_key(&offset.get()))
+    }
+
+    /// Return a raw source address only if the entire logical range descends
+    /// from consecutive source bytes. Work is bounded by the piece count.
+    pub(crate) fn range_provenance(&self, start: u64, len: u64) -> (Option<FileOffset>, bool) {
+        let Some(end) = start
+            .checked_add(len)
+            .filter(|&end| len != 0 && end <= self.len)
+        else {
+            return (None, false);
+        };
+        let mut source = self.layout.source_offset(start);
+        let mut modified = self.overlay.range(start..end).next().is_some();
+        for piece in &self.layout.pieces[self.layout.first_piece(start)..] {
+            if piece.start >= end {
+                break;
+            }
+            modified |= !matches!(piece.origin, Origin::Source(_));
+            let at = start.max(piece.start);
+            if source.and_then(|base| base.checked_add(at - start))
+                != piece.origin.source_at(at - piece.start)
+            {
+                source = None;
+                modified = true;
+            }
+        }
+        (source.map(FileOffset::new), modified)
     }
 
     /// Logical byte revision. Searches reject the exhausted `u64::MAX` state.

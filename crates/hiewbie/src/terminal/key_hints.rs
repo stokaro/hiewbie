@@ -821,9 +821,9 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('/') => {
                 // Installed version 3 commands must be present at their normal
                 // entry point even when the user has never opened F11.
-                self.discover_extensions_once();
                 self.dialog = Some(Dialog::CommandIndex(Box::new(
                     super::command_index::CommandIndex::new(
+                        self,
                         super::command_index::IndexReturn::Layers(hints),
                     ),
                 )));

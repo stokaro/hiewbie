@@ -5,12 +5,15 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 
 use hiewbie_core::formats::nes::{
-    AssetKind, AssetProfile, BankContext, Cartridge, MapperProfile, Mapping, Tile,
+    AssetKind, AssetProfile, AssetView, BankContext, Cartridge, MapperProfile, Mapping, Tile,
 };
 use hiewbie_core::{ByteSource, Editor};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Options {
+    pub json: bool,
+    pub extract_tile: Option<u64>,
+    pub decoded: bool,
     pub prg_bank: Option<u64>,
     pub chr_bank: Option<u64>,
     pub cpu: Option<u16>,
@@ -21,7 +24,7 @@ pub(crate) struct Options {
     pub extract: Option<String>,
 }
 
-fn load_profile(path: &PathBuf) -> io::Result<AssetProfile> {
+pub(crate) fn load_profile(path: &std::path::Path) -> io::Result<AssetProfile> {
     let mut file = File::open(path)?;
     let mut bytes = Vec::new();
     Read::by_ref(&mut file)
@@ -30,20 +33,24 @@ fn load_profile(path: &PathBuf) -> io::Result<AssetProfile> {
     AssetProfile::from_json(&bytes).map_err(io::Error::other)
 }
 
+fn number(n: Option<impl ToString>) -> String {
+    n.map_or_else(|| "-".to_owned(), |value| value.to_string())
+}
+
 fn mapping(output: &mut impl Write, label: &str, value: Mapping) -> io::Result<()> {
     match value.file {
         Some(file) => writeln!(
             output,
-            "{label}: {:?} bank {:?} -> FO {:X} ({:?})",
-            value.domain,
-            value.bank,
+            "{label}: bank {} -> FO {:X} ({:?})",
+            number(value.bank),
             file.get(),
             value.status
         ),
         None => writeln!(
             output,
-            "{label}: {:?} bank {:?} -> unavailable ({:?})",
-            value.domain, value.bank, value.status
+            "{label}: bank {} -> unavailable ({:?})",
+            number(value.bank),
+            value.status
         ),
     }
 }
@@ -56,9 +63,9 @@ fn write_header(
     writeln!(output, "NES cartridge: {}", cartridge.version.label())?;
     writeln!(
         output,
-        "Mapper: {:?}; submapper: {:?}; qualified profile: {}",
-        cartridge.mapper,
-        cartridge.submapper,
+        "Mapper: {}  Submapper: {}  Profile: {}",
+        number(cartridge.mapper),
+        number(cartridge.submapper),
         cartridge.profile.label()
     )?;
     writeln!(
@@ -101,13 +108,17 @@ fn write_header(
     }
     writeln!(
         output,
-        "RAM: PRG {:?}, PRG NVRAM {:?}, CHR {:?}, CHR NVRAM {:?} bytes",
-        cartridge.prg_ram, cartridge.prg_nvram, cartridge.chr_ram, cartridge.chr_nvram
+        "RAM: PRG {}, PRG NVRAM {}, CHR {}, CHR NVRAM {} bytes (- means undeclared)",
+        number(cartridge.prg_ram),
+        number(cartridge.prg_nvram),
+        number(cartridge.chr_ram),
+        number(cartridge.chr_nvram)
     )?;
     writeln!(
         output,
-        "Analyst bank context: PRG {:?}, CHR {:?}; runtime register values are unknown",
-        context.prg, context.chr
+        "Analyst bank selection: PRG {}, CHR {} (- means no selection)",
+        number(context.prg),
+        number(context.chr)
     )?;
     if cartridge.legacy_padding {
         writeln!(
@@ -118,38 +129,63 @@ fn write_header(
     Ok(())
 }
 
+impl Options {
+    pub fn context_only(&self) -> bool {
+        !self.json
+            && !self.decoded
+            && self.extract_tile.is_none()
+            && self.cpu.is_none()
+            && self.disasm.is_none()
+            && self.ppu.is_none()
+            && self.tile.is_none()
+            && self.extract.is_none()
+    }
+}
+
+pub(crate) fn apply_context<S: ByteSource>(
+    editor: &mut Editor<S>,
+    options: &Options,
+) -> io::Result<Option<Vec<AssetView>>> {
+    if let Some(bank) = options.prg_bank {
+        editor.select_nes_prg_bank(bank).map_err(io::Error::other)?;
+    }
+    if let Some(bank) = options.chr_bank {
+        editor.select_nes_chr_bank(bank).map_err(io::Error::other)?;
+    }
+    options
+        .profile
+        .as_deref()
+        .map(|path| {
+            editor
+                .set_nes_profile(load_profile(path)?)
+                .map_err(io::Error::other)
+        })
+        .transpose()
+}
+
 pub(crate) fn write<S: ByteSource>(
     editor: &mut Editor<S>,
     options: &Options,
     output: &mut impl Write,
 ) -> io::Result<()> {
     editor.refresh_analysis();
+    let views = apply_context(editor, options)?;
+    let profile = editor.nes_profile().cloned();
     let cartridge = editor
         .executable()
         .and_then(|image| image.nes.clone())
-        .ok_or_else(|| io::Error::other("current document is not a valid NES cartridge"))?;
-    let mut context = BankContext::default();
-    if let Some(bank) = options.prg_bank {
-        cartridge
-            .select_prg(&mut context, bank)
-            .map_err(io::Error::other)?;
-    }
-    if let Some(bank) = options.chr_bank {
-        cartridge
-            .select_chr(&mut context, bank)
-            .map_err(io::Error::other)?;
-    }
-    let profile = options.profile.as_ref().map(load_profile).transpose()?;
-    let views = profile
-        .as_ref()
-        .map(|profile| {
-            profile
-                .resolve(editor.document_mut(), &cartridge)
-                .map_err(io::Error::other)
-        })
-        .transpose()?;
+        .ok_or_else(|| {
+            io::Error::other(
+                editor
+                    .analysis_problem()
+                    .unwrap_or("current document is not a valid NES cartridge")
+                    .to_owned(),
+            )
+        })?;
+    let context = editor.nes_bank_context();
     let tile_preview = options
         .tile
+        .or(options.extract_tile)
         .map(|tile_index| {
             if cartridge.profile == MapperProfile::Cnrom
                 && cartridge.chr_bank_count() > 1
@@ -165,9 +201,12 @@ pub(crate) fn write<S: ByteSource>(
             Ok((tile_index, bank, offset, tile))
         })
         .transpose()?;
-    let vectors = cartridge
-        .vectors(editor.document_mut(), context)
-        .map_err(io::Error::other)?;
+    if options.extract_tile.is_some()
+        && let Some((_, _, _, tile)) = tile_preview
+    {
+        return output.write_all(&tile.planes);
+    }
+    let vectors = cartridge.vector_entries(context);
     let disassembly = options
         .disasm
         .map(|start| {
@@ -185,13 +224,42 @@ pub(crate) fn write<S: ByteSource>(
     if let Some(name) = &options.extract {
         let view = views
             .as_ref()
-            .and_then(|views| views.iter().find(|view| &view.name == name))
+            .and_then(|views| views.iter().find(|view| view.name() == name))
             .ok_or_else(|| io::Error::other("NES profile has no resource with that name"))?;
-        return output.write_all(&view.read(editor.document_mut()).map_err(io::Error::other)?);
+        let bytes = if options.decoded {
+            view.decoded(editor.document_mut())
+        } else {
+            view.read(editor.document_mut())
+        };
+        return output.write_all(&bytes.map_err(io::Error::other)?);
+    }
+    if options.json {
+        let snapshot = editor.nes_snapshot().map_err(io::Error::other)?;
+        let mut data = serde_json::to_value(snapshot).map_err(io::Error::other)?;
+        if let Some(cpu) = options.cpu {
+            data["cpu"] = serde_json::json!(cartridge.cpu(context, cpu));
+        }
+        if let Some(ppu) = options.ppu {
+            data["ppu"] = serde_json::json!(cartridge.ppu(context, ppu));
+        }
+        if let Some(rows) = disassembly {
+            data["disassembly"] = serde_json::json!(rows);
+        }
+        if let Some((index, bank, offset, tile)) = tile_preview {
+            data["tile"] = serde_json::json!({"id": format!("nes.chr.bank.{bank}.tile.{index}"),
+                "bank": bank, "index": index, "logical": offset, "planes": tile.planes});
+        }
+        serde_json::to_writer(&mut *output, &data).map_err(io::Error::other)?;
+        return writeln!(output);
     }
     write_header(output, &cartridge, context)?;
-    if let Some(vectors) = vectors {
-        for vector in vectors {
+    if let Some(image) = editor.executable() {
+        for note in &image.notes {
+            writeln!(output, "Note: {note}")?;
+        }
+    }
+    if vectors.iter().any(Option::is_some) {
+        for vector in vectors.into_iter().flatten() {
             mapping(
                 output,
                 &format!(
@@ -296,13 +364,13 @@ pub(crate) fn write<S: ByteSource>(
                 writeln!(
                     output,
                     "  {} | {} | PRG bank {} | FO {:X}+{:X}",
-                    crate::terminal::escaped_text(&view.name),
-                    view.kind.label(),
-                    view.bank,
-                    view.offset.get(),
-                    view.len
+                    crate::terminal::escaped_text(view.name()),
+                    view.kind().label(),
+                    view.bank(),
+                    view.source().offset.get(),
+                    view.source().len
                 )?;
-                match view.kind {
+                match view.kind() {
                     AssetKind::Nametable => {
                         let cell = view
                             .nametable_cell(editor.document_mut(), 0, 0)
@@ -336,6 +404,17 @@ pub(crate) fn write<S: ByteSource>(
                                 target,
                             )?;
                         }
+                    }
+                    AssetKind::RlePairs { .. } => {
+                        let decoded = view
+                            .decoded(editor.document_mut())
+                            .map_err(io::Error::other)?;
+                        writeln!(
+                            output,
+                            "    Decoded {} bytes: {:02X?}",
+                            decoded.len(),
+                            &decoded[..decoded.len().min(32)]
+                        )?;
                     }
                     AssetKind::Text { .. } => {
                         let bytes = view.read(editor.document_mut()).map_err(io::Error::other)?;

@@ -25,6 +25,8 @@ pub fn homebrew() -> Vec<u8> {
     prg[PRG_BANK + 0x300] = 0x40; // IRQ: RTI
     prg[PRG_BANK + 0x400..PRG_BANK + 0x408].copy_from_slice(b"HB263NES");
     prg[PRG_BANK + 0x500..PRG_BANK + 0x506].copy_from_slice(b"HELLO\0");
+    // Three explicit (count, value) runs for the profile decoder.
+    prg[PRG_BANK + 0x600..PRG_BANK + 0x606].copy_from_slice(&[3, b'A', 2, b'B', 1, b'C']);
     // One nametable: 960 tile identifiers followed by 64 attribute bytes.
     prg[PRG_BANK + 0x800..PRG_BANK + 0x800 + 960].fill(1);
     prg[PRG_BANK + 0x800 + 960..PRG_BANK + 0xC00].fill(0b11_10_01_00);

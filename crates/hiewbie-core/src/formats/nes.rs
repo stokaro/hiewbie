@@ -7,9 +7,12 @@ use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, StructureKind,
     StructureRecord, StructureStatus,
 };
-use crate::{ByteSource, Document, Error, FileOffset};
+use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
+use serde::Serialize;
 
 mod assets;
+mod background;
+pub use background::{BackgroundPreview, BackgroundSpec};
 mod disasm;
 mod header_edit;
 mod tiles;
@@ -18,16 +21,21 @@ pub use assets::{
 };
 pub use disasm::{CpuInstruction, CpuInstructionStatus, CpuRow, decode_2a03};
 pub use header_edit::{HeaderEdit, HeaderEditField};
-pub use tiles::{Tile, TileEdit};
+pub use tiles::{PixelSource, Tile, TileEdit};
+mod records;
+pub use records::{CartridgeRecord, CartridgeSnapshot, RecordKind, SourceRange};
 
 const HEADER_LEN: u64 = 16;
 const TRAINER_LEN: u64 = 512;
 const PRG_BANK_LEN: u64 = 16 * 1024;
 const CHR_BANK_LEN: u64 = 8 * 1024;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Version {
+    #[serde(rename = "ines")]
     INes,
+    #[serde(rename = "nes2")]
     Nes2,
 }
 
@@ -41,7 +49,8 @@ impl Version {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MapperProfile {
     Nrom,
     Uxrom,
@@ -61,7 +70,8 @@ impl MapperProfile {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Mirroring {
     Horizontal,
     Vertical,
@@ -80,7 +90,7 @@ impl Mirroring {
 }
 
 /// A declared section and the exact part present in the logical document.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub struct Span {
     pub start: u64,
     pub declared: u64,
@@ -102,7 +112,7 @@ impl Span {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct BankContext {
     /// Explicit analyst selection for UxROM's lower CPU window.
     pub prg: Option<u64>,
@@ -112,7 +122,8 @@ pub struct BankContext {
     pub revision: u64,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AddressDomain {
     File,
     PrgBank,
@@ -121,7 +132,8 @@ pub enum AddressDomain {
     Ppu,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MappingStatus {
     Fixed,
     Selected,
@@ -132,7 +144,7 @@ pub enum MappingStatus {
     Unqualified,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub struct Mapping {
     pub domain: AddressDomain,
     pub address: u64,
@@ -141,7 +153,7 @@ pub struct Mapping {
     pub status: MappingStatus,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub struct Vector {
     pub name: &'static str,
     pub source: FileOffset,
@@ -150,10 +162,17 @@ pub struct Vector {
 }
 
 /// Immutable container facts. No mutable mapper register is inferred from bytes.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct Cartridge {
+    #[serde(skip)]
+    revision: DocumentRevision,
+    // Captured by reviewed edits so switching away and back retires them.
+    #[serde(skip)]
+    pub(crate) context: BankContext,
     pub generation: u64,
     pub header: [u8; 16],
+    #[serde(skip)]
+    vector_words: [Option<u16>; 3],
     pub version: Version,
     /// `None` if legacy padding makes the upper mapper bits untrustworthy.
     pub mapper: Option<u16>,
@@ -176,6 +195,11 @@ pub struct Cartridge {
 }
 
 impl Cartridge {
+    #[must_use]
+    pub fn is_current<S: ByteSource>(&self, document: &Document<S>) -> bool {
+        self.revision.matches(document)
+    }
+
     /// Decode the stored vector words and map their CPU targets under the
     /// caller's current explicit bank selection. Missing bytes stay absent.
     pub fn vectors<S: ByteSource>(
@@ -183,40 +207,28 @@ impl Cartridge {
         document: &mut Document<S>,
         context: BankContext,
     ) -> Result<Option<[Vector; 3]>, Error> {
-        if self.generation != document.generation() {
+        if !self.is_current(document) {
             return Err(Error::Unavailable("NES vector analysis is stale"));
         }
-        let Some(source) = self.cpu(BankContext::default(), 0xFFFA).file else {
+        let [Some(nmi), Some(reset), Some(irq)] = self.vector_entries(context) else {
             return Ok(None);
         };
-        let mut bytes = [0; 6];
-        if document.read_at(source, &mut bytes)? != bytes.len() {
-            return Ok(None);
-        }
-        let sources = [
-            source,
-            FileOffset::new(
-                source
-                    .get()
-                    .checked_add(2)
-                    .ok_or(Error::Unavailable("NES vector source offset overflow"))?,
-            ),
-            FileOffset::new(
-                source
-                    .get()
-                    .checked_add(4)
-                    .ok_or(Error::Unavailable("NES vector source offset overflow"))?,
-            ),
-        ];
-        Ok(Some(std::array::from_fn(|index| {
-            let address = u16::from_le_bytes([bytes[index * 2], bytes[index * 2 + 1]]);
-            Vector {
+        Ok(Some([nmi, reset, irq]))
+    }
+
+    /// One record per complete word, including a partially truncated vector area.
+    #[must_use]
+    pub fn vector_entries(&self, context: BankContext) -> [Option<Vector>; 3] {
+        std::array::from_fn(|index| {
+            let address = self.vector_words[index]?;
+            let source = self.cpu(context, 0xFFFA + index as u16 * 2).file?;
+            Some(Vector {
                 name: ["NMI", "Reset", "IRQ/BRK"][index],
-                source: sources[index],
+                source,
                 address,
                 target: self.cpu(context, address),
-            }
-        })))
+            })
+        })
     }
 
     #[must_use]
@@ -496,7 +508,7 @@ pub(super) fn parse<S: ByteSource>(
     } else {
         Version::INes
     };
-    let legacy_padding = version == Version::INes && header[12..].iter().any(|byte| *byte != 0);
+    let legacy_padding = version == Version::INes && header[11..].iter().any(|byte| *byte != 0);
     let mapper = if legacy_padding {
         None
     } else {
@@ -559,11 +571,11 @@ pub(super) fn parse<S: ByteSource>(
             )
         } else {
             (
-                (header[8] != 0).then_some(u64::from(header[8]) * CHR_BANK_LEN),
+                (!legacy_padding && header[8] != 0).then_some(u64::from(header[8]) * CHR_BANK_LEN),
                 None,
                 None,
                 None,
-                None,
+                (!legacy_padding && header[9] & !1 == 0).then_some(header[9] & 1),
                 None,
             )
         };
@@ -584,14 +596,18 @@ pub(super) fn parse<S: ByteSource>(
             {
                 MapperProfile::Nrom
             }
-            Some(2) if prg_size.is_multiple_of(PRG_BANK_LEN) && prg_banks >= 2 && chr_size == 0 => {
+            Some(2)
+                if prg_size.is_multiple_of(PRG_BANK_LEN)
+                    && (2..=256).contains(&prg_banks)
+                    && chr_size == 0 =>
+            {
                 MapperProfile::Uxrom
             }
             Some(3)
                 if prg_size.is_multiple_of(PRG_BANK_LEN)
                     && chr_size.is_multiple_of(CHR_BANK_LEN)
                     && (1..=2).contains(&prg_banks)
-                    && chr_banks >= 1 =>
+                    && (1..=4).contains(&chr_banks) =>
             {
                 MapperProfile::Cnrom
             }
@@ -599,6 +615,9 @@ pub(super) fn parse<S: ByteSource>(
         }
     };
     let cartridge = Cartridge {
+        revision: reader.document.revision()?,
+        context: BankContext::default(),
+        vector_words: [None; 3],
         generation,
         header,
         version,
@@ -638,9 +657,9 @@ pub(super) fn parse<S: ByteSource>(
             target: None,
             status: StructureStatus::Interpreted,
             detail: format!(
-                "mapper {}; submapper {:?}; profile {}; mirroring {}; console {}; timing {}; PRG-ROM declared {prg_size} available {}; CHR-ROM declared {chr_size} available {}",
+                "mapper {}; submapper {}; profile {}; mirroring {}; console {}; timing {}; PRG-ROM declared {prg_size} available {}; CHR-ROM declared {chr_size} available {}",
                 mapper.map_or_else(|| "uncertain".to_owned(), |mapper| mapper.to_string()),
-                submapper,
+                submapper.map_or_else(|| "-".to_owned(), |id| id.to_string()),
                 profile.label(),
                 mirroring.label(),
                 cartridge.console_label(),
@@ -712,6 +731,45 @@ pub(super) fn parse<S: ByteSource>(
             if version == Version::Nes2 { 14 } else { 15 },
             span,
             StructureKind::Cartridge,
+        )?;
+    }
+    if prg_size == 0 {
+        reader.note(
+            &mut image,
+            "No PRG-ROM declared. CPU vectors are unavailable",
+        )?;
+    }
+    if version == Version::Nes2 {
+        if (prg_nvram.is_some() || chr_nvram.is_some()) && !cartridge.battery {
+            reader.note(
+                &mut image,
+                "NES 2.0 declares NVRAM with the battery flag clear",
+            )?;
+        }
+        let console_mask = match cartridge.console {
+            1 => 0xff,
+            3 => 0x0f,
+            _ => 0,
+        };
+        if header[12] & !3 != 0
+            || header[13] & !console_mask != 0
+            || header[14] & !3 != 0
+            || header[15] & 0x80 != 0
+        {
+            reader.note(
+                &mut image,
+                "Reserved NES 2.0 header bits are set. Unknown extensions are preserved",
+            )?;
+        }
+    } else if &header[7..] == b"DiskDude!" {
+        reader.note(
+            &mut image,
+            "DiskDude! signature overlaps iNES mapper and RAM fields",
+        )?;
+    } else if header[9] & !1 != 0 || header[10] != 0 {
+        reader.note(
+            &mut image,
+            "Nonstandard iNES timing or extension bytes are preserved",
         )?;
     }
     if legacy_padding {
@@ -834,26 +892,24 @@ fn add_vectors<S: ByteSource>(
     if cartridge.profile == MapperProfile::Unqualified {
         return Ok(());
     }
-    let source = cartridge.cpu(BankContext::default(), 0xFFFA);
-    let Some(source) = source.file else {
-        reader.note(
-            image,
-            "NMI/reset/IRQ vectors are not fully backed by PRG-ROM",
-        )?;
-        return Ok(());
-    };
-    let relative = source.get();
-    if relative
-        .checked_add(6)
-        .is_none_or(|end| end > reader.slice.len)
-    {
-        reader.note(image, "NMI/reset/IRQ vector bytes are truncated")?;
-        return Ok(());
-    }
-    let bytes = reader.read::<6>(relative)?;
     for (index, label) in ["NMI", "Reset", "IRQ/BRK"].into_iter().enumerate() {
-        let address = u16::from_le_bytes([bytes[index * 2], bytes[index * 2 + 1]]);
-        let source = reader.range(relative + (index * 2) as u64, 2)?;
+        let mapping = cartridge.cpu(BankContext::default(), 0xFFFA + index as u16 * 2);
+        let Some(relative) = mapping.file.map(FileOffset::get).filter(|offset| {
+            offset
+                .checked_add(2)
+                .is_some_and(|end| end <= reader.slice.len)
+        }) else {
+            reader.note(
+                image,
+                "NMI/reset/IRQ vectors are not fully backed by PRG-ROM",
+            )?;
+            break;
+        };
+        let address = u16::from_le_bytes(reader.read::<2>(relative)?);
+        if let Some(cart) = &mut image.nes {
+            cart.vector_words[index] = Some(address);
+        }
+        let source = reader.range(relative, 2)?;
         let destination = cartridge.cpu(BankContext::default(), address);
         reader.record(
             image,
@@ -868,8 +924,10 @@ fn add_vectors<S: ByteSource>(
                     StructureStatus::Unsupported
                 },
                 detail: format!(
-                    "CPU ${address:04X}; source PRG bank {:?}; target status {:?}; selected runtime bank is not inferred",
-                    cartridge.cpu(BankContext::default(), 0xFFFA).bank,
+                    "CPU ${address:04X}; source PRG bank {} / target {:?} in the default context",
+                    mapping
+                        .bank
+                        .map_or_else(|| "-".to_owned(), |id| id.to_string()),
                     destination.status,
                 ),
             },

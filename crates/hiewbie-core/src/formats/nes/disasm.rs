@@ -8,14 +8,15 @@
 use super::{BankContext, Cartridge, Mapping};
 use crate::{ByteSource, Document, Error, FileOffset};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CpuInstructionStatus {
     Decoded,
     Unknown,
     Truncated,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct CpuInstruction {
     pub address: u16,
     pub bytes: [u8; 3],
@@ -33,7 +34,7 @@ impl CpuInstruction {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct CpuRow {
     pub source: FileOffset,
     pub instruction: CpuInstruction,
@@ -275,7 +276,7 @@ impl Cartridge {
         context: BankContext,
         address: u16,
     ) -> Result<Option<CpuRow>, Error> {
-        if self.generation != document.generation() {
+        if !self.is_current(document) {
             return Err(Error::Unavailable("NES disassembly is stale"));
         }
         let Some(source) = self.cpu(context, address).file else {

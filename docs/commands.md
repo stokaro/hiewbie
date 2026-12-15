@@ -3711,6 +3711,14 @@ compares the open file with another one and lists the differences.
 
 ### Opening a format
 
+For an [NES or Famicom cartridge](nes-cartridges.md), choose F4, F2 for
+Hex, then F8 for the native header. F5 there opens RESET in the ordinary
+Code view. F6 selects banks, F7 browses CHR tiles and F9 opens profile
+assets. The optional [NES index](../plugins/nes-cartridge/README.md)
+appears under F1, / after installation. Commands with a format condition
+check the current document signature when you open the list and again
+when you invoke the command.
+
 F8 in Hex and Decode shows the header of an executable. For another file it can open
 an extension that knows the format. The manifest names the files by their bytes:
 
@@ -3756,7 +3764,10 @@ executable the format, the base address, the entry point, the mapped ranges and 
 sections. So it can show virtual addresses and work on one section without its own
 parser. The catalog shows `reads sections` for such an entry. The
 [section-entropy example](../examples/plugins/README.md) lists the sections with their
-entropy.
+entropy. On cartridges, the same import includes [NES bank and resource
+records](format-records.md#nes-cartridge-records). A headless extension run
+accepts `--nes-prg-bank`, `--nes-chr-bank` and `--nes-profile` to specify
+the inspection context.
 
 ### Size of a view
 

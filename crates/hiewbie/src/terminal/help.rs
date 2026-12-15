@@ -26,6 +26,7 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_mut()? {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
+            Dialog::Nes(panel) => panel.help.as_mut(),
             Dialog::PeChecksum(dialog) => dialog.help.as_mut(),
             Dialog::LogicalSection(section) => section.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
@@ -103,6 +104,7 @@ pub(super) enum HelpTopic {
     CryptPath,
     SearchAssembly,
     ExecutableMetadata(AnalysisPage),
+    Nes,
     PeHeader,
     PeMetadata(AnalysisPage),
     CoffAuxiliaries,
@@ -206,6 +208,7 @@ impl HelpTopic {
             Self::CryptPath => "[Crypt file]",
             Self::SearchAssembly => "[Search assembler]",
             Self::ExecutableMetadata(_) => "[Executable metadata]",
+            Self::Nes => "[NES cartridge]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeMetadata(_) => "[PE metadata]",
             Self::CoffAuxiliaries => "[COFF auxiliary records]",
@@ -312,6 +315,7 @@ impl HelpTopic {
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
+            Self::Nes => [NES_CARTRIDGE, &[], &[]],
             Self::ExecutableMetadata(page) | Self::PeMetadata(page) => {
                 let selection = match page {
                     AnalysisPage::Fields => METADATA_FIELDS,
@@ -1873,6 +1877,49 @@ const REFERENCE_RESULTS: &[Entry] = &[
     ),
     key("Enter", "Follow the selected source to Decode or Hex"),
     key("Escape", "Close the results and return to the document"),
+];
+
+const NES_CARTRIDGE: &[Entry] = &[
+    key("Up / Down", "Read each diagnostic on the cartridge header"),
+    key(
+        "1 / 2 / 3",
+        "Open NMI, RESET or IRQ in Code from the header or banks",
+    ),
+    key(
+        "P / C",
+        "Select the next UxROM PRG or CNROM CHR inspection bank",
+    ),
+    key(
+        "Arrows",
+        "Browse banks, select a pixel or move inside an asset",
+    ),
+    key(
+        "Enter",
+        "Select a bank, inspect a table or follow a CPU pointer",
+    ),
+    key("G", "Open the selected source bytes in Hex"),
+    key("[ / ]", "Previous or next 8 by 8 tile"),
+    key(
+        "L / H",
+        "Open the low or high bitplane byte of the selected pixel",
+    ),
+    key("0..3", "Preview a pixel index change in Tiles"),
+    key("L", "Load a local JSON profile in Assets"),
+    key("A", "Open the selected nametable cell's attribute byte"),
+    key(
+        "Space",
+        "Switch between IDs and a profile-defined background",
+    ),
+    key(
+        "F7 in a map",
+        "Open the selected tile with its background palette",
+    ),
+    key("F2", "Mark the bank, tile or encoded asset for Write Block"),
+    key("F3 on RLE", "Export decoded bytes to a new file"),
+    key(
+        "Escape",
+        "Cancel a review, leave a table or close the dialog",
+    ),
 ];
 
 const METADATA_NAVIGATION: &[Entry] = &[

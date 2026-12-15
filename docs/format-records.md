@@ -13,10 +13,50 @@ The implementation is independent MIT-licensed Rust and adds no parser dependenc
 
 The additive [NES cartridge reader](nes-cartridges.md) also uses these records
 for header, section, physical bank, and vector provenance. CPU and PPU
-addresses remain separate from this file-range contract; switchable mappings
+addresses remain separate from this file-range contract. Switchable mappings
 require an explicit analyst bank selection.
 Primary specifications, inspected source revisions, and fixture provenance are
 listed in [References and source reuse](references-and-reuse.md#structure-record-format-references-and-provenance).
+
+## NES cartridge records
+
+`Editor::nes_snapshot()` and `--nes-cartridge --nes-json` expose schema 1.
+The envelope carries the cartridge, its document generation, the selected
+PRG and CHR banks and their context revision, CPU and PPU windows, any
+accepted profile, diagnostics, and typed records. A record's stable ID names
+a header field, section, bank, vector, resource, attribute table, or pointer.
+Examples include `nes.header.6`, `nes.prg.bank.0`, `nes.vector.reset` and
+`nes.resource.Title`. IDs are local to the cartridge and profile.
+
+A source has a logical file offset and length in bytes. Its raw offset exists
+only for a contiguous source range. The modified flag covers overwritten or
+inserted data and discontinuities. Bank records retain declared and available
+sizes and all qualified CPU or PPU aliases. Individual records cover at most
+256 banks per domain, with a diagnostic for larger declarations. Missing
+bytes have no source. A vector or pointer stores its own source separately
+from its target mapping and status.
+
+`CartridgeSnapshot::resolve` checks the live document revision, bank context,
+profile and destination range. A numeric generation alone cannot authorize
+navigation on a replacement document. The in-process revision token stays
+private. Consumers must request a fresh snapshot after edits, undo, redo,
+profile or bank changes. The host checks a selected source again on use.
+
+For `reads=image` the host adds these decimal records to the existing text
+import. `-` means unavailable. The ID or profile occupies the rest of the line.
+The view lists only complete lines and reports omissions before the 128 KiB
+guest buffer fills. `MODIFIED` is 0 or 1.
+
+```text
+nes SCHEMA GENERATION REVISION MAPPER|- PROFILE
+nes-window cpu|ppu ADDRESS BANK|- OFFSET|- STATUS
+nes-source OFFSET|- LEN RAW|- MODIFIED ID
+nes-target cpu ADDRESS BANK|- OFFSET|- STATUS ID
+nes-more OMITTED
+```
+
+The [NES index](../plugins/nes-cartridge/README.md) consumes these lines.
+The core model also works without the plugin host or an MCP server.
 
 ## Executable-loader acceptance evidence
 

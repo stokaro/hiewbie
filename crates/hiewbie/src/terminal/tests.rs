@@ -68,6 +68,14 @@ fn nes_keyboard_tile_review_cancel_apply_and_stale_refusal() {
         .unwrap();
     let chr = nes_images::HEADER + 2 * nes_images::PRG_BANK;
     assert_eq!(bytes[chr + 8], 0x8F);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    assert_eq!(app.editor.cursor().get(), (chr + 8) as u64);
+    let status = screen(&mut app, 80, 25);
+    let notice = status
+        .lines()
+        .find(|line| line.contains("NES edit staged"))
+        .unwrap();
+    assert!(notice.trim_end().ends_with("pending bytes"), "{notice}");
     assert_eq!(&bytes[..chr + 8], &original[..chr + 8]);
     assert_eq!(&bytes[chr + 9..], &original[chr + 9..]);
     app.editor.dispatch(Command::Undo).unwrap();
@@ -77,7 +85,7 @@ fn nes_keyboard_tile_review_cancel_apply_and_stale_refusal() {
         .unwrap();
     assert_eq!(bytes, original);
 
-    app.open_nes_panel();
+    app.open_nes_action(nes::Action::Banks);
     app.editor
         .document_mut()
         .replace_literal(FileOffset::new(8), 1, &[1])
@@ -140,11 +148,11 @@ fn nes_keyboard_profile_asset_edit_and_bank_selection() {
     let mut ux = ui(&nes_images::uxrom(3));
     key(&mut ux, KeyCode::F(8));
     key(&mut ux, KeyCode::Char('c'));
-    assert!(screen(&mut ux, 100, 30).contains("Selected PRG None"));
+    assert!(screen(&mut ux, 100, 30).contains("PRG    -    unresolved"));
     key(&mut ux, KeyCode::Char('p'));
-    assert!(screen(&mut ux, 100, 30).contains("Selected PRG Some(0)"));
+    assert!(screen(&mut ux, 100, 30).contains("PRG    0    selected"));
     key(&mut ux, KeyCode::Char('p'));
-    assert!(screen(&mut ux, 100, 30).contains("Selected PRG Some(1)"));
+    assert!(screen(&mut ux, 100, 30).contains("PRG    1    selected"));
 }
 
 #[test]
@@ -184,6 +192,8 @@ fn nes_nametable_map_focus_traces_cell_to_exact_source_byte() {
     std::fs::write(&path, serde_json::json!({
         "name":"Fixture map",
         "version":1,
+        "backgrounds":[{"nametable":"map","palette":"palette","chr_bank":0,"pattern_table":0}],
+        "preview_rgb":(0_u8..64).map(|i| [i,0,0]).collect::<Vec<_>>(),
         "identity":{"mapper":0,"prg_rom_bytes":32768,"chr_rom_bytes":8192,
             "marker_bank":1,"marker_offset":1024,"marker_bytes":[72,66,50,54,51,78,69,83]},
         "resources":[
@@ -206,6 +216,16 @@ fn nes_nametable_map_focus_traces_cell_to_exact_source_byte() {
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
     assert!(screen(&mut app, 100, 30).contains("Cell (2,2): tile 01, palette 3"));
+    key(&mut app, KeyCode::Char(' '));
+    let preview = screen(&mut app, 80, 25);
+    assert!(preview.contains("preview RGB"), "{preview}");
+    assert!(preview.contains("Pattern FO 00008020"));
+    key(&mut app, KeyCode::F(7));
+    let tile = screen(&mut app, 80, 25);
+    assert!(tile.contains("Tile 001"), "{tile}");
+    assert!(tile.contains("Preview from palette   Palette FO 00004C10"));
+    key(&mut app, KeyCode::F(9));
+    assert!(screen(&mut app, 80, 25).contains("Cell (2,2)    Tile 01"));
     key(&mut app, KeyCode::Char('g'));
     assert_eq!(
         app.editor.cursor().get(),
@@ -219,7 +239,7 @@ fn nes_vector_navigation_uses_the_selected_bank_context() {
     let mut nrom = ui(&nes_images::homebrew());
     key(&mut nrom, KeyCode::F(8));
     key(&mut nrom, KeyCode::Char('c'));
-    assert!(screen(&mut nrom, 100, 30).contains("2 Reset vector"));
+    assert!(screen(&mut nrom, 100, 30).contains("2 Reset"));
     key(&mut nrom, KeyCode::Char('2'));
     assert_eq!(
         nrom.editor.cursor().get(),
@@ -241,6 +261,116 @@ fn nes_vector_navigation_uses_the_selected_bank_context() {
         ux.editor.cursor().get(),
         (nes_images::HEADER + nes_images::PRG_BANK) as u64
     );
+}
+
+#[test]
+fn nes_native_functions_show_header_fields_and_checked_sources_at_80_columns() {
+    let mut app = ui(&nes_images::homebrew());
+    key(&mut app, KeyCode::F(8));
+    let header = screen(&mut app, 80, 25);
+    for text in ["NES 2.0 cartridge", "NROM", "F5  Reset", "9Assets"] {
+        assert!(header.contains(text), "{text}: {header}");
+    }
+    key(&mut app, KeyCode::F(4));
+    let fields = screen(&mut app, 80, 25);
+    assert!(fields.contains("Default expansion device"), "{fields}");
+    assert!(fields.contains("0000000F       00"));
+    assert!(!fields.contains("imports"));
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    assert_eq!(app.editor.cursor().get(), 15);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    let structures = screen(&mut app, 80, 25);
+    assert!(structures.contains("IRQ/BRK vector"), "{structures}");
+    assert!(!structures.contains("exports"));
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::Char('r'));
+    assert_eq!(app.editor.cursor().get(), 0x800e);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(5));
+    assert_eq!(app.editor.mode(), ViewMode::Code);
+    assert_eq!(app.editor.cursor().get(), 0x4110);
+    assert!(screen(&mut app, 80, 25).contains("JMP $C100"));
+}
+
+#[test]
+fn nes_header_cycles_every_diagnostic_without_moving_the_editor() {
+    let mut image = nes_images::homebrew();
+    image[10] |= 0x70;
+    image[15] = 0x80;
+    image.truncate(0x800e);
+    let mut app = ui(&image);
+    key(&mut app, KeyCode::F(8));
+    let first = screen(&mut app, 80, 25);
+    assert!(
+        first.contains("NVRAM with the battery flag clear"),
+        "{first}"
+    );
+    assert!(first.contains("Up/Down  Note 1/4"), "{first}");
+    key(&mut app, KeyCode::Down);
+    let second = screen(&mut app, 80, 25);
+    assert!(second.contains("Unknown extensions are"), "{second}");
+    assert!(second.contains("preserved"), "{second}");
+    key(&mut app, KeyCode::End);
+    let last = screen(&mut app, 80, 25);
+    assert!(last.contains("vectors are not fully backed"), "{last}");
+    assert!(last.contains("Note 4/4"), "{last}");
+    key(&mut app, KeyCode::Up);
+    let third = screen(&mut app, 80, 25);
+    assert!(third.contains("section is truncated"), "{third}");
+    key(&mut app, KeyCode::Home);
+    assert_eq!(screen(&mut app, 80, 25), first);
+    assert_eq!(app.editor.cursor().get(), 0);
+}
+
+#[test]
+fn nes_structure_targets_follow_the_current_bank_and_keep_unavailable_bytes() {
+    let mut app = ui(&nes_images::uxrom(3));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::Char('p'));
+    key(&mut app, KeyCode::Char('p'));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_some());
+    assert_eq!(app.editor.cursor().get(), 0);
+    key(&mut app, KeyCode::Up);
+    key(&mut app, KeyCode::Up);
+    let list = screen(&mut app, 80, 25);
+    assert!(
+        list.lines()
+            .any(|r| r.contains("NMI vector") && r.contains("00004010")),
+        "{list}"
+    );
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor().get(), 0x4010);
+}
+
+#[test]
+fn nes_last_tile_and_bitplanes_mark_exact_ranges() {
+    for (action, expected) in [
+        (KeyCode::Char('l'), 0xa001),
+        (KeyCode::Char('h'), 0xa009),
+        (KeyCode::F(2), 0xa000),
+    ] {
+        let mut app = ui(&nes_images::homebrew());
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(7));
+        key(&mut app, KeyCode::End);
+        key(&mut app, KeyCode::Down);
+        let last = screen(&mut app, 80, 25);
+        assert!(last.contains("Tile 511"), "{last}");
+        key(&mut app, action);
+        assert_eq!(app.editor.cursor().get(), expected);
+        if action == KeyCode::F(2) {
+            assert_eq!(app.editor.block_selection().unwrap().range.len, 16);
+        }
+    }
 }
 
 #[test]

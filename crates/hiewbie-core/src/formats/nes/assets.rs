@@ -20,6 +20,11 @@ pub struct AssetProfile {
     #[serde(default)]
     pub preview_palette: Option<[[u8; 3]; 4]>,
     pub resources: Vec<ResourceSpec>,
+    /// Optional RGB display values indexed by the six-bit NES palette code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview_rgb: Vec<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub backgrounds: Vec<super::BackgroundSpec>,
 }
 
 /// A profile applies only to a declared cartridge layout and an exact marker
@@ -49,8 +54,17 @@ pub struct ResourceSpec {
 pub enum AssetKind {
     Nametable,
     Palette,
-    PointerTable { entries: u16 },
-    Text { length: u16 },
+    PointerTable {
+        entries: u16,
+    },
+    Text {
+        length: u16,
+    },
+    /// Explicit (nonzero count, value) byte pairs. No implicit RLE detection.
+    RlePairs {
+        encoded_length: u16,
+        decoded_length: u16,
+    },
 }
 
 impl AssetKind {
@@ -61,6 +75,7 @@ impl AssetKind {
             Self::Palette => 32,
             Self::PointerTable { entries } => u64::from(*entries) * 2,
             Self::Text { length } => u64::from(*length),
+            Self::RlePairs { encoded_length, .. } => u64::from(*encoded_length),
         }
     }
 
@@ -71,6 +86,7 @@ impl AssetKind {
             Self::Palette => "palette indices",
             Self::PointerTable { .. } => "16-bit CPU pointer table",
             Self::Text { .. } => "raw text bytes",
+            Self::RlePairs { .. } => "RLE count/value pairs (view only)",
         }
     }
 }
@@ -81,14 +97,31 @@ pub struct NametableCell {
     pub palette: u8,
 }
 
+impl NametableCell {
+    #[must_use]
+    pub fn read(bytes: &[u8], x: u8, y: u8) -> Option<Self> {
+        if x >= 32 || y >= 30 {
+            return None;
+        }
+        let tile = *bytes.get(usize::from(y) * 32 + usize::from(x))?;
+        let attribute = *bytes.get(960 + usize::from(y / 4) * 8 + usize::from(x / 4))?;
+        let shift = ((y % 4) / 2) * 4 + ((x % 4) / 2) * 2;
+        Some(Self {
+            tile,
+            palette: (attribute >> shift) & 3,
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct AssetView {
     revision: DocumentRevision,
-    pub name: String,
-    pub kind: AssetKind,
-    pub bank: u64,
-    pub offset: FileOffset,
-    pub len: u64,
+    pub(crate) context: super::BankContext,
+    pub(super) name: String,
+    pub(super) kind: AssetKind,
+    pub(super) bank: u64,
+    pub(super) offset: FileOffset,
+    pub(super) len: u64,
 }
 
 impl AssetProfile {
@@ -101,6 +134,10 @@ impl AssetProfile {
         if profile.version != 1
             || profile.identity.marker_bytes.is_empty()
             || profile.identity.marker_bytes.len() > 32
+            || profile
+                .name
+                .chars()
+                .any(crate::encoding::is_display_control)
             || profile.name.is_empty()
             || profile.name.len() > 80
             || profile.resources.len() > MAX_RESOURCES
@@ -110,7 +147,11 @@ impl AssetProfile {
             ));
         }
         if profile.resources.iter().any(|resource| {
-            resource.name.is_empty()
+            resource
+                .name
+                .chars()
+                .any(crate::encoding::is_display_control)
+                || resource.name.is_empty()
                 || resource.name.len() > 80
                 || resource.kind.byte_len() == 0
                 || resource.kind.byte_len() > 1024
@@ -129,6 +170,7 @@ impl AssetProfile {
                 "NES asset resource names must be unique",
             ));
         }
+        profile.validate_backgrounds()?;
         Ok(profile)
     }
 
@@ -139,13 +181,20 @@ impl AssetProfile {
         document: &mut Document<S>,
         cartridge: &Cartridge,
     ) -> Result<Vec<AssetView>, Error> {
-        if cartridge.generation != document.generation() {
+        if !cartridge.is_current(document) {
             return Err(Error::Unavailable("NES cartridge analysis is stale"));
         }
+        self.validate_backgrounds()?;
         if self.resources.len() > MAX_RESOURCES {
             return Err(Error::Unavailable(
                 "NES asset profile has too many resources",
             ));
+        }
+        if self.name.is_empty()
+            || self.name.len() > 80
+            || self.name.chars().any(crate::encoding::is_display_control)
+        {
+            return Err(Error::Unavailable("NES asset profile name is invalid"));
         }
         if self.version != 1
             || cartridge.mapper != Some(self.identity.mapper)
@@ -188,11 +237,27 @@ impl AssetProfile {
                 "NES asset profile marker does not match",
             ));
         }
+        for background in &self.backgrounds {
+            if cartridge
+                .bank_range(AddressDomain::ChrBank, background.chr_bank)
+                .is_none()
+            {
+                return Err(Error::Unavailable(
+                    "Profile background needs a complete physical CHR bank",
+                ));
+            }
+        }
         let revision = document.revision()?;
         let mut views = Vec::with_capacity(self.resources.len());
         let mut names = HashSet::new();
         for resource in &self.resources {
-            if resource.name.is_empty() || resource.name.len() > 80 || !names.insert(&resource.name)
+            if resource.name.is_empty()
+                || resource.name.len() > 80
+                || resource
+                    .name
+                    .chars()
+                    .any(crate::encoding::is_display_control)
+                || !names.insert(&resource.name)
             {
                 return Err(Error::Unavailable(
                     "NES asset resource name is invalid or duplicated",
@@ -215,31 +280,93 @@ impl AssetProfile {
                 .get()
                 .checked_add(u64::from(resource.bank_offset))
                 .ok_or(Error::Unavailable("NES asset offset overflow"))?;
-            views.push(AssetView {
+            let view = AssetView {
                 revision: revision.clone(),
+                context: cartridge.context,
                 name: resource.name.clone(),
                 kind: resource.kind.clone(),
                 bank: resource.prg_bank,
                 offset: FileOffset::new(offset),
                 len: length,
-            });
+            };
+            if matches!(view.kind, AssetKind::RlePairs { .. }) {
+                view.decoded(document)?;
+            }
+            views.push(view);
         }
         Ok(views)
     }
 }
 
 impl AssetView {
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[must_use]
+    pub const fn kind(&self) -> &AssetKind {
+        &self.kind
+    }
+
+    #[must_use]
+    pub const fn bank(&self) -> u64 {
+        self.bank
+    }
+
+    #[must_use]
+    pub const fn source(&self) -> super::FileRange {
+        super::FileRange {
+            offset: self.offset,
+            len: self.len,
+        }
+    }
+
     pub fn read<S: ByteSource>(&self, document: &mut Document<S>) -> Result<Vec<u8>, Error> {
         if !self.revision.matches(document) {
             return Err(Error::Unavailable(
                 "NES asset view is stale; reopen the profile",
             ));
         }
+        if !(1..=1024).contains(&self.len) || self.len != self.kind.byte_len() {
+            return Err(Error::Unavailable("Invalid NES asset view length"));
+        }
         let mut bytes = vec![0; self.len as usize];
         if document.read_at(self.offset, &mut bytes)? != bytes.len() {
             return Err(Error::Unavailable("NES asset bytes are incomplete"));
         }
         Ok(bytes)
+    }
+
+    /// Decode only transformations explicitly declared by the selected profile.
+    /// The original encoded bytes always remain available through read().
+    pub fn decoded<S: ByteSource>(&self, document: &mut Document<S>) -> Result<Vec<u8>, Error> {
+        let AssetKind::RlePairs { decoded_length, .. } = self.kind else {
+            return Err(Error::Unavailable(
+                "This asset has no declared decoding transformation",
+            ));
+        };
+        let limit = usize::from(decoded_length);
+        if !(1..=1024).contains(&limit) || !self.len.is_multiple_of(2) {
+            return Err(Error::Unavailable(
+                "Invalid NES RLE encoded or decoded length",
+            ));
+        }
+        let bytes = self.read(document)?;
+        let mut decoded = Vec::with_capacity(limit);
+        for &[count, value] in bytes.as_chunks::<2>().0 {
+            let count = usize::from(count);
+            if count == 0 || count > limit - decoded.len() {
+                return Err(Error::Unavailable("Invalid NES RLE run length"));
+            }
+            decoded.resize(decoded.len() + count, value);
+        }
+        if decoded.len() != limit {
+            return Err(Error::Unavailable(
+                "NES RLE output does not match the declared length",
+            ));
+        }
+        Ok(decoded)
     }
 
     pub fn nametable_cell<S: ByteSource>(
@@ -252,13 +379,7 @@ impl AssetView {
             return Err(Error::Unavailable("Nametable cell is unavailable"));
         }
         let bytes = self.read(document)?;
-        let tile = bytes[usize::from(y) * 32 + usize::from(x)];
-        let attribute = bytes[960 + usize::from(y / 4) * 8 + usize::from(x / 4)];
-        let shift = ((y % 4) / 2) * 4 + ((x % 4) / 2) * 2;
-        Ok(NametableCell {
-            tile,
-            palette: (attribute >> shift) & 3,
-        })
+        NametableCell::read(&bytes, x, y).ok_or(Error::Unavailable("Nametable cell is unavailable"))
     }
 
     pub fn pointer_targets<S: ByteSource>(
@@ -267,6 +388,12 @@ impl AssetView {
         cartridge: &Cartridge,
         context: BankContext,
     ) -> Result<Vec<Mapping>, Error> {
+        if !cartridge.is_current(document)
+            || context != self.context
+            || cartridge.context != self.context
+        {
+            return Err(Error::Unavailable("NES pointer mapping is stale"));
+        }
         if !matches!(self.kind, AssetKind::PointerTable { .. }) {
             return Err(Error::Unavailable("Asset is not a pointer table"));
         }
@@ -279,26 +406,34 @@ impl AssetView {
             .collect())
     }
 
+    pub fn byte_offset(&self, index: u64) -> Result<FileOffset, Error> {
+        self.offset
+            .get()
+            .checked_add(index)
+            .filter(|_| index < self.len)
+            .map(FileOffset::new)
+            .ok_or(Error::Unavailable(
+                "NES asset byte is outside the declared resource",
+            ))
+    }
+
     pub fn preview_byte<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         index: u64,
         value: u8,
     ) -> Result<AssetByteEdit, Error> {
-        if index >= self.len {
+        if matches!(self.kind, AssetKind::RlePairs { .. }) {
             return Err(Error::Unavailable(
-                "NES asset byte is outside the declared resource",
+                "RLE edit unavailable without a qualified inverse",
             ));
         }
+        let offset = self.byte_offset(index)?;
         let bytes = self.read(document)?;
-        let offset = self
-            .offset
-            .get()
-            .checked_add(index)
-            .ok_or(Error::Unavailable("NES asset offset overflow"))?;
         Ok(AssetByteEdit {
             revision: self.revision.clone(),
-            offset: FileOffset::new(offset),
+            context: self.context,
+            offset,
             before: bytes[index as usize],
             after: value,
         })
@@ -308,13 +443,29 @@ impl AssetView {
 #[derive(Clone, Debug)]
 pub struct AssetByteEdit {
     revision: DocumentRevision,
-    pub offset: FileOffset,
-    pub before: u8,
-    pub after: u8,
+    pub(crate) context: super::BankContext,
+    offset: FileOffset,
+    before: u8,
+    after: u8,
 }
 
 impl AssetByteEdit {
-    pub fn checked_replacement<S: ByteSource>(
+    #[must_use]
+    pub const fn offset(&self) -> FileOffset {
+        self.offset
+    }
+
+    #[must_use]
+    pub const fn before(&self) -> u8 {
+        self.before
+    }
+
+    #[must_use]
+    pub const fn after(&self) -> u8 {
+        self.after
+    }
+
+    pub(crate) fn checked_replacement<S: ByteSource>(
         &self,
         document: &mut Document<S>,
     ) -> Result<Option<LiteralReplacement>, Error> {

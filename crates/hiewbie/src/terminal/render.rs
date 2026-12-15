@@ -1152,6 +1152,11 @@ impl<S: ByteSource> Ui<S> {
                 Rect::new(area.x + message.width, area.y, width, 1),
             );
         }
+        // Short notices share a row with document data. Erase the previous
+        // glyphs so they cannot appear to be a suffix of the notice.
+        if !text.is_empty() {
+            frame.render_widget(Clear, message);
+        }
         frame.render_widget(Paragraph::new(text).style(BASE.fg(Color::Yellow)), message);
     }
 
@@ -1409,6 +1414,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if self.render_held_modifiers(frame, area) {
+            return;
+        }
+        if let Some(Dialog::Nes(panel)) = self.dialog.as_ref() {
+            panel.render_functions(frame, area, self.held_modifiers);
             return;
         }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
