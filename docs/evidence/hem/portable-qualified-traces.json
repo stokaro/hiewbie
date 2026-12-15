@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "f8ca82729415fd65847755e827ac677a1d6bb52a"
+    "revision": "44f2adad42b2e6eb9a89d4850b3bf33e3e04248b"
   },
   "resource_profiles": {
     "portable-default-v1": {
@@ -463,6 +463,29 @@
         "win32\tkernel32/misc\tGetVersion",
         "win32\tkernel32/nls\tGetACP",
         "win32\tkernel32/nls\tGetCPInfo"
+      ]
+    },
+    "dosprog-locate": {
+      "artifacts": [
+        {
+          "name": "locate.HEM",
+          "sha256": "7f869455e168e8c06474e404b2c9370ae19f5ed02337a841da961e6c3859a789"
+        }
+      ],
+      "scenario": "save file offset 20 and a comment to Locate.txt",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tlocate.HEM\texecution\tGetData",
+        "hem\tlocate.HEM\texecution\tGetString",
+        "hem\tlocate.HEM\texecution\tMenu",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/file\tWriteFile",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tCloseHandle"
       ]
     }
   }

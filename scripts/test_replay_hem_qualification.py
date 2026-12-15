@@ -15,10 +15,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_thirteen_qualified_artifacts(self):
+    def test_profiles_cover_all_fourteen_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 12)
+        self.assertEqual(len(profiles), 13)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -35,6 +35,7 @@ class ReplayContractTests(unittest.TestCase):
                 "Sample1.hem",
                 "Sample2.hem",
                 "BL_FILE.HEM",
+                "locate.HEM",
             },
         )
 
@@ -65,6 +66,24 @@ class ReplayContractTests(unittest.TestCase):
             replay.validate(profile, report, folder)
             output.write_bytes(bytes([0xFF]) + bytes(range(1, 64)))
             with self.assertRaisesRegex(ValueError, "output bytes"):
+                replay.validate(profile, report, folder)
+
+    def test_locate_requires_the_exact_hiew_offset_and_comment(self):
+        native = json.loads(replay.HELPER_RECORD.read_text())
+        source = next(item for item in native["scenarios"] if item["name"] == "locate")
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "dosprog-locate")
+            (folder / "data.bin").write_bytes(bytes(range(256)))
+            output = folder / "Locate.txt"
+            output.write_bytes(b'\r\n\r\n;File: "C:\\work\\data.bin"\r\n\r\n20 ;;hiewbie probe')
+            report = dict(source["report"])
+            report["portable_resources"] = replay.RESOURCE_PROFILES[profile.resource_profile]
+            report["module"] = {"portable_status": {"status": "Qualified"}}
+            replay.validate(profile, report, folder)
+            output.write_bytes(b'\r\n\r\n;File: "C:\\work\\data.bin"\r\n\r\n21 ;;hiewbie probe')
+            with self.assertRaisesRegex(ValueError, "saved offset"):
                 replay.validate(profile, report, folder)
 
     def test_kiewtai_input_is_the_expected_two_section_pe32(self):

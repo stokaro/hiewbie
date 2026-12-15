@@ -53,12 +53,16 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`f8ca82729415fd65847755e827ac677a1d6bb52a`, derived from the upstream revision
+`44f2adad42b2e6eb9a89d4850b3bf33e3e04248b`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
 It also applies `SetFileTime` through the host's granted file handle, as
 PE_TIME requires.
+It accepts unaligned guest output pointers for `GetFileSize`, `ReadFile`, and
+`WriteFile` through checked memory access, as LOCATE requires. The selected
+revision also includes guest stdcall callback support and rectangular console
+output. These are generic interpreter changes in the reusable fork.
 Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,
