@@ -3479,7 +3479,8 @@ hiewbie --run-hem PeEntryPointHere.hem --mode code --offset 500 --hem-answer y -
 On an interactive Windows 10 desktop, the paired runner can execute one named
 scenario first in a registered HIEW 8.63 installation and then in hiewbie. The
 operator supplies the private executable and INI paths at run time; neither is
-copied, hashed, printed, or placed in an artifact. Public modules and generated
+hashed, printed, or placed in a retained artifact. A temporary derived INI is
+made for each scenario and removed after reduction. Public modules and generated
 inputs are copied into two independent temporary folders. Use
 `--candidate-host` to force the portable emulated helper instead of the native
 Windows helper.
@@ -3509,10 +3510,12 @@ that completed, a missing-side diagnostic, and tokenized frames up to the
 failure. When both sides completed before a later driver error, their first
 semantic divergence remains available.
 
-Both programs must reach at least one captured frame, return status `ok`, exit
-with code zero, and avoid forced termination. This execution oracle is
-mandatory even when the final bytes happen to match, so an inert or crashed
-module cannot qualify a no-write scenario. For an editing scenario, HIEW
+Both programs must reach a scenario-specific visible result as well as a
+captured frame, return status `ok`, exit with code zero, and avoid forced
+termination. The report separates process success from evidence that the action
+ran. An unchanged file and a clean editor exit cannot qualify an inert module;
+when no reliable result marker exists, execution remains unverified. For an
+editing scenario, HIEW
 commits the module write directly. Hiewbie first
 shows its additive transaction review; the candidate side therefore presses
 F5 to apply and F9 to publish before the final bytes are compared. Final hash,
@@ -3524,12 +3527,32 @@ difference is retained separately and does not excuse a byte difference.
 F6 Info, F9 Unload, and F10 Load in the original sequence. The semantic diff
 records that hiewbie currently exposes different catalog controls; it does not
 reinterpret those physical keys to hide the UX difference.
+For module scenarios, the runner moves past hiewbie's two bundled commands to
+the HEM row before pressing Enter. Those navigation frames remain in the
+candidate transcript and are excluded only from step alignment.
 `share-locked-edit` holds the generated PE open without write sharing and
-records F3; `share-released-edit` repeats F3 after that lock has been released.
+records F3, then sends Abort to close HIEW's sharing-violation prompt;
+`share-released-edit` repeats F3 after that lock has been released.
 They distinguish HIEW's sharing-violation dialog from hiewbie's feedback and
 prove that neither side changed the input. Only scenarios present in the
 retained evidence are qualified; the list is not a blanket claim about all
 paths through those modules or every Windows file-lock source.
+
+The [paired Windows 10 replay](evidence/hem/paired-hiew-863.json) uses the
+packaged hiewbie candidate from `e3eee91b` and its matching portable child.
+It contains 12 named scenarios. All 12 have equal final bytes, including the
+same changed entrypoint byte in `pe-entry` and the same 16 changed block bytes
+in `xor`. Six scenarios satisfy both sides' required visible-state markers;
+five lack a required marker on the hiewbie side, and the unlocked F3 edit has
+no reliable marker on either side. The accepted entrypoint edit reached the
+same final bytes, but the candidate capture did not show HIEW's confirmation
+state, so the execution oracle still marks that scenario as a mismatch. The
+record retains the first semantic divergence, including the HEM-only catalog
+and sharing-violation prompt in HIEW versus hiewbie's combined catalog and
+different locked-file feedback. Equal unchanged bytes in the other scenarios
+do not establish module parity. This replay qualifies the stated byte
+comparisons on these generated inputs, not the differing UI workflows or
+unrecorded paths through the modules.
 
 CI cannot run the licensed side. It instead exercises the same reducer and
 failure rule with generated fake sides:

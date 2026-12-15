@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hem_oracle_pair as pair
@@ -44,6 +45,27 @@ def side(after: str, screen: str) -> dict:
 
 
 class PairedOracleTests(unittest.TestCase):
+    def test_editor_identity_is_a_common_semantic_state(self) -> None:
+        self.assertEqual(pair.semantic_tokens("Hiew 8.63"), ["editor-view"])
+        self.assertEqual(pair.semantic_tokens("hiewbie 0.1.0"), ["editor-view"])
+
+    def test_private_scratch_retries_transient_windows_delete_denial(self) -> None:
+        original = pair.shutil.rmtree
+        calls = 0
+
+        def remove(path: Path) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise PermissionError("executable is still closing")
+            original(path)
+
+        with mock.patch.object(pair.shutil, "rmtree", side_effect=remove), mock.patch.object(pair.time, "sleep"):
+            with pair.private_scratch() as path:
+                self.assertTrue(path.is_dir())
+        self.assertEqual(calls, 2)
+        self.assertFalse(path.exists())
+
     def test_equal_bytes_keep_a_semantic_ui_difference_without_raw_screen_text(self) -> None:
         plan = {
             "name": "pe-entry",
@@ -86,8 +108,16 @@ class PairedOracleTests(unittest.TestCase):
         self.assertTrue(result["byte_oracle"]["mandatory"])
 
     def test_equal_bytes_do_not_hide_a_failed_candidate_process(self) -> None:
-        plan = {"name": "hashes", "module": "Hashes.hem", "input": "data.bin"}
-        hiew = side("a" * 64, "Hiew 8.63")
+        plan = {
+            "name": "hashes",
+            "module": "Hashes.hem",
+            "input": "data.bin",
+            "public_exchange_reference": [{
+                "title": "Hashes 2.00",
+                "text": ["AAAA0000", "BBBB0000", "CCCC0000", "DDDD0000"],
+            }],
+        }
+        hiew = side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 BBBB0000 CCCC0000 DDDD0000")
         candidate = side("a" * 64, "hiewbie 0.1.0")
         candidate["exit_code"] = 1
         result = pair.compare_pair(plan, {"hiew": hiew, "hiewbie": candidate})
@@ -97,6 +127,35 @@ class PairedOracleTests(unittest.TestCase):
             result["execution_oracle"]["sides"],
             {"hiew": True, "hiewbie": False},
         )
+
+    def test_clean_editor_exit_cannot_hide_a_module_that_stayed_in_the_catalog(self) -> None:
+        plan = {
+            "name": "hashes",
+            "module": "Hashes.hem",
+            "input": "data.bin",
+            "public_exchange_reference": [{
+                "title": "Hashes 2.00",
+                "text": ["AAAA0000", "BBBB0000", "CCCC0000", "DDDD0000"],
+            }],
+        }
+        result = pair.compare_pair(plan, {
+            "hiew": side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 BBBB0000 CCCC0000 DDDD0000"),
+            "hiewbie": side("a" * 64, "hiewbie 0.1.0 Extensions Hashes 2.00"),
+        })
+        self.assertTrue(result["byte_oracle"]["equal"])
+        self.assertFalse(result["execution_oracle"]["equal"])
+        self.assertEqual(result["execution_oracle"]["process_succeeded"], {"hiew": True, "hiewbie": True})
+        self.assertEqual(result["execution_oracle"]["reached_requested_state"], {"hiew": True, "hiewbie": False})
+
+    def test_unchanged_edit_without_a_visible_mode_marker_is_unverified(self) -> None:
+        plan = {"name": "share-released-edit", "input": "pe.exe"}
+        hiew = side("a" * 64, "Hiew 8.63")
+        candidate = side("a" * 64, "hiewbie 0.1.0")
+        hiew["changed"] = []
+        candidate["changed"] = []
+        result = pair.compare_pair(plan, {"hiew": hiew, "hiewbie": candidate})
+        self.assertFalse(result["execution_oracle"]["equal"])
+        self.assertEqual(result["execution_oracle"]["reached_requested_state"], {"hiew": None, "hiewbie": None})
 
     def test_fake_command_exercises_the_reducer_without_private_hiew(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -116,7 +175,31 @@ class PairedOracleTests(unittest.TestCase):
         self.assertEqual([scenario["module"] for scenario in scenarios], [None, None])
         self.assertEqual([scenario["input_lock"] for scenario in scenarios], [True, False])
         self.assertEqual(scenarios[0]["actions"], ["F3"])
+        self.assertEqual(scenarios[0]["hiew_tail"], ["A"])
         self.assertEqual(scenarios[1]["actions"], ["F3", "Escape"])
+
+    def test_hiew_dialog_completion_is_retained_and_excluded_from_alignment(self) -> None:
+        plan = {"name": "share-locked-edit", "input": "pe.exe", "hiew_tail": ["A"]}
+        hiew = side("a" * 64, "Hiew 8.63")
+        candidate = side("a" * 64, "hiewbie 0.1.0")
+        hiew["frames"]["frames"] = [frames("Hiew 8.63", action)["frames"][0] for action in ("F3", "A")]
+        candidate["frames"]["frames"] = [frames("hiewbie 0.1.0", "F3")["frames"][0]]
+        result = pair.compare_pair(plan, {"hiew": hiew, "hiewbie": candidate})
+        self.assertEqual(len(result["frame_diffs"]), 1)
+        self.assertEqual(len(result["sides"]["hiew"]["frames"]), 2)
+
+    def test_candidate_catalog_navigation_keeps_frames_but_aligns_comparison(self) -> None:
+        plan = {"name": "pe-entry", "input": "pe.exe", "module": "PeEntryPointHere.hem", "candidate_navigation": ["Down", "Down"]}
+        hiew = side("a" * 64, "Hiew 8.63")
+        candidate = side("a" * 64, "hiewbie 0.1.0")
+        hiew["frames"]["frames"] = [frames("Hiew 8.63", action)["frames"][0] for action in ("F11", "Enter")]
+        candidate["frames"]["frames"] = [
+            frames("hiewbie 0.1.0", action)["frames"][0]
+            for action in ("F11", "Down", "Down", "Enter")
+        ]
+        result = pair.compare_pair(plan, {"hiew": hiew, "hiewbie": candidate})
+        self.assertEqual(len(result["frame_diffs"]), 2)
+        self.assertEqual(len(result["sides"]["hiewbie"]["frames"]), 4)
 
     def test_public_registration_metadata_becomes_semantic_tokens(self) -> None:
         metadata = {
