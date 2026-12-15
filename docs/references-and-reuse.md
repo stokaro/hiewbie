@@ -30,7 +30,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `4f97b07c`](https://github.com/stokaro/retrowin32/tree/4f97b07c47b8f1ed4a88a688a080b560a28d8683):
+- [hiewbie-owned retrowin32 fork at `fff92192`](https://github.com/stokaro/retrowin32/tree/fff921923b81d0e90210df78dfe82583f3ae3f55):
   selected source foundation for the isolated `hiewbie-hem-portable` crate and
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
@@ -59,6 +59,11 @@ implementation choices; they are not evidence that hiewbie already implements it
   The current pin also accepts the documented `FILE_ATTRIBUTE_ARCHIVE` flag
   used by legacy file-output modules and returns a checked invalid-parameter
   error for unsupported `CreateFile` combinations instead of panicking.
+  It exports `LoadLibraryExA` through the same bounded module loader as the
+  other loader entry points, validates isolated-process `LockFile` and
+  `UnlockFile` handles, and returns `ERROR_INVALID_PARAMETER` for a zero-size
+  `VirtualAlloc` probe. These are the non-GUI services reached while the
+  PECompact-packed PE-Hints module initializes; `MessageBoxA` remains denied.
   [ADR 0011](adr/0011-portable-hem-runtime.md)
   keeps file-level provenance, notices, packaging, and platform qualification
   as delivery gates.

@@ -195,6 +195,7 @@ class CheckTests(unittest.TestCase):
         self.assertFalse(run.check_tails(outcome(copy=run.PE))[2][1])
 
     def test_import_hints_must_equal_the_export_indices_of_the_backend(self):
+        self.assertEqual(run.PORTABLE_IMPORT_HINTS, {"ExitProcess": 28, "GetModuleHandleA": 87})
         environment = {"import_hints": {"ExitProcess": 354, "GetModuleHandleA": 633}}
         rdata = next(entry for entry in run.sections(run.PE) if entry[0] == ".rdata")
         copy = bytearray(run.PE)

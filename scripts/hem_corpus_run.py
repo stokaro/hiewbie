@@ -194,6 +194,12 @@ PE_SECTIONS = struct.unpack_from("<H", PE, E_LFANEW + 6)[0]
 PE_OPTIONAL = E_LFANEW + 24
 PE_TABLE = PE_OPTIONAL + struct.unpack_from("<H", PE, E_LFANEW + 20)[0]
 
+# Name-table indices in the exact retrowin32 builtin KERNEL32.dll pinned by
+# hiewbie-hem-portable.  They are the independent oracle for PE-Hints on the
+# emulated backend, just as the Windows runner derives its values from the
+# SysWOW64 DLL used by the native helper.
+PORTABLE_IMPORT_HINTS = {"ExitProcess": 28, "GetModuleHandleA": 87}
+
 
 def sections(image: bytes) -> list[tuple[str, int, int, int, int, int]]:
     """Name, virtual size, RVA, raw size, raw offset and flags of each section."""
@@ -1026,7 +1032,7 @@ def local(arguments: argparse.Namespace) -> None:
             # The portable helper copies guest clipboard text into the
             # headless report instead of mutating the desktop clipboard.
             "capabilities": {"clipboard_without_window": True},
-            "import_hints": {},
+            "import_hints": PORTABLE_IMPORT_HINTS,
         }
         (out / "environment.json").write_text(json.dumps(environment, indent=2), encoding="utf-8")
         for record in scenario_records(variants):
