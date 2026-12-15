@@ -291,10 +291,8 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     target.write_bytes(inputs[profile.input_name])
     negative_traces: list[str] = []
     if profile.name in ("dosprog-bl-file", "merces-copyas-block"):
-        # A canceled file prompt must leave the source and sibling folder alone.
+        # A declined prompt must leave the source and output state alone.
         # The successful replay below starts a clean child afterward.
-        # Declining the menu must leave both the clipboard and document alone.
-        # The successful call below uses a new child after this cancellation.
         environment = os.environ.copy()
         environment["HIEWBIE_HEM_HOST"] = str(host)
         canceled = subprocess.run(

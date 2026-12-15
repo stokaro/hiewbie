@@ -257,9 +257,10 @@ that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
 authority. Fourteen exact public artifact identities now cover PeEntryPointHere
-1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2
-1.00, CRACK 0.004a, PE_SPLIT 1.00, and PE_WIN9X 1.00, Kiewtai 0.5, and HEM
-SDK Sample1 1.20 plus Sample2 1.01, dosprog BL_FILE 1.00, and Merces CopyAs 2.00. The helper captures bounded
+1.05, XorBlock 1.00, eight dosprog modules (GOTO 0.001a, BLOCK 1.00,
+BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00, PE_WIN9X 1.00,
+and BL_FILE 1.00), Kiewtai 0.5, HEM SDK Sample1 1.20 plus Sample2 1.01,
+and Merces CopyAs 2.00. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
 clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
 Sample1 obtains Sample2's gate by short name and invokes it through the checked
