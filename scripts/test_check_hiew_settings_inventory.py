@@ -33,6 +33,21 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("matches the supplied private key-name set", message)
         self.assertNotIn("private-value", message)
 
+    def test_nonexact_groups_require_a_recorded_decision(self) -> None:
+        document = json.loads(inventory.INVENTORY.read_text(encoding="utf-8"))
+        del document["dispositions"]["additive-equivalent"]["decision"]
+        with self.assertRaisesRegex(ValueError, "require an explicit decision"):
+            inventory.inventory_names(document)
+
+    def test_unsupported_is_not_a_valid_final_disposition(self) -> None:
+        document = json.loads(inventory.INVENTORY.read_text(encoding="utf-8"))
+        document["dispositions"]["unsupported"] = {
+            "meaning": "stale",
+            "keys": [],
+        }
+        with self.assertRaisesRegex(ValueError, "three setting dispositions"):
+            inventory.inventory_names(document)
+
     def test_private_audit_rejects_a_changed_key_set(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "private.ini"

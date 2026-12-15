@@ -24,7 +24,8 @@ pub(crate) struct Settings {
     pub(crate) text: Text,
     pub(crate) kbd_flush: bool,
     pub(crate) hem_directory: Option<PathBuf>,
-    recognized_unapplied: Vec<&'static str>,
+    additive_equivalents: Vec<&'static str>,
+    intentional_differences: Vec<&'static str>,
     unknown: Vec<String>,
 }
 
@@ -41,21 +42,19 @@ impl Default for Settings {
             text: Text::default(),
             kbd_flush: false,
             hem_directory: None,
-            recognized_unapplied: Vec::new(),
+            additive_equivalents: Vec::new(),
+            intentional_differences: Vec::new(),
             unknown: Vec::new(),
         }
     }
 }
 
-/// HIEW 8.63 settings present in the owner's reference configuration but not
-/// imported by hiewbie yet. Values are deliberately not retained: the names
-/// are the compatibility inventory, while the private configuration remains
-/// outside the repository and diagnostics.
-const RECOGNIZED_UNAPPLIED: &[&str] = &[
-    "ArmCodeDetection",
-    "AutoCodeSize",
+/// HIEW 8.63 settings present in the owner's reference configuration whose
+/// values do not have a one-to-one hiewbie import. Values are deliberately not
+/// retained: names and decisions form the compatibility inventory, while the
+/// private configuration remains outside the repository and diagnostics.
+const ADDITIVE_EQUIVALENTS: &[&str] = &[
     "Bar",
-    "Beep",
     "BgColorCodeLight",
     "BlockLengthShowAlways",
     "BlockMode",
@@ -100,10 +99,6 @@ const RECOGNIZED_UNAPPLIED: &[&str] = &[
     "ColorWin",
     "ColorWinBold",
     "ColorWinInput",
-    "ConfirmDestructiveOperations",
-    "ConfirmExitByEsc",
-    "CursorShapeInvert",
-    "DllNameInComment",
     "FilelistRereadAlways",
     "FlistShowHidden",
     "FlistSizeInK",
@@ -111,42 +106,58 @@ const RECOGNIZED_UNAPPLIED: &[&str] = &[
     "FlistSortReverse",
     "GetBlockAtCursor",
     "HexDelimiterChar",
-    "IgnoreDiskError",
     "KeysOtherNextSwap",
     "LineEditMode",
-    "MacroDelay",
     "MacroPath",
-    "MacroStopIfSearchFail",
     "MinStringLength",
     "NamesAutosave",
     "NextFileSaveState",
     "OpcodeShowBytes",
+    "RunningOffsetMask",
+    "ShowOffset",
+    "StepCtrlRight",
+    "StringsShowOffset",
+    "TargetJumpMarker",
+    "XlatTableIndex",
+];
+
+const INTENTIONAL_DIFFERENCES: &[&str] = &[
+    "ArmCodeDetection",
+    "AutoCodeSize",
+    "Beep",
+    "ConfirmDestructiveOperations",
+    "ConfirmExitByEsc",
+    "CursorShapeInvert",
+    "DllNameInComment",
+    "IgnoreDiskError",
+    "MacroDelay",
+    "MacroStopIfSearchFail",
     "PackInt3",
     "PackNops",
     "ReopenAfterEdit",
-    "RunningOffsetMask",
     "Savefile",
     "SavefileAtExit",
     "ScanStep",
     "ShortImmed",
-    "ShowOffset",
     "SignDisplacement",
     "SignImmediate",
-    "StepCtrlRight",
-    "StringsShowOffset",
     "SuppressPrepareError",
-    "TargetJumpMarker",
     "wow64Disable",
-    "XlatTableIndex",
 ];
 
 impl Settings {
     pub(crate) fn import_notices(&self) -> Vec<String> {
         let mut notices = Vec::new();
-        if !self.recognized_unapplied.is_empty() {
+        if !self.additive_equivalents.is_empty() {
             notices.push(format_names(
-                "Recognized HIEW INI settings not applied",
-                self.recognized_unapplied.iter().copied(),
+                "HIEW INI settings use hiewbie equivalents",
+                self.additive_equivalents.iter().copied(),
+            ));
+        }
+        if !self.intentional_differences.is_empty() {
+            notices.push(format_names(
+                "HIEW INI settings intentionally not applied",
+                self.intentional_differences.iter().copied(),
             ));
         }
         if !self.unknown.is_empty() {
@@ -291,7 +302,8 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
     let mut tabs = None;
     let mut newline = None;
     let mut hem_directory = None;
-    let mut recognized_unapplied = Vec::new();
+    let mut additive_equivalents = Vec::new();
+    let mut intentional_differences = Vec::new();
     let mut unknown = Vec::new();
     for line in lines {
         let entry = line.split(';').next().unwrap_or_default().trim();
@@ -391,11 +403,16 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             parse_color(&mut memory, value)?;
         } else if name.eq_ignore_ascii_case("ColorCodeName") {
             parse_color(&mut code_name, value)?;
-        } else if let Some(canonical) = RECOGNIZED_UNAPPLIED
+        } else if let Some(canonical) = ADDITIVE_EQUIVALENTS
             .iter()
             .find(|candidate| candidate.eq_ignore_ascii_case(name))
         {
-            push_distinct(&mut recognized_unapplied, canonical);
+            push_distinct(&mut additive_equivalents, canonical);
+        } else if let Some(canonical) = INTENTIONAL_DIFFERENCES
+            .iter()
+            .find(|candidate| candidate.eq_ignore_ascii_case(name))
+        {
+            push_distinct(&mut intentional_differences, canonical);
         } else {
             push_distinct_string(&mut unknown, name);
         }
@@ -422,7 +439,8 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             ..Text::default()
         },
         hem_directory,
-        recognized_unapplied,
+        additive_equivalents,
+        intentional_differences,
         unknown,
     })
 }
@@ -523,14 +541,20 @@ mod tests {
         for (name, value) in APPLIED_REFERENCE_KEYS {
             ini.push_str(&format!("{name} = {value}\n"));
         }
-        for name in RECOGNIZED_UNAPPLIED {
+        for name in ADDITIVE_EQUIVALENTS {
+            ini.push_str(&format!("{name} = private-value-not-retained\n"));
+        }
+        for name in INTENTIONAL_DIFFERENCES {
             ini.push_str(&format!("{name} = private-value-not-retained\n"));
         }
         let settings = parse_settings(ini.as_bytes()).unwrap();
         assert_eq!(APPLIED_REFERENCE_KEYS.len(), 12);
-        assert_eq!(settings.recognized_unapplied, RECOGNIZED_UNAPPLIED);
+        assert_eq!(settings.additive_equivalents, ADDITIVE_EQUIVALENTS);
+        assert_eq!(settings.intentional_differences, INTENTIONAL_DIFFERENCES);
         assert_eq!(
-            APPLIED_REFERENCE_KEYS.len() + settings.recognized_unapplied.len(),
+            APPLIED_REFERENCE_KEYS.len()
+                + settings.additive_equivalents.len()
+                + settings.intentional_differences.len(),
             98
         );
         assert!(settings.unknown.is_empty());
@@ -569,15 +593,21 @@ mod tests {
     }
 
     #[test]
-    fn reports_unapplied_and_unknown_names_without_their_values() {
+    fn reports_equivalent_intentional_and_unknown_names_without_their_values() {
         let settings = parse_settings(
-            b"[HiewIni 5.03]\nColorMain = secret-color\nFutureSetting = secret-future\n",
+            b"[HiewIni 5.03]\nColorMain = secret-color\nArmCodeDetection = secret-arm\nDllNameInComment = secret-name\nMacroStopIfSearchFail = secret-search\nMacroDelay = secret-delay\nFutureSetting = secret-future\n",
         )
         .unwrap();
         let notices = settings.import_notices();
-        assert_eq!(notices.len(), 2);
+        assert_eq!(notices.len(), 3);
+        assert!(notices[0].contains("hiewbie equivalents"));
         assert!(notices[0].contains("ColorMain"));
-        assert!(notices[1].contains("FutureSetting"));
+        assert!(notices[1].contains("intentionally not applied"));
+        assert!(notices[1].contains("ArmCodeDetection"));
+        assert!(notices[1].contains("DllNameInComment"));
+        assert!(notices[1].contains("MacroStopIfSearchFail"));
+        assert!(notices[1].contains("MacroDelay"));
+        assert!(notices[2].contains("FutureSetting"));
         assert!(!notices.join(" ").contains("secret"));
     }
 

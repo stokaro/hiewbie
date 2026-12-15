@@ -16,17 +16,17 @@ ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "docs/evidence/hiew-8.63-settings-inventory.json"
 RUST = ROOT / "crates/hiewbie/src/hiew_ini.rs"
 MAX_BYTES = 64 * 1024
-DISPOSITIONS = {"exact", "additive-equivalent", "intentional-difference", "unsupported"}
+DISPOSITIONS = {"exact", "additive-equivalent", "intentional-difference"}
 
 
 def inventory_names(document: dict) -> dict[str, str]:
     dispositions = document.get("dispositions")
     if not isinstance(dispositions, dict) or set(dispositions) != DISPOSITIONS:
-        raise ValueError("inventory must contain the four setting dispositions")
+        raise ValueError("inventory must contain the three setting dispositions")
     names: dict[str, str] = {}
     for disposition, group in dispositions.items():
-        if disposition in {"additive-equivalent", "unsupported"} and not group.get("owner"):
-            raise ValueError(f"{disposition} settings require an owner")
+        if disposition != "exact" and not group.get("decision"):
+            raise ValueError(f"{disposition} settings require an explicit decision")
         for name in group.get("keys", []):
             folded = name.casefold()
             if folded in names:
@@ -77,12 +77,18 @@ def check(ini: Path | None = None) -> str:
     document = json.loads(INVENTORY.read_text(encoding="utf-8"))
     classified = inventory_names(document)
     source = RUST.read_text(encoding="utf-8")
-    unapplied = rust_names(source, "RECOGNIZED_UNAPPLIED")
-    expected_unapplied = {
-        name for name, disposition in classified.items() if disposition != "exact"
-    }
-    if unapplied != expected_unapplied:
-        raise ValueError("Rust recognized-unapplied keys differ from the inventory")
+    for disposition, constant in [
+        ("additive-equivalent", "ADDITIVE_EQUIVALENTS"),
+        ("intentional-difference", "INTENTIONAL_DIFFERENCES"),
+    ]:
+        implemented = rust_names(source, constant)
+        expected = {
+            name for name, actual in classified.items() if actual == disposition
+        }
+        if implemented != expected:
+            raise ValueError(
+                f"Rust {disposition} keys differ from the inventory"
+            )
     if ini is not None:
         observed = private_ini_names(ini)
         expected = set(classified)
