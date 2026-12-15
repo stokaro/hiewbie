@@ -97,6 +97,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   function-key slots over the full terminal width. Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
+  For a plugin screen with a versioned later original recording, match the
+  later visible UI where it supersedes the older baseline. Keep the two
+  references and their unobserved details separate in the evidence record.
   Keep the editor visible during an F9 save to the original path. If the
   save takes longer, show progress and cancellation status in the command bar.
   Later original HIEW recordings may supplement a named workflow's visual

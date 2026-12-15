@@ -7,6 +7,10 @@ description: Implement or review hiewbie terminal UX against observed HIEW 8.63 
 
 Use this skill for hiewbie changes that affect modes, keys, rendering, dialogs,
 editing feedback, block selection, file selection, or executable-header workflows.
+HIEW 8.63 is the permanent baseline. For a screen with a versioned later
+licensed observation or public recording, use the later visible behavior as
+the UI target and keep the older functional evidence separate. Record the
+version and the exact behavior shown; do not infer unshown keys or screens.
 
 Before changing behavior, read the relevant requirements in
 [`docs/compatibility.md`](../../../docs/compatibility.md), frontend design in
