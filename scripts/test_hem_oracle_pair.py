@@ -117,7 +117,7 @@ class PairedOracleTests(unittest.TestCase):
                 "text": ["AAAA0000", "BBBB0000", "CCCC0000", "DDDD0000"],
             }],
         }
-        hiew = side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 DDDD0000")
+        hiew = side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 BBBB0000 CCCC0000 DDDD0000")
         candidate = side("a" * 64, "hiewbie 0.1.0")
         candidate["exit_code"] = 1
         result = pair.compare_pair(plan, {"hiew": hiew, "hiewbie": candidate})
@@ -139,7 +139,7 @@ class PairedOracleTests(unittest.TestCase):
             }],
         }
         result = pair.compare_pair(plan, {
-            "hiew": side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 DDDD0000"),
+            "hiew": side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 BBBB0000 CCCC0000 DDDD0000"),
             "hiewbie": side("a" * 64, "hiewbie 0.1.0 Extensions Hashes 2.00"),
         })
         self.assertTrue(result["byte_oracle"]["equal"])

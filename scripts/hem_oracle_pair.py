@@ -78,7 +78,7 @@ REACH_TOKENS = {
     "pe-entry-declined": ("pe-entry-confirmation",),
     "xor": ("exchange-0-title-visible",),
     "xor-cancel": ("exchange-0-title-visible",),
-    "hashes": ("exchange-0-line-0-visible", "exchange-0-line-3-visible"),
+    "hashes": tuple(f"exchange-0-line-{index}-visible" for index in range(4)),
     "copyas": ("exchange-0-line-0-visible",),
     "sample1": ("exchange-12-line-0-visible",),
     "sample3-sum": ("exchange-1-line-0-visible",),
