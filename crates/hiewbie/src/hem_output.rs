@@ -15,7 +15,6 @@ use hiewbie::file::{FileSource, SaveJob};
 use hiewbie_core::{Command, Document, Editor, FileOffset};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
 use hiewbie_hem::portable::{self, ResourcePolicy};
-#[cfg(not(windows))]
 use hiewbie_hem::qualification::Qualification;
 use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request as Asked};
 use serde::Serialize;
@@ -234,7 +233,6 @@ struct PortableStatusRow {
 }
 
 struct ModuleIdentity {
-    #[cfg(not(windows))]
     digest: [u8; 32],
     sha256: String,
     portable_status: Option<PortableStatusRow>,
@@ -329,6 +327,7 @@ fn module_identity(
     path: &Path,
     policy: &ResourcePolicy,
     primary: bool,
+    portable_helper: bool,
 ) -> Result<ModuleIdentity, String> {
     let mut file = std::fs::File::open(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
@@ -370,10 +369,7 @@ fn module_identity(
         ));
     }
     let sha256 = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    #[cfg(windows)]
-    let portable_status = None;
-    #[cfg(not(windows))]
-    let portable_status = Some(match Qualification::from_digest(&digest) {
+    let portable_status = portable_helper.then(|| match Qualification::from_digest(&digest) {
         Qualification::Qualified(artifact) => PortableStatusRow {
             status: "Qualified",
             artifact: Some(artifact.name()),
@@ -384,7 +380,6 @@ fn module_identity(
         },
     });
     Ok(ModuleIdentity {
-        #[cfg(not(windows))]
         digest,
         sha256,
         portable_status,
@@ -647,11 +642,12 @@ pub(super) fn run(
     output: &mut impl Write,
 ) -> Result<(), String> {
     let helper = hem_run::helper_path()?;
-    let identity = module_identity(&request.module, policy, true)?;
+    let portable_helper = hem_run::is_portable_helper(&helper);
+    let identity = module_identity(&request.module, policy, true, portable_helper)?;
     let peer_identities = request
         .peers
         .iter()
-        .map(|peer| module_identity(peer, policy, false))
+        .map(|peer| module_identity(peer, policy, false, portable_helper))
         .collect::<Result<Vec<_>, _>>()?;
     // The state flags and the address services need the file format.
     editor.refresh_analysis();
@@ -878,16 +874,8 @@ pub(super) fn run(
             })
         }
     };
-    let portable_resources = {
-        #[cfg(not(windows))]
-        {
-            Some(policy.effective(&identity.digest, true).into())
-        }
-        #[cfg(windows)]
-        {
-            None
-        }
-    };
+    let portable_resources =
+        portable_helper.then(|| policy.effective(&identity.digest, true).into());
     let report = Report {
         schema_version: SCHEMA_VERSION,
         module: ModuleRow::new(&request.module, identity, module),
@@ -1249,5 +1237,21 @@ mod tests {
                 "memory_bytes": 128 << 20,
             })
         );
+    }
+
+    #[test]
+    fn helper_kind_decides_whether_the_report_has_portable_qualification() {
+        let directory = tempfile::tempdir().unwrap();
+        let module = directory.path().join("probe.hem");
+        std::fs::write(&module, b"unqualified test bytes").unwrap();
+        let policy = ResourcePolicy::default();
+
+        let native = module_identity(&module, &policy, true, false).unwrap();
+        assert!(native.portable_status.is_none());
+
+        let portable = module_identity(&module, &policy, true, true).unwrap();
+        let status = portable.portable_status.unwrap();
+        assert_eq!(status.status, "Best effort");
+        assert_eq!(status.artifact, None);
     }
 }

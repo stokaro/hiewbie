@@ -44,7 +44,7 @@ pub(crate) const HELPER_VARIABLE: &str = "HIEWBIE_HEM_HOST";
 /// Windows normally packages the native 32-bit helper, but tests and explicit
 /// checkout runs may select the portable child. Its protocol always starts
 /// with the same versioned resource policy, independent of the parent OS.
-fn is_portable_helper(path: &Path) -> bool {
+pub(crate) fn is_portable_helper(path: &Path) -> bool {
     path.file_stem()
         .is_some_and(|name| name == "hiewbie-hem-portable-host")
 }
