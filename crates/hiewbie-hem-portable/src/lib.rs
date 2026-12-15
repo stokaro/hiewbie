@@ -28,6 +28,8 @@ pub const MAX_SUPPORTED_MODULE_BYTES: usize = portable::MAX_MODULE_BYTES as usiz
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
+/// One host callback may call HiewGate once while its outer service is active.
+const MAX_GATEWAY_DEPTH: usize = 2;
 const MAX_GUEST_CALLBACK_CALLS: usize = 65_536;
 const MAX_BULK_MEMORY_BYTES: usize = 1 << 30;
 const DEFAULT_INSTRUCTION_LIMIT: usize = 10_000_000;
@@ -528,7 +530,7 @@ struct GatewayState {
     io_failure: Option<GatewayIoFailure>,
     call_limit: usize,
     calls: usize,
-    active: bool,
+    depth: usize,
     call_failure: Option<GatewayCallFailure>,
     callback_ranges: Vec<std::ops::Range<u32>>,
     callback_limit: usize,
@@ -558,7 +560,7 @@ impl GatewayState {
             io_failure: None,
             call_limit,
             calls: 0,
-            active: false,
+            depth: 0,
             call_failure: None,
             callback_ranges: Vec::new(),
             callback_limit,
@@ -603,9 +605,21 @@ impl GatewayState {
     }
 
     fn begin_call(&mut self) -> bool {
-        if self.active {
+        if self.depth >= MAX_GATEWAY_DEPTH {
             if self.call_failure.is_none() {
-                self.note("portable HEM gateway callback recursion is not enabled".into());
+                self.note(format!(
+                    "portable HEM gateway callback depth limit reached: limit {MAX_GATEWAY_DEPTH}"
+                ));
+                self.call_failure = Some(GatewayCallFailure::Reentrant);
+            }
+            return false;
+        }
+        if self.depth != 0 && self.callback_depth == 0 {
+            if self.call_failure.is_none() {
+                self.note(
+                    "portable HEM nested gateway call is outside a registered guest callback"
+                        .into(),
+                );
                 self.call_failure = Some(GatewayCallFailure::Reentrant);
             }
             return false;
@@ -624,12 +638,13 @@ impl GatewayState {
             return false;
         }
         self.calls += 1;
-        self.active = true;
+        self.depth += 1;
         true
     }
 
     fn end_call(&mut self) {
-        self.active = false;
+        debug_assert_ne!(self.depth, 0);
+        self.depth -= 1;
     }
 
     fn begin_guest_callback(&mut self, callback: u32) -> bool {
@@ -835,8 +850,9 @@ impl std::fmt::Display for Error {
                 formatter,
                 "portable HEM gateway call limit reached: used {used}, limit {limit}"
             ),
-            Self::GatewayReentry => formatter.write_str(
-                "portable HEM gateway callback recursion is not enabled by this profile",
+            Self::GatewayReentry => write!(
+                formatter,
+                "portable HEM gateway callback depth limit reached: limit {MAX_GATEWAY_DEPTH}"
             ),
             Self::Retired => write!(
                 formatter,
@@ -2184,6 +2200,7 @@ mod tests {
 
     struct FixtureExchange {
         record: Rc<RefCell<ExchangeRecord>>,
+        menu_choice: Rc<Cell<i32>>,
         document_length: u64,
     }
 
@@ -2228,7 +2245,10 @@ mod tests {
                     cursor: 0x20,
                     block: None,
                 },
-                Request::Menu { .. } => Reply::Choice { status: 2, key: 0 },
+                Request::Menu { .. } => Reply::Choice {
+                    status: self.menu_choice.get(),
+                    key: 0,
+                },
                 Request::GetString { .. } => Reply::Text {
                     status: status::INPUT_ENTER,
                     text: "AA".into(),
@@ -2769,7 +2789,7 @@ mod tests {
             ),
             (
                 Failure::GatewayReentry,
-                "portable HEM gateway callback recursion is not enabled by this profile",
+                "portable HEM gateway callback depth limit reached: limit 2",
             ),
             (
                 Failure::Scheduler,
@@ -3121,12 +3141,30 @@ mod tests {
             None,
             GuestHeap::new(0x1000, 0x20),
             1,
-            1,
+            4,
             1,
         );
         assert!(state.begin_call());
         assert!(!state.begin_call());
         assert_eq!(state.call_failure, Some(GatewayCallFailure::Reentrant));
+        state.end_call();
+
+        let mut state = GatewayState::new(
+            Box::new(RejectAll),
+            None,
+            GuestHeap::new(0x1000, 0x20),
+            1,
+            4,
+            1,
+        );
+        assert!(state.begin_call());
+        state.callback_ranges.push(0x1000..0x1100);
+        assert!(state.begin_guest_callback(0x1000));
+        assert!(state.begin_call());
+        assert!(!state.begin_call());
+        assert_eq!(state.call_failure, Some(GatewayCallFailure::Reentrant));
+        state.end_call();
+        state.end_guest_callback();
         state.end_call();
 
         let mut state = GatewayState::new(
@@ -3315,8 +3353,10 @@ mod tests {
         assert_eq!(loaded.denied_gateway_services(), ["GetData"]);
 
         let record = Rc::new(RefCell::new(ExchangeRecord::default()));
+        let menu_choice = Rc::new(Cell::new(2));
         let exchange = FixtureExchange {
             record: Rc::clone(&record),
+            menu_choice: Rc::clone(&menu_choice),
             document_length: 0x100,
         };
         let mut loaded = Runtime::with_gateway_profile(
@@ -3346,23 +3386,21 @@ mod tests {
 
         {
             let record = record.borrow();
-            assert_eq!(record.requests.len(), 7);
+            assert_eq!(record.requests.len(), 8, "{:?}", record.requests);
             assert!(matches!(record.requests[0], Request::GetData));
-            let Request::Menu { lines, .. } = &record.requests[1] else {
+            assert!(matches!(record.requests[1], Request::GetData));
+            let Request::Menu { lines, .. } = &record.requests[2] else {
                 panic!("expected a callback-backed fixture menu");
             };
-            assert_eq!(lines.len(), 24);
+            assert_eq!(lines.len(), 25);
             assert_eq!(lines.first().map(String::as_str), Some("XOR the block"));
-            assert_eq!(
-                lines.last().map(String::as_str),
-                Some("Hook console input and ask")
-            );
+            assert_eq!(lines.last().map(String::as_str), Some("Ask twice"));
             assert!(matches!(
-                record.requests[2],
+                record.requests[3],
                 Request::GetString { ref title, .. } if title == " Find "
             ));
             assert!(matches!(
-                record.requests[3],
+                record.requests[4],
                 Request::Find {
                     flags: 0,
                     offset: 0x20,
@@ -3371,20 +3409,20 @@ mod tests {
                 } if data == b"AA"
             ));
             assert!(matches!(
-                record.requests[4],
+                record.requests[5],
                 Request::MarkBlock {
                     start: 0x40,
                     end: 0x41,
                 }
             ));
             assert!(matches!(
-                record.requests[5],
+                record.requests[6],
                 Request::Find { flags: 1, ref data, .. } if data.is_empty()
             ));
-            let Request::Message { text, .. } = &record.requests[6] else {
+            let Request::Message { text, .. } = &record.requests[7] else {
                 panic!(
                     "expected a completion message, got {:?}",
-                    record.requests[6]
+                    record.requests[7]
                 );
             };
             assert_eq!(text, "Found 1 times, first at 00000040");
@@ -3395,8 +3433,32 @@ mod tests {
             .invoke(abi::Invocation::default())
             .expect("invoke the same initialized module a second time");
         assert_eq!(repeated, invoked);
-        assert_eq!(record.borrow().requests.len(), 14);
-        assert_eq!(loaded.metrics().guest_callback_calls, 48);
+        assert_eq!(record.borrow().requests.len(), 16);
+        assert_eq!(loaded.metrics().guest_callback_calls, 50);
+
+        menu_choice.set(25);
+        let prompted = loaded
+            .invoke(abi::Invocation::default())
+            .expect("issue two prompts in one initialized invocation");
+        assert_eq!(prompted.result, status::OK);
+        assert_eq!(prompted.returned, abi::Return::default());
+        let record = record.borrow();
+        assert_eq!(record.requests.len(), 21);
+        assert!(matches!(record.requests[16], Request::GetData));
+        assert!(matches!(record.requests[17], Request::GetData));
+        assert!(matches!(record.requests[18], Request::Menu { .. }));
+        assert!(matches!(
+            record.requests[19],
+            Request::Message { ref title, ref text, .. }
+                if title == " First prompt " && text == "First prompt in one invocation"
+        ));
+        assert!(matches!(
+            record.requests[20],
+            Request::Message { ref title, ref text, .. }
+                if title == " Second prompt " && text == "Second prompt in one invocation"
+        ));
+        drop(record);
+        assert_eq!(loaded.metrics().guest_callback_calls, 75);
 
         let lifecycle = loaded
             .runtime
@@ -3449,6 +3511,7 @@ mod tests {
         let successor_record = Rc::new(RefCell::new(ExchangeRecord::default()));
         let successor_exchange = FixtureExchange {
             record: Rc::clone(&successor_record),
+            menu_choice: Rc::new(Cell::new(2)),
             document_length: 0x100,
         };
         let mut successor = Runtime::with_gateway_profile(
@@ -3465,7 +3528,7 @@ mod tests {
             .invoke(abi::Invocation::default())
             .expect("invoke the clean successor runtime");
         assert_eq!(successor_result, invoked);
-        assert_eq!(successor_record.borrow().requests.len(), 7);
+        assert_eq!(successor_record.borrow().requests.len(), 8);
         assert_eq!(
             successor.unload().expect("unload the successor runtime"),
             status::OK
@@ -3474,6 +3537,7 @@ mod tests {
         let limited_record = Rc::new(RefCell::new(ExchangeRecord::default()));
         let limited_exchange = FixtureExchange {
             record: Rc::clone(&limited_record),
+            menu_choice: Rc::new(Cell::new(2)),
             document_length: 0x100,
         };
         let mut limited = Runtime::with_gateway_profile(
@@ -3498,7 +3562,7 @@ mod tests {
             .expect("return the bounded service error to the fixture");
         assert_eq!(limited_result.result, status::OK);
         assert_eq!(limited.metrics().guest_callback_calls, 1);
-        assert_eq!(limited_record.borrow().requests.len(), 1);
+        assert_eq!(limited_record.borrow().requests.len(), 2);
         assert_eq!(
             limited.gateway_notes(),
             ["portable HEM guest callback call limit reached: used 1, limit 1"]
@@ -3559,6 +3623,7 @@ mod tests {
         let large_record = Rc::new(RefCell::new(ExchangeRecord::default()));
         let large_exchange = FixtureExchange {
             record: Rc::clone(&large_record),
+            menu_choice: Rc::new(Cell::new(2)),
             document_length: (8_u64 << 30) + 17,
         };
         let mut large_loaded = Runtime::with_generated_fixture_policy(

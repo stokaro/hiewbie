@@ -242,6 +242,40 @@ fn the_fixture_finds_marks_reports_and_waits() {
     assert_eq!(waited["exchanges"][1]["text"][0], "Stopped");
 }
 
+#[test]
+fn one_fixture_invocation_may_ask_two_questions_in_sequence() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, original) = input(directory.path());
+    let output = report(&run(
+        &host,
+        &module,
+        &[
+            "--hem-answer",
+            "25",
+            "--hem-answer",
+            "Enter",
+            "--hem-answer",
+            "Esc",
+        ],
+        &file,
+    ));
+
+    assert_eq!(output["result"], 27, "{output}");
+    assert_eq!(output["exchanges"][0]["service"], "Menu", "{output}");
+    assert_eq!(
+        output["exchanges"][1]["text"][0], "First prompt in one invocation",
+        "{output}"
+    );
+    assert_eq!(
+        output["exchanges"][2]["text"][0], "Second prompt in one invocation",
+        "{output}"
+    );
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}
+
 /// Replace the only occurrence of `old` in `bytes` with `new` of the same length.
 fn replace_once(bytes: &mut [u8], old: &[u8], new: &[u8]) {
     assert_eq!(old.len(), new.len());

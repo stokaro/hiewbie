@@ -58,6 +58,7 @@ in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,
+reentrant dispatch of the same installed host callback through guest code,
 `.hem` name preservation, bounded `DLL_PROCESS_DETACH` execution before a
 portable machine is discarded, the x86 and SSE operations reached by invoking the
 generated fixture (including complete `SETcc` and 32-bit `CMOVcc`), bounded

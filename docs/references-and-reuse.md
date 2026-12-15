@@ -27,7 +27,8 @@ implementation choices; they are not evidence that hiewbie already implements it
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
   supplies checked execution limits, safe reusable guest-call packets,
-  bounded host-to-guest `_cdecl` callbacks, and the
+  bounded host-to-guest `_cdecl` callbacks including one reentry into the same
+  installed host callback, and the
   loader/interpreter corrections reached by invoking the generated HEM fixture,
   including complete `SETcc` and 32-bit `CMOVcc`, plus legacy scalar `MOVSD`
   semantics, exact `NEG` condition flags, the required XMM moves and packed

@@ -559,10 +559,12 @@ only macOS arm64 currently has passing public-module workflows. The child
 provides a hard failure and user-cancellation boundary. On native Unix
 frontends, registration is polled in bounded steps behind a visible
 stage-and-time dialog; Escape stops and waits for the child before returning to
-the catalog. Automatic parent execution remains open. Qualification remains
-identity-bound and limited to the recorded workflows; other platform/module
-combinations, the browser worker, repeated prompts, and recursive callbacks
-that re-enter HiewGate remain open. The
+the catalog. Automatic parent execution remains open. The generated fixture
+qualifies two sequential dialogs in one portable child invocation and one
+nested HiewGate entry from a registered guest callback; a third gateway depth
+and a second nested callback are rejected. Qualification remains identity-bound
+and limited to the recorded workflows; other platform/module combinations, the
+browser worker, and deeper callback patterns remain open. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.
 

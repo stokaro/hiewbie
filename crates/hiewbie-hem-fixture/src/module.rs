@@ -667,6 +667,8 @@ type Unload = unsafe extern "C" fn() -> i32;
 
 static GATE: AtomicU32 = AtomicU32::new(0);
 static HANDLE: AtomicI32 = AtomicI32::new(0);
+/// Makes one menu-line callback re-enter HiewGate while Menu is active.
+static NESTED_GATE_ONCE: AtomicU32 = AtomicU32::new(0);
 /// The SDK and HIEW versions the host reported, as four bytes.
 static HOST_VERSION: AtomicU32 = AtomicU32::new(0);
 
@@ -831,6 +833,13 @@ fn message(title: &str, text: &str) -> i32 {
         .u32(12, address(title.as_ptr()))
         .u32(16, address(text.as_ptr()))
         .call()
+}
+
+/// Issues two editor-owned prompts before returning to the module menu.
+fn two_messages() -> i32 {
+    let first = message(" First prompt ", "First prompt in one invocation");
+    let second = message(" Second prompt ", "Second prompt in one invocation");
+    if first < 0 { first } else { second }
 }
 
 fn set_error(text: &str) -> i32 {
@@ -1378,6 +1387,7 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         .u32(44, address(empty.as_ptr()))
         .u32(52, address(menu_line as *const ()))
         .u32(56, MENU_CALLBACK_DATA);
+    NESTED_GATE_ONCE.store(1, Ordering::SeqCst);
     let item = menu.call();
     if menu.get_u32(48) == FNKEY_F2 {
         return report(&data, flags);
@@ -1412,13 +1422,14 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         22 => hook_console_output(),
         23 => hook_console_input(),
         24 => hook_input_and_ask(),
+        25 => two_messages(),
         _ => OK,
     }
 }
 
 const MENU_CALLBACK_DATA: u32 = 0x4845_4D21;
 
-static MENU_ITEMS: [&[u8]; 24] = [
+static MENU_ITEMS: [&[u8]; 25] = [
     b"XOR the block\0",
     b"Find text\0",
     b"Report\0",
@@ -1443,6 +1454,7 @@ static MENU_ITEMS: [&[u8]; 24] = [
     b"Hook console output\0",
     b"Hook console input\0",
     b"Hook console input and ask\0",
+    b"Ask twice\0",
 ];
 
 /// Supplies one menu line while the HEM gateway call is suspended.
@@ -1453,6 +1465,13 @@ unsafe extern "C" fn menu_line(index: i32, data: u32) -> u32 {
     let Ok(index) = usize::try_from(index) else {
         return 0;
     };
+    if index == 0 && NESTED_GATE_ONCE.load(Ordering::SeqCst) != 0 {
+        NESTED_GATE_ONCE.store(0, Ordering::SeqCst);
+        let mut nested = Packet::new(GET_DATA, 832);
+        if nested.call() < 0 {
+            return 0;
+        }
+    }
     MENU_ITEMS
         .get(index)
         .map_or(0, |item| address(item.as_ptr()))

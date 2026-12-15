@@ -343,6 +343,37 @@ fn the_fixture_runs_from_f11_and_its_edit_is_one_undo_step() {
     assert_eq!(bytes(&mut ui), original);
 }
 
+#[test]
+fn one_f11_run_may_show_two_module_prompts_in_sequence() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original = b"two prompts leave this document unchanged".to_vec();
+    let (_directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    alt(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    for _ in 1..25 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let first = screen(&mut ui, 100, 30);
+    assert!(first.contains("First prompt in one invocation"), "{first}");
+
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let second = screen(&mut ui, 100, 30);
+    assert!(
+        second.contains("Second prompt in one invocation"),
+        "{second}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    run_until_settled(&mut ui);
+    assert_eq!(bytes(&mut ui), original);
+}
+
 /// The color and underline of the cell that shows byte `index` of the Hex
 /// row whose address is `row`, such as `00000040:` or `.00400030:`.
 fn hex_cell<S: ByteSource>(
