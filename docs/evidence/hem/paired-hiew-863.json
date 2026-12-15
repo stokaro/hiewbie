@@ -32,11 +32,11 @@
       ],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
-          "hiewbie": true
+          "hiewbie": false
         },
         "process_succeeded": {
           "hiew": true,
@@ -44,7 +44,7 @@
         },
         "reached_requested_state": {
           "hiew": true,
-          "hiewbie": true
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -122,10 +122,12 @@
           "action": "Enter",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible"
+            "pe-entry-confirmation",
+            "legacy-yes-no-controls",
+            "registered-module-title-visible",
+            "exchange-0-line-0-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-enter-escape-controls",
             "editor-view"
           ],
           "cursor_equal": false
@@ -483,7 +485,7 @@
             {
               "action": "Enter",
               "cursor": [
-                79,
+                64,
                 24
               ],
               "geometry": [
@@ -491,11 +493,7 @@
                 25
               ],
               "tokens": [
-                "pe-entry-confirmation",
-                "legacy-yes-no-controls",
-                "hiewbie-enter-escape-controls",
-                "editor-view",
-                "exchange-0-line-0-visible"
+                "editor-view"
               ]
             },
             {
@@ -2999,8 +2997,8 @@
       },
       "semantic_summary": {
         "exact_frames": 0,
-        "geometry_theme_only_frames": 16,
-        "semantic_difference_frames": 2,
+        "geometry_theme_only_frames": 15,
+        "semantic_difference_frames": 3,
         "first_divergent_step": 15
       },
       "frame_diffs": [
@@ -3132,27 +3130,29 @@
           "action": "Enter",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-version-visible",
-            "exchange-0-title-visible",
             "exchange-0-line-0-visible",
             "exchange-0-line-1-visible",
             "exchange-0-line-2-visible",
             "exchange-0-line-3-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
         {
           "action": "Escape",
-          "kind": "geometry-theme-only",
+          "kind": "semantic",
           "hiew_only": [],
-          "hiewbie_only": [],
+          "hiewbie_only": [
+            "hiewbie-extension-catalog",
+            "hiewbie-hem-load-control",
+            "hiewbie-hem-rescan-control",
+            "hiewbie-hem-unload-control",
+            "registered-module-title-visible",
+            "registered-module-version-visible",
+            "exchange-0-title-visible"
+          ],
           "cursor_equal": false
         }
       ],
@@ -3731,18 +3731,16 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control",
-                "registered-module-title-visible"
+                "registered-module-title-visible",
+                "registered-module-version-visible",
+                "exchange-0-title-visible"
               ]
             },
             {
               "action": "Escape",
               "cursor": [
-                78,
+                64,
                 24
               ],
               "geometry": [
@@ -3750,7 +3748,14 @@
                 25
               ],
               "tokens": [
-                "editor-view"
+                "hiewbie-extension-catalog",
+                "editor-view",
+                "hiewbie-hem-load-control",
+                "hiewbie-hem-rescan-control",
+                "hiewbie-hem-unload-control",
+                "registered-module-title-visible",
+                "registered-module-version-visible",
+                "exchange-0-title-visible"
               ]
             }
           ]
@@ -3787,11 +3792,11 @@
       ],
       "input": "data.bin",
       "execution_oracle": {
-        "equal": false,
+        "equal": true,
         "mandatory": true,
         "sides": {
           "hiew": true,
-          "hiewbie": false
+          "hiewbie": true
         },
         "process_succeeded": {
           "hiew": true,
@@ -3799,7 +3804,7 @@
         },
         "reached_requested_state": {
           "hiew": true,
-          "hiewbie": false
+          "hiewbie": true
         }
       },
       "byte_oracle": {
@@ -3938,45 +3943,36 @@
         {
           "action": "Enter",
           "kind": "semantic",
-          "hiew_only": [
-            "exchange-0-line-0-visible"
-          ],
+          "hiew_only": [],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
             "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "exchange-0-line-1-visible",
+            "exchange-0-line-2-visible",
+            "exchange-0-line-4-visible"
           ],
           "cursor_equal": false
         },
         {
           "action": "Home",
           "kind": "semantic",
-          "hiew_only": [
-            "exchange-0-line-0-visible"
-          ],
+          "hiew_only": [],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
             "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "exchange-0-line-1-visible",
+            "exchange-0-line-2-visible",
+            "exchange-0-line-4-visible"
           ],
           "cursor_equal": false
         },
         {
           "action": "Down",
           "kind": "semantic",
-          "hiew_only": [
-            "exchange-0-line-0-visible"
-          ],
+          "hiew_only": [],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
             "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "exchange-0-line-1-visible",
+            "exchange-0-line-2-visible",
+            "exchange-0-line-4-visible"
           ],
           "cursor_equal": false
         },
@@ -3985,10 +3981,6 @@
           "kind": "semantic",
           "hiew_only": [],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control",
             "registered-module-title-visible",
             "exchange-0-title-visible"
           ],
@@ -4600,13 +4592,13 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control",
                 "registered-module-title-visible",
-                "exchange-0-title-visible"
+                "exchange-0-title-visible",
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible",
+                "exchange-0-line-4-visible"
               ]
             },
             {
@@ -4620,33 +4612,33 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control",
                 "registered-module-title-visible",
-                "exchange-0-title-visible"
+                "exchange-0-title-visible",
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible",
+                "exchange-0-line-4-visible"
               ]
             },
             {
               "action": "Down",
               "cursor": [
-                69,
-                13
+                74,
+                10
               ],
               "geometry": [
                 80,
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control",
                 "registered-module-title-visible",
-                "exchange-0-title-visible"
+                "exchange-0-title-visible",
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible",
+                "exchange-0-line-4-visible"
               ]
             },
             {
@@ -4660,11 +4652,7 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control",
                 "registered-module-title-visible",
                 "exchange-0-title-visible"
               ]
@@ -9899,11 +9887,11 @@
       ],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": false,
+        "equal": true,
         "mandatory": true,
         "sides": {
           "hiew": true,
-          "hiewbie": false
+          "hiewbie": true
         },
         "process_succeeded": {
           "hiew": true,
@@ -9911,7 +9899,7 @@
         },
         "reached_requested_state": {
           "hiew": true,
-          "hiewbie": false
+          "hiewbie": true
         }
       },
       "byte_oracle": {
@@ -10073,17 +10061,10 @@
           "action": "Enter",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-0-line-0-visible",
-            "exchange-0-line-1-visible",
-            "exchange-0-line-2-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -10091,17 +10072,10 @@
           "action": "Home",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-0-line-0-visible",
-            "exchange-0-line-1-visible",
-            "exchange-0-line-2-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -10109,17 +10083,10 @@
           "action": "Down",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-0-line-0-visible",
-            "exchange-0-line-1-visible",
-            "exchange-0-line-2-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -10127,17 +10094,10 @@
           "action": "Down",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-0-line-0-visible",
-            "exchange-0-line-1-visible",
-            "exchange-0-line-2-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -10145,15 +10105,11 @@
           "action": "Enter",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-1-line-0-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "hiewbie-enter-escape-controls",
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -10162,10 +10118,7 @@
           "kind": "semantic",
           "hiew_only": [],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "registered-module-title-visible"
           ],
           "cursor_equal": false
         }
@@ -10887,11 +10840,10 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible"
               ]
             },
             {
@@ -10905,47 +10857,44 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible"
               ]
             },
             {
               "action": "Down",
               "cursor": [
-                69,
-                13
+                74,
+                11
               ],
               "geometry": [
                 80,
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible"
               ]
             },
             {
               "action": "Down",
               "cursor": [
-                69,
-                13
+                74,
+                12
               ],
               "geometry": [
                 80,
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible"
               ]
             },
             {
@@ -10959,11 +10908,9 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
+                "hiewbie-enter-escape-controls",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-1-line-0-visible"
               ]
             },
             {
@@ -10977,11 +10924,8 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "registered-module-title-visible"
               ]
             }
           ]
@@ -11014,11 +10958,11 @@
       ],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": false,
+        "equal": true,
         "mandatory": true,
         "sides": {
           "hiew": true,
-          "hiewbie": false
+          "hiewbie": true
         },
         "process_succeeded": {
           "hiew": true,
@@ -11026,7 +10970,7 @@
         },
         "reached_requested_state": {
           "hiew": true,
-          "hiewbie": false
+          "hiewbie": true
         }
       },
       "byte_oracle": {
@@ -11188,17 +11132,10 @@
           "action": "Enter",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-0-line-0-visible",
-            "exchange-0-line-1-visible",
-            "exchange-0-line-2-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -11206,17 +11143,10 @@
           "action": "Home",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-0-line-0-visible",
-            "exchange-0-line-1-visible",
-            "exchange-0-line-2-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -11224,17 +11154,10 @@
           "action": "Down",
           "kind": "semantic",
           "hiew_only": [
-            "registered-module-title-visible",
-            "exchange-0-line-0-visible",
-            "exchange-0-line-1-visible",
-            "exchange-0-line-2-visible"
+            "registered-module-title-visible"
           ],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "editor-view",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "editor-view"
           ],
           "cursor_equal": false
         },
@@ -11243,10 +11166,7 @@
           "kind": "semantic",
           "hiew_only": [],
           "hiewbie_only": [
-            "hiewbie-extension-catalog",
-            "hiewbie-hem-load-control",
-            "hiewbie-hem-rescan-control",
-            "hiewbie-hem-unload-control"
+            "registered-module-title-visible"
           ],
           "cursor_equal": false
         }
@@ -11936,11 +11856,10 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible"
               ]
             },
             {
@@ -11954,29 +11873,27 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible"
               ]
             },
             {
               "action": "Down",
               "cursor": [
-                69,
-                13
+                74,
+                11
               ],
               "geometry": [
                 80,
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "exchange-0-line-0-visible",
+                "exchange-0-line-1-visible",
+                "exchange-0-line-2-visible"
               ]
             },
             {
@@ -11990,11 +11907,8 @@
                 25
               ],
               "tokens": [
-                "hiewbie-extension-catalog",
                 "editor-view",
-                "hiewbie-hem-load-control",
-                "hiewbie-hem-rescan-control",
-                "hiewbie-hem-unload-control"
+                "registered-module-title-visible"
               ]
             }
           ]

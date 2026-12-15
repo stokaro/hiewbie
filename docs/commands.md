@@ -3538,15 +3538,21 @@ prove that neither side changed the input. Only scenarios present in the
 retained evidence are qualified; the list is not a blanket claim about all
 paths through those modules or every Windows file-lock source.
 
-The [paired Windows 10 baseline](evidence/hem/paired-hiew-863.json) contains
-12 named scenarios. All 12 have equal final bytes, but only four reached their
-requested module action on both sides. Seven reached it only in HIEW, and the
-unlocked F3 edit has no reliable reach marker yet. In this captured candidate,
-several modules remained in the hiewbie catalog after Enter; equal unchanged
-bytes therefore do not establish parity. The record also retains UI differences,
-including HIEW's HEM-only catalog and sharing-violation prompt versus
-hiewbie's combined catalog and status message. A replay with a current
-candidate build is required before qualification.
+The [paired Windows 10 replay](evidence/hem/paired-hiew-863.json) uses the
+packaged hiewbie candidate from `e3eee91b` and its matching portable child.
+It contains 12 named scenarios. All 12 have equal final bytes, including the
+same changed entrypoint byte in `pe-entry` and the same 16 changed block bytes
+in `xor`. Six scenarios satisfy both sides' required visible-state markers;
+five lack a required marker on the hiewbie side, and the unlocked F3 edit has
+no reliable marker on either side. The accepted entrypoint edit reached the
+same final bytes, but the candidate capture did not show HIEW's confirmation
+state, so the execution oracle still marks that scenario as a mismatch. The
+record retains the first semantic divergence, including the HEM-only catalog
+and sharing-violation prompt in HIEW versus hiewbie's combined catalog and
+different locked-file feedback. Equal unchanged bytes in the other scenarios
+do not establish module parity. This replay qualifies the stated byte
+comparisons on these generated inputs, not the differing UI workflows or
+unrecorded paths through the modules.
 
 CI cannot run the licensed side. It instead exercises the same reducer and
 failure rule with generated fake sides:
