@@ -39,6 +39,16 @@ pub(crate) const HELPER_NAME: &str = "hiewbie-hem-portable-host";
 /// Names another helper, for tests and for running a module from a checkout.
 pub(crate) const HELPER_VARIABLE: &str = "HIEWBIE_HEM_HOST";
 
+/// Whether one selected helper is the restricted interpreter child.
+///
+/// Windows normally packages the native 32-bit helper, but tests and explicit
+/// checkout runs may select the portable child. Its protocol always starts
+/// with the same versioned resource policy, independent of the parent OS.
+pub(crate) fn is_portable_helper(path: &Path) -> bool {
+    path.file_stem()
+        .is_some_and(|name| name == "hiewbie-hem-portable-host")
+}
+
 /// How long a module may take to load.
 const LOAD_TIME: Duration = Duration::from_secs(20);
 
@@ -140,25 +150,10 @@ impl LoadingSession {
         if let Ok(editor) = std::env::current_exe() {
             process.env(wire::EDITOR_VARIABLE, editor);
         }
-        #[cfg(not(windows))]
-        process
-            .arg(hiewbie_hem::portable::ARGUMENT)
-            .arg(policy.encode().map_err(|error| error.to_string())?);
-        #[cfg(windows)]
-        {
-            // The product uses the native helper on Windows. The generated
-            // fixture regressions deliberately replace it with the portable
-            // child so the frontend protocol is exercised on the MSVC runner.
-            // That debug-only child still requires the same versioned policy
-            // preamble as every packaged Unix child.
-            #[cfg(debug_assertions)]
-            if std::env::var_os("HIEWBIE_PORTABLE_HEM_TEST_GENERATED_FIXTURE").is_some() {
-                process
-                    .arg(hiewbie_hem::portable::ARGUMENT)
-                    .arg(policy.encode().map_err(|error| error.to_string())?);
-            }
-            #[cfg(not(debug_assertions))]
-            let _ = policy;
+        if is_portable_helper(helper) {
+            process
+                .arg(hiewbie_hem::portable::ARGUMENT)
+                .arg(policy.encode().map_err(|error| error.to_string())?);
         }
         process
             .arg(&module)
@@ -1354,6 +1349,17 @@ pub(crate) fn failure(result: i32, error: Option<&str>) -> String {
 mod tests {
     use super::*;
     use hiewbie_core::MemorySource;
+
+    #[test]
+    fn a_portable_helper_always_gets_the_portable_policy_preamble() {
+        assert!(is_portable_helper(Path::new(
+            "hiewbie-hem-portable-host.exe"
+        )));
+        assert!(is_portable_helper(Path::new(
+            "/package/hiewbie-hem-portable-host"
+        )));
+        assert!(!is_portable_helper(Path::new("hiewbie-hem-host.exe")));
+    }
 
     #[cfg(unix)]
     #[test]

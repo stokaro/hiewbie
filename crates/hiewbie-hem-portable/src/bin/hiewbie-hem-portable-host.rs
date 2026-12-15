@@ -1,4 +1,4 @@
-//! Runs one qualified original HEM module in the portable interpreter process.
+//! Runs one original HEM module in the portable interpreter process.
 //!
 //! The parent editor can stop this process while a guest call or a gateway
 //! answer is pending. The child also enforces its active-execution and reply
@@ -8,13 +8,14 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{self, ExitCode};
 use std::rc::Rc;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -24,7 +25,7 @@ use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
 #[cfg(debug_assertions)]
 use hiewbie_hem_portable::Win32Profile;
-use hiewbie_hem_portable::{GatewayExchange, Limits, OriginalModule, Runtime};
+use hiewbie_hem_portable::{GatewayExchange, Limits, Runtime};
 use retrowin32::trace;
 use sha2::{Digest, Sha256};
 
@@ -38,10 +39,12 @@ const ACTIVE_EXECUTION_TIME: Duration = Duration::from_secs(120);
 // A user may legitimately leave a gateway dialog open. Bound that wait
 // separately so it does not consume guest execution time or live forever.
 const GATEWAY_REPLY_TIME: Duration = Duration::from_secs(600);
+const QUALIFICATION_TRACE_VARIABLE: &str = "HIEWBIE_HEM_QUALIFICATION_TRACE";
 #[cfg(debug_assertions)]
 // Test binaries use this path to drive the generated, unredistributed fixture
-// through the real child protocol. Release children accept only hash-qualified
-// original modules.
+// through its narrower fixture profile. Release children admit any validated
+// PE32 x86 HEM image under the generic restricted policy; exact hashes carry
+// qualification evidence, not additional authority.
 const GENERATED_FIXTURE_VARIABLE: &str = "HIEWBIE_PORTABLE_HEM_TEST_GENERATED_FIXTURE";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -525,8 +528,7 @@ fn run() -> ExitCode {
             .and_then(Runtime::initialize)
             .map_err(|error| error.to_string());
         }
-        let profile = OriginalModule::identify(&primary_bytes)
-            .ok_or_else(|| "the module has no qualified portable HEM profile".to_owned())?;
+        let primary_name = module_name(Path::new(&path)).into_owned();
         let mut aggregate_bytes = primary_bytes.len() as u64;
         let mut peers = Vec::new();
         for path in paths {
@@ -547,19 +549,23 @@ fn run() -> ExitCode {
             aggregate_bytes = aggregate_bytes
                 .checked_add(bytes.len() as u64)
                 .expect("module_bytes enforces the aggregate limit");
-            let peer = OriginalModule::identify(&bytes)
-                .ok_or_else(|| "a peer module has no qualified portable HEM profile".to_owned())?;
-            peers.push((peer, bytes));
+            let name = Path::new(&path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| "a peer module file name is unavailable".to_owned())?
+                .to_owned();
+            peers.push((name, bytes));
         }
         let exchange = ProtocolExchange {
             channel: Rc::clone(&channel),
             watchdog: execution.clone(),
         };
-        Runtime::with_original_peers_policy(
-            profile,
+        Runtime::with_restricted_peers_policy(
+            &primary_name,
             primary_bytes,
             peers,
-            Limits::for_original_module(profile),
+            Limits::for_portable_module(),
             policy,
             exchange,
         )
@@ -613,6 +619,15 @@ fn run() -> ExitCode {
                                 return ExitCode::from(PROTOCOL_FAILURE);
                             }
                         }
+                        // Some legacy modules do not publish an unload
+                        // callback. The editor may retire their child after
+                        // the command, so retain the qualification trace at
+                        // the completed command boundary as well.
+                        if let Err(error) = write_qualification_trace(&loaded) {
+                            let _ = channel.borrow_mut().send(&FromHelper::Note(format!(
+                                "cannot write portable HEM qualification trace: {error}"
+                            )));
+                        }
                         let returned = FromHelper::Returned {
                             result,
                             actions,
@@ -628,6 +643,8 @@ fn run() -> ExitCode {
                         let _ = channel
                             .borrow_mut()
                             .send(&FromHelper::Note(error.to_string()));
+                        let _ = execution.active(|| loaded.unload());
+                        let _ = write_qualification_trace(&loaded);
                         return ExitCode::from(MODULE_FAILURE);
                     }
                 }
@@ -643,6 +660,11 @@ fn run() -> ExitCode {
                         status::ERROR
                     }
                 };
+                if let Err(error) = write_qualification_trace(&loaded) {
+                    let _ = channel.borrow_mut().send(&FromHelper::Note(format!(
+                        "cannot write portable HEM qualification trace: {error}"
+                    )));
+                }
                 let _ = channel.borrow_mut().send(&FromHelper::Unloaded { result });
                 return ExitCode::SUCCESS;
             }
@@ -651,6 +673,7 @@ fn run() -> ExitCode {
             }
             None => {
                 let _ = execution.active(|| loaded.unload());
+                let _ = write_qualification_trace(&loaded);
                 return ExitCode::SUCCESS;
             }
         }
@@ -661,8 +684,49 @@ fn write_trace(record: &trace::Record) {
     eprintln!("{}/{}", record.context, record.msg);
 }
 
+static QUALIFICATION_WIN32_TRACE: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
+
+fn record_qualification_win32(record: &trace::Record) {
+    let function = record
+        .msg
+        .split_once('(')
+        .map_or(record.msg.as_str(), |item| item.0);
+    let entry = format!("win32\t{}\t{function}", record.context);
+    QUALIFICATION_WIN32_TRACE
+        .get_or_init(|| Mutex::new(BTreeSet::new()))
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .insert(entry);
+}
+
+fn write_qualification_trace(loaded: &hiewbie_hem_portable::Loaded) -> io::Result<()> {
+    let Some(path) = std::env::var_os(QUALIFICATION_TRACE_VARIABLE) else {
+        return Ok(());
+    };
+    let mut entries: BTreeSet<String> = loaded
+        .gateway_trace()
+        .into_iter()
+        .map(|event| format!("hem\t{}\t{}\t{}", event.module, event.phase, event.service))
+        .collect();
+    if let Some(win32) = QUALIFICATION_WIN32_TRACE.get() {
+        entries.extend(
+            win32
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .iter()
+                .cloned(),
+        );
+    }
+    let mut text = entries.into_iter().collect::<Vec<_>>().join("\n");
+    text.push('\n');
+    std::fs::write(path, text)
+}
+
 fn main() -> ExitCode {
-    if let Ok(scheme) = std::env::var("HIEWBIE_HEM_TRACE") {
+    if std::env::var_os(QUALIFICATION_TRACE_VARIABLE).is_some() {
+        trace::set_output(record_qualification_win32);
+        trace::set_scheme("^*");
+    } else if let Ok(scheme) = std::env::var("HIEWBIE_HEM_TRACE") {
         trace::set_output(write_trace);
         trace::set_scheme(&scheme);
     }

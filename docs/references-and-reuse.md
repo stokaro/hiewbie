@@ -35,14 +35,14 @@ implementation choices; they are not evidence that hiewbie already implements it
   integer-to-double conversion and scalar double addition, `LFENCE`, Boolean,
   comparison, and shuffle operations, checked external-PE preflight, an
   internal fibers API-set redirect, bounded DLL process-detach lifecycle, and
-  bounded Win32 shim dispatch that
-  rejects services outside the host-selected profile before entering a handler.
-  Hiewbie admits a qualified original module only after matching its bytes to
-  the exact public inventory identity; each profile supplies its own HEM and
-  Win32 service allowlists. Nine exact identities cover PeEntryPointHere,
-  XorBlock, four dosprog modules, Kiewtai, and the SDK Sample1/Sample2 pair.
-  Generated fixture runtime services are added only by its separate named
-  profile. The fork also exposes bounded guest clipboard allocations to the
+  bounded Win32 shim dispatch that rejects services outside hiewbie's generic
+  restricted policy before entering a handler. Artifact identity does not
+  select an allowlist: every validated PE32 x86 HEM image gets the same checked
+  HEM gateway, safe Win32 shim union, resource ceilings, and host-authority
+  denials. Nine exact identities separately carry qualification evidence for
+  PeEntryPointHere, XorBlock, four dosprog modules, Kiewtai, and the SDK
+  Sample1/Sample2 pair; other validated images are explicitly best effort.
+  The fork also exposes bounded guest clipboard allocations to the
   child host without granting the guest access to the native clipboard, and
   records live guest-heap allocations so exhaustion and invalid frees return
   Win32 failure values without panicking or trusting guest header bytes. Its

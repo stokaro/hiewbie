@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Prepare and replay every exact portable HEM qualification profile.
+
+Qualification is evidence, not an admission list.  This script runs immutable
+public artifacts through the same generic restricted runtime used by
+best-effort modules, checks one complete scenario per artifact, and compares
+the reached HEM and Win32 operations with the reviewed baseline.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_hem_qualification_trace as trace_check
+import hem_windows_reference as reference
+
+ROOT = Path(__file__).resolve().parents[1]
+RECORD = ROOT / "docs/evidence/hem/portable-qualified-traces.json"
+VARIANTS = (
+    "dosprog-goto",
+    "dosprog-block",
+    "dosprog-bl-md5",
+    "dosprog-mbytes2",
+    "taviso-kiewtai",
+    "hiew-sdk-samples",
+)
+ARCHIVES = {
+    "PeEntryPointHere.hem": (
+        "https://www.hiew.ru/files/PeEntryPointHere105.zip",
+        "d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9",
+        "PeEntryPointHere.hem",
+    ),
+    "XorBlock.hem": (
+        "https://www.hiew.ru/files/XorBlock.zip",
+        "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced",
+        "XorBlock.hem",
+    ),
+}
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def kiewtai_pe() -> bytes:
+    """The small two-section PE32 fixture used by the Kiewtai regressions."""
+    image = bytearray(0xA00)
+    image[0:2] = b"MZ"
+    struct.pack_into("<I", image, 0x3C, 0x80)
+    image[0x80:0x84] = b"PE\0\0"
+    struct.pack_into("<HHIIIHH", image, 0x84, 0x014C, 2, 0, 0, 0, 0xE0, 0x0102)
+    optional = 0x98
+    struct.pack_into("<H", image, optional, 0x010B)
+    for at, value in ((4, 0x400), (16, 0x1000), (20, 0x1000), (28, 0x0040_0000),
+                      (32, 0x1000), (36, 0x200), (40, 6), (48, 6), (56, 0x3000),
+                      (60, 0x400), (92, 16)):
+        struct.pack_into("<I", image, optional + at, value)
+    struct.pack_into("<H", image, optional + 68, 3)
+    sections = optional + 0xE0
+    for index, (name, virtual, address, size, offset, flags) in enumerate((
+        (b".text\0\0\0", 0x300, 0x1000, 0x400, 0x400, 0x6000_0020),
+        (b".rdata\0\0", 0x100, 0x2000, 0x200, 0x800, 0x4000_0040),
+    )):
+        at = sections + 40 * index
+        image[at:at + 8] = name
+        struct.pack_into("<IIII", image, at + 8, virtual, address, size, offset)
+        struct.pack_into("<I", image, at + 36, flags)
+    return bytes(image)
+
+
+def fetch(url: str, expected: str, path: Path) -> None:
+    if path.is_file() and sha256(path.read_bytes()) == expected:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(url, timeout=120) as response:
+        data = response.read()
+    if sha256(data) != expected:
+        raise SystemExit(f"{url}: downloaded SHA-256 does not match the pinned archive")
+    path.write_bytes(data)
+
+
+def prepare(cache: Path, arcforge: Path | None) -> None:
+    modules = cache / "qualification-modules"
+    modules.mkdir(parents=True, exist_ok=True)
+    for output, (url, digest, member) in ARCHIVES.items():
+        archive = cache / "qualification-archives" / Path(url).name
+        fetch(url, digest, archive)
+        with zipfile.ZipFile(archive) as bundle:
+            data = bundle.read(member)
+        (modules / output).write_bytes(data)
+    base = ["python3", str(ROOT / "scripts/hem_corpus.py")]
+    selected = [item for variant in VARIANTS for item in ("--variant", variant)]
+    subprocess.run([*base, "fetch", "--cache", str(cache), *selected], check=True)
+    command = [*base, "prepare", "--cache", str(cache), *selected]
+    if arcforge is not None:
+        command += ["--arcforge", str(arcforge)]
+    subprocess.run(command, check=True)
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    description: str
+    modules: tuple[tuple[str, Path], ...]
+    arguments: tuple[str, ...]
+    input_name: str
+
+
+def profiles(cache: Path) -> tuple[Profile, ...]:
+    variants = cache / "variants"
+    fixed = cache / "qualification-modules"
+    return (
+        Profile("hiew-pe-entry-point-here", "accept setting the PE entry point at file offset 500",
+                (("PeEntryPointHere.hem", fixed / "PeEntryPointHere.hem"),),
+                ("--mode", "code", "--offset", "500", "--hem-answer", "y"), "pe.exe"),
+        Profile("hiew-xor-block", "XOR the marked block by FF",
+                (("XorBlock.hem", fixed / "XorBlock.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "hex:FF"), "data.bin"),
+        Profile("dosprog-goto-pe-header", "select the PE header from GOTO's menu",
+                (("GOTO.HEM", variants / "dosprog-goto/GOTO.HEM"),),
+                ("--mode", "code", "--hem-answer", "2"), "pe.exe"),
+        Profile("dosprog-block-xor", "XOR the marked block by 5A",
+                (("BLOCK.HEM", variants / "dosprog-block/BLOCK.HEM"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "1",
+                 "--hem-answer", "hex:5A"), "data.bin"),
+        Profile("dosprog-block-md5", "calculate MD5 for the marked block",
+                (("BL_MD5.HEM", variants / "dosprog-bl-md5/BL_MD5.HEM"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "Esc"), "data.bin"),
+        Profile("dosprog-mbytes2-c", "copy the marked block as C bytes",
+                (("MBYTES2.HEM", variants / "dosprog-mbytes2/MBYTES2.HEM"),),
+                ("--mode", "hex", "--extension-block", "0:40", "--hem-answer", "1",
+                 "--hem-answer", "1"), "data.bin"),
+        Profile("taviso-kiewtai-pe", "MicrosoftPe parser over the generated two-section PE32 input",
+                (("kiewtai.hem", variants / "taviso-kiewtai/kiewtai.hem"),),
+                ("--mode", "hex", "--hem-answer", "69", "--hem-answer", "Esc",
+                 "--hem-answer", "Esc", "--hem-answer", "Esc"), "kiewtai.exe"),
+        Profile("hiew-sdk-hem2hem", "Sample1 calls Sample2 through Hem2Hem",
+                (("Sample1.hem", variants / "hiew-sdk-samples/Compliled/Sample1.hem"),
+                 ("Sample2.hem", variants / "hiew-sdk-samples/Compliled/Sample2.hem")),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "4",
+                 "--hem-answer", "Enter"), "data.bin"),
+    )
+
+
+def validate(profile: Profile, report: dict) -> None:
+    if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
+        raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
+    if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
+        raise ValueError(f"{profile.name}: no reviewed edit was proposed")
+    if profile.name in {"hiew-xor-block", "dosprog-block-xor"}:
+        if (report.get("proposed_edit") or {}).get("changed_bytes") != "16":
+            raise ValueError(f"{profile.name}: expected a 16-byte reviewed edit")
+    if profile.name == "dosprog-goto-pe-header" and report.get("set_offset") != "80":
+        raise ValueError(f"{profile.name}: expected file offset 80, got {report.get('set_offset')!r}")
+    if profile.name == "dosprog-block-md5":
+        expected = hashlib.md5(bytes(range(0x10, 0x20))).hexdigest().upper()
+        shown = json.dumps(report.get("exchanges", [])).upper()
+        if expected not in shown:
+            raise ValueError(f"{profile.name}: expected digest {expected} was not shown")
+    if profile.name == "dosprog-mbytes2-c" and not report.get("clipboard"):
+        raise ValueError(f"{profile.name}: no clipboard result was returned")
+    if profile.name == "taviso-kiewtai-pe":
+        if len(report.get("labels") or []) != 93 or len(report.get("colors") or []) != 92:
+            raise ValueError(f"{profile.name}: expected 93 labels and 92 colors")
+    if profile.name == "hiew-sdk-hem2hem":
+        if report.get("hem2hem") != [{"requested": "SAMPLE TWO", "result": 0}]:
+            raise ValueError(f"{profile.name}: Sample2 was not called: {report.get('hem2hem')!r}")
+
+
+def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:
+    for name, path in profile.modules:
+        if not path.is_file():
+            raise SystemExit(f"{profile.name}: prepared module is missing: {path}")
+        shutil.copyfile(path, work / name)
+    inputs = {
+        "data.bin": bytes(range(256)),
+        "pe.exe": reference.pe_input(),
+        "kiewtai.exe": kiewtai_pe(),
+    }
+    target = work / profile.input_name
+    target.write_bytes(inputs[profile.input_name])
+    trace = work / f"{profile.name}.trace"
+    command = [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json"]
+    for peer, _ in profile.modules[1:]:
+        command += ["--hem-peer", str(work / peer)]
+    command += [*profile.arguments, str(target)]
+    environment = os.environ.copy()
+    environment["HIEWBIE_HEM_HOST"] = str(host)
+    environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace)
+    done = subprocess.run(command, cwd=work, env=environment, capture_output=True, timeout=300)
+    if done.returncode != 0:
+        raise ValueError(
+            f"{profile.name}: hiewbie exited {done.returncode}: {done.stderr.decode('utf-8', 'replace')}"
+        )
+    report = json.loads(done.stdout)
+    validate(profile, report)
+    return trace_check.trace_lines(trace), report
+
+
+def replay(arguments: argparse.Namespace) -> None:
+    chosen = profiles(arguments.cache)
+    record = json.loads(RECORD.read_text(encoding="utf-8")) if RECORD.is_file() else {}
+    revision = trace_check.engine_revision()
+    generated: dict[str, dict] = {}
+    failures: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="hem-qualification-") as temporary:
+        root = Path(temporary)
+        for profile in chosen:
+            folder = root / profile.name
+            folder.mkdir()
+            actual, _ = run_profile(profile, arguments.hiewbie.resolve(), arguments.host.resolve(), folder)
+            artifacts = [
+                {"name": name, "sha256": sha256(path.read_bytes())}
+                for name, path in profile.modules
+            ]
+            generated[profile.name] = {
+                "artifacts": artifacts,
+                "scenario": profile.description,
+                "trace": actual,
+            }
+            if not arguments.write_record:
+                problems = trace_check.compare(record, profile.name, actual, revision)
+                if problems:
+                    failures.append(
+                        f"portable HEM qualification drift for {profile.name}:\n" + "\n".join(problems)
+                    )
+            print(f"replayed portable HEM qualification: {profile.name}")
+    if failures:
+        raise SystemExit("\n\n".join(failures))
+    if arguments.write_record:
+        document = {
+            "schema_version": 1,
+            "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
+            "engine": {
+                "repository": "https://github.com/stokaro/retrowin32",
+                "revision": revision,
+            },
+            "profiles": generated,
+        }
+        RECORD.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {RECORD.relative_to(ROOT)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    preparing = commands.add_parser("prepare")
+    preparing.add_argument("--cache", type=Path, required=True)
+    preparing.add_argument("--arcforge", type=Path)
+    running = commands.add_parser("replay")
+    running.add_argument("--cache", type=Path, required=True)
+    running.add_argument("--hiewbie", type=Path, required=True)
+    running.add_argument("--host", type=Path, required=True)
+    running.add_argument("--write-record", action="store_true")
+    arguments = parser.parse_args()
+    if arguments.command == "prepare":
+        prepare(arguments.cache, arguments.arcforge)
+    else:
+        replay(arguments)
+
+
+if __name__ == "__main__":
+    main()

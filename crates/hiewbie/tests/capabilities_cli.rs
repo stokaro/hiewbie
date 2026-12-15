@@ -52,12 +52,18 @@ fn the_hem_entry_follows_the_helper_that_this_installation_would_start() {
         let limits = with["limitations"].to_string();
         for part in [
             "--run-hem",
-            "identity-bound service profile",
+            "same generic restricted policy",
+            "best effort",
             "failure boundary",
             "PeEntryPointHere",
+            "does not block the user's run",
         ] {
             assert!(limits.contains(part), "{part}: {limits}");
         }
+        assert!(
+            !limits.contains("identity-bound service profile"),
+            "{limits}"
+        );
     }
     assert_eq!(without["status"], "unavailable", "{without}");
     assert_eq!(without["backend"], serde_json::Value::Null);

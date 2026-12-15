@@ -19,6 +19,8 @@ use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark, FileNav
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
 use hiewbie_hem::imports;
 use hiewbie_hem::portable::{self, EffectivePolicy, ResourcePolicy};
+#[cfg(not(windows))]
+use hiewbie_hem::qualification::{Qualification, QualifiedModule};
 use hiewbie_hem::wire::{self, FromHelper, Keys, Reply, Request};
 use ratatui::{
     Frame,
@@ -41,6 +43,11 @@ use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
 
 /// Files examined in one scan of the module folder.
 const MAX_FOLDER_ENTRIES: usize = 1024;
+/// Aggregate bytes preflighted while one portable F11 catalog is scanned.
+/// Entries beyond this UI-work budget remain best effort and are validated
+/// against the configured runtime policy when selected.
+#[cfg(not(windows))]
+const MAX_CATALOG_BYTES: u64 = 64 * 1024 * 1024;
 /// How long one step waits for the helper before the editor draws again.
 const STEP: Duration = Duration::from_millis(20);
 /// Lines of a message, window or menu that fit into the dialog.
@@ -64,6 +71,49 @@ const PASSED_HOOKS: u32 = wire::HOOK_WRITE_OUTPUT_W | wire::HOOK_READ_INPUT_A;
 pub(super) struct HemFile {
     pub(super) path: PathBuf,
     pub(super) file: String,
+    pub(super) availability: HemAvailability,
+}
+
+/// How F11 may offer one original module on this host.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum HemAvailability {
+    #[cfg(windows)]
+    Native,
+    #[cfg(not(windows))]
+    Qualified(QualifiedModule),
+    #[cfg(not(windows))]
+    BestEffort,
+    #[cfg_attr(windows, allow(dead_code))]
+    Unavailable(String),
+}
+
+impl HemAvailability {
+    pub(super) fn row_label(&self) -> &'static str {
+        match self {
+            #[cfg(windows)]
+            Self::Native => "Native",
+            #[cfg(not(windows))]
+            Self::Qualified(_) => "Qualified",
+            #[cfg(not(windows))]
+            Self::BestEffort => "Best effort",
+            Self::Unavailable(_) => "Unavailable",
+        }
+    }
+
+    fn detail(&self) -> String {
+        match self {
+            #[cfg(windows)]
+            Self::Native => "Native HEM module: it runs with your rights, outside any sandbox".into(),
+            #[cfg(not(windows))]
+            Self::Qualified(artifact) => format!(
+                "Qualified portable HEM: exact {} artifact; recorded scenarios retain their evidence",
+                artifact.name()
+            ),
+            #[cfg(not(windows))]
+            Self::BestEffort => "Best effort portable HEM: no parity or support claim; the generic restricted policy applies".into(),
+            Self::Unavailable(reason) => format!("Unavailable: {reason}"),
+        }
+    }
 }
 
 /// The module folder, what it holds, and the saved grants.
@@ -142,7 +192,7 @@ impl HemModules {
         let Some(directory) = &self.directory else {
             return;
         };
-        match list_modules(directory) {
+        match list_modules(directory, &self.policy) {
             Ok(files) => self.files = files,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
@@ -319,16 +369,17 @@ impl HemModules {
             None => {
                 #[cfg(windows)]
                 {
-                    "Native HEM module: it runs with your rights, outside any sandbox".into()
+                    file.availability.detail()
                 }
                 #[cfg(not(windows))]
                 {
                     format!(
-                        "HEM {}/file · {}/total · {} mods · {}/guest",
+                        "HEM {}/file · {}/total · {} mods · {}/guest · {}",
                         budget(self.policy.module_bytes),
                         budget(self.policy.total_module_bytes),
                         self.policy.module_count,
-                        budget(self.policy.memory_bytes)
+                        budget(self.policy.memory_bytes),
+                        file.availability.detail()
                     )
                 }
             }
@@ -336,8 +387,10 @@ impl HemModules {
     }
 }
 
-fn list_modules(directory: &Path) -> std::io::Result<Vec<HemFile>> {
+fn list_modules(directory: &Path, policy: &ResourcePolicy) -> std::io::Result<Vec<HemFile>> {
     let mut files = Vec::new();
+    #[cfg(not(windows))]
+    let mut preflight_bytes = MAX_CATALOG_BYTES;
     for (index, entry) in fs::read_dir(directory)?.enumerate() {
         if index >= MAX_FOLDER_ENTRIES {
             return Err(std::io::Error::other(format!(
@@ -350,9 +403,15 @@ fn list_modules(directory: &Path) -> std::io::Result<Vec<HemFile>> {
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("hem"));
         if is_module && entry.file_type()?.is_file() {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            #[cfg(windows)]
+            let availability = inspect_module(&path, &file, policy);
+            #[cfg(not(windows))]
+            let availability = inspect_module(&path, &file, policy, &mut preflight_bytes);
             files.push(HemFile {
-                file: entry.file_name().to_string_lossy().into_owned(),
+                file,
                 path,
+                availability,
             });
         }
     }
@@ -360,26 +419,24 @@ fn list_modules(directory: &Path) -> std::io::Result<Vec<HemFile>> {
     Ok(files)
 }
 
-/// Reads a module file and checks that Windows can load it into the 32-bit
-/// helper: a PE32 DLL for x86. Missing DLLs show when the helper loads it.
-/// Reads a module file and checks that the helper can load it. The flag says
-/// whether the module is marked compatible with data execution prevention.
+/// Reads and validates one PE32 x86 HEM file under its effective resource
+/// policy. The returned status describes evidence only; it never widens the
+/// runtime's generic restricted authority.
 fn read_module(
-    file: &HemFile,
+    path: &Path,
+    file: &str,
     policy: &ResourcePolicy,
     primary: bool,
-) -> Result<(String, bool, EffectivePolicy), String> {
-    let path = &file.path;
-    let opened = fs::File::open(path).map_err(|error| format!("{}: {error}", file.file))?;
+) -> Result<(String, bool, EffectivePolicy, HemAvailability), String> {
+    let opened = fs::File::open(path).map_err(|error| format!("{file}: {error}"))?;
     let mut bytes = Vec::new();
     opened
         .take(portable::MAX_MODULE_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("{}: {error}", file.file))?;
+        .map_err(|error| format!("{file}: {error}"))?;
     if bytes.len() as u64 > portable::MAX_MODULE_BYTES {
         return Err(format!(
-            "{}: larger than the supported {} MiB implementation limit",
-            file.file,
+            "{file}: larger than the supported {} MiB implementation limit",
             portable::MAX_MODULE_BYTES >> 20
         ));
     }
@@ -387,20 +444,64 @@ fn read_module(
     let effective = policy.effective(&digest, primary);
     if bytes.len() as u64 > effective.module_bytes {
         return Err(format!(
-            "{}: {} bytes, effective per-module limit is {} bytes; increase hem.portable.module_bytes or its artifact override",
-            file.file,
+            "{file}: {} bytes, effective per-module limit is {} bytes; increase hem.portable.module_bytes or its artifact override",
             bytes.len(),
             effective.module_bytes
         ));
     }
-    let image = imports::read(&bytes).map_err(|error| format!("{}: {error}", file.file))?;
+    let image = imports::read(&bytes).map_err(|error| format!("{file}: {error}"))?;
     if image.machine != MACHINE_I386 || !image.is_dll() {
         return Err(format!(
-            "{}: not a 32-bit x86 DLL, which the helper needs",
-            file.file
+            "{file}: not a 32-bit x86 DLL, which the helper needs"
         ));
     }
-    Ok((hex_digest(&digest), image.is_nx_compatible(), effective))
+    #[cfg(windows)]
+    let availability = HemAvailability::Native;
+    #[cfg(not(windows))]
+    let availability = match Qualification::from_digest(&digest) {
+        Qualification::Qualified(artifact) => HemAvailability::Qualified(artifact),
+        Qualification::BestEffort => HemAvailability::BestEffort,
+    };
+    Ok((
+        hex_digest(&digest),
+        image.is_nx_compatible(),
+        effective,
+        availability,
+    ))
+}
+
+#[cfg(windows)]
+fn inspect_module(_path: &Path, _file: &str, _policy: &ResourcePolicy) -> HemAvailability {
+    HemAvailability::Native
+}
+
+#[cfg(not(windows))]
+fn inspect_module(
+    path: &Path,
+    file: &str,
+    policy: &ResourcePolicy,
+    remaining: &mut u64,
+) -> HemAvailability {
+    let length = match fs::metadata(path) {
+        Ok(metadata) => metadata.len(),
+        Err(error) => return HemAvailability::Unavailable(format!("{file}: {error}")),
+    };
+    if length > portable::MAX_MODULE_BYTES {
+        return HemAvailability::Unavailable(format!(
+            "{file}: larger than the supported {} MiB implementation limit",
+            portable::MAX_MODULE_BYTES >> 20
+        ));
+    }
+    if length > *remaining {
+        // Underclaim rather than spend unbounded catalog work or infer
+        // qualification from a file name. Enter hashes and validates the
+        // exact bytes before execution.
+        return HemAvailability::BestEffort;
+    }
+    *remaining -= length;
+    read_module(path, file, policy, true)
+        .map(|(_, _, _, availability)| availability)
+        .unwrap_or_else(HemAvailability::Unavailable)
 }
 
 fn hex_digest(digest: &[u8; 32]) -> String {
@@ -988,13 +1089,18 @@ impl<S: ByteSource> Ui<S> {
         if let Some(reason) = &self.hem.unavailable {
             return Err(reason.clone());
         }
-        let file = self
+        let mut file = self
             .hem
             .files
             .get(index)
             .cloned()
             .ok_or("The module is no longer listed")?;
-        let (sha256, nx_compatible, resources) = read_module(&file, &self.hem.policy, true)?;
+        if let HemAvailability::Unavailable(reason) = &file.availability {
+            return Err(reason.clone());
+        }
+        let (sha256, nx_compatible, resources, availability) =
+            read_module(&file.path, &file.file, &self.hem.policy, true)?;
+        file.availability = availability;
         Ok(if self.hem.granted(&sha256) {
             HemDialog::starting(file)
         } else {
@@ -1225,9 +1331,14 @@ impl<S: ByteSource> Ui<S> {
                         .is_some_and(|stem| stem.eq_ignore_ascii_case(&short_name))
             })
             .cloned();
-        let checked = candidate.map(|file| match read_module(&file, &self.hem.policy, false) {
-            Ok((sha256, _, _)) => Ok((sha256, file)),
-            Err(error) => Err(error),
+        let checked = candidate.map(|mut file| {
+            match read_module(&file.path, &file.file, &self.hem.policy, false) {
+                Ok((sha256, _, _, availability)) => {
+                    file.availability = availability;
+                    Ok((sha256, file))
+                }
+                Err(error) => Err(error),
+            }
         });
         let granted = match &checked {
             Some(Ok((sha256, _))) => self.hem.granted(sha256),
@@ -1924,20 +2035,40 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 ),
             ]);
             #[cfg(not(windows))]
-            body_lines.extend([
-                (
-                    "It is legacy x86 code. A separate restricted interpreter".into(),
-                    false,
-                ),
-                (
-                    "runs only the services qualified for this exact file.".into(),
-                    false,
-                ),
-                (
-                    "A failure stops that helper. Its edits to this document and".into(),
-                    false,
-                ),
-            ]);
+            {
+                body_lines.push((format!("Status: {}", file.availability.row_label()), false));
+                match &file.availability {
+                    HemAvailability::Qualified(artifact) => body_lines.push((
+                        format!(
+                            "Exact {} artifact; recorded scenarios retain evidence.",
+                            artifact.name()
+                        ),
+                        false,
+                    )),
+                    HemAvailability::BestEffort => body_lines.push((
+                        "No parity or support claim for this artifact or scenario.".into(),
+                        false,
+                    )),
+                    HemAvailability::Unavailable(reason) => {
+                        body_lines.push((format!("Unavailable: {reason}"), false))
+                    }
+                }
+                body_lines.extend([
+                    (
+                        "A separate interpreter applies the same bounded, restricted".into(),
+                        false,
+                    ),
+                    (
+                        "policy in either case. A failure stops that helper. Its".into(),
+                        false,
+                    ),
+                    (
+                        "edits to this document and its names wait for your review.".into(),
+                        false,
+                    ),
+                ]);
+            }
+            #[cfg(windows)]
             body_lines.push(("names still wait for your review.".into(), false));
             if *without_dep {
                 body_lines.push((

@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
+  "engine": {
+    "repository": "https://github.com/stokaro/retrowin32",
+    "revision": "c6c479dbd98e6ae6294244ff52dea05dda886125"
+  },
+  "profiles": {
+    "hiew-pe-entry-point-here": {
+      "artifacts": [
+        {
+          "name": "PeEntryPointHere.hem",
+          "sha256": "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47"
+        }
+      ],
+      "scenario": "accept setting the PE entry point at file offset 500",
+      "trace": [
+        "hem\tPeEntryPointHere.hem\texecution\tFileOpenForWrite",
+        "hem\tPeEntryPointHere.hem\texecution\tFileRead",
+        "hem\tPeEntryPointHere.hem\texecution\tFileWrite",
+        "hem\tPeEntryPointHere.hem\texecution\tGetData",
+        "hem\tPeEntryPointHere.hem\texecution\tGlobal2Local",
+        "hem\tPeEntryPointHere.hem\texecution\tMessage"
+      ]
+    },
+    "hiew-xor-block": {
+      "artifacts": [
+        {
+          "name": "XorBlock.hem",
+          "sha256": "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c"
+        }
+      ],
+      "scenario": "XOR the marked block by FF",
+      "trace": [
+        "hem\tXorBlock.hem\texecution\tFileOpenForWrite",
+        "hem\tXorBlock.hem\texecution\tFileRead",
+        "hem\tXorBlock.hem\texecution\tFileWrite",
+        "hem\tXorBlock.hem\texecution\tFreeMemory",
+        "hem\tXorBlock.hem\texecution\tGetData",
+        "hem\tXorBlock.hem\texecution\tGetMemory",
+        "hem\tXorBlock.hem\texecution\tGetStringDual",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/env\tFreeEnvironmentStringsW",
+        "win32\tkernel32/env\tGetEnvironmentStringsW",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tHeapAlloc",
+        "win32\tkernel32/memory\tHeapCreate",
+        "win32\tkernel32/memory\tHeapDestroy",
+        "win32\tkernel32/memory\tHeapFree",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/misc\tGetVersionExA",
+        "win32\tkernel32/misc\tSetHandleCount",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/nls\tWideCharToMultiByte",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue"
+      ]
+    },
+    "dosprog-goto-pe-header": {
+      "artifacts": [
+        {
+          "name": "GOTO.HEM",
+          "sha256": "f57a1b63da1dfa5a690891c8439ecd2978bede8dd3bab95c3aaf577da333b2d9"
+        }
+      ],
+      "scenario": "select the PE header from GOTO's menu",
+      "trace": [
+        "hem\tGOTO.HEM\texecution\tFileOpenForWrite",
+        "hem\tGOTO.HEM\texecution\tFileRead",
+        "hem\tGOTO.HEM\texecution\tGetData",
+        "hem\tGOTO.HEM\texecution\tMenu",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree"
+      ]
+    },
+    "dosprog-block-xor": {
+      "artifacts": [
+        {
+          "name": "BLOCK.HEM",
+          "sha256": "682ff6e23e86a807ca8695f47a9a22f95c0396f7f5f6985fc669475a05048726"
+        }
+      ],
+      "scenario": "XOR the marked block by 5A",
+      "trace": [
+        "hem\tBLOCK.HEM\texecution\tFileOpenForWrite",
+        "hem\tBLOCK.HEM\texecution\tFileRead",
+        "hem\tBLOCK.HEM\texecution\tFileWrite",
+        "hem\tBLOCK.HEM\texecution\tFreeMemory",
+        "hem\tBLOCK.HEM\texecution\tGetData",
+        "hem\tBLOCK.HEM\texecution\tGetMemory",
+        "hem\tBLOCK.HEM\texecution\tGetStringDual",
+        "hem\tBLOCK.HEM\texecution\tMenu",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue"
+      ]
+    },
+    "dosprog-block-md5": {
+      "artifacts": [
+        {
+          "name": "BL_MD5.HEM",
+          "sha256": "f20931f3f939e0fb16acf7e60964fc45b086d8a243abf3e4d583b477f21ae430"
+        }
+      ],
+      "scenario": "calculate MD5 for the marked block",
+      "trace": [
+        "hem\tBL_MD5.HEM\texecution\tFileOpenForWrite",
+        "hem\tBL_MD5.HEM\texecution\tFileRead",
+        "hem\tBL_MD5.HEM\texecution\tFreeMemory",
+        "hem\tBL_MD5.HEM\texecution\tGetData",
+        "hem\tBL_MD5.HEM\texecution\tGetMemory",
+        "hem\tBL_MD5.HEM\texecution\tGetString",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue"
+      ]
+    },
+    "dosprog-mbytes2-c": {
+      "artifacts": [
+        {
+          "name": "MBYTES2.HEM",
+          "sha256": "d9c176f933e2840adf2b36be74a99b196be329e9927aa21ec8f05cf82a055ae1"
+        }
+      ],
+      "scenario": "copy the marked block as C bytes",
+      "trace": [
+        "hem\tMBYTES2.HEM\texecution\tFileRead",
+        "hem\tMBYTES2.HEM\texecution\tFreeMemory",
+        "hem\tMBYTES2.HEM\texecution\tGetData",
+        "hem\tMBYTES2.HEM\texecution\tGetMemory",
+        "hem\tMBYTES2.HEM\texecution\tMenu",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tGlobalAlloc",
+        "win32\tkernel32/memory\tGlobalLock",
+        "win32\tkernel32/memory\tGlobalUnlock",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue",
+        "win32\tuser32/clipboard\tCloseClipboard",
+        "win32\tuser32/clipboard\tEmptyClipboard",
+        "win32\tuser32/clipboard\tOpenClipboard",
+        "win32\tuser32/clipboard\tSetClipboardData"
+      ]
+    },
+    "taviso-kiewtai-pe": {
+      "artifacts": [
+        {
+          "name": "kiewtai.hem",
+          "sha256": "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3"
+        }
+      ],
+      "scenario": "MicrosoftPe parser over the generated two-section PE32 input",
+      "trace": [
+        "hem\tkiewtai.hem\texecution\tColorMarker",
+        "hem\tkiewtai.hem\texecution\tFileRead",
+        "hem\tkiewtai.hem\texecution\tFreeMemory",
+        "hem\tkiewtai.hem\texecution\tGetData",
+        "hem\tkiewtai.hem\texecution\tGetMemory",
+        "hem\tkiewtai.hem\texecution\tMenu",
+        "hem\tkiewtai.hem\texecution\tNames",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/command_line\tGetCommandLineW",
+        "win32\tkernel32/dll\tFreeLibrary",
+        "win32\tkernel32/dll\tGetModuleFileNameW",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoW",
+        "win32\tkernel32/dll\tLoadLibraryExW",
+        "win32\tkernel32/env\tFreeEnvironmentStringsW",
+        "win32\tkernel32/env\tGetEnvironmentStringsW",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tGetProcessHeap",
+        "win32\tkernel32/memory\tHeapAlloc",
+        "win32\tkernel32/memory\tHeapFree",
+        "win32\tkernel32/memory\tHeapReAlloc",
+        "win32\tkernel32/misc\tGetCurrentProcessId",
+        "win32\tkernel32/misc\tGetLastError",
+        "win32\tkernel32/misc\tInitializeSListHead",
+        "win32\tkernel32/misc\tInterlockedFlushSList",
+        "win32\tkernel32/misc\tIsProcessorFeaturePresent",
+        "win32\tkernel32/misc\tSetLastError",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/nls\tIsValidCodePage",
+        "win32\tkernel32/nls\tWideCharToMultiByte",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSectionEx",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tFlsAlloc",
+        "win32\tkernel32/thread\tFlsFree",
+        "win32\tkernel32/thread\tFlsGetValue",
+        "win32\tkernel32/thread\tFlsSetValue",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/time\tGetSystemTimeAsFileTime",
+        "win32\tkernel32/time\tGetSystemTimePreciseAsFileTime",
+        "win32\tkernel32/time\tQueryPerformanceCounter",
+        "win32\tkernel32/time\tSystemTimeToFileTime"
+      ]
+    },
+    "hiew-sdk-hem2hem": {
+      "artifacts": [
+        {
+          "name": "Sample1.hem",
+          "sha256": "1f155aecb717f1899b21e0e0a07fe8ad1a62fe996efe45207fd9ecb1ae557b11"
+        },
+        {
+          "name": "Sample2.hem",
+          "sha256": "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d"
+        }
+      ],
+      "scenario": "Sample1 calls Sample2 through Hem2Hem",
+      "trace": [
+        "hem\tSample1.hem\texecution\tGetData",
+        "hem\tSample1.hem\texecution\tGetHem2HemGate",
+        "hem\tSample1.hem\texecution\tMenu",
+        "hem\tSample1.hem\texecution\tMessage",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/env\tFreeEnvironmentStringsW",
+        "win32\tkernel32/env\tGetEnvironmentStringsW",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tHeapAlloc",
+        "win32\tkernel32/memory\tHeapCreate",
+        "win32\tkernel32/memory\tHeapDestroy",
+        "win32\tkernel32/memory\tHeapFree",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/misc\tGetVersionExA",
+        "win32\tkernel32/misc\tSetHandleCount",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/nls\tWideCharToMultiByte",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue"
+      ]
+    }
+  }
+}

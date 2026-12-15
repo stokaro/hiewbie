@@ -1091,9 +1091,15 @@ def outcome_of(out: Path, scenario: Scenario, environment: dict) -> Outcome:
 
 
 REFUSED = ("does not support", "needs a marked block", "does not accept", "is not offered")
-LOAD_FAILED = ("could not load", "not a 32-bit DLL", "is missing", "exports no Hem_Load", "has no PE header")
+LOAD_FAILED = (
+    "could not load",
+    "during initialization",
+    "not a 32-bit DLL",
+    "is missing",
+    "exports no Hem_Load",
+    "has no PE header",
+)
 NO_BACKEND = ("run only on Windows", "cannot start", "no HEM backend")
-NO_PORTABLE_PROFILE = ("no qualified portable HEM profile",)
 
 
 def stages_of(variant: dict, outcomes: list[tuple[Scenario, Outcome]], cause: Cause | None) -> tuple[list[dict], dict | None]:
@@ -1112,9 +1118,7 @@ def stages_of(variant: dict, outcomes: list[tuple[Scenario, Outcome]], cause: Ca
         report, error = outcome.report, str((outcome.report or {}).get("error") or outcome.stderr)
         row: list[tuple[str, str]] = []
         if report is None or not (report.get("module") or {}).get("name"):
-            if any(text in outcome.stderr for text in NO_PORTABLE_PROFILE):
-                row.append(("blocked", outcome.stderr))
-            elif any(text in outcome.stderr for text in NO_BACKEND):
+            if any(text in outcome.stderr for text in NO_BACKEND):
                 row.append(("blocked", outcome.stderr))
             elif any(text in outcome.stderr for text in LOAD_FAILED):
                 row.append(("failed", outcome.stderr))
@@ -1243,15 +1247,7 @@ def reduce(out: Path, backend: str, commit: str | None) -> Path:
                                   "established": applied.established, "issues": applied.issues}
         if entry["status"] == "blocked" and "cause" not in entry:
             blocked = next(stage for stage in stages if stage["status"] == "blocked")
-            if any(text in blocked["detail"] for text in NO_PORTABLE_PROFILE):
-                entry["cause"] = {
-                    "category": "qualification",
-                    "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable "
-                            "service profile. It is denied before execution rather than run with broader authority.",
-                    "established": True,
-                    "issues": [609],
-                }
-            elif any(text in blocked["detail"] for text in NO_BACKEND):
+            if any(text in blocked["detail"] for text in NO_BACKEND):
                 entry["cause"] = {"category": "backend", "text": BACKENDS.get(backend, {}).get(
                     "missing", ("", "this build has no HEM backend"))[1], "established": True, "issues": [516, 576]}
         results.append(entry)

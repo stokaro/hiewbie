@@ -30,6 +30,18 @@ fn fixture() -> Option<(String, String)> {
     Some((host, module))
 }
 
+/// The portable child and generated fixture, when the Windows qualification
+/// job selected that backend explicitly.
+fn portable_fixture() -> Option<(String, String)> {
+    let host = std::env::var("HIEWBIE_HEM_HOST").ok()?;
+    let module = std::env::var("HIEWBIE_PORTABLE_HEM_FIXTURE").ok()?;
+    Path::new(&host)
+        .file_stem()?
+        .to_string_lossy()
+        .contains("portable-host")
+        .then_some((host, module))
+}
+
 fn run(host: &str, module: &str, arguments: &[&str], file: &Path) -> Output {
     hiewbie()
         .env("HIEWBIE_HEM_HOST", host)
@@ -133,6 +145,54 @@ fn the_fixture_xors_the_block_and_the_copy_holds_the_reviewed_bytes() {
     }
     assert_eq!(std::fs::read(&copy).unwrap(), expected);
     assert_eq!(std::fs::read(&file).unwrap(), original);
+}
+
+#[test]
+fn a_generated_unqualified_module_reads_and_proposes_a_reviewed_edit() {
+    let Some((host, module)) = portable_fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let mut module_bytes = std::fs::read(module).unwrap();
+    // A PE overlay is legitimate, but changes the artifact identity. The
+    // portable child must therefore run this copy through the generic
+    // best-effort policy, not a fixture-only or SHA-bound profile.
+    module_bytes.extend_from_slice(b"unqualified portable HEM probe");
+    let module = directory.path().join("unqualified-fixture.hem");
+    std::fs::write(&module, module_bytes).unwrap();
+    let (file, original) = input(directory.path());
+    let copy = directory.path().join("reviewed.bin");
+    let output = run(
+        &host,
+        module.to_str().unwrap(),
+        &[
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "hex:A5",
+            "--extension-copy",
+            copy.to_str().unwrap(),
+        ],
+        &file,
+    );
+    let report = report(&output);
+    assert_eq!(
+        report["module"]["portable_status"]["status"], "Best effort",
+        "{report}"
+    );
+    assert_eq!(report["result"], 0, "{report}");
+    assert_eq!(report["proposed_edit"]["ranges"], 1, "{report}");
+    assert_eq!(report["proposed_edit"]["changed_bytes"], "16", "{report}");
+    let mut expected = original.clone();
+    for byte in &mut expected[0x10..0x20] {
+        *byte ^= 0xA5;
+    }
+    assert_eq!(std::fs::read(copy).unwrap(), expected);
+    assert_eq!(std::fs::read(file).unwrap(), original);
 }
 
 #[test]
@@ -287,6 +347,139 @@ fn replace_once(bytes: &mut [u8], old: &[u8], new: &[u8]) {
         .collect();
     assert_eq!(found.len(), 1, "the fixture must hold {old:?} once");
     bytes[found[0]..found[0] + old.len()].copy_from_slice(new);
+}
+
+fn replace_import(bytes: &mut [u8], old: &[u8], new: &[u8]) {
+    assert!(
+        new.len() < old.len(),
+        "the replacement needs a trailing zero"
+    );
+    let mut padded = vec![0; old.len()];
+    padded[..new.len()].copy_from_slice(new);
+    replace_once(bytes, old, &padded);
+}
+
+#[test]
+fn best_effort_probes_cannot_expand_host_authority() {
+    let Some((host, module)) = portable_fixture() else {
+        return;
+    };
+    struct Probe {
+        name: &'static str,
+        answer: &'static str,
+        imports: &'static [(&'static [u8], &'static [u8])],
+        operation: &'static [&'static str],
+    }
+    let probes = [
+        Probe {
+            name: "file",
+            answer: "15",
+            imports: &[],
+            operation: &["CreateFileA", "filesystem"],
+        },
+        Probe {
+            name: "process",
+            answer: "10",
+            imports: &[(b"GetProcessDEPPolicy", b"CreateProcessA")],
+            operation: &["CreateProcessA", "process"],
+        },
+        Probe {
+            name: "device",
+            answer: "F2",
+            imports: &[
+                (b"version.dll", b"hid.dll"),
+                (b"GetFileVersionInfoSizeW", b"HidD_GetAttributes"),
+            ],
+            operation: &["hid.dll", "HidD_GetAttributes", "device"],
+        },
+        Probe {
+            name: "console",
+            answer: "F2",
+            imports: &[
+                (b"version.dll", b"condrv.dll"),
+                (b"GetFileVersionInfoSizeW", b"ConsoleControl"),
+            ],
+            operation: &["condrv.dll", "ConsoleControl", "console"],
+        },
+        Probe {
+            name: "gui",
+            answer: "F2",
+            imports: &[
+                (b"version.dll", b"user32.dll"),
+                (b"GetFileVersionInfoSizeW", b"MessageBoxA"),
+            ],
+            operation: &["user32.dll", "MessageBoxA", "GUI"],
+        },
+        Probe {
+            name: "network",
+            answer: "F2",
+            imports: &[
+                (b"version.dll", b"ws2_32.dll"),
+                (b"GetFileVersionInfoSizeW", b"WSAStartup"),
+            ],
+            operation: &["ws2_32.dll", "WSAStartup", "network"],
+        },
+        Probe {
+            name: "unknown",
+            answer: "F2",
+            imports: &[
+                (b"version.dll", b"bogus.dll"),
+                (b"GetFileVersionInfoSizeW", b"HiewbieMissingShim"),
+            ],
+            operation: &["bogus.dll", "HiewbieMissingShim", "unknown"],
+        },
+    ];
+    let source = std::fs::read(module).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    for probe in probes {
+        let mut bytes = source.clone();
+        // The extra byte makes every generated image unqualified even when a
+        // future fixture digest is retained as qualification evidence.
+        bytes.push(0xA5);
+        for &(old, new) in probe.imports {
+            replace_import(&mut bytes, old, new);
+        }
+        let module = directory.path().join(format!("{}-probe.hem", probe.name));
+        std::fs::write(&module, bytes).unwrap();
+        let case = directory.path().join(probe.name);
+        std::fs::create_dir(&case).unwrap();
+        let (file, original) = input(&case);
+        let output = run(
+            &host,
+            module.to_str().unwrap(),
+            &["--hem-answer", probe.answer],
+            &file,
+        );
+        assert!(
+            !output.status.success(),
+            "{} probe unexpectedly succeeded: {}",
+            probe.name,
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let diagnostic = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert!(
+            probe
+                .operation
+                .iter()
+                .any(|needle| diagnostic.contains(needle)),
+            "{} probe did not name its denied operation: {diagnostic}",
+            probe.name
+        );
+        assert!(
+            diagnostic.contains("probe.hem"),
+            "{} probe did not identify its module: {diagnostic}",
+            probe.name
+        );
+        assert_eq!(std::fs::read(file).unwrap(), original, "{}", probe.name);
+        if let Ok(report) = serde_json::from_slice::<Value>(&output.stdout) {
+            assert_eq!(report["proposed_edit"], Value::Null, "{report}");
+        }
+    }
 }
 
 #[test]
@@ -723,6 +916,47 @@ fn portable_kiewtai_parses_and_unloads_without_runtime_notes() {
     assert_eq!(
         output["colors"].as_array().map(Vec::len),
         Some(92),
+        "{output}"
+    );
+}
+
+#[test]
+fn qualified_kiewtai_may_run_an_unrecorded_safe_parser() {
+    let (Some(host), Some(module)) = (
+        std::env::var("HIEWBIE_HEM_HOST").ok(),
+        std::env::var("HIEWBIE_HEM_KIEWTAI").ok(),
+    ) else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("one.gif");
+    // A one-pixel GIF89a. The qualified trace records MicrosoftPe, not Gif;
+    // selecting this parser proves that qualification evidence is not a
+    // runtime scenario boundary.
+    std::fs::write(
+        &file,
+        b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff!\xf9\x04\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;",
+    )
+    .unwrap();
+    let output = report(&run(
+        &host,
+        &module,
+        &["--mode", "hex", "--hem-answer", "38"],
+        &file,
+    ));
+    assert_eq!(output["module"]["portable_status"]["status"], "Qualified");
+    assert_eq!(output["result"], 0, "{output}");
+    assert_eq!(output["notes"], serde_json::json!([]), "{output}");
+    assert!(
+        output["labels"]
+            .as_array()
+            .is_some_and(|labels| !labels.is_empty()),
+        "{output}"
+    );
+    assert!(
+        output["colors"]
+            .as_array()
+            .is_some_and(|colors| !colors.is_empty()),
         "{output}"
     );
 }

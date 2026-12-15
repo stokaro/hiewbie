@@ -3393,12 +3393,16 @@ file without a terminal and prints its report. The editor looks next to itself
 for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
 x64 archive carries the native 32-bit `hiewbie-hem-host.exe`. Qualified macOS,
 GNU/Linux, and FreeBSD packages carry `hiewbie-hem-portable-host`, which
-interprets only exact identified artifacts under restricted service profiles. The shipped
-profiles cover PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a,
-BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and the SDK Sample1
-1.20/Sample2 1.01 pair. A primary module may name one or more peers with
-`--hem-peer`; all qualified peers stay in the same interpreter instance, as
-HEM-to-HEM calls require. Other packages do not yet carry a HEM helper.
+interprets validated PE32 x86 HEM images under one generic restricted policy.
+Nine exact artifacts are shown as **Qualified** because recorded scenarios bind
+their evidence to SHA-256: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO
+0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and the SDK
+Sample1 1.20/Sample2 1.01 pair. Another validated artifact is shown as **Best
+effort** and carries no parity or support claim. Both statuses get the same
+bounded HEM bridge, safe compiler-runtime Win32 shims, resource ceilings and
+host-authority denials. A primary module may name one or more peers with
+`--hem-peer`; peers stay in the same interpreter instance, as HEM-to-HEM calls
+require. Other packages do not yet carry a HEM helper.
 Build the Windows helper with
 `cargo build --release --target i686-pc-windows-msvc -p hiewbie-hem-host`, or
 build the same-target portable helper with
@@ -3417,7 +3421,7 @@ lower its default 16 MiB per file, 64 MiB combined raw input, nine loaded
 modules, and 64 MiB guest backing within documented implementation ranges.
 Exact SHA-256 overrides are selected from the complete bounded file and
 rechecked by the runtime. They change only resources, never execution grants or
-the qualified service profile. The F11 row shows global values, its consent
+qualification status. The F11 row shows global values, its consent
 dialog shows the primary artifact's effective values, and JSON `--run-hem`
 output records exact values in `portable_resources`. Invalid settings are
 reported and all built-in values are used. The native Windows helper does not
@@ -3449,10 +3453,13 @@ GUI services.
 
 A HEM contains native x86 code. The Windows helper executes it with your rights,
 so it can read and change anything your account can; run only modules you trust.
-The portable helper instead interprets an exact qualified artifact and admits
-only its identity-bound HEM and Win32 service profile. Both helpers keep the
-module out of the editor process, but the child process is a failure boundary,
-not an operating-system sandbox.
+The portable helper instead interprets the selected image through a generic
+restricted policy. It permits checked document reads and proposed writes plus
+bounded editor-owned dialogs and annotations, but denies arbitrary file,
+network, process, device, console, GUI, dynamic-dependency, and unknown shim
+operations. A qualification record changes the evidence label, not that
+authority. Both helpers keep the module out of the editor process, but the
+child process is a failure boundary, not an operating-system sandbox.
 
 On Windows, most published modules predate data execution prevention (DEP), and
 some run code that DEP stops, such as modules packed with ASPack. The native
@@ -3506,7 +3513,11 @@ F down and up again. It lists the records the module changed (`key_changes`,
 with the record's index, its virtual key, whether it is a press, and the
 character byte before and after, or none when the module swallowed the key). In
 the editor such a module stays loaded and every screen or every key passes
-through it; see ADR 0012. `--json` prints the same as a schema version 2 object.
+through it; see ADR 0012. `--json` prints the same as a schema version 3 object.
+On hosts that use the portable interpreter, each module row includes
+`portable_status`: `Qualified` names the exact evidence-bound artifact, while
+`Best effort` explicitly makes no parity or support claim. The native Windows
+helper omits this portable-only field.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.
