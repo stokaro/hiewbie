@@ -79,7 +79,7 @@ jobs:
   hem_qualification:
     name: Portable HEM qualification · aarch64-apple-darwin
     needs: matrix
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 35
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-aarch64-apple-darwin
