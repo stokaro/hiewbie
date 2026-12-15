@@ -514,7 +514,7 @@ five dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair.
 A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
 claim. Both receive the same checked HEM bridge, safe compiler-runtime shims,
-resource ceilings, and host-authority denials. Seven corpus
+resource ceilings, and host-authority denials. Thirteen corpus
 workflows pass end to end on macOS arm64. PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the MBYTES2 result uses an independent output

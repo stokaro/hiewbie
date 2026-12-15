@@ -572,6 +572,10 @@ def check_kbd_cyr(outcome: Outcome) -> list[Check]:
 def check_sdk_hem2hem(outcome: Outcome) -> list[Check]:
     report = outcome.report or {}
     peers = report.get("peers") or []
+    peer_summary = [
+        {key: value for key, value in peer.items() if key != "path"}
+        for peer in peers
+    ]
     calls = report.get("hem2hem") or []
     message = outcome.exchange(1)
     return [
@@ -579,7 +583,7 @@ def check_sdk_hem2hem(outcome: Outcome) -> list[Check]:
         ("Sample2 is loaded as a Hem2Hem-only peer",
          len(peers) == 1 and peers[0].get("short_name") == "Sample TWO"
          and peers[0].get("sha256") == "8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d",
-         repr(peers)),
+         repr(peer_summary)),
         ("Sample1 resolves Sample2's gate",
          calls == [{"requested": "SAMPLE TWO", "result": 0}], repr(calls)),
         ("Sample2 receives Sample1's text",
