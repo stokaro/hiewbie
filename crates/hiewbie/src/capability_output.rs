@@ -172,7 +172,7 @@ const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that AD
 const HEM_QUALIFICATION: &str = "Twelve exact public artifacts have SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00, and PE_WIN9X 1.00, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. CI replays every exact artifact and compares deterministic HEM/Win32 traces after an engine-pin change. A new safe call changes evidence; it does not block the user's run.";
 
 #[cfg(not(windows))]
-const HEM_COVERAGE: &str = "Nineteen public-corpus variants pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other artifacts and scenarios remain unverified under #517 and #609.";
+const HEM_COVERAGE: &str = "Nineteen public-corpus variants pass on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon; Intel Mac hardware is untested. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other artifacts and scenarios remain unverified under #517 and #609.";
 
 #[cfg(windows)]
 const HEM_EVIDENCE: &[&str] = &[
@@ -186,6 +186,8 @@ const HEM_EVIDENCE: &[&str] = &[
 const HEM_EVIDENCE: &[&str] = &[
     "docs/adr/0011-portable-hem-runtime.md",
     "docs/evidence/hem/corpus-results/macos-arm64.json",
+    "docs/evidence/hem/corpus-results/macos-x86_64.json",
+    "docs/evidence/hem/macos-x86_64-qualification.json",
     "docs/evidence/hem/portable-hiew-comparison.json",
     "docs/evidence/hem/portable-qualified-traces.json",
     "build/targets.json",

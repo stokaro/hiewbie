@@ -81,8 +81,8 @@ BACKENDS = {
     },
     "macos-x86_64": {
         "title": "macOS x86-64",
-        "description": "hiewbie for Intel macOS with the restricted portable emulated HEM runtime",
-        "missing": ("not_run", "the package carries the helper, but this evidence update has no Intel Mac run (#609)"),
+        "description": "hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime",
+        "missing": ("not_run", "the package carries the helper, but this evidence update has no x86-64 run (#609)"),
     },
     "linux-x86_64": {
         "title": "Linux x86-64",
@@ -1044,6 +1044,12 @@ def local(arguments: argparse.Namespace) -> None:
             "capabilities": {"clipboard_without_window": True},
             "import_hints": PORTABLE_IMPORT_HINTS,
         }
+        if sys.platform == "darwin" and os.uname().machine == "x86_64":
+            translation = subprocess.run(
+                ["sysctl", "-n", "sysctl.proc_translated"], capture_output=True, text=True, check=False
+            )
+            if translation.returncode == 0 and translation.stdout.strip() == "1":
+                environment["execution"] = "Rosetta 2 on Apple silicon"
         (out / "environment.json").write_text(json.dumps(environment, indent=2), encoding="utf-8")
         for record in scenario_records(variants):
             directory = out / record["name"]
@@ -1342,7 +1348,8 @@ def report(arguments: argparse.Namespace | None = None) -> str:
             lines += [f"No run: `{status}`, {reason}.", ""]
             continue
         environment = record["environment"]
-        lines += [f"{settings['description']}. {environment.get('os')}; source commit "
+        execution = f" ({environment['execution']})" if environment.get("execution") else ""
+        lines += [f"{settings['description']}. {environment.get('os')}{execution}; source commit "
                   f"`{(record.get('source_commit') or 'unknown')[:12]}`.", ""]
         capabilities = environment.get("capabilities", {})
         missing = [name.replace("_", " ") for name, value in capabilities.items() if not value]

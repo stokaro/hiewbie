@@ -525,7 +525,8 @@ A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
 claim. Both receive the same checked HEM bridge, safe compiler-runtime shims,
 resource ceilings, and host-authority denials. Nineteen corpus
-workflows pass end to end on macOS arm64. PeEntryPointHere and XorBlock match
+workflows pass end to end on macOS arm64 and under Rosetta 2 with x86-64 binaries.
+PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the MBYTES2 result uses an independent output
 model because HIEW publishes it only in private clipboard formats. Kiewtai and
@@ -567,7 +568,8 @@ expected 16-byte XorBlock proposal through that process. The macOS, GNU/Linux,
 and FreeBSD packages carry a same-target helper next to the editor, and ordinary
 F11 and `--run-hem` startup select it without an environment override. Their
 minimum-runtime guests check the helper architecture and typed child protocol;
-only macOS arm64 currently has passing public-module workflows. The child
+macOS arm64 and x86-64 binaries under Rosetta 2 have passing public-module
+workflows; native Intel Mac hardware remains untested. The child
 provides a hard failure and user-cancellation boundary. On native Unix
 frontends, registration is polled in bounded steps behind a visible
 stage-and-time dialog; Escape stops and waits for the child before returning to

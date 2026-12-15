@@ -89,8 +89,9 @@ hiewbie distribution.
 This ADR accepts and ships the generic restricted policy and the separate
 qualification registry described above. Qualified macOS, GNU/Linux, and
 FreeBSD packages carry their same-target
-helper; only macOS arm64 currently has public-module workflow evidence. The
-other per-module platform rows remain explicitly untested, and the browser
+helper; macOS arm64 and an x86-64 process under Rosetta 2 on Apple silicon now
+have public-module workflow evidence. Intel Mac hardware, GNU/Linux, and FreeBSD
+per-module rows remain untested, and the browser
 keeps reporting original HEM loading as unavailable until #517 passes.
 
 ## Evidence
@@ -328,6 +329,12 @@ change to 1 and 4. Separate declined and read-only invocations leave the source 
 the following successful invocation publishes a reviewable copy. LOCATE now
 passes its generated-input corpus checks, including the saved offset and comment;
 its original run is also in the linked HIEW comparison record.
+The separate [macOS x86-64 record](../evidence/hem/corpus-results/macos-x86_64.json)
+has the same 19 passing and seven failing variants under Rosetta 2 on Apple
+silicon. All eleven digest-bound qualification profiles
+[replayed without trace drift](../evidence/hem/macos-x86_64-qualification.json)
+with x86-64 editor and child binaries. This is target-binary evidence,
+not an Intel Mac hardware result.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
 direct clipboard match. PE_TAIL and PE_HINTS use independent models without a
@@ -477,7 +484,7 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | None | None | Untested |
+| macOS x86-64 | The x86-64 editor and child ran all eleven qualification profiles without trace drift and passed 19 of 26 public-corpus variants under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
