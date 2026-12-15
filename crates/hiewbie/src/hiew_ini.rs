@@ -54,7 +54,6 @@ impl Default for Settings {
 /// retained: names and decisions form the compatibility inventory, while the
 /// private configuration remains outside the repository and diagnostics.
 const ADDITIVE_EQUIVALENTS: &[&str] = &[
-    "ArmCodeDetection",
     "Bar",
     "BgColorCodeLight",
     "BlockLengthShowAlways",
@@ -100,7 +99,6 @@ const ADDITIVE_EQUIVALENTS: &[&str] = &[
     "ColorWin",
     "ColorWinBold",
     "ColorWinInput",
-    "DllNameInComment",
     "FilelistRereadAlways",
     "FlistShowHidden",
     "FlistSizeInK",
@@ -111,7 +109,6 @@ const ADDITIVE_EQUIVALENTS: &[&str] = &[
     "KeysOtherNextSwap",
     "LineEditMode",
     "MacroPath",
-    "MacroStopIfSearchFail",
     "MinStringLength",
     "NamesAutosave",
     "NextFileSaveState",
@@ -125,13 +122,16 @@ const ADDITIVE_EQUIVALENTS: &[&str] = &[
 ];
 
 const INTENTIONAL_DIFFERENCES: &[&str] = &[
+    "ArmCodeDetection",
     "AutoCodeSize",
     "Beep",
     "ConfirmDestructiveOperations",
     "ConfirmExitByEsc",
     "CursorShapeInvert",
+    "DllNameInComment",
     "IgnoreDiskError",
     "MacroDelay",
+    "MacroStopIfSearchFail",
     "PackInt3",
     "PackNops",
     "ReopenAfterEdit",
@@ -595,7 +595,7 @@ mod tests {
     #[test]
     fn reports_equivalent_intentional_and_unknown_names_without_their_values() {
         let settings = parse_settings(
-            b"[HiewIni 5.03]\nColorMain = secret-color\nMacroDelay = secret-delay\nFutureSetting = secret-future\n",
+            b"[HiewIni 5.03]\nColorMain = secret-color\nArmCodeDetection = secret-arm\nDllNameInComment = secret-name\nMacroStopIfSearchFail = secret-search\nMacroDelay = secret-delay\nFutureSetting = secret-future\n",
         )
         .unwrap();
         let notices = settings.import_notices();
@@ -603,6 +603,9 @@ mod tests {
         assert!(notices[0].contains("hiewbie equivalents"));
         assert!(notices[0].contains("ColorMain"));
         assert!(notices[1].contains("intentionally not applied"));
+        assert!(notices[1].contains("ArmCodeDetection"));
+        assert!(notices[1].contains("DllNameInComment"));
+        assert!(notices[1].contains("MacroStopIfSearchFail"));
         assert!(notices[1].contains("MacroDelay"));
         assert!(notices[2].contains("FutureSetting"));
         assert!(!notices.join(" ").contains("secret"));

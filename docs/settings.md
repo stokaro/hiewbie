@@ -243,9 +243,9 @@ The ten formerly unsupported names have these explicit outcomes:
 
 | Original setting | Disposition | Decision |
 | --- | --- | --- |
-| `ArmCodeDetection` | Additive equivalent | Checked executable metadata and explicit `--arch` selection remain available. An unmeasured legacy heuristic cannot override either. |
-| `DllNameInComment` | Additive equivalent | Checked PE import names are available as Decode labels; hiewbie keeps user comments as separate annotations. |
-| `MacroStopIfSearchFail` | Additive equivalent | Portable macro playback already stops at the first interactive command error, including a failed search. It does not import a weaker setting. |
+| `ArmCodeDetection` | Intentional difference | Checked executable metadata and explicit `--arch` selection remain authoritative. The raw-architecture CLI replay (`ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order`) covers the explicit choice; an unmeasured legacy heuristic cannot override it. |
+| `DllNameInComment` | Intentional difference | Checked PE import names are Decode labels rather than user comments. The PE loader replay (`decode_names_pe_import_operands_and_preserves_checked_slots`) covers those labels; user comments remain separate annotations. |
+| `MacroStopIfSearchFail` | Intentional difference | Macro playback stops at an interactive command error or cancellation (`macro_playback_stops_at_the_interactive_error_and_cancel_boundary`). A legacy switch cannot relax that boundary; a search-specific failure has not been measured. |
 | `AutoCodeSize` | Intentional difference | Recognized executables use their checked machine metadata. Raw input uses the profile decoder or explicit `--arch`; a legacy automatic-width switch cannot override those sources. |
 | `MacroDelay` | Intentional difference | Macro playback advances deterministically through bounded UI steps and remains cancelable. It does not add an artificial legacy delay. |
 | `PackInt3`, `PackNops` | Intentional difference | Decode preserves each instruction and its source-byte boundary instead of hiding repeated rows through legacy packing. |
