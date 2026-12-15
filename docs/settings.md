@@ -63,14 +63,32 @@ without replacing an invalid configuration.
 
 ## Native configuration version 1
 
-The root object has `version`, `active`, and `profiles`. Each profile is
-self-contained. Omitted fields use classic defaults. Profile names have up to
-32 ASCII letters, digits, hyphens, underscores, or periods.
+The root object has `version`, `active`, `hem`, and `profiles`. Each editor
+profile is self-contained. `hem` holds host-independent policy rather than a
+visual profile. Omitted fields use built-in defaults, so configuration files
+written before this field existed keep the same behavior. Profile names have
+up to 32 ASCII letters, digits, hyphens, underscores, or periods.
 
 ```json
 {
   "version": 1,
   "active": "reading",
+  "hem": {
+    "portable": {
+      "module_bytes": 33554432,
+      "total_module_bytes": 100663296,
+      "module_count": 12,
+      "memory_bytes": 134217728,
+      "overrides": {
+        "abababababababababababababababababababababababababababababababab": {
+          "module_bytes": 50331648,
+          "total_module_bytes": 167772160,
+          "module_count": 20,
+          "memory_bytes": 268435456
+        }
+      }
+    }
+  },
   "profiles": {
     "reading": {
       "theme": "high-contrast",
@@ -88,6 +106,45 @@ self-contained. Omitted fields use classic defaults. Profile names have up to
   }
 }
 ```
+
+### Portable HEM resources
+
+`hem.portable` controls only the restricted x86 interpreter used by native
+macOS, GNU/Linux, and FreeBSD builds. It does not constrain a DLL running in
+the native Windows helper, and it is not yet a browser setting. Values are
+integer bytes except `module_count`.
+
+| Field | Default | Supported range | Meaning |
+| --- | ---: | ---: | --- |
+| `module_bytes` | 16 MiB | 1 byte–256 MiB | Raw bytes accepted for each primary or peer `.hem` file. |
+| `total_module_bytes` | 64 MiB | 1 byte–512 MiB | Combined raw bytes of the primary module and all peers in one guest. It must not be smaller than `module_bytes`. |
+| `module_count` | 9 | 1–64 | Primary module plus peers in one guest. This is independent of installed files and qualified profiles. |
+| `memory_bytes` | 64 MiB | 2 MiB–1 GiB, in 4096-byte increments | Zero-filled guest backing memory. It is not raw input size or process RSS. |
+
+An `overrides` key is the lowercase or uppercase 64-digit SHA-256 identity of
+the complete module file. hiewbie hashes a file through an absolute bounded
+reader before selecting an override; the child hashes the received bytes again
+before execution. An override's `module_bytes` applies whenever that artifact
+is primary or a peer. Its `total_module_bytes`, `module_count`, and
+`memory_bytes` apply only when the artifact is the primary module, because one
+primary owns the shared session budget. Precedence is built-in defaults, then
+the global values above, then fields present in the primary or peer artifact
+override. Omitted override fields inherit the global values.
+
+The policy limits resource use; it does not grant execution or qualify a new
+module, service, or Win32 import. Existing per-artifact instruction and host
+call budgets, such as Kiewtai's measured profile, remain separate. F11 and
+`--run-hem` snapshot one resolved policy for the session and pass its versioned
+form to the child before that process opens a module. F11 shows the global
+budget on a catalog row and the exact primary override in the consent dialog.
+JSON `--run-hem` output includes exact effective byte and count values under
+`portable_resources`.
+
+Values outside these ranges, misaligned guest memory, duplicate artifact
+identities, and an aggregate below the per-module value invalidate the whole
+configuration. Startup reports the error and uses all built-in settings; it
+does not clamp individual fields. The editor remains usable, the F11 catalog
+retains the warning, and headless HEM output includes it in `notes`.
 
 - `theme` accepts `classic`, `high-contrast`, or `monochrome`. `startup`
   accepts `text`, `hex`, `code`, or `null` for standard startup behavior.

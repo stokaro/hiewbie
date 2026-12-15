@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use hiewbie_hem::abi::{self, REGISTRATION_SIZE, Registration, Service, status};
 use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
+use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{MAX_CLIPBOARD_BYTES, Reply, Request};
 use retrowin32::host;
 use retrowin32::{GuestCall, Machine, MachineLimits, Status};
@@ -20,12 +21,10 @@ use sha2::{Digest, Sha256};
 
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
-/// Maximum bytes read from one user-supplied HEM image.
-pub const MAX_MODULE_BYTES: usize = 16 << 20;
-/// Maximum number of exact qualified images retained in one guest instance.
-pub const MAX_QUALIFIED_MODULES: usize = OriginalModule::ALL.len();
-/// Maximum aggregate raw image bytes retained before PE mapping begins.
-pub const MAX_TOTAL_MODULE_BYTES: usize = 64 << 20;
+/// Default bytes accepted from one user-supplied HEM image.
+pub const DEFAULT_MODULE_BYTES: usize = portable::DEFAULT_MODULE_BYTES as usize;
+/// Implementation ceiling for one user-supplied HEM image.
+pub const MAX_SUPPORTED_MODULE_BYTES: usize = portable::MAX_MODULE_BYTES as usize;
 const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
@@ -40,7 +39,7 @@ const KIEWTAI_HOST_CALL_LIMIT: usize = 200_000;
 // scheduler without rejecting a valid instruction-heavy module first.
 const DEFAULT_PHASE_STEPS: usize = DEFAULT_INSTRUCTION_LIMIT + DEFAULT_HOST_CALL_LIMIT + 1;
 const MAX_PHASE_STEPS: usize = KIEWTAI_INSTRUCTION_LIMIT + KIEWTAI_HOST_CALL_LIMIT + 1;
-const DEFAULT_GUEST_MEMORY_BYTES: usize = 64 << 20;
+const DEFAULT_GUEST_MEMORY_BYTES: usize = portable::DEFAULT_MEMORY_BYTES as usize;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "DeleteCriticalSection",
     "EnterCriticalSection",
@@ -445,7 +444,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            module_bytes: MAX_MODULE_BYTES,
+            module_bytes: DEFAULT_MODULE_BYTES,
             memory_bytes: DEFAULT_GUEST_MEMORY_BYTES,
             gateway_heap_bytes: 64 << 10,
             gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
@@ -1220,13 +1219,40 @@ impl Runtime {
         limits: Limits,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
+        let mut policy = ResourcePolicy {
+            module_bytes: u64::try_from(limits.module_bytes).map_err(|_| {
+                Error::Create("per-module image limit does not fit the portable policy".into())
+            })?,
+            memory_bytes: u64::try_from(limits.memory_bytes).map_err(|_| {
+                Error::Create("guest memory limit does not fit the portable policy".into())
+            })?,
+            ..ResourcePolicy::default()
+        };
+        policy.total_module_bytes = policy.total_module_bytes.max(policy.module_bytes);
+        Self::with_original_peers_policy(profile, module, peers, limits, policy, exchange)
+    }
+
+    fn enforce_resource_policy(
+        policy: &ResourcePolicy,
+        primary_name: &str,
+        module: &[u8],
+        peers: &[(&str, &[u8])],
+    ) -> Result<portable::EffectivePolicy, Error> {
+        policy
+            .validate()
+            .map_err(|error| Error::Create(error.to_string()))?;
+        let primary_digest: [u8; 32] = Sha256::digest(module).into();
+        let primary_policy = policy.effective(&primary_digest, true);
         let module_count = peers
             .len()
             .checked_add(1)
             .ok_or_else(|| Error::Create("portable HEM module count overflowed".into()))?;
-        if module_count > MAX_QUALIFIED_MODULES {
+        let module_count_limit = usize::try_from(primary_policy.module_count)
+            .expect("the portable HEM module-count maximum fits usize");
+        if module_count > module_count_limit {
             return Err(Error::Create(format!(
-                "portable HEM instance has {module_count} modules; limit is {MAX_QUALIFIED_MODULES}"
+                "portable HEM instance has {module_count} modules; effective hem.portable.module_count limit is {module_count_limit}; supported maximum is {}",
+                portable::MAX_MODULE_COUNT
             )));
         }
         let total_module_bytes = peers.iter().try_fold(module.len(), |total, (_, bytes)| {
@@ -1237,32 +1263,69 @@ impl Runtime {
                 "portable HEM aggregate module size overflowed".into(),
             ));
         };
-        if total_module_bytes > MAX_TOTAL_MODULE_BYTES {
+        let total_module_limit = usize::try_from(primary_policy.total_module_bytes)
+            .expect("the portable HEM aggregate maximum fits usize");
+        if total_module_bytes > total_module_limit {
             return Err(Error::Create(format!(
-                "portable HEM images total {total_module_bytes} bytes; limit is {MAX_TOTAL_MODULE_BYTES}"
+                "portable HEM images total {total_module_bytes} bytes; effective hem.portable.total_module_bytes limit is {total_module_limit}; supported maximum is {} bytes",
+                portable::MAX_TOTAL_MODULE_BYTES
             )));
         }
-        let validate = |profile: OriginalModule, bytes: &[u8]| -> Result<(), Error> {
-            if bytes.len() > limits.module_bytes {
+        let validate_image = |name: &str, bytes: &[u8], primary: bool| {
+            let digest: [u8; 32] = Sha256::digest(bytes).into();
+            let effective = policy.effective(&digest, primary);
+            let module_limit = usize::try_from(effective.module_bytes)
+                .expect("the portable HEM per-module maximum fits usize");
+            if bytes.len() > module_limit {
                 return Err(Error::Create(format!(
-                    "{} is {} bytes; per-module limit is {}",
-                    profile.name(),
+                    "{name} is {} bytes; effective hem.portable.module_bytes limit is {module_limit}; supported maximum is {} bytes",
                     bytes.len(),
-                    limits.module_bytes
+                    portable::MAX_MODULE_BYTES
                 )));
             }
-            if Sha256::digest(bytes)[..] != profile.digest()[..] {
+            Ok(())
+        };
+        validate_image(primary_name, module, true)?;
+        for (name, bytes) in peers {
+            validate_image(name, bytes, false)?;
+        }
+        Ok(primary_policy)
+    }
+
+    /// Creates one runtime using an immutable input and guest-memory policy.
+    /// Artifact overrides are selected by the bytes that are revalidated here.
+    pub fn with_original_peers_policy(
+        profile: OriginalModule,
+        module: Vec<u8>,
+        peers: Vec<(OriginalModule, Vec<u8>)>,
+        mut limits: Limits,
+        policy: ResourcePolicy,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        let resource_peers: Vec<_> = peers
+            .iter()
+            .map(|(profile, bytes)| (profile.name(), bytes.as_slice()))
+            .collect();
+        let primary_policy =
+            Self::enforce_resource_policy(&policy, profile.name(), &module, &resource_peers)?;
+        let validate_identity = |profile: OriginalModule, bytes: &[u8]| -> Result<(), Error> {
+            let digest: [u8; 32] = Sha256::digest(bytes).into();
+            if digest != *profile.digest() {
                 return Err(Error::ModuleIdentity(profile.name()));
             }
             Ok(())
         };
-        validate(profile, &module)?;
+        validate_identity(profile, &module)?;
+        limits.module_bytes = usize::try_from(primary_policy.module_bytes)
+            .expect("the portable HEM per-module maximum fits usize");
+        limits.memory_bytes = usize::try_from(primary_policy.memory_bytes)
+            .expect("the portable HEM guest-memory maximum fits usize");
         let mut names = vec![profile.file_name().to_ascii_lowercase()];
         let mut allowed_services = profile.services().to_vec();
         let mut win32_profiles = vec![profile.win32_profile()];
         let mut peer_files = Vec::new();
         for (peer, bytes) in peers {
-            validate(peer, &bytes)?;
+            validate_identity(peer, &bytes)?;
             let name = peer.file_name().to_ascii_lowercase();
             if names.contains(&name) {
                 return Err(Error::Create(format!(
@@ -1290,6 +1353,56 @@ impl Runtime {
         )
     }
 
+    /// Builds the redistributable ABI fixture under the same resource-policy
+    /// checks as production artifacts. This does not qualify another original
+    /// module identity and is absent from ordinary release builds.
+    #[cfg(any(test, feature = "research-fixtures"))]
+    #[doc(hidden)]
+    pub fn with_generated_fixture_policy(
+        module: Vec<u8>,
+        peers: Vec<(String, Vec<u8>)>,
+        mut limits: Limits,
+        policy: ResourcePolicy,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        let resource_peers: Vec<_> = peers
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+            .collect();
+        let primary = Self::enforce_resource_policy(
+            &policy,
+            "hiewbie_hem_fixture.hem",
+            &module,
+            &resource_peers,
+        )?;
+        limits.module_bytes = usize::try_from(primary.module_bytes)
+            .expect("the portable HEM per-module maximum fits usize");
+        limits.memory_bytes = usize::try_from(primary.memory_bytes)
+            .expect("the portable HEM guest-memory maximum fits usize");
+        let mut names = vec!["hiewbie_hem_fixture.hem".to_owned()];
+        for (name, _) in &peers {
+            let normalized = name.to_ascii_lowercase();
+            if names
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(&normalized))
+            {
+                return Err(Error::Create(format!(
+                    "duplicate generated HEM fixture file {name}"
+                )));
+            }
+            names.push(normalized);
+        }
+        Self::with_policy(
+            "hiewbie_hem_fixture.hem",
+            module,
+            limits,
+            vec![Win32Profile::GeneratedFixture; peers.len() + 1],
+            None,
+            peers,
+            exchange,
+        )
+    }
+
     fn with_policy(
         module_name: &str,
         module: Vec<u8>,
@@ -1299,9 +1412,9 @@ impl Runtime {
         peers: Vec<(String, Vec<u8>)>,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
-        if limits.module_bytes == 0 || limits.module_bytes > MAX_MODULE_BYTES {
+        if limits.module_bytes == 0 || limits.module_bytes > MAX_SUPPORTED_MODULE_BYTES {
             return Err(Error::Create(format!(
-                "per-module image limit is {} bytes; supported range is 1..={MAX_MODULE_BYTES}",
+                "per-module image limit is {} bytes; supported range is 1..={MAX_SUPPORTED_MODULE_BYTES}",
                 limits.module_bytes
             )));
         }
@@ -1346,9 +1459,10 @@ impl Runtime {
         }
         for (resource, value, maximum) in [
             (
-                "guest memory",
+                "guest memory from hem.portable.memory_bytes",
                 limits.memory_bytes,
-                DEFAULT_GUEST_MEMORY_BYTES,
+                usize::try_from(portable::MAX_MEMORY_BYTES)
+                    .expect("the portable HEM guest-memory maximum fits usize"),
             ),
             (
                 "guest instruction",
@@ -2070,6 +2184,7 @@ mod tests {
 
     struct FixtureExchange {
         record: Rc<RefCell<ExchangeRecord>>,
+        document_length: u64,
     }
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2109,7 +2224,7 @@ mod tests {
             let reply = match &request {
                 Request::GetData => Reply::Data {
                     path: "fixture.bin".into(),
-                    length: 0x100,
+                    length: self.document_length,
                     cursor: 0x20,
                     block: None,
                 },
@@ -2448,7 +2563,8 @@ mod tests {
         assert_eq!(kiewtai_limits.execution_steps, MAX_PHASE_STEPS);
         assert_eq!(kiewtai_limits.initialization_steps, DEFAULT_PHASE_STEPS);
 
-        let too_many_peers = (0..MAX_QUALIFIED_MODULES)
+        let default_module_count = portable::DEFAULT_MODULE_COUNT as usize;
+        let too_many_peers = (0..default_module_count)
             .map(|_| (OriginalModule::SdkSample201, Vec::new()))
             .collect();
         let error = Runtime::with_original_peers(
@@ -2463,8 +2579,9 @@ mod tests {
         assert_eq!(
             error.to_string(),
             format!(
-                "cannot create portable HEM runtime: portable HEM instance has {} modules; limit is {MAX_QUALIFIED_MODULES}",
-                MAX_QUALIFIED_MODULES + 1
+                "cannot create portable HEM runtime: portable HEM instance has {} modules; effective hem.portable.module_count limit is {default_module_count}; supported maximum is {}",
+                default_module_count + 1,
+                portable::MAX_MODULE_COUNT
             )
         );
 
@@ -2774,7 +2891,7 @@ mod tests {
             "cannot create portable HEM runtime: module is 3 bytes; limit is 2"
         );
 
-        for module_bytes in [0, MAX_MODULE_BYTES + 1] {
+        for module_bytes in [0, MAX_SUPPORTED_MODULE_BYTES + 1] {
             let error = Runtime::new(
                 "probe.hem",
                 Vec::new(),
@@ -2793,6 +2910,65 @@ mod tests {
     }
 
     #[test]
+    fn configured_input_budgets_check_below_at_and_above_small_boundaries() {
+        let policy = ResourcePolicy {
+            module_bytes: 2,
+            total_module_bytes: 3,
+            module_count: 2,
+            memory_bytes: portable::MIN_MEMORY_BYTES,
+            overrides: Vec::new(),
+        };
+        let create = |module: Vec<u8>, peers: Vec<(OriginalModule, Vec<u8>)>| {
+            Runtime::with_original_peers_policy(
+                OriginalModule::PeEntryPointHere105,
+                module,
+                peers,
+                Limits::default(),
+                policy.clone(),
+                RejectAll,
+            )
+            .err()
+            .expect("the synthetic bytes do not match a qualified identity")
+            .to_string()
+        };
+
+        for bytes in [vec![0], vec![0, 1]] {
+            assert!(
+                create(bytes, Vec::new()).contains("does not match the qualified"),
+                "an image at or below the configured limit must reach identity validation"
+            );
+        }
+        let over = create(vec![0, 1, 2], Vec::new());
+        assert!(
+            over.contains("hem.portable.module_bytes limit is 2"),
+            "{over}"
+        );
+
+        let at_total = create(vec![0, 1], vec![(OriginalModule::SdkSample201, vec![2])]);
+        assert!(
+            at_total.contains("does not match the qualified"),
+            "an aggregate exactly at the configured limit must reach identity validation"
+        );
+        let over_total = create(vec![0, 1], vec![(OriginalModule::SdkSample201, vec![2, 3])]);
+        assert!(
+            over_total.contains("hem.portable.total_module_bytes limit is 3"),
+            "{over_total}"
+        );
+
+        let over_count = create(
+            vec![0],
+            vec![
+                (OriginalModule::SdkSample201, vec![1]),
+                (OriginalModule::SdkSample201, vec![2]),
+            ],
+        );
+        assert!(
+            over_count.contains("hem.portable.module_count limit is 2"),
+            "{over_count}"
+        );
+    }
+
+    #[test]
     fn machine_limits_are_checked_before_machine_creation() {
         let cases = [
             (
@@ -2800,14 +2976,14 @@ mod tests {
                     memory_bytes: 0,
                     ..Limits::default()
                 },
-                "guest memory",
+                "guest memory from hem.portable.memory_bytes",
             ),
             (
                 Limits {
-                    memory_bytes: DEFAULT_GUEST_MEMORY_BYTES + 1,
+                    memory_bytes: usize::try_from(portable::MAX_MEMORY_BYTES).unwrap() + 1,
                     ..Limits::default()
                 },
-                "guest memory",
+                "guest memory from hem.portable.memory_bytes",
             ),
             (
                 Limits {
@@ -3141,6 +3317,7 @@ mod tests {
         let record = Rc::new(RefCell::new(ExchangeRecord::default()));
         let exchange = FixtureExchange {
             record: Rc::clone(&record),
+            document_length: 0x100,
         };
         let mut loaded = Runtime::with_gateway_profile(
             "hiewbie_hem_fixture.hem",
@@ -3272,6 +3449,7 @@ mod tests {
         let successor_record = Rc::new(RefCell::new(ExchangeRecord::default()));
         let successor_exchange = FixtureExchange {
             record: Rc::clone(&successor_record),
+            document_length: 0x100,
         };
         let mut successor = Runtime::with_gateway_profile(
             "hiewbie_hem_fixture.hem",
@@ -3296,6 +3474,7 @@ mod tests {
         let limited_record = Rc::new(RefCell::new(ExchangeRecord::default()));
         let limited_exchange = FixtureExchange {
             record: Rc::clone(&limited_record),
+            document_length: 0x100,
         };
         let mut limited = Runtime::with_gateway_profile(
             "hiewbie_hem_fixture.hem",
@@ -3326,6 +3505,91 @@ mod tests {
         );
         assert_eq!(
             limited.unload().expect("unload the limited runtime"),
+            status::OK
+        );
+
+        // A redistributable fixture with a legitimate PE overlay exercises
+        // configured input budgets beyond both former production ceilings.
+        // The overlay changes raw input/RSS without inflating SizeOfImage.
+        let mut large = std::fs::read(
+            std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
+                .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must remain set"),
+        )
+        .expect("read the fixture for the resource-policy scenario");
+        large.resize((17 << 20) + 1, 0xA5);
+        let peers = vec![
+            ("fixture-peer-1.hem".into(), large.clone()),
+            ("fixture-peer-2.hem".into(), large.clone()),
+            ("fixture-peer-3.hem".into(), large.clone()),
+        ];
+        let refused = Runtime::with_generated_fixture_policy(
+            large.clone(),
+            Vec::new(),
+            Limits::default(),
+            ResourcePolicy::default(),
+            RejectAll,
+        )
+        .err()
+        .expect("the default per-module budget must refuse the larger fixture");
+        assert!(
+            refused
+                .to_string()
+                .contains("hem.portable.module_bytes limit is 16777216"),
+            "{refused}"
+        );
+        let aggregate_refused = Runtime::with_generated_fixture_policy(
+            large.clone(),
+            peers.clone(),
+            Limits::default(),
+            ResourcePolicy {
+                module_bytes: 20 << 20,
+                ..ResourcePolicy::default()
+            },
+            RejectAll,
+        )
+        .err()
+        .expect("the default aggregate budget must refuse four larger fixtures");
+        assert!(
+            aggregate_refused
+                .to_string()
+                .contains("hem.portable.total_module_bytes limit is 67108864"),
+            "{aggregate_refused}"
+        );
+
+        let large_record = Rc::new(RefCell::new(ExchangeRecord::default()));
+        let large_exchange = FixtureExchange {
+            record: Rc::clone(&large_record),
+            document_length: (8_u64 << 30) + 17,
+        };
+        let mut large_loaded = Runtime::with_generated_fixture_policy(
+            large,
+            peers,
+            Limits::default(),
+            ResourcePolicy {
+                module_bytes: 20 << 20,
+                total_module_bytes: 80 << 20,
+                module_count: 4,
+                memory_bytes: 128 << 20,
+                overrides: Vec::new(),
+            },
+            large_exchange,
+        )
+        .expect("raised settings must admit the generated multi-module workload")
+        .initialize()
+        .expect("initialize four generated modules above the old aggregate ceiling");
+        assert_eq!(large_loaded.peers.len(), 3);
+        let large_result = large_loaded
+            .invoke(abi::Invocation::default())
+            .expect("invoke the large-fixture workflow over a large document");
+        assert_eq!(large_result.result, status::OK);
+        assert!(matches!(
+            large_record.borrow().requests.first(),
+            Some(Request::GetData)
+        ));
+        assert_eq!(
+            large_loaded
+                .unload()
+                .expect("unload the large multi-module runtime"),
             status::OK
         );
     }

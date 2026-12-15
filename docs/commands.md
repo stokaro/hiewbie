@@ -3330,7 +3330,7 @@ The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
 between two numbers.
 
-### Original HEM modules on Windows
+### Original HEM modules
 
 In the Windows x64 editor, F11 lists the `.hem` files of the `Hem` folder next to
 `hiewbie.exe` after the portable extensions, marked `(HEM)`. Enter on one runs it.
@@ -3391,9 +3391,9 @@ they cannot run.
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. The editor looks next to itself
 for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
-x64 archive carries the native 32-bit `hiewbie-hem-host.exe`. Qualified macOS
-arm64 and x86_64 packages carry `hiewbie-hem-portable-host`, which interprets
-only exact identified artifacts under restricted service profiles. The shipped
+x64 archive carries the native 32-bit `hiewbie-hem-host.exe`. Qualified macOS,
+GNU/Linux, and FreeBSD packages carry `hiewbie-hem-portable-host`, which
+interprets only exact identified artifacts under restricted service profiles. The shipped
 profiles cover PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a,
 BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and the SDK Sample1
 1.20/Sample2 1.01 pair. A primary module may name one or more peers with
@@ -3410,6 +3410,18 @@ most 600 seconds. A timeout ends only the helper, reports which limit expired,
 and leaves the editor available for a clean successor run. The editor's
 existing 20-second load and 5-second unload wall-clock limits remain stricter;
 the child limits are the final boundary for other callers and entry commands.
+
+The portable helper receives one immutable resource policy before it opens any
+module. Native [settings](settings.md#portable-hem-resources) can raise or
+lower its default 16 MiB per file, 64 MiB combined raw input, nine loaded
+modules, and 64 MiB guest backing within documented implementation ranges.
+Exact SHA-256 overrides are selected from the complete bounded file and
+rechecked by the runtime. They change only resources, never execution grants or
+the qualified service profile. The F11 row shows global values, its consent
+dialog shows the primary artifact's effective values, and JSON `--run-hem`
+output records exact values in `portable_resources`. Invalid settings are
+reported and all built-in values are used. The native Windows helper does not
+use these interpreter limits; the browser does not claim them until #517.
 
 ```sh
 hiewbie --run-hem XorBlock.hem --mode hex --extension-block 10:20 --hem-answer hex:FF --extension-copy out.bin data.bin

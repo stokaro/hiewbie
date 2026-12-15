@@ -300,6 +300,14 @@ fn run_session(
     ui.theme = settings.profile.theme;
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
+    ui.hem.policy_warning = settings
+        .warnings
+        .iter()
+        .find(|warning| {
+            warning.contains("HEM resource settings") || warning.contains("hem.portable")
+        })
+        .cloned();
+    ui.hem.policy = settings.hem;
     ui.aliases = settings.aliases;
     ui.extension_directory = crate::settings::extension_directory();
     ui.extension_grants_path = crate::settings::extension_grants_path();

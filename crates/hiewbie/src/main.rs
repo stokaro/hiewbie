@@ -1333,10 +1333,13 @@ fn run(options: Options) -> Result<(), String> {
     if options.output != OutputMode::Interactive {
         options.startup.apply(&mut editor)?;
         if let OutputMode::Hem(request) = &options.output {
+            let settings = settings::Settings::resolve(&options.preferences);
             return hem_output::run(
                 &mut editor,
                 &options.path,
                 request,
+                &settings.hem,
+                &settings.warnings,
                 &mut io::stdout().lock(),
             );
         }
