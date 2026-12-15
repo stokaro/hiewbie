@@ -5,6 +5,14 @@
     "repository": "https://github.com/stokaro/retrowin32",
     "revision": "f8ca82729415fd65847755e827ac677a1d6bb52a"
   },
+  "resource_profiles": {
+    "portable-default-v1": {
+      "module_bytes": 16777216,
+      "total_module_bytes": 67108864,
+      "module_count": 9,
+      "memory_bytes": 67108864
+    }
+  },
   "profiles": {
     "hiew-pe-entry-point-here": {
       "artifacts": [
@@ -14,6 +22,7 @@
         }
       ],
       "scenario": "accept setting the PE entry point at file offset 500",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tPeEntryPointHere.hem\texecution\tFileOpenForWrite",
         "hem\tPeEntryPointHere.hem\texecution\tFileRead",
@@ -31,6 +40,7 @@
         }
       ],
       "scenario": "XOR the marked block by FF",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tXorBlock.hem\texecution\tFileOpenForWrite",
         "hem\tXorBlock.hem\texecution\tFileRead",
@@ -74,6 +84,7 @@
         }
       ],
       "scenario": "select the PE header from GOTO's menu",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tGOTO.HEM\texecution\tFileOpenForWrite",
         "hem\tGOTO.HEM\texecution\tFileRead",
@@ -93,6 +104,7 @@
         }
       ],
       "scenario": "XOR the marked block by 5A",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tBLOCK.HEM\texecution\tFileOpenForWrite",
         "hem\tBLOCK.HEM\texecution\tFileRead",
@@ -134,6 +146,7 @@
         }
       ],
       "scenario": "calculate MD5 for the marked block",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tBL_MD5.HEM\texecution\tFileOpenForWrite",
         "hem\tBL_MD5.HEM\texecution\tFileRead",
@@ -173,6 +186,7 @@
         }
       ],
       "scenario": "copy the marked block as C bytes",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tMBYTES2.HEM\texecution\tFileRead",
         "hem\tMBYTES2.HEM\texecution\tFreeMemory",
@@ -218,6 +232,7 @@
         }
       ],
       "scenario": "compare two files and write the three-byte difference report",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tCRACK.HEM\texecution\tFileRead",
         "hem\tCRACK.HEM\texecution\tGetData",
@@ -265,6 +280,7 @@
         }
       ],
       "scenario": "split PE32 into six sibling output files",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tPE_SPLIT.HEM\texecution\tGetData",
         "hem\tPE_SPLIT.HEM\texecution\tGetString",
@@ -301,6 +317,7 @@
         }
       ],
       "scenario": "set PE32 OS and subsystem versions to 1 and 4; decline and deny writes",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tPE_WIN9X.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_WIN9X.HEM\texecution\tFileRead",
@@ -320,6 +337,7 @@
         }
       ],
       "scenario": "MicrosoftPe parser over the generated two-section PE32 input",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tkiewtai.hem\texecution\tColorMarker",
         "hem\tkiewtai.hem\texecution\tFileRead",
@@ -380,6 +398,7 @@
         }
       ],
       "scenario": "Sample1 calls Sample2 through Hem2Hem",
+      "resource_profile": "portable-default-v1",
       "trace": [
         "hem\tSample1.hem\texecution\tGetData",
         "hem\tSample1.hem\texecution\tGetHem2HemGate",
@@ -410,6 +429,40 @@
         "win32\tkernel32/thread\tTlsAlloc",
         "win32\tkernel32/thread\tTlsFree",
         "win32\tkernel32/thread\tTlsSetValue"
+      ]
+    },
+    "dosprog-bl-file": {
+      "artifacts": [
+        {
+          "name": "BL_FILE.HEM",
+          "sha256": "0740d3e14e683d1bec9dc04b6ee979de58dfe91dd91e918fff4cc43a6d99d8bb"
+        }
+      ],
+      "scenario": "write the 64 marked bytes to the named sibling file",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tBL_FILE.HEM\texecution\tFileRead",
+        "hem\tBL_FILE.HEM\texecution\tGetData",
+        "hem\tBL_FILE.HEM\texecution\tGetFilename",
+        "hem\tBL_FILE.HEM\texecution\tGlobal2Local",
+        "hem\tBL_FILE.HEM\texecution\tIsKeyBreak",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tWriteFile",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tCloseHandle",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo"
       ]
     }
   }

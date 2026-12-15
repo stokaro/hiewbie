@@ -257,6 +257,14 @@ const DOSPROG_CRACK_SERVICES: &[Service] = &[
     Service::GlobalToLocal,
 ];
 #[cfg(test)]
+const DOSPROG_BL_FILE_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::Read,
+    Service::GetFilename,
+    Service::GlobalToLocal,
+    Service::KeyBreak,
+];
+#[cfg(test)]
 const KIEWTAI_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -310,11 +318,12 @@ pub enum OriginalModule {
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
+    DosprogBlFile100,
 }
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -327,6 +336,7 @@ impl OriginalModule {
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
+        Self::DosprogBlFile100,
     ];
 
     /// Returns the qualified profile for these exact public module bytes.
@@ -366,6 +376,7 @@ impl OriginalModule {
             Self::Kiewtai050 => QualifiedModule::Kiewtai050,
             Self::SdkSample1120 => QualifiedModule::SdkSample1120,
             Self::SdkSample201 => QualifiedModule::SdkSample201,
+            Self::DosprogBlFile100 => QualifiedModule::DosprogBlFile100,
         }
     }
 
@@ -383,6 +394,7 @@ impl OriginalModule {
             QualifiedModule::Kiewtai050 => Self::Kiewtai050,
             QualifiedModule::SdkSample1120 => Self::SdkSample1120,
             QualifiedModule::SdkSample201 => Self::SdkSample201,
+            QualifiedModule::DosprogBlFile100 => Self::DosprogBlFile100,
         }
     }
 
@@ -401,6 +413,7 @@ impl OriginalModule {
             Self::Kiewtai050 => KIEWTAI_SERVICES,
             Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
+            Self::DosprogBlFile100 => DOSPROG_BL_FILE_SERVICES,
         }
     }
 
@@ -414,7 +427,8 @@ impl OriginalModule {
             | Self::DosprogBlockMd5100
             | Self::DosprogMbytes2100
             | Self::DosprogCrack004a
-            | Self::DosprogPeSplit100 => Win32Profile::DosprogRuntime,
+            | Self::DosprogPeSplit100
+            | Self::DosprogBlFile100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
         }
