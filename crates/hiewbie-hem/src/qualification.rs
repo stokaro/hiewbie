@@ -21,10 +21,11 @@ pub enum QualifiedModule {
     SdkSample201,
     DosprogBlFile100,
     MercesCopyAs200,
+    DosprogPeTail100,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -39,6 +40,7 @@ impl QualifiedModule {
         Self::SdkSample201,
         Self::DosprogBlFile100,
         Self::MercesCopyAs200,
+        Self::DosprogPeTail100,
     ];
 
     /// Returns the qualification record for an exact SHA-256 digest.
@@ -66,6 +68,7 @@ impl QualifiedModule {
             Self::SdkSample201 => "HEM SDK Sample2 1.01",
             Self::DosprogBlFile100 => "dosprog BL_FILE 1.00",
             Self::MercesCopyAs200 => "Merces CopyAs 2.00",
+            Self::DosprogPeTail100 => "dosprog PE_TAIL 1.00",
         }
     }
 
@@ -86,6 +89,7 @@ impl QualifiedModule {
             Self::SdkSample201 => "Sample2.hem",
             Self::DosprogBlFile100 => "BL_FILE.HEM",
             Self::MercesCopyAs200 => "CopyAs.hem",
+            Self::DosprogPeTail100 => "PE_TAIL.hem",
         }
     }
 
@@ -161,6 +165,11 @@ impl QualifiedModule {
                 0xB8, 0x89, 0x0B, 0xA7, 0xDF, 0xED, 0x01, 0xC8, 0xA1, 0xBB, 0x95, 0xF4, 0x61, 0x85,
                 0x59, 0x5C, 0xF9, 0x3C, 0x99, 0xD6, 0x69, 0x5B, 0x89, 0x91, 0xC2, 0x9E, 0x0F, 0x1A,
                 0x82, 0x36, 0xE5, 0x79,
+            ],
+            Self::DosprogPeTail100 => &[
+                0x33, 0xC7, 0x60, 0xB7, 0x1D, 0x25, 0x38, 0xCB, 0xF3, 0x94, 0x24, 0xA6, 0x9B, 0x85,
+                0x3C, 0x06, 0xA5, 0xC6, 0x96, 0x8B, 0x6B, 0xC7, 0xB3, 0xD4, 0x19, 0x8F, 0xF5, 0xA7,
+                0x56, 0xF4, 0x40, 0x12,
             ],
         }
     }

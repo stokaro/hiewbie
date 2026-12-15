@@ -50,6 +50,7 @@ VARIANTS = (
     "hiew-sdk-samples",
     "dosprog-bl-file",
     "merces-copyas",
+    "dosprog-pe-tail",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -186,6 +187,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                 (("CopyAs.hem", variants / "merces-copyas/hem-copyas/CopyAs.hem"),),
                 ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "2"),
                 "data.bin"),
+        Profile("dosprog-pe-tail", "identify the first PE32 section tail at file offset 704",
+                (("PE_TAIL.hem", variants / "dosprog-pe-tail/PE_TAIL!.HEM"),),
+                ("--mode", "code", "--offset", "704", "--hem-answer", "Esc"), "pe.exe"),
     )
 
 
@@ -274,6 +278,20 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and (work / profile.input_name).read_bytes() == bytes(range(256))):
             raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from the paired reference")
+    if profile.name == "dosprog-pe-tail":
+        oracle = json.loads((ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())
+        hiew = next(item for item in oracle["scenarios"] if item["name"] == "pe-tail")
+        native = next(item for item in json.loads(HELPER_RECORD.read_text())["scenarios"]
+                      if item["name"] == "pe-tail")
+        if not (hiew["agrees"] and hiew["hiew_status"] == "ok"
+                and hiew["input_after"]["same_as_helper"]
+                and report["result"] == native["report"]["result"]
+                and report.get("exchanges") == native["report"]["exchanges"]
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and sha256((work / profile.input_name).read_bytes()) == hiew["input_after"]["sha256"]):
+            raise ValueError(f"{profile.name}: section-tail report, identity, or source differ from HIEW")
 
 
 def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:

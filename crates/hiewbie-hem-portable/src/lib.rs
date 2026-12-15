@@ -303,6 +303,9 @@ const DOSPROG_BL_FILE_SERVICES: &[Service] = &[
     Service::KeyBreak,
 ];
 #[cfg(test)]
+const DOSPROG_PE_TAIL_SERVICES: &[Service] =
+    &[Service::GetData, Service::GetString, Service::WaitClose];
+#[cfg(test)]
 const KIEWTAI_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -358,11 +361,12 @@ pub enum OriginalModule {
     SdkSample201,
     DosprogBlFile100,
     MercesCopyAs200,
+    DosprogPeTail100,
 }
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -377,6 +381,7 @@ impl OriginalModule {
         Self::SdkSample201,
         Self::DosprogBlFile100,
         Self::MercesCopyAs200,
+        Self::DosprogPeTail100,
     ];
 
     /// Returns the qualified profile for these exact public module bytes.
@@ -418,6 +423,7 @@ impl OriginalModule {
             Self::SdkSample201 => QualifiedModule::SdkSample201,
             Self::DosprogBlFile100 => QualifiedModule::DosprogBlFile100,
             Self::MercesCopyAs200 => QualifiedModule::MercesCopyAs200,
+            Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
         }
     }
 
@@ -437,6 +443,7 @@ impl OriginalModule {
             QualifiedModule::SdkSample201 => Self::SdkSample201,
             QualifiedModule::DosprogBlFile100 => Self::DosprogBlFile100,
             QualifiedModule::MercesCopyAs200 => Self::MercesCopyAs200,
+            QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
         }
     }
 
@@ -457,6 +464,7 @@ impl OriginalModule {
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
             Self::DosprogBlFile100 => DOSPROG_BL_FILE_SERVICES,
             Self::MercesCopyAs200 => COPYAS_SERVICES,
+            Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
         }
     }
 
@@ -471,7 +479,8 @@ impl OriginalModule {
             | Self::DosprogMbytes2100
             | Self::DosprogCrack004a
             | Self::DosprogPeSplit100
-            | Self::DosprogBlFile100 => Win32Profile::DosprogRuntime,
+            | Self::DosprogBlFile100
+            | Self::DosprogPeTail100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,

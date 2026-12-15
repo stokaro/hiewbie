@@ -523,6 +523,28 @@
         "win32\tuser32/clipboard\tOpenClipboard",
         "win32\tuser32/clipboard\tSetClipboardData"
       ]
+    },
+    "dosprog-pe-tail": {
+      "artifacts": [
+        {
+          "name": "PE_TAIL.hem",
+          "sha256": "33c760b71d2538cbf39424a69b853c06a5c6968b6bc7b3d4198ff5a756f44012"
+        }
+      ],
+      "scenario": "identify the first PE32 section tail at file offset 704",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_TAIL.hem\texecution\tGetData",
+        "hem\tPE_TAIL.hem\texecution\tGetString",
+        "hem\tPE_TAIL.hem\texecution\tMessageWaitClose",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tCloseHandle"
+      ]
     }
   }
 }
