@@ -527,13 +527,14 @@ try {
         Send-Key C 99
         Expect-Screen 'NES cartridge / banks'
         Send-Key D 100
-        Expect-Screen 'NES 2A03 disassembly'
+        Expect-Screen '2A03'
         Expect-Screen 'JSR $C110'
-        Send-Key Enter 13
-        Expect-Screen 'Followed direct branch to CPU $C110'
+        Send-Key D1 49
         Expect-Screen 'RTS'
-        Send-Key Backspace 8
-        Expect-Screen 'Returned to CPU $C100'
+        Send-Key D0 48
+        Expect-Screen 'JSR $C110'
+        Send-Key F8
+        Send-Key C 99
         Send-Key T 116
         Expect-Screen 'NES CHR tiles'
         Send-Key D3 51

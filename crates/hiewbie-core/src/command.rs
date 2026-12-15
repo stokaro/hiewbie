@@ -920,6 +920,47 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.context_at(&self.document, self.cursor)
     }
 
+    #[must_use]
+    pub fn nes_bank_context(&self) -> crate::formats::nes::BankContext {
+        self.analysis.nes_context
+    }
+
+    pub fn select_nes_prg_bank(&mut self, bank: u64) -> Result<(), Error> {
+        self.refresh_analysis();
+        let cartridge = self
+            .executable()
+            .and_then(|image| image.nes.as_ref())
+            .ok_or(Error::Unavailable("No current NES cartridge"))?;
+        let mut context = self.analysis.nes_context;
+        cartridge
+            .select_prg(&mut context, bank)
+            .map_err(|error| Error::Analysis(error.into()))?;
+        self.analysis.nes_context = context;
+        self.analysis.reset_code_window();
+        self.clear_navigation_history();
+        Ok(())
+    }
+
+    pub fn select_nes_chr_bank(&mut self, bank: u64) -> Result<(), Error> {
+        self.refresh_analysis();
+        let cartridge = self
+            .executable()
+            .and_then(|image| image.nes.as_ref())
+            .ok_or(Error::Unavailable("No current NES cartridge"))?;
+        let mut context = self.analysis.nes_context;
+        cartridge
+            .select_chr(&mut context, bank)
+            .map_err(|error| Error::Analysis(error.into()))?;
+        self.analysis.nes_context = context;
+        self.analysis.reset_code_window();
+        Ok(())
+    }
+
+    pub fn set_nes_cpu_window(&mut self, address: u16) {
+        self.analysis.nes_upper_window = address >= 0xC000;
+        self.analysis.reset_code_window();
+    }
+
     /// Reason an interactive control is unavailable in the current editor state.
     #[must_use]
     pub fn view_control_unavailable(&self, control: ViewControl) -> Option<&'static str> {
@@ -1044,6 +1085,11 @@ impl<S: ByteSource> Editor<S> {
     pub fn view_address(&self, offset: FileOffset) -> (u64, bool) {
         if self.is_editing() || self.mode == ViewMode::Text || self.shows_file_offsets() {
             return (offset.get(), false);
+        }
+        if self.executable().is_some_and(|image| image.nes.is_some())
+            && let Ok((address, true)) = self.analysis.address_at(offset)
+        {
+            return (address.get(), true);
         }
         if let Some(image) = self.executable().filter(|image| {
             self.mode == ViewMode::Code
@@ -3994,7 +4040,9 @@ impl<S: ByteSource> Editor<S> {
         let hiew_code_branch = self.mode == ViewMode::Code
             && self.analysis.hiew_x86
             && row.mode.is_some_and(DecodeMode::is_x86);
-        let position_viewport = changes_context || arm_literal || hiew_code_branch;
+        let nes_code_branch = self.mode == ViewMode::Code && row.mode == Some(DecodeMode::Nes2a03);
+        let position_viewport =
+            changes_context || arm_literal || hiew_code_branch || nes_code_branch;
         let kind = if position_viewport || indirect {
             LocationKind::CodeViewportBranch(self.navigation_position().viewport)
         } else {
@@ -4026,6 +4074,10 @@ impl<S: ByteSource> Editor<S> {
             self.analysis.reset_code_window();
         } else {
             self.analysis.walk.clear();
+        }
+        if nes_code_branch && let Some(branch) = row.branch_target() {
+            self.analysis.nes_upper_window = branch.address.get() >= 0xC000;
+            self.analysis.reset_code_window();
         }
         self.cursor = offset;
         Ok(if position_viewport {
@@ -4123,6 +4175,8 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.remember(Location {
             offset: self.cursor,
             interpretation: self.analysis.interpretation,
+            nes_context: self.analysis.nes_context,
+            nes_upper_window: self.analysis.nes_upper_window,
             show_file_offsets: self.show_file_offsets,
             symbol_mode: self.analysis.symbol_mode,
             generation: self.document.generation(),
@@ -4303,6 +4357,8 @@ impl<S: ByteSource> Editor<S> {
         self.show_file_offsets = location.show_file_offsets;
         self.analysis.invalidate();
         self.refresh_analysis();
+        self.analysis.nes_context = location.nes_context;
+        self.analysis.nes_upper_window = location.nes_upper_window;
         if location.generation == self.document.generation()
             && self.analysis.is_current(&self.document)
         {
@@ -4385,6 +4441,29 @@ impl<S: ByteSource> Editor<S> {
                     break;
                 }
                 let next = FileOffset::new(next);
+                if self.decode_context().mode == Some(DecodeMode::Nes2a03)
+                    && self
+                        .analysis
+                        .executable
+                        .as_ref()
+                        .and_then(|image| image.nes.as_ref())
+                        .is_none_or(|cartridge| {
+                            let Some(cpu) = cartridge.file_cpu(
+                                self.analysis.nes_context,
+                                self.cursor,
+                                self.analysis.nes_upper_window,
+                            ) else {
+                                return true;
+                            };
+                            let Some(next_cpu) = cpu.checked_add(row.instruction.length as u16)
+                            else {
+                                return true;
+                            };
+                            cartridge.cpu(self.analysis.nes_context, next_cpu).file != Some(next)
+                        })
+                {
+                    break;
+                }
                 self.analysis.remember_step(self.cursor, next);
                 self.cursor = next;
             } else if self

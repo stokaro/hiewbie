@@ -43,24 +43,41 @@ The code is independently written; no third-party decoder is included.
 The [color MP4 screencast](assets/nes-void-lancer-demo.mp4) records a real
 native terminal session against the independently built MIT-licensed
 [VOID LANCER](https://github.com/Riyoway/void-lancer-nes) homebrew ROM at
-revision `f936b33073cb40915e3195a653710d6f3ec767b5`. It shows reset and
-IRQ disassembly, instruction selection, a direct branch follow and return,
-raw source navigation, then a reviewed CHR pixel edit and exact save. The
+revision `f936b33073cb40915e3195a653710d6f3ec767b5`. It shows reset
+disassembly in the main Code viewport, instruction movement, and a qualified
+direct branch follow and return. The
 ROM is not stored in this repository. The game's copyright and MIT terms
 accompany the recording in its [license notice](assets/nes-void-lancer-LICENSE.txt).
-The recording was captured at 100 × 35 cells with the classic color theme;
-its CHR tile view shows raw palette indices because no game palette is inferred.
+The recording uses the repository's native 80 × 25 PTY capture and fixed-palette
+renderer. The source ROM is verified unchanged after the session.
+
+To regenerate it on macOS, build hiewbie and VOID LANCER at the pinned revision,
+install the renderer's documented Python dependencies in a temporary virtual
+environment, and run:
+
+```sh
+cargo build --locked -p hiewbie
+python3 scripts/record_nes_demo.py \
+  --binary target/debug/hiewbie \
+  --rom /path/to/void-lancer-nes/build/void-lancer.nes \
+  --output docs/assets/nes-void-lancer-demo.mp4
+```
+
+The recorder uses `PtySession`, the existing `render_plugin_demo.py` palette,
+and `ffmpeg` to produce the H.264 MP4. It does not include the ROM in the video
+artifact or write game bytes into the repository.
 
 ## Native and headless workflows
 
 Open cartridge headers with F8, then press **C** or **F10** on the overview. The cartridge
-panel has Summary, CHR tiles, Resources, and 2A03 disassembly pages. Tab cycles
-pages; T, R, and D open the latter three directly. D starts from the checked
-reset vector. In disassembly, Up/Down select an instruction, Enter follows a
-direct branch only when its CPU target has a qualified physical PRG source,
-Backspace returns, 1/2/3 open the NMI/reset/IRQ targets, and G opens the
-selected instruction's raw source. The panel shows CPU and file offsets
-together. Linear decoding does not infer that every displayed byte is code.
+panel has Summary, CHR tiles, and Resources pages. Tab cycles pages; T and R
+open the latter two directly. D opens the checked reset vector in the main
+Code viewport. Code uses the ordinary cursor and JumpTable keys: the numbered
+label follows a direct branch only when its CPU target has a qualified physical
+PRG source, and the configured return key (0 by default) goes back. Up/Down
+move by instruction. The Code title shows the CPU address; the physical file
+offset remains available through the normal offset display. Linear decoding
+does not infer that every displayed byte is code.
 Unknown unofficial opcodes and truncated tails remain one-byte raw rows;
 indirect JMP and targets in RAM, I/O, or ambiguous banks are not followed.
 P selects the next UxROM PRG bank, and C selects

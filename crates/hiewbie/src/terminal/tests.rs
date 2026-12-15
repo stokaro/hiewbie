@@ -248,23 +248,23 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     let mut image = nes_images::homebrew();
     let reset = nes_images::HEADER + nes_images::PRG_BANK + 0x100;
     image[reset..reset + 5].copy_from_slice(&[0x78, 0xD8, 0x20, 0x10, 0xC1]);
+    image[reset + 0x10] = 0x60; // RTS at the direct target.
     let mut app = ui(&image);
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Char('d'));
     let code = screen(&mut app, 100, 30);
-    assert!(code.contains("NES 2A03 disassembly"), "{code}");
-    assert!(code.contains("$C100"));
-    assert!(code.contains("JSR $C110"));
-    key(&mut app, KeyCode::Down);
-    key(&mut app, KeyCode::Down);
-    key(&mut app, KeyCode::Enter);
-    assert!(screen(&mut app, 100, 30).contains("Followed direct branch to CPU $C110"));
-    key(&mut app, KeyCode::Backspace);
-    assert!(screen(&mut app, 100, 30).contains("Returned to CPU $C100"));
-    key(&mut app, KeyCode::Char('g'));
-    assert_eq!(app.editor.cursor().get(), reset as u64);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
     assert!(app.dialog.is_none());
+    assert!(code.contains("2A03"), "{code}");
+    assert!(code.contains("C100"), "{code}");
+    assert!(code.contains("JSR $C110"), "{code}");
+    key(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.editor.cursor().get(), (reset + 0x10) as u64);
+    assert!(screen(&mut app, 100, 30).contains("RTS"));
+    key(&mut app, KeyCode::Char('0'));
+    assert_eq!(app.editor.cursor().get(), reset as u64);
+    assert!(screen(&mut app, 100, 30).contains("JSR $C110"));
 }
 
 fn ui(bytes: &[u8]) -> Ui<MemorySource> {
@@ -7741,6 +7741,18 @@ fn raw_base_prompt_returns_to_the_same_decoder_selection() {
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(ui.editor.document().generation(), generation);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn decoder_picker_exposes_the_in_tree_2a03_backend() {
+    let mut app = ui(&[0xA9, 0x42, 0x60]); // LDA #$42; RTS
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('7'));
+    assert!(screen(&mut app, 80, 25).contains("2a03 [hiewbie 2A03]"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.decode_context().mode, Some(DecodeMode::Nes2a03));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    assert!(screen(&mut app, 80, 25).contains("LDA #$42"));
 }
 
 #[test]

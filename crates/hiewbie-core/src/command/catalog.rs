@@ -450,6 +450,7 @@ choices!(ArmRevision, "arm-revision", {
     "armv6" => ArmRevision::V6, "armv6t2" => ArmRevision::V6T2,
 });
 choices!(DecodeMode, "decode-mode", {
+    "2a03" => DecodeMode::Nes2a03,
     "x86-16" => DecodeMode::X86_16, "x86-32" => DecodeMode::X86_32,
     "x86-64" => DecodeMode::X86_64, "arm" => DecodeMode::Arm,
     "thumb" => DecodeMode::Thumb, "aarch64" => DecodeMode::Aarch64,

@@ -550,8 +550,10 @@ The in-tree 2A03 decoder reads each instruction byte through the selected
 CPU-to-PRG bank context, preserving both CPU and physical file addresses.
 Direct branches are navigable only when the target has a unique file-backed
 mapping. Unknown or truncated instructions advance one raw byte. The decoder
-does not infer code/data boundaries or mapper runtime state, and its NES panel
-and headless presentation do not replace the generic Code mode.
+does not infer code/data boundaries or mapper runtime state. The ordinary Code
+viewport renders qualified PRG instructions and shares its cursor, branch
+labels, and return history with other formats; the panel opens the reset vector
+there. The headless report uses the same decoder.
 
 The [image range map](format-records.md#inspecting-file-and-virtual-ranges)
 derives a partition of the selected member's physical bytes from bounded

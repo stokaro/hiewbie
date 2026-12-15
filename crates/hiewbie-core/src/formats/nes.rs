@@ -339,6 +339,33 @@ impl Cartridge {
         )
     }
 
+    /// Resolve a PRG file byte into the selected CPU window. Mirrored NROM
+    /// bytes can have two valid CPU addresses; the caller retains which window
+    /// it is inspecting instead of claiming a unique runtime address.
+    #[must_use]
+    pub fn file_cpu(
+        &self,
+        context: BankContext,
+        file: FileOffset,
+        upper_first: bool,
+    ) -> Option<u16> {
+        let relative = file.get().checked_sub(self.prg.start)?;
+        if relative >= self.prg.available {
+            return None;
+        }
+        let within = u16::try_from(relative % PRG_BANK_LEN).ok()?;
+        let lower = 0x8000u16.checked_add(within)?;
+        let upper = 0xC000u16.checked_add(within)?;
+        let candidates = if upper_first {
+            [upper, lower]
+        } else {
+            [lower, upper]
+        };
+        candidates
+            .into_iter()
+            .find(|&cpu| self.cpu(context, cpu).file == Some(file))
+    }
+
     /// PPU $0000-$1FFF is CHR; nametable and palette RAM are not ROM bytes.
     #[must_use]
     pub fn ppu(&self, context: BankContext, address: u16) -> Mapping {

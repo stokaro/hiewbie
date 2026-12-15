@@ -509,7 +509,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "All 151 official NMOS 6502 opcodes are decoded through qualified CPU-to-PRG mappings. Direct branch targets are followed only when uniquely file-backed in the selected bank context.",
-            "NES cartridge panel and headless output only; no generic Code-mode integration, unofficial opcodes, assembly, mapper execution, or code/data inference.",
+            "Native Code view and headless output; no unofficial opcodes, assembly, mapper execution, or code/data inference.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/nes/disasm.rs",

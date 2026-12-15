@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::Read;
 
 use hiewbie_core::formats::nes::{
-    AssetByteEdit, AssetKind, AssetProfile, AssetView, BankContext, Cartridge, CpuRow, HeaderEdit,
+    AssetByteEdit, AssetKind, AssetProfile, AssetView, BankContext, Cartridge, HeaderEdit,
     HeaderEditField, MapperProfile, Tile, TileEdit, Vector,
 };
 use hiewbie_core::{ByteSource, DocumentRevision, Editor};
@@ -22,7 +22,6 @@ enum Page {
     Summary,
     Tiles,
     Resources,
-    Code,
 }
 
 enum Input {
@@ -53,11 +52,6 @@ pub(super) struct Panel {
     resource_x: u8,
     resource_y: u8,
     resource_preview: Vec<String>,
-    code_start: u16,
-    code_selected: usize,
-    code_rows: Vec<CpuRow>,
-    code_history: Vec<u16>,
-    code_scroll_history: Vec<u16>,
     input: Option<Input>,
     pending: Option<Pending>,
     message: String,
@@ -90,6 +84,7 @@ impl Panel {
 
     fn new<S: ByteSource>(editor: &mut Editor<S>) -> Result<Self, String> {
         editor.refresh_analysis();
+        let context = editor.nes_bank_context();
         let cartridge = editor
             .executable()
             .and_then(|image| image.nes.clone())
@@ -99,12 +94,12 @@ impl Panel {
             .revision()
             .map_err(|error| error.to_string())?;
         let vectors = cartridge
-            .vectors(editor.document_mut(), BankContext::default())
+            .vectors(editor.document_mut(), context)
             .map_err(|error| error.to_string())?;
         Ok(Self {
             revision,
             cartridge,
-            context: BankContext::default(),
+            context,
             vectors,
             page: Page::Summary,
             tile: 0,
@@ -118,11 +113,6 @@ impl Panel {
             resource_x: 0,
             resource_y: 0,
             resource_preview: Vec::new(),
-            code_start: 0,
-            code_selected: 0,
-            code_rows: Vec::new(),
-            code_history: Vec::new(),
-            code_scroll_history: Vec::new(),
             input: None,
             pending: None,
             message: "Tab: page  P/C: select mapper bank  Esc: close".into(),
@@ -146,7 +136,6 @@ impl Panel {
             Page::Summary => " NES cartridge / banks ",
             Page::Tiles => " NES CHR tiles ",
             Page::Resources => " NES declared resources ",
-            Page::Code => " NES 2A03 disassembly ",
         };
         let content = dialog_surface(frame, area, 88, 27, title, PANEL);
         let mut lines: Vec<Line<'static>> = Vec::new();
@@ -346,56 +335,6 @@ impl Panel {
                     ));
                 }
             }
-            Page::Code => {
-                lines.push(Line::from(
-                    "Linear 2A03 decode from selected CPU address; data is not inferred",
-                ));
-                lines.push(Line::from(
-                    "Arrows: select  Enter: follow direct branch  Backspace: return",
-                ));
-                for (index, row) in self.code_rows.iter().enumerate() {
-                    let instruction = &row.instruction;
-                    let bytes = instruction
-                        .bytes()
-                        .iter()
-                        .map(|byte| format!("{byte:02X}"))
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    let target = row.target.map_or_else(String::new, |target| {
-                        target.file.map_or_else(
-                            || format!("  -> {:?}", target.status),
-                            |file| format!("  -> FO {:X} ({:?})", file.get(), target.status),
-                        )
-                    });
-                    let text = format!(
-                        "{} ${:04X}  FO {:05X}  {:<8} {:<20}{}",
-                        if index == self.code_selected {
-                            '>'
-                        } else {
-                            ' '
-                        },
-                        instruction.address,
-                        row.source.get(),
-                        bytes,
-                        instruction.text,
-                        target,
-                    );
-                    let style = if index == self.code_selected {
-                        Style::default().fg(Color::Black).bg(Color::Yellow)
-                    } else {
-                        Style::default()
-                    };
-                    lines.push(Line::from(Span::styled(text, style)));
-                }
-                if self.code_rows.is_empty() {
-                    lines.push(Line::from(
-                        "No uniquely file-backed PRG instruction at this CPU address",
-                    ));
-                }
-                lines.push(Line::from(
-                    "1/2/3: NMI/reset/IRQ  G: raw source  P: PRG bank",
-                ));
-            }
         }
         if let Some(input) = &self.input {
             let (label, value) = match input {
@@ -456,24 +395,6 @@ impl Panel {
             .vectors(editor.document_mut(), self.context)
             .ok()
             .flatten();
-    }
-
-    fn reload_code<S: ByteSource>(&mut self, editor: &mut Editor<S>) {
-        match self
-            .cartridge
-            .cpu_rows(editor.document_mut(), self.context, self.code_start, 10)
-        {
-            Ok(rows) => {
-                self.code_rows = rows;
-                self.code_selected = self
-                    .code_selected
-                    .min(self.code_rows.len().saturating_sub(1));
-            }
-            Err(error) => {
-                self.code_rows.clear();
-                self.message = error.to_string();
-            }
-        }
     }
 
     fn reload_resource<S: ByteSource>(&mut self, editor: &mut Editor<S>) {
@@ -726,25 +647,12 @@ impl<S: ByteSource> Ui<S> {
                 panel.page = match panel.page {
                     Page::Summary => Page::Tiles,
                     Page::Tiles => Page::Resources,
-                    Page::Resources => Page::Code,
-                    Page::Code => Page::Summary,
+                    Page::Resources => Page::Summary,
                 };
                 if panel.page == Page::Tiles {
                     panel.reload_tile(&mut self.editor);
                 } else if panel.page == Page::Resources {
                     panel.reload_resource(&mut self.editor);
-                } else if panel.page == Page::Code {
-                    if let Some(reset) = panel.vectors.map(|vectors| vectors[1])
-                        && reset.target.file.is_some()
-                    {
-                        panel.code_start = reset.address;
-                        panel.code_selected = 0;
-                        panel.code_scroll_history.clear();
-                        panel.reload_code(&mut self.editor);
-                    } else {
-                        panel.code_rows.clear();
-                        panel.message = "Reset vector has no qualified PRG target".into();
-                    }
                 }
             }
             KeyCode::Char('t' | 'T') => {
@@ -757,15 +665,19 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Char('d' | 'D') => {
                 if let Some(reset) = panel.vectors.map(|vectors| vectors[1])
-                    && reset.target.file.is_some()
+                    && let Some(target) = reset.target.file
                 {
-                    panel.page = Page::Code;
-                    panel.code_start = reset.address;
-                    panel.code_selected = 0;
-                    panel.code_history.clear();
-                    panel.code_scroll_history.clear();
-                    panel.reload_code(&mut self.editor);
-                    panel.message = "Reset vector opened in 2A03 disassembly".into();
+                    self.editor.set_nes_cpu_window(reset.address);
+                    if let Err(error) = self.dispatch_checked(Command::GotoFileTarget(target)) {
+                        panel.message = error.to_string();
+                    } else if let Err(error) =
+                        self.dispatch_checked(Command::SetMode(hiewbie_core::ViewMode::Code))
+                    {
+                        panel.message = error.to_string();
+                    } else {
+                        self.top = target.get();
+                        return;
+                    }
                 } else {
                     panel.message = "Reset vector has no qualified PRG target".into();
                 }
@@ -776,19 +688,15 @@ impl<S: ByteSource> Ui<S> {
                     .context
                     .prg
                     .map_or(0, |bank| (bank + 1) % count.max(1));
-                match panel.cartridge.select_prg(&mut panel.context, next) {
+                match self.editor.select_nes_prg_bank(next) {
                     Ok(()) => {
+                        panel.context = self.editor.nes_bank_context();
                         panel.message =
                             format!("Selected PRG bank {next}; runtime state remains unknown");
                         panel.reload_resource(&mut self.editor);
                         panel.reload_vectors(&mut self.editor);
-                        panel.code_history.clear();
-                        panel.code_scroll_history.clear();
-                        if panel.page == Page::Code {
-                            panel.reload_code(&mut self.editor);
-                        }
                     }
-                    Err(error) => panel.message = error.into(),
+                    Err(error) => panel.message = error.to_string(),
                 }
             }
             KeyCode::Char('c' | 'C') => {
@@ -797,15 +705,16 @@ impl<S: ByteSource> Ui<S> {
                     .context
                     .chr
                     .map_or(0, |bank| (bank + 1) % count.max(1));
-                match panel.cartridge.select_chr(&mut panel.context, next) {
+                match self.editor.select_nes_chr_bank(next) {
                     Ok(()) => {
+                        panel.context = self.editor.nes_bank_context();
                         panel.message =
                             format!("Selected CHR bank {next}; runtime state remains unknown");
                         panel.reload_tile(&mut self.editor);
                         panel.reload_resource(&mut self.editor);
                         panel.reload_vectors(&mut self.editor);
                     }
-                    Err(error) => panel.message = error.into(),
+                    Err(error) => panel.message = error.to_string(),
                 }
             }
             KeyCode::Char('l' | 'L') if panel.page == Page::Resources => {
@@ -819,27 +728,12 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('e' | 'E') if panel.page == Page::Summary => {
                 panel.input = Some(Input::Header(String::new()));
             }
-            KeyCode::Char(digit @ '1'..='3') if panel.page == Page::Code => {
-                let index = usize::from(digit as u8 - b'1');
-                if let Some(vector) = panel.vectors.map(|vectors| vectors[index])
-                    && vector.target.file.is_some()
-                {
-                    panel.code_history.push(panel.code_start);
-                    if panel.code_history.len() > 64 {
-                        panel.code_history.remove(0);
-                    }
-                    panel.code_start = vector.address;
-                    panel.code_selected = 0;
-                    panel.code_scroll_history.clear();
-                    panel.reload_code(&mut self.editor);
-                    panel.message = format!("{} vector: CPU ${:04X}", vector.name, vector.address);
-                } else {
-                    panel.message = "Vector target is unresolved for this bank context".into();
-                }
-            }
             KeyCode::Char(digit @ '1'..='3') if panel.page == Page::Summary => {
                 let index = usize::from(digit as u8 - b'1');
-                if let Some(target) = panel.vectors.and_then(|vectors| vectors[index].target.file) {
+                if let Some(vector) = panel.vectors.map(|vectors| vectors[index])
+                    && let Some(target) = vector.target.file
+                {
+                    self.editor.set_nes_cpu_window(vector.address);
                     match self.editor.dispatch(Command::GotoFileTarget(target)) {
                         Ok(_) => return,
                         Err(error) => panel.message = error.to_string(),
@@ -861,36 +755,6 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         "Returned to resource list".into()
                     };
-                }
-            }
-            KeyCode::Enter if panel.page == Page::Code => {
-                if let Some(row) = panel.code_rows.get(panel.code_selected) {
-                    if let (Some(branch), Some(_)) = (
-                        row.instruction.branch,
-                        row.target.filter(|target| target.file.is_some()),
-                    ) {
-                        panel.code_history.push(panel.code_start);
-                        if panel.code_history.len() > 64 {
-                            panel.code_history.remove(0);
-                        }
-                        panel.code_start = branch;
-                        panel.code_selected = 0;
-                        panel.code_scroll_history.clear();
-                        panel.reload_code(&mut self.editor);
-                        panel.message =
-                            format!("Followed direct branch to CPU ${:04X}", panel.code_start);
-                    } else {
-                        panel.message = "No uniquely file-backed direct branch on this row".into();
-                    }
-                }
-            }
-            KeyCode::Backspace if panel.page == Page::Code => {
-                if let Some(start) = panel.code_history.pop() {
-                    panel.code_start = start;
-                    panel.code_selected = 0;
-                    panel.code_scroll_history.clear();
-                    panel.reload_code(&mut self.editor);
-                    panel.message = format!("Returned to CPU ${start:04X}");
                 }
             }
             KeyCode::Char('g' | 'G') => {
@@ -924,10 +788,6 @@ impl<S: ByteSource> Ui<S> {
                             Some(view.offset)
                         }
                     }),
-                    Page::Code => panel
-                        .code_rows
-                        .get(panel.code_selected)
-                        .map(|row| row.source),
                 };
                 if let Some(target) = target {
                     match self.editor.dispatch(Command::GotoFileTarget(target)) {
@@ -961,40 +821,6 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Down if panel.page == Page::Resources => {
                 panel.selected = (panel.selected + 1).min(panel.resources.len().saturating_sub(1));
                 panel.reload_resource(&mut self.editor);
-            }
-            KeyCode::Up if panel.page == Page::Code => {
-                if panel.code_selected > 0 {
-                    panel.code_selected -= 1;
-                } else if let Some(start) = panel.code_scroll_history.pop() {
-                    panel.code_start = start;
-                    panel.reload_code(&mut self.editor);
-                }
-            }
-            KeyCode::Down if panel.page == Page::Code => {
-                if panel.code_selected + 1 < panel.code_rows.len() {
-                    panel.code_selected += 1;
-                } else if let Some(first) = panel.code_rows.first() {
-                    let Some(next) = panel
-                        .code_start
-                        .checked_add(u16::from(first.instruction.len))
-                    else {
-                        panel.message = "End of CPU address space".into();
-                        self.dialog = Some(Dialog::Nes(Box::new(panel)));
-                        return;
-                    };
-                    if panel.cartridge.cpu(panel.context, next).file.is_none() {
-                        panel.message = "Next CPU instruction has no qualified PRG backing".into();
-                        self.dialog = Some(Dialog::Nes(Box::new(panel)));
-                        return;
-                    }
-                    panel.code_scroll_history.push(panel.code_start);
-                    if panel.code_scroll_history.len() > 64 {
-                        panel.code_scroll_history.remove(0);
-                    }
-                    panel.code_start = next;
-                    panel.reload_code(&mut self.editor);
-                    panel.code_selected = panel.code_rows.len().saturating_sub(1);
-                }
             }
             KeyCode::Up if panel.page == Page::Tiles => panel.y = panel.y.saturating_sub(1),
             KeyCode::Down if panel.page == Page::Tiles => panel.y = (panel.y + 1).min(7),

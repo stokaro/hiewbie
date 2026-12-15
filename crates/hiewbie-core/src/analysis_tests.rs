@@ -78,6 +78,43 @@ fn raw(bytes: Vec<u8>, mode: DecodeMode) -> Editor<MemorySource> {
 }
 
 #[test]
+fn nes_code_uses_selected_bank_and_native_branch_history() {
+    let mut image = crate::nes_images::uxrom(3);
+    let bank_one = crate::nes_images::HEADER + crate::nes_images::PRG_BANK;
+    image[bank_one - 1] = 0x01; // ORA ($nn,X) crosses a noncontiguous bank switch.
+    image[bank_one..bank_one + 3].copy_from_slice(&[0x4C, 0x04, 0x80]); // JMP $8004
+    image[bank_one + 4] = 0x60; // RTS
+    let mut editor = editor(image);
+    editor.select_nes_prg_bank(1).unwrap();
+    editor
+        .dispatch(Command::GotoFileTarget(FileOffset::new(bank_one as u64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor
+        .code_viewport(FileOffset::new(bank_one as u64), 5)
+        .unwrap();
+    assert_eq!(rows[0].instruction.address, VirtualAddress::new(0x8000));
+    assert_eq!(rows[0].instruction.text, "JMP $8004");
+    assert_eq!(rows[0].branch_label, Some('1'));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new((bank_one + 4) as u64));
+    assert_eq!(editor.code_rows(1).unwrap()[0].instruction.text, "RTS");
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(bank_one as u64));
+    assert_eq!(editor.nes_bank_context().prg, Some(1));
+
+    editor.select_nes_prg_bank(0).unwrap();
+    assert!(
+        editor
+            .code_viewport(FileOffset::new(bank_one as u64), 1)
+            .is_err()
+    );
+    let switch_boundary =
+        FileOffset::new((crate::nes_images::HEADER + crate::nes_images::PRG_BANK - 1) as u64);
+    assert!(editor.code_viewport(switch_boundary, 2).unwrap().is_empty());
+}
+
+#[test]
 fn identical_pe_and_arm64_macho_workflows_are_independent_of_host_cpu() {
     for (bytes, mode, entry, destination) in [
         (pe32(), DecodeMode::X86_32, 0x401000, 0x206),

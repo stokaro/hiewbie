@@ -112,7 +112,7 @@ Options:
       --end           Start at the last byte, or byte zero for an empty file
       --mode MODE     Start in text, hex, or decode (also code) when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
-      --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
+      --arch MODE     auto, 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64
       --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw

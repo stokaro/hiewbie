@@ -29,7 +29,7 @@ use super::{
     render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
-const PROFILES: [Option<DecodeMode>; 7] = [
+const PROFILES: [Option<DecodeMode>; 8] = [
     None,
     Some(DecodeMode::X86_16),
     Some(DecodeMode::X86_32),
@@ -37,6 +37,7 @@ const PROFILES: [Option<DecodeMode>; 7] = [
     Some(DecodeMode::Arm),
     Some(DecodeMode::Thumb),
     Some(DecodeMode::Aarch64),
+    Some(DecodeMode::Nes2a03),
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1267,7 +1268,7 @@ impl<S: ByteSource> Ui<S> {
             Some(DecodeMode::X86_32) => DecodeMode::X86_64,
             Some(DecodeMode::X86_64) => DecodeMode::X86_16,
             _ => {
-                self.notice("Bitness cycling is x86 16/32/64; use Ctrl+A for ARM/Thumb/AArch64");
+                self.notice("Bitness cycling is x86 16/32/64; use Ctrl+A for other decoders");
                 return UiAction::Continue;
             }
         };
@@ -2579,7 +2580,7 @@ impl<S: ByteSource> Ui<S> {
                     .saturating_add(48)
                     .min(length.saturating_sub(1));
             }
-            KeyCode::Char(number @ '0'..='6') if dialog.page == AnalysisPage::Profiles => {
+            KeyCode::Char(number @ '0'..='7') if dialog.page == AnalysisPage::Profiles => {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
             KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
@@ -3367,7 +3368,7 @@ impl<S: ByteSource> Ui<S> {
         ))];
         if dialog.page == AnalysisPage::Profiles {
             lines.push(Line::raw(
-                "Up/Down or 0..6 selects; Enter applies; Esc cancels",
+                "Up/Down or 0..7 selects; Enter applies; Esc cancels",
             ));
             let start = dialog.selected.saturating_sub(available.saturating_sub(1));
             for (index, profile) in PROFILES.iter().enumerate().skip(start).take(available) {
