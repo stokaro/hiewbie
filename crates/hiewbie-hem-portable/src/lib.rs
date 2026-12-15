@@ -101,6 +101,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "CloseHandle",
     "CloseClipboard",
     "CreateFileA",
+    "DeleteFileA",
     "EmptyClipboard",
     "ExitProcess",
     "GetEnvironmentStrings",
@@ -278,6 +279,9 @@ const SDK_SAMPLE1_SERVICES: &[Service] = &[
 ];
 #[cfg(test)]
 const SDK_SAMPLE2_SERVICES: &[Service] = &[Service::Message];
+#[cfg(test)]
+const DOSPROG_PE_SPLIT_SERVICES: &[Service] =
+    &[Service::GetData, Service::GetString, Service::Menu];
 
 /// An original module whose exact public artifact and observed service profile
 /// are qualified for the first restricted portable runtime.
@@ -290,6 +294,7 @@ pub enum OriginalModule {
     DosprogBlockMd5100,
     DosprogMbytes2100,
     DosprogCrack004a,
+    DosprogPeSplit100,
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
@@ -297,7 +302,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -305,6 +310,7 @@ impl OriginalModule {
         Self::DosprogBlockMd5100,
         Self::DosprogMbytes2100,
         Self::DosprogCrack004a,
+        Self::DosprogPeSplit100,
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
@@ -342,6 +348,7 @@ impl OriginalModule {
             Self::DosprogBlockMd5100 => QualifiedModule::DosprogBlockMd5100,
             Self::DosprogMbytes2100 => QualifiedModule::DosprogMbytes2100,
             Self::DosprogCrack004a => QualifiedModule::DosprogCrack004a,
+            Self::DosprogPeSplit100 => QualifiedModule::DosprogPeSplit100,
             Self::Kiewtai050 => QualifiedModule::Kiewtai050,
             Self::SdkSample1120 => QualifiedModule::SdkSample1120,
             Self::SdkSample201 => QualifiedModule::SdkSample201,
@@ -357,6 +364,7 @@ impl OriginalModule {
             QualifiedModule::DosprogBlockMd5100 => Self::DosprogBlockMd5100,
             QualifiedModule::DosprogMbytes2100 => Self::DosprogMbytes2100,
             QualifiedModule::DosprogCrack004a => Self::DosprogCrack004a,
+            QualifiedModule::DosprogPeSplit100 => Self::DosprogPeSplit100,
             QualifiedModule::Kiewtai050 => Self::Kiewtai050,
             QualifiedModule::SdkSample1120 => Self::SdkSample1120,
             QualifiedModule::SdkSample201 => Self::SdkSample201,
@@ -373,6 +381,7 @@ impl OriginalModule {
             Self::DosprogBlockMd5100 => DOSPROG_BLOCK_MD5_SERVICES,
             Self::DosprogMbytes2100 => DOSPROG_MBYTES2_SERVICES,
             Self::DosprogCrack004a => DOSPROG_CRACK_SERVICES,
+            Self::DosprogPeSplit100 => DOSPROG_PE_SPLIT_SERVICES,
             Self::Kiewtai050 => KIEWTAI_SERVICES,
             Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
@@ -388,7 +397,8 @@ impl OriginalModule {
             | Self::DosprogBlock100
             | Self::DosprogBlockMd5100
             | Self::DosprogMbytes2100
-            | Self::DosprogCrack004a => Win32Profile::DosprogRuntime,
+            | Self::DosprogCrack004a
+            | Self::DosprogPeSplit100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
         }
@@ -1014,6 +1024,7 @@ struct GrantedFile {
     writable: bool,
     existed: bool,
     dirty: bool,
+    derived: bool,
 }
 
 /// Explicit in-memory file authority shared by the portable gateway and its
@@ -1036,6 +1047,35 @@ impl FileAuthority {
 
     fn windows_key(path: &host::WindowsPath) -> Option<String> {
         Self::key(&String::from_utf8_lossy(path.as_bytes()))
+    }
+
+    fn derived_name(&self, path: &host::WindowsPath) -> Option<String> {
+        let raw = std::str::from_utf8(path.as_bytes()).ok()?;
+        let normalized = raw.replace('/', "\\");
+        let leaf = normalized
+            .strip_prefix("C:\\hiewbie\\")
+            .or_else(|| normalized.strip_prefix("c:\\hiewbie\\"))
+            .unwrap_or(&normalized);
+        if portable::safe_output_leaf(leaf) {
+            return Some(leaf.to_owned());
+        }
+        // Some modules append an extension to GetData's exact document path.
+        // This creates another private output, never a host file handle.
+        self.0.borrow().values().find_map(|file| {
+            let file = file.borrow();
+            if file.derived {
+                return None;
+            }
+            normalized
+                .strip_prefix(&file.path.replace('/', "\\"))
+                .and_then(|suffix| suffix.strip_prefix('.'))
+                .filter(|suffix| portable::safe_output_leaf(suffix))
+                .map(|_| raw.to_owned())
+        })
+    }
+
+    fn derived_key(name: &str) -> String {
+        format!("derived:{}", name.to_ascii_lowercase())
     }
 
     pub fn grant(
@@ -1061,6 +1101,7 @@ impl FileAuthority {
                 bytes,
                 writable,
                 dirty: false,
+                derived: false,
             })),
         );
         Ok(())
@@ -1075,7 +1116,40 @@ impl FileAuthority {
         let Some(key) = Self::windows_key(path) else {
             return Err(host::ERROR::FILE_NOT_FOUND);
         };
-        let Some(file) = self.0.borrow().get(&key).cloned() else {
+        let explicit = { self.0.borrow().get(&key).cloned() };
+        let file = if let Some(file) = explicit {
+            file
+        } else if let Some(name) = self.derived_name(path) {
+            let derived_key = Self::derived_key(&name);
+            let existing = self.0.borrow().get(&derived_key).cloned();
+            if let Some(file) = existing {
+                file
+            } else if options.create || options.create_new {
+                let mut files = self.0.borrow_mut();
+                if files.values().filter(|file| file.borrow().derived).count()
+                    >= portable::MAX_DERIVED_OUTPUTS
+                {
+                    state.deny("derived output count");
+                    return Err(host::ERROR::ACCESS_DENIED);
+                }
+                let file = Rc::new(RefCell::new(GrantedFile {
+                    path: name,
+                    bytes: Vec::new(),
+                    writable: true,
+                    existed: false,
+                    dirty: false,
+                    derived: true,
+                }));
+                files.insert(derived_key, Rc::clone(&file));
+                file
+            } else {
+                return Err(host::ERROR::FILE_NOT_FOUND);
+            }
+        } else {
+            if options.create || options.create_new {
+                state.deny("filesystem write");
+                return Err(host::ERROR::ACCESS_DENIED);
+            }
             return Err(host::ERROR::FILE_NOT_FOUND);
         };
         {
@@ -1116,7 +1190,13 @@ impl FileAuthority {
         let Some(key) = Self::windows_key(path) else {
             return Err(host::ERROR::FILE_NOT_FOUND);
         };
-        let Some(file) = self.0.borrow().get(&key).cloned() else {
+        let derived = self.derived_name(path).map(|name| Self::derived_key(&name));
+        let files = self.0.borrow();
+        let Some(file) = files
+            .get(&key)
+            .or_else(|| derived.as_ref().and_then(|key| files.get(key)))
+            .cloned()
+        else {
             return Err(host::ERROR::FILE_NOT_FOUND);
         };
         let file = file.borrow();
@@ -1124,6 +1204,27 @@ impl FileAuthority {
             return Err(host::ERROR::FILE_NOT_FOUND);
         }
         Ok(file_stat(file.bytes.len()))
+    }
+
+    fn remove(&self, path: &host::WindowsPath, state: Rc<HostState>) -> Result<(), host::ERROR> {
+        let Some(name) = self.derived_name(path) else {
+            state.deny("filesystem write");
+            return Err(host::ERROR::ACCESS_DENIED);
+        };
+        let key = Self::derived_key(&name);
+        let Some(file) = self.0.borrow().get(&key).cloned() else {
+            // Legacy splitters often delete a possible output before creating
+            // it. A missing sibling is an ordinary Win32 "not found" result.
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        let mut file = file.borrow_mut();
+        if !file.existed {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        }
+        file.existed = false;
+        file.bytes.clear();
+        file.dirty = false;
+        Ok(())
     }
 
     #[must_use]
@@ -1273,9 +1374,12 @@ impl host::FileSystem for RestrictedHost {
         Err(host::ERROR::ACCESS_DENIED)
     }
 
-    fn remove_file(&self, _path: &host::WindowsPath) -> Result<(), host::ERROR> {
-        self.deny("filesystem write");
-        Err(host::ERROR::ACCESS_DENIED)
+    fn remove_file(&self, path: &host::WindowsPath) -> Result<(), host::ERROR> {
+        if self.files.contains_key(&Self::file_name(path)) {
+            self.deny("filesystem write");
+            return Err(host::ERROR::ACCESS_DENIED);
+        }
+        self.external.remove(path, Rc::clone(&self.state))
     }
 
     fn remove_dir(&self, _path: &host::WindowsPath) -> Result<(), host::ERROR> {
@@ -3071,6 +3175,69 @@ mod tests {
             }]
         );
         assert!(files.take_outputs().is_empty());
+        assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
+    }
+
+    #[test]
+    fn derived_sibling_outputs_stay_virtual_and_bounded() {
+        let files = FileAuthority::default();
+        files
+            .grant("/tmp/pe.exe".into(), vec![0x4D, 0x5A], false, true)
+            .unwrap();
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new(
+            "probe.hem",
+            vec![0x4D, 0x5A],
+            Vec::new(),
+            files.clone(),
+            Rc::clone(&state),
+        );
+        let name = host::WindowsPath::new("C:\\hiewbie\\dosstub.bin");
+        assert!(matches!(
+            host.remove_file(name),
+            Err(host::ERROR::FILE_NOT_FOUND)
+        ));
+        assert_eq!(state.denied.borrow().as_deref(), None);
+
+        let options = host::FileOptions {
+            write: true,
+            create: true,
+            ..host::FileOptions::default()
+        };
+        let mut output = host.open(name, options.clone()).unwrap();
+        output.write_all(&[0x4D, 0x5A]).unwrap();
+        drop(output);
+        assert_eq!(
+            files.take_outputs(),
+            [FileOutput {
+                path: "dosstub.bin".into(),
+                bytes: vec![0x4D, 0x5A],
+            }]
+        );
+        assert_eq!(state.denied.borrow().as_deref(), None);
+
+        let absolute = host::WindowsPath::new("/tmp/pe.exe.pe");
+        let mut map = host.open(absolute, options.clone()).unwrap();
+        map.write_all(b"map").unwrap();
+        drop(map);
+        assert_eq!(
+            files.take_outputs(),
+            [FileOutput {
+                path: "/tmp/pe.exe.pe".into(),
+                bytes: b"map".to_vec(),
+            }]
+        );
+
+        for unsafe_path in [
+            "C:\\other\\escape.bin",
+            "..\\escape.bin",
+            "C:\\hiewbie\\CON.txt",
+        ] {
+            assert!(matches!(
+                host.open(host::WindowsPath::new(unsafe_path), options.clone()),
+                Err(host::ERROR::ACCESS_DENIED)
+            ));
+        }
         assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
     }
 

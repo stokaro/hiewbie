@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "51ba2f4be22f0d3a179d4e0af6eb7560da3ae27f",
+  "source_commit": "558a85987f4d1c3c210c380b6dcc6ace89a556c0",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "adb7724f4557cc98ed7831422b9881a5bbed1da4362f902b4d2b39cf0bdba6f1"
+      "hiewbie": "214fcc170d1bacdd590dc1caee00ad78b894516db32693abd8132ea92e79154e"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -1344,7 +1344,7 @@
     {
       "id": "dosprog-pe-split",
       "plugin": "pe-split",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1379,14 +1379,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "failed",
-          "detail": "the helper exited with status 1"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the DOS stub file holds the stub; the map names the header fields"
         }
       ],
       "scenarios": [
@@ -1401,20 +1401,48 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper exited with status 1",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
           "exchanges": [
             {
               "service": "Menu",
               "title": "PE",
               "answer": "1"
+            },
+            {
+              "service": "GetString",
+              "title": "PE split Ok:",
+              "answer": "Esc"
             }
           ],
           "set_offset": null,
           "file_changed": null,
-          "files": [],
-          "checks": []
+          "files": [
+            "work/dosstub.bin",
+            "work/pe.exe.pe",
+            "work/section0.bin",
+            "work/section1.bin",
+            "work/section2.bin",
+            "work/section3.bin"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the DOS stub file holds the stub",
+              "passed": true,
+              "detail": "128 bytes"
+            },
+            {
+              "name": "the map names the header fields",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
       ]
     },

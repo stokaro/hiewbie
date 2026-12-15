@@ -172,7 +172,7 @@ const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that AD
 const HEM_QUALIFICATION: &str = "Ten exact public artifacts have SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00 and CRACK 0.004a, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. CI replays every exact artifact and compares deterministic HEM/Win32 traces after an engine-pin change. A new safe call changes evidence; it does not block the user's run.";
 
 #[cfg(not(windows))]
-const HEM_COVERAGE: &str = "Thirteen public-corpus variants pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other artifacts and scenarios remain unverified under #517 and #609.";
+const HEM_COVERAGE: &str = "Seventeen public-corpus variants pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other artifacts and scenarios remain unverified under #517 and #609.";
 
 #[cfg(windows)]
 const HEM_EVIDENCE: &[&str] = &[

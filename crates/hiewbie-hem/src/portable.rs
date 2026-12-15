@@ -20,6 +20,55 @@ pub const MAX_MODULE_COUNT: u32 = 64;
 pub const MAX_MEMORY_BYTES: u64 = 1 << 30;
 pub const MEMORY_ALIGNMENT: u64 = 4096;
 pub const MAX_OVERRIDES: usize = 64;
+/// Maximum number of files a module may create beside the open document in
+/// one portable child. Each file also has the wire protocol's 4 MiB limit.
+pub const MAX_DERIVED_OUTPUTS: usize = 8;
+
+/// A guest may create a sibling output only under a simple portable leaf name.
+/// The editor checks the same name again before publishing the bytes.
+pub fn safe_output_leaf(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty()
+        || bytes.len() > 128
+        || bytes[0] == b'.'
+        || bytes.last() == Some(&b'.')
+        || !bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b'-'))
+    {
+        return false;
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    !matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
 
 pub fn parse_digest(text: &str) -> Result<[u8; 32], Error> {
     digest(text)
@@ -301,6 +350,28 @@ fn digest(text: &str) -> Result<[u8; 32], Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sibling_output_names_cannot_escape_or_alias_windows_devices() {
+        for name in ["dosstub.bin", "pe.exe.pe", "section0.bin"] {
+            assert!(safe_output_leaf(name), "{name}");
+        }
+        for name in [
+            "",
+            ".hidden",
+            "trailing.",
+            "../escape",
+            "sub/file",
+            "sub\\file",
+            "C:escape",
+            "CON.txt",
+            "lpt1.bin",
+            "a b",
+            "á.txt",
+        ] {
+            assert!(!safe_output_leaf(name), "{name}");
+        }
+    }
 
     #[test]
     fn policy_round_trip_keeps_global_and_artifact_limits() {

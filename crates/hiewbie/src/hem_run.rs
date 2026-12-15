@@ -8,7 +8,7 @@
 //! that the user reviews; nothing reaches the file before that. Calls that need
 //! the user (messages, menus, input) go to the frontend.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command as Process, Stdio};
@@ -481,12 +481,14 @@ impl Session {
         Ok(())
     }
 
-    fn persist_file_output(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
-        let target = self
-            .file_grants
-            .get(path)
-            .ok_or_else(|| format!("the portable helper returned ungranted file {path}"))?;
-        persist_new_file(target, bytes)
+    fn file_output_target(&self, path: &str) -> Result<PathBuf, String> {
+        if let Some(target) = self.file_grants.get(path) {
+            return Ok(target.clone());
+        }
+        let document = self.document_grant.as_ref().ok_or_else(|| {
+            "the portable helper returned an output without an open document".to_owned()
+        })?;
+        sibling_output_target(document, path)
     }
 
     /// A completed direct write to the in-memory document, for transaction review.
@@ -504,19 +506,38 @@ impl Session {
             let left = deadline.saturating_duration_since(Instant::now());
             match self.events.recv_timeout(left) {
                 Ok(Event::Message(FromHelper::FileOutput { path, bytes })) => {
+                    if self.file_outputs.len() >= hiewbie_hem::portable::MAX_DERIVED_OUTPUTS {
+                        self.file_outputs.clear();
+                        self.stop();
+                        return Some(Event::Ended(
+                            "the portable helper returned too many files".into(),
+                        ));
+                    }
                     self.file_outputs.push((path, bytes));
                 }
                 Ok(event @ Event::Message(FromHelper::Returned { result, .. })) => {
                     let outputs = std::mem::take(&mut self.file_outputs);
                     if result >= 0 {
+                        let mut files = Vec::new();
+                        let mut document_output = None;
                         for (path, bytes) in outputs {
                             if self.document_grant.as_deref() == Some(path.as_str()) {
-                                self.document_output = Some(bytes);
-                            } else if let Err(note) = self.persist_file_output(&path, &bytes) {
-                                self.deferred_events.push_back(event);
-                                return Some(Event::Message(FromHelper::Note(note)));
+                                document_output = Some(bytes);
+                            } else {
+                                match self.file_output_target(&path) {
+                                    Ok(target) => files.push((target, bytes)),
+                                    Err(note) => {
+                                        self.deferred_events.push_back(event);
+                                        return Some(Event::Message(FromHelper::Note(note)));
+                                    }
+                                }
                             }
                         }
+                        if let Err(note) = persist_file_outputs(&files) {
+                            self.deferred_events.push_back(event);
+                            return Some(Event::Message(FromHelper::Note(note)));
+                        }
+                        self.document_output = document_output;
                     }
                     return Some(event);
                 }
@@ -688,6 +709,61 @@ fn persist_new_file(target: &Path, bytes: &[u8]) -> Result<(), String> {
         .persist_noclobber(target)
         .map(drop)
         .map_err(|error| format!("cannot create {}: {}", target.display(), error.error))
+}
+
+/// Reject an unavailable or repeated destination before publishing any output.
+/// The final create remains no-clobber if another process races the preflight.
+fn persist_file_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
+    let mut targets = BTreeSet::new();
+    for (target, _) in outputs {
+        if !targets.insert(target) {
+            return Err(format!(
+                "the portable helper repeated output {}",
+                target.display()
+            ));
+        }
+        match std::fs::symlink_metadata(target) {
+            Ok(_) => {
+                return Err(format!(
+                    "cannot create {}: already exists",
+                    target.display()
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot inspect {}: {error}", target.display())),
+        }
+    }
+    for (target, bytes) in outputs {
+        persist_new_file(target, bytes)?;
+    }
+    Ok(())
+}
+
+fn sibling_output_target(document: &str, name: &str) -> Result<PathBuf, String> {
+    let document = std::path::absolute(document)
+        .map_err(|error| format!("cannot resolve the open document: {error}"))?;
+    let parent = document
+        .parent()
+        .ok_or_else(|| "the open document has no parent directory".to_owned())?;
+    if hiewbie_hem::portable::safe_output_leaf(name) {
+        return Ok(parent.join(name));
+    }
+    let source = document
+        .to_str()
+        .ok_or_else(|| "the open document path is not UTF-8".to_owned())?;
+    let suffix = name
+        .strip_prefix(source)
+        .and_then(|rest| rest.strip_prefix('.'));
+    if let Some(suffix) = suffix.filter(|suffix| hiewbie_hem::portable::safe_output_leaf(suffix)) {
+        let file_name = document
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| "the open document has no file name".to_owned())?;
+        return Ok(parent.join(format!("{file_name}.{suffix}")));
+    }
+    Err(format!(
+        "the portable helper returned an unsafe output name {name}"
+    ))
 }
 
 impl Drop for Session {
@@ -1627,6 +1703,47 @@ mod tests {
         assert!(error.contains("cannot create"), "{error}");
         assert_eq!(std::fs::read(&target).unwrap(), b"complete report\r\n");
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn derived_output_stays_beside_the_open_document() {
+        let directory = tempfile::tempdir().unwrap();
+        let document = directory.path().join("pe.exe");
+        let target = sibling_output_target(document.to_str().unwrap(), "dosstub.bin").unwrap();
+        assert_eq!(target, directory.path().join("dosstub.bin"));
+        let map_name = format!("{}.pe", document.display());
+        assert_eq!(
+            sibling_output_target(document.to_str().unwrap(), &map_name).unwrap(),
+            directory.path().join("pe.exe.pe")
+        );
+        for name in [
+            "../escape.bin",
+            "sub\\escape.bin",
+            "C:escape.bin",
+            "CON.txt",
+        ] {
+            assert!(sibling_output_target(document.to_str().unwrap(), name).is_err());
+        }
+        persist_new_file(&target, b"stub").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"stub");
+        assert!(persist_new_file(&target, b"overwritten").is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"stub");
+    }
+
+    #[test]
+    fn existing_later_output_prevents_publishing_earlier_outputs() {
+        let directory = tempfile::tempdir().unwrap();
+        let first = directory.path().join("dosstub.bin");
+        let second = directory.path().join("section0.bin");
+        std::fs::write(&second, b"existing").unwrap();
+        let error = persist_file_outputs(&[
+            (first.clone(), b"new stub".to_vec()),
+            (second.clone(), b"new section".to_vec()),
+        ])
+        .unwrap_err();
+        assert!(error.contains("already exists"), "{error}");
+        assert!(!first.exists());
+        assert_eq!(std::fs::read(second).unwrap(), b"existing");
     }
 
     #[cfg(unix)]
