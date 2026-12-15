@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`fdec2305196fbe85a7e313005843eb93242bf959`, derived from the upstream revision
+`bf78f1359a3e798be1c543c05cf0028f211d0725`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
@@ -69,16 +69,20 @@ validation. It now includes checked external-PE preflight, resolves the fibers
 API-set contract internally without a host filesystem read, and implements the
 fixture-reached `MOVUPS`, `MOVDQA`, `PXOR`, `MOVQ`, `PCMPEQB`, `PAND`, `PANDN`,
 `POR`, `MOVDQU`, `MOVSS`, `MOVLHPS`, and `SHUFPS` operations. The fork also
-corrects the `NEG` sign and overflow flags required by the fixture's signed
-decimal formatter and implements fiber-local storage used by the MSVC 14.44
+accepts a PE32 image whose declared `SizeOfHeaders` extends past EOF when the
+actual PE records and section ranges are file-backed and the declared header
+span fits `SizeOfImage`. The portable loader copies only the available bytes;
+this admits the public PE_WIN9X 1.00 module without relaxing section checks.
+It also corrects the `NEG` sign and overflow flags required by the fixture's
+signed decimal formatter and implements fiber-local storage used by the MSVC 14.44
 runtime. The x86 dispatcher accepts a host-selected Win32 service
 allowlist and reports unlisted services, unknown shim references, malformed
 syscall stacks, and an exhausted scheduler as stable machine errors instead of
 entering incomplete handlers or panicking. Every validated original module
 receives the same restricted HEM and Win32 service union; a file name or
-artifact identity grants no additional authority. Eleven exact public identities
+artifact identity grants no additional authority. Twelve exact public identities
 separately carry qualification evidence for PeEntryPointHere 1.05, XorBlock
-1.00, six dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
+1.00, seven dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
 pair. The fork also exposes bounded clipboard allocations to the host without
 giving the guest access to the native clipboard. A separate generated fixture
 profile adds only the 27 deterministic compiler-runtime services its regression

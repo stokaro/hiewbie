@@ -63,11 +63,11 @@ successful invocation, without replacing an existing file. A missing output
 may be deleted in the guest without granting deletion of a host file.
 
 A qualification record is evidence for an immutable SHA-256 artifact and one
-paired scenario. Eleven public artifacts currently have such records. F11 and
+paired scenario. Twelve public artifacts currently have such records. F11 and
 the headless report call an exact match **Qualified** and any other validated
 artifact **Best effort**; the latter carries no parity or support claim. The
 label never changes runtime authority or a resource ceiling. CI replays all
-eleven artifacts when the retrowin32 pin changes and compares deterministic HEM
+twelve artifacts when the retrowin32 pin changes and compares deterministic HEM
 and Win32 reached-operation traces. A newly reached operation that is already
 safe is qualification drift for developers to replay against HIEW 8.63; it is
 not a reason to interrupt the user's command. Adding authority remains a
@@ -246,10 +246,10 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Eleven exact public artifact identities now cover PeEntryPointHere 1.05, XorBlock
-1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a and
-PE_SPLIT 1.00, Kiewtai
-0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. The helper captures bounded
+authority. Twelve exact public artifact identities now cover PeEntryPointHere
+1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2
+1.00, CRACK 0.004a, PE_SPLIT 1.00, and PE_WIN9X 1.00, Kiewtai 0.5, and HEM
+SDK Sample1 1.20 plus Sample2 1.01. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
 clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
 Sample1 obtains Sample2's gate by short name and invokes it through the checked
@@ -258,8 +258,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. Apple
-Silicon CI downloads every digest-pinned artifact, runs all ten scenarios
-covering the eleven artifacts, and compares their HEM/Win32 traces. Its F11
+Silicon CI downloads every digest-pinned artifact, runs all eleven scenarios
+covering the twelve artifacts, and compares their HEM/Win32 traces. Its F11
 regression separately repeats Kiewtai's names/color workflow. A second exact
 Kiewtai regression selects its GIF parser, which is not part of the recorded
 qualification trace, and proves that a safe unrecorded scenario is admitted
@@ -315,12 +315,19 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record now has seventeen passing macOS arm64 variants:
-dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_SPLIT, PE_ASLR, BLOCK, BL_MD5,
-MBYTES2, CRACK and BL_FILE; both CopyAs artifacts; Kiewtai 0.5; and the SDK
-Sample1/Sample2 provider pair. GOTO, BLOCK and BL_MD5 match direct
+The production corpus record now has nineteen passing macOS arm64 variants:
+dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_SPLIT, PE_WIN9X,
+PE_ASLR, BLOCK, BL_MD5, MBYTES2, CRACK, BL_FILE, and LOCATE; both CopyAs
+artifacts; Kiewtai 0.5; and the SDK Sample1/Sample2 provider pair. GOTO,
+BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
 on the same generated input while leaving the source unchanged.
+PE_WIN9X matches the [licensed HIEW 8.63 byte result](../evidence/hem/windows-hiew-comparison.json)
+on the same generated PE32 input: only the OS-major and subsystem-major fields
+change to 1 and 4. Separate declined and read-only invocations leave the source intact;
+the following successful invocation publishes a reviewable copy. LOCATE now
+passes its generated-input corpus checks, including the saved offset and comment;
+its original run is also in the linked HIEW comparison record.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
 direct clipboard match. PE_TAIL and PE_HINTS use independent models without a

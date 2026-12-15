@@ -32,8 +32,8 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `dosprog-pe-split` | pe-split | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-bl-file` | bl-file | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-pe-time` | pe-time | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-win9x` | pe-win9x | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-locate` | locate | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-win9x` | pe-win9x | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-locate` | locate | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-cursor` | cursor | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `svd-copyas` | copyas | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `svd-hashes` | hashes | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
@@ -52,19 +52,17 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `558a85987f4d`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `ae358f0f1f6b`.
 
-17 of 26 supported variants passed.
+19 of 26 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
 | `dosprog-kbd-cyr` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 es | not established |
-| `dosprog-pe-time`, `dosprog-locate` | `failed` | 6. an operation ran | the helper was stopped | not established |
-| `dosprog-pe-win9x` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: PE_WIN9X.HEM during initialization: invalid external PE image: headers exceed the file size | not established |
+| `dosprog-pe-time`, `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 | `dosprog-cursor` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false | not established |
 | `svd-hashes` | `failed` | 3. loaded by the backend | hiewbie: the helper exited with status 101 | not established |
 | `svd-keyhelp` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false | not established |
-| `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 
 ## macOS x86-64
 

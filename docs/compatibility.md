@@ -518,13 +518,13 @@ native/browser transaction and UI integration remain separately owned by
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. The runtime offers every validated PE32 x86 HEM under one generic,
-bounded admission policy. Eleven exact public artifacts separately carry
+bounded admission policy. Twelve exact public artifacts separately carry
 SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
-six dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair.
+seven dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair.
 A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
 claim. Both receive the same checked HEM bridge, safe compiler-runtime shims,
-resource ceilings, and host-authority denials. Seventeen corpus
+resource ceilings, and host-authority denials. Nineteen corpus
 workflows pass end to end on macOS arm64. PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the MBYTES2 result uses an independent output
@@ -574,7 +574,7 @@ stage-and-time dialog; Escape stops and waits for the child before returning to
 the catalog. Automatic parent execution remains open. The generated fixture
 qualifies two sequential dialogs in one portable child invocation and one
 nested HiewGate entry from a registered guest callback; a third gateway depth
-and a second nested callback are rejected. CI replays all eleven immutable
+and a second nested callback are rejected. CI replays all twelve immutable
 artifacts after an engine-pin change and compares deterministic reached-operation
 traces. Trace drift changes qualification evidence; it does not stop a safe
 operation in a user run.
