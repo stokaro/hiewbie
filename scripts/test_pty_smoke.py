@@ -76,6 +76,11 @@ if command == b"r":
         os.write(1, b"Scan canceled")
     else:
         os.write(1, b"Scan completed")
+if command == b"t":
+    os.write(1, b"\x1b[1;1HChecking decoder context")
+    os.write(1, b"\x1b[1;1HIndex")
+    os.write(1, b"\x1b[1;1HReview ready            ")
+    command = os.read(0, 1)
 if command == b"p":
     temporary = Path("staged.bin")
     temporary.write_bytes(b"ABCDABCD")
@@ -308,6 +313,19 @@ class PtyLifecycleTests(unittest.TestCase):
             session.send(b"q", "cancel before the scan completes", expect_exit=True)
             self.assertIn(b"Scan canceled", session.output)
             self.assertNotIn(b"Scan completed", session.output)
+            session.finish()
+
+    def test_transient_differential_frame_is_observed_within_one_pty_read(self) -> None:
+        with self.session() as session:
+            session.send(b"t", "draw and replace a transient frame", wait_for_quiet=False)
+            lines, _caret = session.wait_until(
+                lambda rows, _position: any("Indexing decoder context" in row for row in rows),
+                "transient indexing frame was not observed",
+                wait_for_quiet=False,
+                observe_transitions=True,
+            )
+            self.assertTrue(any("Indexing decoder context" in row for row in lines))
+            session.send(b"q", "exit after transient frame", expect_exit=True)
             session.finish()
 
     def test_commit_waits_for_the_editor_redraw_after_inode_replacement(self) -> None:

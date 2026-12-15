@@ -662,6 +662,7 @@ class PtySession:
     def wait_until(
         self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str,
         *, wait_for_quiet: bool = True, action_seconds: float = ACTION_SECONDS,
+        observe_transitions: bool = False,
     ) -> tuple[tuple[str, ...], tuple[int, int]]:
         """Wait within one action deadline for the rows and the caret that `shown` accepts.
 
@@ -676,8 +677,17 @@ class PtySession:
         fed = 0
         deadline = min(self.deadline, time.monotonic() + action_seconds)
         while True:
-            screen.feed(bytes(self.output[fed:]))
-            fed = len(self.output)
+            pending = bytes(self.output[fed:])
+            if observe_transitions:
+                for value in pending:
+                    screen.feed(bytes((value,)))
+                    fed += 1
+                    state = (screen.lines(), screen.cursor())
+                    if shown(*state) and not wait_for_quiet:
+                        return state
+            else:
+                screen.feed(pending)
+                fed = len(self.output)
             state = (screen.lines(), screen.cursor())
             if shown(*state) and (not wait_for_quiet
                                  or not self.read_available(self.last_output + 0.08 - time.monotonic())):
@@ -5414,11 +5424,15 @@ def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
         cold = (1 << 32) + 1
         session.send(f"{cold:X}\t1\tZ".encode(), "Fill a cold high-offset patch")
         # Progress is a transient frame: on a loaded Intel runner the editor can
-        # draw and clear it within one PTY read. Observe the output marker from
-        # this action instead of requiring it to remain in the reconstructed
-        # current screen.
-        session.send(b"\r", "Prepare a cold high-offset patch",
-                     expect_output=b"Checking decoder context", wait_for_quiet=False)
+        # draw and clear it within one PTY read. Replay the differential redraw
+        # transitions and cancel only after the actual indexing frame appears.
+        session.send(b"\r", "Prepare a cold high-offset patch", wait_for_quiet=False)
+        session.wait_until(
+            lambda lines, _caret: any("Indexing decoder context" in line for line in lines),
+            "the cold patch must show indexing progress",
+            wait_for_quiet=False,
+            observe_transitions=True,
+        )
         session.send(ESC, "Cancel before indexing completes")
         session.wait_until(lambda lines, _caret: "HEAD" in lines[1] and "EDIT " not in lines[0],
                            "cancel must return to the original unedited viewport")
