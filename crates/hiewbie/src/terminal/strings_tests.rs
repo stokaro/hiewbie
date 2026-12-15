@@ -52,6 +52,75 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
 }
 
 #[test]
+fn strings_f5_goto_keeps_the_list_for_return_and_rejects_bad_addresses() {
+    let mut source = [0; 128];
+    source[0x10..0x1a].copy_from_slice(b"first-name");
+    source[0x50..0x5b].copy_from_slice(b"second-name");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::Goto(FileOffset::new(4)));
+    open(&mut ui);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::Down);
+    let list = screen(&mut ui, 80, 25);
+
+    key(&mut ui, KeyCode::F(5));
+    assert!(screen(&mut ui, 80, 25).contains(" Goto "));
+    type_text(&mut ui, "FFFF");
+    key(&mut ui, KeyCode::Enter);
+    let invalid = screen(&mut ui, 80, 25);
+    assert!(invalid.contains("exceeds document length"), "{invalid}");
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), list);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "60");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x60));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    assert_eq!(screen(&mut ui, 80, 25), list);
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn strings_f5_requires_an_explicit_target_and_respects_display_base() {
+    let mut source = [0; 128];
+    source[0x10..0x1a].copy_from_slice(b"first-name");
+    let mut ui = ui(&source);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(4)))
+        .unwrap();
+    open(&mut ui);
+    finish(&mut ui);
+    let list = screen(&mut ui, 80, 25);
+
+    key(&mut ui, KeyCode::F(5));
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::Strings(_))));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), list);
+
+    ui.editor
+        .dispatch(Command::SetDisplayBase(
+            hiewbie_core::DisplayBaseRequest::Add(0x100),
+        ))
+        .unwrap();
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "110");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn strings_backspace_replays_newer_goto_and_search_before_reopening_results() {
     let mut source = [0; 256];
     source[0x18..0x22].copy_from_slice(b"first-name");
@@ -250,7 +319,7 @@ fn strings_help_opens_the_store_and_filter_prompts() {
     open(&mut ui);
     finish(&mut ui);
     key(&mut ui, KeyCode::F(1));
-    for _ in 0..5 {
+    for _ in 0..6 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
@@ -266,7 +335,7 @@ fn strings_help_opens_the_store_and_filter_prompts() {
     assert!(screen(&mut ui, 80, 25).contains("A01  File"));
 
     key(&mut ui, KeyCode::F(1));
-    for _ in 0..4 {
+    for _ in 0..5 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));

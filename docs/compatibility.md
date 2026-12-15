@@ -9,8 +9,11 @@ Project name, repository name, and executable name are **hiewbie**.
 ## 1. Purpose and evidence
 
 Build a native Rust terminal editor for macOS, Windows, Linux, and FreeBSD.
-Achieve full HIEW feature parity while preserving familiar commands and
-workflows, and extend those workflows with additional capabilities.
+Achieve full HIEW 8.63 feature parity while preserving familiar commands and
+workflows, and extend those workflows with additional capabilities. HIEW 8.63
+is the permanent parity baseline. Later release parity is best effort:
+documented differences are acceptable, and an original later runtime is not
+an acceptance gate. Capabilities explicitly required below remain mandatory.
 Compatibility includes navigation, interpretation, and resulting bytes as
 well as presentation. macOS requirements cover both Apple Silicon and Intel.
 
@@ -21,11 +24,15 @@ Evidence categories used below:
 - **Bundled**: the author's documentation supplied with a named local reference
   version; this is documented behavior, not a runtime observation.
 - **Proposed**: a hiewbie requirement or improvement, not a claim about HIEW.
-- **Verify**: behavior requiring a recorded comparison with a lawful reference copy.
+- **Verify**: baseline behavior requiring a recorded comparison with a lawful
+  HIEW 8.63 reference copy. Later-version differences use the evidence and
+  design boundaries in the [post-8.63 inventory](post-8.63-inventory.md).
 
 The researched official page identifies console HIEW VIII as 8.89F/8.90C.
 Hiewix is a separate WinAPI presentation; it does not define hiewbie's UI technology.
-Record the exact reference version, terminal, fixture, and observation date for comparisons.
+Record the exact reference version, terminal, fixture, and observation date for
+available comparisons. Later-version implementation does not require an original
+runtime comparison.
 The compatibility ledger must identify evidence and intentional differences per requirement.
 Do not infer original behavior from another clone's implementation.
 
@@ -33,10 +40,11 @@ The [8.63 reference audit][S12] adds a versioned bundled-documentation baseline,
 25 differential scenarios, and a later Windows runtime observation of the primary
 views and selected workflows. Its earlier Wine startup attempt remains recorded
 as an environment-specific failure. Use this baseline as evidence for the
-recorded scenarios. The broader parity goal also draws on the official
-feature-page snapshot above and other versioned evidence.
+recorded scenarios. The official feature-page snapshot and other versioned
+evidence inform later best effort additions without expanding the 8.63 parity
+baseline.
 
-### 1.1 Official baseline
+### 1.1 Official feature inventory
 
 The official page advertises text, hex, and disassembler views; x86-64 assembly
 and disassembly including AVX; ARMv6 disassembly; executable-format navigation;
@@ -44,7 +52,9 @@ branch navigation; instruction-pattern search; block operations; multi-file
 search and replacement; macros; Unicode; a 64-bit calculator and transform
 interpreter; physical/logical devices; and HEM extensions.
 Its format list includes NE, LE, LX, PE/PE32+, little-endian ELF/ELF64 and
-Mach-O, TE/TE64, and NetWare modules. Sources: [S1], [S3].
+Mach-O, TE/TE64, and NetWare modules. Some listed features postdate 8.63;
+the requirements below identify which capabilities remain mandatory, while
+additional later workflows are tracked separately. Sources: [S1], [S3].
 ARM64, broader endianness, and additional instruction sets are hiewbie additions.
 
 ## 2. Compatibility contract
@@ -625,7 +635,8 @@ A skipped platform test is not a successful test.
 Use golden byte fixtures, parser/decoder corpus tests, fuzzing, and terminal scenario recordings.
 Measure startup, viewport movement, memory, and cancellation on a documented reference machine.
 Add a screenshot or terminal recording for workflow changes and document the before/after behavior.
-No milestone may claim full HIEW parity while required legacy or contextual entries are untracked.
+No milestone may claim full HIEW 8.63 parity while required legacy or
+contextual entries are untracked.
 
 ## Sources
 

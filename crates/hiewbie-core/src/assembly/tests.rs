@@ -13,6 +13,30 @@ fn at(source: &str, mode: DecodeMode, address: u64) -> Result<Vec<Vec<u8>>, Asse
     )
 }
 
+#[test]
+fn dollar_in_assembly_is_the_current_instruction_address() {
+    assert_eq!(at("jmps $", X86_32, 0x1000).unwrap(), [bytes("EB FE")]);
+    assert_eq!(
+        at("mov eax,$", X86_32, 0x1234).unwrap()[0],
+        bytes("B8 34 12 00 00")
+    );
+    assert_eq!(
+        at("mov eax,$", X86_32, 0x5678).unwrap()[0],
+        bytes("B8 78 56 00 00")
+    );
+    assert_eq!(
+        assemble(
+            "b $",
+            DecodeMode::Aarch64,
+            Endian::Little,
+            VirtualAddress::new(0x1000),
+            |_| None,
+        )
+        .unwrap(),
+        [bytes("00 00 00 14")]
+    );
+}
+
 fn compact_bytes(text: &str) -> Vec<u8> {
     (0..text.len())
         .step_by(2)
