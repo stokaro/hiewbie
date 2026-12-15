@@ -94,7 +94,7 @@ jobs:
           test "$(rustc --version --verbose | sed -n 's/^host: //p')" = aarch64-apple-darwin
       - name: Restore the pinned RAR unpacker
         id: arcforge
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/arcforge/bin/arcforge-cli
           key: arcforge-cli-4e613aa0-${{ runner.os }}-${{ runner.arch }}-${{ needs.matrix.outputs.toolchain }}
