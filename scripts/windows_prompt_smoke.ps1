@@ -176,11 +176,13 @@ function Request-Resize([int] $Columns, [int] $Rows) {
     throw "ConPTY did not resize to ${Columns}x${Rows}."
 }
 function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
-        [switch] $DefaultStartup, [string] $HexOptions = '', [long] $LogicalLength = 0) {
+        [switch] $DefaultStartup, [string] $HexOptions = '', [long] $LogicalLength = 0,
+        [string] $FixtureDirectory = '') {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $outcome = 'failed'
     $failure = ''
-    $file = Join-Path $root $Name
+    $fixtureRoot = if ($FixtureDirectory) { $FixtureDirectory } else { $root }
+    $file = Join-Path $fixtureRoot $Name
     [IO.File]::WriteAllBytes($file, $Bytes)
     if ($LogicalLength) {
         $stream = [IO.File]::OpenWrite($file)
@@ -195,7 +197,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Binary
     $start.Arguments = if ($DefaultStartup) { $Name } else { "--mode hex $HexOptions $Name" }
-    $start.WorkingDirectory = $root
+    $start.WorkingDirectory = $fixtureRoot
     $start.UseShellExecute = $false
     $editor = [Diagnostics.Process]::Start($start)
     try {
@@ -514,6 +516,8 @@ try {
     }
     $nesSaved = [byte[]] $nesBytes.Clone()
     $nesSaved[$chrStart + 8] = 0x8F
+    $nesRoot = Join-Path $root 'nes-cartridge-fixtures'
+    $null = [IO.Directory]::CreateDirectory($nesRoot)
     Exercise 'nes-cartridge.nes' $nesBytes {
         Send-Key F8
         Expect-Screen 'iNES / NES 2.0'
@@ -533,7 +537,7 @@ try {
         Send-Key F9
         Expect-Screen 'Quit' 'EDITMODE'
         Assert-Bytes $nesSaved
-    } -SavedBytes $nesSaved
+    } -SavedBytes $nesSaved -FixtureDirectory $nesRoot
     Exercise 'nes-read-only.nes' $nesSaved {
         Send-Key F8
         Expect-Screen 'iNES / NES 2.0'
@@ -547,7 +551,7 @@ try {
         Expect-Screen 'read-only'
         Assert-Unchanged
         Send-Key Escape 27
-    } -HexOptions '--read-only'
+    } -HexOptions '--read-only' -FixtureDirectory $nesRoot
     $workflowSaved = [byte[]](0x90,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)
     Exercise 'workflow.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
         Send-Key F4; Send-Key F1
