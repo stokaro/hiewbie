@@ -164,24 +164,35 @@ grant a module permission to execute.
 
 The owner's supplied HIEW 8.63 configuration contains 98 distinct key names.
 The [sanitized inventory](evidence/hiew-8.63-settings-inventory.json) retains
-only those names and one of four dispositions:
+only those names and one of three final dispositions:
 
 | Disposition | Meaning |
 | --- | --- |
 | `exact` | The value is imported and covered by behavioral tests. |
-| `additive-equivalent` | Hiewbie has a related safe or accessible control, but that original value is not imported yet. |
+| `additive-equivalent` | Hiewbie has a related safe or accessible control. The original value has no measured one-to-one profile representation, so it remains a visible name-only migration notice. |
 | `intentional-difference` | Hiewbie keeps its transaction, recovery, bounded-work, or terminal-ownership behavior instead of adopting the switch. |
-| `unsupported` | No compatible setting is available; the key is recognized but inert. |
 
-Recognized but unapplied keys produce a name-only startup notice and remain
-owned by [#638](https://github.com/stokaro/hiewbie/issues/638). Unknown keys
-produce a separate name-only notice. Neither notice contains the value. They
-do not make an otherwise valid migration fail, so the exact fields are still
-materialized. Malformed values of fields that hiewbie does import remain an
-error. Existing translation-table discovery remains separate. Hiewbie does
-not read or rewrite proprietary state or macro files, and the repository does
-not retain the owner's configuration text, values, path, file identity, or
-license material.
+The [#638 decision](https://github.com/stokaro/hiewbie/issues/638) leaves no
+`unsupported` inventory row. Non-exact keys produce separate name-only startup
+notices for additive equivalents and intentional differences. Unknown keys
+produce a third name-only notice. None contains the value. They do not make an
+otherwise valid migration fail, so the exact fields are still materialized.
+Malformed values of fields that hiewbie does import remain an error. Existing
+translation-table discovery remains separate. Hiewbie does not read or rewrite
+proprietary state or macro files, and the repository does not retain the
+owner's configuration text, values, path, file identity, or license material.
+
+The ten formerly unsupported names have these explicit outcomes:
+
+| Original setting | Disposition | Decision |
+| --- | --- | --- |
+| `ArmCodeDetection` | Additive equivalent | Checked executable metadata and explicit `--arch` selection remain available. An unmeasured legacy heuristic cannot override either. |
+| `DllNameInComment` | Additive equivalent | Checked PE import names are available as Decode labels; hiewbie keeps user comments as separate annotations. |
+| `MacroStopIfSearchFail` | Additive equivalent | Portable macro playback already stops at the first interactive command error, including a failed search. It does not import a weaker setting. |
+| `AutoCodeSize` | Intentional difference | Recognized executables use their checked machine metadata. Raw input uses the profile decoder or explicit `--arch`; a legacy automatic-width switch cannot override those sources. |
+| `MacroDelay` | Intentional difference | Macro playback advances deterministically through bounded UI steps and remains cancelable. It does not add an artificial legacy delay. |
+| `PackInt3`, `PackNops` | Intentional difference | Decode preserves each instruction and its source-byte boundary instead of hiding repeated rows through legacy packing. |
+| `ShortImmed`, `SignDisplacement`, `SignImmediate` | Intentional difference | Operand spelling follows the selected decoder's checked semantic value and width. A presentation switch cannot change navigation or search meaning. |
 
 `HemPath` is imported as the original HEM discovery directory even when that
 key was absent from the owner's supplied configuration. A relative value is

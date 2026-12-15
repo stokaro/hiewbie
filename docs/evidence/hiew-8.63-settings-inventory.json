@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source": "Key names observed in the owner-supplied HIEW 8.63 configuration; values and file identity were not retained",
   "key_count": 98,
   "dispositions": {
@@ -21,9 +21,10 @@
       ]
     },
     "additive-equivalent": {
-      "meaning": "Hiewbie has a related safe or accessible control, but does not import this original value",
-      "owner": "https://github.com/stokaro/hiewbie/issues/638",
+      "meaning": "Hiewbie has a related safe or accessible control; the legacy value is diagnosed but is not imported because it has no measured one-to-one profile representation",
+      "decision": "Keep the hiewbie control available and preserve the original value as an explicit name-only migration notice until a paired observation proves an exact mapping",
       "keys": [
+        "ArmCodeDetection",
         "Bar",
         "BgColorCodeLight",
         "BlockLengthShowAlways",
@@ -69,6 +70,7 @@
         "ColorWin",
         "ColorWinBold",
         "ColorWinInput",
+        "DllNameInComment",
         "FilelistRereadAlways",
         "FlistShowHidden",
         "FlistSizeInK",
@@ -79,6 +81,7 @@
         "KeysOtherNextSwap",
         "LineEditMode",
         "MacroPath",
+        "MacroStopIfSearchFail",
         "MinStringLength",
         "NamesAutosave",
         "NextFileSaveState",
@@ -92,35 +95,27 @@
       ]
     },
     "intentional-difference": {
-      "meaning": "Hiewbie keeps its transaction, recovery, bounded-work, or terminal ownership behavior instead of importing this switch",
+      "meaning": "Hiewbie keeps its semantic decode, transaction, recovery, bounded-work, deterministic replay, or terminal ownership behavior instead of importing this switch",
+      "decision": "Keep these invariants independent of a legacy configuration; the recognized key and the intentional difference are reported without retaining its value",
       "keys": [
+        "AutoCodeSize",
         "Beep",
         "ConfirmDestructiveOperations",
         "ConfirmExitByEsc",
         "CursorShapeInvert",
         "IgnoreDiskError",
+        "MacroDelay",
+        "PackInt3",
+        "PackNops",
         "ReopenAfterEdit",
         "Savefile",
         "SavefileAtExit",
         "ScanStep",
-        "SuppressPrepareError",
-        "wow64Disable"
-      ]
-    },
-    "unsupported": {
-      "meaning": "No compatible setting is imported; the recognized key is inert and diagnosed",
-      "owner": "https://github.com/stokaro/hiewbie/issues/638",
-      "keys": [
-        "ArmCodeDetection",
-        "AutoCodeSize",
-        "DllNameInComment",
-        "MacroDelay",
-        "MacroStopIfSearchFail",
-        "PackInt3",
-        "PackNops",
         "ShortImmed",
         "SignDisplacement",
-        "SignImmediate"
+        "SignImmediate",
+        "SuppressPrepareError",
+        "wow64Disable"
       ]
     }
   },
