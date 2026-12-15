@@ -516,7 +516,7 @@ try {
     }
     $nesSaved = [byte[]] $nesBytes.Clone()
     $nesSaved[$chrStart + 8] = 0x8F
-    $nesRoot = Join-Path $root 'nes-cartridge-fixtures'
+    $nesRoot = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-nes-' + [Guid]::NewGuid())
     $null = [IO.Directory]::CreateDirectory($nesRoot)
     Exercise 'nes-cartridge.nes' $nesBytes {
         Send-Key F8
@@ -2160,6 +2160,7 @@ try {
     throw
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
+    if ($nesRoot) { Remove-Item -LiteralPath $nesRoot -Recurse -Force -ErrorAction SilentlyContinue }
     $suiteTimer.Stop()
     $reportDirectory = Split-Path -Parent $Report
     if ($reportDirectory) { [IO.Directory]::CreateDirectory($reportDirectory) | Out-Null }
