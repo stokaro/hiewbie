@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "purpose": "Exact public-artifact portable HEM replay on macOS x86-64",
+  "source_commit": "699c55ebd9e2d9b4bcd59a6c03daa2f43217ea74",
+  "target": "x86_64-apple-darwin",
+  "execution": "Rosetta 2 on Apple silicon; native Intel Mac hardware was not tested",
+  "reproduction": "scripts/replay_hem_qualification.py replay with the pinned corpus cache and matching x86-64 editor and child host",
+  "baseline": "docs/evidence/hem/portable-qualified-traces.json",
+  "programs": {
+    "hiewbie_sha256": "680886d2b007945426c506bc64c1a7281f0345ee33dd5e1e6b87ec01fd53882f",
+    "hiewbie_hem_portable_host_sha256": "6923d17ef618b006ca3f161d3e3bcf0a4be31c60d5573fa6c1a288fdac6d906a"
+  },
+  "status": "passed",
+  "profiles": [
+    "hiew-pe-entry-point-here",
+    "hiew-xor-block",
+    "dosprog-goto-pe-header",
+    "dosprog-block-xor",
+    "dosprog-block-md5",
+    "dosprog-mbytes2-c",
+    "dosprog-crack",
+    "dosprog-pe-split",
+    "dosprog-pe-win9x",
+    "taviso-kiewtai-pe",
+    "hiew-sdk-hem2hem"
+  ]
+}

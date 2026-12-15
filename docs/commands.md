@@ -3416,9 +3416,9 @@ for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
 x64 archive carries the native 32-bit `hiewbie-hem-host.exe`. Qualified macOS,
 GNU/Linux, and FreeBSD packages carry `hiewbie-hem-portable-host`, which
 interprets validated PE32 x86 HEM images under one generic restricted policy.
-Eleven exact artifacts are shown as **Qualified** because recorded scenarios bind
+Twelve exact artifacts are shown as **Qualified** because recorded scenarios bind
 their evidence to SHA-256: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO
-0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a and PE_SPLIT 1.00,
+0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00, and PE_WIN9X 1.00,
 Kiewtai 0.5, and the SDK
 Sample1 1.20/Sample2 1.01 pair. Another validated artifact is shown as **Best
 effort** and carries no parity or support claim. Both statuses get the same

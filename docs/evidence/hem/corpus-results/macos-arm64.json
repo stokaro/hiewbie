@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "558a85987f4d1c3c210c380b6dcc6ace89a556c0",
+  "source_commit": "ae358f0f1f6bf9ec6907940ab56e37febddfad9b",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "214fcc170d1bacdd590dc1caee00ad78b894516db32693abd8132ea92e79154e"
+      "hiewbie": "d435546a8f4d36201a01d32b1a4a00eceb186d478a18eeb674954ce5ef552dfc"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -1577,7 +1577,7 @@
           "stage": 6,
           "name": "an operation ran",
           "status": "failed",
-          "detail": "the helper was stopped"
+          "detail": "the helper exited with status 1"
         },
         {
           "stage": 7,
@@ -1602,7 +1602,7 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "the helper was stopped",
+          "error": "the helper exited with status 1",
           "exchanges": [
             {
               "service": "Menu",
@@ -1625,7 +1625,7 @@
     {
       "id": "dosprog-pe-win9x",
       "plugin": "pe-win9x",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1642,32 +1642,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "failed",
-          "detail": "hiewbie: cannot load HEM module: PE_WIN9X.HEM during initialization: invalid external PE image: headers exceed the file size"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE Win9x 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
         }
       ],
       "scenarios": [
@@ -1682,21 +1682,53 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: cannot load HEM module: PE_WIN9X.HEM during initialization: invalid external PE image: headers exceed the file size",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_Win9x.HEM v.0.001 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "2 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "OS 1.0, subsystem 4.0, message (1, 4)"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
       ]
     },
     {
       "id": "dosprog-locate",
       "plugin": "locate",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1731,14 +1763,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "failed",
-          "detail": "the helper was stopped"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the saved location has the offset and the comment"
         }
       ],
       "scenarios": [
@@ -1755,20 +1787,38 @@
             "text:hiewbie probe"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper was stopped",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
           "exchanges": [
             {
               "service": "Menu",
               "title": "Current Location",
               "answer": "2"
+            },
+            {
+              "service": "GetString",
+              "title": "Comment for address 20",
+              "answer": "text:hiewbie probe"
             }
           ],
           "set_offset": null,
           "file_changed": null,
-          "files": [],
-          "checks": []
+          "files": [
+            "work/Locate.txt"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the saved location has the offset and the comment",
+              "passed": true,
+              "detail": "20 ;;hiewbie probe"
+            }
+          ]
         }
       ]
     },

@@ -30,7 +30,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `fdec2305`](https://github.com/stokaro/retrowin32/tree/fdec2305196fbe85a7e313005843eb93242bf959):
+- [hiewbie-owned retrowin32 fork at `bf78f135`](https://github.com/stokaro/retrowin32/tree/bf78f1359a3e798be1c543c05cf0028f211d0725):
   selected source foundation for the isolated `hiewbie-hem-portable` crate and
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
@@ -41,14 +41,16 @@ implementation choices; they are not evidence that hiewbie already implements it
   including complete `SETcc` and 32-bit `CMOVcc`, plus legacy scalar `MOVSD`
   semantics, exact `NEG` condition flags, the required XMM moves and packed
   integer-to-double conversion and scalar double addition, `LFENCE`, Boolean,
-  comparison, and shuffle operations, checked external-PE preflight, an
+  comparison, and shuffle operations, checked external-PE preflight (including
+  images whose declared header span exceeds EOF while all actual records are
+  file-backed), an
   internal fibers API-set redirect, bounded DLL process-detach lifecycle, and
   bounded Win32 shim dispatch that rejects services outside hiewbie's generic
   restricted policy before entering a handler. Artifact identity does not
   select an allowlist: every validated PE32 x86 HEM image gets the same checked
   HEM gateway, safe Win32 shim union, resource ceilings, and host-authority
-  denials. Eleven exact identities separately carry qualification evidence for
-  PeEntryPointHere, XorBlock, six dosprog modules, Kiewtai, and the SDK
+  denials. Twelve exact identities separately carry qualification evidence for
+  PeEntryPointHere, XorBlock, seven dosprog modules, Kiewtai, and the SDK
   Sample1/Sample2 pair; other validated images are explicitly best effort.
   The fork also exposes bounded guest clipboard allocations to the
   child host without granting the guest access to the native clipboard, and

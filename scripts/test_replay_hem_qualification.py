@@ -15,10 +15,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_ten_qualified_artifacts(self):
+    def test_profiles_cover_all_twelve_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 9)
+        self.assertEqual(len(profiles), 11)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -29,6 +29,8 @@ class ReplayContractTests(unittest.TestCase):
                 "BL_MD5.HEM",
                 "MBYTES2.HEM",
                 "CRACK.HEM",
+                "PE_SPLIT.HEM",
+                "PE_WIN9X.HEM",
                 "kiewtai.hem",
                 "Sample1.hem",
                 "Sample2.hem",
@@ -53,6 +55,22 @@ class ReplayContractTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", image, pe + 4)[0], 0x014C)
         self.assertEqual(struct.unpack_from("<H", image, pe + 6)[0], 2)
         self.assertEqual(struct.unpack_from("<H", image, pe + 24)[0], 0x010B)
+
+    def test_pe_win9x_requires_the_full_expected_copy(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder) if profile.name == "dosprog-pe-win9x")
+            expected = bytearray(replay.reference.pe_input())
+            expected[0xC0] = 1
+            expected[0xC8] = 4
+            output = folder / "pe-win9x-copy.exe"
+            output.write_bytes(expected)
+            report = {"result": 0, "module": {"portable_status": {"status": "Qualified"}}}
+            replay.validate(profile, report, folder)
+            expected[0xC8] = 5
+            output.write_bytes(expected)
+            with self.assertRaisesRegex(ValueError, "differs from the HIEW byte oracle"):
+                replay.validate(profile, report, folder)
 
 
 if __name__ == "__main__":
