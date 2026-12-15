@@ -259,7 +259,10 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
         hiew = next(item for item in paired["scenarios"] if item["name"] == "copyas")
         native = next(item for item in json.loads(HELPER_RECORD.read_text())["scenarios"]
                       if item["name"] == "copyas")
-        expected = " ".join(f"{byte:02x}" for byte in range(0x10, 0x20))
+        clipboard_oracle = json.loads(
+            (ROOT / "docs/evidence/hem/copyas-clipboard-oracle.json").read_text()
+        )
+        expected = clipboard_oracle["clipboard_text"]
         exchanges = report.get("exchanges") or []
         if not (hiew["agrees"] and hiew["hiew_status"] == "ok"
                 and len(exchanges) == 1 and exchanges[0]["service"] == "Menu"

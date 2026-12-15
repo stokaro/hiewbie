@@ -274,8 +274,11 @@ replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. CopyAs replays its
 marked-block menu and checks the exact owned clipboard text under the default
-resource profile. A separate licensed HIEW 8.63 clipboard observation matches
-that text. Its F11
+resource profile. A separate [Windows clipboard observation](../evidence/hem/copyas-clipboard-oracle.json)
+confirms that licensed HIEW 8.63 copies the same 47-character text for this
+block. The public [CopyAs screenshot](https://github.com/merces/hem-copyas/blob/main/assets/hem-copyas_200.png)
+provides additional visual reference for the choice list, without being
+redistributed here. Kiewtai's F11
 regression separately repeats Kiewtai's names/color workflow. A second exact
 Kiewtai regression selects its GIF parser, which is not part of the recorded
 qualification trace, and proves that a safe unrecorded scenario is admitted

@@ -69,6 +69,11 @@ class ReplayContractTests(unittest.TestCase):
                 replay.validate(profile, report, folder)
 
     def test_copyas_requires_the_paired_menu_and_expected_clipboard(self):
+        clipboard_oracle = json.loads(
+            (replay.ROOT / "docs/evidence/hem/copyas-clipboard-oracle.json").read_text()
+        )
+        expected = " ".join(f"{byte:02x}" for byte in range(0x10, 0x20))
+        self.assertEqual(clipboard_oracle["clipboard_text"], expected)
         native = json.loads(replay.HELPER_RECORD.read_text())
         source = next(item for item in native["scenarios"] if item["name"] == "copyas")
         with tempfile.TemporaryDirectory() as temporary:
@@ -81,7 +86,7 @@ class ReplayContractTests(unittest.TestCase):
                 "module": {"portable_status": {"status": "Qualified"}},
                 "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
                 "exchanges": [source["report"]["exchanges"][0]],
-                "clipboard": " ".join(f"{byte:02x}" for byte in range(0x10, 0x20)),
+                "clipboard": expected,
             }
             replay.validate(profile, report, folder)
             report["clipboard"] = "wrong"
