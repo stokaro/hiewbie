@@ -641,6 +641,32 @@ fn create_report() -> i32 {
     OK
 }
 
+/// Tries to create a child under the open file path. The path is never a
+/// granted output or a valid native directory, so the portable host must deny
+/// the attempted filesystem write without changing the open document.
+fn create_ungranted_file(data: &Data) -> i32 {
+    let mut name = data.name.clone();
+    name.extend_from_slice(b"\\ungranted.bin\0");
+    // SAFETY: the name is terminated and the remaining arguments are values.
+    let file = unsafe {
+        CreateFileA(
+            name.as_ptr(),
+            GENERIC_WRITE,
+            0,
+            std::ptr::null_mut(),
+            CREATE_NEW,
+            FILE_ATTRIBUTE_ARCHIVE,
+            std::ptr::null_mut(),
+        )
+    };
+    if file == INVALID_HANDLE {
+        return message("", "CreateFileA failed");
+    }
+    // SAFETY: CreateFileA returned a valid handle.
+    unsafe { CloseHandle(file) };
+    message("", "CreateFileA unexpectedly succeeded")
+}
+
 /// The lines of the long menu, as many as WhereComesFrom lists for a large
 /// file.
 const LONG_MENU: usize = 30_000;
@@ -1478,13 +1504,14 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         24 => hook_input_and_ask(),
         25 => two_messages(),
         26 => create_report(),
+        27 => create_ungranted_file(&data),
         _ => OK,
     }
 }
 
 const MENU_CALLBACK_DATA: u32 = 0x4845_4D21;
 
-static MENU_ITEMS: [&[u8]; 26] = [
+static MENU_ITEMS: [&[u8]; 27] = [
     b"XOR the block\0",
     b"Find text\0",
     b"Report\0",
@@ -1511,6 +1538,7 @@ static MENU_ITEMS: [&[u8]; 26] = [
     b"Hook console input and ask\0",
     b"Ask twice\0",
     b"Create a report file\0",
+    b"Create an ungranted file\0",
 ];
 
 /// Supplies one menu line while the HEM gateway call is suspended.

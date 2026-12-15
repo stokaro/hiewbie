@@ -3898,7 +3898,7 @@ mod tests {
     #[test]
     #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
     fn generated_fixture_registers_through_the_portable_runtime() {
-        const MENU_LINES: usize = 26;
+        const MENU_LINES: usize = 27;
         let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
             .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
         let bytes = std::fs::read(path).expect("read the generated HEM fixture");

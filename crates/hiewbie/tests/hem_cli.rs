@@ -373,7 +373,7 @@ fn best_effort_probes_cannot_expand_host_authority() {
     let probes = [
         Probe {
             name: "file",
-            answer: "15",
+            answer: "27",
             imports: &[],
             operation: &["CreateFileA", "filesystem"],
         },
