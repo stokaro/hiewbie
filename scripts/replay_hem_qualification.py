@@ -30,6 +30,7 @@ import hem_windows_reference as reference
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / "docs/evidence/hem/portable-qualified-traces.json"
 VARIANTS = (
+    "dosprog-crack",
     "dosprog-goto",
     "dosprog-block",
     "dosprog-bl-md5",
@@ -143,6 +144,11 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                 (("MBYTES2.HEM", variants / "dosprog-mbytes2/MBYTES2.HEM"),),
                 ("--mode", "hex", "--extension-block", "0:40", "--hem-answer", "1",
                  "--hem-answer", "1"), "data.bin"),
+        Profile("dosprog-crack", "compare two files and write the three-byte difference report",
+                (("CRACK.HEM", variants / "dosprog-crack/crack.hem"),),
+                ("--mode", "hex", "--hem-answer", "text:orig.bin", "--hem-answer",
+                 "text:orig.bin.CRK", "--hem-answer", "text:Differences between orig.bin and data.bin",
+                 "--hem-answer", "Esc"), "data.bin"),
         Profile("taviso-kiewtai-pe", "MicrosoftPe parser over the generated two-section PE32 input",
                 (("kiewtai.hem", variants / "taviso-kiewtai/kiewtai.hem"),),
                 ("--mode", "hex", "--hem-answer", "69", "--hem-answer", "Esc",
@@ -155,7 +161,7 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
     )
 
 
-def validate(profile: Profile, report: dict) -> None:
+def validate(profile: Profile, report: dict, work: Path) -> None:
     if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
         raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
@@ -172,6 +178,12 @@ def validate(profile: Profile, report: dict) -> None:
             raise ValueError(f"{profile.name}: expected digest {expected} was not shown")
     if profile.name == "dosprog-mbytes2-c" and not report.get("clipboard"):
         raise ValueError(f"{profile.name}: no clipboard result was returned")
+    if profile.name == "dosprog-crack":
+        output = work / "orig.bin.CRK"
+        text = output.read_text(encoding="latin-1") if output.is_file() else ""
+        expected = ["00000010: 4A 10", "00000020: 7A 20", "00000030: 6A 30"]
+        if any(line not in text for line in expected):
+            raise ValueError(f"{profile.name}: the report does not contain the three expected differences")
     if profile.name == "taviso-kiewtai-pe":
         if len(report.get("labels") or []) != 93 or len(report.get("colors") or []) != 92:
             raise ValueError(f"{profile.name}: expected 93 labels and 92 colors")
@@ -190,6 +202,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
         "pe.exe": reference.pe_input(),
         "kiewtai.exe": kiewtai_pe(),
     }
+    (work / "orig.bin").write_bytes(reference.original_for_crack())
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
     trace = work / f"{profile.name}.trace"
@@ -206,7 +219,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
             f"{profile.name}: hiewbie exited {done.returncode}: {done.stderr.decode('utf-8', 'replace')}"
         )
     report = json.loads(done.stdout)
-    validate(profile, report)
+    validate(profile, report, work)
     return trace_check.trace_lines(trace), report
 
 

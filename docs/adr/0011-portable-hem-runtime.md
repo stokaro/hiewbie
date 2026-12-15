@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`c6c479dbd98e6ae6294244ff52dea05dda886125`. Maintaining the narrow fork
+`4f97b07c47b8f1ed4a88a688a080b560a28d8683`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -38,16 +38,23 @@ contains checked document reads and proposed writes, editor-owned dialogs,
 names, comments, colors and HEM-to-HEM calls, plus the independently safe union
 of memory, string, synchronization, time, and compiler-runtime Win32 shims
 needed by the qualified artifacts and the generated fixture. It does not grant
-arbitrary filesystem, network, process, device, raw-disk, console, GUI,
+ambient filesystem, network, process, device, raw-disk, console, GUI,
 dynamic-dependency, managed-runtime, scripting, or unknown-shim authority.
 Those operations fail visibly with the module, phase and denied operation.
+When a legacy text dialog explicitly names a regular file, the editor may copy
+at most 4 MiB into one invocation as a read-only grant. A missing named path may
+instead become an empty create-only output grant. The child sees only these
+in-memory bytes; a successful invocation returns one complete bounded output,
+which the editor stages beside the destination and publishes without replacing
+a file that appeared after the grant. Direct enumeration, arbitrary paths,
+directories, oversized files and overwriting an existing file remain denied.
 
 A qualification record is evidence for an immutable SHA-256 artifact and one
-paired scenario. Nine public artifacts currently have such records. F11 and
+paired scenario. Ten public artifacts currently have such records. F11 and
 the headless report call an exact match **Qualified** and any other validated
 artifact **Best effort**; the latter carries no parity or support claim. The
 label never changes runtime authority or a resource ceiling. CI replays all
-nine artifacts when the retrowin32 pin changes and compares deterministic HEM
+ten artifacts when the retrowin32 pin changes and compares deterministic HEM
 and Win32 reached-operation traces. A newly reached operation that is already
 safe is qualification drift for developers to replay against HIEW 8.63; it is
 not a reason to interrupt the user's command. Adding authority remains a
@@ -127,7 +134,13 @@ arm64 process while the fork interpreted the guest x86-32 code; it used no
 Windows, Wine, Rosetta, or guest OS.
 
 The runtime exposes only in-memory, read-only copies of the selected modules.
-It denies filesystem writes and enumeration, GUI,
+It also accepts bounded copies for exact paths that the user entered in a
+legacy text dialog: existing regular files are read-only and missing paths are
+create-only outputs. The child never opens the host filesystem. A dirty output
+crosses the process boundary only after the guest call succeeds, is staged and
+synced in the destination directory, and is published with no-clobber
+semantics. A failed, canceled or crashed call publishes no output. The runtime
+denies other filesystem access and enumeration, GUI,
 audio, and other host authority through the engine host. The child parses one
 versioned resource-policy argument before it opens an image, checks the path
 count and reads through absolute bounded readers, then repeats the selected
@@ -220,8 +233,8 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Nine exact public artifact identities now cover PeEntryPointHere 1.05, XorBlock
-1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai
+authority. Ten exact public artifact identities now cover PeEntryPointHere 1.05, XorBlock
+1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00 and CRACK 0.004a, Kiewtai
 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
 clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
@@ -231,8 +244,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. Apple
-Silicon CI downloads every digest-pinned artifact, runs all eight scenarios
-covering the nine artifacts, and compares their HEM/Win32 traces. Its F11
+Silicon CI downloads every digest-pinned artifact, runs all nine scenarios
+covering the ten artifacts, and compares their HEM/Win32 traces. Its F11
 regression separately repeats Kiewtai's names/color workflow. A second exact
 Kiewtai regression selects its GIF parser, which is not part of the recorded
 qualification trace, and proves that a safe unrecorded scenario is admitted
@@ -288,15 +301,19 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record adds six passing macOS arm64 workflows: dosprog
-GOTO, BLOCK, BL_MD5 and MBYTES2, Kiewtai 0.5, and the SDK Sample1/Sample2
-provider pair. GOTO, BLOCK and BL_MD5 match direct licensed-HIEW replays.
+The production corpus record now has thirteen passing macOS arm64 variants:
+dosprog GOTO, PE_RWE, PE_TAILS, PE_ASLR, BLOCK, BL_MD5, MBYTES2, CRACK and
+BL_FILE; both CopyAs artifacts; Kiewtai 0.5; and the SDK Sample1/Sample2 provider
+pair. GOTO, BLOCK and BL_MD5 match direct licensed-HIEW replays.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
 direct clipboard match. Kiewtai and the SDK pair match native-helper records
-that independently match licensed HIEW 8.63. The other corpus rows remain
+that independently match licensed HIEW 8.63. CRACK writes the same three
+byte-difference rows as its native-helper and licensed-HIEW scenario through a
+bounded input copy and create-only output grant. The other corpus rows remain
 blocked or excluded with an explicit reason rather than inheriting support
-from a neighboring profile.
+from a neighboring profile. A passed best-effort variant is still not called
+**Qualified** until its exact reached-operation trace is reviewed and recorded.
 
 The production [macOS arm64 metrics](../evidence/hem/portable-production-macos-arm64-metrics.json)
 separate child startup from retained execution and prompt wait. They record 100
@@ -611,6 +628,9 @@ imply completion of #253, #517, or the broader #609 corpus qualification.
   dependency of production HEM work.
 - The initial compatibility claim stays narrow and module/service-specific.
   Unsupported modules remain visible with actionable diagnostics.
+- Legacy file workflows receive only user-named, per-invocation copies. They do
+  not gain ambient filesystem authority, and an output cannot replace a path
+  that already exists or appears while the module runs.
 - A native package reports the production capability as limited only when its
   same-target helper is installed. Module and platform evidence remains narrower
   than that installation status and is reported separately.

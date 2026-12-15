@@ -138,8 +138,11 @@ unsafe extern "system" {
 }
 
 const GENERIC_READ_WRITE: u32 = 0xC000_0000;
+const GENERIC_WRITE: u32 = 0x4000_0000;
 const SHARE_READ_WRITE: u32 = 3;
+const CREATE_NEW: u32 = 1;
 const OPEN_EXISTING: u32 = 3;
+const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 const INVALID_HANDLE: *mut c_void = usize::MAX as *mut c_void;
 const PAGE_READWRITE: u32 = 4;
 const FILE_MAP_WRITE: u32 = 2;
@@ -582,6 +585,57 @@ fn change_quietly(data: &Data) -> i32 {
         wrote
     };
     if wrote == 0 || written != 1 {
+        return message("", "WriteFile failed");
+    }
+    OK
+}
+
+/// Asks for one output path, creates it with the ordinary archive attribute,
+/// and writes a fixed report. The portable host uses this to prove that a
+/// copied explicit grant works without ambient filesystem access.
+fn create_report() -> i32 {
+    let title = c_text(" Output file ");
+    let mut name = [0u8; 260];
+    let answer = Packet::new(GET_STRING, 24)
+        .u32(12, address(title.as_ptr()))
+        .u32(16, address(name.as_mut_ptr()))
+        .u32(20, name.len() as u32)
+        .call();
+    if answer != INPUT_ENTER {
+        return OK;
+    }
+    // SAFETY: the gateway terminates the bounded output buffer and all other
+    // arguments are plain values.
+    let file = unsafe {
+        CreateFileA(
+            name.as_ptr(),
+            GENERIC_WRITE,
+            0,
+            std::ptr::null_mut(),
+            CREATE_NEW,
+            FILE_ATTRIBUTE_ARCHIVE,
+            std::ptr::null_mut(),
+        )
+    };
+    if file == INVALID_HANDLE {
+        return message("", "CreateFileA failed");
+    }
+    let report = b"portable HEM report\r\n";
+    let mut written = 0;
+    // SAFETY: the handle is open, the buffer holds the requested bytes, and
+    // the output count is valid for one u32.
+    let ok = unsafe {
+        let ok = WriteFile(
+            file,
+            report.as_ptr(),
+            report.len() as u32,
+            &mut written,
+            std::ptr::null_mut(),
+        );
+        CloseHandle(file);
+        ok
+    };
+    if ok == 0 || written != report.len() as u32 {
         return message("", "WriteFile failed");
     }
     OK
@@ -1423,13 +1477,14 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         23 => hook_console_input(),
         24 => hook_input_and_ask(),
         25 => two_messages(),
+        26 => create_report(),
         _ => OK,
     }
 }
 
 const MENU_CALLBACK_DATA: u32 = 0x4845_4D21;
 
-static MENU_ITEMS: [&[u8]; 25] = [
+static MENU_ITEMS: [&[u8]; 26] = [
     b"XOR the block\0",
     b"Find text\0",
     b"Report\0",
@@ -1455,6 +1510,7 @@ static MENU_ITEMS: [&[u8]; 25] = [
     b"Hook console input\0",
     b"Hook console input and ask\0",
     b"Ask twice\0",
+    b"Create a report file\0",
 ];
 
 /// Supplies one menu line while the HEM gateway call is suspended.

@@ -508,13 +508,13 @@ native/browser transaction and UI integration remain separately owned by
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. The runtime offers every validated PE32 x86 HEM under one generic,
-bounded admission policy. Nine exact public artifacts separately carry
+bounded admission policy. Ten exact public artifacts separately carry
 SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
-four dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair.
+five dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair.
 A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
 claim. Both receive the same checked HEM bridge, safe compiler-runtime shims,
-resource ceilings, and host-authority denials. Six corpus
+resource ceilings, and host-authority denials. Thirteen corpus
 workflows pass end to end on macOS arm64. PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the MBYTES2 result uses an independent output
@@ -525,7 +525,7 @@ compiler-runtime services without gaining a distinct production authority set.
 Its Menu uses
 the SDK callback field for all 24 lines, so the shared Rust gateway suspends its
 packet translation, invokes the line callback in guest x86, and resumes with the
-returned guest string. Arbitrary file, network, process, device, console, GUI,
+returned guest string. Ambient file, network, process, device, console, GUI,
 dynamic-dependency, and unknown shim operations stop with a stable diagnostic
 before dispatch. The
 fork rejects malformed external PE section, import, and relocation layouts
@@ -564,10 +564,16 @@ stage-and-time dialog; Escape stops and waits for the child before returning to
 the catalog. Automatic parent execution remains open. The generated fixture
 qualifies two sequential dialogs in one portable child invocation and one
 nested HiewGate entry from a registered guest callback; a third gateway depth
-and a second nested callback are rejected. CI replays all nine immutable
+and a second nested callback are rejected. CI replays all ten immutable
 artifacts after an engine-pin change and compares deterministic reached-operation
 traces. Trace drift changes qualification evidence; it does not stop a safe
 operation in a user run.
+For legacy file prompts, an entered existing regular file may be copied into
+one invocation read-only and a missing entered path may be granted as a bounded
+create-only output. Each file is limited to 4 MiB. The child sees only the
+copied bytes, and the editor publishes a complete output after success without
+overwriting an existing or concurrently created path. Enumeration, directories,
+oversized files and every path the user did not name remain unavailable.
 Qualification claims remain limited to the recorded workflows; other
 platform/module combinations, the
 browser worker, and deeper callback patterns remain open. The

@@ -8,7 +8,8 @@
 //! that the user reviews; nothing reaches the file before that. Calls that need
 //! the user (messages, menus, input) go to the frontend.
 
-use std::io;
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command as Process, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -111,6 +112,15 @@ pub(crate) struct Session {
     pub(crate) unload_notes: Vec<String>,
     /// The Hem2Hem gates the modules asked for, with the status each got.
     pub(crate) gates: Vec<(String, i32)>,
+    /// Host paths named explicitly by a text-dialog reply. The portable child
+    /// receives only copied bytes and returns a completed output to this map.
+    file_grants: BTreeMap<String, PathBuf>,
+    /// File outputs stay private until the helper confirms that the module
+    /// invocation returned successfully.
+    file_outputs: Vec<(String, Vec<u8>)>,
+    /// Events retained while a preceding file-publication diagnostic is
+    /// delivered to the frontend.
+    deferred_events: VecDeque<Event>,
 }
 
 /// A helper whose module and peers are still registering.
@@ -213,6 +223,9 @@ impl LoadingSession {
                 load_notes: Vec::new(),
                 unload_notes: Vec::new(),
                 gates: Vec::new(),
+                file_grants: BTreeMap::new(),
+                file_outputs: Vec::new(),
+                deferred_events: VecDeque::new(),
             }),
             peer_count: peer_paths.len(),
             hello: false,
@@ -383,19 +396,93 @@ impl Session {
     }
 
     pub(crate) fn reply(&mut self, reply: Reply) -> io::Result<()> {
+        self.grant_reply_file(&reply)?;
         self.send(&ToHelper::Reply(reply))
+    }
+
+    fn grant_reply_file(&mut self, reply: &Reply) -> io::Result<()> {
+        let Reply::Text { status, text } = reply else {
+            return Ok(());
+        };
+        if *status != status::INPUT_ENTER || text.is_empty() {
+            return Ok(());
+        }
+        let path = PathBuf::from(text);
+        let path = match std::path::absolute(path) {
+            Ok(path) => path,
+            Err(_) => return Ok(()),
+        };
+        let (bytes, writable, exists) = match std::fs::metadata(&path) {
+            Ok(metadata) if metadata.is_file() => {
+                if metadata.len() > wire::MAX_EXTERNAL_FILE_BYTES as u64 {
+                    return Ok(());
+                }
+                let mut file = std::fs::File::open(&path)?;
+                let mut bytes = Vec::with_capacity(metadata.len() as usize);
+                Read::by_ref(&mut file)
+                    .take(wire::MAX_EXTERNAL_FILE_BYTES as u64 + 1)
+                    .read_to_end(&mut bytes)?;
+                if bytes.len() > wire::MAX_EXTERNAL_FILE_BYTES {
+                    return Ok(());
+                }
+                (bytes, false, true)
+            }
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (Vec::new(), true, false),
+            Err(_) => return Ok(()),
+        };
+        self.send(&ToHelper::FileGrant {
+            path: text.clone(),
+            bytes,
+            writable,
+            exists,
+        })?;
+        self.file_grants.insert(text.clone(), path);
+        Ok(())
+    }
+
+    fn persist_file_output(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        let target = self
+            .file_grants
+            .get(path)
+            .ok_or_else(|| format!("the portable helper returned ungranted file {path}"))?;
+        persist_new_file(target, bytes)
     }
 
     /// The next event, or `None` when nothing arrived in time.
     pub(crate) fn next(&mut self, timeout: Duration) -> Option<Event> {
-        match self.events.recv_timeout(timeout) {
-            Ok(Event::Ended(reason)) if reason.is_empty() => {
-                Some(Event::Ended(describe_exit(&mut self.child)))
-            }
-            Ok(event) => Some(event),
-            Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => {
-                Some(Event::Ended(describe_exit(&mut self.child)))
+        if let Some(event) = self.deferred_events.pop_front() {
+            return Some(event);
+        }
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.events.recv_timeout(left) {
+                Ok(Event::Message(FromHelper::FileOutput { path, bytes })) => {
+                    self.file_outputs.push((path, bytes));
+                }
+                Ok(event @ Event::Message(FromHelper::Returned { result, .. })) => {
+                    let outputs = std::mem::take(&mut self.file_outputs);
+                    if result >= 0
+                        && let Some(note) = outputs
+                            .into_iter()
+                            .find_map(|(path, bytes)| self.persist_file_output(&path, &bytes).err())
+                    {
+                        self.deferred_events.push_back(event);
+                        return Some(Event::Message(FromHelper::Note(note)));
+                    }
+                    return Some(event);
+                }
+                Ok(Event::Ended(reason)) if reason.is_empty() => {
+                    self.file_outputs.clear();
+                    return Some(Event::Ended(describe_exit(&mut self.child)));
+                }
+                Ok(event) => return Some(event),
+                Err(RecvTimeoutError::Timeout) => return None,
+                Err(RecvTimeoutError::Disconnected) => {
+                    self.file_outputs.clear();
+                    return Some(Event::Ended(describe_exit(&mut self.child)));
+                }
             }
         }
     }
@@ -498,6 +585,26 @@ impl Session {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Writes a complete helper output beside its destination and publishes it
+/// without replacing anything that appeared after the user granted the path.
+fn persist_new_file(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("cannot find the parent of {}", target.display()))?;
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".hiewbie-hem-")
+        .tempfile_in(parent)
+        .map_err(|error| format!("cannot stage {}: {error}", target.display()))?;
+    temporary
+        .write_all(bytes)
+        .and_then(|()| temporary.as_file().sync_all())
+        .map_err(|error| format!("cannot finish {}: {error}", target.display()))?;
+    temporary
+        .persist_noclobber(target)
+        .map(drop)
+        .map_err(|error| format!("cannot create {}: {}", target.display(), error.error))
 }
 
 impl Drop for Session {
@@ -1359,6 +1466,20 @@ mod tests {
             "/package/hiewbie-hem-portable-host"
         )));
         assert!(!is_portable_helper(Path::new("hiewbie-hem-host.exe")));
+    }
+
+    #[test]
+    fn portable_file_output_is_complete_and_never_replaces_a_racing_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("report.txt");
+
+        persist_new_file(&target, b"complete report\r\n").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"complete report\r\n");
+
+        let error = persist_new_file(&target, b"replacement").unwrap_err();
+        assert!(error.contains("cannot create"), "{error}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"complete report\r\n");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
     #[cfg(unix)]

@@ -92,7 +92,7 @@ load, register, and invoke the generated PE32 fixture and user-supplied
 original modules without placing the interpreter in the editor process. The
 runtime admission policy is independent of artifact identity: every validated
 PE32 x86 HEM image gets the same bounded HEM bridge, compiler-runtime Win32
-shims, resource ceilings, and host-authority denials. Nine exact public
+shims, resource ceilings, and host-authority denials. Ten exact public
 inventory identities separately carry qualification evidence. A SHA-256 match
 can therefore say **Qualified**, while any other validated image says **Best
 effort** and makes no parity or support claim; neither status changes what the

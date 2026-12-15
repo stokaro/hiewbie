@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
 
 /// The variable in which the editor gives the helper its own path. A module
 /// that asks for the path of its program gets the editor's, as a module in
@@ -40,6 +40,11 @@ pub const MAX_TEXT: usize = 4096;
 /// copied out of a guest allocation; a handle or pointer never crosses the
 /// helper boundary.
 pub const MAX_CLIPBOARD_BYTES: usize = 4 << 20;
+
+/// The most bytes one explicitly granted external file may carry across the
+/// helper boundary. The portable child never opens the host filesystem: the
+/// editor copies a user-selected file in and copies a completed output back.
+pub const MAX_EXTERNAL_FILE_BYTES: usize = 4 << 20;
 
 /// The console functions whose import slots the helper's program offers to
 /// modules, in HIEW's layout: the first import descriptor names
@@ -186,6 +191,13 @@ pub enum FromHelper {
         format: u32,
         bytes: Vec<u8>,
     },
+    /// A completed write to a file that the editor explicitly granted. The
+    /// editor owns the real path and persists these bytes only after a
+    /// successful module invocation.
+    FileOutput {
+        path: String,
+        bytes: Vec<u8>,
+    },
     /// Something the module did wrong, such as an invalid pointer. The call
     /// returns an error to the module and the module continues.
     Note(String),
@@ -227,6 +239,15 @@ pub enum ToHelper {
     /// A key for the module's `ReadConsoleInputA` to read, as HIEW reads
     /// each key.
     Key(KeyRecord),
+    /// Makes one user-selected path available to the portable child without
+    /// giving it access to the host filesystem. Existing files are copied in;
+    /// a missing path is an empty writable output grant.
+    FileGrant {
+        path: String,
+        bytes: Vec<u8>,
+        writable: bool,
+        exists: bool,
+    },
 }
 
 /// A gateway call that needs the editor.
@@ -936,6 +957,9 @@ impl FromHelper {
             Self::Clipboard { format, bytes } => {
                 writer.u8(14).u32(*format).bytes(bytes);
             }
+            Self::FileOutput { path, bytes } => {
+                writer.u8(15).text(path).bytes(bytes);
+            }
             Self::Note(text) => {
                 writer.u8(6).text(text);
             }
@@ -998,6 +1022,10 @@ impl FromHelper {
                 format: reader.u32()?,
                 bytes: reader.bytes(MAX_CLIPBOARD_BYTES)?,
             },
+            15 => Self::FileOutput {
+                path: reader.text()?,
+                bytes: reader.bytes(MAX_EXTERNAL_FILE_BYTES)?,
+            },
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
                 result: reader.i32()?,
@@ -1050,6 +1078,19 @@ impl ToHelper {
                 writer.u8(5);
                 record.write(&mut writer);
             }
+            Self::FileGrant {
+                path,
+                bytes,
+                writable,
+                exists,
+            } => {
+                writer
+                    .u8(6)
+                    .text(path)
+                    .bytes(bytes)
+                    .bool(*writable)
+                    .bool(*exists);
+            }
         }
         writer.0
     }
@@ -1081,6 +1122,12 @@ impl ToHelper {
                 }
             }
             5 => Self::Key(KeyRecord::read(&mut reader)?),
+            6 => Self::FileGrant {
+                path: reader.text()?,
+                bytes: reader.bytes(MAX_EXTERNAL_FILE_BYTES)?,
+                writable: reader.bool()?,
+                exists: reader.bool()?,
+            },
             _ => return Err(Malformed("message")),
         };
         reader.end()?;
@@ -1247,6 +1294,10 @@ mod tests {
                 format: 7,
                 bytes: b"unsigned char data[] = { 0x00 };\0".to_vec(),
             },
+            FromHelper::FileOutput {
+                path: "report.txt".into(),
+                bytes: b"result\r\n".to_vec(),
+            },
             FromHelper::Note("bad pointer".into()),
             FromHelper::Unloaded { result: 0 },
             FromHelper::Crashed {
@@ -1317,6 +1368,12 @@ mod tests {
                 unit: 0,
                 control: 0x08,
             }),
+            ToHelper::FileGrant {
+                path: "input.bin".into(),
+                bytes: vec![1, 2, 3],
+                writable: false,
+                exists: true,
+            },
         ];
         for message in messages {
             assert_eq!(ToHelper::decode(&message.encode()), Ok(message));

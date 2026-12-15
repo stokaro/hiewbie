@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "c108c2cd7e0a6863cc365e7337f7caa022c41e74",
+  "source_commit": "6e4dd870",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "6397767d9cbc49f1c1ca7006ae40adf417ea2c07bcc6cb8ea8eb6351b2f76690"
+      "hiewbie": "caa40077188529c853f91f246700dcb4d9cbc2ca6389155e5f150c76547fc304"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -46,7 +46,7 @@
     {
       "id": "dosprog-crack",
       "plugin": "crack",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -63,32 +63,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Crack 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the report lists each changed byte"
         }
       ],
       "scenarios": [
@@ -107,24 +107,50 @@
             "Esc"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Open ORIGINAL file for comrare with it ...",
+              "answer": "text:KIT/work/crack/orig.bin"
+            },
+            {
+              "service": "GetString",
+              "title": "Save result as ..",
+              "answer": "text:orig.bin.CRK"
+            },
+            {
+              "service": "GetString",
+              "title": "Patch comment",
+              "answer": "text:Differences between orig.bin and data.bin"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok - CRACK v.0.004a (c).SVD.",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
-          "files": [],
-          "checks": []
+          "files": [
+            "work/orig.bin.CRK"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the report lists each changed byte",
+              "passed": true,
+              "detail": "3 lines"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-goto",
@@ -285,7 +311,7 @@
     {
       "id": "dosprog-pe-rwe",
       "plugin": "pe-rwe",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -302,32 +328,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE Readable/Writeable/Executable 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
         }
       ],
       "scenarios": [
@@ -342,29 +368,53 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_RWE.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "4 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "flags FF000020 FF000040 FF000040 FF000040"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-tails",
       "plugin": "pe-tails",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -381,32 +431,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE Sections Tails 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
         }
       ],
       "scenarios": [
@@ -421,29 +471,53 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_TAILS.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "7 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "virtual sizes 400 200 200 200"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-tail",
       "plugin": "pe-tail",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -460,32 +534,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE Section Tail? 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result -1"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "module returned without an error: result -1, error 'Error open file ...'; the tail is reported at its offset: "
         }
       ],
       "scenarios": [
@@ -500,29 +574,32 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "exit_code": 0,
+          "result": -1,
+          "error": "Error open file ...",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Error open file ...'"
+            },
+            {
+              "name": "the tail is reported at its offset",
+              "passed": false,
+              "detail": ""
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-hints",
       "plugin": "pe-hints",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -539,8 +616,8 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "failed",
+          "detail": "hiewbie: cannot load HEM module: PE_HINTS.HEM during initialization: unsupported Win32 service: MessageBoxA; eip=000100A2 (unknown module); eax=00221355 ebx=00216C3E ecx=00212050 edx=00000000 esi=0021200C edi=00212000 esp=0020FFAC ebp=FFE0F862; instructions=208255; host_calls=7"
         },
         {
           "stage": 4,
@@ -581,27 +658,19 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "hiewbie: cannot load HEM module: PE_HINTS.HEM during initialization: unsupported Win32 service: MessageBoxA; eip=000100A2 (unknown module); eax=00221355 ebx=00216C3E ecx=00212050 edx=00000000 esi=0021200C edi=00212000 esp=0020FFAC ebp=FFE0F862; instructions=208255; host_calls=7",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-ovl",
       "plugin": "pe-ovl",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -618,32 +687,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE Overlay 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result -1"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "module returned without an error: result -1, error 'Error open file for write ...'; the editor is sent to the expected offset: set_offset None, expected E00 | module returned without an error: result -1, error 'Error open file for write ...'; the file lost its overlay and nothing else: 3648 bytes after; hiewbie reports that the module changed the file:  | module returned without an error: result -1, error 'Error open file for write ...'; the saved file holds the overlay: no overlay.bin"
         }
       ],
       "scenarios": [
@@ -656,14 +725,31 @@
             "4"
           ],
           "input": "pe-ovl.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": -1,
+          "error": "Error open file for write ...",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Overlay: 0x40 bytes",
+              "answer": "4"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Error open file for write ...'"
+            },
+            {
+              "name": "the editor is sent to the expected offset",
+              "passed": false,
+              "detail": "set_offset None, expected E00"
+            }
+          ]
         },
         {
           "name": "pe-ovl-save",
@@ -676,14 +762,31 @@
             "Enter"
           ],
           "input": "pe-ovl.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": -1,
+          "error": "Error open file for write ...",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Overlay: 0x40 bytes",
+              "answer": "3"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Error open file for write ...'"
+            },
+            {
+              "name": "the saved file holds the overlay",
+              "passed": false,
+              "detail": "no overlay.bin"
+            }
+          ]
         },
         {
           "name": "pe-ovl-strip",
@@ -694,29 +797,43 @@
             "1"
           ],
           "input": "pe-ovl.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": -1,
+          "error": "Error open file for write ...",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Overlay: 0x40 bytes",
+              "answer": "1"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Error open file for write ...'"
+            },
+            {
+              "name": "the file lost its overlay and nothing else",
+              "passed": false,
+              "detail": "3648 bytes after"
+            },
+            {
+              "name": "hiewbie reports that the module changed the file",
+              "passed": false,
+              "detail": ""
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-aslr",
       "plugin": "pe-aslr",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -733,32 +850,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE ASLR 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
         }
       ],
       "scenarios": [
@@ -773,24 +890,48 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_ASLR.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "1 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "characteristics 0103"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-block",
@@ -1073,7 +1214,7 @@
     {
       "id": "dosprog-kbd-cyr",
       "plugin": "kbd-cyr",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1090,8 +1231,8 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "failed",
+          "detail": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 esp=0020FF9C ebp=0020FFDC; instructions=214635; host_calls=15"
         },
         {
           "stage": 4,
@@ -1130,22 +1271,14 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 esp=0020FF9C ebp=0020FFDC; instructions=214635; host_calls=15",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-sector",
@@ -1158,7 +1291,7 @@
     {
       "id": "dosprog-pe-split",
       "plugin": "pe-split",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1175,32 +1308,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE_SPLIT.HEM - Split & Join PE EXE 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result -1"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "module returned without an error: result -1, error 'Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\\n '; the DOS stub file holds the stub: 0 bytes; the map names the header fields: wrong or missing ['numSections', 'entryPoint', 'imageBase']"
         }
       ],
       "scenarios": [
@@ -1215,29 +1348,43 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": -1,
+          "error": "Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\n ",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "PE",
+              "answer": "1"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\\n '"
+            },
+            {
+              "name": "the DOS stub file holds the stub",
+              "passed": false,
+              "detail": "0 bytes"
+            },
+            {
+              "name": "the map names the header fields",
+              "passed": false,
+              "detail": "wrong or missing ['numSections', 'entryPoint', 'imageBase']"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-bl-file",
       "plugin": "bl-file",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1254,32 +1401,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Write block to file 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the file holds exactly the marked bytes"
         }
       ],
       "scenarios": [
@@ -1296,29 +1443,40 @@
             "Esc"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Set Output file name",
+              "answer": "text:block.out"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
-          "files": [],
-          "checks": []
+          "files": [
+            "work/block.out"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the file holds exactly the marked bytes",
+              "passed": true,
+              "detail": "64 bytes"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-time",
       "plugin": "pe-time",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1335,32 +1493,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE LinkTime <-> FileTime. 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result -1"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "module returned without an error: result -1, error 'Error open file for write ...'; the file time is the link time: modified , link time 2020-09-13T12:26:40+00:00"
         }
       ],
       "scenarios": [
@@ -1377,29 +1535,43 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": -1,
+          "error": "Error open file for write ...",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "PE Time:",
+              "answer": "1"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Error open file for write ...'"
+            },
+            {
+              "name": "the file time is the link time",
+              "passed": false,
+              "detail": "modified , link time 2020-09-13T12:26:40+00:00"
+            },
+            {
+              "name": "the bytes stay the same",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-pe-win9x",
       "plugin": "pe-win9x",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1416,8 +1588,8 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "failed",
+          "detail": "hiewbie: cannot load HEM module: PE_WIN9X.HEM during initialization: invalid external PE image: headers exceed the file size"
         },
         {
           "stage": 4,
@@ -1458,27 +1630,19 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "hiewbie: cannot load HEM module: PE_WIN9X.HEM during initialization: invalid external PE image: headers exceed the file size",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-locate",
       "plugin": "locate",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1495,32 +1659,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Locate 0.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result -1"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "module returned without an error: result -1, error 'Error open file ...'; the saved location has the offset and the comment: no Locate.txt"
         }
       ],
       "scenarios": [
@@ -1537,29 +1701,38 @@
             "text:hiewbie probe"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": -1,
+          "error": "Error open file ...",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Current Location",
+              "answer": "2"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Error open file ...'"
+            },
+            {
+              "name": "the saved location has the offset and the comment",
+              "passed": false,
+              "detail": "no Locate.txt"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "dosprog-cursor",
       "plugin": "cursor",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1576,8 +1749,8 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "failed",
+          "detail": "hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false"
         },
         {
           "stage": 4,
@@ -1616,27 +1789,19 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "svd-copyas",
       "plugin": "copyas",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1653,32 +1818,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "CopyAs 2.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; each format shows the block; the clipboard holds the text"
         }
       ],
       "scenarios": [
@@ -1693,29 +1858,43 @@
             "4"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "CopyAs",
+              "answer": "4"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "each format shows the block",
+              "passed": true,
+              "detail": "shown ['101112131415161718191a1b1c1d1e1f', '10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x14\\\\x15\\\\x16\\\\x17\\\\x18\\\\x19\\\\x1a\\\\x1b\\\\x1c\\\\x1d\\\\x1e\\\\x1f', '0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x"
+            },
+            {
+              "name": "the clipboard holds the text",
+              "passed": true,
+              "detail": "'0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x'"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "svd-hashes",
       "plugin": "hashes",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1732,8 +1911,8 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "failed",
+          "detail": "hiewbie: the helper exited with status 101"
         },
         {
           "stage": 4,
@@ -1774,7 +1953,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "hiewbie: the helper exited with status 101",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -1792,27 +1971,19 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "hiewbie: the helper exited with status 101",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "svd-keyhelp",
       "plugin": "keyhelp",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1829,8 +2000,8 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "failed",
+          "detail": "hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false"
         },
         {
           "stage": 4,
@@ -1869,27 +2040,19 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "merces-copyas",
       "plugin": "copyas",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1906,32 +2069,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "CopyAs 2.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; each format shows the block; the clipboard holds the text"
         }
       ],
       "scenarios": [
@@ -1946,29 +2109,43 @@
             "4"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "CopyAs",
+              "answer": "4"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "each format shows the block",
+              "passed": true,
+              "detail": "shown ['101112131415161718191a1b1c1d1e1f', '10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x14\\\\x15\\\\x16\\\\x17\\\\x18\\\\x19\\\\x1a\\\\x1b\\\\x1c\\\\x1d\\\\x1e\\\\x1f', '0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f', '\\\\x10\\\\x11\\\\x12\\\\x13\\\\x"
+            },
+            {
+              "name": "the clipboard holds the text",
+              "passed": true,
+              "detail": "'0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x'"
+            }
+          ]
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "merces-hashes",
       "plugin": "hashes",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1985,26 +2162,26 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256 2.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "the helper exited with status 1"
         },
         {
           "stage": 7,
@@ -2027,7 +2204,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "the helper exited with status 1",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -2045,27 +2222,19 @@
           "input": "pe.exe",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
+          "error": "the helper exited with status 1",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "taviso-hiewkey",
       "plugin": "keyhelp",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -2082,26 +2251,26 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "blocked",
-          "detail": "hiewbie: the module has no qualified portable HEM profile"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Hiew Keyboard Helper 0.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "the helper exited with status 1"
         },
         {
           "stage": 7,
@@ -2122,22 +2291,20 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: the module has no qualified portable HEM profile",
-          "exchanges": [],
+          "error": "the helper exited with status 1",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Choose Key",
+              "answer": "2"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": []
         }
-      ],
-      "cause": {
-        "category": "qualification",
-        "text": "The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority.",
-        "established": true,
-        "issues": [
-          609
-        ]
-      }
+      ]
     },
     {
       "id": "taviso-kiewtai",
@@ -2340,7 +2507,7 @@
             {
               "name": "Sample2 is loaded as a Hem2Hem-only peer",
               "passed": true,
-              "detail": "[{'path': '/Volumes/apfs-p7/hiewbie-cache/hem-corpus/variants/hiew-sdk-samples/Compliled/Sample2.hem', 'sha256': '8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d', 'name': 'Hiew External Module: sample 2', 'short_name': 'Sample TWO', 'version': '1.01', 'sdk': '0.46', 'flags': '00000"
+              "detail": "[{'sha256': '8e921da3a7a1c607dc562c6d8634fa76900a0b8406596e2db31d8ffe2eac6b0d', 'portable_status': {'status': 'Qualified', 'artifact': 'HEM SDK Sample2 1.01'}, 'name': 'Hiew External Module: sample 2', 'short_name': 'Sample TWO', 'version': '1.01', 'sdk': '0.46', 'flags': '00000000', 'about': ['Hem-"
             },
             {
               "name": "Sample1 resolves Sample2's gate",

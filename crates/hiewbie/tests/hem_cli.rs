@@ -451,6 +451,20 @@ fn best_effort_probes_cannot_expand_host_authority() {
             &["--hem-answer", probe.answer],
             &file,
         );
+        if probe.name == "file" {
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert_eq!(std::fs::read(&file).unwrap(), original);
+            assert!(
+                String::from_utf8_lossy(&output.stdout).contains("CreateFileA failed"),
+                "the ungranted file access did not fail visibly: {}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            continue;
+        }
         assert!(
             !output.status.success(),
             "{} probe unexpectedly succeeded: {}",
@@ -480,6 +494,29 @@ fn best_effort_probes_cannot_expand_host_authority() {
             assert_eq!(report["proposed_edit"], Value::Null, "{report}");
         }
     }
+}
+
+#[test]
+fn portable_fixture_creates_only_the_explicit_output_file() {
+    let Some((host, module)) = portable_fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, original) = input(directory.path());
+    let target = directory.path().join("report.txt");
+    let answer = format!("text:{}", target.display());
+    let output = run(
+        &host,
+        &module,
+        &["--hem-answer", "26", "--hem-answer", &answer],
+        &file,
+    );
+    let report = report(&output);
+
+    assert_eq!(report["result"], 0, "{report}");
+    assert!(report["proposed_edit"].is_null(), "{report}");
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(std::fs::read(&target).unwrap(), b"portable HEM report\r\n");
 }
 
 #[test]

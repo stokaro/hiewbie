@@ -25,7 +25,7 @@ use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
 #[cfg(debug_assertions)]
 use hiewbie_hem_portable::Win32Profile;
-use hiewbie_hem_portable::{GatewayExchange, Limits, Runtime};
+use hiewbie_hem_portable::{FileAuthority, GatewayExchange, Limits, Runtime};
 use retrowin32::trace;
 use sha2::{Digest, Sha256};
 
@@ -260,18 +260,32 @@ impl Channel {
         Ok(Some(ToHelper::decode(&frame)?))
     }
 
-    fn ask(&mut self, request: Request) -> io::Result<Reply> {
+    fn ask(&mut self, request: Request, files: &FileAuthority) -> io::Result<Reply> {
         self.send(&FromHelper::Request(request))?;
-        match self.receive()? {
-            Some(ToHelper::Reply(reply)) => Ok(reply),
-            Some(_) => Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "the editor sent a command while a gateway reply was pending",
-            )),
-            None => Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "the editor closed the gateway while a reply was pending",
-            )),
+        loop {
+            match self.receive()? {
+                Some(ToHelper::Reply(reply)) => return Ok(reply),
+                Some(ToHelper::FileGrant {
+                    path,
+                    bytes,
+                    writable,
+                    exists,
+                }) => files
+                    .grant(path, bytes, writable, exists)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?,
+                Some(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "the editor sent a command while a gateway reply was pending",
+                    ));
+                }
+                None => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "the editor closed the gateway while a reply was pending",
+                    ));
+                }
+            }
         }
     }
 }
@@ -280,6 +294,7 @@ impl Channel {
 struct ProtocolExchange {
     channel: Rc<RefCell<Channel>>,
     watchdog: WatchdogHandle,
+    files: FileAuthority,
 }
 
 impl ProtocolExchange {
@@ -301,7 +316,7 @@ impl GatewayExchange for ProtocolExchange {
         let reply = self
             .channel
             .borrow_mut()
-            .ask(request)
+            .ask(request, &self.files)
             .unwrap_or_else(|_| Self::fail());
         if waiting {
             self.watchdog
@@ -479,6 +494,7 @@ fn run() -> ExitCode {
         timed_out(&timeout_sender, kind)
     });
     let execution = watchdog.handle();
+    let files = FileAuthority::default();
     let initialized: Result<_, String> = execution.active(|| {
         let (policy, paths) = startup(std::env::args_os().skip(1))?;
         let mut paths = paths.into_iter();
@@ -511,6 +527,7 @@ fn run() -> ExitCode {
             let exchange = ProtocolExchange {
                 channel: Rc::clone(&channel),
                 watchdog: execution.clone(),
+                files: files.clone(),
             };
             return Runtime::with_gateway_profile(
                 "hiewbie_hem_fixture.hem",
@@ -560,13 +577,15 @@ fn run() -> ExitCode {
         let exchange = ProtocolExchange {
             channel: Rc::clone(&channel),
             watchdog: execution.clone(),
+            files: files.clone(),
         };
-        Runtime::with_restricted_peers_policy(
+        Runtime::with_restricted_peers_policy_and_files(
             &primary_name,
             primary_bytes,
             peers,
             Limits::for_portable_module(),
             policy,
+            files.clone(),
             exchange,
         )
         .and_then(Runtime::initialize)
@@ -619,6 +638,20 @@ fn run() -> ExitCode {
                                 return ExitCode::from(PROTOCOL_FAILURE);
                             }
                         }
+                        if result >= 0 {
+                            for output in loaded.take_file_outputs() {
+                                if channel
+                                    .borrow_mut()
+                                    .send(&FromHelper::FileOutput {
+                                        path: output.path,
+                                        bytes: output.bytes,
+                                    })
+                                    .is_err()
+                                {
+                                    return ExitCode::from(PROTOCOL_FAILURE);
+                                }
+                            }
+                        }
                         // Some legacy modules do not publish an unload
                         // callback. The editor may retire their child after
                         // the command, so retain the qualification trace at
@@ -668,7 +701,12 @@ fn run() -> ExitCode {
                 let _ = channel.borrow_mut().send(&FromHelper::Unloaded { result });
                 return ExitCode::SUCCESS;
             }
-            Some(ToHelper::Reply(_) | ToHelper::Screen { .. } | ToHelper::Key(_)) => {
+            Some(
+                ToHelper::Reply(_)
+                | ToHelper::Screen { .. }
+                | ToHelper::Key(_)
+                | ToHelper::FileGrant { .. },
+            ) => {
                 return ExitCode::from(PROTOCOL_FAILURE);
             }
             None => {

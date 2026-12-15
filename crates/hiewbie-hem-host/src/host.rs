@@ -1286,7 +1286,9 @@ pub fn main() -> ExitCode {
                 unload_all(&loaded, &hosted_peers);
                 return ExitCode::SUCCESS;
             }
-            Some(ToHelper::Reply(_)) => return ExitCode::from(PROTOCOL_FAILURE),
+            Some(ToHelper::Reply(_) | ToHelper::FileGrant { .. }) => {
+                return ExitCode::from(PROTOCOL_FAILURE);
+            }
         }
     }
 }

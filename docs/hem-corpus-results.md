@@ -16,31 +16,31 @@ the result of every scenario is verified; a module that loads is not counted as 
 
 | Variant | Plugin | Windows x64, native helper | macOS arm64 | macOS x86-64 | Linux x86-64 | Linux arm64 | Linux RISC-V 64 | FreeBSD x86-64 | FreeBSD arm64 | Packaged browser | Windows arm64, native helper |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `dosprog-crack` | crack | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-crack` | crack | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-goto` | goto | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-rwe` | pe-rwe | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-tails` | pe-tails | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-tail` | pe-tail | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-hints` | pe-hints | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-ovl` | pe-ovl | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-aslr` | pe-aslr | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-rwe` | pe-rwe | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-tails` | pe-tails | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-tail` | pe-tail | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-hints` | pe-hints | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-ovl` | pe-ovl | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-aslr` | pe-aslr | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-block` | block | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-bl-md5` | bl-md5 | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-mbytes2` | mbytes2 | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-kbd-cyr` | kbd-cyr | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-kbd-cyr` | kbd-cyr | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-sector` | sector | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` |
-| `dosprog-pe-split` | pe-split | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-bl-file` | bl-file | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-time` | pe-time | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-win9x` | pe-win9x | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-locate` | locate | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-cursor` | cursor | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `svd-copyas` | copyas | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `svd-hashes` | hashes | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `svd-keyhelp` | keyhelp | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `merces-copyas` | copyas | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `merces-hashes` | hashes | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `taviso-hiewkey` | keyhelp | `passed` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-split` | pe-split | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-bl-file` | bl-file | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-time` | pe-time | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-win9x` | pe-win9x | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-locate` | locate | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-cursor` | cursor | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `svd-copyas` | copyas | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `svd-hashes` | hashes | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `svd-keyhelp` | keyhelp | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `merces-copyas` | copyas | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `merces-hashes` | hashes | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `taviso-hiewkey` | keyhelp | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `taviso-kiewtai` | kiewtai | `not_run` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `hiew-sdk-samples` | sdk-samples | `not_run` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 
@@ -52,13 +52,24 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `c108c2cd7e0a`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `6e4dd870`.
 
-6 of 26 supported variants passed.
+13 of 26 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
-| `dosprog-crack`, `dosprog-pe-rwe`, `dosprog-pe-tails`, `dosprog-pe-tail`, `dosprog-pe-hints`, `dosprog-pe-ovl`, `dosprog-pe-aslr`, `dosprog-kbd-cyr`, `dosprog-pe-split`, `dosprog-bl-file`, `dosprog-pe-time`, `dosprog-pe-win9x`, `dosprog-locate`, `dosprog-cursor`, `svd-copyas`, `svd-hashes`, `svd-keyhelp`, `merces-copyas`, `merces-hashes`, `taviso-hiewkey` | `blocked` | 3. loaded by the backend | hiewbie: the module has no qualified portable HEM profile | qualification: The exact module artifact does not yet have a measured, SHA-256-bound portable service profile. It is denied before execution rather than run with broader authority. #609 |
+| `dosprog-pe-tail` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file ...'; the tail is reported at its offset:  | not established |
+| `dosprog-pe-hints` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: PE_HINTS.HEM during initialization: unsupported Win32 service: MessageBoxA; eip=000100A2 (unknown module); eax=00221355 ebx=00216C3E ecx=00212050 edx=00000000 esi=0021200C edi=00212000 es | not established |
+| `dosprog-pe-ovl` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file for write ...'; the editor is sent to the expected offset: set_offset None, expected E00 / module returned without an error: result -1, error 'Error ope | not established |
+| `dosprog-kbd-cyr` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 es | not established |
+| `dosprog-pe-split` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\n '; the DOS stub file holds the stub: 0 bytes; the map names the header fields: wrong o | not established |
+| `dosprog-pe-time` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file for write ...'; the file time is the link time: modified , link time 2020-09-13T12:26:40+00:00 | not established |
+| `dosprog-pe-win9x` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: PE_WIN9X.HEM during initialization: invalid external PE image: headers exceed the file size | not established |
+| `dosprog-locate` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file ...'; the saved location has the offset and the comment: no Locate.txt | not established |
+| `dosprog-cursor` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false | not established |
+| `svd-hashes` | `failed` | 3. loaded by the backend | hiewbie: the helper exited with status 101 | not established |
+| `svd-keyhelp` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false | not established |
+| `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 
 ## macOS x86-64
 
