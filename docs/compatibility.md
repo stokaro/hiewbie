@@ -99,6 +99,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
   Keep the editor visible during an F9 save to the original path. If the
   save takes longer, show progress and cancellation status in the command bar.
+  Later original HIEW recordings may supplement a named workflow's visual
+  acceptance when their version is recorded; they do not replace the 8.63
+  runtime oracle.
 - **UI-009**: Offer original-style colors plus accessible alternatives without workflow changes.
 - **UI-010**: Keep every command reachable when the terminal cannot transmit its usual chord.
 - **UI-011**: Record visible deviations explicitly; never silently redefine a familiar command.
@@ -483,6 +486,8 @@ each capability requires independent fixtures and acceptance evidence.
   an unavailable reason and the owning qualification issue. Headless
   `--run-hem` may attempt them under the same bounded best effort policy;
   qualification never grants extra runtime authority.
+  Preserve module-provided menu width and choice navigation, including the
+  [Kiewtai parser workflow](evidence/hem/kiewtai-public-ui.md).
 - **EXT-006**: Specify and track HEM source/API compatibility and Windows DLL binary compatibility independently.
 - **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
 - **EXT-008**: An unavailable adapter must not block native hiewbie extensions.
