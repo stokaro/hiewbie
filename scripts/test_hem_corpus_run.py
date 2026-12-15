@@ -213,6 +213,23 @@ class CheckTests(unittest.TestCase):
         copy[run.E_LFANEW + 22] |= 1
         self.assertTrue(all(passed for _, passed, _ in run.check_aslr(outcome(copy=bytes(copy)))))
 
+    def test_overlay_strip_checks_native_write_and_portable_review_separately(self):
+        native = outcome(
+            report={"result": 0, "file_changed": True},
+            meta={"input_after": {"size": len(run.PE), "sha256": hashlib.sha256(run.PE).hexdigest()}},
+        )
+        self.assertTrue(all(passed for _, passed, _ in run.check_overlay_strip(native)))
+
+        portable = outcome(
+            report={"result": 0, "proposed_edit": {"copied": True}},
+            copy=run.PE,
+            meta={"input_after": {"size": len(run.PE + run.OVERLAY),
+                                  "sha256": hashlib.sha256(run.PE + run.OVERLAY).hexdigest()}},
+        )
+        self.assertTrue(all(passed for _, passed, _ in run.check_overlay_strip(portable)))
+        broken = outcome(report=portable.report, copy=run.PE + b"X", meta=portable.meta)
+        self.assertFalse(run.check_overlay_strip(broken)[1][1])
+
     def test_digests_and_copy_formats_are_computed_here(self):
         block = run.DATA[0x10:0x20]
         self.assertEqual(run.digests(block)[0], f"{zlib.crc32(block):08X}")

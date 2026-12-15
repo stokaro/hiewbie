@@ -46,6 +46,30 @@ class PortableHiewReferenceTests(unittest.TestCase):
             }
             self.assertTrue(oracle.result(entry, root)["matches"])
 
+    def test_pe_ovl_reference_requires_exact_goto_export_and_strip(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "frames.json").write_text(json.dumps({
+                "frames": [{"screen": "Header\n 00000E00: 68 69 65 77\n"}]
+            }))
+            base = {
+                "status": "ok",
+                "input": "pe-ovl.exe",
+                "input_before": oracle.sha256(oracle.INPUTS["pe-ovl.exe"]),
+                "frames": "frames.json",
+            }
+            goto = {**base, "name": "pe-ovl-goto", "size_after": len(oracle.INPUTS["pe-ovl.exe"]),
+                    "input_after": base["input_before"]}
+            self.assertTrue(oracle.result(goto, root)["matches"])
+            save = {**goto, "name": "pe-ovl-save", "saved_size": len(oracle.OVERLAY),
+                    "saved_sha256": oracle.sha256(oracle.OVERLAY)}
+            self.assertTrue(oracle.result(save, root)["matches"])
+            self.assertFalse(oracle.result({**save, "saved_size": 0}, root)["matches"])
+            strip = {**base, "name": "pe-ovl-strip", "size_after": len(oracle.PE),
+                     "input_after": oracle.sha256(oracle.PE)}
+            self.assertTrue(oracle.result(strip, root)["matches"])
+            self.assertFalse(oracle.result({**strip, "input_after": base["input_before"]}, root)["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()

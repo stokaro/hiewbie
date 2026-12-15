@@ -115,6 +115,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "OpenClipboard",
     "ReadFile",
     "SetClipboardData",
+    "SetEndOfFile",
     "SetFilePointer",
     "UnlockFile",
     "VirtualAlloc",
@@ -3897,6 +3898,7 @@ mod tests {
     #[test]
     #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
     fn generated_fixture_registers_through_the_portable_runtime() {
+        const MENU_LINES: usize = 26;
         let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
             .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
         let bytes = std::fs::read(path).expect("read the generated HEM fixture");
@@ -3967,7 +3969,7 @@ mod tests {
             let Request::Menu { lines, .. } = &record.requests[2] else {
                 panic!("expected a callback-backed fixture menu");
             };
-            assert_eq!(lines.len(), 26);
+            assert_eq!(lines.len(), MENU_LINES);
             assert_eq!(lines.first().map(String::as_str), Some("XOR the block"));
             assert_eq!(lines.get(24).map(String::as_str), Some("Ask twice"));
             assert_eq!(
@@ -4013,7 +4015,7 @@ mod tests {
             .expect("invoke the same initialized module a second time");
         assert_eq!(repeated, invoked);
         assert_eq!(record.borrow().requests.len(), 16);
-        assert_eq!(loaded.metrics().guest_callback_calls, 50);
+        assert_eq!(loaded.metrics().guest_callback_calls, 2 * MENU_LINES);
 
         menu_choice.set(25);
         let prompted = loaded
@@ -4037,7 +4039,7 @@ mod tests {
                 if title == " Second prompt " && text == "Second prompt in one invocation"
         ));
         drop(record);
-        assert_eq!(loaded.metrics().guest_callback_calls, 75);
+        assert_eq!(loaded.metrics().guest_callback_calls, 3 * MENU_LINES);
 
         let lifecycle = loaded
             .runtime

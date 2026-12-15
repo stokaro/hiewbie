@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "4a193a61",
+  "source_commit": "51ba2f4be22f0d3a179d4e0af6eb7560da3ae27f",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "e59246f1e807a07f0126bb3a511cf6d0db2d5714f33f64f5f46a1edcd04d78b8"
+      "hiewbie": "adb7724f4557cc98ed7831422b9881a5bbed1da4362f902b4d2b39cf0bdba6f1"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -711,7 +711,7 @@
     {
       "id": "dosprog-pe-ovl",
       "plugin": "pe-ovl",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -746,14 +746,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "failed",
-          "detail": "the helper was stopped"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the editor is sent to the expected offset | module returned without an error; the reviewed copy lost only its overlay; the open input stayed unchanged; the change was proposed for review | module returned without an error; the saved file holds the overlay"
         }
       ],
       "scenarios": [
@@ -803,9 +803,9 @@
             "Enter"
           ],
           "input": "pe-ovl.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper was stopped",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
           "exchanges": [
             {
               "service": "Menu",
@@ -818,10 +818,23 @@
               "answer": "Enter"
             }
           ],
-          "set_offset": null,
+          "set_offset": "E00",
           "file_changed": null,
-          "files": [],
-          "checks": []
+          "files": [
+            "work/overlay.bin"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the saved file holds the overlay",
+              "passed": true,
+              "detail": "64 bytes"
+            }
+          ]
         },
         {
           "name": "pe-ovl-strip",
@@ -832,9 +845,9 @@
             "1"
           ],
           "input": "pe-ovl.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper was stopped",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
           "exchanges": [
             {
               "service": "Menu",
@@ -842,10 +855,31 @@
               "answer": "1"
             }
           ],
-          "set_offset": null,
+          "set_offset": "E00",
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the reviewed copy lost only its overlay",
+              "passed": true,
+              "detail": "3584 bytes"
+            },
+            {
+              "name": "the open input stayed unchanged",
+              "passed": true,
+              "detail": "3648 bytes after"
+            },
+            {
+              "name": "the change was proposed for review",
+              "passed": true,
+              "detail": "{'summary': '-64 +0 bytes in 1 range, 00000E00-00000E3F', 'ranges': 1, 'changed_bytes': '64', 'copied': True}"
+            }
+          ]
         }
       ]
     },

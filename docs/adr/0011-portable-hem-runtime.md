@@ -43,10 +43,11 @@ dynamic-dependency, managed-runtime, scripting, or unknown-shim authority.
 Those operations fail visibly with the module, phase and denied operation.
 Before each invocation the editor may copy the current logical document,
 including pending edits, into the child under the exact path returned by
-`GetData`. This read-only snapshot uses the same 4 MiB direct-file ceiling and
-never opens the host path. A legacy module may request a read/write handle to
-that snapshot, but an actual write, create, or truncate remains a denied host
-operation.
+`GetData`. This snapshot uses the same 4 MiB direct-file ceiling and never
+opens the host path. A read-only editor grants only reads. Otherwise, the
+module may write or truncate its private copy. On successful return, the editor
+diffs the result against the unchanged document revision and offers one edit
+for review and undo. No guest write reaches the host path before review.
 When a legacy text dialog explicitly names a regular file, the editor may copy
 at most 4 MiB into one invocation as a read-only grant. A missing named path may
 instead become an empty create-only output grant. The child sees only these
@@ -307,17 +308,23 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record now has fifteen passing macOS arm64 variants:
-dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_ASLR, BLOCK, BL_MD5,
+The production corpus record now has sixteen passing macOS arm64 variants:
+dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_ASLR, BLOCK, BL_MD5,
 MBYTES2, CRACK and BL_FILE; both CopyAs artifacts; Kiewtai 0.5; and the SDK
 Sample1/Sample2 provider pair. GOTO, BLOCK and BL_MD5 match direct
 licensed-HIEW replays.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
 direct clipboard match. PE_TAIL and PE_HINTS use independent models without a
-paired licensed-HIEW replay: PE_TAIL checks the reported overlay boundary and
+paired licensed-HIEW replay: PE_TAIL checks the reported overlay boundary, and
 PE_HINTS checks that only the two import-hint words change to the export-name
-indices of the pinned builtin `KERNEL32.dll`. Kiewtai and the SDK pair match
+indices of the pinned builtin `KERNEL32.dll`. The
+[PE_OVL paired replay](../evidence/hem/pe-ovl-hiew-863.json) on the same generated input confirms
+the `E00` goto destination, exact 64-byte export, and 3584-byte result after
+strip. HIEW changes its open file directly; the portable backend stages the
+same bytes for review and leaves its source unchanged until approval. This is
+output agreement for three operations, not a claim of full dialog parity. Kiewtai and
+the SDK pair match
 native-helper records that independently match licensed HIEW 8.63. CRACK writes
 the same three byte-difference rows as its native-helper and licensed-HIEW
 scenario through a bounded input copy and create-only output grant. The other

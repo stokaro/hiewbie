@@ -26,7 +26,9 @@ import hem_windows_reference as reference
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT / "docs/evidence/hem/portable-hiew-comparison.json"
 DATA = bytes(range(256))
-INPUTS = {"data.bin": DATA, "pe.exe": reference.pe_input()}
+PE = reference.pe_input()
+OVERLAY = b"hiewbie overlay!" * 4
+INPUTS = {"data.bin": DATA, "pe.exe": PE, "pe-ovl.exe": PE + OVERLAY}
 
 
 @dataclass(frozen=True)
@@ -57,12 +59,21 @@ SCENARIOS = (
              (*block(0x10, 0x1F), "F11", "Enter", "Escape")),
     Scenario("mbytes2", "dosprog-mbytes2", "MBYTES2.HEM", "data.bin", "Hex",
              (*block(0, 0x3F), "F11", "Enter", "Home", "Enter", "Home", "Enter"), True),
+    Scenario("pe-ovl-goto", "dosprog-pe-ovl", "PE_OVL.HEM", "pe-ovl.exe", "Hex",
+             ("F5", "0", "Enter", "F11", "Enter", "Home", "Down", "Down", "Down", "Enter")),
+    Scenario("pe-ovl-save", "dosprog-pe-ovl", "PE_OVL.HEM", "pe-ovl.exe", "Hex",
+             ("F5", "0", "Enter", "F11", "Enter", "Home", "Down", "Down", "Enter",
+              "Text=overlay.bin", "Enter")),
+    Scenario("pe-ovl-strip", "dosprog-pe-ovl", "PE_OVL.HEM", "pe-ovl.exe", "Hex",
+             ("F5", "0", "Enter", "F11", "Enter", "Home", "Enter")),
 )
 
 
 DRIVE_SCRIPT = r"""param([Parameter(Mandatory=$true)][string]$Hiew,
-      [string]$Root = $PSScriptRoot, [string]$Out = (Join-Path $PSScriptRoot 'out'))
+      [string]$Root, [string]$Out)
 $ErrorActionPreference = 'Stop'
+if (!$Root) { $Root = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (!$Out) { $Out = Join-Path $Root 'out' }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
 using System;
@@ -145,6 +156,8 @@ foreach ($scenario in $plan.scenarios) {
     $rawFormat = @($formats | Where-Object { $_ -in 13, 1, 7 } | Select-Object -First 1)
     $raw = if ($rawFormat.Count) { [ClipboardProbe]::Bytes([uint32]$rawFormat[0]) } else { [byte[]]@() }
     $clip = if ($scenario.clipboard) { [string](Get-Clipboard -Raw) } else { $null }
+    $overlayPath = Join-Path $work 'overlay.bin'
+    $savedOverlay = if (Test-Path -LiteralPath $overlayPath) { Get-Item -LiteralPath $overlayPath } else { $null }
     $results += [ordered]@{
         name = $scenario.name; status = $status; input = $scenario.input
         input_before = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Root ('inputs\' + $scenario.input))).Hash.ToLowerInvariant()
@@ -152,6 +165,8 @@ foreach ($scenario in $plan.scenarios) {
         size_after = $after.Length; changed = $changed; clipboard = $clip
         clipboard_formats = $formats; clipboard_format = $(if ($rawFormat.Count) { $rawFormat[0] } else { $null })
         clipboard_base64 = $(if ($raw.Length) { [Convert]::ToBase64String($raw) } else { $null })
+        saved_size = $(if ($savedOverlay) { $savedOverlay.Length } else { $null })
+        saved_sha256 = $(if ($savedOverlay) { (Get-FileHash -Algorithm SHA256 -LiteralPath $overlayPath).Hash.ToLowerInvariant() } else { $null })
         frames = Split-Path -Leaf $frames
     }
 }
@@ -185,14 +200,18 @@ def make_kit(arguments: argparse.Namespace) -> None:
     for name, data in INPUTS.items():
         (output / "inputs" / name).write_bytes(data)
     rows = []
-    for scenario in SCENARIOS:
+    scenarios = [scenario for scenario in SCENARIOS
+                 if not arguments.only or scenario.name in arguments.only]
+    if arguments.only and len(scenarios) != len(arguments.only):
+        raise SystemExit("unknown or repeated scenario in --only")
+    for scenario in scenarios:
         variant = variants[scenario.variant]
         entry = module_entry(variant)
         source = arguments.cache / "variants" / scenario.variant / entry["path"]
         if not source.is_file() or sha256(source.read_bytes()) != entry["sha256"]:
             raise SystemExit(f"{scenario.variant}: prepared module is missing or changed")
         folder = output / "modules" / scenario.variant
-        folder.mkdir(parents=True)
+        folder.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, folder / scenario.module)
         rows.append({
             "name": scenario.name,
@@ -221,6 +240,15 @@ def top_address(items: list[str]) -> str | None:
     for screen in reversed(items):
         first = screen.split("\n", 1)[0]
         match = re.search(r"\.([0-9A-F]{8,16})\u2502", first)
+        if match:
+            return match.group(1).lstrip("0") or "0"
+    return None
+
+
+def top_hex_offset(items: list[str]) -> str | None:
+    """The first visible Hex row in the final reference frame."""
+    for screen in reversed(items):
+        match = re.search(r"(?m)^.{0,3}([0-9A-F]{8}):", screen)
         if match:
             return match.group(1).lstrip("0") or "0"
     return None
@@ -270,6 +298,23 @@ def result(entry: dict, output: Path) -> dict:
         common.update(clipboard_values=len(copied), clipboard_sha256=sha256(copied),
                       expected_sha256=sha256(DATA[:0x40]), clipboard_formats=entry.get("clipboard_formats") or [],
                       matches=copied == DATA[:0x40])
+    elif entry["name"] == "pe-ovl-goto":
+        shown = top_hex_offset(items)
+        common.update(offset={"address": shown, "expected": "E00"},
+                      matches=entry["input_after"] == sha256(before)
+                      and entry["size_after"] == len(before) and shown == "E00")
+    elif entry["name"] == "pe-ovl-save":
+        common.update(saved_size=entry.get("saved_size"), saved_sha256=entry.get("saved_sha256"),
+                      expected_sha256=sha256(OVERLAY),
+                      matches=entry["input_after"] == sha256(before)
+                      and entry["size_after"] == len(before)
+                      and entry.get("saved_size") == len(OVERLAY)
+                      and entry.get("saved_sha256") == sha256(OVERLAY))
+    elif entry["name"] == "pe-ovl-strip":
+        common.update(size_after=entry["size_after"], expected_size=len(PE),
+                      expected_sha256=sha256(PE),
+                      matches=entry["size_after"] == len(PE)
+                      and entry["input_after"] == sha256(PE))
     else:  # pragma: no cover - every scenario is handled above
         raise AssertionError(entry["name"])
     common["matches"] = bool(common["matches"] and entry["status"] == "ok")
@@ -287,7 +332,8 @@ def reduce(arguments: argparse.Namespace) -> None:
         if entry is None:
             raise SystemExit(f"missing result for {row['name']}")
         modules[row["variant"]] = {"file": row["module"], "sha256": row["module_sha256"]}
-        results.append({"name": row["name"], "variant": row["variant"], **result(entry, arguments.outputs)})
+        results.append({"name": row["name"], "variant": row["variant"],
+                        "actions": row["actions"], **result(entry, arguments.outputs)})
     record = {
         "schema_version": 1,
         "purpose": "Selected portable HEM profiles replayed in licensed HIEW 8.63",
@@ -316,6 +362,7 @@ def main() -> None:
     making = commands.add_parser("kit")
     making.add_argument("--cache", type=Path, default=corpus.CACHE)
     making.add_argument("--output", type=Path, required=True)
+    making.add_argument("--only", action="append", choices=[scenario.name for scenario in SCENARIOS])
     reducing = commands.add_parser("reduce")
     reducing.add_argument("--kit", type=Path, required=True)
     reducing.add_argument("--outputs", type=Path, required=True)
