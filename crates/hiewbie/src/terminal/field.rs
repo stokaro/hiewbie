@@ -1,6 +1,6 @@
 //! Bounded prompt edits and in-session history. These keys never edit file bytes.
 
-use std::collections::VecDeque;
+use std::{borrow::Cow, collections::VecDeque};
 
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -14,6 +14,23 @@ use super::{escaped_text, is_control_char, unsafe_terminal_character};
 const HISTORY_LIMIT: usize = 32;
 pub(super) const COMMAND_ARGUMENT_LIMIT: usize = 32 * 1024;
 const HISTORY_VISIBLE: usize = 7;
+
+pub(super) fn normalize_numeric_paste(text: &str) -> Cow<'_, str> {
+    let (sign, number) = match text.as_bytes().first() {
+        Some(b'+' | b'-') => text.split_at(1),
+        _ => ("", text),
+    };
+    if let Some(digits) = number
+        .strip_prefix("0x")
+        .or_else(|| number.strip_prefix("0X"))
+        && !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        Cow::Owned(format!("{sign}{digits}"))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
 
 pub(super) fn toggles_insert(key: KeyEvent) -> bool {
     (key.code, key.modifiers) == (KeyCode::Insert, KeyModifiers::NONE) || is_control_char(key, 't')
@@ -353,6 +370,14 @@ impl TextField {
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
         let text = data?;
+        // Hiew 8.82 ignores the clipboard's 0x prefix in numeric value
+        // entry. Paths, filters, and other text fields preserve their bytes.
+        if matches!(self.kind, TextKind::Integer | TextKind::FileNumber) {
+            check_paste(text, self.limit() + 2)?;
+            let normalized = normalize_numeric_paste(text);
+            check_paste(&normalized, self.limit())?;
+            return self.put(&normalized);
+        }
         check_paste(text, self.limit())?;
         self.put(text)
     }
@@ -574,6 +599,31 @@ mod tests {
         assert!(field.edits(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
         assert!(field.put_text("3", 3).is_ok());
         assert_eq!(field.text(), "43");
+    }
+
+    #[test]
+    fn numeric_clipboard_prefix_is_ignored_only_in_integer_fields() {
+        let digits = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+        let mut integer = TextField::integer("00");
+        integer.paste(Ok(&format!("0x{digits}"))).unwrap();
+        assert_eq!(integer.text(), digits);
+
+        let mut negative = TextField::integer("00");
+        negative.paste(Ok("-0X10")).unwrap();
+        assert_eq!(negative.text(), "-10");
+
+        let mut path = TextField::path();
+        path.paste(Ok("0xDEADBEEF.bin")).unwrap();
+        assert_eq!(path.text(), "0xDEADBEEF.bin");
+        let mut filter = TextField::filter("");
+        filter.paste(Ok("0xAB*")).unwrap();
+        assert_eq!(filter.text(), "0xAB*");
+
+        let mut malformed = TextField::integer("00");
+        malformed.paste(Ok("0x12t")).unwrap();
+        assert_eq!(malformed.text(), "0x12t");
+        assert!(malformed.paste(Ok("0x12\n")).is_err());
+        assert_eq!(malformed.text(), "0x12t");
     }
 
     #[test]

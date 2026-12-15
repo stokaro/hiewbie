@@ -11096,6 +11096,94 @@ fn calculator_modal_evaluates_on_enter_and_restores_the_edit_context() {
 }
 
 #[test]
+fn goto_uses_only_a_valid_calculator_result_and_keeps_navigation_return() {
+    let original = pe_navigation::pe32();
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "$");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("no valid calculator result"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Esc);
+
+    control(&mut ui, KeyCode::Char('l'));
+    type_text(&mut ui, "200");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "$");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    control(&mut ui, KeyCode::Char('l'));
+    key(&mut ui, KeyCode::PageUp);
+    type_text(&mut ui, "1/0");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "$");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("no valid calculator result"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn address_copy_uses_the_mapped_label_and_exposes_clipboard_failure() {
+    let original = pe_navigation::pe32();
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+    let order = ui.editor.navigation_order();
+    ui.copy_address_with(|address| {
+        assert_eq!(address, ".00401000");
+        Ok(crate::clipboard::Copied::Clipboard)
+    });
+    assert!(screen(&mut ui, 80, 25).contains("Address copied: .00401000"));
+
+    ui.copy_address_with(|address| {
+        assert_eq!(address, ".00401000");
+        Err(io::Error::other("clipboard denied"))
+    });
+    assert!(screen(&mut ui, 80, 25).contains("Clipboard unavailable"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    assert_eq!(ui.editor.navigation_order(), order);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn goto_paste_normalizes_only_hex_prefix_and_keeps_dotted_addresses() {
+    let original = pe_navigation::pe32();
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(5));
+    ui.paste("0x200");
+    let Dialog::Input(prompt) = ui.dialog.as_ref().unwrap() else {
+        panic!("Goto prompt expected")
+    };
+    assert_eq!(prompt.input.text(), "200");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+
+    key(&mut ui, KeyCode::F(5));
+    ui.paste(".00401000");
+    let Dialog::Input(prompt) = ui.dialog.as_ref().unwrap() else {
+        panic!("Goto prompt expected")
+    };
+    assert_eq!(prompt.input.text(), ".00401000");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn calculator_endian_reads_preserve_pending_bytes_and_modal_state() {
     let original = [0xFE, 0x80, 1, 2];
     let mut ui = ui(&original);

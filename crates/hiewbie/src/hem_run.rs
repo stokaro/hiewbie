@@ -433,6 +433,11 @@ impl Session {
     }
 
     fn grant_reply_file(&mut self, reply: &Reply) -> io::Result<()> {
+        // Only the interpreter needs a file snapshot. The native helper sees
+        // Windows files directly and does not accept FileGrant packets.
+        if !self.portable {
+            return Ok(());
+        }
         let Reply::Text { status, text } = reply else {
             return Ok(());
         };

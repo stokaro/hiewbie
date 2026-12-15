@@ -2,13 +2,17 @@
 
 This ledger retains every requirement ID from [compatibility.md](compatibility.md).
 It covers native byte editing, executable analysis and selected symbol tables. Full
-HIEW parity remains the goal. **Implemented**
+HIEW 8.63 parity remains the permanent baseline goal. Later releases are
+tracked as best effort additions that may intentionally differ where only
+announcement-level evidence exists. **Implemented**
 means the stated initial behavior exists with the linked regression evidence;
 **Partial** means only the recorded subset exists; **Planned** means no application
 implementation is claimed. Actual platform results belong to the identified
 commit's CI runs. No row is promoted to cross-platform **Verified** by configuration
 alone. A [versioned Hiew 8.63 comparison][Reference] and selected Windows runtime
 [observations][Observation] are recorded; neither establishes full runtime parity.
+Later `$`, calculator, paste, and reference follow-up work is tracked in the
+[post-8.63 inventory](post-8.63-inventory.md) without promoting any broad row.
 
 Current fixtures are generated in the linked tests: byte vectors, PE/ELF/Mach-O/TE
 images, instruction encodings, temporary files, Unicode paths, sparse sources,
