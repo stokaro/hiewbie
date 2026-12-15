@@ -49,6 +49,7 @@ VARIANTS = (
     "taviso-kiewtai",
     "hiew-sdk-samples",
     "dosprog-bl-file",
+    "merces-copyas",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -181,6 +182,10 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                 (("BL_FILE.HEM", variants / "dosprog-bl-file/BL_FILE.HEM"),),
                 ("--mode", "hex", "--extension-block", "0:40",
                  "--hem-answer", "text:00000000"), "data.bin"),
+        Profile("merces-copyas-block", "copy the marked block as space-separated hex",
+                (("CopyAs.hem", variants / "merces-copyas/hem-copyas/CopyAs.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "2"),
+                "data.bin"),
     )
 
 
@@ -249,6 +254,23 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and (work / profile.input_name).read_bytes() == bytes(range(256))):
             raise ValueError(f"{profile.name}: output bytes, prompt, identity, or source differ from HIEW")
+    if profile.name == "merces-copyas-block":
+        paired = json.loads((ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())
+        hiew = next(item for item in paired["scenarios"] if item["name"] == "copyas")
+        native = next(item for item in json.loads(HELPER_RECORD.read_text())["scenarios"]
+                      if item["name"] == "copyas")
+        expected = " ".join(f"{byte:02x}" for byte in range(0x10, 0x20))
+        exchanges = report.get("exchanges") or []
+        if not (hiew["agrees"] and hiew["hiew_status"] == "ok"
+                and len(exchanges) == 1 and exchanges[0]["service"] == "Menu"
+                and exchanges[0]["title"] == "CopyAs" and exchanges[0]["answer"] == "2"
+                and exchanges[0]["text"] == native["report"]["exchanges"][0]["text"]
+                and report.get("clipboard") == expected
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == bytes(range(256))):
+            raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from the paired reference")
 
 
 def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:
@@ -265,22 +287,32 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
     negative_traces: list[str] = []
-    if profile.name == "dosprog-bl-file":
+    if profile.name in ("dosprog-bl-file", "merces-copyas-block"):
         # A canceled file prompt must leave the source and sibling folder alone.
         # The successful replay below starts a clean child afterward.
+        # Declining the menu must leave both the clipboard and document alone.
+        # The successful call below uses a new child after this cancellation.
         environment = os.environ.copy()
         environment["HIEWBIE_HEM_HOST"] = str(host)
         canceled = subprocess.run(
             [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json",
-             "--mode", "hex", "--extension-block", "0:40", "--hem-answer", "Esc",
+             "--mode", "hex", "--extension-block",
+             "0:40" if profile.name == "dosprog-bl-file" else "10:20",
+             "--hem-answer", "Esc",
              str(target)],
             cwd=work, env=environment, capture_output=True, timeout=300,
         )
         canceled_report = json.loads(canceled.stdout)
-        if (canceled.returncode != 0 or canceled_report.get("result") != -1
-                or not canceled_report.get("error") or (work / "00000000").exists()
-                or target.read_bytes() != inputs[profile.input_name]):
-            raise ValueError(f"{profile.name}: cancel wrote an output or changed the source")
+        if profile.name == "dosprog-bl-file":
+            if (canceled.returncode != 0 or canceled_report.get("result") != -1
+                    or not canceled_report.get("error") or (work / "00000000").exists()
+                    or target.read_bytes() != inputs[profile.input_name]):
+                raise ValueError(f"{profile.name}: cancel wrote an output or changed the source")
+        else:
+            if (canceled.returncode != 0 or canceled_report.get("result") != 0
+                    or canceled_report.get("clipboard") or canceled_report.get("proposed_edit")
+                    or target.read_bytes() != inputs[profile.input_name]):
+                raise ValueError(f"{profile.name}: cancel changed the clipboard or source")
     if profile.name == "dosprog-pe-split":
         # A canceled invocation must not publish any of the six outputs. The
         # successful replay below then exercises a clean successor process.

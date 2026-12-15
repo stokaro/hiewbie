@@ -15,10 +15,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_thirteen_qualified_artifacts(self):
+    def test_profiles_cover_all_fourteen_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 12)
+        self.assertEqual(len(profiles), 13)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -35,6 +35,7 @@ class ReplayContractTests(unittest.TestCase):
                 "Sample1.hem",
                 "Sample2.hem",
                 "BL_FILE.HEM",
+                "CopyAs.hem",
             },
         )
 
@@ -65,6 +66,26 @@ class ReplayContractTests(unittest.TestCase):
             replay.validate(profile, report, folder)
             output.write_bytes(bytes([0xFF]) + bytes(range(1, 64)))
             with self.assertRaisesRegex(ValueError, "output bytes"):
+                replay.validate(profile, report, folder)
+
+    def test_copyas_requires_the_paired_menu_and_expected_clipboard(self):
+        native = json.loads(replay.HELPER_RECORD.read_text())
+        source = next(item for item in native["scenarios"] if item["name"] == "copyas")
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "merces-copyas-block")
+            (folder / "data.bin").write_bytes(bytes(range(256)))
+            report = {
+                "result": 0,
+                "module": {"portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+                "exchanges": [source["report"]["exchanges"][0]],
+                "clipboard": " ".join(f"{byte:02x}" for byte in range(0x10, 0x20)),
+            }
+            replay.validate(profile, report, folder)
+            report["clipboard"] = "wrong"
+            with self.assertRaisesRegex(ValueError, "clipboard"):
                 replay.validate(profile, report, folder)
 
     def test_kiewtai_input_is_the_expected_two_section_pe32(self):

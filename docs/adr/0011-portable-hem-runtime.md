@@ -63,13 +63,13 @@ successful invocation, without replacing an existing file. A missing output
 may be deleted in the guest without granting deletion of a host file.
 
 A qualification record is evidence for an immutable SHA-256 artifact and one
-paired scenario. Thirteen public artifacts currently have such records. F11
+paired scenario. Fourteen public artifacts currently have such records. F11
 offers exact matches as **Qualified** and keeps other artifacts visible as
 **Unavailable** with a reason and #609. The headless report still calls an
 unknown validated artifact **Best effort**, with no parity or support claim.
 That artifact may run under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
-thirteen artifacts when the retrowin32 pin changes and compares deterministic HEM
+fourteen artifacts when the retrowin32 pin changes and compares deterministic HEM
 and Win32 reached-operation traces. A newly reached operation that is already
 safe is qualification drift for developers to replay against HIEW 8.63; it is
 not a reason to interrupt the user's command. Adding authority remains a
@@ -256,10 +256,10 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Thirteen exact public artifact identities now cover PeEntryPointHere
+authority. Fourteen exact public artifact identities now cover PeEntryPointHere
 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2
 1.00, CRACK 0.004a, PE_SPLIT 1.00, and PE_WIN9X 1.00, Kiewtai 0.5, and HEM
-SDK Sample1 1.20 plus Sample2 1.01, and dosprog BL_FILE 1.00. The helper captures bounded
+SDK Sample1 1.20 plus Sample2 1.01, dosprog BL_FILE 1.00, and Merces CopyAs 2.00. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
 clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
 Sample1 obtains Sample2's gate by short name and invokes it through the checked
@@ -268,11 +268,14 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. Apple
-Silicon CI downloads every digest-pinned artifact, runs all twelve scenarios
-covering the thirteen artifacts, and compares their HEM/Win32 traces. BL_FILE
+Silicon CI downloads every digest-pinned artifact, runs all thirteen scenarios
+covering the fourteen artifacts, and compares their HEM/Win32 traces. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
-no output; the successful call then starts a clean child. Its F11
+no output; the successful call then starts a clean child. CopyAs replays its
+marked-block menu and checks the exact owned clipboard text under the default
+resource profile. A separate licensed HIEW 8.63 clipboard observation matches
+that text. Its F11
 regression separately repeats Kiewtai's names/color workflow. A second exact
 Kiewtai regression selects its GIF parser, which is not part of the recorded
 qualification trace, and proves that a safe unrecorded scenario is admitted

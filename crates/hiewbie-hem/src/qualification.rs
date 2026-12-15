@@ -20,10 +20,11 @@ pub enum QualifiedModule {
     SdkSample1120,
     SdkSample201,
     DosprogBlFile100,
+    MercesCopyAs200,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -37,6 +38,7 @@ impl QualifiedModule {
         Self::SdkSample1120,
         Self::SdkSample201,
         Self::DosprogBlFile100,
+        Self::MercesCopyAs200,
     ];
 
     /// Returns the qualification record for an exact SHA-256 digest.
@@ -63,6 +65,7 @@ impl QualifiedModule {
             Self::SdkSample1120 => "HEM SDK Sample1 1.20",
             Self::SdkSample201 => "HEM SDK Sample2 1.01",
             Self::DosprogBlFile100 => "dosprog BL_FILE 1.00",
+            Self::MercesCopyAs200 => "Merces CopyAs 2.00",
         }
     }
 
@@ -82,6 +85,7 @@ impl QualifiedModule {
             Self::SdkSample1120 => "Sample1.hem",
             Self::SdkSample201 => "Sample2.hem",
             Self::DosprogBlFile100 => "BL_FILE.HEM",
+            Self::MercesCopyAs200 => "CopyAs.hem",
         }
     }
 
@@ -153,6 +157,11 @@ impl QualifiedModule {
                 0x79, 0xDE, 0x58, 0xDF, 0xE9, 0x1D, 0xD9, 0x1E, 0x91, 0x8F, 0xFF, 0x4C, 0xC4, 0x3A,
                 0x6D, 0x99, 0xD8, 0xBB,
             ],
+            Self::MercesCopyAs200 => &[
+                0xB8, 0x89, 0x0B, 0xA7, 0xDF, 0xED, 0x01, 0xC8, 0xA1, 0xBB, 0x95, 0xF4, 0x61, 0x85,
+                0x59, 0x5C, 0xF9, 0x3C, 0x99, 0xD6, 0x69, 0x5B, 0x89, 0x91, 0xC2, 0x9E, 0x0F, 0x1A,
+                0x82, 0x36, 0xE5, 0x79,
+            ],
         }
     }
 }
@@ -206,6 +215,20 @@ mod tests {
         assert_eq!(
             Qualification::from_digest(bl_file.digest()),
             Qualification::Qualified(bl_file)
+        );
+        let copyas = QualifiedModule::MercesCopyAs200;
+        assert_eq!(
+            Qualification::from_digest(copyas.digest()),
+            Qualification::Qualified(copyas)
+        );
+        // A different public CopyAs 2.00 build has the same apparent name.
+        let other = crate::portable::parse_digest(
+            "aa7d1197eb2f36c0fd83fa14e39321a5b27a3687e1e46244953131e0536a3a4d",
+        )
+        .unwrap();
+        assert_eq!(
+            Qualification::from_digest(&other),
+            Qualification::BestEffort
         );
     }
 }
