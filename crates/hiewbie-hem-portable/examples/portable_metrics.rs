@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie_hem::abi::{self, Invocation, status};
 use hiewbie_hem::gateway::TextEncoding;
+use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{self, FromHelper, Reply, Request, ToHelper};
 use hiewbie_hem_portable::{
     GatewayExchange, Limits, Loaded, OriginalModule, Runtime, RuntimeMetrics,
@@ -199,8 +200,11 @@ fn start_helper(
     helper: &str,
     module: &str,
 ) -> Result<(std::process::Child, ChildStdin, ChildStdout), String> {
+    let policy = ResourcePolicy::default()
+        .encode()
+        .map_err(|error| format!("encode resource policy: {error}"))?;
     let mut child = Command::new(helper)
-        .arg(module)
+        .args([portable::ARGUMENT, &policy, module])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

@@ -126,11 +126,22 @@ Windows, Wine, Rosetta, or guest OS.
 
 The runtime exposes only in-memory, read-only copies of the selected
 exact-profile modules. It denies filesystem writes and enumeration, GUI,
-audio, and other host authority through the engine host. The child checks the path count before it
-opens an image, reads at most 16 MiB from each image, retains at most nine
-qualified images and 64 MiB of aggregate raw image data, and repeats those
-checks inside the runtime before PE mapping. Its current default ceilings also
-include 64 MiB of guest memory, a separate 64 KiB gateway heap,
+audio, and other host authority through the engine host. The child parses one
+versioned resource-policy argument before it opens an image, checks the path
+count and reads through absolute bounded readers, then repeats the selected
+limits inside the runtime before PE mapping. Defaults remain 16 MiB for each
+raw module, 64 MiB for aggregate raw input, nine modules, and 64 MiB of guest
+memory. Native settings can explicitly select 1 byte–256 MiB per module,
+1 byte–512 MiB aggregate input, one through 64 modules, and 2 MiB–1 GiB of
+4096-byte-aligned guest memory. A complete module SHA-256 can override fields;
+its per-module value applies as primary or peer, while one primary artifact
+owns the shared aggregate, count, and guest-memory values. F11, `--run-hem`,
+the child reader, and the runtime use the same immutable snapshot. The policy
+does not widen the exact identity, service, Win32-import, instruction, or
+host-call profile. Native Windows DLL execution does not use this interpreter
+policy, and the browser remains under #517.
+
+Other current default ceilings include a separate 64 KiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
 instructions, 16,384 total host calls, 64 MiB of cumulative x86 string-operation
 memory work, 16,384 HEM gateway callbacks, 16,384 guest line callbacks,
@@ -150,6 +161,29 @@ The heap zeroes new and grown storage, tracks exact allocation
 ownership, preserves a block when reallocation fails, and coalesces released
 space. Guest memory access and callback invocation use checked safe interfaces,
 and the crate forbids unsafe code.
+
+The [resource sizing record](../evidence/hem/portable-resource-sizing-macos-arm64.json)
+separates raw file bytes, PE `SizeOfImage`, configured guest backing, process
+RSS, and logical document size. The checked public inventory still gives no
+reason to raise defaults: its 29 files total 5,541,376 bytes and its largest
+file is Kiewtai at 4,453,888 bytes. Raising guest memory would zero-fill and
+retain the larger backing even for a small module. A redistributable generated
+fixture therefore qualifies the higher supported ranges without changing the
+ordinary allocation cost: one 17 MiB overlay crosses the old file ceiling,
+four such modules cross the old 64 MiB aggregate ceiling, and the same run
+delegates a Find operation over an 8 GiB logical document. The overlay changes
+bounded raw input without changing the fixture's mapped image. The dedicated
+Windows CI acceptance builds the fixture and runs this workflow; ordinary unit
+tests use small below/at/above budgets. The measured macOS arm64 record reports
+first and repeated initialization, retained invocation, and process RSS. The
+four-module case initialized first in 63.214 ms, repeated at p50 60.539 ms, and
+served a retained invocation at p50 62 us. Its one loaded runtime used 427,294,720
+bytes of RSS from a 77,742,080-byte process holding the raw inputs; the ordinary
+small case used 94,306,304 bytes from 24,182,784 bytes. The much larger RSS after
+repeated create/destroy loops is recorded as allocator-retention stress evidence,
+not as the production child path, which creates one runtime and exits. retrowin32 does not
+expose committed guest pages, so it records the configured backing rather than
+inventing a peak guest-use measurement.
 
 The first production checkpoint used the same checked packet translator and
 owned `Request`/`Reply` values as the native Windows helper. An explicit test

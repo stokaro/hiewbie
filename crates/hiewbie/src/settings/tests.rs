@@ -43,6 +43,7 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
     assert_eq!(active.jump_table.return_key(), 'Z');
     assert_eq!(active.jump_table.target_keys(), b"QS");
     assert_eq!(active.aliases.len(), 2);
+    assert_eq!(active.hem, ResourcePolicy::default());
 
     let encoded = storage::json(&document, MAX_CONFIG_BYTES).unwrap();
     let restored = Preferences::parse(&encoded).unwrap();
@@ -109,6 +110,66 @@ fn imported_relative_hem_path_is_resolved_beside_the_ini() {
     );
     assert_eq!(active, "imported");
     assert_eq!(settings.profile.hem_directory, Some(config.join("Hem")));
+}
+
+#[test]
+fn portable_hem_resources_round_trip_and_validate_artifact_overrides() {
+    let identity = "abababababababababababababababababababababababababababababababab";
+    let configured = VALID.replace(
+        "\"profiles\": {",
+        &format!(
+            "\"hem\": {{\"portable\": {{\
+             \"module_bytes\": 33554432, \
+             \"total_module_bytes\": 100663296, \
+             \"module_count\": 12, \
+             \"memory_bytes\": 134217728, \
+             \"overrides\": {{\"{identity}\": {{\
+             \"module_bytes\": 50331648, \
+             \"total_module_bytes\": 167772160, \
+             \"module_count\": 20, \
+             \"memory_bytes\": 268435456}}}}}}}}, \
+             \"profiles\": {{"
+        ),
+    );
+    let preferences = Preferences::parse(configured.as_bytes()).unwrap();
+    let policy = preferences.hem.portable.policy().unwrap();
+    assert_eq!(policy.module_bytes, 32 << 20);
+    assert_eq!(policy.total_module_bytes, 96 << 20);
+    assert_eq!(policy.module_count, 12);
+    assert_eq!(policy.memory_bytes, 128 << 20);
+    assert_eq!(
+        policy.effective(&[0xAB; 32], true),
+        portable::EffectivePolicy {
+            module_bytes: 48 << 20,
+            total_module_bytes: 160 << 20,
+            module_count: 20,
+            memory_bytes: 256 << 20,
+        }
+    );
+    let encoded = storage::json(&preferences, MAX_CONFIG_BYTES).unwrap();
+    let restored = Preferences::parse(&encoded).unwrap();
+    assert_eq!(restored.hem.portable.policy().unwrap(), policy);
+}
+
+#[test]
+fn invalid_portable_hem_resources_fall_back_visibly() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("settings.json");
+    let invalid = VALID.replace(
+        "\"profiles\": {",
+        "\"hem\": {\"portable\": {\"memory_bytes\": 3000000}}, \"profiles\": {",
+    );
+    std::fs::write(&config, invalid).unwrap();
+    let (settings, _, _) = resolve(&Options::default(), Some(config), None);
+    assert_eq!(settings.hem, ResourcePolicy::default());
+    assert!(
+        settings
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("guest memory is 3000000 bytes")),
+        "{:?}",
+        settings.warnings
+    );
 }
 
 #[test]
