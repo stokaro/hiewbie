@@ -20,8 +20,8 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `dosprog-goto` | goto | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-pe-rwe` | pe-rwe | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-pe-tails` | pe-tails | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-tail` | pe-tail | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-hints` | pe-hints | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-tail` | pe-tail | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-hints` | pe-hints | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-pe-ovl` | pe-ovl | `passed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-pe-aslr` | pe-aslr | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-block` | block | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
@@ -52,24 +52,19 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `6e4dd870`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `4a193a61`.
 
-13 of 26 supported variants passed.
+15 of 26 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
-| `dosprog-pe-tail` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file ...'; the tail is reported at its offset:  | not established |
-| `dosprog-pe-hints` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: PE_HINTS.HEM during initialization: unsupported Win32 service: MessageBoxA; eip=000100A2 (unknown module); eax=00221355 ebx=00216C3E ecx=00212050 edx=00000000 esi=0021200C edi=00212000 es | not established |
-| `dosprog-pe-ovl` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file for write ...'; the editor is sent to the expected offset: set_offset None, expected E00 / module returned without an error: result -1, error 'Error ope | not established |
+| `dosprog-pe-ovl`, `dosprog-pe-time`, `dosprog-locate` | `failed` | 6. an operation ran | the helper was stopped | not established |
 | `dosprog-kbd-cyr` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 es | not established |
-| `dosprog-pe-split` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\n '; the DOS stub file holds the stub: 0 bytes; the map names the header fields: wrong o | not established |
-| `dosprog-pe-time` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file for write ...'; the file time is the link time: modified , link time 2020-09-13T12:26:40+00:00 | not established |
+| `dosprog-pe-split`, `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 | `dosprog-pe-win9x` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: PE_WIN9X.HEM during initialization: invalid external PE image: headers exceed the file size | not established |
-| `dosprog-locate` | `failed` | 7. its result was verified | module returned without an error: result -1, error 'Error open file ...'; the saved location has the offset and the comment: no Locate.txt | not established |
 | `dosprog-cursor` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false | not established |
 | `svd-hashes` | `failed` | 3. loaded by the backend | hiewbie: the helper exited with status 101 | not established |
 | `svd-keyhelp` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false | not established |
-| `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 
 ## macOS x86-64
 

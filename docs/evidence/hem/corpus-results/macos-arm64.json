@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "8b143677",
+  "source_commit": "4a193a61",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,12 +12,15 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "55f3b9aa4ccb5623ab02d857d86210fba5e8fc9277bc68194c39f90ef113ed43"
+      "hiewbie": "e59246f1e807a07f0126bb3a511cf6d0db2d5714f33f64f5f46a1edcd04d78b8"
     },
     "capabilities": {
       "clipboard_without_window": true
     },
-    "import_hints": {}
+    "import_hints": {
+      "ExitProcess": 28,
+      "GetModuleHandleA": 87
+    }
   },
   "manifest_sha256": "94fd0c9884104cbaf25477876fc36664e8ee5c5696284bb9432954dd0346ddb6",
   "inputs": {
@@ -605,7 +608,7 @@
     {
       "id": "dosprog-pe-hints",
       "plugin": "pe-hints",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -622,32 +625,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "failed",
-          "detail": "hiewbie: cannot load HEM module: PE_HINTS.HEM during initialization: unsupported Win32 service: MessageBoxA; eip=000100A2 (unknown module); eax=00221355 ebx=00216C3E ecx=00212050 edx=00000000 esi=0021200C edi=00212000 esp=0020FFAC ebp=FFE0F862; instructions=208255; host_calls=7"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "PE Hints 1.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; only the expected fields changed; the fields hold the expected values; the file still parses"
         }
       ],
       "scenarios": [
@@ -662,14 +665,46 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: cannot load HEM module: PE_HINTS.HEM during initialization: unsupported Win32 service: MessageBoxA; eip=000100A2 (unknown module); eax=00221355 ebx=00216C3E ecx=00212050 edx=00000000 esi=0021200C edi=00212000 esp=0020FFAC ebp=FFE0F862; instructions=208255; host_calls=7",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "PE_HINTS.HEM v.1.0 (c).SVD.",
+              "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "only the expected fields changed",
+              "passed": true,
+              "detail": "2 bytes changed"
+            },
+            {
+              "name": "the fields hold the expected values",
+              "passed": true,
+              "detail": "hints {'ExitProcess': 28, 'GetModuleHandleA': 87}, export indices of KERNEL32.dll {'ExitProcess': 28, 'GetModuleHandleA': 87}"
+            },
+            {
+              "name": "the file still parses",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
       ]
     },
