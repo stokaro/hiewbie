@@ -15,7 +15,7 @@ use hiewbie_hem::abi::{self, REGISTRATION_SIZE, Registration, Service, status};
 use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
 use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::qualification::QualifiedModule;
-use hiewbie_hem::wire::{MAX_CLIPBOARD_BYTES, Reply, Request};
+use hiewbie_hem::wire::{MAX_CLIPBOARD_BYTES, MAX_EXTERNAL_FILE_BYTES, Reply, Request};
 use retrowin32::host;
 use retrowin32::{GuestCall, Machine, MachineLimits, Status};
 use sha2::{Digest, Sha256};
@@ -98,10 +98,13 @@ const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "VirtualProtect",
 ];
 const DOSPROG_WIN32_SERVICES: &[&str] = &[
+    "CloseHandle",
     "CloseClipboard",
+    "CreateFileA",
     "EmptyClipboard",
     "ExitProcess",
     "GetEnvironmentStrings",
+    "GetFileSize",
     "GetProcAddress",
     "GlobalAlloc",
     "GlobalFree",
@@ -109,10 +112,13 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "GlobalUnlock",
     "LoadLibraryA",
     "OpenClipboard",
+    "ReadFile",
     "SetClipboardData",
+    "SetFilePointer",
     "VirtualAlloc",
     "VirtualFree",
     "VirtualProtect",
+    "WriteFile",
 ];
 const KIEWTAI_WIN32_SERVICES: &[&str] = &[
     "FlsAlloc",
@@ -234,6 +240,18 @@ const DOSPROG_MBYTES2_SERVICES: &[Service] = &[
     Service::Menu,
 ];
 #[cfg(test)]
+const DOSPROG_CRACK_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::Read,
+    Service::GetString,
+    Service::WaitOpen,
+    Service::WaitClose,
+    Service::KeyBreak,
+    Service::GetFilename,
+    Service::Names,
+    Service::GlobalToLocal,
+];
+#[cfg(test)]
 const KIEWTAI_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -268,6 +286,7 @@ pub enum OriginalModule {
     DosprogBlock100,
     DosprogBlockMd5100,
     DosprogMbytes2100,
+    DosprogCrack004a,
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
@@ -275,13 +294,14 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
         Self::DosprogBlock100,
         Self::DosprogBlockMd5100,
         Self::DosprogMbytes2100,
+        Self::DosprogCrack004a,
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
@@ -318,6 +338,7 @@ impl OriginalModule {
             Self::DosprogBlock100 => QualifiedModule::DosprogBlock100,
             Self::DosprogBlockMd5100 => QualifiedModule::DosprogBlockMd5100,
             Self::DosprogMbytes2100 => QualifiedModule::DosprogMbytes2100,
+            Self::DosprogCrack004a => QualifiedModule::DosprogCrack004a,
             Self::Kiewtai050 => QualifiedModule::Kiewtai050,
             Self::SdkSample1120 => QualifiedModule::SdkSample1120,
             Self::SdkSample201 => QualifiedModule::SdkSample201,
@@ -332,6 +353,7 @@ impl OriginalModule {
             QualifiedModule::DosprogBlock100 => Self::DosprogBlock100,
             QualifiedModule::DosprogBlockMd5100 => Self::DosprogBlockMd5100,
             QualifiedModule::DosprogMbytes2100 => Self::DosprogMbytes2100,
+            QualifiedModule::DosprogCrack004a => Self::DosprogCrack004a,
             QualifiedModule::Kiewtai050 => Self::Kiewtai050,
             QualifiedModule::SdkSample1120 => Self::SdkSample1120,
             QualifiedModule::SdkSample201 => Self::SdkSample201,
@@ -347,6 +369,7 @@ impl OriginalModule {
             Self::DosprogBlock100 => DOSPROG_BLOCK_SERVICES,
             Self::DosprogBlockMd5100 => DOSPROG_BLOCK_MD5_SERVICES,
             Self::DosprogMbytes2100 => DOSPROG_MBYTES2_SERVICES,
+            Self::DosprogCrack004a => DOSPROG_CRACK_SERVICES,
             Self::Kiewtai050 => KIEWTAI_SERVICES,
             Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
@@ -361,7 +384,8 @@ impl OriginalModule {
             Self::DosprogGoto001a
             | Self::DosprogBlock100
             | Self::DosprogBlockMd5100
-            | Self::DosprogMbytes2100 => Win32Profile::DosprogRuntime,
+            | Self::DosprogMbytes2100
+            | Self::DosprogCrack004a => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
         }
@@ -899,6 +923,7 @@ impl HostState {
 
 struct RestrictedHost {
     files: BTreeMap<String, Vec<u8>>,
+    external: FileAuthority,
     state: Rc<HostState>,
 }
 
@@ -907,6 +932,7 @@ impl RestrictedHost {
         module_name: &str,
         module: Vec<u8>,
         peers: Vec<(String, Vec<u8>)>,
+        external: FileAuthority,
         state: Rc<HostState>,
     ) -> Self {
         let mut files = BTreeMap::from([(module_name.to_ascii_lowercase(), module)]);
@@ -915,7 +941,11 @@ impl RestrictedHost {
                 .into_iter()
                 .map(|(name, bytes)| (name.to_ascii_lowercase(), bytes)),
         );
-        Self { files, state }
+        Self {
+            files,
+            external,
+            state,
+        }
     }
 
     fn file_name(path: &host::WindowsPath) -> String {
@@ -974,6 +1004,218 @@ fn file_stat(length: usize) -> host::Stat {
     }
 }
 
+#[derive(Debug)]
+struct GrantedFile {
+    path: String,
+    bytes: Vec<u8>,
+    writable: bool,
+    existed: bool,
+    dirty: bool,
+}
+
+/// Explicit in-memory file authority shared by the portable gateway and its
+/// restricted Win32 host. A grant carries bytes selected by the editor; this
+/// type never opens a host path itself.
+#[derive(Clone, Default)]
+pub struct FileAuthority(Rc<RefCell<BTreeMap<String, Rc<RefCell<GrantedFile>>>>>);
+
+/// One completed write to an explicitly granted file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FileOutput {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
+
+impl FileAuthority {
+    fn key(path: &str) -> Option<String> {
+        (!path.is_empty()).then(|| path.replace('/', "\\").to_ascii_lowercase())
+    }
+
+    fn windows_key(path: &host::WindowsPath) -> Option<String> {
+        Self::key(&String::from_utf8_lossy(path.as_bytes()))
+    }
+
+    pub fn grant(
+        &self,
+        path: String,
+        bytes: Vec<u8>,
+        writable: bool,
+        exists: bool,
+    ) -> Result<(), String> {
+        if bytes.len() > MAX_EXTERNAL_FILE_BYTES {
+            return Err(format!(
+                "external file {} is {} bytes; portable grant limit is {MAX_EXTERNAL_FILE_BYTES} bytes",
+                path,
+                bytes.len()
+            ));
+        }
+        let key = Self::key(&path).ok_or_else(|| "external file name is empty".to_owned())?;
+        self.0.borrow_mut().insert(
+            key,
+            Rc::new(RefCell::new(GrantedFile {
+                path,
+                existed: exists,
+                bytes,
+                writable,
+                dirty: false,
+            })),
+        );
+        Ok(())
+    }
+
+    fn open(
+        &self,
+        path: &host::WindowsPath,
+        options: host::FileOptions,
+    ) -> Result<Box<dyn host::File>, host::ERROR> {
+        let Some(key) = Self::windows_key(path) else {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        let Some(file) = self.0.borrow().get(&key).cloned() else {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        {
+            let mut file = file.borrow_mut();
+            if (options.write || options.truncate || options.create || options.create_new)
+                && !file.writable
+            {
+                return Err(host::ERROR::ACCESS_DENIED);
+            }
+            if options.create_new && file.existed {
+                return Err(host::ERROR::FILE_EXISTS);
+            }
+            if !file.existed && !options.create && !options.create_new {
+                return Err(host::ERROR::FILE_NOT_FOUND);
+            }
+            if options.create || options.create_new {
+                file.existed = true;
+                file.dirty = true;
+            }
+            if options.truncate {
+                file.bytes.clear();
+                file.existed = true;
+                file.dirty = true;
+            }
+        }
+        Ok(Box::new(GrantedMemoryFile { file, position: 0 }))
+    }
+
+    fn stat(&self, path: &host::WindowsPath) -> Result<host::Stat, host::ERROR> {
+        let Some(key) = Self::windows_key(path) else {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        let Some(file) = self.0.borrow().get(&key).cloned() else {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        };
+        let file = file.borrow();
+        if !file.existed {
+            return Err(host::ERROR::FILE_NOT_FOUND);
+        }
+        Ok(file_stat(file.bytes.len()))
+    }
+
+    #[must_use]
+    pub fn take_outputs(&self) -> Vec<FileOutput> {
+        self.0
+            .borrow()
+            .values()
+            .filter_map(|file| {
+                let mut file = file.borrow_mut();
+                (file.writable && file.existed && file.dirty).then(|| {
+                    file.dirty = false;
+                    FileOutput {
+                        path: file.path.clone(),
+                        bytes: file.bytes.clone(),
+                    }
+                })
+            })
+            .collect()
+    }
+}
+
+struct GrantedMemoryFile {
+    file: Rc<RefCell<GrantedFile>>,
+    position: u64,
+}
+
+impl Read for GrantedMemoryFile {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let file = self.file.borrow();
+        let start = usize::try_from(self.position).unwrap_or(usize::MAX);
+        if start >= file.bytes.len() {
+            return Ok(0);
+        }
+        let length = buffer.len().min(file.bytes.len() - start);
+        buffer[..length].copy_from_slice(&file.bytes[start..start + length]);
+        self.position += length as u64;
+        Ok(length)
+    }
+}
+
+impl Write for GrantedMemoryFile {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        let mut file = self.file.borrow_mut();
+        if !file.writable {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        let start = usize::try_from(self.position)
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::FileTooLarge))?;
+        let end = start
+            .checked_add(buffer.len())
+            .filter(|&end| end <= MAX_EXTERNAL_FILE_BYTES)
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::FileTooLarge))?;
+        if file.bytes.len() < end {
+            file.bytes.resize(end, 0);
+        }
+        file.bytes[start..end].copy_from_slice(buffer);
+        file.existed = true;
+        file.dirty = true;
+        self.position = end as u64;
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Seek for GrantedMemoryFile {
+    fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+        let length = self.file.borrow().bytes.len() as i128;
+        let next = match position {
+            std::io::SeekFrom::Start(value) => i128::from(value),
+            std::io::SeekFrom::End(value) => length + i128::from(value),
+            std::io::SeekFrom::Current(value) => i128::from(self.position) + i128::from(value),
+        };
+        if !(0..=MAX_EXTERNAL_FILE_BYTES as i128).contains(&next) {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        self.position = next as u64;
+        Ok(self.position)
+    }
+}
+
+impl host::File for GrantedMemoryFile {
+    fn stat(&self) -> Result<host::Stat, host::ERROR> {
+        Ok(file_stat(self.file.borrow().bytes.len()))
+    }
+
+    fn set_len(&self, length: u64) -> Result<(), host::ERROR> {
+        let length = usize::try_from(length).map_err(|_| host::ERROR::INVALID_PARAMETER)?;
+        if length > MAX_EXTERNAL_FILE_BYTES {
+            return Err(host::ERROR::INVALID_PARAMETER);
+        }
+        let mut file = self.file.borrow_mut();
+        if !file.writable {
+            return Err(host::ERROR::ACCESS_DENIED);
+        }
+        file.bytes.resize(length, 0);
+        file.existed = true;
+        file.dirty = true;
+        Ok(())
+    }
+}
+
 impl host::FileSystem for RestrictedHost {
     fn current_dir(&self) -> Result<host::WindowsPathBuf, host::ERROR> {
         Ok(host::WindowsPathBuf::from("C:\\hiewbie"))
@@ -984,26 +1226,26 @@ impl host::FileSystem for RestrictedHost {
         path: &host::WindowsPath,
         options: host::FileOptions,
     ) -> Result<Box<dyn host::File>, host::ERROR> {
-        if !options.read
-            || options.write
-            || options.truncate
-            || options.create
-            || options.create_new
-        {
-            self.deny("filesystem write");
-            return Err(host::ERROR::ACCESS_DENIED);
+        if let Some(bytes) = self.files.get(&Self::file_name(path)) {
+            if !options.read
+                || options.write
+                || options.truncate
+                || options.create
+                || options.create_new
+            {
+                self.deny("filesystem write");
+                return Err(host::ERROR::ACCESS_DENIED);
+            }
+            return Ok(Box::new(MemoryFile(Cursor::new(bytes.clone()))));
         }
-        let Some(bytes) = self.files.get(&Self::file_name(path)) else {
-            return Err(host::ERROR::FILE_NOT_FOUND);
-        };
-        Ok(Box::new(MemoryFile(Cursor::new(bytes.clone()))))
+        self.external.open(path, options)
     }
 
     fn stat(&self, path: &host::WindowsPath) -> Result<host::Stat, host::ERROR> {
-        let Some(bytes) = self.files.get(&Self::file_name(path)) else {
-            return Err(host::ERROR::FILE_NOT_FOUND);
-        };
-        Ok(file_stat(bytes.len()))
+        match self.files.get(&Self::file_name(path)) {
+            Some(bytes) => Ok(file_stat(bytes.len())),
+            None => self.external.stat(path),
+        }
     }
 
     fn read_dir(&self, _path: &host::WindowsPath) -> Result<Box<dyn host::ReadDir>, host::ERROR> {
@@ -1138,6 +1380,7 @@ pub struct Runtime {
     peer_names: Vec<String>,
     machine: Machine,
     host: Rc<HostState>,
+    files: FileAuthority,
     initialization_steps: usize,
     initialization_steps_used: usize,
     execution_steps: usize,
@@ -1220,6 +1463,7 @@ impl Runtime {
             vec![win32_profile],
             None,
             Vec::new(),
+            FileAuthority::default(),
             exchange,
         )
     }
@@ -1389,8 +1633,30 @@ impl Runtime {
         module_name: &str,
         module: Vec<u8>,
         peers: Vec<(String, Vec<u8>)>,
+        limits: Limits,
+        policy: ResourcePolicy,
+        exchange: impl GatewayExchange + 'static,
+    ) -> Result<Self, Error> {
+        Self::with_restricted_peers_policy_and_files(
+            module_name,
+            module,
+            peers,
+            limits,
+            policy,
+            FileAuthority::default(),
+            exchange,
+        )
+    }
+
+    /// As [`Self::with_restricted_peers_policy`], with explicit in-memory
+    /// external-file authority shared with the protocol adapter.
+    pub fn with_restricted_peers_policy_and_files(
+        module_name: &str,
+        module: Vec<u8>,
+        peers: Vec<(String, Vec<u8>)>,
         mut limits: Limits,
         policy: ResourcePolicy,
+        files: FileAuthority,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
         let resource_peers: Vec<_> = peers
@@ -1439,6 +1705,7 @@ impl Runtime {
             generic_win32,
             None,
             peers,
+            files,
             exchange,
         )
     }
@@ -1489,6 +1756,7 @@ impl Runtime {
             vec![Win32Profile::GeneratedFixture; peers.len() + 1],
             None,
             peers,
+            FileAuthority::default(),
             exchange,
         )
     }
@@ -1500,6 +1768,7 @@ impl Runtime {
         win32_profiles: Vec<Win32Profile>,
         allowed_services: Option<Vec<Service>>,
         peers: Vec<(String, Vec<u8>)>,
+        files: FileAuthority,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
         if limits.module_bytes == 0 || limits.module_bytes > MAX_SUPPORTED_MODULE_BYTES {
@@ -1590,7 +1859,8 @@ impl Runtime {
             .to_string();
         let peer_names = peers.iter().map(|(name, _)| name.clone()).collect();
         let host = Rc::new(HostState::default());
-        let engine_host = RestrictedHost::new(&module_name, module, peers, Rc::clone(&host));
+        let engine_host =
+            RestrictedHost::new(&module_name, module, peers, files.clone(), Rc::clone(&host));
         let mut machine = Machine::with_limits(
             Box::new(engine_host),
             MachineLimits {
@@ -1637,6 +1907,7 @@ impl Runtime {
             peer_names,
             machine,
             host,
+            files,
             initialization_steps: limits.initialization_steps,
             initialization_steps_used: 0,
             execution_steps: limits.execution_steps,
@@ -2186,6 +2457,14 @@ impl Loaded {
         }
     }
 
+    /// Takes writes to explicitly granted external files since the previous
+    /// successful publication. The portable runtime itself never persists
+    /// them to the host filesystem.
+    #[must_use]
+    pub fn take_file_outputs(&self) -> Vec<FileOutput> {
+        self.runtime.files.take_outputs()
+    }
+
     pub fn invoke(&mut self, invocation: abi::Invocation) -> Result<InvocationResult, Error> {
         match self.state {
             LoadedState::Active => {}
@@ -2606,7 +2885,13 @@ mod tests {
     #[test]
     fn restricted_host_exposes_only_the_selected_module_read_only() {
         let state = Rc::new(HostState::default());
-        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Vec::new(), Rc::clone(&state));
+        let host = RestrictedHost::new(
+            "probe.hem",
+            vec![1, 2, 3],
+            Vec::new(),
+            FileAuthority::default(),
+            Rc::clone(&state),
+        );
         let mut file = host
             .open(
                 host::WindowsPath::new("C:\\hiewbie\\PROBE.HEM"),
@@ -2627,7 +2912,13 @@ mod tests {
         assert_eq!(state.denied.borrow().as_deref(), None);
 
         let state = Rc::new(HostState::default());
-        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Vec::new(), Rc::clone(&state));
+        let host = RestrictedHost::new(
+            "probe.hem",
+            vec![1, 2, 3],
+            Vec::new(),
+            FileAuthority::default(),
+            Rc::clone(&state),
+        );
         let mut write = host::FileOptions::read();
         write.write = true;
         assert!(
@@ -2637,11 +2928,105 @@ mod tests {
         assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
 
         let state = Rc::new(HostState::default());
-        let host = RestrictedHost::new("probe.hem", vec![1, 2, 3], Vec::new(), Rc::clone(&state));
+        let host = RestrictedHost::new(
+            "probe.hem",
+            vec![1, 2, 3],
+            Vec::new(),
+            FileAuthority::default(),
+            Rc::clone(&state),
+        );
         assert!(matches!(
             host.stat(host::WindowsPath::new("another.hem")),
             Err(host::ERROR::FILE_NOT_FOUND)
         ));
+        assert_eq!(state.denied.borrow().as_deref(), None);
+    }
+
+    #[test]
+    fn external_files_require_explicit_bounded_grants() {
+        let files = FileAuthority::default();
+        files
+            .grant("C:\\work\\input.bin".into(), vec![1, 2, 3], false, true)
+            .unwrap();
+        files
+            .grant("C:\\work\\report.txt".into(), Vec::new(), true, false)
+            .unwrap();
+        files
+            .grant("C:\\other\\report.txt".into(), Vec::new(), true, false)
+            .unwrap();
+        assert!(
+            files
+                .grant(
+                    "too-large.bin".into(),
+                    vec![0; MAX_EXTERNAL_FILE_BYTES + 1],
+                    false,
+                    true,
+                )
+                .is_err()
+        );
+
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new(
+            "probe.hem",
+            vec![0x4D, 0x5A],
+            Vec::new(),
+            files.clone(),
+            Rc::clone(&state),
+        );
+        let mut input = host
+            .open(
+                host::WindowsPath::new("C:\\work\\input.bin"),
+                host::FileOptions::read(),
+            )
+            .unwrap();
+        let mut bytes = Vec::new();
+        input.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, [1, 2, 3]);
+
+        let mut write_input = host::FileOptions::read();
+        write_input.write = true;
+        assert!(
+            host.open(host::WindowsPath::new("C:\\work\\input.bin"), write_input)
+                .is_err()
+        );
+        assert!(matches!(
+            host.open(
+                host::WindowsPath::new("C:\\work\\ungranted.bin"),
+                host::FileOptions::read(),
+            ),
+            Err(host::ERROR::FILE_NOT_FOUND)
+        ));
+
+        let output_options = host::FileOptions {
+            write: true,
+            truncate: true,
+            create: true,
+            ..host::FileOptions::default()
+        };
+        let mut output = host
+            .open(
+                host::WindowsPath::new("C:\\work\\report.txt"),
+                output_options,
+            )
+            .unwrap();
+        output.write_all(b"three differences\r\n").unwrap();
+        output.flush().unwrap();
+        drop(output);
+        assert!(
+            host.open(
+                host::WindowsPath::new("C:\\missing\\report.txt"),
+                host::FileOptions::read(),
+            )
+            .is_err()
+        );
+        assert_eq!(
+            files.take_outputs(),
+            [FileOutput {
+                path: "C:\\work\\report.txt".into(),
+                bytes: b"three differences\r\n".to_vec(),
+            }]
+        );
+        assert!(files.take_outputs().is_empty());
         assert_eq!(state.denied.borrow().as_deref(), None);
     }
 

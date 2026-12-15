@@ -3394,9 +3394,9 @@ for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
 x64 archive carries the native 32-bit `hiewbie-hem-host.exe`. Qualified macOS,
 GNU/Linux, and FreeBSD packages carry `hiewbie-hem-portable-host`, which
 interprets validated PE32 x86 HEM images under one generic restricted policy.
-Nine exact artifacts are shown as **Qualified** because recorded scenarios bind
+Ten exact artifacts are shown as **Qualified** because recorded scenarios bind
 their evidence to SHA-256: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO
-0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and the SDK
+0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00 and CRACK 0.004a, Kiewtai 0.5, and the SDK
 Sample1 1.20/Sample2 1.01 pair. Another validated artifact is shown as **Best
 effort** and carries no parity or support claim. Both statuses get the same
 bounded HEM bridge, safe compiler-runtime Win32 shims, resource ceilings and
@@ -3414,6 +3414,17 @@ most 600 seconds. A timeout ends only the helper, reports which limit expired,
 and leaves the editor available for a clean successor run. The editor's
 existing 20-second load and 5-second unload wall-clock limits remain stricter;
 the child limits are the final boundary for other callers and entry commands.
+
+Some legacy modules ask for input and output file names through ordinary text
+dialogs. On a portable host, an entered existing regular file of at most 4 MiB
+is copied into that invocation read-only. An entered missing path can become a
+create-only output of the same maximum size. The interpreter sees only the
+copied bytes, not the host filesystem. After a successful return, hiewbie
+stages and syncs the complete output beside the destination, then publishes it
+without replacing a file that already exists or appeared while the module was
+running. A canceled, failed, crashed or stopped invocation publishes nothing.
+Directories, enumeration, oversized files and paths the user did not enter are
+not available to the portable child.
 
 The portable helper receives one immutable resource policy before it opens any
 module. Native [settings](settings.md#portable-hem-resources) can raise or

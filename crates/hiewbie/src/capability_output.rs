@@ -169,10 +169,10 @@ const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-25
 const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that ADR 0012 lists in Hyper-V isolated Windows Server 2022 containers. Modules that need an interactive desktop and Windows ARM64 (#572) are not verified. A run notes the services it asked for that hiewbie does not provide.";
 
 #[cfg(not(windows))]
-const HEM_QUALIFICATION: &str = "Nine exact public artifacts have SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. CI replays every exact artifact and compares deterministic HEM/Win32 traces after an engine-pin change. A new safe call changes evidence; it does not block the user's run.";
+const HEM_QUALIFICATION: &str = "Ten exact public artifacts have SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00 and CRACK 0.004a, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. CI replays every exact artifact and compares deterministic HEM/Win32 traces after an engine-pin change. A new safe call changes evidence; it does not block the user's run.";
 
 #[cfg(not(windows))]
-const HEM_COVERAGE: &str = "Six public-corpus workflows pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other artifacts and scenarios remain unverified under #517 and #609.";
+const HEM_COVERAGE: &str = "Seven public-corpus workflows pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other artifacts and scenarios remain unverified under #517 and #609.";
 
 #[cfg(windows)]
 const HEM_EVIDENCE: &[&str] = &[

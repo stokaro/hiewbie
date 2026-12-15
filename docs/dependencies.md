@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`c6c479dbd98e6ae6294244ff52dea05dda886125`, derived from the upstream revision
+`4f97b07c47b8f1ed4a88a688a080b560a28d8683`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
@@ -72,11 +72,11 @@ decimal formatter and implements fiber-local storage used by the MSVC 14.44
 runtime. The x86 dispatcher accepts a host-selected Win32 service
 allowlist and reports unlisted services, unknown shim references, malformed
 syscall stacks, and an exhausted scheduler as stable machine errors instead of
-entering incomplete handlers or panicking. The original-module entry point
-first verifies the selected bytes against one of nine exact public inventory
-identities; a file name grants nothing. Each identity supplies its own HEM and
-Win32 service allowlists. The profiles cover PeEntryPointHere 1.05, XorBlock
-1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
+entering incomplete handlers or panicking. Every validated original module
+receives the same restricted HEM and Win32 service union; a file name or
+artifact identity grants no additional authority. Ten exact public identities
+separately carry qualification evidence for PeEntryPointHere 1.05, XorBlock
+1.00, five dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
 pair. The fork also exposes bounded clipboard allocations to the host without
 giving the guest access to the native clipboard. A separate generated fixture
 profile adds only the 27 deterministic compiler-runtime services its regression
@@ -88,6 +88,11 @@ return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation
 when it cannot reserve a replacement. A shared bulk-memory counter charges each
 byte touched by x86 string instructions and stops `REP` before the next
 over-limit iteration, even when another guest thread consumed the earlier work.
+The current pin additionally treats `FILE_ATTRIBUTE_ARCHIVE` as an ordinary
+file attribute and converts unsupported `CreateFile` argument combinations
+into `ERROR_INVALID_PARAMETER` rather than an interpreter panic. The portable
+host still exposes only in-memory files explicitly copied through hiewbie's
+bounded grant protocol; the fork does not receive native filesystem access.
 
 The generated DLL regression is intentionally ignored by an ordinary host
 test because its `i686-pc-windows-msvc` artifact is not present on every host.

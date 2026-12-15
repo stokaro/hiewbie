@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "c6c479dbd98e6ae6294244ff52dea05dda886125"
+    "revision": "4f97b07c47b8f1ed4a88a688a080b560a28d8683"
   },
   "profiles": {
     "hiew-pe-entry-point-here": {
@@ -208,6 +208,53 @@
         "win32\tuser32/clipboard\tEmptyClipboard",
         "win32\tuser32/clipboard\tOpenClipboard",
         "win32\tuser32/clipboard\tSetClipboardData"
+      ]
+    },
+    "dosprog-crack": {
+      "artifacts": [
+        {
+          "name": "CRACK.HEM",
+          "sha256": "decafcb5b7254afabc44353772fe22e04532d8943045fc05b149725ab52bb67a"
+        }
+      ],
+      "scenario": "compare two files and write the three-byte difference report",
+      "trace": [
+        "hem\tCRACK.HEM\texecution\tFileRead",
+        "hem\tCRACK.HEM\texecution\tGetData",
+        "hem\tCRACK.HEM\texecution\tGetFilename",
+        "hem\tCRACK.HEM\texecution\tGetString",
+        "hem\tCRACK.HEM\texecution\tGlobal2Local",
+        "hem\tCRACK.HEM\texecution\tIsKeyBreak",
+        "hem\tCRACK.HEM\texecution\tMessageWaitClose",
+        "hem\tCRACK.HEM\texecution\tMessageWaitOpen",
+        "hem\tCRACK.HEM\texecution\tNames",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/file\tWriteFile",
+        "win32\tkernel32/file/metadata\tGetFileSize",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tCloseHandle",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue"
       ]
     },
     "taviso-kiewtai-pe": {

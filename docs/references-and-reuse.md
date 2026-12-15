@@ -22,7 +22,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `c6c479db`](https://github.com/stokaro/retrowin32/tree/c6c479dbd98e6ae6294244ff52dea05dda886125):
+- [hiewbie-owned retrowin32 fork at `4f97b07c`](https://github.com/stokaro/retrowin32/tree/4f97b07c47b8f1ed4a88a688a080b560a28d8683):
   selected source foundation for the isolated `hiewbie-hem-portable` crate and
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
@@ -39,8 +39,8 @@ implementation choices; they are not evidence that hiewbie already implements it
   restricted policy before entering a handler. Artifact identity does not
   select an allowlist: every validated PE32 x86 HEM image gets the same checked
   HEM gateway, safe Win32 shim union, resource ceilings, and host-authority
-  denials. Nine exact identities separately carry qualification evidence for
-  PeEntryPointHere, XorBlock, four dosprog modules, Kiewtai, and the SDK
+  denials. Ten exact identities separately carry qualification evidence for
+  PeEntryPointHere, XorBlock, five dosprog modules, Kiewtai, and the SDK
   Sample1/Sample2 pair; other validated images are explicitly best effort.
   The fork also exposes bounded guest clipboard allocations to the
   child host without granting the guest access to the native clipboard, and
@@ -48,6 +48,9 @@ implementation choices; they are not evidence that hiewbie already implements it
   Win32 failure values without panicking or trusting guest header bytes. Its
   runtime-wide bulk-memory counter also bounds every byte touched by x86 string
   operations across guest threads.
+  The current pin also accepts the documented `FILE_ATTRIBUTE_ARCHIVE` flag
+  used by legacy file-output modules and returns a checked invalid-parameter
+  error for unsupported `CreateFile` combinations instead of panicking.
   [ADR 0011](adr/0011-portable-hem-runtime.md)
   keeps file-level provenance, notices, packaging, and platform qualification
   as delivery gates.
