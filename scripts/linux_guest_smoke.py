@@ -78,7 +78,8 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
             capture_output=True, text=True, timeout=20,
         )
         check(refused.returncode != 0
-              and "no qualified portable HEM profile" in refused.stderr,
+              and "unqualified.hem during initialization" in refused.stderr
+              and "qualified portable HEM profile" not in refused.stderr,
               "the packaged editor did not execute the portable HEM helper protocol")
         print("passed packaged portable HEM helper startup and protocol", flush=True)
 

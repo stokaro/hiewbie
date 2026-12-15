@@ -69,8 +69,8 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
     let names: Vec<_> = ui.hem.files.iter().map(|file| file.file.as_str()).collect();
     assert_eq!(names, ["A.HEM", "b.hem"]);
     let text = screen(&mut ui, 100, 30);
-    assert!(text.contains("A.HEM (HEM)"), "{text}");
-    assert!(text.contains("b.hem (HEM)"), "{text}");
+    assert!(text.contains("A.HEM (HEM · Unavailable)"), "{text}");
+    assert!(text.contains("b.hem (HEM · Unavailable)"), "{text}");
     if crate::hem_run::helper_path().is_ok() {
         return;
     }
@@ -159,9 +159,10 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     assert!(text.contains("does not contain it"), "{text}");
     #[cfg(not(windows))]
     {
-        assert!(text.contains("separate restricted interpreter"), "{text}");
-        assert!(text.contains("qualified for this exact file"), "{text}");
-        assert!(text.contains("still wait for your review"), "{text}");
+        assert!(text.contains("Status: Best effort"), "{text}");
+        assert!(text.contains("No parity or support claim"), "{text}");
+        assert!(text.contains("same bounded, restricted"), "{text}");
+        assert!(text.contains("wait for your review"), "{text}");
     }
     assert!(
         text.contains("predates data execution prevention"),
@@ -890,13 +891,18 @@ fn generated_pe() -> Vec<u8> {
 
 /// Runs kiewtai's MicrosoftPe parser, item 69 of its menu, and leaves each
 /// window it shows with Escape until the review comes.
-fn parse_with_kiewtai<S: ByteSource>(ui: &mut Ui<S>) -> String {
+fn parse_with_kiewtai<S: ByteSource>(ui: &mut Ui<S>, _portable_status: &str) -> String {
     ui.editor
         .dispatch(Command::GotoFileTarget(FileOffset::new(0)))
         .unwrap();
     select_first_module(ui);
     key(ui, KeyCode::Enter);
     if matches!(hem_dialog(ui), Some(HemDialog::Consent { .. })) {
+        #[cfg(not(windows))]
+        {
+            let consent = screen(ui, 120, 30);
+            assert!(consent.contains(_portable_status), "{consent}");
+        }
         alt(ui, KeyCode::F(5));
     }
     run_until_settled(ui);
@@ -929,7 +935,7 @@ fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
     let pe = generated_pe();
     let (_directory, mut ui) = with_modules(&pe, &[("kiewtai.hem", &module)]);
     ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
-    let text = parse_with_kiewtai(&mut ui);
+    let text = parse_with_kiewtai(&mut ui, "Status: Qualified");
     assert!(text.contains("colored ranges (shown)"), "{text}");
     // Its fields alternate between white and light blue backgrounds, which
     // become yellow and cyan. The MZ signature that it checks has no color.
@@ -966,7 +972,7 @@ fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
 
     // Run again, F4 keeps the comments and colors, and the kept colors
     // show without underline.
-    parse_with_kiewtai(&mut ui);
+    parse_with_kiewtai(&mut ui, "Status: Qualified");
     key(&mut ui, KeyCode::F(4));
     let text = screen(&mut ui, 120, 30);
     assert!(text.contains("(kept)"), "{text}");
@@ -975,6 +981,24 @@ fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
     assert_eq!(ui.editor.annotation_color(at(0x3C)), yellow);
     assert_eq!(hex_cell(&mut ui, row, 0x0C), (Color::LightYellow, false));
     assert!(ui.annotation_visit.dirty);
+    assert_eq!(bytes(&mut ui), pe);
+}
+
+#[test]
+fn a_byte_distinct_kiewtai_copy_runs_as_best_effort() {
+    let Some(mut module) = user_module(
+        "HIEWBIE_HEM_KIEWTAI",
+        "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
+    ) else {
+        return;
+    };
+    // A PE overlay byte changes the artifact identity without changing code.
+    module.push(0);
+    let pe = generated_pe();
+    let (_directory, mut ui) = with_modules(&pe, &[("kiewtai-copy.hem", &module)]);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let text = parse_with_kiewtai(&mut ui, "Status: Best effort");
+    assert!(text.contains("colored ranges (shown)"), "{text}");
     assert_eq!(bytes(&mut ui), pe);
 }
 

@@ -15,13 +15,15 @@ use hiewbie::file::{FileSource, SaveJob};
 use hiewbie_core::{Command, Document, Editor, FileOffset};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
 use hiewbie_hem::portable::{self, ResourcePolicy};
+#[cfg(not(windows))]
+use hiewbie_hem::qualification::Qualification;
 use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request as Asked};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::hem_run::{self, Event, Gateway, Returned, Served, Session};
 
-const SCHEMA_VERSION: u32 = 2;
+const SCHEMA_VERSION: u32 = 3;
 
 /// The longest a module may run without a message before it is stopped.
 pub(super) const QUIET_TIME: Duration = Duration::from_secs(120);
@@ -212,12 +214,30 @@ struct ColorRow {
 struct ModuleRow {
     path: String,
     sha256: String,
+    /// Portable compatibility evidence for these exact bytes. This is not an
+    /// execution permission and is absent for the native Windows helper.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    portable_status: Option<PortableStatusRow>,
     name: String,
     short_name: String,
     version: String,
     sdk: String,
     flags: String,
     about: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct PortableStatusRow {
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artifact: Option<&'static str>,
+}
+
+struct ModuleIdentity {
+    #[cfg(not(windows))]
+    digest: [u8; 32],
+    sha256: String,
+    portable_status: Option<PortableStatusRow>,
 }
 
 #[derive(Serialize)]
@@ -245,10 +265,11 @@ struct EditRow {
 }
 
 impl ModuleRow {
-    fn new(path: &Path, sha256: String, module: hiewbie_hem::wire::Module) -> Self {
+    fn new(path: &Path, identity: ModuleIdentity, module: hiewbie_hem::wire::Module) -> Self {
         Self {
             path: path.to_string_lossy().into_owned(),
-            sha256,
+            sha256: identity.sha256,
+            portable_status: identity.portable_status,
             name: module.name,
             short_name: module.short_name,
             version: format!("{}.{:02}", module.version.0, module.version.1),
@@ -304,7 +325,11 @@ fn waiting_keys(_notes: &mut hem_run::Notes) -> Option<Vec<KeyRow>> {
     None
 }
 
-fn sha256(path: &Path, policy: &ResourcePolicy, primary: bool) -> Result<String, String> {
+fn module_identity(
+    path: &Path,
+    policy: &ResourcePolicy,
+    primary: bool,
+) -> Result<ModuleIdentity, String> {
     let mut file = std::fs::File::open(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let length = file
@@ -344,7 +369,26 @@ fn sha256(path: &Path, policy: &ResourcePolicy, primary: bool) -> Result<String,
             effective.module_bytes
         ));
     }
-    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+    let sha256 = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    #[cfg(windows)]
+    let portable_status = None;
+    #[cfg(not(windows))]
+    let portable_status = Some(match Qualification::from_digest(&digest) {
+        Qualification::Qualified(artifact) => PortableStatusRow {
+            status: "Qualified",
+            artifact: Some(artifact.name()),
+        },
+        Qualification::BestEffort => PortableStatusRow {
+            status: "Best effort",
+            artifact: None,
+        },
+    });
+    Ok(ModuleIdentity {
+        #[cfg(not(windows))]
+        digest,
+        sha256,
+        portable_status,
+    })
 }
 
 /// The key an answer names, as a module receives it from a message.
@@ -603,11 +647,11 @@ pub(super) fn run(
     output: &mut impl Write,
 ) -> Result<(), String> {
     let helper = hem_run::helper_path()?;
-    let digest = sha256(&request.module, policy, true)?;
-    let peer_digests = request
+    let identity = module_identity(&request.module, policy, true)?;
+    let peer_identities = request
         .peers
         .iter()
-        .map(|peer| sha256(peer, policy, false))
+        .map(|peer| module_identity(peer, policy, false))
         .collect::<Result<Vec<_>, _>>()?;
     // The state flags and the address services need the file format.
     editor.refresh_analysis();
@@ -837,9 +881,7 @@ pub(super) fn run(
     let portable_resources = {
         #[cfg(not(windows))]
         {
-            let identity = portable::parse_digest(&digest)
-                .expect("the module digest was formatted as 64 hexadecimal digits");
-            Some(policy.effective(&identity, true).into())
+            Some(policy.effective(&identity.digest, true).into())
         }
         #[cfg(windows)]
         {
@@ -848,13 +890,13 @@ pub(super) fn run(
     };
     let report = Report {
         schema_version: SCHEMA_VERSION,
-        module: ModuleRow::new(&request.module, digest, module),
+        module: ModuleRow::new(&request.module, identity, module),
         peers: request
             .peers
             .iter()
-            .zip(peer_digests)
+            .zip(peer_identities)
             .zip(peers)
-            .map(|((path, digest), peer)| ModuleRow::new(path, digest, peer))
+            .map(|((path, identity), peer)| ModuleRow::new(path, identity, peer))
             .collect(),
         portable_resources,
         hem2hem: std::mem::take(&mut session.gates)

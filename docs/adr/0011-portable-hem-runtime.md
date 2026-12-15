@@ -26,31 +26,32 @@ The fork enters the workspace only through the separate
 `hiewbie-hem-portable` crate. The ordinary editor library does not depend on
 that crate or on retrowin32; qualified release builds place its child executable
 next to the editor instead. The macOS product adapter loads, registers, and
-invokes the generated PE32 fixture and two user-supplied original modules. The native
-Windows helper and portable interpreter share the checked SDK packet translator
-in `hiewbie-hem`; each original-module test declares the exact services it
-permits. The default portable policy rejects each recognized service before its
-service-specific pointers are followed. The editor uses the shared transaction
-and F11 paths, while the child process provides the failure and cancellation
-boundary. Broader service profiles, browser integration, and the complete
-target matrix remain production gates.
+invokes the generated PE32 fixture and user-supplied original modules. The
+native Windows helper and portable interpreter share the checked SDK packet
+translator in `hiewbie-hem`. The editor uses the shared transaction and F11
+paths, while the child process provides the failure and cancellation boundary.
+Browser integration and the complete target matrix remain production gates.
 
-The first profiles are explicitly limited to PeEntryPointHere 1.05 and XorBlock
-1.00 and the HEM/Win32 services each recorded scenario exercised. PeEntryPointHere
-has no admitted Win32 import; XorBlock admits the 22 Win32 services measured
-during its command plus `DeleteCriticalSection`, `TlsFree`, and `HeapDestroy`,
-which its runtime reaches only during `DLL_PROCESS_DETACH`. Adding a
-module requires an identified artifact, a declared service profile, original
-module replay, transaction and failure tests, and target-specific evidence.
-Unknown services fail visibly. The adapter does not grant arbitrary files,
-network, processes, devices, console, GUI, dynamic libraries, HEM-to-HEM calls,
-managed runtimes, or scripting engines merely because a DLL requests them.
-The generated Rust fixture has a separate named Win32 profile. It adds 25
-deterministic compiler-runtime services to the original-module
-profile, including the four fiber-local storage calls and Windows-1252
-character classification reached by the native-link Windows CI artifact, plus
-the fixture's own module path query; those additions do not broaden the default
-used for an original DLL.
+Portable admission and compatibility qualification are separate decisions.
+Every validated PE32 x86 HEM image may use one generic bounded policy. It
+contains checked document reads and proposed writes, editor-owned dialogs,
+names, comments, colors and HEM-to-HEM calls, plus the independently safe union
+of memory, string, synchronization, time, and compiler-runtime Win32 shims
+needed by the qualified artifacts and the generated fixture. It does not grant
+arbitrary filesystem, network, process, device, raw-disk, console, GUI,
+dynamic-dependency, managed-runtime, scripting, or unknown-shim authority.
+Those operations fail visibly with the module, phase and denied operation.
+
+A qualification record is evidence for an immutable SHA-256 artifact and one
+paired scenario. Nine public artifacts currently have such records. F11 and
+the headless report call an exact match **Qualified** and any other validated
+artifact **Best effort**; the latter carries no parity or support claim. The
+label never changes runtime authority or a resource ceiling. CI replays all
+nine artifacts when the retrowin32 pin changes and compares deterministic HEM
+and Win32 reached-operation traces. A newly reached operation that is already
+safe is qualification drift for developers to replay against HIEW 8.63; it is
+not a reason to interrupt the user's command. Adding authority remains a
+separate security decision.
 
 Defer static x86-to-Wasm translation. The pinned ARET route failed at its
 shared WASI runtime before producing a Wasm artifact. The pinned Theseus
@@ -65,8 +66,9 @@ native library, has no qualified browser path here, and trapped when the test
 sandbox denied its macOS cache-line query. It is not selected for an MIT
 hiewbie distribution.
 
-This ADR accepts and ships only the narrow, identity-bound profiles described
-above. Qualified macOS, GNU/Linux, and FreeBSD packages carry their same-target
+This ADR accepts and ships the generic restricted policy and the separate
+qualification registry described above. Qualified macOS, GNU/Linux, and
+FreeBSD packages carry their same-target
 helper; only macOS arm64 currently has public-module workflow evidence. The
 other per-module platform rows remain explicitly untested, and the browser
 keeps reporting original HEM loading as unavailable until #517 passes.
@@ -124,8 +126,8 @@ generated fixture and the two opt-in original modules ran in a native macOS
 arm64 process while the fork interpreted the guest x86-32 code; it used no
 Windows, Wine, Rosetta, or guest OS.
 
-The runtime exposes only in-memory, read-only copies of the selected
-exact-profile modules. It denies filesystem writes and enumeration, GUI,
+The runtime exposes only in-memory, read-only copies of the selected modules.
+It denies filesystem writes and enumeration, GUI,
 audio, and other host authority through the engine host. The child parses one
 versioned resource-policy argument before it opens an image, checks the path
 count and reads through absolute bounded readers, then repeats the selected
@@ -137,8 +139,8 @@ memory. Native settings can explicitly select 1 byte–256 MiB per module,
 its per-module value applies as primary or peer, while one primary artifact
 owns the shared aggregate, count, and guest-memory values. F11, `--run-hem`,
 the child reader, and the runtime use the same immutable snapshot. The policy
-does not widen the exact identity, service, Win32-import, instruction, or
-host-call profile. Native Windows DLL execution does not use this interpreter
+does not widen the generic HEM/Win32 admission set or the instruction and
+host-call ceilings. Native Windows DLL execution does not use this interpreter
 policy, and the browser remains under #517.
 
 Other current default ceilings include a separate 64 KiB gateway heap,
@@ -146,9 +148,10 @@ Other current default ceilings include a separate 64 KiB gateway heap,
 instructions, 16,384 total host calls, 64 MiB of cumulative x86 string-operation
 memory work, 16,384 HEM gateway callbacks, 16,384 guest line callbacks,
 10,016,385 scheduler steps in each of the initialization, command-execution,
-and teardown phases, and 64 KiB of captured stdout. The Kiewtai profile raises
-only its instruction, host-call, and execution-step ceilings to its measured
-requirements. Initialization shares one
+and teardown phases, and 64 KiB of captured stdout. The generic production
+policy uses the larger measured Kiewtai instruction, host-call, and
+execution-step ceilings for qualified and best-effort modules alike;
+qualification does not select a larger budget. Initialization shares one
 cumulative phase budget between DLL loading and `Hem_Load`; each command gets
 one execution budget, and explicit unload gets a separate teardown budget.
 Limit diagnostics name the phase that stopped. The gateway heap is
@@ -186,23 +189,16 @@ expose committed guest pages, so it records the configured backing rather than
 inventing a peak guest-use measurement.
 
 The first production checkpoint used the same checked packet translator and
-owned `Request`/`Reply` values as the native Windows helper. An explicit test
-profile lets the generated fixture complete seven calls across `GetData`,
-`Menu`, `GetString`, `Find`, `MarkBlock`, and `Message`. Two additional opt-in
-profiles first bind the bytes to the exact public PeEntryPointHere 1.05 or
-XorBlock 1.00 artifact recorded by the inventory, before guest-machine
-creation, and then let that artifact reach only its own declared HEM services.
-The file name does not select or widen a profile. These workflows include the
-bounded guest heap. PeEntryPointHere admits no Win32 service; XorBlock admits
-only the 22 services reached by its measured scenarios. The separate generated
-fixture profile adds 27 deterministic services reached during Rust runtime
-initialization, including the four fiber-local storage calls and Windows-1252
-character classification reached by the native-link Windows CI artifact, plus
-the fixture's own module path query. A service
-outside the selected profile, a module whose bytes do not match its selected
-profile, an unknown shim reference, or a machine with no runnable CPU produces
-a stable error before an incomplete handler can run. The default gateway
-profile still denies every HEM service.
+owned `Request`/`Reply` values as the native Windows helper. The generated
+fixture completes calls across `GetData`, `Menu`, `GetString`, `Find`,
+`MarkBlock`, and `Message`; PeEntryPointHere and XorBlock exercise the same
+bounded guest heap through unchanged public binaries. The current runtime
+builds one generic admission set from the safe HEM bridge and implemented
+compiler-runtime shims reached across the qualified scenarios and fixture.
+The file name and artifact digest do not select or widen that set. A denied
+host operation, a Win32 service outside the generic set, an unknown shim
+reference, or a machine with no runnable CPU produces a stable error before an
+incomplete handler can run.
 
 The separate `hiewbie-hem-portable-host` binary now owns the interpreter in a
 child process and speaks the same framed `FromHelper`/`ToHelper` protocol as
@@ -214,16 +210,17 @@ active budget and have a
 separate 600-second reply deadline. Either deadline emits a stable diagnostic
 and exits the child with status 124, so a stuck guest cannot retain the editor's
 runtime boundary. A default regression
-proves that an unqualified artifact produces `LoadFailed` without echoing its
-bytes or observed fingerprint. An opt-in process regression runs the exact
+proves that a malformed unqualified artifact produces `LoadFailed` without
+echoing its bytes or observed fingerprint. A valid byte-distinct artifact is
+offered as best effort instead. An opt-in process regression runs the exact
 XorBlock 1.00 artifact through load, one prompt, document reads and writes,
 return, and unload; the existing headless editor also completed that workflow
 through this child and produced the expected 16-byte XOR proposal. Ending the
 child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
-The production profiles have since expanded without widening the default. Nine
-exact public artifact identities now cover PeEntryPointHere 1.05, XorBlock
+The qualification registry has since expanded without widening runtime
+authority. Nine exact public artifact identities now cover PeEntryPointHere 1.05, XorBlock
 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai
 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
@@ -232,11 +229,14 @@ Sample1 obtains Sample2's gate by short name and invokes it through the checked
 packet translator. A process regression proves that provider path through the
 same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
-SList operations through `GetProcAddress`; its measured profile admits those
-late-bound calls and `FreeLibrary` through clean process detach. Apple Silicon
-CI downloads the digest-pinned public artifact and repeats both its headless
-MicrosoftPe result and its F11 names/color workflow instead of trusting an
-older corpus record after the engine revision changes.
+SList operations through `GetProcAddress`; the generic safe shim set includes
+those late-bound calls and `FreeLibrary` through clean process detach. Apple
+Silicon CI downloads every digest-pinned artifact, runs all eight scenarios
+covering the nine artifacts, and compares their HEM/Win32 traces. Its F11
+regression separately repeats Kiewtai's names/color workflow. A second exact
+Kiewtai regression selects its GIF parser, which is not part of the recorded
+qualification trace, and proves that a safe unrecorded scenario is admitted
+instead of being blocked by qualification evidence.
 
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
@@ -316,9 +316,10 @@ produce the validated normal result.
 This matrix covers all 24 meaningful gateway services in SDK 0.54 plus the
 reserved null service. “Fixture exact” means exact only within the generated,
 bounded document model. “Scripted” or “no-op” is an emulation difference, not
-compatibility. Production additions are named only when an identity-bound
-profile and an end-to-end corpus workflow reach them. Unlisted behavior is
-never inferred from a zero return value.
+compatibility. A service may enter the generic runtime policy only after an
+independent safety review; reaching it in a qualified workflow records evidence
+but does not grant it. Unlisted behavior is never inferred from a zero return
+value.
 
 | ID | HEM gateway service | Experimental behavior | Evidence status |
 | ---: | --- | --- | --- |
@@ -394,13 +395,10 @@ also implements and unit-tests the fixture-reached XMM operations `MOVUPS`,
 `MOVDQA`, `PXOR`, `MOVQ`, `PCMPEQB`, `PAND`, `PANDN`, `POR`, `MOVDQU`, `MOVSS`,
 `MOVLHPS`, and `SHUFPS`. Its x86 dispatcher now has a host-selected Win32
 allowlist and turns unlisted services and unknown shim references into stable
-errors before dispatch. The original-module profile admits the 22 services
-dynamically measured during XorBlock commands plus the implemented
-`DeleteCriticalSection`, `TlsFree`, and `HeapDestroy` services observed during
-process detach; the generated fixture's additional services live in a separate
-named profile. The other six historical panic-stub imports therefore
-remain unsupported and unreachable in the original-module profile; they are
-not qualified as implementations.
+errors before dispatch. Hiewbie supplies one generic allowlist assembled from
+independently safe compiler-runtime services; it is not selected by artifact
+identity. The historical panic-stub imports remain unsupported and unreachable;
+they are not qualified as implementations.
 The newer fork also makes its implemented fibers, SList, and DLL-lifecycle
 services visible to guests that probe them dynamically. Kiewtai therefore takes
 that modern CRT route instead of the legacy fallback used by the earlier fork

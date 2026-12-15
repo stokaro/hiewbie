@@ -507,25 +507,27 @@ native/browser transaction and UI integration remain separately owned by
 `hiewbie-hem-portable` crate loads, registers, and invokes the generated PE32
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
-helper. Identity-bound profiles run nine exact public artifacts after matching
-their selected bytes before guest-machine creation: PeEntryPointHere 1.05,
-XorBlock 1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1
-1.20/Sample2 1.01 pair. A matching file name grants nothing; each identity owns
-its exact HEM and Win32 service allowlists and a bounded guest heap. Six corpus
+helper. The runtime offers every validated PE32 x86 HEM under one generic,
+bounded admission policy. Nine exact public artifacts separately carry
+SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
+four dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair.
+A matching file name grants nothing. A matching digest reports **Qualified**;
+another validated artifact reports **Best effort** without a parity or support
+claim. Both receive the same checked HEM bridge, safe compiler-runtime shims,
+resource ceilings, and host-authority denials. Six corpus
 workflows pass end to end on macOS arm64. PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the MBYTES2 result uses an independent output
 model because HIEW publishes it only in private clipboard formats. Kiewtai and
 the SDK provider scenario match native-helper records that independently match
-licensed HIEW 8.63. A separate generated fixture profile adds only the 27
-deterministic compiler-runtime services reached by that fixture, including the
-four fiber-local storage calls and Windows-1252 character classification reached
-by the native-link Windows CI artifact, plus the fixture's own module path query.
+licensed HIEW 8.63. The generated fixture exercises additional deterministic
+compiler-runtime services without gaining a distinct production authority set.
 Its Menu uses
 the SDK callback field for all 24 lines, so the shared Rust gateway suspends its
 packet translation, invokes the line callback in guest x86, and resumes with the
-returned guest string. Other services
-and unknown shim references stop with a stable diagnostic before dispatch. The
+returned guest string. Arbitrary file, network, process, device, console, GUI,
+dynamic-dependency, and unknown shim operations stop with a stable diagnostic
+before dispatch. The
 fork rejects malformed external PE section, import, and relocation layouts
 before mapping, and resolves its known fibers API-set alias internally without
 opening another file. Such a failed guest call retires its module
@@ -562,8 +564,12 @@ stage-and-time dialog; Escape stops and waits for the child before returning to
 the catalog. Automatic parent execution remains open. The generated fixture
 qualifies two sequential dialogs in one portable child invocation and one
 nested HiewGate entry from a registered guest callback; a third gateway depth
-and a second nested callback are rejected. Qualification remains identity-bound
-and limited to the recorded workflows; other platform/module combinations, the
+and a second nested callback are rejected. CI replays all nine immutable
+artifacts after an engine-pin change and compares deterministic reached-operation
+traces. Trace drift changes qualification evidence; it does not stop a safe
+operation in a user run.
+Qualification claims remain limited to the recorded workflows; other
+platform/module combinations, the
 browser worker, and deeper callback patterns remain open. The
 [compatibility ledger](compatibility-status.md#ext) tracks the manifest support
 already available and the remaining work.

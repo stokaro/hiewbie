@@ -27,7 +27,7 @@ fn send(input: &mut ChildStdin, message: ToHelper) {
 }
 
 #[test]
-fn host_rejects_an_unqualified_module_without_echoing_its_fingerprint() {
+fn host_rejects_a_malformed_best_effort_module_without_echoing_its_fingerprint() {
     let path = std::env::temp_dir().join(format!(
         "hiewbie-portable-hem-unqualified-{}.hem",
         std::process::id()
@@ -58,7 +58,11 @@ fn host_rejects_an_unqualified_module_without_echoing_its_fingerprint() {
     };
     assert_eq!(code, status::LOAD_DLL);
     assert!(
-        detail.contains("no qualified portable HEM profile"),
+        !detail.contains("qualified portable HEM profile"),
+        "{detail}"
+    );
+    assert!(
+        detail.contains("PE") || detail.contains("image") || detail.contains("header"),
         "{detail}"
     );
     assert!(!detail.contains("4D5A"), "{detail}");

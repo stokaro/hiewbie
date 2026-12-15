@@ -163,13 +163,16 @@ const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie
 const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256. Its native code then runs with the user's rights, outside any sandbox, and can change files itself. The helper turns data execution prevention off for a module not marked compatible with it.";
 
 #[cfg(not(windows))]
-const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256 and an identity-bound service profile. The interpreter exposes only that profile. Its child process is a failure boundary, not an operating-system sandbox; document edits still wait for review.";
+const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256. Every validated PE32 x86 HEM gets the same generic restricted policy: checked editor operations and safe compiler-runtime shims, without arbitrary file, network, process, device, console, GUI, or dynamic-dependency authority. A qualified digest carries recorded evidence; another artifact runs best effort without a parity or support claim. The child is a failure boundary, not an operating-system sandbox; document edits still wait for review.";
 
 #[cfg(windows)]
 const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that ADR 0012 lists in Hyper-V isolated Windows Server 2022 containers. Modules that need an interactive desktop and Windows ARM64 (#572) are not verified. A run notes the services it asked for that hiewbie does not provide.";
 
 #[cfg(not(windows))]
-const HEM_COVERAGE: &str = "Nine exact public module identities have shipped profiles: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. Six public-corpus workflows pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other identities and services remain unverified under #517 and #609.";
+const HEM_QUALIFICATION: &str = "Nine exact public artifacts have SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO 0.001a, BLOCK 1.00, BL_MD5 1.00 and MBYTES2 1.00, Kiewtai 0.5, and HEM SDK Sample1 1.20 plus Sample2 1.01. CI replays every exact artifact and compares deterministic HEM/Win32 traces after an engine-pin change. A new safe call changes evidence; it does not block the user's run.";
+
+#[cfg(not(windows))]
+const HEM_COVERAGE: &str = "Six public-corpus workflows pass on macOS arm64. Linux and FreeBSD package gates execute the child protocol; their per-module rows remain untested under #609. Browser delivery, console hooks, repeated prompts, and other artifacts and scenarios remain unverified under #517 and #609.";
 
 #[cfg(windows)]
 const HEM_EVIDENCE: &[&str] = &[
@@ -184,6 +187,7 @@ const HEM_EVIDENCE: &[&str] = &[
     "docs/adr/0011-portable-hem-runtime.md",
     "docs/evidence/hem/corpus-results/macos-arm64.json",
     "docs/evidence/hem/portable-hiew-comparison.json",
+    "docs/evidence/hem/portable-qualified-traces.json",
     "build/targets.json",
     "scripts/linux_guest_smoke.py",
     "build/freebsd/guest.sh",
@@ -214,7 +218,13 @@ const INSTALLED_HEM: Capability<'static> = Capability {
     }),
     modes: &[],
     byte_orders: &[],
-    limitations: &[HEM_SCOPE, HEM_AUTHORIZATION, HEM_COVERAGE],
+    limitations: &[
+        HEM_SCOPE,
+        HEM_AUTHORIZATION,
+        #[cfg(not(windows))]
+        HEM_QUALIFICATION,
+        HEM_COVERAGE,
+    ],
     evidence: HEM_EVIDENCE,
 };
 
@@ -226,7 +236,14 @@ const MISSING_HEM: Capability<'static> = Capability {
     backend: None,
     modes: &[],
     byte_orders: &[],
-    limitations: &[HEM_MISSING, HEM_SCOPE, HEM_AUTHORIZATION, HEM_COVERAGE],
+    limitations: &[
+        HEM_MISSING,
+        HEM_SCOPE,
+        HEM_AUTHORIZATION,
+        #[cfg(not(windows))]
+        HEM_QUALIFICATION,
+        HEM_COVERAGE,
+    ],
     evidence: HEM_EVIDENCE,
 };
 

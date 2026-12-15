@@ -88,24 +88,29 @@ decision. [ADR 0011](adr/0011-portable-hem-runtime.md) accepts a restricted
 pure-Rust interpreter direction for other hosts. The isolated
 `hiewbie-hem-portable` crate owns the selected retrowin32 fork dependency and
 builds the child host carried by the macOS arm64 and x86_64 packages. It can
-load, register, and invoke the generated PE32 fixture and qualified
-user-supplied original modules without placing the interpreter in the editor
-process. Its original-module entry point binds the selected bytes to one of
-nine exact public inventory identities before guest-machine creation. The
-profile, rather than the file name or frontend, supplies that module's HEM and
-Win32 service allowlists.
+load, register, and invoke the generated PE32 fixture and user-supplied
+original modules without placing the interpreter in the editor process. The
+runtime admission policy is independent of artifact identity: every validated
+PE32 x86 HEM image gets the same bounded HEM bridge, compiler-runtime Win32
+shims, resource ceilings, and host-authority denials. Nine exact public
+inventory identities separately carry qualification evidence. A SHA-256 match
+can therefore say **Qualified**, while any other validated image says **Best
+effort** and makes no parity or support claim; neither status changes what the
+guest may do.
 `hiewbie-hem` owns one checked packet-to-request gateway used by both the native
 Windows helper and the interpreter. The normal editor does not depend on the
 portable crate or retrowin32. PE32 guest addresses, callbacks, Win32 handles,
 private document views, and review tickets stay outside the portable plugin
 ABI. The current restricted interpreter translates checked service packets to
 owned requests and copies owned replies back to guest memory. Its generated
-fixture profile covers six services, a callback-backed Menu that crosses the
+fixture coverage includes six services, a callback-backed Menu that crosses the
 Rust/guest boundary, repeated invocation, explicit unload, and a clean
-successor instance. The identity-bound profiles cover the exact
-services used by PeEntryPointHere 1.05, XorBlock 1.00, four dosprog modules,
-Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair, including a bounded
-owned gateway heap; the default profile denies every service. The
+successor instance. The generic policy covers checked document reads and
+proposed writes plus bounded editor-owned dialogs, names, comments, colors and
+HEM-to-HEM calls. It exposes the safe union of compiler-runtime shims needed by
+the qualified artifacts and the generated fixture, but not arbitrary file,
+network, process, device, console, GUI, unknown shim, or dynamic-dependency
+authority. The
 `hiewbie-hem-portable-host` binary keeps the interpreter and module globals in
 one child process and uses the native helper's owned request/reply wire
 protocol. On macOS, normal F11 and `--run-hem` startup select the helper next
@@ -113,14 +118,12 @@ to the editor. The terminal starts registration without waiting for it, polls
 the typed load events in bounded steps, and keeps a progress dialog responsive.
 Canceling that dialog ends and waits for the child before returning to the
 catalog, so a late load event cannot publish state. Ending that process
-discards guest memory and module state. A
-qualified primary module and its qualified HEM-to-HEM peers remain in the same
-guest instance until the run ends. Every profile admits only its measured
-Win32 services; a separate fixture profile adds only its 27 deterministic
-compiler-runtime services, including the four fiber-local storage calls and
-Windows-1252 character classification reached by the native-link Windows CI
-artifact, plus the fixture's own module path query. Other
-services are rejected before dispatch. External PE structure is validated
+discards guest memory and module state. A primary module and its HEM-to-HEM
+peers remain in the same guest instance until the run ends. Deterministic CI
+traces record which HEM and Win32 operations each qualified scenario reaches;
+they detect evidence drift after an engine change but never deny a safe call in
+a user's run. Services outside the generic policy are rejected before dispatch.
+External PE structure is validated
 before mapping, and the known fibers API-set alias resolves internally rather
 than through an external file. A failed guest call retires its instance without
 running more guest code, and a new instance starts from clean machine and

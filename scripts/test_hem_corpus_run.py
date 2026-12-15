@@ -93,16 +93,18 @@ class ReduceTests(unittest.TestCase):
         self.assertEqual(entry["cause"]["category"], "backend")
         self.assertEqual(entry["cause"]["issues"], [516, 576])
 
-    def test_an_unqualified_portable_artifact_is_blocked_before_loading(self):
+    def test_a_best_effort_artifact_that_cannot_initialize_fails_loading(self):
         record = self.reduce(
-            stderr="hiewbie: the module has no qualified portable HEM profile",
+            stderr=(
+                "hiewbie: cannot load HEM module: custom.hem during initialization: "
+                "unsupported Win32 service: CustomCall"
+            ),
             backend="macos-arm64",
         )
         entry = self.variant(record)
-        self.assertEqual(entry["status"], "blocked")
-        self.assertEqual(self.statuses(entry), ["passed", "passed", "blocked"] + ["not_run"] * 4)
-        self.assertEqual(entry["cause"]["category"], "qualification")
-        self.assertEqual(entry["cause"]["issues"], [609])
+        self.assertEqual(entry["status"], "failed")
+        self.assertEqual(self.statuses(entry), ["passed", "passed", "failed"] + ["not_run"] * 4)
+        self.assertIsNone(entry.get("cause"))
 
     def test_an_unobservable_check_is_blocked(self):
         with mock.patch.object(run, "SCENARIOS", [

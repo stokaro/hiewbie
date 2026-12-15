@@ -1169,7 +1169,11 @@ impl ExtensionPicker {
                         .checked_sub(catalog.len() + failures.len())
                         .and_then(|module| hem.files.get(module))
                     {
-                        Some(module) => format!("{} (HEM)", module.file),
+                        Some(module) => format!(
+                            "{} (HEM · {})",
+                            module.file,
+                            module.availability.row_label()
+                        ),
                         None => continue,
                     },
                 },
