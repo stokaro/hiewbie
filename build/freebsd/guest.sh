@@ -132,10 +132,14 @@ test -x "$helper"
 printf 'portable HEM helper probe' >hem-input.bin
 printf 'MZ-unqualified portable HEM probe' >unqualified.hem
 if "$binary" --run-hem "$PWD/unqualified.hem" --json hem-input.bin >hem-unqualified.json 2>hem-unqualified.txt; then
-    echo "The packaged helper accepted an unqualified HEM module" >&2
+    echo "The packaged helper accepted an invalid HEM module" >&2
     exit 1
 fi
-grep -q 'no qualified portable HEM profile' hem-unqualified.txt
+grep -q 'unqualified.hem during initialization' hem-unqualified.txt
+if grep -q 'qualified portable HEM profile' hem-unqualified.txt; then
+    echo "The packaged helper still gates admission on qualification" >&2
+    exit 1
+fi
 printf '%s\n' HIEWBIE_PORTABLE_HEM_HELPER_PASSED
 /mnt/core-tests --test-threads=2
 /mnt/encoding-tests --test-threads=2 --nocapture

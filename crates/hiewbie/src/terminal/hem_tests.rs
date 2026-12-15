@@ -69,8 +69,18 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
     let names: Vec<_> = ui.hem.files.iter().map(|file| file.file.as_str()).collect();
     assert_eq!(names, ["A.HEM", "b.hem"]);
     let text = screen(&mut ui, 100, 30);
-    assert!(text.contains("A.HEM (HEM · Unavailable)"), "{text}");
-    assert!(text.contains("b.hem (HEM · Unavailable)"), "{text}");
+    #[cfg(windows)]
+    let availability = "Native";
+    #[cfg(not(windows))]
+    let availability = "Unavailable";
+    assert!(
+        text.contains(&format!("A.HEM (HEM · {availability})")),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("b.hem (HEM · {availability})")),
+        "{text}"
+    );
     if crate::hem_run::helper_path().is_ok() {
         return;
     }
