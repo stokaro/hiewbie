@@ -3416,6 +3416,70 @@ hiewbie --run-hem XorBlock.hem --mode hex --extension-block 10:20 --hem-answer h
 hiewbie --run-hem PeEntryPointHere.hem --mode code --offset 500 --hem-answer y --json program.exe
 ```
 
+#### Paired HIEW 8.63 oracle replay
+
+On an interactive Windows 10 desktop, the paired runner can execute one named
+scenario first in a registered HIEW 8.63 installation and then in hiewbie. The
+operator supplies the private executable and INI paths at run time; neither is
+copied, hashed, printed, or placed in an artifact. Public modules and generated
+inputs are copied into two independent temporary folders. Use
+`--candidate-host` to force the portable emulated helper instead of the native
+Windows helper.
+
+```powershell
+py scripts/hem_oracle_pair.py run `
+  --hiew 'C:\private\hiew32.exe' `
+  --hiew-config 'C:\private\hiew8.ini' `
+  --hiewbie 'C:\candidate\hiewbie.exe' `
+  --candidate-host 'C:\candidate\hiewbie-hem-portable-host.exe' `
+  --modules 'C:\public-hem-corpus' `
+  --scenario pe-entry --scenario pe-entry-declined `
+  --scenario xor --scenario xor-cancel `
+  --output 'C:\evidence\paired-oracle.json'
+```
+
+The runner derives a temporary INI from the private configuration, changing
+only `StartMode`, `KbdFlush`, and `HemPath` for the scenario. It removes the
+temporary INI, raw ConPTY frames, traces, and isolated application state after
+reduction. The retained JSON contains generated-input identities, exact changed
+bytes, cursor and geometry, process exit status, public module
+title/version/description, and semantic tokens such as the legacy yes/no
+control versus hiewbie's Enter/Escape control. It contains no raw screen, HIEW
+binary identity, configuration value, local path, or license data. If the
+Windows driver stops early, the same output path receives the sanitized sides
+that completed, a missing-side diagnostic, and tokenized frames up to the
+failure. When both sides completed before a later driver error, their first
+semantic divergence remains available.
+
+Both programs must reach at least one captured frame, return status `ok`, exit
+with code zero, and avoid forced termination. This execution oracle is
+mandatory even when the final bytes happen to match, so an inert or crashed
+module cannot qualify a no-write scenario. For an editing scenario, HIEW
+commits the module write directly. Hiewbie first
+shows its additive transaction review; the candidate side therefore presses
+F5 to apply and F9 to publish before the final bytes are compared. Final hash,
+length, and every changed byte are a mandatory oracle. A theme or geometry
+difference is retained separately and does not excuse a byte difference.
+`pe-entry`, `pe-entry-declined`, `xor`, `xor-cancel`, `hashes`, `copyas`,
+`sample1`, `sample3-sum`, and `sample3-end` are named module scenarios.
+`hem-catalog` opens the same single-public-module folder on both sides and sends
+F6 Info, F9 Unload, and F10 Load in the original sequence. The semantic diff
+records that hiewbie currently exposes different catalog controls; it does not
+reinterpret those physical keys to hide the UX difference.
+`share-locked-edit` holds the generated PE open without write sharing and
+records F3; `share-released-edit` repeats F3 after that lock has been released.
+They distinguish HIEW's sharing-violation dialog from hiewbie's feedback and
+prove that neither side changed the input. Only scenarios present in the
+retained evidence are qualified; the list is not a blanket claim about all
+paths through those modules or every Windows file-lock source.
+
+CI cannot run the licensed side. It instead exercises the same reducer and
+failure rule with generated fake sides:
+
+```sh
+python3 scripts/hem_oracle_pair.py fake --output target/evidence/hem-oracle-fake.json
+```
+
 Install modules as for HIEW, with the folder of the `hiewbie` executable in the
 place of the HIEW folder and modules in a `Hem` folder below it. On Windows,
 put companion DLLs, settings and scripts next to `hiewbie.exe` (for example

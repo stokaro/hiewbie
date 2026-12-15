@@ -304,6 +304,7 @@ function Snapshot([string] $Action, [string] $Screen) {
 }
 
 $process = $null
+$forcedTermination = $false
 $frames = [Collections.Generic.List[object]]::new()
 try {
     $process = Start-Process -FilePath $Binary -ArgumentList (@($Arguments) + @('"' + $Fixture + '"')) -PassThru -NoNewWindow
@@ -332,7 +333,10 @@ try {
             Send-ReferenceKey $action
             if ($process.WaitForExit(300)) { break }
         }
-        if (!$process.HasExited) { $process.Kill() }
+        if (!$process.HasExited) {
+            $forcedTermination = $true
+            $process.Kill()
+        }
         $process.WaitForExit()
     }
 }
@@ -341,6 +345,8 @@ $report = [ordered]@{
     schema_version = 1
     dimensions = [HiewReferenceConsole]::Geometry()[0..1]
     actions = $Actions
+    exit_code = $(if ($null -ne $process) { $process.ExitCode } else { $null })
+    forced_termination = $forcedTermination
     frames = $frames.ToArray()
 } | ConvertTo-Json -Depth 6 -Compress
 if ($Output) {

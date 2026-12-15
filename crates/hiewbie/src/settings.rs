@@ -246,6 +246,7 @@ pub(crate) struct Profile {
     pub(crate) autoload_ordinals: bool,
     pub(crate) restore_mtime: bool,
     pub(crate) code_colors: CodeColors,
+    pub(crate) hem_directory: Option<PathBuf>,
     jump_table: String,
     aliases: Vec<Key>,
 }
@@ -263,6 +264,7 @@ impl Default for Profile {
             autoload_ordinals: false,
             restore_mtime: true,
             code_colors: CodeColors::default(),
+            hem_directory: None,
             jump_table: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".into(),
             aliases: Vec::new(),
         }
@@ -306,6 +308,7 @@ impl Profile {
             autoload_ordinals: value.autoload_ordinals,
             restore_mtime: value.restore_mtime_on_exit,
             code_colors: value.code_colors,
+            hem_directory: value.hem_directory,
             jump_table,
             ..Self::default()
         }
@@ -483,6 +486,10 @@ pub(crate) struct Settings {
     pub(crate) state_path: Option<PathBuf>,
     pub(crate) ini_path: Option<PathBuf>,
     pub(crate) warnings: Vec<String>,
+    /// Informational legacy-INI compatibility diagnostics. Unlike malformed
+    /// configuration errors, these do not prevent `--write-config` from
+    /// migrating the settings that hiewbie can represent.
+    pub(crate) ini_notices: Vec<String>,
 }
 
 impl Settings {
@@ -490,7 +497,7 @@ impl Settings {
         resolve(options, config_path(), state_path()).0
     }
 
-    pub(crate) fn write(options: &Options, path: &Path) -> Result<(), String> {
+    pub(crate) fn write(options: &Options, path: &Path) -> Result<Vec<String>, String> {
         let (settings, mut config, active) = resolve(options, config_path(), state_path());
         if let Some(error) = settings.warnings.first() {
             return Err(error.clone());
@@ -518,7 +525,8 @@ impl Settings {
         config.active = active;
         let bytes = storage::json(&config, MAX_CONFIG_BYTES)?;
         Preferences::parse(&bytes)?;
-        storage::write(path, &bytes, existing.is_some())
+        storage::write(path, &bytes, existing.is_some())?;
+        Ok(settings.ini_notices)
     }
 }
 
@@ -564,8 +572,10 @@ fn resolve(
         .to_owned();
     if config_source.is_none() {
         match hiew_ini::find_settings(options.ini.as_deref()) {
-            Ok(Some((path, value))) => {
+            Ok(Some((path, mut value))) => {
+                value.resolve_relative_paths(&path);
                 settings.ini_path = Some(path);
+                settings.ini_notices.extend(value.import_notices());
                 if options.profile.is_none() {
                     active = "imported".into();
                     config

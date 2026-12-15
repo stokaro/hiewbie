@@ -23,6 +23,9 @@ pub(crate) struct Settings {
     pub(crate) raw_decoder: Decoder,
     pub(crate) text: Text,
     pub(crate) kbd_flush: bool,
+    pub(crate) hem_directory: Option<PathBuf>,
+    recognized_unapplied: Vec<&'static str>,
+    unknown: Vec<String>,
 }
 
 impl Default for Settings {
@@ -37,8 +40,159 @@ impl Default for Settings {
             raw_decoder: Decoder::default(),
             text: Text::default(),
             kbd_flush: false,
+            hem_directory: None,
+            recognized_unapplied: Vec::new(),
+            unknown: Vec::new(),
         }
     }
+}
+
+/// HIEW 8.63 settings present in the owner's reference configuration but not
+/// imported by hiewbie yet. Values are deliberately not retained: the names
+/// are the compatibility inventory, while the private configuration remains
+/// outside the repository and diagnostics.
+const RECOGNIZED_UNAPPLIED: &[&str] = &[
+    "ArmCodeDetection",
+    "AutoCodeSize",
+    "Bar",
+    "Beep",
+    "BgColorCodeLight",
+    "BlockLengthShowAlways",
+    "BlockMode",
+    "CalcBaseNumber",
+    "CodeHighlighting",
+    "ColorBar",
+    "ColorCodeMnemonic",
+    "ColorCodeRegister",
+    "ColorCodeRet",
+    "ColorCodeString",
+    "ColorCurrent",
+    "ColorEdit",
+    "ColorEditOut",
+    "ColorError",
+    "ColorFixup",
+    "ColorHeaderEditBChange",
+    "ColorHeaderEditBold",
+    "ColorHeaderEditChange",
+    "ColorHeaderEditNorm",
+    "ColorHeaderEditWin",
+    "ColorHelp",
+    "ColorHelpBold",
+    "ColorHelpText",
+    "ColorInfoBar",
+    "ColorJumpMarker",
+    "ColorKb",
+    "ColorKbNum",
+    "ColorKbOff",
+    "ColorMacroPlay",
+    "ColorMacroRec",
+    "ColorMain",
+    "ColorMark",
+    "ColorMarkersAutosave",
+    "ColorMenu",
+    "ColorMenuBold",
+    "ColorMenuText",
+    "ColorMsg",
+    "ColorStringsAnsi",
+    "ColorStringsEven",
+    "ColorStringsOdd",
+    "ColorTitle",
+    "ColorWin",
+    "ColorWinBold",
+    "ColorWinInput",
+    "ConfirmDestructiveOperations",
+    "ConfirmExitByEsc",
+    "CursorShapeInvert",
+    "DllNameInComment",
+    "FilelistRereadAlways",
+    "FlistShowHidden",
+    "FlistSizeInK",
+    "FlistSort",
+    "FlistSortReverse",
+    "GetBlockAtCursor",
+    "HexDelimiterChar",
+    "IgnoreDiskError",
+    "KeysOtherNextSwap",
+    "LineEditMode",
+    "MacroDelay",
+    "MacroPath",
+    "MacroStopIfSearchFail",
+    "MinStringLength",
+    "NamesAutosave",
+    "NextFileSaveState",
+    "OpcodeShowBytes",
+    "PackInt3",
+    "PackNops",
+    "ReopenAfterEdit",
+    "RunningOffsetMask",
+    "Savefile",
+    "SavefileAtExit",
+    "ScanStep",
+    "ShortImmed",
+    "ShowOffset",
+    "SignDisplacement",
+    "SignImmediate",
+    "StepCtrlRight",
+    "StringsShowOffset",
+    "SuppressPrepareError",
+    "TargetJumpMarker",
+    "wow64Disable",
+    "XlatTableIndex",
+];
+
+impl Settings {
+    pub(crate) fn import_notices(&self) -> Vec<String> {
+        let mut notices = Vec::new();
+        if !self.recognized_unapplied.is_empty() {
+            notices.push(format_names(
+                "Recognized HIEW INI settings not applied",
+                self.recognized_unapplied.iter().copied(),
+            ));
+        }
+        if !self.unknown.is_empty() {
+            notices.push(format_names(
+                "Unknown HIEW INI settings ignored",
+                self.unknown.iter().map(String::as_str),
+            ));
+        }
+        notices
+    }
+
+    pub(crate) fn resolve_relative_paths(&mut self, ini_path: &Path) {
+        let Some(directory) = self.hem_directory.as_mut() else {
+            return;
+        };
+        if !legacy_path_is_absolute(directory)
+            && let Some(parent) = ini_path.parent()
+        {
+            *directory = parent.join(&*directory);
+        }
+    }
+}
+
+fn legacy_path_is_absolute(path: &Path) -> bool {
+    if path.is_absolute() {
+        return true;
+    }
+    let text = path.as_os_str().to_string_lossy();
+    let bytes = text.as_bytes();
+    text.starts_with('\\')
+        || text.starts_with("//")
+        || (bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'\\' | b'/'))
+}
+
+fn format_names<'a>(heading: &str, names: impl Iterator<Item = &'a str>) -> String {
+    const SHOWN: usize = 6;
+    let names = names.collect::<Vec<_>>();
+    let mut message = format!("{heading}: {}", names[..names.len().min(SHOWN)].join(", "));
+    if names.len() > SHOWN {
+        message.push_str(&format!(" (+{} more)", names.len() - SHOWN));
+    }
+    message.push_str("; see docs/settings.md");
+    message
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -136,8 +290,14 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
     let mut wrap = None;
     let mut tabs = None;
     let mut newline = None;
+    let mut hem_directory = None;
+    let mut recognized_unapplied = Vec::new();
+    let mut unknown = Vec::new();
     for line in lines {
         let entry = line.split(';').next().unwrap_or_default().trim();
+        if entry.is_empty() {
+            continue;
+        }
         let (name, value) = entry
             .split_once('=')
             .map_or((entry, ""), |(name, value)| (name.trim(), value.trim()));
@@ -212,12 +372,32 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
                 _ => return Err("LineFeed requires Auto, CRLF, CR, LF, or NULL"),
             };
             ini_once(&mut newline, mode, "LineFeed may be specified only once")?;
+        } else if name.eq_ignore_ascii_case("HemPath") {
+            let path = value
+                .strip_prefix('"')
+                .and_then(|value| value.strip_suffix('"'))
+                .unwrap_or(value);
+            if path.is_empty() || path.len() > 4096 || path.contains('\0') {
+                return Err("HemPath requires a nonempty path of at most 4096 bytes");
+            }
+            ini_once(
+                &mut hem_directory,
+                PathBuf::from(path),
+                "HemPath may be specified only once",
+            )?;
         } else if name.eq_ignore_ascii_case("ColorCodeNumber") {
             parse_color(&mut number, value)?;
         } else if name.eq_ignore_ascii_case("ColorCodeMemory") {
             parse_color(&mut memory, value)?;
         } else if name.eq_ignore_ascii_case("ColorCodeName") {
             parse_color(&mut code_name, value)?;
+        } else if let Some(canonical) = RECOGNIZED_UNAPPLIED
+            .iter()
+            .find(|candidate| candidate.eq_ignore_ascii_case(name))
+        {
+            push_distinct(&mut recognized_unapplied, canonical);
+        } else {
+            push_distinct_string(&mut unknown, name);
         }
     }
     let defaults = CodeColors::default();
@@ -241,7 +421,22 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             newline: newline.unwrap_or_default(),
             ..Text::default()
         },
+        hem_directory,
+        recognized_unapplied,
+        unknown,
     })
+}
+
+fn push_distinct(target: &mut Vec<&'static str>, value: &'static str) {
+    if !target.iter().any(|item| item.eq_ignore_ascii_case(value)) {
+        target.push(value);
+    }
+}
+
+fn push_distinct_string(target: &mut Vec<String>, value: &str) {
+    if !target.iter().any(|item| item.eq_ignore_ascii_case(value)) {
+        target.push(value.to_owned());
+    }
 }
 
 fn ini_once<T>(slot: &mut Option<T>, value: T, error: &'static str) -> Result<(), &'static str> {
@@ -291,6 +486,22 @@ fn parse_toggle(value: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hiewbie_core::instructions::DecodeMode;
+
+    const APPLIED_REFERENCE_KEYS: &[(&str, &str)] = &[
+        ("AutoloadOrdinals", "Off"),
+        ("ColorCodeMemory", "0x1A"),
+        ("ColorCodeName", "0x1E"),
+        ("ColorCodeNumber", "0x1D"),
+        ("DefaultCodesize", "16"),
+        ("JumpTable", "\"ZQS\""),
+        ("KbdFlush", "Off"),
+        ("LineFeed", "Auto"),
+        ("Mouse", "On"),
+        ("StartMode", "Text"),
+        ("Tab", "Auto"),
+        ("Wrap", "Auto"),
+    ];
 
     #[test]
     fn parses_the_original_header_and_ascii_value_amid_legacy_bytes() {
@@ -304,6 +515,70 @@ mod tests {
                 .jump_table,
             JumpTable::default()
         );
+    }
+
+    #[test]
+    fn inventories_every_key_name_in_the_owner_hiew_863_configuration() {
+        let mut ini = String::from("[HiewIni 5.03]\n");
+        for (name, value) in APPLIED_REFERENCE_KEYS {
+            ini.push_str(&format!("{name} = {value}\n"));
+        }
+        for name in RECOGNIZED_UNAPPLIED {
+            ini.push_str(&format!("{name} = private-value-not-retained\n"));
+        }
+        let settings = parse_settings(ini.as_bytes()).unwrap();
+        assert_eq!(APPLIED_REFERENCE_KEYS.len(), 12);
+        assert_eq!(settings.recognized_unapplied, RECOGNIZED_UNAPPLIED);
+        assert_eq!(
+            APPLIED_REFERENCE_KEYS.len() + settings.recognized_unapplied.len(),
+            98
+        );
+        assert!(settings.unknown.is_empty());
+        assert!(!settings.autoload_ordinals);
+        assert_eq!(settings.code_colors.number, 0x1D);
+        assert_eq!(settings.code_colors.memory, 0x1A);
+        assert_eq!(settings.code_colors.name, 0x1E);
+        assert_eq!(settings.raw_decoder.mode(), Some(DecodeMode::X86_16));
+        assert_eq!(settings.jump_table.return_key(), 'Z');
+        assert_eq!(settings.jump_table.target_keys(), b"QS");
+        assert!(!settings.kbd_flush);
+        assert_eq!(settings.text.newline, Newline::Auto);
+        assert_eq!(settings.text.tabs, None);
+        assert_eq!(settings.text.wrap, None);
+        assert!(settings.mouse);
+        assert_eq!(settings.startup, Some(StartupView::Text));
+    }
+
+    #[test]
+    fn hem_path_is_imported_without_granting_or_loading_any_module() {
+        let settings =
+            parse_settings(b"[HiewIni 5.03]\nHemPath = \"C:\\reference\\Hem\"\n").unwrap();
+        assert_eq!(
+            settings.hem_directory,
+            Some(PathBuf::from(r"C:\reference\Hem"))
+        );
+        assert!(settings.import_notices().is_empty());
+    }
+
+    #[test]
+    fn windows_absolute_hem_paths_remain_absolute_on_every_build_host() {
+        for path in [r"C:\reference\Hem", r"\\server\share\Hem", r"\Hem"] {
+            assert!(legacy_path_is_absolute(Path::new(path)), "{path}");
+        }
+        assert!(!legacy_path_is_absolute(Path::new("Hem")));
+    }
+
+    #[test]
+    fn reports_unapplied_and_unknown_names_without_their_values() {
+        let settings = parse_settings(
+            b"[HiewIni 5.03]\nColorMain = secret-color\nFutureSetting = secret-future\n",
+        )
+        .unwrap();
+        let notices = settings.import_notices();
+        assert_eq!(notices.len(), 2);
+        assert!(notices[0].contains("ColorMain"));
+        assert!(notices[1].contains("FutureSetting"));
+        assert!(!notices.join(" ").contains("secret"));
     }
 
     #[test]

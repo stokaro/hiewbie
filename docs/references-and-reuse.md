@@ -11,6 +11,14 @@ implementation choices; they are not evidence that hiewbie already implements it
   author-documentation evidence, source inventory, known implementation differences,
   25 reference scenarios, and a later Windows observation of selected workflows.
   The original distribution and raw captures remain outside the repository.
+- [Paired HEM oracle runner](../scripts/hem_oracle_pair.py): on the owner's
+  interactive Windows 10 desktop, runs named generated-input scenarios against
+  a privately supplied registered HIEW 8.63 and a candidate hiewbie. The
+  private executable, key, configuration text and values, paths, binary
+  identity, and raw ConPTY frames never enter the repository or CI. Retained
+  evidence is limited to generated-input byte results and independently named
+  semantic screen states. CI uses the generated `fake` pair to check the same
+  reducer and mandatory byte-oracle failure rule without HIEW.
 - [Official HIEW site](https://www.hiew.ru/): console HIEW VIII is the primary
   product reference. Hiewix is a separate WinAPI presentation.
 - [Hiew Documentation Project](https://taviso.github.io/hiewdocs/index.htm):

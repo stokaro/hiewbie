@@ -1963,7 +1963,12 @@ fn main() -> ExitCode {
         Ok(Invocation::WriteConfig(options)) => settings::Settings::write(
             &options,
             options.write.as_deref().expect("write destination"),
-        ),
+        )
+        .map(|notices| {
+            for notice in notices {
+                eprintln!("hiewbie: {}", terminal::escaped_text(&notice));
+            }
+        }),
         Ok(Invocation::Run(options)) => run(*options),
         Ok(Invocation::Recovery { action, source }) => run_recovery(action, &source),
         Err(error) => Err(error),
