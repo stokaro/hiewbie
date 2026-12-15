@@ -35,6 +35,7 @@ VARIANTS = (
     "dosprog-block",
     "dosprog-bl-md5",
     "dosprog-mbytes2",
+    "dosprog-pe-split",
     "taviso-kiewtai",
     "hiew-sdk-samples",
 )
@@ -149,6 +150,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                 ("--mode", "hex", "--hem-answer", "text:orig.bin", "--hem-answer",
                  "text:orig.bin.CRK", "--hem-answer", "text:Differences between orig.bin and data.bin",
                  "--hem-answer", "Esc"), "data.bin"),
+        Profile("dosprog-pe-split", "split PE32 into six sibling output files",
+                (("PE_SPLIT.HEM", variants / "dosprog-pe-split/PE_SPLIT.HEM"),),
+                ("--mode", "code", "--hem-answer", "1", "--hem-answer", "Esc"), "pe.exe"),
         Profile("taviso-kiewtai-pe", "MicrosoftPe parser over the generated two-section PE32 input",
                 (("kiewtai.hem", variants / "taviso-kiewtai/kiewtai.hem"),),
                 ("--mode", "hex", "--hem-answer", "69", "--hem-answer", "Esc",
@@ -184,6 +188,15 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
         expected = ["00000010: 4A 10", "00000020: 7A 20", "00000030: 6A 30"]
         if any(line not in text for line in expected):
             raise ValueError(f"{profile.name}: the report does not contain the three expected differences")
+    if profile.name == "dosprog-pe-split":
+        oracle = json.loads((ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())
+        scenario = next(item for item in oracle["scenarios"] if item["name"] == "pe-split")
+        if sha256((work / "pe.exe").read_bytes()) != scenario["input_after"]["sha256"]:
+            raise ValueError(f"{profile.name}: the input changed")
+        for item in scenario["written"]:
+            output = work / item["name"]
+            if not output.is_file() or output.stat().st_size != item["size"] or sha256(output.read_bytes()) != item["sha256"]:
+                raise ValueError(f"{profile.name}: {item['name']} differs from licensed HIEW 8.63")
     if profile.name == "taviso-kiewtai-pe":
         if len(report.get("labels") or []) != 93 or len(report.get("colors") or []) != 92:
             raise ValueError(f"{profile.name}: expected 93 labels and 92 colors")
@@ -205,6 +218,24 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     (work / "orig.bin").write_bytes(reference.original_for_crack())
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
+    if profile.name == "dosprog-pe-split":
+        # A canceled invocation must not publish any of the six outputs. The
+        # successful replay below then exercises a clean successor process.
+        environment = os.environ.copy()
+        environment["HIEWBIE_HEM_HOST"] = str(host)
+        canceled = subprocess.run(
+            [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json",
+             "--mode", "code", "--hem-answer", "Esc", str(target)],
+            cwd=work, env=environment, capture_output=True, timeout=300,
+        )
+        canceled_report = json.loads(canceled.stdout)
+        outputs = ("dosstub.bin", "pe.exe.pe", "section0.bin", "section1.bin",
+                   "section2.bin", "section3.bin")
+        if (canceled.returncode != 0 or canceled_report.get("result", 0) >= 0
+                or not canceled_report.get("error")
+                or target.read_bytes() != inputs[profile.input_name]
+                or any((work / name).exists() for name in outputs)):
+            raise ValueError(f"{profile.name}: cancel changed the source or published an output")
     trace = work / f"{profile.name}.trace"
     command = [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json"]
     for peer, _ in profile.modules[1:]:

@@ -76,9 +76,9 @@ allowlist and reports unlisted services, unknown shim references, malformed
 syscall stacks, and an exhausted scheduler as stable machine errors instead of
 entering incomplete handlers or panicking. Every validated original module
 receives the same restricted HEM and Win32 service union; a file name or
-artifact identity grants no additional authority. Ten exact public identities
+artifact identity grants no additional authority. Eleven exact public identities
 separately carry qualification evidence for PeEntryPointHere 1.05, XorBlock
-1.00, five dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
+1.00, six dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
 pair. The fork also exposes bounded clipboard allocations to the host without
 giving the guest access to the native clipboard. A separate generated fixture
 profile adds only the 27 deterministic compiler-runtime services its regression

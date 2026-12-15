@@ -47,8 +47,8 @@ implementation choices; they are not evidence that hiewbie already implements it
   restricted policy before entering a handler. Artifact identity does not
   select an allowlist: every validated PE32 x86 HEM image gets the same checked
   HEM gateway, safe Win32 shim union, resource ceilings, and host-authority
-  denials. Ten exact identities separately carry qualification evidence for
-  PeEntryPointHere, XorBlock, five dosprog modules, Kiewtai, and the SDK
+  denials. Eleven exact identities separately carry qualification evidence for
+  PeEntryPointHere, XorBlock, six dosprog modules, Kiewtai, and the SDK
   Sample1/Sample2 pair; other validated images are explicitly best effort.
   The fork also exposes bounded guest clipboard allocations to the
   child host without granting the guest access to the native clipboard, and

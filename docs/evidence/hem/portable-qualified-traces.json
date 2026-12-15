@@ -257,6 +257,42 @@
         "win32\tkernel32/thread\tTlsSetValue"
       ]
     },
+    "dosprog-pe-split": {
+      "artifacts": [
+        {
+          "name": "PE_SPLIT.HEM",
+          "sha256": "d307294f445e5c64d3e2fbc063d4d6abea6ce33970bf9f4ae9ab4598e330a670"
+        }
+      ],
+      "scenario": "split PE32 into six sibling output files",
+      "trace": [
+        "hem\tPE_SPLIT.HEM\texecution\tGetData",
+        "hem\tPE_SPLIT.HEM\texecution\tGetString",
+        "hem\tPE_SPLIT.HEM\texecution\tMenu",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/file\tWriteFile",
+        "win32\tkernel32/file/fs\tDeleteFileA",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tCloseHandle",
+        "win32\tkernel32/misc\tGetLastError",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/nls\tMultiByteToWideChar"
+      ]
+    },
     "taviso-kiewtai-pe": {
       "artifacts": [
         {

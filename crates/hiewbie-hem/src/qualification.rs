@@ -14,13 +14,14 @@ pub enum QualifiedModule {
     DosprogBlockMd5100,
     DosprogMbytes2100,
     DosprogCrack004a,
+    DosprogPeSplit100,
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -28,6 +29,7 @@ impl QualifiedModule {
         Self::DosprogBlockMd5100,
         Self::DosprogMbytes2100,
         Self::DosprogCrack004a,
+        Self::DosprogPeSplit100,
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
@@ -51,6 +53,7 @@ impl QualifiedModule {
             Self::DosprogBlockMd5100 => "dosprog BL_MD5 1.00",
             Self::DosprogMbytes2100 => "dosprog MBYTES2 1.00",
             Self::DosprogCrack004a => "dosprog CRACK 0.004a",
+            Self::DosprogPeSplit100 => "dosprog PE_SPLIT 1.00",
             Self::Kiewtai050 => "Kiewtai 0.5",
             Self::SdkSample1120 => "HEM SDK Sample1 1.20",
             Self::SdkSample201 => "HEM SDK Sample2 1.01",
@@ -67,6 +70,7 @@ impl QualifiedModule {
             Self::DosprogBlockMd5100 => "BL_MD5.HEM",
             Self::DosprogMbytes2100 => "MBYTES2.HEM",
             Self::DosprogCrack004a => "CRACK.HEM",
+            Self::DosprogPeSplit100 => "PE_SPLIT.HEM",
             Self::Kiewtai050 => "kiewtai.hem",
             Self::SdkSample1120 => "Sample1.hem",
             Self::SdkSample201 => "Sample2.hem",
@@ -110,6 +114,11 @@ impl QualifiedModule {
                 0xDE, 0xCA, 0xFC, 0xB5, 0xB7, 0x25, 0x4A, 0xFA, 0xBC, 0x44, 0x35, 0x37, 0x72, 0xFE,
                 0x22, 0xE0, 0x45, 0x32, 0xD8, 0x94, 0x30, 0x45, 0xFC, 0x05, 0xB1, 0x49, 0x72, 0x5A,
                 0xB5, 0x2B, 0xB6, 0x7A,
+            ],
+            Self::DosprogPeSplit100 => &[
+                0xD3, 0x07, 0x29, 0x4F, 0x44, 0x5E, 0x5C, 0x64, 0xD3, 0xE2, 0xFB, 0xC0, 0x63, 0xD4,
+                0xD6, 0xAB, 0xEA, 0x6C, 0xE3, 0x39, 0x70, 0xBF, 0x9F, 0x4A, 0xE9, 0xAB, 0x45, 0x98,
+                0xE3, 0x30, 0xA6, 0x70,
             ],
             Self::Kiewtai050 => &[
                 0xDE, 0xFA, 0x2C, 0xB1, 0xAC, 0xD2, 0xCC, 0x71, 0xFF, 0x94, 0x48, 0x3F, 0x3F, 0x65,
