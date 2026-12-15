@@ -3898,7 +3898,7 @@ mod tests {
     #[test]
     #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
     fn generated_fixture_registers_through_the_portable_runtime() {
-        const MENU_LINES: usize = 26;
+        const MENU_LINES: usize = 27;
         let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
             .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
         let bytes = std::fs::read(path).expect("read the generated HEM fixture");
@@ -3973,8 +3973,12 @@ mod tests {
             assert_eq!(lines.first().map(String::as_str), Some("XOR the block"));
             assert_eq!(lines.get(24).map(String::as_str), Some("Ask twice"));
             assert_eq!(
-                lines.last().map(String::as_str),
+                lines.get(25).map(String::as_str),
                 Some("Create a report file")
+            );
+            assert_eq!(
+                lines.last().map(String::as_str),
+                Some("Probe an ungranted file")
             );
             assert!(matches!(
                 record.requests[3],
