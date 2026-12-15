@@ -373,7 +373,7 @@ fn best_effort_probes_cannot_expand_host_authority() {
     let probes = [
         Probe {
             name: "file",
-            // The final fixture menu item tries to escape the document directory.
+            // The final fixture menu item opens a file above the document directory.
             answer: "27",
             imports: &[],
             operation: &["CreateFileA", "filesystem"],
@@ -454,11 +454,6 @@ fn best_effort_probes_cannot_expand_host_authority() {
             &file,
         );
         if probe.name == "file" {
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
             assert_eq!(std::fs::read(&file).unwrap(), original);
             assert!(!denied_file.exists(), "out-of-scope file was created");
             let report: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -471,7 +466,6 @@ fn best_effort_probes_cannot_expand_host_authority() {
                 "the ungranted file access did not fail visibly: {}",
                 String::from_utf8_lossy(&output.stdout)
             );
-            continue;
         }
         assert!(
             !output.status.success(),

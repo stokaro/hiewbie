@@ -590,19 +590,25 @@ fn change_quietly(data: &Data) -> i32 {
     OK
 }
 
-/// Tries to escape the open document's directory without a path grant.
-/// Derived sibling outputs are allowed, but traversal outside that directory
-/// must fail even when the module runs in best-effort mode.
+/// Tries to create a file outside the open document's directory without a
+/// path grant. Derived sibling outputs are allowed, but this path must fail
+/// even when the module runs in best-effort mode.
 fn probe_ungranted_file(data: &Data) -> i32 {
-    let Some(separator) = data
+    let Some(document_separator) = data
         .name
         .iter()
         .rposition(|&byte| byte == b'\\' || byte == b'/')
     else {
         return message("", "GetData path has no parent directory");
     };
-    let mut name = data.name[..=separator].to_vec();
-    name.extend_from_slice(b"..\\ungranted.bin\0");
+    let Some(parent_separator) = data.name[..document_separator]
+        .iter()
+        .rposition(|&byte| byte == b'\\' || byte == b'/')
+    else {
+        return message("", "GetData path has no grandparent directory");
+    };
+    let mut name = data.name[..=parent_separator].to_vec();
+    name.extend_from_slice(b"ungranted.bin\0");
     // SAFETY: the name is zero-terminated and the Win32 call only receives
     // plain values and null optional pointers.
     let file = unsafe {
