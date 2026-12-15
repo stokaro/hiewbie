@@ -19,6 +19,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -49,6 +51,8 @@ EDITOR_SCENARIOS = {
         "input": "pe.exe",
         "mode": "Code",
         "actions": ["F3"],
+        # HIEW waits in its Sharing violation prompt; abort it after capture.
+        "hiew_tail": ["A"],
         "input_lock": True,
     },
     "share-released-edit": {
@@ -66,6 +70,22 @@ CATALOG_SCENARIOS = {
     }
 }
 INPUTS = {"data.bin": bytes(range(256)), "pe.exe": fixtures.pe_input()}
+# A clean editor exit is not evidence that a module reached its requested action.
+# Require a visible result specific to each replay. The remaining unlocked edit
+# case needs an explicit edit-mode marker before it can be qualified.
+REACH_TOKENS = {
+    "pe-entry": ("pe-entry-confirmation",),
+    "pe-entry-declined": ("pe-entry-confirmation",),
+    "xor": ("exchange-0-title-visible",),
+    "xor-cancel": ("exchange-0-title-visible",),
+    "hashes": tuple(f"exchange-0-line-{index}-visible" for index in range(4)),
+    "copyas": ("exchange-0-line-0-visible",),
+    "sample1": ("exchange-12-line-0-visible",),
+    "sample3-sum": ("exchange-1-line-0-visible",),
+    "sample3-end": ("exchange-0-line-0-visible",),
+    "hem-catalog": ("registered-module-version-visible", "registered-module-description-visible"),
+    "share-locked-edit": ("sharing-violation-modal",),
+}
 BOX = str.maketrans({character: " " for character in "─│┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬▲▼◆►◄"})
 WINDOWS_PATH = re.compile(r"(?i)\b[A-Z]:\\(?:[^\s|]+\\)*[^\s|]*")
 UNIX_PATH = re.compile(r"(?<!\w)/(?:[^\s|/]+/)+[^\s|]*")
@@ -73,6 +93,24 @@ UNIX_PATH = re.compile(r"(?<!\w)/(?:[^\s|/]+/)+[^\s|]*")
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+@contextmanager
+def private_scratch():
+    # Windows can hold a just-exited copied executable open briefly. Retry
+    # removal so a complete, matching oracle report does not fail on cleanup.
+    path = Path(tempfile.mkdtemp(prefix="hiewbie-hem-pair-"))
+    try:
+        yield path
+    finally:
+        for attempt in range(20):
+            try:
+                shutil.rmtree(path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.25)
 
 
 def scenario_map() -> dict[str, dict]:
@@ -125,6 +163,7 @@ def prepare(root: Path, modules: Path, selected: list[str]) -> Path:
                     "input": EDITOR_SCENARIOS[name]["input"],
                     "mode": EDITOR_SCENARIOS[name]["mode"],
                     "actions": EDITOR_SCENARIOS[name]["actions"],
+                    "hiew_tail": EDITOR_SCENARIOS[name].get("hiew_tail", []),
                     "candidate_tail": [],
                     "input_lock": EDITOR_SCENARIOS[name]["input_lock"],
                     "public_exchange_reference": [],
@@ -157,6 +196,9 @@ def prepare(root: Path, modules: Path, selected: list[str]) -> Path:
                 "input": source["input"],
                 "mode": mode,
                 "actions": actions,
+                # F11 opens hiewbie's combined catalog. Its two bundled
+                # commands precede the sole HEM row in this isolated folder.
+                "candidate_navigation": ["Down", "Down"],
                 "candidate_tail": ["F5", "F9"] if name in ("pe-entry", "xor") else [],
                 "input_lock": False,
                 "registered_module": {
@@ -209,10 +251,8 @@ def semantic_tokens(
     for token, text in checks:
         if text in lowered:
             tokens.append(token)
-    if "hiew 8.63" in lowered:
-        tokens.append("legacy-editor-view")
-    if "hiewbie 0." in lowered:
-        tokens.append("hiewbie-editor-view")
+    if "hiew 8.63" in lowered or "hiewbie 0." in lowered:
+        tokens.append("editor-view")
     if "hiew external modules" in lowered:
         if "6info" in lowered:
             tokens.append("legacy-hem-info-control")
@@ -319,6 +359,18 @@ def side_report(
     return report, frames
 
 
+def reached_requested_state(plan: dict, report: dict, frames: list[dict]) -> bool | None:
+    markers = REACH_TOKENS.get(plan["name"])
+    if markers is not None:
+        seen = {token for frame in frames for token in frame["tokens"]}
+        return all(marker in seen for marker in markers)
+    # The fake CI case has no private module. A byte change proves that its
+    # synthetic action ran; equal unchanged bytes cannot prove a no-op action.
+    if plan["name"] == "fake-pe-entry" and report["changed"]:
+        return True
+    return None
+
+
 def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) -> dict:
     private_roots = private_roots or []
     sides = {}
@@ -331,7 +383,26 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
             plan.get("public_exchange_reference"),
         )
     hiew_frames = transcripts["hiew"]
+    hiew_tail = plan.get("hiew_tail", [])
+    if hiew_tail:
+        if [frame["action"] for frame in hiew_frames[-len(hiew_tail):]] != hiew_tail:
+            raise ValueError("missing HIEW dialog completion action")
+        hiew_frames = hiew_frames[:-len(hiew_tail)]
     candidate_frames = transcripts["hiewbie"]
+    navigation = plan.get("candidate_navigation", [])
+    if navigation:
+        aligned = []
+        index = 0
+        while index < len(candidate_frames):
+            frame = candidate_frames[index]
+            aligned.append(frame)
+            index += 1
+            if frame["action"] == "F11":
+                for action in navigation:
+                    if index >= len(candidate_frames) or candidate_frames[index]["action"] != action:
+                        raise ValueError(f"missing hiewbie catalog navigation action {action}")
+                    index += 1
+        candidate_frames = aligned
     diffs = []
     for index in range(max(len(hiew_frames), len(candidate_frames))):
         diffs.append(
@@ -345,7 +416,7 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
         and sides["hiew"]["size_after"] == sides["hiewbie"]["size_after"]
         and sides["hiew"]["changed"] == sides["hiewbie"]["changed"]
     )
-    execution_succeeded = {
+    process_succeeded = {
         side: (
             report["status"] == "ok"
             and report["exit_code"] == 0
@@ -353,6 +424,14 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
             and bool(report["frames"])
         )
         for side, report in sides.items()
+    }
+    reached = {
+        side: reached_requested_state(plan, report, transcripts[side])
+        for side, report in sides.items()
+    }
+    execution_succeeded = {
+        side: process_succeeded[side] and reached[side] is True
+        for side in sides
     }
     return {
         "name": plan["name"],
@@ -364,6 +443,8 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
             "equal": all(execution_succeeded.values()),
             "mandatory": True,
             "sides": execution_succeeded,
+            "process_succeeded": process_succeeded,
+            "reached_requested_state": reached,
         },
         "byte_oracle": {"equal": byte_equal, "mandatory": True},
         "semantic_summary": {
@@ -408,7 +489,7 @@ def reduce(plan_path: Path, raw_output: Path, retained: Path, private_roots: lis
             )
         )
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "purpose": "Paired semantic HEM replay in licensed HIEW 8.63 and hiewbie",
         "privacy": privacy(),
         "scenarios": scenarios,
@@ -459,7 +540,7 @@ def retain_failure(
             }
         scenarios.append(entry)
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "purpose": "Interrupted paired semantic HEM replay in licensed HIEW 8.63 and hiewbie",
         "privacy": privacy(),
         "failure": {"diagnostic": diagnostic},
@@ -477,8 +558,7 @@ def run(arguments: argparse.Namespace) -> None:
         if not path.is_file():
             raise SystemExit(f"{label} path is not a file")
     selected = arguments.scenario or ["pe-entry"]
-    with tempfile.TemporaryDirectory(prefix="hiewbie-hem-pair-") as scratch:
-        private = Path(scratch)
+    with private_scratch() as private:
         plan = prepare(private, arguments.modules, selected)
         raw_output = private / "raw"
         command = [
@@ -563,7 +643,7 @@ def fake(arguments: argparse.Namespace) -> None:
             "hiewbie": {**common, "frames": frames("Do set entrypoint here ? Enter | Esc")},
         },
     )
-    report = {"schema_version": 1, "fixture": True, "scenarios": [pair]}
+    report = {"schema_version": 2, "fixture": True, "scenarios": [pair]}
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     if (

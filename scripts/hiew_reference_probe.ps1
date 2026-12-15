@@ -303,11 +303,38 @@ function Snapshot([string] $Action, [string] $Screen) {
     }
 }
 
+function Quote-NativeArgument([string] $Value) {
+    $result = '"'
+    $slashes = 0
+    foreach ($character in $Value.ToCharArray()) {
+        if ($character -eq '\') {
+            ++$slashes
+        } elseif ($character -eq '"') {
+            $result += ('\' * (2 * $slashes + 1)) + '"'
+            $slashes = 0
+        } else {
+            $result += ('\' * $slashes) + $character
+            $slashes = 0
+        }
+    }
+    return $result + ('\' * (2 * $slashes)) + '"'
+}
+
 $process = $null
 $forcedTermination = $false
 $frames = [Collections.Generic.List[object]]::new()
 try {
-    $process = Start-Process -FilePath $Binary -ArgumentList (@($Arguments) + @('"' + $Fixture + '"')) -PassThru -NoNewWindow
+    # Windows PowerShell 5.1 returns a Process with ExitCode=$null for a
+    # manually waited Start-Process -PassThru child. Process.Start retains the
+    # real exit code while still allowing us to replay keys before it exits.
+    $startInfo = New-Object Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $Binary
+    $startInfo.Arguments = ((@($Arguments) + @($Fixture) | ForEach-Object {
+        Quote-NativeArgument $_
+    }) -join ' ')
+    $startInfo.WorkingDirectory = (Get-Location).Path
+    $startInfo.UseShellExecute = $false
+    $process = [Diagnostics.Process]::Start($startInfo)
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
         Start-Sleep -Milliseconds 50

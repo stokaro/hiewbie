@@ -224,12 +224,13 @@ APT checks the indexes against the signed metadata and verifies packages
 against those indexes. The first APT invocation uses HTTPS with the CA bundle
 mounted from a digest-pinned Alpine 3.25.0 build stage.
 The same installation step installs Ubuntu's `ca-certificates` package for
-subsequent connections. The MIT mirror, the Ubuntu archive, and Ubuntu Snapshot
-can each supply verified indexes and packages. Each fallback to the next mirror
-uses one APT retry, so the package installation allows eight retries. A pinned
-package that `noble-updates` has replaced is then still fetched from Ubuntu
-Snapshot. With two retries APT stopped after the MIT mirror and the archive
-returned 404. A transfer that stalls mid-file does not trip APT's timeout,
+subsequent connections. The Ubuntu archive, Ubuntu Snapshot, and the MIT mirror
+can each supply verified indexes and packages. The archive is tried first;
+Snapshot supplies a pinned package that `noble-updates` has since replaced,
+and the MIT mirror is the last fallback. The MIT mirror stalled the FreeBSD
+and RISC-V builder jobs on 2026-12-15. Each fallback to the next mirror uses
+one APT retry, so the package installation allows eight retries. A transfer
+that stalls mid-file does not trip APT's timeout,
 so each package download pass is limited to five minutes, and up to two
 more passes resume partial files. Ubuntu Ports supplies the RISC-V guest
 packages. The build stops
