@@ -18,7 +18,7 @@ fn invoke(directory: &Path, arguments: &[&str]) -> Output {
 fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
-    let ini = b"[HiewIni 5.03]\r\nStartMode=Code\r\nDefaultCodeSize=16\r\nKbdFlush=On\r\nJumpTable=\"ZQS\"\r\nWrap=On\r\nTab=Off\r\nLineFeed=LF\r\n";
+    let ini = b"[HiewIni 5.03]\r\nStartMode=Code\r\nDefaultCodeSize=16\r\nKbdFlush=On\r\nJumpTable=\"ZQS\"\r\nWrap=On\r\nTab=Off\r\nLineFeed=LF\r\nHemPath=\"C:\\reference\\Hem\"\r\nColorMain=private-value\r\nFutureSetting=private-future\r\n";
     std::fs::write(root.join("source.ini"), ini).unwrap();
     let first = invoke(
         root,
@@ -34,9 +34,15 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
         "{}",
         String::from_utf8_lossy(&first.stderr)
     );
+    let diagnostics = String::from_utf8_lossy(&first.stderr);
+    assert!(diagnostics.contains("ColorMain"));
+    assert!(diagnostics.contains("FutureSetting"));
+    assert!(!diagnostics.contains("private-value"));
+    assert!(!diagnostics.contains("private-future"));
     let json: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join("settings.json")).unwrap()).unwrap();
     let imported = &json["profiles"]["imported"];
+    assert_eq!(imported["hem_directory"], "C:\\reference\\Hem");
     assert_eq!(json["version"], 1);
     assert_eq!(json["active"], "imported");
     assert_eq!(imported["startup"], "code");

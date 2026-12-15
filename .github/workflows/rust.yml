@@ -556,6 +556,12 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_native_encoding*.py' -v
       - name: Check the HIEW comparison plan against its record
         run: python3 -m unittest discover -s scripts -p 'test_hem_hiew_reference.py' -v
+      - name: Check the paired HIEW oracle and settings inventory offline
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_hem_oracle_pair.py' -v
+          python3 -m unittest discover -s scripts -p 'test_check_hiew_settings_inventory.py' -v
+          python3 scripts/check_hiew_settings_inventory.py
+          python3 scripts/hem_oracle_pair.py fake --output target/evidence/hem-oracle-fake.json
       - name: Check the HEM corpus manifest and commands offline
         run: python3 -m unittest discover -s scripts -p 'test_hem_corpus.py' -v
       - name: Check the HEM corpus runner and its report offline

@@ -97,6 +97,7 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
       "text": {"encoding": "utf-8", "newline": "lf", "wrap": true, "tabs": false},
       "kbd_flush": false,
       "remember_position": true,
+      "hem_directory": "C:/Tools/Hiew/Hem",
       "jump_table": "ZQS",
       "aliases": [
         {"context": "hex-view", "key": "Alt+Shift+F2", "command": "navigate.open-goto"},
@@ -161,6 +162,9 @@ retains the warning, and headless HEM output includes it in `notes`.
   `null` to use detection. Text's ordinary in-session controls still work.
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.
+- `hem_directory` names the folder that F11 scans for original `.hem` modules.
+  Omit it to use the `Hem` folder beside the hiewbie executable. A relative
+  path is resolved by the operating system when the folder is scanned.
 - `jump_table` holds 1 to 36 distinct ASCII alphanumeric keys. The first
   returns from a Decode branch. Subsequent keys label the visible targets.
 - `kbd_flush` and `remember_position` default to false.
@@ -194,11 +198,13 @@ An unrelated file, INI source, or selected state destination is refused.
 
 ## INI import and typeahead
 
-hiewbie supports the following fields under the `[HiewIni 5.03]` header.
+hiewbie imports the following fields under the `[HiewIni 5.03]` header.
 
 - `StartMode`, `DefaultCodeSize`, `Wrap`, `Tab`, `LineFeed`, and `KbdFlush`.
 - `JumpTable`, `Mouse`, `AutoloadOrdinals`, `RestoreMtime`, and
   `ColorCodeNumber`, `ColorCodeMemory`, `ColorCodeName`.
+- `HemPath`, which becomes the profile's `hem_directory` and controls the
+  original HEM module folder in F11.
 
 To convert an INI file into a version 1 profile, run this command.
 
@@ -206,11 +212,39 @@ To convert an INI file into a version 1 profile, run this command.
 hiewbie /INI=./hiew8.ini --write-config ./settings.json
 ```
 
-The migration writes a native `imported` profile and preserves the INI.
-Other INI directives are ignored, including architecture auto-detection
-toggles, legacy state-file directives, undocumented palette entries, and
-macros. Existing translation table discovery remains separate. hiewbie does
-not read or rewrite proprietary state or macro files.
+The migration writes a native `imported` profile and preserves the INI. A
+selected INI supplies that profile only when `--profile` is absent. An explicit
+profile selects that saved or built-in profile instead; the command-line
+startup, mode, decoder, theme, and keyboard options still win for the current
+launch as described above. `HemPath` affects only F11 discovery and does not
+grant a module permission to execute.
+
+The owner's supplied HIEW 8.63 configuration contains 98 distinct key names.
+The [sanitized inventory](evidence/hiew-8.63-settings-inventory.json) retains
+only those names and one of four dispositions:
+
+| Disposition | Meaning |
+| --- | --- |
+| `exact` | The value is imported and covered by behavioral tests. |
+| `additive-equivalent` | Hiewbie has a related safe or accessible control, but that original value is not imported yet. |
+| `intentional-difference` | Hiewbie keeps its transaction, recovery, bounded-work, or terminal-ownership behavior instead of adopting the switch. |
+| `unsupported` | No compatible setting is available; the key is recognized but inert. |
+
+Recognized but unapplied keys produce a name-only startup notice and remain
+owned by [#638](https://github.com/stokaro/hiewbie/issues/638). Unknown keys
+produce a separate name-only notice. Neither notice contains the value. They
+do not make an otherwise valid migration fail, so the exact fields are still
+materialized. Malformed values of fields that hiewbie does import remain an
+error. Existing translation-table discovery remains separate. Hiewbie does
+not read or rewrite proprietary state or macro files, and the repository does
+not retain the owner's configuration text, values, path, file identity, or
+license material.
+
+`HemPath` is imported as the original HEM discovery directory even when that
+key was absent from the owner's supplied configuration. A relative value is
+resolved beside the explicitly selected INI. A Windows absolute or UNC value
+is preserved during cross-platform migration. Importing the directory grants
+and runs no module; the ordinary per-file HEM consent remains mandatory.
 
 `KbdFlush=On` or `--kbd-flush on` discards already queued ordinary keypresses
 after processing a key, using the terminal event queue. A lone key still
@@ -255,6 +289,10 @@ python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 The versioned configuration, migration, and recovery cases are in
 [`settings_cli.rs`](../crates/hiewbie/tests/settings_cli.rs) and the
 [settings module tests](../crates/hiewbie/src/settings/tests.rs). The
+[settings inventory checker](../scripts/check_hiew_settings_inventory.py)
+proves that every sanitized owner key is either imported or explicitly
+recognized, and can compare a private INI by key name without printing its
+path or values. The
 [palette tests](../crates/hiewbie/src/terminal/palette.rs) measure each
 semantic role and check the glyph and emphasis. The native PTY replay applies
 the same byte edit and rejected Goto under all three themes, exercises both

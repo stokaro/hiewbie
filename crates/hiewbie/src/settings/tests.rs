@@ -68,6 +68,51 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
 }
 
 #[test]
+fn explicit_profile_wins_over_ini_values_but_keeps_name_only_notices() {
+    let dir = tempfile::tempdir().unwrap();
+    let ini = dir.path().join("hiew8.ini");
+    std::fs::write(
+        &ini,
+        "[HiewIni 5.03]\nStartMode=Code\nHemPath=private-hem\nColorMain=secret-value\n",
+    )
+    .unwrap();
+    let (settings, _, active) = resolve(
+        &Options {
+            ini: Some(ini),
+            profile: Some("classic".into()),
+            ..Default::default()
+        },
+        None,
+        None,
+    );
+    assert_eq!(active, "classic");
+    assert_eq!(settings.profile.startup, None);
+    assert_eq!(settings.profile.hem_directory, None);
+    assert_eq!(settings.ini_notices.len(), 1);
+    assert!(settings.ini_notices[0].contains("ColorMain"));
+    assert!(!settings.ini_notices[0].contains("secret-value"));
+}
+
+#[test]
+fn imported_relative_hem_path_is_resolved_beside_the_ini() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("configuration");
+    std::fs::create_dir(&config).unwrap();
+    let ini = config.join("hiew8.ini");
+    std::fs::write(&ini, "[HiewIni 5.03]\nHemPath=Hem\n").unwrap();
+    let (settings, _, active) = resolve(
+        &Options {
+            ini: Some(ini),
+            ..Default::default()
+        },
+        None,
+        None,
+    );
+    assert_eq!(active, "imported");
+    assert_eq!(settings.profile.hem_directory, Some(config.join("Hem")));
+}
+
+#[test]
 fn portable_hem_resources_round_trip_and_validate_artifact_overrides() {
     let identity = "abababababababababababababababababababababababababababababababab";
     let configured = VALID.replace(

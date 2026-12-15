@@ -256,7 +256,7 @@ fn run_session(
     >,
 ) -> io::Result<()> {
     let SessionIo { writer, mut poll } = transport;
-    for warning in &settings.warnings {
+    for warning in settings.warnings.iter().chain(&settings.ini_notices) {
         eprintln!("hiewbie: {}", escaped_text(warning));
     }
     let mut guard = TerminalGuard::enter(settings.profile.mouse)?;
@@ -312,7 +312,11 @@ fn run_session(
     ui.extension_directory = crate::settings::extension_directory();
     ui.extension_grants_path = crate::settings::extension_grants_path();
     ui.extension_data_directory = crate::settings::extension_data_directory();
-    ui.hem.directory = hem::default_directory();
+    ui.hem.directory = settings
+        .profile
+        .hem_directory
+        .clone()
+        .or_else(hem::default_directory);
     ui.hem.grants_path = crate::settings::hem_grants_path();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
@@ -331,8 +335,14 @@ fn run_session(
         }
     }
     ui.state_enabled = state_path.is_some();
-    if !settings.warnings.is_empty() {
-        ui.notice(escaped_text(&settings.warnings.join(" | ")));
+    let startup_notices = settings
+        .warnings
+        .iter()
+        .chain(&settings.ini_notices)
+        .cloned()
+        .collect::<Vec<_>>();
+    if !startup_notices.is_empty() {
+        ui.notice(escaped_text(&startup_notices.join(" | ")));
     }
     if startup_macro.is_some() {
         ui.start_macro_replay(startup_macro)
