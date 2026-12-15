@@ -982,6 +982,16 @@ def write_inputs(folder: Path) -> None:
         (folder / name).write_bytes(data)
 
 
+def input_after(path: Path) -> dict:
+    """Record bytes and file time on the same terms as the Windows runner."""
+    from datetime import datetime, timezone
+
+    data = path.read_bytes()
+    modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    return {"size": len(data), "sha256": corpus.sha256(data),
+            "modified_utc": modified.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
 def kit(target: Path, output: Path, cache: Path) -> Path:
     folders = prepared_variants(cache)
     variants = {variant["id"]: variant for variant in manifest()["variants"]}
@@ -1069,7 +1079,7 @@ def local(arguments: argparse.Namespace) -> None:
             done = subprocess.run(command, cwd=work, capture_output=True, timeout=300)
             (directory / "report.json").write_bytes(done.stdout)
             (directory / "stderr.txt").write_bytes(done.stderr)
-            after = (work / record["input"]).read_bytes()
+            after = input_after(work / record["input"])
             files = []
             for path in sorted(work.rglob("*")):
                 if path.is_file() and path.name not in {record["input"], *record["extras"]}:
@@ -1078,7 +1088,7 @@ def local(arguments: argparse.Namespace) -> None:
                     shutil.copyfile(path, target)
                     files.append("work/" + path.relative_to(work).as_posix())
             meta = {"name": record["name"], "exit_code": done.returncode,
-                    "input_after": {"size": len(after), "sha256": corpus.sha256(after)}, "files": files}
+                    "input_after": after, "files": files}
             try:
                 report = json.loads(done.stdout)
             except (UnicodeDecodeError, ValueError):

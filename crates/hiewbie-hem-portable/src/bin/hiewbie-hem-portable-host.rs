@@ -661,6 +661,20 @@ fn run() -> ExitCode {
                                     return ExitCode::from(PROTOCOL_FAILURE);
                                 }
                             }
+                            for output in loaded.take_file_time_outputs() {
+                                if channel
+                                    .borrow_mut()
+                                    .send(&FromHelper::FileTimeOutput {
+                                        path: output.path,
+                                        modified_unix_nanos: output.modified_unix_nanos,
+                                    })
+                                    .is_err()
+                                {
+                                    return ExitCode::from(PROTOCOL_FAILURE);
+                                }
+                            }
+                        } else {
+                            loaded.discard_file_time_outputs();
                         }
                         // Some legacy modules do not publish an unload
                         // callback. The editor may retire their child after

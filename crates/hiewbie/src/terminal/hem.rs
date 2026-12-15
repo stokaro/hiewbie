@@ -1393,6 +1393,10 @@ impl<S: ByteSource> Ui<S> {
         {
             failure = Some(reason);
         }
+        let document_mtime = returned
+            .is_some_and(|returned| returned.result >= 0)
+            .then(|| run.session.take_document_mtime())
+            .flatten();
         self.hem.repaint = true;
         let hooks = returned.map_or(0, |returned| returned.hooks) | run.hooks;
         let passed = returned.is_some() && hooks & PASSED_HOOKS != 0;
@@ -1460,7 +1464,7 @@ impl<S: ByteSource> Ui<S> {
             .as_ref()
             .map_or(FileCheck::Unchanged, |stamp| stamp.check(&run.path))
             .outcome(run.gateway.wrote());
-        let reread = on_disk.stale;
+        let mut reread = on_disk.stale;
         for note in on_disk.notes {
             run.gateway.notes.push(note);
         }
@@ -1483,6 +1487,29 @@ impl<S: ByteSource> Ui<S> {
             }
             None
         };
+        if let Some(modified_unix_nanos) = document_mtime {
+            if proposal.is_some() {
+                error = Some("the module combined a file-time change with a byte edit".into());
+            } else if !completed {
+                run.gateway
+                    .notes
+                    .push("its file-time change was discarded".to_owned());
+            } else {
+                match hem_run::apply_document_mtime(
+                    &run.path,
+                    run.stamp.as_ref(),
+                    modified_unix_nanos,
+                ) {
+                    Ok(()) => {
+                        reread = true;
+                        run.gateway
+                            .notes
+                            .push("the file's modification time was updated".to_owned());
+                    }
+                    Err(reason) => error = Some(reason),
+                }
+            }
+        }
         let labels = std::mem::take(&mut run.gateway.labels);
         let (labels, colors) = if completed {
             (labels.labels, labels.colors)

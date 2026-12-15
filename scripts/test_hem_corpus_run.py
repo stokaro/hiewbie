@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import struct
 import sys
 import tempfile
@@ -30,6 +31,18 @@ KNOWN_CAUSES = dict(run.CAUSES)
 def outcome(report=None, copy=None, meta=None, environment=None, files=None) -> run.Outcome:
     return run.Outcome(report=report if report is not None else {"result": 0}, stderr="", meta=meta or {},
                        copy=copy, files=files or {}, environment=environment or {})
+
+
+class InputSnapshotTests(unittest.TestCase):
+    def test_local_snapshot_records_modified_time_for_pe_time(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pe.exe"
+            path.write_bytes(run.PE)
+            os.utime(path, (1_600_000_000, 1_600_000_000))
+            after = run.input_after(path)
+            self.assertEqual(after["size"], len(run.PE))
+            self.assertEqual(after["sha256"], hashlib.sha256(run.PE).hexdigest())
+            self.assertEqual(after["modified_utc"], "2020-09-13T12:26:40Z")
 
 
 class ReduceTests(unittest.TestCase):

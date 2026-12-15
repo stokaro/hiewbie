@@ -26,6 +26,7 @@ use hiewbie_core::{
 use hiewbie_hem::abi::{self, Invocation, action, find, names, status};
 use hiewbie_hem::portable::ResourcePolicy;
 use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Module, Reply, Request, ToHelper};
+use same_file::Handle;
 
 use crate::hem_labels::{Call, Existing, Labels};
 
@@ -122,9 +123,11 @@ pub(crate) struct Session {
     /// The open document has a separate, editor-owned review path.
     document_grant: Option<String>,
     document_output: Option<Vec<u8>>,
+    document_mtime: Option<i64>,
     /// File outputs stay private until the helper confirms that the module
     /// invocation returned successfully.
     file_outputs: Vec<(String, Vec<u8>)>,
+    file_time_outputs: BTreeMap<String, i64>,
     /// Events retained while a preceding file-publication diagnostic is
     /// delivered to the frontend.
     deferred_events: VecDeque<Event>,
@@ -234,7 +237,9 @@ impl LoadingSession {
                 file_grants: BTreeMap::new(),
                 document_grant: None,
                 document_output: None,
+                document_mtime: None,
                 file_outputs: Vec::new(),
+                file_time_outputs: BTreeMap::new(),
                 deferred_events: VecDeque::new(),
             }),
             peer_count: peer_paths.len(),
@@ -496,6 +501,11 @@ impl Session {
         self.document_output.take()
     }
 
+    /// A completed modification-time change for the open document.
+    pub(crate) fn take_document_mtime(&mut self) -> Option<i64> {
+        self.document_mtime.take()
+    }
+
     /// The next event, or `None` when nothing arrived in time.
     pub(crate) fn next(&mut self, timeout: Duration) -> Option<Event> {
         if let Some(event) = self.deferred_events.pop_front() {
@@ -515,9 +525,36 @@ impl Session {
                     }
                     self.file_outputs.push((path, bytes));
                 }
+                Ok(Event::Message(FromHelper::FileTimeOutput {
+                    path,
+                    modified_unix_nanos,
+                })) => {
+                    if self.file_time_outputs.len() >= hiewbie_hem::portable::MAX_DERIVED_OUTPUTS
+                        && !self.file_time_outputs.contains_key(&path)
+                    {
+                        self.file_time_outputs.clear();
+                        self.stop();
+                        return Some(Event::Ended(
+                            "the portable helper returned too many file times".into(),
+                        ));
+                    }
+                    self.file_time_outputs.insert(path, modified_unix_nanos);
+                }
                 Ok(event @ Event::Message(FromHelper::Returned { result, .. })) => {
                     let outputs = std::mem::take(&mut self.file_outputs);
+                    let times = std::mem::take(&mut self.file_time_outputs);
                     if result >= 0 {
+                        let mut document_mtime = None;
+                        for (path, modified_unix_nanos) in times {
+                            if self.document_grant.as_deref() == Some(path.as_str()) {
+                                document_mtime = Some(modified_unix_nanos);
+                            } else {
+                                self.deferred_events.push_back(event);
+                                return Some(Event::Message(FromHelper::Note(format!(
+                                    "the portable helper returned a file time outside the open document: {path}"
+                                ))));
+                            }
+                        }
                         let mut files = Vec::new();
                         let mut document_output = None;
                         for (path, bytes) in outputs {
@@ -538,19 +575,24 @@ impl Session {
                             return Some(Event::Message(FromHelper::Note(note)));
                         }
                         self.document_output = document_output;
+                        self.document_mtime = document_mtime;
                     }
                     return Some(event);
                 }
                 Ok(Event::Ended(reason)) if reason.is_empty() => {
                     self.file_outputs.clear();
+                    self.file_time_outputs.clear();
                     self.document_output = None;
+                    self.document_mtime = None;
                     return Some(Event::Ended(describe_exit(&mut self.child)));
                 }
                 Ok(event) => return Some(event),
                 Err(RecvTimeoutError::Timeout) => return None,
                 Err(RecvTimeoutError::Disconnected) => {
                     self.file_outputs.clear();
+                    self.file_time_outputs.clear();
                     self.document_output = None;
+                    self.document_mtime = None;
                     return Some(Event::Ended(describe_exit(&mut self.child)));
                 }
             }
@@ -1527,6 +1569,7 @@ const HASHED_BYTES: u64 = 64 << 20;
 /// mapped view, which is how CheckSumAdjust writes.
 #[derive(Debug)]
 pub(crate) struct FileStamp {
+    identity: Handle,
     len: u64,
     modified: Option<SystemTime>,
     digest: Option<[u8; 32]>,
@@ -1548,6 +1591,7 @@ pub(crate) enum FileCheck {
 impl FileStamp {
     /// None when the path names no regular file, such as a device.
     pub(crate) fn read(path: &Path) -> Option<Self> {
+        let identity = Handle::from_file(std::fs::File::open(path).ok()?).ok()?;
         let (len, modified) = file_times(path)?;
         let (digest, watch) = if len <= HASHED_BYTES {
             (Some(digest(path).ok()?), None)
@@ -1555,6 +1599,7 @@ impl FileStamp {
             (None, WriteWatch::start(path).ok())
         };
         Some(Self {
+            identity,
             len,
             modified,
             digest,
@@ -1564,6 +1609,12 @@ impl FileStamp {
 
     /// Compares the file at `path` with this stamp.
     pub(crate) fn check(&self, path: &Path) -> FileCheck {
+        let Ok(current) = std::fs::File::open(path).and_then(Handle::from_file) else {
+            return FileCheck::Changed;
+        };
+        if current != self.identity {
+            return FileCheck::Changed;
+        }
         let Some((len, modified)) = file_times(path) else {
             return FileCheck::Changed;
         };
@@ -1578,6 +1629,40 @@ impl FileStamp {
             None => FileCheck::Unknown,
         }
     }
+}
+
+/// Applies a portable guest's completed modification-time change only while
+/// the granted document is still the file that the editor inspected.
+pub(crate) fn apply_document_mtime(
+    path: &Path,
+    stamp: Option<&FileStamp>,
+    modified_unix_nanos: i64,
+) -> Result<(), String> {
+    let stamp = stamp.ok_or("the open file has no verified revision")?;
+    if stamp.check(path) != FileCheck::Unchanged {
+        return Err("the open file changed before its time could be updated".into());
+    }
+    let duration = Duration::from_nanos(modified_unix_nanos.unsigned_abs());
+    let modified = if modified_unix_nanos >= 0 {
+        SystemTime::UNIX_EPOCH.checked_add(duration)
+    } else {
+        SystemTime::UNIX_EPOCH.checked_sub(duration)
+    }
+    .ok_or("the requested file time is out of range")?;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .map_err(|error| format!("cannot open the file to update its time: {error}"))?;
+    let current =
+        Handle::from_file(file.try_clone().map_err(|error| {
+            format!("cannot verify the file before updating its time: {error}")
+        })?)
+        .map_err(|error| format!("cannot verify the file before updating its time: {error}"))?;
+    if current != stamp.identity {
+        return Err("the open file was replaced before its time could be updated".into());
+    }
+    file.set_times(std::fs::FileTimes::new().set_modified(modified))
+        .map_err(|error| format!("cannot update the file's modification time: {error}"))
 }
 
 impl FileCheck {
@@ -2023,6 +2108,53 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(stamp.check(&path), FileCheck::Changed);
         assert!(FileStamp::read(directory.path()).is_none());
+    }
+
+    #[test]
+    fn a_portable_file_time_updates_metadata_only_after_revision_check() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("open.bin");
+        std::fs::write(&path, b"unchanged bytes").unwrap();
+        let stamp = FileStamp::read(&path).unwrap();
+        let requested = 1_700_000_000_000_000_000;
+        apply_document_mtime(&path, Some(&stamp), requested).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"unchanged bytes");
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().modified().unwrap(),
+            SystemTime::UNIX_EPOCH + Duration::from_nanos(requested as u64)
+        );
+
+        let current = FileStamp::read(&path).unwrap();
+        std::fs::write(&path, b"racing writer").unwrap();
+        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+        assert!(apply_document_mtime(&path, Some(&current), 1).is_err());
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().modified().unwrap(),
+            before
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_replacement_with_the_same_bytes_and_time_cannot_receive_metadata() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("open.bin");
+        std::fs::write(&path, b"identical").unwrap();
+        let stamp = FileStamp::read(&path).unwrap();
+        let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let replacement = directory.path().join("replacement.bin");
+        std::fs::write(&replacement, b"identical").unwrap();
+        std::fs::File::open(&replacement)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        std::fs::rename(&replacement, &path).unwrap();
+        assert_eq!(stamp.check(&path), FileCheck::Changed);
+        assert!(apply_document_mtime(&path, Some(&stamp), 1).is_err());
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().modified().unwrap(),
+            modified
+        );
     }
 
     #[test]
