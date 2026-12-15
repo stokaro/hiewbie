@@ -3340,6 +3340,14 @@ runs it once, **Alt+F5** always runs this file, and **F8** or Escape cancels. A
 saved grant names the hash in `hem-grants.json` in the configuration folder, so
 a changed file asks again.
 
+On macOS, Linux, and FreeBSD, registering legacy x86 code in the portable
+interpreter can take noticeably longer than loading the DLL natively. The
+editor stays responsive and shows a **Load** dialog with the current stage and
+elapsed time. Escape stops the helper immediately, discards its guest state,
+and returns to the catalog without changing the document. This progress dialog
+is additive hiewbie feedback for emulated loading; the native Windows helper
+continues to lend the console while a module registers, as HIEW does.
+
 The module's messages, windows, menus with their function keys, and text and byte
 input appear as dialogs. In byte input, Tab switches between text and
 hexadecimal. While the module works and asks nothing, the console is its own,

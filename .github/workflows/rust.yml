@@ -112,6 +112,19 @@ jobs:
           fi
       - name: Check formatting, Clippy, and workspace tests
         run: cargo xtask check
+      - name: Replay the exact public Kiewtai profile
+        if: ${{ matrix.target == 'aarch64-apple-darwin' }}
+        run: |
+          cache="$RUNNER_TEMP/hem-kiewtai"
+          python3 scripts/hem_corpus.py fetch --cache "$cache" --variant taviso-kiewtai
+          python3 scripts/hem_corpus.py prepare --cache "$cache" --variant taviso-kiewtai
+          cargo build --locked -p hiewbie-hem-portable --bin hiewbie-hem-portable-host
+          export HIEWBIE_HEM_HOST="$PWD/target/debug/hiewbie-hem-portable-host"
+          export HIEWBIE_HEM_KIEWTAI="$cache/variants/taviso-kiewtai/kiewtai.hem"
+          cargo test --locked -p hiewbie --test hem_cli -- \
+            --exact portable_kiewtai_parses_and_unloads_without_runtime_notes
+          cargo test --locked -p hiewbie --bin hiewbie -- \
+            --exact terminal::tests::hem_tests::kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views
       - name: Patch and reopen a disposable Linux loop device
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: |

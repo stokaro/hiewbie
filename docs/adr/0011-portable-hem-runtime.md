@@ -37,14 +37,16 @@ target matrix remain production gates.
 
 The first profiles are explicitly limited to PeEntryPointHere 1.05 and XorBlock
 1.00 and the HEM/Win32 services each recorded scenario exercised. PeEntryPointHere
-has no admitted Win32 import; XorBlock has the measured 22-service profile. Adding a
+has no admitted Win32 import; XorBlock admits the 22 Win32 services measured
+during its command plus `DeleteCriticalSection`, `TlsFree`, and `HeapDestroy`,
+which its runtime reaches only during `DLL_PROCESS_DETACH`. Adding a
 module requires an identified artifact, a declared service profile, original
 module replay, transaction and failure tests, and target-specific evidence.
 Unknown services fail visibly. The adapter does not grant arbitrary files,
 network, processes, devices, console, GUI, dynamic libraries, HEM-to-HEM calls,
 managed runtimes, or scripting engines merely because a DLL requests them.
-The generated Rust fixture has a separate named Win32 profile. It adds 27
-deterministic compiler-runtime services to the 22-service XorBlock
+The generated Rust fixture has a separate named Win32 profile. It adds 25
+deterministic compiler-runtime services to the original-module
 profile, including the four fiber-local storage calls and Windows-1252
 character classification reached by the native-link Windows CI artifact, plus
 the fixture's own module path query; those additions do not broaden the default
@@ -229,6 +231,12 @@ clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
 Sample1 obtains Sample2's gate by short name and invokes it through the checked
 packet translator. A process regression proves that provider path through the
 same framed protocol used by the editor.
+Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
+SList operations through `GetProcAddress`; its measured profile admits those
+late-bound calls and `FreeLibrary` through clean process detach. Apple Silicon
+CI downloads the digest-pinned public artifact and repeats both its headless
+MicrosoftPe result and its F11 names/color workflow instead of trusting an
+older corpus record after the engine revision changes.
 
 The lifecycle test invokes one initialized module twice, runs its optional
 `_cdecl` unload callback exactly once, rejects later calls, and starts a clean
@@ -386,11 +394,17 @@ also implements and unit-tests the fixture-reached XMM operations `MOVUPS`,
 `MOVDQA`, `PXOR`, `MOVQ`, `PCMPEQB`, `PAND`, `PANDN`, `POR`, `MOVDQU`, `MOVSS`,
 `MOVLHPS`, and `SHUFPS`. Its x86 dispatcher now has a host-selected Win32
 allowlist and turns unlisted services and unknown shim references into stable
-errors before dispatch. The original-module profile admits only the 22
-dynamically measured services; the generated fixture's 21 additions live in a
-separate named profile. The other six historical panic-stub imports therefore
+errors before dispatch. The original-module profile admits the 22 services
+dynamically measured during XorBlock commands plus the implemented
+`DeleteCriticalSection`, `TlsFree`, and `HeapDestroy` services observed during
+process detach; the generated fixture's additional services live in a separate
+named profile. The other six historical panic-stub imports therefore
 remain unsupported and unreachable in the original-module profile; they are
 not qualified as implementations.
+The newer fork also makes its implemented fibers, SList, and DLL-lifecycle
+services visible to guests that probe them dynamically. Kiewtai therefore takes
+that modern CRT route instead of the legacy fallback used by the earlier fork
+revision; the exact-artifact regression covers both the result and unload.
 
 Before mapping an external PE image, the fork validates the DOS and PE headers,
 optional header, data directories, section raw and image ranges, entry point,
