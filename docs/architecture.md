@@ -116,6 +116,11 @@ pending edits, is limited to 4 MiB, and never opens the host path. A read-only
 editor grants only reads. Otherwise, a legacy module may write or truncate its
 private copy; completed changes return as one revision-bound edit for review
 and undo. Paths outside the grant remain denied host operations. The
+portable Win32 `SetFileTime` service can also change the granted document's
+modification time. The editor applies that metadata change only after a
+successful invocation and a fresh file-identity and revision check; a canceled
+call, a read-only grant, and other metadata fields cannot change the host file.
+The change is reported separately from proposed byte edits.
 `hiewbie-hem-portable-host` binary keeps the interpreter and module globals in
 one child process and uses the native helper's owned request/reply wire
 protocol. On macOS, normal F11 and `--run-hem` startup select the helper next

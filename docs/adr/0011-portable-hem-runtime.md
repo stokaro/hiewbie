@@ -154,7 +154,14 @@ create-only outputs. The child never opens the host filesystem. A dirty output
 crosses the process boundary only after the guest call succeeds, is staged and
 synced in the destination directory, and is published with no-clobber
 semantics. A failed, canceled or crashed call publishes no output. The runtime
-denies other filesystem access and enumeration, GUI,
+also accepts `SetFileTime` for the modification time of an existing writable
+document grant. It records the value in the guest, sends a bounded metadata
+result after a successful call, and applies it only if the editor still sees
+the same file identity and revision. Creation and access time changes return
+`ERROR_NOT_SUPPORTED`; read-only grants return `ERROR_ACCESS_DENIED`. The
+local corpus runner records the input's post-run modification time on the same
+terms as the Windows runner, so PE_TIME can be checked against its PE link time.
+The runtime denies other filesystem access and enumeration, GUI,
 audio, and other host authority through the engine host. The child parses one
 versioned resource-policy argument before it opens an image, checks the path
 count and reads through absolute bounded readers, then repeats the selected
@@ -316,9 +323,9 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record now has nineteen passing macOS arm64 variants:
+The production corpus record now has twenty passing macOS arm64 variants:
 dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_SPLIT, PE_WIN9X,
-PE_ASLR, BLOCK, BL_MD5, MBYTES2, CRACK, BL_FILE, and LOCATE; both CopyAs
+PE_ASLR, PE_TIME, BLOCK, BL_MD5, MBYTES2, CRACK, BL_FILE, and LOCATE; both CopyAs
 artifacts; Kiewtai 0.5; and the SDK Sample1/Sample2 provider pair. GOTO,
 BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
@@ -330,7 +337,7 @@ the following successful invocation publishes a reviewable copy. LOCATE now
 passes its generated-input corpus checks, including the saved offset and comment;
 its original run is also in the linked HIEW comparison record.
 The separate [macOS x86-64 record](../evidence/hem/corpus-results/macos-x86_64.json)
-has the same 19 passing and seven failing variants under Rosetta 2 on Apple
+has the same 20 passing and six failing variants under Rosetta 2 on Apple
 silicon. All eleven digest-bound qualification profiles
 [replayed without trace drift](../evidence/hem/macos-x86_64-qualification.json)
 with x86-64 editor and child binaries. This is target-binary evidence,
@@ -484,7 +491,7 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child ran all eleven qualification profiles without trace drift and passed 19 of 26 public-corpus variants under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
+| macOS x86-64 | The x86-64 editor and child ran all eleven qualification profiles without trace drift and passed 20 of 26 public-corpus variants under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
