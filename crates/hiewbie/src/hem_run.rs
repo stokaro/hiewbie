@@ -112,6 +112,10 @@ pub(crate) struct Session {
     pub(crate) unload_notes: Vec<String>,
     /// The Hem2Hem gates the modules asked for, with the status each got.
     pub(crate) gates: Vec<(String, i32)>,
+    /// Whether this helper is the restricted portable interpreter. Native
+    /// helpers already share the host filesystem and must not receive the
+    /// interpreter-only file-grant preamble.
+    portable: bool,
     /// Host paths named explicitly by a text-dialog reply. The portable child
     /// receives only copied bytes and returns a completed output to this map.
     file_grants: BTreeMap<String, PathBuf>,
@@ -223,6 +227,7 @@ impl LoadingSession {
                 load_notes: Vec::new(),
                 unload_notes: Vec::new(),
                 gates: Vec::new(),
+                portable: is_portable_helper(helper),
                 file_grants: BTreeMap::new(),
                 file_outputs: Vec::new(),
                 deferred_events: VecDeque::new(),
@@ -393,6 +398,27 @@ impl Session {
 
     pub(crate) fn invoke(&mut self, call: Invocation) -> io::Result<()> {
         self.send(&ToHelper::Invoke(call))
+    }
+
+    /// Gives the portable interpreter the current logical document under the
+    /// same path that `GetData` reports. The child receives a bounded,
+    /// read-only snapshot; it never opens the host path itself. Native helpers
+    /// already see the file and need no copy.
+    pub(crate) fn grant_document<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+        path: &str,
+    ) -> Result<Option<String>, String> {
+        if !self.portable {
+            return Ok(None);
+        }
+        let grant = match document_grant(editor, path)? {
+            DocumentGrant::Message(grant) => grant,
+            DocumentGrant::Unavailable(note) => return Ok(Some(note)),
+        };
+        self.send(&grant)
+            .map_err(|error| format!("cannot grant the open document to the helper: {error}"))?;
+        Ok(None)
     }
 
     pub(crate) fn reply(&mut self, reply: Reply) -> io::Result<()> {
@@ -585,6 +611,40 @@ impl Session {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+enum DocumentGrant {
+    Message(ToHelper),
+    Unavailable(String),
+}
+
+fn document_grant<S: ByteSource>(
+    editor: &mut Editor<S>,
+    path: &str,
+) -> Result<DocumentGrant, String> {
+    let length = editor.document().len();
+    if length > wire::MAX_EXTERNAL_FILE_BYTES as u64 {
+        return Ok(DocumentGrant::Unavailable(format!(
+            "the open document is {length} bytes; portable direct-file snapshot limit is {} bytes",
+            wire::MAX_EXTERNAL_FILE_BYTES
+        )));
+    }
+    let expected = usize::try_from(length)
+        .map_err(|_| "the open document length does not fit memory".to_owned())?;
+    let bytes = read_document(editor, 0, expected)
+        .map_err(|error| format!("cannot snapshot the open document for the module: {error}"))?;
+    if bytes.len() != expected {
+        return Err(format!(
+            "cannot snapshot the open document for the module: read {} of {expected} bytes",
+            bytes.len()
+        ));
+    }
+    Ok(DocumentGrant::Message(ToHelper::FileGrant {
+        path: path.to_owned(),
+        bytes,
+        writable: false,
+        exists: true,
+    }))
 }
 
 /// Writes a complete helper output beside its destination and publishes it
@@ -1512,6 +1572,32 @@ mod tests {
             hiewbie_core::Document::new(MemorySource::new(bytes.to_vec())),
             false,
         )
+    }
+
+    #[test]
+    fn portable_document_grant_is_read_only_exact_and_bounded() {
+        let mut small = editor(b"document");
+        small.dispatch(hiewbie_core::Command::BeginEdit).unwrap();
+        small
+            .dispatch(hiewbie_core::Command::WriteByte(b'D'))
+            .unwrap();
+        let grant = document_grant(&mut small, "C:\\work\\open.bin").unwrap();
+        assert!(matches!(
+            grant,
+            DocumentGrant::Message(ToHelper::FileGrant {
+                path,
+                bytes,
+                writable: false,
+                exists: true,
+            }) if path == "C:\\work\\open.bin" && bytes == b"Document"
+        ));
+
+        let mut large = editor(&vec![0; wire::MAX_EXTERNAL_FILE_BYTES + 1]);
+        assert!(matches!(
+            document_grant(&mut large, "large.bin").unwrap(),
+            DocumentGrant::Unavailable(note)
+                if note.contains("portable direct-file snapshot limit")
+        ));
     }
 
     fn reply(served: Served) -> Reply {

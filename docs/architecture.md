@@ -110,7 +110,11 @@ proposed writes plus bounded editor-owned dialogs, names, comments, colors and
 HEM-to-HEM calls. It exposes the safe union of compiler-runtime shims needed by
 the qualified artifacts and the generated fixture, but not arbitrary file,
 network, process, device, console, GUI, unknown shim, or dynamic-dependency
-authority. The
+authority. For a portable invocation the editor can grant a bounded read-only
+copy of the current logical document under the exact `GetData` path. The copy
+includes pending edits, is limited to 4 MiB, and never opens the host path. A
+legacy read/write open may read that copy, while write, create, and truncate
+remain denied host operations. The
 `hiewbie-hem-portable-host` binary keeps the interpreter and module globals in
 one child process and uses the native helper's owned request/reply wire
 protocol. On macOS, normal F11 and `--run-hem` startup select the helper next

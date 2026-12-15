@@ -948,6 +948,11 @@ impl HemRun {
         }
         let revision = editor.document().revision().ok();
         let mut gateway = Gateway::new(editor, document);
+        match session.grant_document(editor, document) {
+            Ok(Some(note)) => gateway.notes.push(note),
+            Ok(None) => {}
+            Err(error) => return Err((error, None)),
+        }
         for note in std::mem::take(&mut session.load_notes) {
             gateway.notes.push(note);
         }

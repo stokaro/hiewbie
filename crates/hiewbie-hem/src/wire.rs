@@ -239,9 +239,10 @@ pub enum ToHelper {
     /// A key for the module's `ReadConsoleInputA` to read, as HIEW reads
     /// each key.
     Key(KeyRecord),
-    /// Makes one user-selected path available to the portable child without
-    /// giving it access to the host filesystem. Existing files are copied in;
-    /// a missing path is an empty writable output grant.
+    /// Makes one editor-authorized path available to the portable child
+    /// without giving it access to the host filesystem. The open document and
+    /// existing user-selected files are copied in read-only; a user-selected
+    /// missing path is an empty writable output grant.
     FileGrant {
         path: String,
         bytes: Vec<u8>,

@@ -618,6 +618,16 @@ fn run() -> ExitCode {
             Err(_) => return ExitCode::from(PROTOCOL_FAILURE),
         };
         match message {
+            Some(ToHelper::FileGrant {
+                path,
+                bytes,
+                writable,
+                exists,
+            }) => {
+                if let Err(error) = files.grant(path, bytes, writable, exists) {
+                    let _ = channel.borrow_mut().send(&FromHelper::Note(error));
+                }
+            }
             Some(ToHelper::Invoke(call)) => {
                 let returned = execution.active(|| loaded.invoke(call));
                 match returned {
@@ -701,12 +711,7 @@ fn run() -> ExitCode {
                 let _ = channel.borrow_mut().send(&FromHelper::Unloaded { result });
                 return ExitCode::SUCCESS;
             }
-            Some(
-                ToHelper::Reply(_)
-                | ToHelper::Screen { .. }
-                | ToHelper::Key(_)
-                | ToHelper::FileGrant { .. },
-            ) => {
+            Some(ToHelper::Reply(_) | ToHelper::Screen { .. } | ToHelper::Key(_)) => {
                 return ExitCode::from(PROTOCOL_FAILURE);
             }
             None => {

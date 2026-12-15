@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "6e4dd870",
+  "source_commit": "8b143677",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "caa40077188529c853f91f246700dcb4d9cbc2ca6389155e5f150c76547fc304"
+      "hiewbie": "55f3b9aa4ccb5623ab02d857d86210fba5e8fc9277bc68194c39f90ef113ed43"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -517,7 +517,7 @@
     {
       "id": "dosprog-pe-tail",
       "plugin": "pe-tail",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -553,13 +553,13 @@
           "stage": 6,
           "name": "an operation ran",
           "status": "passed",
-          "detail": "result -1"
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "module returned without an error: result -1, error 'Error open file ...'; the tail is reported at its offset: "
+          "status": "passed",
+          "detail": "module returned without an error; the tail is reported at its offset"
         }
       ],
       "scenarios": [
@@ -575,22 +575,28 @@
           ],
           "input": "pe.exe",
           "exit_code": 0,
-          "result": -1,
-          "error": "Error open file ...",
-          "exchanges": [],
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "GetString",
+              "title": "Bad...",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
           "checks": [
             {
               "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Error open file ...'"
+              "passed": true,
+              "detail": "result 0, error None"
             },
             {
               "name": "the tail is reported at its offset",
-              "passed": false,
-              "detail": ""
+              "passed": true,
+              "detail": "MZ+704: Tail of section #1 (\".text\")"
             }
           ]
         }
@@ -705,14 +711,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "passed",
-          "detail": "result -1"
+          "status": "failed",
+          "detail": "the helper was stopped"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "module returned without an error: result -1, error 'Error open file for write ...'; the editor is sent to the expected offset: set_offset None, expected E00 | module returned without an error: result -1, error 'Error open file for write ...'; the file lost its overlay and nothing else: 3648 bytes after; hiewbie reports that the module changed the file:  | module returned without an error: result -1, error 'Error open file for write ...'; the saved file holds the overlay: no overlay.bin"
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
         }
       ],
       "scenarios": [
@@ -726,8 +732,8 @@
           ],
           "input": "pe-ovl.exe",
           "exit_code": 0,
-          "result": -1,
-          "error": "Error open file for write ...",
+          "result": 0,
+          "error": null,
           "exchanges": [
             {
               "service": "Menu",
@@ -735,19 +741,19 @@
               "answer": "4"
             }
           ],
-          "set_offset": null,
+          "set_offset": "E00",
           "file_changed": null,
           "files": [],
           "checks": [
             {
               "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Error open file for write ...'"
+              "passed": true,
+              "detail": "result 0, error None"
             },
             {
               "name": "the editor is sent to the expected offset",
-              "passed": false,
-              "detail": "set_offset None, expected E00"
+              "passed": true,
+              "detail": "set_offset E00, expected E00"
             }
           ]
         },
@@ -762,31 +768,25 @@
             "Enter"
           ],
           "input": "pe-ovl.exe",
-          "exit_code": 0,
-          "result": -1,
-          "error": "Error open file for write ...",
+          "exit_code": 1,
+          "result": null,
+          "error": "the helper was stopped",
           "exchanges": [
             {
               "service": "Menu",
               "title": "Overlay: 0x40 bytes",
               "answer": "3"
+            },
+            {
+              "service": "GetString",
+              "title": "Save Overlay to file:",
+              "answer": "Enter"
             }
           ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": [
-            {
-              "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Error open file for write ...'"
-            },
-            {
-              "name": "the saved file holds the overlay",
-              "passed": false,
-              "detail": "no overlay.bin"
-            }
-          ]
+          "checks": []
         },
         {
           "name": "pe-ovl-strip",
@@ -797,9 +797,9 @@
             "1"
           ],
           "input": "pe-ovl.exe",
-          "exit_code": 0,
-          "result": -1,
-          "error": "Error open file for write ...",
+          "exit_code": 1,
+          "result": null,
+          "error": "the helper was stopped",
           "exchanges": [
             {
               "service": "Menu",
@@ -810,23 +810,7 @@
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": [
-            {
-              "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Error open file for write ...'"
-            },
-            {
-              "name": "the file lost its overlay and nothing else",
-              "passed": false,
-              "detail": "3648 bytes after"
-            },
-            {
-              "name": "hiewbie reports that the module changed the file",
-              "passed": false,
-              "detail": ""
-            }
-          ]
+          "checks": []
         }
       ]
     },
@@ -1326,14 +1310,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "passed",
-          "detail": "result -1"
+          "status": "failed",
+          "detail": "the helper exited with status 1"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "module returned without an error: result -1, error 'Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\\n '; the DOS stub file holds the stub: 0 bytes; the map names the header fields: wrong or missing ['numSections', 'entryPoint', 'imageBase']"
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
         }
       ],
       "scenarios": [
@@ -1348,9 +1332,9 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 0,
-          "result": -1,
-          "error": "Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\n ",
+          "exit_code": 1,
+          "result": null,
+          "error": "the helper exited with status 1",
           "exchanges": [
             {
               "service": "Menu",
@@ -1361,23 +1345,7 @@
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": [
-            {
-              "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Unable to open file KIT/work/pe-split/pe.exe (cause: No such file or directory)\\n '"
-            },
-            {
-              "name": "the DOS stub file holds the stub",
-              "passed": false,
-              "detail": "0 bytes"
-            },
-            {
-              "name": "the map names the header fields",
-              "passed": false,
-              "detail": "wrong or missing ['numSections', 'entryPoint', 'imageBase']"
-            }
-          ]
+          "checks": []
         }
       ]
     },
@@ -1511,14 +1479,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "passed",
-          "detail": "result -1"
+          "status": "failed",
+          "detail": "the helper was stopped"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "module returned without an error: result -1, error 'Error open file for write ...'; the file time is the link time: modified , link time 2020-09-13T12:26:40+00:00"
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
         }
       ],
       "scenarios": [
@@ -1535,36 +1503,25 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 0,
-          "result": -1,
-          "error": "Error open file for write ...",
+          "exit_code": 1,
+          "result": null,
+          "error": "the helper was stopped",
           "exchanges": [
             {
               "service": "Menu",
               "title": "PE Time:",
               "answer": "1"
+            },
+            {
+              "service": "GetString",
+              "title": "PE Time:",
+              "answer": "Enter"
             }
           ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": [
-            {
-              "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Error open file for write ...'"
-            },
-            {
-              "name": "the file time is the link time",
-              "passed": false,
-              "detail": "modified , link time 2020-09-13T12:26:40+00:00"
-            },
-            {
-              "name": "the bytes stay the same",
-              "passed": true,
-              "detail": ""
-            }
-          ]
+          "checks": []
         }
       ]
     },
@@ -1677,14 +1634,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "passed",
-          "detail": "result -1"
+          "status": "failed",
+          "detail": "the helper was stopped"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "module returned without an error: result -1, error 'Error open file ...'; the saved location has the offset and the comment: no Locate.txt"
+          "status": "not_run",
+          "detail": "an earlier stage stopped it"
         }
       ],
       "scenarios": [
@@ -1701,9 +1658,9 @@
             "text:hiewbie probe"
           ],
           "input": "data.bin",
-          "exit_code": 0,
-          "result": -1,
-          "error": "Error open file ...",
+          "exit_code": 1,
+          "result": null,
+          "error": "the helper was stopped",
           "exchanges": [
             {
               "service": "Menu",
@@ -1714,18 +1671,7 @@
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": [
-            {
-              "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Error open file ...'"
-            },
-            {
-              "name": "the saved location has the offset and the comment",
-              "passed": false,
-              "detail": "no Locate.txt"
-            }
-          ]
+          "checks": []
         }
       ]
     },

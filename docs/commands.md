@@ -3438,6 +3438,15 @@ output records exact values in `portable_resources`. Invalid settings are
 reported and all built-in values are used. The native Windows helper does not
 use these interpreter limits; the browser does not claim them until #517.
 
+Before a portable invocation, hiewbie copies the current logical document into
+the child under the exact path returned by HEM `GetData`. Pending edits are in
+the copy. The direct Win32 file view is read-only and limited to 4 MiB; a larger
+document remains available through the normal HEM document services and the
+run reports that no direct-file snapshot was granted. Some old modules request
+a read/write handle even for a read-only operation. Such a handle may read the
+snapshot, but an actual write, create, or truncate is denied. The child never
+opens the host path.
+
 ```sh
 hiewbie --run-hem XorBlock.hem --mode hex --extension-block 10:20 --hem-answer hex:FF --extension-copy out.bin data.bin
 hiewbie --run-hem PeEntryPointHere.hem --mode code --offset 500 --hem-answer y --json program.exe
