@@ -19,6 +19,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -49,6 +51,8 @@ EDITOR_SCENARIOS = {
         "input": "pe.exe",
         "mode": "Code",
         "actions": ["F3"],
+        # HIEW waits in its Sharing violation prompt; abort it after capture.
+        "hiew_tail": ["A"],
         "input_lock": True,
     },
     "share-released-edit": {
@@ -73,6 +77,24 @@ UNIX_PATH = re.compile(r"(?<!\w)/(?:[^\s|/]+/)+[^\s|]*")
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+@contextmanager
+def private_scratch():
+    # Windows can hold a just-exited copied executable open briefly. Retry
+    # removal so a complete, matching oracle report does not fail on cleanup.
+    path = Path(tempfile.mkdtemp(prefix="hiewbie-hem-pair-"))
+    try:
+        yield path
+    finally:
+        for attempt in range(20):
+            try:
+                shutil.rmtree(path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.25)
 
 
 def scenario_map() -> dict[str, dict]:
@@ -125,6 +147,7 @@ def prepare(root: Path, modules: Path, selected: list[str]) -> Path:
                     "input": EDITOR_SCENARIOS[name]["input"],
                     "mode": EDITOR_SCENARIOS[name]["mode"],
                     "actions": EDITOR_SCENARIOS[name]["actions"],
+                    "hiew_tail": EDITOR_SCENARIOS[name].get("hiew_tail", []),
                     "candidate_tail": [],
                     "input_lock": EDITOR_SCENARIOS[name]["input_lock"],
                     "public_exchange_reference": [],
@@ -157,6 +180,9 @@ def prepare(root: Path, modules: Path, selected: list[str]) -> Path:
                 "input": source["input"],
                 "mode": mode,
                 "actions": actions,
+                # F11 opens hiewbie's combined catalog. Its two bundled
+                # commands precede the sole HEM row in this isolated folder.
+                "candidate_navigation": ["Down", "Down"],
                 "candidate_tail": ["F5", "F9"] if name in ("pe-entry", "xor") else [],
                 "input_lock": False,
                 "registered_module": {
@@ -209,10 +235,8 @@ def semantic_tokens(
     for token, text in checks:
         if text in lowered:
             tokens.append(token)
-    if "hiew 8.63" in lowered:
-        tokens.append("legacy-editor-view")
-    if "hiewbie 0." in lowered:
-        tokens.append("hiewbie-editor-view")
+    if "hiew 8.63" in lowered or "hiewbie 0." in lowered:
+        tokens.append("editor-view")
     if "hiew external modules" in lowered:
         if "6info" in lowered:
             tokens.append("legacy-hem-info-control")
@@ -331,7 +355,26 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
             plan.get("public_exchange_reference"),
         )
     hiew_frames = transcripts["hiew"]
+    hiew_tail = plan.get("hiew_tail", [])
+    if hiew_tail:
+        if [frame["action"] for frame in hiew_frames[-len(hiew_tail):]] != hiew_tail:
+            raise ValueError("missing HIEW dialog completion action")
+        hiew_frames = hiew_frames[:-len(hiew_tail)]
     candidate_frames = transcripts["hiewbie"]
+    navigation = plan.get("candidate_navigation", [])
+    if navigation:
+        aligned = []
+        index = 0
+        while index < len(candidate_frames):
+            frame = candidate_frames[index]
+            aligned.append(frame)
+            index += 1
+            if frame["action"] == "F11":
+                for action in navigation:
+                    if index >= len(candidate_frames) or candidate_frames[index]["action"] != action:
+                        raise ValueError(f"missing hiewbie catalog navigation action {action}")
+                    index += 1
+        candidate_frames = aligned
     diffs = []
     for index in range(max(len(hiew_frames), len(candidate_frames))):
         diffs.append(
@@ -477,8 +520,7 @@ def run(arguments: argparse.Namespace) -> None:
         if not path.is_file():
             raise SystemExit(f"{label} path is not a file")
     selected = arguments.scenario or ["pe-entry"]
-    with tempfile.TemporaryDirectory(prefix="hiewbie-hem-pair-") as scratch:
-        private = Path(scratch)
+    with private_scratch() as private:
         plan = prepare(private, arguments.modules, selected)
         raw_output = private / "raw"
         command = [

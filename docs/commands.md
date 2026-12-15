@@ -3457,7 +3457,8 @@ hiewbie --run-hem PeEntryPointHere.hem --mode code --offset 500 --hem-answer y -
 On an interactive Windows 10 desktop, the paired runner can execute one named
 scenario first in a registered HIEW 8.63 installation and then in hiewbie. The
 operator supplies the private executable and INI paths at run time; neither is
-copied, hashed, printed, or placed in an artifact. Public modules and generated
+hashed, printed, or placed in a retained artifact. A temporary derived INI is
+made for each scenario and removed after reduction. Public modules and generated
 inputs are copied into two independent temporary folders. Use
 `--candidate-host` to force the portable emulated helper instead of the native
 Windows helper.
@@ -3502,12 +3503,22 @@ difference is retained separately and does not excuse a byte difference.
 F6 Info, F9 Unload, and F10 Load in the original sequence. The semantic diff
 records that hiewbie currently exposes different catalog controls; it does not
 reinterpret those physical keys to hide the UX difference.
+For module scenarios, the runner moves past hiewbie's two bundled commands to
+the HEM row before pressing Enter. Those navigation frames remain in the
+candidate transcript and are excluded only from step alignment.
 `share-locked-edit` holds the generated PE open without write sharing and
-records F3; `share-released-edit` repeats F3 after that lock has been released.
+records F3, then sends Abort to close HIEW's sharing-violation prompt;
+`share-released-edit` repeats F3 after that lock has been released.
 They distinguish HIEW's sharing-violation dialog from hiewbie's feedback and
 prove that neither side changed the input. Only scenarios present in the
 retained evidence are qualified; the list is not a blanket claim about all
 paths through those modules or every Windows file-lock source.
+
+The [paired Windows 10 record](evidence/hem/paired-hiew-863.json) contains 12
+named scenarios. All 12 have equal final bytes and successful execution on
+both sides. The record also retains UI differences, including HIEW's HEM-only
+catalog and sharing-violation prompt versus hiewbie's combined catalog and
+status message. These byte and execution results do not establish UI parity.
 
 CI cannot run the licensed side. It instead exercises the same reducer and
 failure rule with generated fake sides:

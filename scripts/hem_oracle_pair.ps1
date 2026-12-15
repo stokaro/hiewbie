@@ -133,8 +133,27 @@ foreach ($scenario in $document.scenarios) {
         $frames = Join-Path $Out ("{0}.{1}.frames.json" -f $scenario.name, $side)
         $trace = Join-Path $Out ("{0}.{1}.trace" -f $scenario.name, $side)
         $actions = @($scenario.actions)
-        if ($side -eq 'hiewbie') { $actions += @($scenario.candidate_tail) }
-        $binary = if ($side -eq 'hiew') { $Hiew } else { $Hiewbie }
+        if ($side -eq 'hiew' -and $scenario.hiew_tail) {
+            $actions += @($scenario.hiew_tail)
+        }
+        if ($side -eq 'hiewbie') {
+            if ($null -ne $scenario.module) {
+                $f11 = [Array]::IndexOf($actions, 'F11')
+                if ($f11 -lt 0) { throw "The HEM scenario has no F11 action." }
+                $actions = @($actions | Select-Object -First ($f11 + 1)) +
+                    @($scenario.candidate_navigation) +
+                    @($actions | Select-Object -Skip ($f11 + 1))
+            }
+            $actions += @($scenario.candidate_tail)
+        }
+        # hiewbie discovers Hem next to its executable. Each candidate gets
+        # an executable in its isolated work folder, next to that folder's
+        # public module, rather than sharing a mutable global Hem directory.
+        $binary = if ($side -eq 'hiew') { $Hiew } else {
+            $candidate = Join-Path $work (Split-Path -Leaf $Hiewbie)
+            Copy-Item -LiteralPath $Hiewbie -Destination $candidate
+            $candidate
+        }
         $ready = if ($side -eq 'hiew') { 'Hiew 8.63' } else { 'hiewbie 0.' }
 
         $oldAppData = $env:APPDATA
@@ -181,7 +200,8 @@ foreach ($scenario in $document.scenarios) {
 
         [byte[]] $after = [IO.File]::ReadAllBytes($fixture)
         $extras = @(Get-ChildItem -LiteralPath $work -File | Where-Object {
-            $_.FullName -cne $fixture -and $_.FullName -cne $ini
+            $_.FullName -cne $fixture -and $_.FullName -cne $ini -and
+            $_.FullName -cne $binary
         } | ForEach-Object { $_.Name } | Sort-Object -Unique)
         [ordered]@{
             schema_version = 1
