@@ -3936,9 +3936,13 @@ mod tests {
             let Request::Menu { lines, .. } = &record.requests[2] else {
                 panic!("expected a callback-backed fixture menu");
             };
-            assert_eq!(lines.len(), 25);
+            assert_eq!(lines.len(), 26);
             assert_eq!(lines.first().map(String::as_str), Some("XOR the block"));
-            assert_eq!(lines.last().map(String::as_str), Some("Ask twice"));
+            assert_eq!(lines.get(24).map(String::as_str), Some("Ask twice"));
+            assert_eq!(
+                lines.last().map(String::as_str),
+                Some("Create a report file")
+            );
             assert!(matches!(
                 record.requests[3],
                 Request::GetString { ref title, .. } if title == " Find "
