@@ -19,10 +19,11 @@ pub enum QualifiedModule {
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
+    DosprogBlFile100,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -35,6 +36,7 @@ impl QualifiedModule {
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
+        Self::DosprogBlFile100,
     ];
 
     /// Returns the qualification record for an exact SHA-256 digest.
@@ -60,6 +62,7 @@ impl QualifiedModule {
             Self::Kiewtai050 => "Kiewtai 0.5",
             Self::SdkSample1120 => "HEM SDK Sample1 1.20",
             Self::SdkSample201 => "HEM SDK Sample2 1.01",
+            Self::DosprogBlFile100 => "dosprog BL_FILE 1.00",
         }
     }
 
@@ -78,6 +81,7 @@ impl QualifiedModule {
             Self::Kiewtai050 => "kiewtai.hem",
             Self::SdkSample1120 => "Sample1.hem",
             Self::SdkSample201 => "Sample2.hem",
+            Self::DosprogBlFile100 => "BL_FILE.HEM",
         }
     }
 
@@ -144,6 +148,11 @@ impl QualifiedModule {
                 0xFA, 0x76, 0x90, 0x0A, 0x0B, 0x84, 0x06, 0x59, 0x6E, 0x2D, 0xB3, 0x1D, 0x8F, 0xFE,
                 0x2E, 0xAC, 0x6B, 0x0D,
             ],
+            Self::DosprogBlFile100 => &[
+                0x07, 0x40, 0xD3, 0xE1, 0x4E, 0x68, 0x3D, 0x1B, 0xEC, 0x9D, 0xC0, 0x4B, 0x6E, 0xE9,
+                0x79, 0xDE, 0x58, 0xDF, 0xE9, 0x1D, 0xD9, 0x1E, 0x91, 0x8F, 0xFF, 0x4C, 0xC4, 0x3A,
+                0x6D, 0x99, 0xD8, 0xBB,
+            ],
         }
     }
 }
@@ -192,6 +201,11 @@ mod tests {
         assert_eq!(
             Qualification::from_digest(&[0xA5; 32]),
             Qualification::BestEffort
+        );
+        let bl_file = QualifiedModule::DosprogBlFile100;
+        assert_eq!(
+            Qualification::from_digest(bl_file.digest()),
+            Qualification::Qualified(bl_file)
         );
     }
 }

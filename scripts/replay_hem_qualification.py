@@ -29,6 +29,15 @@ import hem_windows_reference as reference
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / "docs/evidence/hem/portable-qualified-traces.json"
+HELPER_RECORD = ROOT / "docs/evidence/hem/windows-helper-reference.json"
+RESOURCE_PROFILES = {
+    "portable-default-v1": {
+        "module_bytes": 16 << 20,
+        "total_module_bytes": 64 << 20,
+        "module_count": 9,
+        "memory_bytes": 64 << 20,
+    },
+}
 VARIANTS = (
     "dosprog-crack",
     "dosprog-goto",
@@ -39,6 +48,7 @@ VARIANTS = (
     "dosprog-pe-win9x",
     "taviso-kiewtai",
     "hiew-sdk-samples",
+    "dosprog-bl-file",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -120,6 +130,7 @@ class Profile:
     modules: tuple[tuple[str, Path], ...]
     arguments: tuple[str, ...]
     input_name: str
+    resource_profile: str = "portable-default-v1"
 
 
 def profiles(cache: Path) -> tuple[Profile, ...]:
@@ -166,6 +177,10 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                  ("Sample2.hem", variants / "hiew-sdk-samples/Compliled/Sample2.hem")),
                 ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "4",
                  "--hem-answer", "Enter"), "data.bin"),
+        Profile("dosprog-bl-file", "write the 64 marked bytes to the named sibling file",
+                (("BL_FILE.HEM", variants / "dosprog-bl-file/BL_FILE.HEM"),),
+                ("--mode", "hex", "--extension-block", "0:40",
+                 "--hem-answer", "text:00000000"), "data.bin"),
     )
 
 
@@ -217,6 +232,23 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
     if profile.name == "hiew-sdk-hem2hem":
         if report.get("hem2hem") != [{"requested": "SAMPLE TWO", "result": 0}]:
             raise ValueError(f"{profile.name}: Sample2 was not called: {report.get('hem2hem')!r}")
+    if profile.name == "dosprog-bl-file":
+        oracle = json.loads((ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())
+        hiew = next(item for item in oracle["scenarios"] if item["name"] == "bl-file")
+        native = next(item for item in json.loads(HELPER_RECORD.read_text())["scenarios"]
+                      if item["name"] == "bl-file")
+        expected = hiew["written"][0]
+        output = work / expected["name"]
+        if not (hiew["agrees"] and hiew["hiew_status"] == "ok"
+                and expected["same_as_helper"] and output.is_file()
+                and output.stat().st_size == expected["size"]
+                and sha256(output.read_bytes()) == expected["sha256"]
+                and report.get("exchanges") == native["report"]["exchanges"]
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == bytes(range(256))):
+            raise ValueError(f"{profile.name}: output bytes, prompt, identity, or source differ from HIEW")
 
 
 def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:
@@ -233,6 +265,22 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
     negative_traces: list[str] = []
+    if profile.name == "dosprog-bl-file":
+        # A canceled file prompt must leave the source and sibling folder alone.
+        # The successful replay below starts a clean child afterward.
+        environment = os.environ.copy()
+        environment["HIEWBIE_HEM_HOST"] = str(host)
+        canceled = subprocess.run(
+            [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json",
+             "--mode", "hex", "--extension-block", "0:40", "--hem-answer", "Esc",
+             str(target)],
+            cwd=work, env=environment, capture_output=True, timeout=300,
+        )
+        canceled_report = json.loads(canceled.stdout)
+        if (canceled.returncode != 0 or canceled_report.get("result") != -1
+                or not canceled_report.get("error") or (work / "00000000").exists()
+                or target.read_bytes() != inputs[profile.input_name]):
+            raise ValueError(f"{profile.name}: cancel wrote an output or changed the source")
     if profile.name == "dosprog-pe-split":
         # A canceled invocation must not publish any of the six outputs. The
         # successful replay below then exercises a clean successor process.
@@ -311,6 +359,7 @@ def replay(arguments: argparse.Namespace) -> None:
             generated[profile.name] = {
                 "artifacts": artifacts,
                 "scenario": profile.description,
+                "resource_profile": profile.resource_profile,
                 "trace": actual,
             }
             if not arguments.write_record:
@@ -330,6 +379,7 @@ def replay(arguments: argparse.Namespace) -> None:
                 "repository": "https://github.com/stokaro/retrowin32",
                 "revision": revision,
             },
+            "resource_profiles": RESOURCE_PROFILES,
             "profiles": generated,
         }
         RECORD.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")

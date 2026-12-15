@@ -15,10 +15,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twelve_qualified_artifacts(self):
+    def test_profiles_cover_all_thirteen_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 11)
+        self.assertEqual(len(profiles), 12)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -34,6 +34,7 @@ class ReplayContractTests(unittest.TestCase):
                 "kiewtai.hem",
                 "Sample1.hem",
                 "Sample2.hem",
+                "BL_FILE.HEM",
             },
         )
 
@@ -42,9 +43,29 @@ class ReplayContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             expected = {profile.name for profile in replay.profiles(Path(temporary))}
         self.assertEqual(set(record["profiles"]), expected)
+        self.assertEqual(record["resource_profiles"], replay.RESOURCE_PROFILES)
         for profile in record["profiles"].values():
             self.assertEqual(profile["trace"], sorted(set(profile["trace"])))
             self.assertTrue(profile["artifacts"])
+            self.assertIn(profile["resource_profile"], record["resource_profiles"])
+
+    def test_bl_file_requires_the_exact_hiew_output(self):
+        native = json.loads(replay.HELPER_RECORD.read_text())
+        source = next(item for item in native["scenarios"] if item["name"] == "bl-file")
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "dosprog-bl-file")
+            (folder / "data.bin").write_bytes(bytes(range(256)))
+            output = folder / "00000000"
+            output.write_bytes(bytes(range(64)))
+            report = dict(source["report"])
+            report["portable_resources"] = replay.RESOURCE_PROFILES[profile.resource_profile]
+            report["module"] = {"portable_status": {"status": "Qualified"}}
+            replay.validate(profile, report, folder)
+            output.write_bytes(bytes([0xFF]) + bytes(range(1, 64)))
+            with self.assertRaisesRegex(ValueError, "output bytes"):
+                replay.validate(profile, report, folder)
 
     def test_kiewtai_input_is_the_expected_two_section_pe32(self):
         image = replay.kiewtai_pe()
