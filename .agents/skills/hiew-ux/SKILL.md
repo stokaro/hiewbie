@@ -25,8 +25,10 @@ semantics or remaining unknowns matter.
 ## Visual acceptance
 
 At the same terminal dimensions, terminal settings, and application state, a
-user familiar with HIEW 8.63 must be unable to distinguish hiewbie from the
-original at first glance. This is a rendering requirement. Track command and
+user familiar with the versioned reference for a screen must be unable to
+distinguish hiewbie from the original at first glance. HIEW 8.63 remains the
+default reference; a documented later observation can supersede its UI details
+for a specific screen. This is a rendering requirement. Track command and
 feature coverage independently.
 
 Keep the eight-column function-key slots at 80 columns. On wider terminals,
