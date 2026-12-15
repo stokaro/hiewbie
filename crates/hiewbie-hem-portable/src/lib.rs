@@ -185,6 +185,44 @@ const SDK_SAMPLE_WIN32_SERVICES: &[&str] = &[
     "VirtualFree",
     "WriteFile",
 ];
+const COPYAS_WIN32_SERVICES: &[&str] = &[
+    "CloseClipboard",
+    "EmptyClipboard",
+    "FlsAlloc",
+    "FlsFree",
+    "FlsGetValue",
+    "FlsSetValue",
+    "FreeLibrary",
+    "GetCommandLineW",
+    "GetCurrentProcessId",
+    "GetLastError",
+    "GetModuleFileNameW",
+    "GetProcAddress",
+    "GetProcessHeap",
+    "GetStartupInfoW",
+    "GetSystemTimeAsFileTime",
+    "GlobalAlloc",
+    "GlobalLock",
+    "GlobalUnlock",
+    "InitializeCriticalSectionEx",
+    "InitializeSListHead",
+    "InterlockedFlushSList",
+    "IsProcessorFeaturePresent",
+    "IsValidCodePage",
+    "LoadLibraryExW",
+    "OpenClipboard",
+    "QueryPerformanceCounter",
+    "SetClipboardData",
+    "SetLastError",
+];
+#[cfg(test)]
+const COPYAS_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::Read,
+    Service::Menu,
+];
 #[cfg(test)]
 const PE_ENTRY_POINT_HERE_SERVICES: &[Service] = &[
     Service::GetData,
@@ -267,6 +305,9 @@ const DOSPROG_BL_FILE_SERVICES: &[Service] = &[
 #[cfg(test)]
 const DOSPROG_LOCATE_SERVICES: &[Service] = &[Service::GetData, Service::Menu, Service::GetString];
 #[cfg(test)]
+const DOSPROG_PE_TAIL_SERVICES: &[Service] =
+    &[Service::GetData, Service::GetString, Service::WaitClose];
+#[cfg(test)]
 const KIEWTAI_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -322,11 +363,13 @@ pub enum OriginalModule {
     SdkSample201,
     DosprogBlFile100,
     DosprogLocate001a,
+    MercesCopyAs200,
+    DosprogPeTail100,
 }
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 16] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -341,6 +384,8 @@ impl OriginalModule {
         Self::SdkSample201,
         Self::DosprogBlFile100,
         Self::DosprogLocate001a,
+        Self::MercesCopyAs200,
+        Self::DosprogPeTail100,
     ];
 
     /// Returns the qualified profile for these exact public module bytes.
@@ -382,6 +427,8 @@ impl OriginalModule {
             Self::SdkSample201 => QualifiedModule::SdkSample201,
             Self::DosprogBlFile100 => QualifiedModule::DosprogBlFile100,
             Self::DosprogLocate001a => QualifiedModule::DosprogLocate001a,
+            Self::MercesCopyAs200 => QualifiedModule::MercesCopyAs200,
+            Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
         }
     }
 
@@ -401,6 +448,8 @@ impl OriginalModule {
             QualifiedModule::SdkSample201 => Self::SdkSample201,
             QualifiedModule::DosprogBlFile100 => Self::DosprogBlFile100,
             QualifiedModule::DosprogLocate001a => Self::DosprogLocate001a,
+            QualifiedModule::MercesCopyAs200 => Self::MercesCopyAs200,
+            QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
         }
     }
 
@@ -421,6 +470,8 @@ impl OriginalModule {
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
             Self::DosprogBlFile100 => DOSPROG_BL_FILE_SERVICES,
             Self::DosprogLocate001a => DOSPROG_LOCATE_SERVICES,
+            Self::MercesCopyAs200 => COPYAS_SERVICES,
+            Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
         }
     }
 
@@ -435,10 +486,12 @@ impl OriginalModule {
             | Self::DosprogMbytes2100
             | Self::DosprogCrack004a
             | Self::DosprogPeSplit100
-            | Self::DosprogBlFile100 => Win32Profile::DosprogRuntime,
-            Self::DosprogLocate001a => Win32Profile::DosprogRuntime,
+            | Self::DosprogBlFile100
+            | Self::DosprogLocate001a
+            | Self::DosprogPeTail100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
+            Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,
         }
     }
 }
@@ -455,6 +508,8 @@ pub enum Win32Profile {
     KiewtaiRuntime,
     /// Runtime imports of the exact SDK 0.54 Sample1 and Sample2 binaries.
     SdkSampleRuntime,
+    /// Calls reached by the exact Merces CopyAs clipboard workflow.
+    CopyAsRuntime,
     /// Additional deterministic runtime initialization used by our generated fixture.
     GeneratedFixture,
 }
@@ -466,6 +521,7 @@ impl Win32Profile {
             Self::DosprogRuntime => DOSPROG_WIN32_SERVICES,
             Self::KiewtaiRuntime => KIEWTAI_WIN32_SERVICES,
             Self::SdkSampleRuntime => SDK_SAMPLE_WIN32_SERVICES,
+            Self::CopyAsRuntime => COPYAS_WIN32_SERVICES,
             Self::GeneratedFixture => GENERATED_FIXTURE_WIN32_SERVICES,
         }
     }
@@ -1936,6 +1992,7 @@ impl Runtime {
             Win32Profile::DosprogRuntime,
             Win32Profile::KiewtaiRuntime,
             Win32Profile::SdkSampleRuntime,
+            Win32Profile::CopyAsRuntime,
             Win32Profile::GeneratedFixture,
         ];
         Self::with_policy(

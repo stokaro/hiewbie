@@ -21,10 +21,12 @@ pub enum QualifiedModule {
     SdkSample201,
     DosprogBlFile100,
     DosprogLocate001a,
+    MercesCopyAs200,
+    DosprogPeTail100,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -39,6 +41,8 @@ impl QualifiedModule {
         Self::SdkSample201,
         Self::DosprogBlFile100,
         Self::DosprogLocate001a,
+        Self::MercesCopyAs200,
+        Self::DosprogPeTail100,
     ];
 
     /// Returns the qualification record for an exact SHA-256 digest.
@@ -66,6 +70,8 @@ impl QualifiedModule {
             Self::SdkSample201 => "HEM SDK Sample2 1.01",
             Self::DosprogBlFile100 => "dosprog BL_FILE 1.00",
             Self::DosprogLocate001a => "dosprog LOCATE 0.001a",
+            Self::MercesCopyAs200 => "Merces CopyAs 2.00",
+            Self::DosprogPeTail100 => "dosprog PE_TAIL 1.00",
         }
     }
 
@@ -86,6 +92,8 @@ impl QualifiedModule {
             Self::SdkSample201 => "Sample2.hem",
             Self::DosprogBlFile100 => "BL_FILE.HEM",
             Self::DosprogLocate001a => "locate.HEM",
+            Self::MercesCopyAs200 => "CopyAs.hem",
+            Self::DosprogPeTail100 => "PE_TAIL.hem",
         }
     }
 
@@ -162,6 +170,16 @@ impl QualifiedModule {
                 0x37, 0x0A, 0xE1, 0x9F, 0x5E, 0xD0, 0x23, 0x37, 0xA8, 0x41, 0xDA, 0x96, 0x1E, 0x6C,
                 0x38, 0x59, 0xA7, 0x89,
             ],
+            Self::MercesCopyAs200 => &[
+                0xB8, 0x89, 0x0B, 0xA7, 0xDF, 0xED, 0x01, 0xC8, 0xA1, 0xBB, 0x95, 0xF4, 0x61, 0x85,
+                0x59, 0x5C, 0xF9, 0x3C, 0x99, 0xD6, 0x69, 0x5B, 0x89, 0x91, 0xC2, 0x9E, 0x0F, 0x1A,
+                0x82, 0x36, 0xE5, 0x79,
+            ],
+            Self::DosprogPeTail100 => &[
+                0x33, 0xC7, 0x60, 0xB7, 0x1D, 0x25, 0x38, 0xCB, 0xF3, 0x94, 0x24, 0xA6, 0x9B, 0x85,
+                0x3C, 0x06, 0xA5, 0xC6, 0x96, 0x8B, 0x6B, 0xC7, 0xB3, 0xD4, 0x19, 0x8F, 0xF5, 0xA7,
+                0x56, 0xF4, 0x40, 0x12,
+            ],
         }
     }
 }
@@ -215,6 +233,20 @@ mod tests {
         assert_eq!(
             Qualification::from_digest(bl_file.digest()),
             Qualification::Qualified(bl_file)
+        );
+        let copyas = QualifiedModule::MercesCopyAs200;
+        assert_eq!(
+            Qualification::from_digest(copyas.digest()),
+            Qualification::Qualified(copyas)
+        );
+        // A different public CopyAs 2.00 build has the same apparent name.
+        let other = crate::portable::parse_digest(
+            "aa7d1197eb2f36c0fd83fa14e39321a5b27a3687e1e46244953131e0536a3a4d",
+        )
+        .unwrap();
+        assert_eq!(
+            Qualification::from_digest(&other),
+            Qualification::BestEffort
         );
     }
 }
