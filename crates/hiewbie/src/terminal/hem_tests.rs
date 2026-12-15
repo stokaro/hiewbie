@@ -107,6 +107,43 @@ fn a_module_marked_for_dep_asks_without_the_dep_line() {
     ));
 }
 
+#[cfg(not(windows))]
+#[test]
+fn portable_module_rows_and_consent_show_the_resolved_resource_policy() {
+    use hiewbie_hem::portable::{ModuleOverride, ResourcePolicy};
+
+    let module = dll(b"resource policy");
+    let digest: [u8; 32] = sha2::Sha256::digest(&module).into();
+    let (_directory, mut ui) = with_modules(b"data", &[("one.hem", &module)]);
+    ui.hem.policy = ResourcePolicy {
+        module_bytes: 32 << 20,
+        total_module_bytes: 96 << 20,
+        module_count: 12,
+        memory_bytes: 128 << 20,
+        overrides: vec![ModuleOverride {
+            digest,
+            module_bytes: Some(48 << 20),
+            total_module_bytes: Some(160 << 20),
+            module_count: Some(20),
+            memory_bytes: Some(256 << 20),
+        }],
+    };
+    ui.hem.scan(false);
+    ui.hem.unavailable = None;
+    select_first_module(&mut ui);
+    let catalog = screen(&mut ui, 100, 30);
+    assert!(
+        catalog.contains("HEM 32MiB/file · 96MiB/total · 12 mods · 128MiB/guest"),
+        "{catalog}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    let consent = screen(&mut ui, 100, 30);
+    assert!(
+        consent.contains("limits 48MiB/file · 160MiB total · 20 mods · 256MiB guest"),
+        "{consent}"
+    );
+}
+
 #[test]
 fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     let first = dll(b"first");
@@ -216,6 +253,7 @@ fn portable_loading_is_visible_and_escape_stops_the_helper() {
         &helper,
         &directory.path().join("Hem").join("slow.hem"),
         &[],
+        &hiewbie_hem::portable::ResourcePolicy::default(),
     )
     .unwrap();
     match hem_dialog(&mut ui) {

@@ -7,6 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Research-only entry point for redistributable generated HEM fixtures. It is
+# excluded from release builds and never broadens production artifact profiles.
+research-fixtures = []
+
+[[example]]
+name = "resource_sizing"
+required-features = ["research-fixtures"]
+
 [dependencies]
 hiewbie-hem.workspace = true
 chrono = "=0.4.46"

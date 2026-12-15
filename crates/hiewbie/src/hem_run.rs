@@ -23,6 +23,7 @@ use hiewbie_core::{
     MAX_READ_BYTES, ViewMode,
 };
 use hiewbie_hem::abi::{self, Invocation, action, find, names, status};
+use hiewbie_hem::portable::ResourcePolicy;
 use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Module, Reply, Request, ToHelper};
 
 use crate::hem_labels::{Call, Existing, Labels};
@@ -117,7 +118,12 @@ pub(crate) struct LoadingSession {
 
 impl LoadingSession {
     /// Starts the helper without waiting for the module to register.
-    pub(crate) fn start(helper: &Path, module: &Path, peers: &[PathBuf]) -> Result<Self, String> {
+    pub(crate) fn start(
+        helper: &Path,
+        module: &Path,
+        peers: &[PathBuf],
+        policy: &ResourcePolicy,
+    ) -> Result<Self, String> {
         // The loader resolves the module's own DLLs next to an absolute path.
         let absolute = |path: &Path| {
             std::path::absolute(path)
@@ -134,6 +140,12 @@ impl LoadingSession {
         if let Ok(editor) = std::env::current_exe() {
             process.env(wire::EDITOR_VARIABLE, editor);
         }
+        #[cfg(not(windows))]
+        process
+            .arg(hiewbie_hem::portable::ARGUMENT)
+            .arg(policy.encode().map_err(|error| error.to_string())?);
+        #[cfg(windows)]
+        let _ = policy;
         process
             .arg(&module)
             .args(&peer_paths)
@@ -339,8 +351,13 @@ impl Session {
     /// Starts the helper and loads the module, then each peer that may serve
     /// its Hem2Hem calls. Calls during loading get an error result, because no
     /// invocation is under way.
-    pub(crate) fn start(helper: &Path, module: &Path, peers: &[PathBuf]) -> Result<Self, String> {
-        let mut loading = LoadingSession::start(helper, module, peers)?;
+    pub(crate) fn start(
+        helper: &Path,
+        module: &Path,
+        peers: &[PathBuf],
+        policy: &ResourcePolicy,
+    ) -> Result<Self, String> {
+        let mut loading = LoadingSession::start(helper, module, peers, policy)?;
         loop {
             if let Some(session) = loading.poll(LOAD_TIME)? {
                 return Ok(session);
@@ -1338,7 +1355,8 @@ mod tests {
         std::fs::set_permissions(&helper, permissions).unwrap();
         std::fs::write(&module, b"fixture").unwrap();
 
-        let loading = LoadingSession::start(&helper, &module, &[]).unwrap();
+        let loading =
+            LoadingSession::start(&helper, &module, &[], &ResourcePolicy::default()).unwrap();
         assert_eq!(loading.stage(), "Starting the isolated helper");
         let started = Instant::now();
         loading.cancel();

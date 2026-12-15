@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "purpose": "Portable HEM configurable-resource sizing (#623)",
+  "source_commit": "cc22b4948b431ba716dcac6cd5e2e8a0a1c23445",
+  "platform": "macos",
+  "architecture": "aarch64",
+  "os_version": "27.2.1",
+  "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "fixture_source_bytes": 237056,
+  "fixture_sha256": "3efa0484a9350dbb6684fc59b24dbff6d7a8a5a5ab0e4bb625b7d4685545fe1f",
+  "fixture_build_command": "cargo xwin build --locked --release --target i686-pc-windows-msvc -p hiewbie-hem-fixture",
+  "measurement_command": "cargo run --release --locked -p hiewbie-hem-portable --features research-fixtures --example resource_sizing -- FIXTURE SOURCE_COMMIT",
+  "overlay_qualification": "the redistributable generated PE32 fixture is unchanged; opaque overlay bytes increase bounded raw input without changing SizeOfImage",
+  "scenarios": [
+    {
+      "name": "small fixture, small document",
+      "primary_raw_bytes": 237056,
+      "aggregate_raw_bytes": 237056,
+      "mapped_image_bytes_each": 258048,
+      "module_count": 1,
+      "document_bytes": 256,
+      "configured_guest_bytes": 67108864,
+      "measured_peak_guest_bytes": null,
+      "measured_peak_guest_note": "retrowin32 does not expose committed guest pages; configured backing and process RSS are recorded separately",
+      "first_initialize_us": 5404,
+      "repeated_initialize_us": {
+        "count": 20,
+        "p50": 996,
+        "p95": 1460,
+        "min": 958,
+        "max": 4455
+      },
+      "retained_invocation_us": {
+        "count": 20,
+        "p50": 61,
+        "p95": 75,
+        "min": 59,
+        "max": 195
+      },
+      "process_rss_initial_bytes": 24182784,
+      "process_rss_after_repeated_initialization_bytes": 162971648,
+      "process_rss_loaded_bytes": 94306304,
+      "requests_per_invocation": 7
+    },
+    {
+      "name": "17 MiB fixture overlay, small document",
+      "primary_raw_bytes": 17825793,
+      "aggregate_raw_bytes": 17825793,
+      "mapped_image_bytes_each": 258048,
+      "module_count": 1,
+      "document_bytes": 256,
+      "configured_guest_bytes": 134217728,
+      "measured_peak_guest_bytes": null,
+      "measured_peak_guest_note": "retrowin32 does not expose committed guest pages; configured backing and process RSS are recorded separately",
+      "first_initialize_us": 27377,
+      "repeated_initialize_us": {
+        "count": 8,
+        "p50": 20454,
+        "p95": 35338,
+        "min": 20395,
+        "max": 35338
+      },
+      "retained_invocation_us": {
+        "count": 8,
+        "p50": 62,
+        "p95": 167,
+        "min": 59,
+        "max": 167
+      },
+      "process_rss_initial_bytes": 42024960,
+      "process_rss_after_repeated_initialization_bytes": 607715328,
+      "process_rss_loaded_bytes": 228687872,
+      "requests_per_invocation": 7
+    },
+    {
+      "name": "four 17 MiB fixture overlays, 8 GiB logical document",
+      "primary_raw_bytes": 17825793,
+      "aggregate_raw_bytes": 71303172,
+      "mapped_image_bytes_each": 258048,
+      "module_count": 4,
+      "document_bytes": 8589934609,
+      "configured_guest_bytes": 134217728,
+      "measured_peak_guest_bytes": null,
+      "measured_peak_guest_note": "retrowin32 does not expose committed guest pages; configured backing and process RSS are recorded separately",
+      "first_initialize_us": 63214,
+      "repeated_initialize_us": {
+        "count": 8,
+        "p50": 60539,
+        "p95": 73650,
+        "min": 56879,
+        "max": 73650
+      },
+      "retained_invocation_us": {
+        "count": 8,
+        "p50": 62,
+        "p95": 182,
+        "min": 60,
+        "max": 182
+      },
+      "process_rss_initial_bytes": 77742080,
+      "process_rss_after_repeated_initialization_bytes": 1387380736,
+      "process_rss_loaded_bytes": 427294720,
+      "requests_per_invocation": 7
+    }
+  ]
+}
