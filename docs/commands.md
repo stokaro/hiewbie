@@ -762,7 +762,9 @@ string's checked address. The scan inherits the existing raw and mapped
 reference rules. G always goes to the data bytes and R explicitly searches
 references. F5 opens Goto for an arbitrary checked address. It uses the same
 raw, mapped, Base, and Calculator `$` rules as document Goto. A failed address
-keeps the prompt and list open; Esc closes only the prompt. After a successful
+keeps the prompt and list open. The field starts empty so a raw string offset
+cannot be mistaken for a mapped or Base-adjusted address; Enter on the list
+already follows the selected string. Esc closes only the prompt. After a successful
 goto, Backspace returns to the list with its previous selection and
 restores the viewport. Escape cancels an active collection without moving.
 Changing the Text encoding retires the previous collection. Backspace reports

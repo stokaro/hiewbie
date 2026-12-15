@@ -338,12 +338,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Ok(ListCommand::Goto) => {
                     browser.error = None;
-                    let offset = self
-                        .editor
-                        .strings()
-                        .and_then(|scan| scan.hits().get(browser.selected))
-                        .map_or(self.editor.cursor().get(), |hit| hit.range.offset.get());
-                    browser.pane = Pane::Goto(TextField::integer(&format!("{offset:X}")));
+                    browser.pane = Pane::Goto(TextField::integer(""));
                 }
                 Ok(ListCommand::Type) => {
                     if let StringEncoding::Hiew(kind) = browser.request.encoding {

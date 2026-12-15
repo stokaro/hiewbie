@@ -2740,8 +2740,7 @@ function closeStrings() {
 function showStringsGoto() {
     const panel = stringsPanel;
     if (!panel || panel.version !== documentVersion || frame?.strings?.state === "stale") return;
-    const initial = frame?.strings?.rows[panel.rows.selectedIndex]?.offset ?? frame?.cursor ?? "0";
-    inputPanel("Strings Goto", "Offset", initial,
+    inputPanel("Strings Goto", "Offset", "",
         (input) => send("strings_goto", { ticket: panel.ticket, input }),
         { validatePaste: isPrintableAscii, normalizePaste: normalizeNumericPaste, maxLength: 32 });
 }

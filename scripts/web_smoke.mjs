@@ -8788,6 +8788,8 @@ try {
     assert.match(await text("#dialog-form"), /A01.*File.*Printable.*minimum 4.*page 1/);
     await key("F5");
     await poll("the Strings Goto prompt", async () => (await text("#dialog-title")) === "Strings Goto");
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "",
+        "Strings F5 must not prefill a raw offset that Goto could interpret through Base or a mapping");
     await selectDialogText(0, 0, 16);
     assert.deepEqual(await pasteActiveDialogText("0x30"), ["30", 2, 2, true, true, ""]);
     await clickFormButton("Enter");
