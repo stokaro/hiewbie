@@ -1398,6 +1398,13 @@ pub struct ClipboardData {
     pub bytes: Vec<u8>,
 }
 
+struct RuntimeInputs {
+    win32_profiles: Vec<Win32Profile>,
+    allowed_services: Option<Vec<Service>>,
+    peers: Vec<(String, Vec<u8>)>,
+    files: FileAuthority,
+}
+
 impl Runtime {
     fn clipboard_data(&self) -> Result<Vec<ClipboardData>, Error> {
         let mut copied = Vec::new();
@@ -1460,10 +1467,12 @@ impl Runtime {
             module_name,
             module,
             limits,
-            vec![win32_profile],
-            None,
-            Vec::new(),
-            FileAuthority::default(),
+            RuntimeInputs {
+                win32_profiles: vec![win32_profile],
+                allowed_services: None,
+                peers: Vec::new(),
+                files: FileAuthority::default(),
+            },
             exchange,
         )
     }
@@ -1702,10 +1711,12 @@ impl Runtime {
             module_name,
             module,
             limits,
-            generic_win32,
-            None,
-            peers,
-            files,
+            RuntimeInputs {
+                win32_profiles: generic_win32,
+                allowed_services: None,
+                peers,
+                files,
+            },
             exchange,
         )
     }
@@ -1753,10 +1764,12 @@ impl Runtime {
             "hiewbie_hem_fixture.hem",
             module,
             limits,
-            vec![Win32Profile::GeneratedFixture; peers.len() + 1],
-            None,
-            peers,
-            FileAuthority::default(),
+            RuntimeInputs {
+                win32_profiles: vec![Win32Profile::GeneratedFixture; peers.len() + 1],
+                allowed_services: None,
+                peers,
+                files: FileAuthority::default(),
+            },
             exchange,
         )
     }
@@ -1765,12 +1778,15 @@ impl Runtime {
         module_name: &str,
         module: Vec<u8>,
         limits: Limits,
-        win32_profiles: Vec<Win32Profile>,
-        allowed_services: Option<Vec<Service>>,
-        peers: Vec<(String, Vec<u8>)>,
-        files: FileAuthority,
+        inputs: RuntimeInputs,
         exchange: impl GatewayExchange + 'static,
     ) -> Result<Self, Error> {
+        let RuntimeInputs {
+            win32_profiles,
+            allowed_services,
+            peers,
+            files,
+        } = inputs;
         if limits.module_bytes == 0 || limits.module_bytes > MAX_SUPPORTED_MODULE_BYTES {
             return Err(Error::Create(format!(
                 "per-module image limit is {} bytes; supported range is 1..={MAX_SUPPORTED_MODULE_BYTES}",

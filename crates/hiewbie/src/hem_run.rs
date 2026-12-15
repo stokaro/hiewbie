@@ -463,14 +463,13 @@ impl Session {
                 }
                 Ok(event @ Event::Message(FromHelper::Returned { result, .. })) => {
                     let outputs = std::mem::take(&mut self.file_outputs);
-                    if result >= 0 {
-                        if let Some(note) = outputs
+                    if result >= 0
+                        && let Some(note) = outputs
                             .into_iter()
                             .find_map(|(path, bytes)| self.persist_file_output(&path, &bytes).err())
-                        {
-                            self.deferred_events.push_back(event);
-                            return Some(Event::Message(FromHelper::Note(note)));
-                        }
+                    {
+                        self.deferred_events.push_back(event);
+                        return Some(Event::Message(FromHelper::Note(note)));
                     }
                     return Some(event);
                 }
