@@ -1,9 +1,129 @@
+use std::io;
+
 use crate::formats::{Endian, VirtualAddress};
 use crate::instructions::DecodeMode;
 use crate::{
-    BookmarkCommand, BookmarkViewport, Command, Document, Editor, Effect, FileOffset,
-    MAX_NAVIGATION_HISTORY, MemorySource, SearchProgress, SearchRepeat, SearchRequest, ViewMode,
+    BookmarkCommand, BookmarkViewport, ByteSource, Command, DisplayBaseRequest, Document, Editor,
+    Effect, FileOffset, MAX_NAVIGATION_HISTORY, MemorySource, SearchProgress, SearchRepeat,
+    SearchRequest, ViewMode,
 };
+
+#[test]
+fn copied_addresses_keep_mapped_and_based_forms_without_leading_space() {
+    let mut raw = editor(&[0; 32]);
+    raw.dispatch(Command::Goto(offset(10))).unwrap();
+    assert_eq!(raw.address_for_copy().unwrap(), "0000000A");
+    raw.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)))
+        .unwrap();
+    let based = raw.address_for_copy().unwrap();
+    assert_eq!(based, "0000010A");
+    raw.dispatch(Command::Goto(offset(0))).unwrap();
+    raw.goto_display_expression(&based).unwrap();
+    assert_eq!(raw.cursor(), offset(10));
+    raw.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Subtract(0x20)))
+        .unwrap();
+    assert_eq!(raw.address_for_copy().unwrap(), "-00000016");
+
+    let mut mapped = editor(&crate::symbol_fixtures::pe64());
+    mapped.refresh_analysis();
+    mapped.dispatch(Command::Goto(offset(0x200))).unwrap();
+    let copied = mapped.address_for_copy().unwrap();
+    assert_eq!(copied, ".00000001`40001000");
+    mapped.dispatch(Command::Goto(offset(0))).unwrap();
+    mapped.goto_display_expression(&copied).unwrap();
+    assert_eq!(mapped.cursor(), offset(0x200));
+    assert!(!mapped.document().is_dirty());
+}
+
+#[test]
+fn code_address_copy_uses_the_rendered_instruction_start() {
+    let mut code = editor(&[0xe9, 0, 0, 0, 0, 0x90]).with_hiew_x86_decode();
+    code.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    code.dispatch(Command::Goto(offset(2))).unwrap();
+    let rows = code.code_viewport(offset(0), 3).unwrap();
+    assert_eq!(rows[0].offset, offset(0));
+    assert_eq!(code.address_for_copy().unwrap(), "00000000");
+
+    code.dispatch(Command::Goto(offset(5))).unwrap();
+    assert_eq!(code.address_for_copy().unwrap(), "00000005");
+    assert!(!code.document().is_dirty());
+}
+
+#[test]
+fn grouped_high_address_copies_and_goto_remain_exact() {
+    struct Sparse;
+    impl ByteSource for Sparse {
+        fn len(&self) -> u64 {
+            u64::MAX
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            let count = (u64::MAX - offset.get()).min(out.len() as u64) as usize;
+            out[..count].fill(0);
+            Ok(count)
+        }
+    }
+
+    let mut editor = Editor::new(Document::new(Sparse), false);
+    let high = u64::MAX - 1;
+    editor.dispatch(Command::Goto(offset(high))).unwrap();
+    assert_eq!(editor.address_for_copy().unwrap(), "FFFFFFFF`FFFFFFFE");
+    editor.dispatch(Command::Goto(offset(0))).unwrap();
+    editor.goto_display_expression("FFFFFFFF`FFFFFFFE").unwrap();
+    assert_eq!(editor.cursor(), offset(high));
+    editor.dispatch(Command::Goto(offset(0))).unwrap();
+    editor
+        .goto_display_calculator_result("$", Some(high))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(high));
+    for malformed in [
+        "1`2",
+        "FFFFFFFF`FFFFFFFF",
+        "FFFFFFFF`FFFFFFFG",
+        "FFFFFFFF`FFFFFFFE`0",
+    ] {
+        assert!(editor.goto_display_expression(malformed).is_err());
+        assert_eq!(editor.cursor(), offset(high));
+    }
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn calculator_goto_uses_existing_address_domains_without_failed_jumps() {
+    let mut editor = editor(&crate::symbol_fixtures::pe64());
+    editor.refresh_analysis();
+    editor
+        .goto_display_calculator_result("$", Some(0x200))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(0x200));
+    editor
+        .dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)))
+        .unwrap();
+    editor
+        .goto_display_calculator_result("$", Some(0x310))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(0x210));
+
+    let before = (editor.cursor(), editor.navigation_order());
+    for (expression, result) in [
+        ("$", None),
+        ("$", Some(u64::MAX)),
+        (".$", Some(u64::MAX)),
+        ("+$", Some(u64::MAX)),
+        ("-$", Some(0x10)),
+        ("$+1", Some(0x210)),
+    ] {
+        assert!(
+            editor
+                .goto_display_calculator_result(expression, result)
+                .is_err(),
+            "{expression}, {result:?}"
+        );
+        assert_eq!((editor.cursor(), editor.navigation_order()), before);
+    }
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
+}
 
 fn editor(bytes: &[u8]) -> Editor<MemorySource> {
     Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)

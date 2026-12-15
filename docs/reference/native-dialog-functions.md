@@ -74,7 +74,8 @@ The labels remain visible in those measured states.
 | CodePg empty history | H10, H25 | Empty binding table |
 | Calculator expression | H23 | `F1` / `Ctrl+G` Help |
 | Calculator history | H23 | Empty binding table |
-| Strings list | H22 | `F1` / `Ctrl+G` Help<br>`F2` Offset<br>`F4` ReRead<br>`F6` Type<br>`F9` Filter<br>`F10` Store |
+| Strings list | H22 | `F1` / `Ctrl+G` Help<br>`F2` Offset<br>`F4` ReRead<br>`F5` Goto<br>`F6` Type<br>`F9` Filter<br>`F10` Store |
+| Strings Goto | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings filter | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings store path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings store history | H10, H22 | Empty binding table |
