@@ -590,6 +590,33 @@ fn change_quietly(data: &Data) -> i32 {
     OK
 }
 
+/// Tries to create a sibling of the open document without asking for its path.
+/// The portable host must deny this file even when the module itself runs in
+/// best-effort mode; the document grant does not cover sibling files.
+fn probe_ungranted_file(data: &Data) -> i32 {
+    let mut name = data.name.clone();
+    name.extend_from_slice(b".ungranted\0");
+    // SAFETY: the name is zero-terminated and the Win32 call only receives
+    // plain values and null optional pointers.
+    let file = unsafe {
+        CreateFileA(
+            name.as_ptr(),
+            GENERIC_WRITE,
+            0,
+            std::ptr::null_mut(),
+            CREATE_NEW,
+            FILE_ATTRIBUTE_ARCHIVE,
+            std::ptr::null_mut(),
+        )
+    };
+    if file == INVALID_HANDLE {
+        return message("", "CreateFileA failed");
+    }
+    // SAFETY: CreateFileA returned a valid handle owned by this call.
+    unsafe { CloseHandle(file) };
+    message("", "ungranted file creation unexpectedly succeeded")
+}
+
 /// Asks for one output path, creates it with the ordinary archive attribute,
 /// and writes a fixed report. The portable host uses this to prove that a
 /// copied explicit grant works without ambient filesystem access.
@@ -1478,13 +1505,14 @@ unsafe extern "C" fn entry(call: *mut u8) -> i32 {
         24 => hook_input_and_ask(),
         25 => two_messages(),
         26 => create_report(),
+        27 => probe_ungranted_file(&data),
         _ => OK,
     }
 }
 
 const MENU_CALLBACK_DATA: u32 = 0x4845_4D21;
 
-static MENU_ITEMS: [&[u8]; 26] = [
+static MENU_ITEMS: [&[u8]; 27] = [
     b"XOR the block\0",
     b"Find text\0",
     b"Report\0",
@@ -1511,6 +1539,7 @@ static MENU_ITEMS: [&[u8]; 26] = [
     b"Hook console input and ask\0",
     b"Ask twice\0",
     b"Create a report file\0",
+    b"Probe an ungranted file\0",
 ];
 
 /// Supplies one menu line while the HEM gateway call is suspended.
