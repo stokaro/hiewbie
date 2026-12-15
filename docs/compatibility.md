@@ -94,7 +94,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   dimensions, terminal settings, and application state match. Include border
   types, padding, shadows, field positions, and native caret in the comparison.
   Preserve the dense 80x25 layout. Above 80 columns, distribute the visible
-  function-key slots over the full terminal width. Verify resize behavior separately.
+  function-key slots over the full terminal width ([BAR-01](ux-deviations.md#bar-01)).
+  Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
   Keep the editor visible during an F9 save to the original path. If the

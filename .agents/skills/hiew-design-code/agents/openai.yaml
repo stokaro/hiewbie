@@ -1,0 +1,4 @@
+interface:
+  display_name: "HIEW Design Code"
+  short_description: "Match HIEW 8.63 terminal colors, layout, and focus"
+  default_prompt: "Use $hiew-design-code to match the colors, layout, and interaction of this hiewbie screen to its HIEW 8.63 counterpart."

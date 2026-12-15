@@ -20,13 +20,19 @@ semantics or remaining unknowns matter.
 
 ## Visual acceptance
 
+Use [hiew-design-code](../hiew-design-code/SKILL.md) for measured colors,
+positions, focus and screen families. Show intentional differences to the
+owner in the conversation and obtain individual approval through the
+[UX decision register](../../../docs/ux-deviations.md). Do not save
+comparison images.
+
 At the same terminal dimensions, terminal settings, and application state, a
 user familiar with HIEW 8.63 must be unable to distinguish hiewbie from the
 original at first glance. This is a rendering requirement. Track command and
 feature coverage independently.
 
-Keep the eight-column function-key slots at 80 columns. On wider terminals,
-hiewbie distributes the visible slots across the full width.
+Keep the eight-column function-key slots at 80 columns. For wider terminals,
+check [BAR-01](../../../docs/ux-deviations.md#bar-01).
 
 Show host filesystem metadata using the host's conventions. On Windows, match
 HIEW's four DOS attribute cells with the file's actual flags. On Unix, show the

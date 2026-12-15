@@ -25,7 +25,11 @@ cover every modifier, file format, terminal size, encoding, or error path.
 
 ## Visual grammar
 
-The interface fills an 80 by 25 console. It has one title/status row, 22 content
+For measured Windows color attributes, screen coordinates, nested field
+editors and individual approval of intentional differences, use the
+[design code](../../hiew-design-code/SKILL.md).
+
+The interface fills an 80 by 25 console. It has one title/status row, 23 content
 rows, and one function-key row. Dense information replaces decorative chrome.
 
 The default palette uses a blue content background with bright cyan text. The
