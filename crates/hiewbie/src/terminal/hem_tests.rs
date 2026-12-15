@@ -95,6 +95,35 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
     );
 }
 
+#[cfg(not(windows))]
+#[test]
+fn unqualified_module_is_unavailable_in_f11_before_any_grant() {
+    let module = dll(b"unqualified F11 artifact");
+    let (directory, mut ui) = with_modules(b"data", &[("unknown.hem", &module)]);
+    ui.hem.scan(false);
+    ui.hem.unavailable = None;
+    select_first_module(&mut ui);
+    let catalog = screen(&mut ui, 100, 30);
+    assert!(
+        catalog.contains("unknown.hem (HEM · Unavailable)"),
+        "{catalog}"
+    );
+    assert!(
+        catalog.contains("Exact HEM artifact unqualified; see #609"),
+        "{catalog}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(hem_dialog(&mut ui).is_none());
+    assert!(
+        picker(&mut ui)
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("#609"))
+    );
+    assert!(!directory.path().join("hem-grants.json").exists());
+}
+
+#[cfg(windows)]
 #[test]
 fn a_module_marked_for_dep_asks_without_the_dep_line() {
     let mut marked = dll(b"marked");
@@ -142,11 +171,16 @@ fn portable_module_rows_and_consent_show_the_resolved_resource_policy() {
     ui.hem.unavailable = None;
     select_first_module(&mut ui);
     let catalog = screen(&mut ui, 100, 30);
-    assert!(
-        catalog.contains("HEM 32MiB/file · 96MiB/total · 12 mods · 128MiB/guest"),
-        "{catalog}"
-    );
-    key(&mut ui, KeyCode::Enter);
+    assert!(catalog.contains("one.hem (HEM · Unavailable)"), "{catalog}");
+    // Exercise the dialog renderer directly: this synthetic artifact has no
+    // qualified F11 replay, but the resolved policy remains testable.
+    let file = ui.hem.files[0].clone();
+    picker(&mut ui).hem = Some(Box::new(HemDialog::Consent {
+        file,
+        sha256: digest.iter().map(|byte| format!("{byte:02x}")).collect(),
+        resources: ui.hem.policy.effective(&digest, true),
+        without_dep: true,
+    }));
     let consent = screen(&mut ui, 100, 30);
     assert!(
         consent.contains("limits 48MiB/file · 160MiB total · 20 mods · 256MiB guest"),
@@ -154,6 +188,7 @@ fn portable_module_rows_and_consent_show_the_resolved_resource_policy() {
     );
 }
 
+#[cfg(windows)]
 #[test]
 fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     let first = dll(b"first");
@@ -252,8 +287,17 @@ fn portable_loading_is_visible_and_escape_stops_the_helper() {
     ui.hem.scan(false);
     ui.hem.unavailable = None;
     select_first_module(&mut ui);
-    key(&mut ui, KeyCode::Enter);
-    key(&mut ui, KeyCode::F(5));
+    // The loading view is independent of whether this synthetic module has
+    // a qualified F11 replay.
+    let file = ui.hem.files[0].clone();
+    picker(&mut ui).hem = Some(Box::new(HemDialog::Starting {
+        file,
+        started: std::time::Instant::now(),
+        shown: 0,
+        stage: "Starting the isolated helper".into(),
+        loading: None,
+        stamp: None,
+    }));
 
     let helper = directory.path().join("slow-helper");
     std::fs::write(&helper, "#!/bin/sh\nexec sleep 60\n").unwrap();
@@ -994,8 +1038,9 @@ fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
     assert_eq!(bytes(&mut ui), pe);
 }
 
+#[cfg(not(windows))]
 #[test]
-fn a_byte_distinct_kiewtai_copy_runs_as_best_effort() {
+fn a_byte_distinct_kiewtai_copy_is_unavailable_in_f11() {
     let Some(mut module) = user_module(
         "HIEWBIE_HEM_KIEWTAI",
         "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
@@ -1006,9 +1051,14 @@ fn a_byte_distinct_kiewtai_copy_runs_as_best_effort() {
     module.push(0);
     let pe = generated_pe();
     let (_directory, mut ui) = with_modules(&pe, &[("kiewtai-copy.hem", &module)]);
-    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
-    let text = parse_with_kiewtai(&mut ui, "Status: Best effort");
-    assert!(text.contains("colored ranges (shown)"), "{text}");
+    select_first_module(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(
+        text.contains("kiewtai-copy.hem (HEM · Unavailable)"),
+        "{text}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(hem_dialog(&mut ui).is_none());
     assert_eq!(bytes(&mut ui), pe);
 }
 

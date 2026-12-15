@@ -478,6 +478,11 @@ each capability requires independent fixtures and acceptance evidence.
 - **EXT-004**: Preserve an F11-style extension discovery workflow. The native
   catalog visually separates selectable extensions from informational details.
 - **EXT-005**: Original HEM files are Windows DLLs with a HIEW gateway [S3].
+  On portable hosts, F11 lists a module as runnable only after its exact
+  artifact has a qualified replay. Other validated artifacts stay visible with
+  an unavailable reason and the owning qualification issue. Headless
+  `--run-hem` may attempt them under the same bounded best effort policy;
+  qualification never grants extra runtime authority.
 - **EXT-006**: Specify and track HEM source/API compatibility and Windows DLL binary compatibility independently.
 - **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
 - **EXT-008**: An unavailable adapter must not block native hiewbie extensions.
@@ -523,9 +528,11 @@ SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
 seven dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01 pair.
 A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
-claim. Both receive the same checked HEM bridge, safe compiler-runtime shims,
-resource ceilings, and host-authority denials. Twenty corpus
-workflows pass end to end on macOS arm64 and under Rosetta 2 with x86-64 binaries.
+claim in headless use. F11 marks that artifact unavailable until its exact
+replay is qualified under #609. Both receive the same checked HEM bridge, safe
+compiler-runtime shims, resource ceilings, and host-authority denials.
+Twenty corpus workflows pass end to end on macOS arm64 and under Rosetta 2
+with x86-64 binaries.
 PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the MBYTES2 result uses an independent output
