@@ -779,6 +779,10 @@ pub(super) fn run(
     {
         gateway.stage_document_output(editor, bytes)?;
     }
+    let document_mtime = returned
+        .is_some_and(|returned| returned.result >= 0)
+        .then(|| session.take_document_mtime())
+        .flatten();
     let key_changes = (hooks & hiewbie_hem::wire::HOOK_READ_INPUT_A != 0).then(|| {
         let mut changes = Vec::new();
         for (index, key) in key_probe().into_iter().enumerate() {
@@ -842,7 +846,7 @@ pub(super) fn run(
     let check = stamp
         .as_ref()
         .map_or(hem_run::FileCheck::Unchanged, |stamp| stamp.check(file));
-    let changed = check == hem_run::FileCheck::Changed;
+    let mut changed = check == hem_run::FileCheck::Changed;
     let unverified = check == hem_run::FileCheck::Unknown;
     let on_disk = check.outcome(gateway.wrote());
     for note in on_disk.notes {
@@ -864,6 +868,16 @@ pub(super) fn run(
         }
         None
     };
+    if let Some(modified_unix_nanos) = document_mtime {
+        if proposal.is_some() {
+            return Err("the module combined a file-time change with a byte edit".into());
+        }
+        hem_run::apply_document_mtime(file, stamp.as_ref(), modified_unix_nanos)?;
+        changed = true;
+        gateway
+            .notes
+            .push("the file's modification time was updated".to_owned());
+    }
     let unchanged = proposal.is_none() && request.copy.is_some();
     let edit = match (&proposal, &request.copy) {
         (None, _) => None,

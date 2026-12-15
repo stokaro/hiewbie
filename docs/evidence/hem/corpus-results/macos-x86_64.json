@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "699c55ebd9e2d9b4bcd59a6c03daa2f43217ea74",
+  "source_commit": "7c68dbaa69b30948df0b09bf1427f69f9f6a3ce6",
   "backend": {
     "id": "macos-x86_64",
     "title": "macOS x86-64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, x86_64",
     "desktop": false,
     "programs": {
-      "hiewbie": "680886d2b007945426c506bc64c1a7281f0345ee33dd5e1e6b87ec01fd53882f"
+      "hiewbie": "47bd0bfc42009094ba4cccad2a43107741b253e7c96cc6c4c6513f258e3183b0"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -1542,7 +1542,7 @@
     {
       "id": "dosprog-pe-time",
       "plugin": "pe-time",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1577,14 +1577,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "failed",
-          "detail": "the helper exited with status 1"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the file time is the link time; the bytes stay the same"
         }
       ],
       "scenarios": [
@@ -1601,9 +1601,9 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper exited with status 1",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
           "exchanges": [
             {
               "service": "Menu",
@@ -1614,12 +1614,33 @@
               "service": "GetString",
               "title": "PE Time:",
               "answer": "Enter"
+            },
+            {
+              "service": "GetString",
+              "title": "All Ok",
+              "answer": "Esc"
             }
           ],
           "set_offset": null,
-          "file_changed": null,
+          "file_changed": true,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the file time is the link time",
+              "passed": true,
+              "detail": "modified 2020-09-13T12:26:40Z, link time 2020-09-13T12:26:40+00:00"
+            },
+            {
+              "name": "the bytes stay the same",
+              "passed": true,
+              "detail": ""
+            }
+          ]
         }
       ]
     },

@@ -76,6 +76,57 @@ jobs:
                   output.write(f"{key}={value}\n")
           PY
 
+  hem_qualification:
+    name: Portable HEM qualification · aarch64-apple-darwin
+    needs: matrix
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned native Rust toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Verify native compiler architecture
+        run: |
+          test "$(rustc --version --verbose | sed -n 's/^host: //p')" = aarch64-apple-darwin
+      - name: Restore the pinned RAR unpacker
+        id: arcforge
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/arcforge/bin/arcforge-cli
+          key: arcforge-cli-4e613aa0-${{ runner.os }}-${{ runner.arch }}-${{ needs.matrix.outputs.toolchain }}
+      - name: Replay every exact portable HEM qualification profile
+        run: |
+          cache="$RUNNER_TEMP/hem-qualification"
+          if [ ! -x "$RUNNER_TEMP/arcforge/bin/arcforge-cli" ]; then
+            cargo install --debug --locked --git https://github.com/stokaro/arcforge \
+              --rev 4e613aa0eeb97e415788cbb81ccbdaa89e76f446 \
+              --root "$RUNNER_TEMP/arcforge" arcforge-cli
+          fi
+          python3 scripts/replay_hem_qualification.py prepare \
+            --cache "$cache" \
+            --arcforge "$RUNNER_TEMP/arcforge/bin/arcforge-cli"
+          cargo build --locked \
+            -p hiewbie --bin hiewbie \
+            -p hiewbie-hem-portable --bin hiewbie-hem-portable-host
+          export HIEWBIE_HEM_HOST="$PWD/target/debug/hiewbie-hem-portable-host"
+          python3 scripts/replay_hem_qualification.py replay \
+            --cache "$cache" \
+            --hiewbie target/debug/hiewbie \
+            --host "$HIEWBIE_HEM_HOST"
+          export HIEWBIE_HEM_KIEWTAI="$cache/variants/taviso-kiewtai/kiewtai.hem"
+          cargo test --locked -p hiewbie --test hem_cli -- \
+            --exact portable_kiewtai_parses_and_unloads_without_runtime_notes
+          cargo test --locked -p hiewbie --bin hiewbie -- \
+            --exact terminal::tests::hem_tests::kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views
+          cargo test --locked -p hiewbie --bin hiewbie -- \
+            --exact terminal::tests::hem_tests::a_byte_distinct_kiewtai_copy_runs_as_best_effort
+          cargo test --locked -p hiewbie --test hem_cli -- \
+            --exact qualified_kiewtai_may_run_an_unrecorded_safe_parser
+
   native:
     name: Native · ${{ matrix.target }}
     needs: matrix
@@ -85,9 +136,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # Allow for cold builds and PTY tests on both macOS runners and Linux,
     # the additional stable Rust check on Apple Silicon, and native ConPTY on
-    # Windows. Intel macOS can spend about 30 minutes on the workspace checks
+    # Windows. Intel macOS can spend about 30 minutes on workspace checks
     # and more than 15 minutes on the PTY suite. The Linux ARM64 PTY suite alone
-    # takes more than 9 minutes.
+    # takes more than 9 minutes. HEM qualification runs on a separate ARM64 job.
     timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 60 || endsWith(matrix.target, '-apple-darwin') && 45 || 30 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
@@ -112,33 +163,6 @@ jobs:
           fi
       - name: Check formatting, Clippy, and workspace tests
         run: cargo xtask check
-      - name: Replay every exact portable HEM qualification profile
-        if: ${{ matrix.target == 'aarch64-apple-darwin' }}
-        run: |
-          cache="$RUNNER_TEMP/hem-qualification"
-          cargo install --locked --git https://github.com/stokaro/arcforge \
-            --rev 4e613aa0eeb97e415788cbb81ccbdaa89e76f446 \
-            --root "$RUNNER_TEMP/arcforge" arcforge-cli
-          python3 scripts/replay_hem_qualification.py prepare \
-            --cache "$cache" \
-            --arcforge "$RUNNER_TEMP/arcforge/bin/arcforge-cli"
-          cargo build --locked \
-            -p hiewbie --bin hiewbie \
-            -p hiewbie-hem-portable --bin hiewbie-hem-portable-host
-          export HIEWBIE_HEM_HOST="$PWD/target/debug/hiewbie-hem-portable-host"
-          python3 scripts/replay_hem_qualification.py replay \
-            --cache "$cache" \
-            --hiewbie target/debug/hiewbie \
-            --host "$HIEWBIE_HEM_HOST"
-          export HIEWBIE_HEM_KIEWTAI="$cache/variants/taviso-kiewtai/kiewtai.hem"
-          cargo test --locked -p hiewbie --test hem_cli -- \
-            --exact portable_kiewtai_parses_and_unloads_without_runtime_notes
-          cargo test --locked -p hiewbie --bin hiewbie -- \
-            --exact terminal::tests::hem_tests::kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views
-          cargo test --locked -p hiewbie --bin hiewbie -- \
-            --exact terminal::tests::hem_tests::a_byte_distinct_kiewtai_copy_runs_as_best_effort
-          cargo test --locked -p hiewbie --test hem_cli -- \
-            --exact qualified_kiewtai_may_run_an_unrecorded_safe_parser
       - name: Patch and reopen a disposable Linux loop device
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: |

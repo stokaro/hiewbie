@@ -31,7 +31,7 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `dosprog-sector` | sector | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` | `excluded` |
 | `dosprog-pe-split` | pe-split | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-bl-file` | bl-file | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-pe-time` | pe-time | `passed` | `failed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-pe-time` | pe-time | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-pe-win9x` | pe-win9x | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-locate` | locate | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-cursor` | cursor | `passed` | `failed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
@@ -52,31 +52,31 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `ae358f0f1f6b`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `7c68dbaa69b3`.
 
-19 of 26 supported variants passed.
+20 of 26 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
 | `dosprog-kbd-cyr` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 es | not established |
-| `dosprog-pe-time`, `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 | `dosprog-cursor` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false | not established |
 | `svd-hashes` | `failed` | 3. loaded by the backend | hiewbie: the helper exited with status 101 | not established |
 | `svd-keyhelp` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false | not established |
+| `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 
 ## macOS x86-64
 
-hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, x86_64 (Rosetta 2 on Apple silicon); source commit `699c55ebd9e2`.
+hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, x86_64 (Rosetta 2 on Apple silicon); source commit `7c68dbaa69b3`.
 
-19 of 26 supported variants passed.
+20 of 26 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
 | `dosprog-kbd-cyr` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 es | not established |
-| `dosprog-pe-time`, `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 | `dosprog-cursor` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false | not established |
 | `svd-hashes` | `failed` | 3. loaded by the backend | hiewbie: the helper exited with status 101 | not established |
 | `svd-keyhelp` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false | not established |
+| `merces-hashes`, `taviso-hiewkey` | `failed` | 6. an operation ran | the helper exited with status 1 | not established |
 
 ## Linux x86-64
 

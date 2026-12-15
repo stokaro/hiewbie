@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "bf78f1359a3e798be1c543c05cf0028f211d0725"
+    "revision": "f8ca82729415fd65847755e827ac677a1d6bb52a"
   },
   "profiles": {
     "hiew-pe-entry-point-here": {

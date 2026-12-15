@@ -198,6 +198,12 @@ pub enum FromHelper {
         path: String,
         bytes: Vec<u8>,
     },
+    /// A successful metadata change to an explicitly granted file. The editor
+    /// validates the path and applies it only after the invocation returns.
+    FileTimeOutput {
+        path: String,
+        modified_unix_nanos: i64,
+    },
     /// Something the module did wrong, such as an invalid pointer. The call
     /// returns an error to the module and the module continues.
     Note(String),
@@ -961,6 +967,12 @@ impl FromHelper {
             Self::FileOutput { path, bytes } => {
                 writer.u8(15).text(path).bytes(bytes);
             }
+            Self::FileTimeOutput {
+                path,
+                modified_unix_nanos,
+            } => {
+                writer.u8(16).text(path).u64(*modified_unix_nanos as u64);
+            }
             Self::Note(text) => {
                 writer.u8(6).text(text);
             }
@@ -1026,6 +1038,10 @@ impl FromHelper {
             15 => Self::FileOutput {
                 path: reader.text()?,
                 bytes: reader.bytes(MAX_EXTERNAL_FILE_BYTES)?,
+            },
+            16 => Self::FileTimeOutput {
+                path: reader.text()?,
+                modified_unix_nanos: reader.u64()? as i64,
             },
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
@@ -1298,6 +1314,10 @@ mod tests {
             FromHelper::FileOutput {
                 path: "report.txt".into(),
                 bytes: b"result\r\n".to_vec(),
+            },
+            FromHelper::FileTimeOutput {
+                path: "C:\\hiewbie\\sample.exe".into(),
+                modified_unix_nanos: 1_700_000_000_000_000_000,
             },
             FromHelper::Note("bad pointer".into()),
             FromHelper::Unloaded { result: 0 },

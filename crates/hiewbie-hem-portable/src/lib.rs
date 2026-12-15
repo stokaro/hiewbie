@@ -118,6 +118,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "SetClipboardData",
     "SetEndOfFile",
     "SetFilePointer",
+    "SetFileTime",
     "UnlockFile",
     "VirtualAlloc",
     "VirtualFree",
@@ -1039,6 +1040,9 @@ struct GrantedFile {
     writable: bool,
     existed: bool,
     dirty: bool,
+    modified_unix_nanos: Option<i64>,
+    published_modified_unix_nanos: Option<i64>,
+    time_dirty: bool,
     derived: bool,
 }
 
@@ -1053,6 +1057,13 @@ pub struct FileAuthority(Rc<RefCell<BTreeMap<String, Rc<RefCell<GrantedFile>>>>>
 pub struct FileOutput {
     pub path: String,
     pub bytes: Vec<u8>,
+}
+
+/// A metadata change made to a granted file during a successful invocation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FileTimeOutput {
+    pub path: String,
+    pub modified_unix_nanos: i64,
 }
 
 impl FileAuthority {
@@ -1116,6 +1127,9 @@ impl FileAuthority {
                 bytes,
                 writable,
                 dirty: false,
+                modified_unix_nanos: None,
+                published_modified_unix_nanos: None,
+                time_dirty: false,
                 derived: false,
             })),
         );
@@ -1153,6 +1167,9 @@ impl FileAuthority {
                     writable: true,
                     existed: false,
                     dirty: false,
+                    modified_unix_nanos: None,
+                    published_modified_unix_nanos: None,
+                    time_dirty: false,
                     derived: true,
                 }));
                 files.insert(derived_key, Rc::clone(&file));
@@ -1218,7 +1235,9 @@ impl FileAuthority {
         if !file.existed {
             return Err(host::ERROR::FILE_NOT_FOUND);
         }
-        Ok(file_stat(file.bytes.len()))
+        let mut stat = file_stat(file.bytes.len());
+        stat.mtime = file.modified_unix_nanos.unwrap_or_default();
+        Ok(stat)
     }
 
     fn remove(&self, path: &host::WindowsPath, state: Rc<HostState>) -> Result<(), host::ERROR> {
@@ -1258,6 +1277,39 @@ impl FileAuthority {
                 })
             })
             .collect()
+    }
+
+    #[must_use]
+    pub fn take_time_outputs(&self) -> Vec<FileTimeOutput> {
+        self.0
+            .borrow()
+            .values()
+            .filter_map(|file| {
+                let mut file = file.borrow_mut();
+                if !file.writable || !file.existed || !file.time_dirty {
+                    return None;
+                }
+                file.time_dirty = false;
+                file.published_modified_unix_nanos = file.modified_unix_nanos;
+                file.modified_unix_nanos
+                    .map(|modified_unix_nanos| FileTimeOutput {
+                        path: file.path.clone(),
+                        modified_unix_nanos,
+                    })
+            })
+            .collect()
+    }
+
+    /// A failed invocation must not publish a later successful invocation's
+    /// uncommitted metadata change.
+    pub fn discard_time_outputs(&self) {
+        for file in self.0.borrow().values() {
+            let mut file = file.borrow_mut();
+            if file.time_dirty {
+                file.modified_unix_nanos = file.published_modified_unix_nanos;
+                file.time_dirty = false;
+            }
+        }
     }
 }
 
@@ -1327,7 +1379,29 @@ impl Seek for GrantedMemoryFile {
 
 impl host::File for GrantedMemoryFile {
     fn stat(&self) -> Result<host::Stat, host::ERROR> {
-        Ok(file_stat(self.file.borrow().bytes.len()))
+        let file = self.file.borrow();
+        let mut stat = file_stat(file.bytes.len());
+        stat.mtime = file.modified_unix_nanos.unwrap_or_default();
+        Ok(stat)
+    }
+
+    fn set_times(&self, times: host::FileTimeChanges) -> Result<(), host::ERROR> {
+        let mut file = self.file.borrow_mut();
+        if !file.writable {
+            self.state.deny("filesystem metadata write");
+            return Err(host::ERROR::ACCESS_DENIED);
+        }
+        if file.derived || !file.existed {
+            return Err(host::ERROR::NOT_SUPPORTED);
+        }
+        if times.created.is_some() || times.accessed.is_some() {
+            return Err(host::ERROR::NOT_SUPPORTED);
+        }
+        if let Some(modified_unix_nanos) = times.modified {
+            file.modified_unix_nanos = Some(modified_unix_nanos);
+            file.time_dirty = true;
+        }
+        Ok(())
     }
 
     fn set_len(&self, length: u64) -> Result<(), host::ERROR> {
@@ -2616,6 +2690,15 @@ impl Loaded {
         self.runtime.files.take_outputs()
     }
 
+    #[must_use]
+    pub fn take_file_time_outputs(&self) -> Vec<FileTimeOutput> {
+        self.runtime.files.take_time_outputs()
+    }
+
+    pub fn discard_file_time_outputs(&self) {
+        self.runtime.files.discard_time_outputs();
+    }
+
     pub fn invoke(&mut self, invocation: abi::Invocation) -> Result<InvocationResult, Error> {
         match self.state {
             LoadedState::Active => {}
@@ -3192,6 +3275,73 @@ mod tests {
         );
         assert!(files.take_outputs().is_empty());
         assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
+    }
+
+    #[test]
+    fn granted_file_time_is_reported_without_publishing_bytes() {
+        let files = FileAuthority::default();
+        files
+            .grant("C:\\work\\editable.exe".into(), vec![1, 2, 3], true, true)
+            .unwrap();
+        files
+            .grant("C:\\work\\readonly.exe".into(), vec![4], false, true)
+            .unwrap();
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new(
+            "probe.hem",
+            vec![0x4D, 0x5A],
+            Vec::new(),
+            files.clone(),
+            state,
+        );
+        let editable = host
+            .open(
+                host::WindowsPath::new("C:\\work\\editable.exe"),
+                host::FileOptions::read(),
+            )
+            .unwrap();
+        editable
+            .set_times(host::FileTimeChanges {
+                created: None,
+                accessed: None,
+                modified: Some(1_700_000_000_000_000_000),
+            })
+            .unwrap();
+        assert_eq!(editable.stat().unwrap().mtime, 1_700_000_000_000_000_000);
+        assert_eq!(
+            files.take_time_outputs(),
+            [FileTimeOutput {
+                path: "C:\\work\\editable.exe".into(),
+                modified_unix_nanos: 1_700_000_000_000_000_000,
+            }]
+        );
+        assert!(files.take_time_outputs().is_empty());
+        assert!(files.take_outputs().is_empty());
+        editable
+            .set_times(host::FileTimeChanges {
+                created: None,
+                accessed: None,
+                modified: Some(1_600_000_000_000_000_000),
+            })
+            .unwrap();
+        files.discard_time_outputs();
+        assert_eq!(editable.stat().unwrap().mtime, 1_700_000_000_000_000_000);
+        assert!(files.take_time_outputs().is_empty());
+
+        let readonly = host
+            .open(
+                host::WindowsPath::new("C:\\work\\readonly.exe"),
+                host::FileOptions::read(),
+            )
+            .unwrap();
+        assert!(matches!(
+            readonly.set_times(host::FileTimeChanges {
+                created: None,
+                accessed: None,
+                modified: Some(1_700_000_000_000_000_000),
+            }),
+            Err(host::ERROR::ACCESS_DENIED)
+        ));
     }
 
     #[test]
