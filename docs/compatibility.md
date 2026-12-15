@@ -373,6 +373,10 @@ each capability requires independent fixtures and acceptance evidence.
 | FMT-009 | NetWare NLM / DSK / LAN | Explicit legacy parity work | Official [S1] |
 | FMT-010 | Other formats | Extension-driven expansion; no automatic parity claim | Proposed |
 
+The [NES cartridge workflow](nes-cartridges.md) is a bounded additive
+implementation under FMT-010. It does not change the HIEW 8.63 format matrix
+or imply that arbitrary mapper and game-specific resources are supported.
+
 - **FMT-011**: Do not drop legacy rows because an initial parser library does not support them.
 - **FMT-012**: Detection failure must retain raw viewing and display the parser's limitation.
 - **FMT-013**: Parsed header fields link to their exact backing byte ranges.

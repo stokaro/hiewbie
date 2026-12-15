@@ -502,6 +502,51 @@ try {
     Exercise 'default-text.bin' ([byte[]](0, 144, 65, 66, 67)) {
         Expect-Screen 'LnFeed' 'PutBlk'
     } -DefaultStartup
+    $nesBytes = New-Object byte[] (16 + 32768 + 8192)
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('NES'), 0, $nesBytes, 0, 3)
+    $nesBytes[3] = 0x1A
+    $nesBytes[4] = 2; $nesBytes[5] = 1; $nesBytes[6] = 1; $nesBytes[7] = 8
+    for ($index = 16; $index -lt (16 + 32768); $index++) { $nesBytes[$index] = 0xEA }
+    $chrStart = 16 + 32768
+    for ($row = 0; $row -lt 8; $row++) {
+        $nesBytes[$chrStart + $row] = 0xF0
+        $nesBytes[$chrStart + 8 + $row] = 0x0F
+    }
+    $nesSaved = [byte[]] $nesBytes.Clone()
+    $nesSaved[$chrStart + 8] = 0x8F
+    Exercise 'nes-cartridge.nes' $nesBytes {
+        Send-Key F8
+        Expect-Screen 'iNES / NES 2.0'
+        Send-Key C 99
+        Expect-Screen 'NES cartridge / banks'
+        Send-Key Tab 9
+        Expect-Screen 'NES CHR tiles'
+        Send-Key D3 51
+        Expect-Screen 'Review pixel (0,0): 1 -> 3'
+        Send-Key Escape 27
+        Assert-Unchanged
+        Send-Key D3 51
+        Expect-Screen 'Review pixel (0,0): 1 -> 3'
+        Send-Key Enter 13
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'Quit' 'EDITMODE'
+        Assert-Bytes $nesSaved
+    } -SavedBytes $nesSaved
+    Exercise 'nes-read-only.nes' $nesSaved {
+        Send-Key F8
+        Expect-Screen 'iNES / NES 2.0'
+        Send-Key C 99
+        Expect-Screen 'NES cartridge / banks'
+        Send-Key Tab 9
+        Expect-Screen 'NES CHR tiles'
+        Send-Key D1 49
+        Expect-Screen 'Review pixel'
+        Send-Key Enter 13
+        Expect-Screen 'read-only'
+        Assert-Unchanged
+        Send-Key Escape 27
+    } -HexOptions '--read-only'
     $workflowSaved = [byte[]](0x90,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)
     Exercise 'workflow.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
         Send-Key F4; Send-Key F1

@@ -1038,7 +1038,7 @@ impl Analysis {
             }),
             Machine::Aarch64 => Some(DecodeMode::Aarch64),
             Machine::Thumb => Some(DecodeMode::Thumb),
-            Machine::Other(_) => None,
+            Machine::Nes6502 | Machine::Other(_) => None,
         });
         let mode = self
             .interpretation

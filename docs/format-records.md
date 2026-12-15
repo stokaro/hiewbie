@@ -10,6 +10,11 @@ decoded fields, raw records, and checked navigation. Format-specific loader
 semantics and HIEW visual parity have their own acceptance criteria.
 
 The implementation is independent MIT-licensed Rust and adds no parser dependency.
+
+The additive [NES cartridge reader](nes-cartridges.md) also uses these records
+for header, section, physical bank, and vector provenance. CPU and PPU
+addresses remain separate from this file-range contract; switchable mappings
+require an explicit analyst bank selection.
 Primary specifications, inspected source revisions, and fixture provenance are
 listed in [References and source reuse](references-and-reuse.md#structure-record-format-references-and-provenance).
 

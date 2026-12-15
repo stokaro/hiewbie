@@ -634,6 +634,56 @@ impl<S: ByteSource> Editor<S> {
         result
     }
 
+    /// Apply a reviewed NES CHR pixel change as one undoable byte transaction.
+    pub fn stage_nes_tile_edit(
+        &mut self,
+        preview: &crate::formats::nes::TileEdit,
+    ) -> Result<bool, Error> {
+        let replacement = preview.checked_replacement(&mut self.document)?;
+        self.stage_nes_replacement(replacement)
+    }
+
+    /// Apply a reviewed profile-declared asset byte change.
+    pub fn stage_nes_asset_edit(
+        &mut self,
+        preview: &crate::formats::nes::AssetByteEdit,
+    ) -> Result<bool, Error> {
+        let replacement = preview.checked_replacement(&mut self.document)?;
+        self.stage_nes_replacement(replacement)
+    }
+
+    /// Apply a reviewed geometry-preserving NES header field change.
+    pub fn stage_nes_header_edit(
+        &mut self,
+        preview: &crate::formats::nes::HeaderEdit,
+    ) -> Result<bool, Error> {
+        let replacement = preview.checked_replacement(&mut self.document)?;
+        self.stage_nes_replacement(replacement)
+    }
+
+    fn stage_nes_replacement(
+        &mut self,
+        replacement: Option<LiteralReplacement>,
+    ) -> Result<bool, Error> {
+        let Some(replacement) = replacement else {
+            return Ok(false);
+        };
+        if self.is_editing() {
+            return self.replace_many_literal(&[replacement]);
+        }
+        if self.document.is_dirty() {
+            return Err(Error::Unavailable(
+                "Resolve pending edits before opening NES edit mode",
+            ));
+        }
+        self.dispatch(Command::BeginEdit)?;
+        let result = self.replace_many_literal(&[replacement]);
+        if !matches!(result, Ok(true)) {
+            self.dispatch(Command::DiscardEdit)?;
+        }
+        result
+    }
+
     #[must_use]
     pub const fn cursor(&self) -> FileOffset {
         self.cursor

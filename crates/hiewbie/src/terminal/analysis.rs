@@ -189,6 +189,7 @@ impl AnalysisPage {
 #[derive(Clone, Copy)]
 enum AnalysisAction {
     Help,
+    OpenNes,
     Header,
     Entry,
     DosOverlay(usize),
@@ -251,6 +252,15 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
             .documented("Browse parsed exports and coverage notes"),
     ]
+}
+
+fn nes_bindings() -> Vec<Binding<AnalysisAction>> {
+    let mut bindings = metadata_bindings(false).to_vec();
+    bindings.push(
+        Binding::new(10, "Cartrg", AnalysisAction::OpenNes)
+            .documented("Open NES banks, CHR tiles, and explicit resource profiles"),
+    );
+    bindings
 }
 
 /// HIEW 8.63 ELF header keys. Hiewbie's own pages move to Alt and the free F9.
@@ -1531,6 +1541,13 @@ impl<S: ByteSource> Ui<S> {
                 HelpTopic::ExecutableMetadata(page),
             ));
         }
+        if image.nes.is_some() && page == AnalysisPage::Overview {
+            return Some(use_bindings(
+                &nes_bindings(),
+                Bar::TwelveSlots,
+                HelpTopic::ExecutableMetadata(page),
+            ));
+        }
         if page == AnalysisPage::Fields && (image.dos.is_some() || image.netware.is_some()) {
             let topic = if image.netware.is_some() {
                 HelpTopic::NetwareHeader
@@ -1861,6 +1878,10 @@ impl<S: ByteSource> Ui<S> {
                 dialog.help = self.with_analysis_bindings(dialog, |bindings, _, topic| {
                     Help::new(topic).with_bindings(bindings)
                 });
+            }
+            AnalysisAction::OpenNes => {
+                self.open_nes_panel();
+                return true;
             }
             AnalysisAction::Header => {
                 if let Some(offset) = self.editor.executable().and_then(pe_header::header_address) {
@@ -2196,6 +2217,16 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.editor.refresh_analysis();
+        if dialog.page == AnalysisPage::Overview
+            && matches!(key.code, KeyCode::Char('c' | 'C'))
+            && self
+                .editor
+                .executable()
+                .is_some_and(|image| image.nes.is_some())
+        {
+            self.open_nes_panel();
+            return;
+        }
         let Some(key) = Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
@@ -3378,6 +3409,11 @@ impl<S: ByteSource> Ui<S> {
                         AnalysisPage::Overview => {
                             if pe_header::is_pe(executable) {
                                 lines.push(Line::raw("F10 Dir / F11 Tls / F12 Resour"));
+                            }
+                            if executable.nes.is_some() {
+                                lines.push(Line::raw(
+                                    "C or F10 opens cartridge banks, tiles, and resources",
+                                ));
                             }
                             let summary = [
                                 format!(

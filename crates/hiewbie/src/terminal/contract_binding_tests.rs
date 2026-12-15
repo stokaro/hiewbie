@@ -522,6 +522,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::TextEncoding(_) => "table chooser",
         Dialog::Analysis(_) => "header panel",
         Dialog::LogicalSection(_) => "logical section",
+        Dialog::Nes(_) => "NES cartridge",
     }
 }
 

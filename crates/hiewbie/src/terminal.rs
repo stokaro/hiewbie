@@ -38,6 +38,7 @@ mod mouse;
 mod multi_search;
 mod name_transfer;
 mod ne_header;
+mod nes;
 mod netware_header;
 mod ordinal_names;
 mod palette;
@@ -1866,6 +1867,7 @@ enum Dialog {
     LineFeed(text_view::LineFeed),
     TextEncoding(text_encoding::EncodingPicker),
     Analysis(AnalysisDialog),
+    Nes(Box<nes::Panel>),
     LogicalSection(Box<logical_section::LogicalSectionDialog>),
 }
 
@@ -2627,6 +2629,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
                 Some(Dialog::TextPatch(panel)) => panel.paste_limit(),
                 Some(Dialog::Analysis(dialog)) => dialog.paste_limit(),
+                Some(Dialog::Nes(panel)) => panel.paste_limit(),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
@@ -2699,6 +2702,7 @@ impl<S: ByteSource> Ui<S> {
                     self.notice(error);
                 }
             }
+            Some(Dialog::Nes(panel)) => panel.paste(data),
             Some(Dialog::Strings(browser)) => browser.paste(data),
             Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
@@ -3801,6 +3805,10 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Base(base) => self.base_key(base, key),
             Dialog::Analysis(dialog) => {
                 self.analysis_key(dialog, key);
+                UiAction::Continue
+            }
+            Dialog::Nes(panel) => {
+                self.nes_key(*panel, key);
                 UiAction::Continue
             }
             Dialog::Strings(strings) => self.strings_key(strings, key),

@@ -799,6 +799,7 @@ pub(super) const fn wide_display_address(value: i128) -> bool {
 /// HIEW labels the image format next to the title address.
 const fn title_format_label(format: BinaryFormat) -> &'static str {
     match format {
+        BinaryFormat::Nes => "NES",
         BinaryFormat::Mz => "MZ",
         BinaryFormat::Com => "COM",
         BinaryFormat::Ne => "NE",

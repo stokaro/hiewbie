@@ -9920,6 +9920,47 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def nes_cartridge(binary: Path, directory: Path) -> None:
+    """Native keyboard review, cancel, save, and read-only refusal for #263."""
+    directory.mkdir()
+    path = directory / "homebrew.nes"
+    original = bytearray(16 + 2 * 16384 + 8192)
+    original[:4] = b"NES\x1a"
+    original[4:8] = bytes([2, 1, 1, 8])
+    prg = 16
+    original[prg:prg + 32768] = b"\xEA" * 32768
+    original[prg + 32768 - 6:prg + 32768] = bytes([0, 0xC2, 0, 0xC1, 0, 0xC3])
+    chr_start = prg + 32768
+    for row in range(8):
+        original[chr_start + row] = 0xF0
+        original[chr_start + 8 + row] = 0x0F
+    path.write_bytes(original)
+    with PtySession(binary, path, "NES cartridge tile review and save") as session:
+        session.send(F8 + b"c", "Open NES cartridge")
+        session.wait_for_screen("NES cartridge / banks", "NES cartridge panel did not open")
+        session.send(b"\t", "Open CHR tiles")
+        session.wait_for_screen("NES CHR tiles", "NES CHR tile panel did not open")
+        session.send(b"3", "Preview pixel 0,0 as color index 3")
+        session.wait_for_screen("Review pixel", "NES pixel review did not appear")
+        session.send(ESC, "Cancel pixel edit")
+        session.expect_file(bytes(original))
+        session.send(b"3\r", "Stage reviewed pixel edit")
+        session.expect_file(bytes(original))
+        expected = bytearray(original)
+        expected[chr_start + 8] = 0x8F
+        session.send(F9, "Save the tile edit", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit cartridge view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+    with PtySession(binary, path, "NES cartridge read-only refusal", read_only=True) as session:
+        session.send(F8 + b"c\t3\r", "Reject reviewed pixel edit in read-only mode")
+        session.expect_file(bytes(expected))
+        session.send(ESC + ESC, "Exit read-only cartridge view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+
+
 def dos_far_navigation(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "far-dos.exe"
@@ -10479,6 +10520,7 @@ def main() -> int:
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-name-transfer", action="store_true", help="run only the native HIEW Names transfer scenario")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
+    parser.add_argument("--only-nes-cartridge", action="store_true", help="run NES tile review, save, and read-only terminal scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
         "--high-offset-transfers", action="store_true",
@@ -10573,6 +10615,10 @@ def main() -> int:
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")
                 print("PASS: revision-bound annotations, bookmarks, stale reconciliation, and raw fallback")
+                return 0
+            if options.only_nes_cartridge:
+                nes_cartridge(binary, root / "nes-cartridge")
+                print("PASS: NES cartridge tile preview, cancel, exact save, and read-only refusal")
                 return 0
             if options.high_offset_transfers:
                 save_high_offset_block_transfers(binary, root / "block-transfer-high-offset")

@@ -1,5 +1,15 @@
 # References and source reuse
 
+The NES cartridge implementation uses the public
+[NESdev iNES](https://www.nesdev.org/wiki/INES),
+[NES 2.0](https://www.nesdev.org/wiki/NES_2.0),
+[NROM](https://www.nesdev.org/wiki/NROM),
+[UxROM](https://www.nesdev.org/wiki/UxROM),
+[CNROM](https://www.nesdev.org/wiki/CNROM), and
+[nametable](https://www.nesdev.org/wiki/PPU_nametables) descriptions as
+format references. It is independently written MIT Rust. The generated
+[fixture](../tests/fixtures/nes_images.rs) contains no proprietary ROM bytes.
+
 Baseline research snapshot: 2026-11-27; analysis, symbol, and structure-record
 readers updated 2026-11-28.
 These sources describe upstream behavior or inform

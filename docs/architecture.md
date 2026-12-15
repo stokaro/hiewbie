@@ -539,6 +539,14 @@ moving the cursor. Terminal and paged headless output consume the same owned
 records. This does not implement structural rebuilding, relocation application
 or a complete generic structure editor.
 
+The [NES cartridge model](nes-cartridges.md) keeps physical PRG/CHR banks
+separate from CPU/PPU address domains. An explicit analyst bank context
+qualifies switchable mappings without asserting runtime mapper state.
+Revision-bound profile assets carry physical provenance; tile, asset, and safe
+header edits preview exact source bytes before joining the ordinary document
+transaction and patch path. The native panel and headless report consume the
+same parser and resource decoders.
+
 The [image range map](format-records.md#inspecting-file-and-virtual-ranges)
 derives a partition of the selected member's physical bytes from bounded
 region endpoints. It also retains declared zero-fill spans in the virtual

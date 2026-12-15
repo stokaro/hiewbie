@@ -35,6 +35,214 @@ mod symbols;
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;
 
+#[path = "../../../../tests/fixtures/nes_images.rs"]
+#[allow(dead_code)]
+mod nes_images;
+
+#[test]
+fn nes_keyboard_tile_review_cancel_apply_and_stale_refusal() {
+    let original = nes_images::homebrew();
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(10));
+    assert!(matches!(app.dialog, Some(Dialog::Nes(_))));
+    assert!(screen(&mut app, 100, 30).contains("NES cartridge / banks"));
+    key(&mut app, KeyCode::Tab);
+    let tile_screen = screen(&mut app, 100, 30);
+    assert!(
+        tile_screen.contains("[1] 1  1  1  2  2  2  2"),
+        "{tile_screen}"
+    );
+    key(&mut app, KeyCode::Char('3'));
+    assert!(screen(&mut app, 100, 30).contains("Review pixel (0,0): 1 -> 3"));
+    key(&mut app, KeyCode::Esc);
+    assert!(!app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Char('3'));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.editor.document().is_dirty());
+    assert!(app.dialog.is_none());
+    let mut bytes = vec![0; original.len()];
+    app.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    let chr = nes_images::HEADER + 2 * nes_images::PRG_BANK;
+    assert_eq!(bytes[chr + 8], 0x8F);
+    assert_eq!(&bytes[..chr + 8], &original[..chr + 8]);
+    assert_eq!(&bytes[chr + 9..], &original[chr + 9..]);
+    app.editor.dispatch(Command::Undo).unwrap();
+    app.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, original);
+
+    app.open_nes_panel();
+    app.editor
+        .document_mut()
+        .replace_literal(FileOffset::new(8), 1, &[1])
+        .unwrap();
+    let cursor = app.editor.cursor();
+    key(&mut app, KeyCode::Char('g'));
+    assert_eq!(app.editor.cursor(), cursor);
+    assert!(matches!(app.dialog, Some(Dialog::Nes(_))));
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+}
+
+#[test]
+fn nes_keyboard_profile_asset_edit_and_bank_selection() {
+    let original = nes_images::homebrew();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("assets.json");
+    std::fs::write(
+        &path,
+        serde_json::json!({
+            "name":"Fixture assets",
+            "version":1,
+            "identity":{"mapper":0,"prg_rom_bytes":32768,"chr_rom_bytes":8192,
+                "marker_bank":1,"marker_offset":1024,"marker_bytes":[72,66,50,54,51,78,69,83]},
+            "resources":[{"name":"message","prg_bank":1,"bank_offset":1280,
+                "kind":{"type":"text","length":6}}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('c'));
+    key(&mut app, KeyCode::Char('r'));
+    key(&mut app, KeyCode::Char('l'));
+    app.paste(path.to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 100, 30).contains("message | raw text bytes"));
+    key(&mut app, KeyCode::Char('e'));
+    type_text(&mut app, "1=41");
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 100, 30).contains("45 -> 41"));
+    key(&mut app, KeyCode::Enter);
+    let mut current = vec![0; original.len()];
+    app.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut current)
+        .unwrap();
+    assert_eq!(
+        current[nes_images::HEADER + nes_images::PRG_BANK + 0x501],
+        b'A'
+    );
+    app.editor.dispatch(Command::Undo).unwrap();
+    app.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut current)
+        .unwrap();
+    assert_eq!(current, original);
+
+    let mut ux = ui(&nes_images::uxrom(3));
+    key(&mut ux, KeyCode::F(8));
+    key(&mut ux, KeyCode::Char('c'));
+    assert!(screen(&mut ux, 100, 30).contains("Selected PRG None"));
+    key(&mut ux, KeyCode::Char('p'));
+    assert!(screen(&mut ux, 100, 30).contains("Selected PRG Some(0)"));
+    key(&mut ux, KeyCode::Char('p'));
+    assert!(screen(&mut ux, 100, 30).contains("Selected PRG Some(1)"));
+}
+
+#[test]
+fn nes_keyboard_header_review_refuses_invalid_value_and_applies_one_field() {
+    let original = nes_images::homebrew();
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('c'));
+    key(&mut app, KeyCode::Char('e'));
+    type_text(&mut app, "T=4");
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 100, 30).contains("cannot be edited safely"));
+    assert!(!app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Char('e'));
+    type_text(&mut app, "M=0");
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 100, 30).contains("Review Mirroring FO 6: 01 -> 00"));
+    key(&mut app, KeyCode::Enter);
+    let mut byte = [0];
+    app.editor
+        .document_mut()
+        .read_at(FileOffset::new(6), &mut byte)
+        .unwrap();
+    assert_eq!(byte, [0]);
+    app.editor.dispatch(Command::Undo).unwrap();
+    app.editor
+        .document_mut()
+        .read_at(FileOffset::new(6), &mut byte)
+        .unwrap();
+    assert_eq!(byte, [1]);
+}
+
+#[test]
+fn nes_nametable_map_focus_traces_cell_to_exact_source_byte() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("map.json");
+    std::fs::write(&path, serde_json::json!({
+        "name":"Fixture map",
+        "version":1,
+        "identity":{"mapper":0,"prg_rom_bytes":32768,"chr_rom_bytes":8192,
+            "marker_bank":1,"marker_offset":1024,"marker_bytes":[72,66,50,54,51,78,69,83]},
+        "resources":[
+            {"name":"map","prg_bank":1,"bank_offset":2048,"kind":{"type":"nametable"}},
+            {"name":"palette","prg_bank":1,"bank_offset":3072,"kind":{"type":"palette"}},
+            {"name":"pointers","prg_bank":1,"bank_offset":3104,"kind":{"type":"pointer_table","entries":3}}
+        ]
+    }).to_string()).unwrap();
+    let mut app = ui(&nes_images::homebrew());
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('c'));
+    key(&mut app, KeyCode::Char('r'));
+    key(&mut app, KeyCode::Char('l'));
+    app.paste(path.to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 100, 30).contains("Cell (0,0): tile 01, palette 0"));
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Down);
+    assert!(screen(&mut app, 100, 30).contains("Cell (2,2): tile 01, palette 3"));
+    key(&mut app, KeyCode::Char('g'));
+    assert_eq!(
+        app.editor.cursor().get(),
+        (nes_images::HEADER + nes_images::PRG_BANK + 0x800 + 2 * 32 + 2) as u64
+    );
+    assert!(app.dialog.is_none());
+}
+
+#[test]
+fn nes_vector_navigation_uses_the_selected_bank_context() {
+    let mut nrom = ui(&nes_images::homebrew());
+    key(&mut nrom, KeyCode::F(8));
+    key(&mut nrom, KeyCode::Char('c'));
+    assert!(screen(&mut nrom, 100, 30).contains("2 Reset vector"));
+    key(&mut nrom, KeyCode::Char('2'));
+    assert_eq!(
+        nrom.editor.cursor().get(),
+        (nes_images::HEADER + nes_images::PRG_BANK + 0x100) as u64
+    );
+    assert!(nrom.dialog.is_none());
+
+    let mut ux = ui(&nes_images::uxrom(3));
+    key(&mut ux, KeyCode::F(8));
+    key(&mut ux, KeyCode::Char('c'));
+    let cursor = ux.editor.cursor();
+    key(&mut ux, KeyCode::Char('1'));
+    assert_eq!(ux.editor.cursor(), cursor);
+    assert!(matches!(ux.dialog, Some(Dialog::Nes(_))));
+    key(&mut ux, KeyCode::Char('p'));
+    key(&mut ux, KeyCode::Char('p'));
+    key(&mut ux, KeyCode::Char('1'));
+    assert_eq!(
+        ux.editor.cursor().get(),
+        (nes_images::HEADER + nes_images::PRG_BANK) as u64
+    );
+}
+
 fn ui(bytes: &[u8]) -> Ui<MemorySource> {
     Ui::new(
         Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false),

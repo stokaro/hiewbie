@@ -27,6 +27,7 @@ mod linear;
 pub(crate) mod macho;
 mod mapping_conflicts;
 mod ne;
+pub mod nes;
 mod netware;
 mod pe;
 #[cfg(test)]
@@ -49,6 +50,8 @@ mod linear_tests;
 mod macho_tests;
 #[cfg(test)]
 mod ne_tests;
+#[cfg(test)]
+mod nes_tests;
 #[cfg(test)]
 mod netware_tests;
 #[cfg(test)]
@@ -178,6 +181,8 @@ pub(crate) struct PointerRelocation {
 /// The image's machine declaration, not a selected decoder or host CPU.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Machine {
+    /// Cartridge header declaration; decoder qualification is separate.
+    Nes6502,
     X86,
     X86_64,
     Arm,
@@ -190,6 +195,7 @@ pub enum Machine {
 impl fmt::Display for Machine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Nes6502 => f.write_str("NES 6502 family"),
             Self::X86 => f.write_str("x86"),
             Self::X86_64 => f.write_str("x86-64"),
             Self::Arm => f.write_str("ARM"),
@@ -202,6 +208,7 @@ impl fmt::Display for Machine {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BinaryFormat {
+    Nes,
     Mz,
     Com,
     Ne,
@@ -237,6 +244,7 @@ impl BinaryFormat {
 impl fmt::Display for BinaryFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Nes => "iNES / NES 2.0",
             Self::Mz => "MZ",
             Self::Com => "COM",
             Self::Ne => "NE",
@@ -344,6 +352,9 @@ pub enum EntryMode {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StructureKind {
+    Cartridge,
+    CartridgeBank,
+    CartridgeVector,
     Header,
     LoadCommand,
     Page,
@@ -381,6 +392,9 @@ pub enum StructureKind {
 impl fmt::Display for StructureKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Cartridge => "cartridge",
+            Self::CartridgeBank => "cartridge bank",
+            Self::CartridgeVector => "cartridge vector",
             Self::Header => "header",
             Self::LoadCommand => "load command",
             Self::Page => "page",
@@ -491,6 +505,8 @@ pub struct Executable {
     pub image_base: Option<VirtualAddress>,
     pub entry: Option<VirtualAddress>,
     pub entry_mode: Option<EntryMode>,
+    /// NES container and qualified bank mapping, without a flat VA region map.
+    pub nes: Option<nes::Cartridge>,
     pub dos: Option<DosHeader>,
     pub dos_stub: Option<DosHeader>,
     dos_overlays: Vec<DosOverlay>,
@@ -694,6 +710,7 @@ impl Executable {
             image_base: None,
             entry: None,
             entry_mode: None,
+            nes: None,
             dos: None,
             dos_stub: None,
             dos_overlays: Vec::new(),
@@ -1203,6 +1220,8 @@ fn parse_image<S: ByteSource>(
         netware::parse(reader, generation).map(Some)
     } else if magic == *b"\x7fELF" {
         elf::parse(reader, generation).map(Some)
+    } else if magic == *b"NES\x1a" {
+        nes::parse(reader, generation).map(Some)
     } else if macho::is_thin(magic) {
         macho::parse(reader, magic, generation).map(Some)
     } else {
