@@ -70,6 +70,22 @@ CATALOG_SCENARIOS = {
     }
 }
 INPUTS = {"data.bin": bytes(range(256)), "pe.exe": fixtures.pe_input()}
+# A clean editor exit is not evidence that a module reached its requested action.
+# Require a visible result specific to each replay. The remaining unlocked edit
+# case needs an explicit edit-mode marker before it can be qualified.
+REACH_TOKENS = {
+    "pe-entry": ("pe-entry-confirmation",),
+    "pe-entry-declined": ("pe-entry-confirmation",),
+    "xor": ("exchange-0-title-visible",),
+    "xor-cancel": ("exchange-0-title-visible",),
+    "hashes": ("exchange-0-line-0-visible", "exchange-0-line-3-visible"),
+    "copyas": ("exchange-0-line-0-visible",),
+    "sample1": ("exchange-12-line-0-visible",),
+    "sample3-sum": ("exchange-1-line-0-visible",),
+    "sample3-end": ("exchange-0-line-0-visible",),
+    "hem-catalog": ("registered-module-version-visible", "registered-module-description-visible"),
+    "share-locked-edit": ("sharing-violation-modal",),
+}
 BOX = str.maketrans({character: " " for character in "─│┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬▲▼◆►◄"})
 WINDOWS_PATH = re.compile(r"(?i)\b[A-Z]:\\(?:[^\s|]+\\)*[^\s|]*")
 UNIX_PATH = re.compile(r"(?<!\w)/(?:[^\s|/]+/)+[^\s|]*")
@@ -343,6 +359,18 @@ def side_report(
     return report, frames
 
 
+def reached_requested_state(plan: dict, report: dict, frames: list[dict]) -> bool | None:
+    markers = REACH_TOKENS.get(plan["name"])
+    if markers is not None:
+        seen = {token for frame in frames for token in frame["tokens"]}
+        return all(marker in seen for marker in markers)
+    # The fake CI case has no private module. A byte change proves that its
+    # synthetic action ran; equal unchanged bytes cannot prove a no-op action.
+    if plan["name"] == "fake-pe-entry" and report["changed"]:
+        return True
+    return None
+
+
 def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) -> dict:
     private_roots = private_roots or []
     sides = {}
@@ -388,7 +416,7 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
         and sides["hiew"]["size_after"] == sides["hiewbie"]["size_after"]
         and sides["hiew"]["changed"] == sides["hiewbie"]["changed"]
     )
-    execution_succeeded = {
+    process_succeeded = {
         side: (
             report["status"] == "ok"
             and report["exit_code"] == 0
@@ -396,6 +424,14 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
             and bool(report["frames"])
         )
         for side, report in sides.items()
+    }
+    reached = {
+        side: reached_requested_state(plan, report, transcripts[side])
+        for side, report in sides.items()
+    }
+    execution_succeeded = {
+        side: process_succeeded[side] and reached[side] is True
+        for side in sides
     }
     return {
         "name": plan["name"],
@@ -407,6 +443,8 @@ def compare_pair(plan: dict, raw: dict, private_roots: list[str] | None = None) 
             "equal": all(execution_succeeded.values()),
             "mandatory": True,
             "sides": execution_succeeded,
+            "process_succeeded": process_succeeded,
+            "reached_requested_state": reached,
         },
         "byte_oracle": {"equal": byte_equal, "mandatory": True},
         "semantic_summary": {
@@ -451,7 +489,7 @@ def reduce(plan_path: Path, raw_output: Path, retained: Path, private_roots: lis
             )
         )
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "purpose": "Paired semantic HEM replay in licensed HIEW 8.63 and hiewbie",
         "privacy": privacy(),
         "scenarios": scenarios,
@@ -502,7 +540,7 @@ def retain_failure(
             }
         scenarios.append(entry)
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "purpose": "Interrupted paired semantic HEM replay in licensed HIEW 8.63 and hiewbie",
         "privacy": privacy(),
         "failure": {"diagnostic": diagnostic},
@@ -605,7 +643,7 @@ def fake(arguments: argparse.Namespace) -> None:
             "hiewbie": {**common, "frames": frames("Do set entrypoint here ? Enter | Esc")},
         },
     )
-    report = {"schema_version": 1, "fixture": True, "scenarios": [pair]}
+    report = {"schema_version": 2, "fixture": True, "scenarios": [pair]}
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     if (

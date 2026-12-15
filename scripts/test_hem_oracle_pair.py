@@ -108,8 +108,16 @@ class PairedOracleTests(unittest.TestCase):
         self.assertTrue(result["byte_oracle"]["mandatory"])
 
     def test_equal_bytes_do_not_hide_a_failed_candidate_process(self) -> None:
-        plan = {"name": "hashes", "module": "Hashes.hem", "input": "data.bin"}
-        hiew = side("a" * 64, "Hiew 8.63")
+        plan = {
+            "name": "hashes",
+            "module": "Hashes.hem",
+            "input": "data.bin",
+            "public_exchange_reference": [{
+                "title": "Hashes 2.00",
+                "text": ["AAAA0000", "BBBB0000", "CCCC0000", "DDDD0000"],
+            }],
+        }
+        hiew = side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 DDDD0000")
         candidate = side("a" * 64, "hiewbie 0.1.0")
         candidate["exit_code"] = 1
         result = pair.compare_pair(plan, {"hiew": hiew, "hiewbie": candidate})
@@ -119,6 +127,35 @@ class PairedOracleTests(unittest.TestCase):
             result["execution_oracle"]["sides"],
             {"hiew": True, "hiewbie": False},
         )
+
+    def test_clean_editor_exit_cannot_hide_a_module_that_stayed_in_the_catalog(self) -> None:
+        plan = {
+            "name": "hashes",
+            "module": "Hashes.hem",
+            "input": "data.bin",
+            "public_exchange_reference": [{
+                "title": "Hashes 2.00",
+                "text": ["AAAA0000", "BBBB0000", "CCCC0000", "DDDD0000"],
+            }],
+        }
+        result = pair.compare_pair(plan, {
+            "hiew": side("a" * 64, "Hiew 8.63 Hashes 2.00 AAAA0000 DDDD0000"),
+            "hiewbie": side("a" * 64, "hiewbie 0.1.0 Extensions Hashes 2.00"),
+        })
+        self.assertTrue(result["byte_oracle"]["equal"])
+        self.assertFalse(result["execution_oracle"]["equal"])
+        self.assertEqual(result["execution_oracle"]["process_succeeded"], {"hiew": True, "hiewbie": True})
+        self.assertEqual(result["execution_oracle"]["reached_requested_state"], {"hiew": True, "hiewbie": False})
+
+    def test_unchanged_edit_without_a_visible_mode_marker_is_unverified(self) -> None:
+        plan = {"name": "share-released-edit", "input": "pe.exe"}
+        hiew = side("a" * 64, "Hiew 8.63")
+        candidate = side("a" * 64, "hiewbie 0.1.0")
+        hiew["changed"] = []
+        candidate["changed"] = []
+        result = pair.compare_pair(plan, {"hiew": hiew, "hiewbie": candidate})
+        self.assertFalse(result["execution_oracle"]["equal"])
+        self.assertEqual(result["execution_oracle"]["reached_requested_state"], {"hiew": None, "hiewbie": None})
 
     def test_fake_command_exercises_the_reducer_without_private_hiew(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

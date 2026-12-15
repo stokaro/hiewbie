@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "purpose": "Paired semantic HEM replay in licensed HIEW 8.63 and hiewbie",
   "privacy": {
     "raw_screens_retained": false,
@@ -35,6 +35,14 @@
         "equal": true,
         "mandatory": true,
         "sides": {
+          "hiew": true,
+          "hiewbie": true
+        },
+        "process_succeeded": {
+          "hiew": true,
+          "hiewbie": true
+        },
+        "reached_requested_state": {
           "hiew": true,
           "hiewbie": true
         }
@@ -571,6 +579,14 @@
         "sides": {
           "hiew": true,
           "hiewbie": true
+        },
+        "process_succeeded": {
+          "hiew": true,
+          "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": true
         }
       },
       "byte_oracle": {
@@ -1033,6 +1049,14 @@
         "equal": true,
         "mandatory": true,
         "sides": {
+          "hiew": true,
+          "hiewbie": true
+        },
+        "process_succeeded": {
+          "hiew": true,
+          "hiewbie": true
+        },
+        "reached_requested_state": {
           "hiew": true,
           "hiewbie": true
         }
@@ -2165,6 +2189,14 @@
         "sides": {
           "hiew": true,
           "hiewbie": true
+        },
+        "process_succeeded": {
+          "hiew": true,
+          "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": true
         }
       },
       "byte_oracle": {
@@ -2946,11 +2978,19 @@
       ],
       "input": "data.bin",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
+          "hiewbie": false
+        },
+        "process_succeeded": {
+          "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -3747,11 +3787,19 @@
       ],
       "input": "data.bin",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
+          "hiewbie": false
+        },
+        "process_succeeded": {
+          "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -4787,11 +4835,19 @@
       ],
       "input": "data.bin",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
+          "hiewbie": false
+        },
+        "process_succeeded": {
+          "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -9843,11 +9899,19 @@
       ],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
+          "hiewbie": false
+        },
+        "process_succeeded": {
+          "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -10950,11 +11014,19 @@
       ],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
+          "hiewbie": false
+        },
+        "process_succeeded": {
+          "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -11943,11 +12015,19 @@
       "public_exchange_reference": [],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
+          "hiewbie": false
+        },
+        "process_succeeded": {
+          "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -12357,11 +12437,19 @@
       "public_exchange_reference": [],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
           "hiew": true,
+          "hiewbie": false
+        },
+        "process_succeeded": {
+          "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": true,
+          "hiewbie": false
         }
       },
       "byte_oracle": {
@@ -12511,11 +12599,19 @@
       "public_exchange_reference": [],
       "input": "pe.exe",
       "execution_oracle": {
-        "equal": true,
+        "equal": false,
         "mandatory": true,
         "sides": {
+          "hiew": false,
+          "hiewbie": false
+        },
+        "process_succeeded": {
           "hiew": true,
           "hiewbie": true
+        },
+        "reached_requested_state": {
+          "hiew": null,
+          "hiewbie": null
         }
       },
       "byte_oracle": {

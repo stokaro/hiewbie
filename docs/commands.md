@@ -3488,10 +3488,12 @@ that completed, a missing-side diagnostic, and tokenized frames up to the
 failure. When both sides completed before a later driver error, their first
 semantic divergence remains available.
 
-Both programs must reach at least one captured frame, return status `ok`, exit
-with code zero, and avoid forced termination. This execution oracle is
-mandatory even when the final bytes happen to match, so an inert or crashed
-module cannot qualify a no-write scenario. For an editing scenario, HIEW
+Both programs must reach a scenario-specific visible result as well as a
+captured frame, return status `ok`, exit with code zero, and avoid forced
+termination. The report separates process success from evidence that the action
+ran. An unchanged file and a clean editor exit cannot qualify an inert module;
+when no reliable result marker exists, execution remains unverified. For an
+editing scenario, HIEW
 commits the module write directly. Hiewbie first
 shows its additive transaction review; the candidate side therefore presses
 F5 to apply and F9 to publish before the final bytes are compared. Final hash,
@@ -3514,11 +3516,15 @@ prove that neither side changed the input. Only scenarios present in the
 retained evidence are qualified; the list is not a blanket claim about all
 paths through those modules or every Windows file-lock source.
 
-The [paired Windows 10 record](evidence/hem/paired-hiew-863.json) contains 12
-named scenarios. All 12 have equal final bytes and successful execution on
-both sides. The record also retains UI differences, including HIEW's HEM-only
-catalog and sharing-violation prompt versus hiewbie's combined catalog and
-status message. These byte and execution results do not establish UI parity.
+The [paired Windows 10 baseline](evidence/hem/paired-hiew-863.json) contains
+12 named scenarios. All 12 have equal final bytes, but only four reached their
+requested module action on both sides. Seven reached it only in HIEW, and the
+unlocked F3 edit has no reliable reach marker yet. In this captured candidate,
+several modules remained in the hiewbie catalog after Enter; equal unchanged
+bytes therefore do not establish parity. The record also retains UI differences,
+including HIEW's HEM-only catalog and sharing-violation prompt versus
+hiewbie's combined catalog and status message. A replay with a current
+candidate build is required before qualification.
 
 CI cannot run the licensed side. It instead exercises the same reducer and
 failure rule with generated fake sides:
