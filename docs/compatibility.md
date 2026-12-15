@@ -375,7 +375,10 @@ each capability requires independent fixtures and acceptance evidence.
 
 The [NES cartridge workflow](nes-cartridges.md) is a bounded additive
 implementation under FMT-010. It does not change the HIEW 8.63 format matrix
-or imply that arbitrary mapper and game-specific resources are supported.
+or imply that arbitrary mapper and game-specific resources are supported. Its
+in-tree 2A03 decoder covers official NMOS opcodes through qualified CPU-to-PRG
+mappings in the NES panel and headless report; generic Code mode, unofficial
+opcodes, runtime bank state, and code/data inference remain outside this scope.
 
 - **FMT-011**: Do not drop legacy rows because an initial parser library does not support them.
 - **FMT-012**: Detection failure must retain raw viewing and display the parser's limitation.

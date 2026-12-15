@@ -54,6 +54,7 @@ Options:
       --nes-prg-bank N Select a UxROM PRG bank for CPU mapping (decimal)
       --nes-chr-bank N Select a CNROM CHR bank for PPU mapping (decimal)
       --nes-cpu HEX    Resolve one CPU address under the selected bank context
+      --nes-disasm HEX Decode 16 official 2A03 instructions from a CPU address
       --nes-ppu HEX    Resolve one PPU address under the selected bank context
       --nes-tile N     Show one CHR tile's two planes and color indices
       --nes-profile PATH  Load an explicitly authored JSON resource profile
@@ -393,7 +394,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     nes_option_seen = true;
                     continue;
                 }
-                Some("--nes-cpu" | "--nes-ppu") => {
+                Some("--nes-cpu" | "--nes-ppu" | "--nes-disasm") => {
                     let value = args
                         .next()
                         .and_then(|value| value.into_string().ok())
@@ -410,10 +411,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                             arg.to_string_lossy()
                         )
                     })?;
-                    if arg == "--nes-cpu" {
-                        set_once(&mut nes.cpu, address, "--nes-cpu")?;
-                    } else {
-                        set_once(&mut nes.ppu, address, "--nes-ppu")?;
+                    match arg.to_str() {
+                        Some("--nes-cpu") => set_once(&mut nes.cpu, address, "--nes-cpu")?,
+                        Some("--nes-disasm") => set_once(&mut nes.disasm, address, "--nes-disasm")?,
+                        _ => set_once(&mut nes.ppu, address, "--nes-ppu")?,
                     }
                     nes_option_seen = true;
                     continue;
@@ -1149,6 +1150,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if nes.extract.is_some()
         && (nes.tile.is_some()
             || nes.cpu.is_some()
+            || nes.disasm.is_some()
             || nes.ppu.is_some()
             || nes.prg_bank.is_some()
             || nes.chr_bank.is_some())

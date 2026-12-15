@@ -9,6 +9,10 @@ The NES cartridge implementation uses the public
 [nametable](https://www.nesdev.org/wiki/PPU_nametables) descriptions as
 format references. It is independently written MIT Rust. The generated
 [fixture](../tests/fixtures/nes_images.rs) contains no proprietary ROM bytes.
+The original in-tree [2A03 decoder](../crates/hiewbie-core/src/formats/nes/disasm.rs)
+uses opcode facts from the [NESdev instruction reference](https://www.nesdev.org/wiki/Instruction_reference)
+and [standard opcode matrix](https://www.masswerk.at/6502/instruction-tables/).
+No third-party decoder code or dependency is included.
 
 Baseline research snapshot: 2026-11-27; analysis, symbol, and structure-record
 readers updated 2026-11-28.

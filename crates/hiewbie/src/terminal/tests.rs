@@ -243,6 +243,30 @@ fn nes_vector_navigation_uses_the_selected_bank_context() {
     );
 }
 
+#[test]
+fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
+    let mut image = nes_images::homebrew();
+    let reset = nes_images::HEADER + nes_images::PRG_BANK + 0x100;
+    image[reset..reset + 5].copy_from_slice(&[0x78, 0xD8, 0x20, 0x10, 0xC1]);
+    let mut app = ui(&image);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('c'));
+    key(&mut app, KeyCode::Char('d'));
+    let code = screen(&mut app, 100, 30);
+    assert!(code.contains("NES 2A03 disassembly"), "{code}");
+    assert!(code.contains("$C100"));
+    assert!(code.contains("JSR $C110"));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 100, 30).contains("Followed direct branch to CPU $C110"));
+    key(&mut app, KeyCode::Backspace);
+    assert!(screen(&mut app, 100, 30).contains("Returned to CPU $C100"));
+    key(&mut app, KeyCode::Char('g'));
+    assert_eq!(app.editor.cursor().get(), reset as u64);
+    assert!(app.dialog.is_none());
+}
+
 fn ui(bytes: &[u8]) -> Ui<MemorySource> {
     Ui::new(
         Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false),

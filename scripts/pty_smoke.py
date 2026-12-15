@@ -9929,6 +9929,8 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
     original[4:8] = bytes([2, 1, 1, 8])
     prg = 16
     original[prg:prg + 32768] = b"\xEA" * 32768
+    original[prg + 0x4100:prg + 0x4103] = bytes([0x20, 0x10, 0xC1])
+    original[prg + 0x4110] = 0x60
     original[prg + 32768 - 6:prg + 32768] = bytes([0, 0xC2, 0, 0xC1, 0, 0xC3])
     chr_start = prg + 32768
     for row in range(8):
@@ -9938,7 +9940,14 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "NES cartridge tile review and save") as session:
         session.send(F8 + b"c", "Open NES cartridge")
         session.wait_for_screen("NES cartridge / banks", "NES cartridge panel did not open")
-        session.send(b"\t", "Open CHR tiles")
+        session.send(b"d", "Open qualified 2A03 disassembly")
+        session.wait_for_screen("JSR $C110", "NES reset disassembly did not decode JSR")
+        session.send(b"\r", "Follow the direct CPU branch")
+        session.wait_for_screen("Followed direct branch to CPU $C110", "NES branch follow failed")
+        session.wait_for_screen("RTS", "NES branch destination did not decode")
+        session.send(BACKSPACE, "Return to the reset disassembly")
+        session.wait_for_screen("Returned to CPU $C100", "NES disassembly return failed")
+        session.send(b"t", "Open CHR tiles")
         session.wait_for_screen("NES CHR tiles", "NES CHR tile panel did not open")
         session.send(b"3", "Preview pixel 0,0 as color index 3")
         session.wait_for_screen("Review pixel", "NES pixel review did not appear")

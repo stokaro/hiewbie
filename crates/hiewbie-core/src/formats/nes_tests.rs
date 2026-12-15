@@ -1,6 +1,6 @@
 use super::nes::{
-    AddressDomain, AssetProfile, BankContext, HeaderEdit, HeaderEditField, MapperProfile,
-    MappingStatus, Tile, TileEdit, Version,
+    AddressDomain, AssetProfile, BankContext, CpuInstructionStatus, HeaderEdit, HeaderEditField,
+    MapperProfile, MappingStatus, Tile, TileEdit, Version,
 };
 use super::{BinaryFormat, StructureKind, StructureStatus, inspect};
 use crate::nes_images::{self, CHR_BANK, HEADER, PRG_BANK};
@@ -63,6 +63,70 @@ fn nes2_homebrew_has_exact_spans_fields_and_fixed_vectors() {
     assert_eq!(
         vectors[2].target.unwrap().offset,
         FileOffset::new((HEADER + PRG_BANK + 0x300) as u64)
+    );
+}
+
+#[test]
+fn nes_disassembly_uses_cpu_addresses_and_checked_physical_banks() {
+    let mut document = Document::new(MemorySource::new(nes_images::homebrew()));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let cart = image.nes.unwrap();
+    let rows = cart
+        .cpu_rows(&mut document, BankContext::default(), 0xC100, 3)
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].instruction.text, "SEI");
+    assert_eq!(rows[1].instruction.text, "CLD");
+    assert_eq!(rows[2].instruction.text, "JMP $C100");
+    assert_eq!(rows[2].instruction.branch, Some(0xC100));
+    assert_eq!(rows[2].target.unwrap().file, Some(rows[0].source));
+    assert_eq!(rows[0].source.get(), (HEADER + PRG_BANK + 0x100) as u64);
+
+    let mut ux_doc = Document::new(MemorySource::new(nes_images::uxrom(3)));
+    let ux = inspect(&mut ux_doc, None).unwrap().unwrap().nes.unwrap();
+    assert!(
+        ux.cpu_instruction(&mut ux_doc, BankContext::default(), 0x8000)
+            .unwrap()
+            .is_none()
+    );
+    let mut context = BankContext::default();
+    ux.select_prg(&mut context, 1).unwrap();
+    assert_eq!(
+        ux.cpu_instruction(&mut ux_doc, context, 0x8000)
+            .unwrap()
+            .unwrap()
+            .source
+            .get(),
+        (HEADER + PRG_BANK) as u64
+    );
+}
+
+#[test]
+fn nes_disassembly_stitches_a_bank_edge_and_rejects_stale_views() {
+    let mut bytes = nes_images::homebrew();
+    let edge = HEADER + PRG_BANK - 1;
+    bytes[edge..edge + 3].copy_from_slice(&[0x20, 0x00, 0xC1]);
+    bytes[HEADER + 2 * PRG_BANK - 1] = 0x20;
+    let mut document = Document::new(MemorySource::new(bytes));
+    let cart = inspect(&mut document, None).unwrap().unwrap().nes.unwrap();
+    let edge_row = cart
+        .cpu_instruction(&mut document, BankContext::default(), 0xBFFF)
+        .unwrap()
+        .unwrap();
+    assert_eq!(edge_row.instruction.text, "JSR $C100");
+    assert_eq!(edge_row.source.get(), edge as u64);
+    let tail = cart
+        .cpu_instruction(&mut document, BankContext::default(), 0xFFFF)
+        .unwrap()
+        .unwrap();
+    assert_eq!(tail.instruction.status, CpuInstructionStatus::Truncated);
+    assert_eq!(tail.instruction.bytes(), &[0x20]);
+    document
+        .replace_literal(FileOffset::new(8), 1, &[1])
+        .unwrap();
+    assert!(
+        cart.cpu_instruction(&mut document, BankContext::default(), 0xC100)
+            .is_err()
     );
 }
 

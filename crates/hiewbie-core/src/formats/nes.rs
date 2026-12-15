@@ -10,11 +10,13 @@ use super::{
 use crate::{ByteSource, Document, Error, FileOffset};
 
 mod assets;
+mod disasm;
 mod header_edit;
 mod tiles;
 pub use assets::{
     AssetByteEdit, AssetKind, AssetProfile, AssetView, NametableCell, ProfileIdentity, ResourceSpec,
 };
+pub use disasm::{CpuInstruction, CpuInstructionStatus, CpuRow, decode_2a03};
 pub use header_edit::{HeaderEdit, HeaderEditField};
 pub use tiles::{Tile, TileEdit};
 

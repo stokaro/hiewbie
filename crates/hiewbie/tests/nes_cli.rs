@@ -98,6 +98,25 @@ fn nrom_cli_reports_tile_and_profile_resources_without_changing_source() {
 }
 
 #[test]
+fn headless_2a03_disassembly_uses_the_same_qualified_cpu_mapping() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("fixture.nes");
+    fs::write(&source, nes::homebrew()).unwrap();
+    let output = run(&source, &["--nes-cartridge", "--nes-disasm", "C100"]);
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("CPU $C100 FO 4110 78       SEI"), "{text}");
+    assert!(text.contains("JMP $C100 -> FO 4110 (Fixed)"), "{text}");
+
+    let ux = temp.path().join("ux.nes");
+    fs::write(&ux, nes::uxrom(3)).unwrap();
+    let unavailable = run(&ux, &["--nes-cartridge", "--nes-disasm", "8000"]);
+    assert!(!unavailable.status.success());
+    assert!(unavailable.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&unavailable.stderr).contains("no qualified PRG backing"));
+}
+
+#[test]
 fn bank_selection_is_explicit_and_unqualified_failures_are_reported() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("ux.nes");

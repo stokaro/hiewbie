@@ -509,6 +509,9 @@ try {
     $nesBytes[3] = 0x1A
     $nesBytes[4] = 2; $nesBytes[5] = 1; $nesBytes[6] = 1; $nesBytes[7] = 8
     for ($index = 16; $index -lt (16 + 32768); $index++) { $nesBytes[$index] = 0xEA }
+    $nesBytes[16 + 0x4100] = 0x20; $nesBytes[16 + 0x4101] = 0x10; $nesBytes[16 + 0x4102] = 0xC1
+    $nesBytes[16 + 0x4110] = 0x60
+    $nesBytes[16 + 32768 - 4] = 0x00; $nesBytes[16 + 32768 - 3] = 0xC1
     $chrStart = 16 + 32768
     for ($row = 0; $row -lt 8; $row++) {
         $nesBytes[$chrStart + $row] = 0xF0
@@ -523,7 +526,13 @@ try {
         Expect-Screen 'iNES / NES 2.0'
         Send-Key C 99
         Expect-Screen 'NES cartridge / banks'
-        Send-Key Tab 9
+        Send-Key D 100
+        Expect-Screen 'NES 2A03 disassembly' 'JSR $C110'
+        Send-Key Enter 13
+        Expect-Screen 'Followed direct branch to CPU $C110' 'RTS'
+        Send-Key Backspace 8
+        Expect-Screen 'Returned to CPU $C100'
+        Send-Key T 116
         Expect-Screen 'NES CHR tiles'
         Send-Key D3 51
         Expect-Screen 'Review pixel (0,0): 1 -> 3'

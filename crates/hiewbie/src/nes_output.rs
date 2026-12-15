@@ -14,6 +14,7 @@ pub(crate) struct Options {
     pub prg_bank: Option<u64>,
     pub chr_bank: Option<u64>,
     pub cpu: Option<u16>,
+    pub disasm: Option<u16>,
     pub ppu: Option<u16>,
     pub tile: Option<u64>,
     pub profile: Option<PathBuf>,
@@ -167,6 +168,20 @@ pub(crate) fn write<S: ByteSource>(
     let vectors = cartridge
         .vectors(editor.document_mut(), context)
         .map_err(io::Error::other)?;
+    let disassembly = options
+        .disasm
+        .map(|start| {
+            let rows = cartridge
+                .cpu_rows(editor.document_mut(), context, start, 16)
+                .map_err(io::Error::other)?;
+            if rows.is_empty() {
+                return Err(io::Error::other(
+                    "NES disassembly start has no qualified PRG backing",
+                ));
+            }
+            Ok(rows)
+        })
+        .transpose()?;
     if let Some(name) = &options.extract {
         let view = views
             .as_ref()
@@ -200,6 +215,33 @@ pub(crate) fn write<S: ByteSource>(
             &format!("CPU ${address:04X}"),
             cartridge.cpu(context, address),
         )?;
+    }
+    if let Some(rows) = disassembly {
+        writeln!(output, "2A03 linear disassembly (data is not inferred):")?;
+        for row in rows {
+            let bytes = row
+                .instruction
+                .bytes()
+                .iter()
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let target = row.target.map_or_else(String::new, |target| {
+                target.file.map_or_else(
+                    || format!(" -> {:?}", target.status),
+                    |file| format!(" -> FO {:X} ({:?})", file.get(), target.status),
+                )
+            });
+            writeln!(
+                output,
+                "  CPU ${:04X} FO {:X} {:<8} {}{}",
+                row.instruction.address,
+                row.source.get(),
+                bytes,
+                row.instruction.text,
+                target
+            )?;
+        }
     }
     if let Some(address) = options.ppu {
         mapping(

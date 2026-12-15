@@ -546,6 +546,12 @@ Revision-bound profile assets carry physical provenance; tile, asset, and safe
 header edits preview exact source bytes before joining the ordinary document
 transaction and patch path. The native panel and headless report consume the
 same parser and resource decoders.
+The in-tree 2A03 decoder reads each instruction byte through the selected
+CPU-to-PRG bank context, preserving both CPU and physical file addresses.
+Direct branches are navigable only when the target has a unique file-backed
+mapping. Unknown or truncated instructions advance one raw byte. The decoder
+does not infer code/data boundaries or mapper runtime state, and its NES panel
+and headless presentation do not replace the generic Code mode.
 
 The [image range map](format-records.md#inspecting-file-and-virtual-ranges)
 derives a partition of the selected member's physical bytes from bounded
