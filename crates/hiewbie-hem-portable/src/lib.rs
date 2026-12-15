@@ -3973,8 +3973,12 @@ mod tests {
             assert_eq!(lines.first().map(String::as_str), Some("XOR the block"));
             assert_eq!(lines.get(24).map(String::as_str), Some("Ask twice"));
             assert_eq!(
-                lines.last().map(String::as_str),
+                lines.get(25).map(String::as_str),
                 Some("Create a report file")
+            );
+            assert_eq!(
+                lines.last().map(String::as_str),
+                Some("Create an ungranted file")
             );
             assert!(matches!(
                 record.requests[3],
