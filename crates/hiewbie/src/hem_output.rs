@@ -677,6 +677,9 @@ pub(super) fn run(
     // sidecar the run cannot use leaves the lookups with the module's own.
     let sidecar = user_names(editor);
     let mut gateway = Gateway::new(editor, &path);
+    if let Some(note) = session.grant_document(editor, &path)? {
+        gateway.notes.push(note);
+    }
     for warning in settings_warnings {
         gateway.notes.push(warning);
     }

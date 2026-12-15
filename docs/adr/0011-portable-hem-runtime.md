@@ -41,6 +41,12 @@ needed by the qualified artifacts and the generated fixture. It does not grant
 ambient filesystem, network, process, device, raw-disk, console, GUI,
 dynamic-dependency, managed-runtime, scripting, or unknown-shim authority.
 Those operations fail visibly with the module, phase and denied operation.
+Before each invocation the editor may copy the current logical document,
+including pending edits, into the child under the exact path returned by
+`GetData`. This read-only snapshot uses the same 4 MiB direct-file ceiling and
+never opens the host path. A legacy module may request a read/write handle to
+that snapshot, but an actual write, create, or truncate remains a denied host
+operation.
 When a legacy text dialog explicitly names a regular file, the editor may copy
 at most 4 MiB into one invocation as a read-only grant. A missing named path may
 instead become an empty create-only output grant. The child sees only these

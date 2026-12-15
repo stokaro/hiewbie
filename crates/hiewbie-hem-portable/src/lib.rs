@@ -1067,6 +1067,7 @@ impl FileAuthority {
         &self,
         path: &host::WindowsPath,
         options: host::FileOptions,
+        state: Rc<HostState>,
     ) -> Result<Box<dyn host::File>, host::ERROR> {
         let Some(key) = Self::windows_key(path) else {
             return Err(host::ERROR::FILE_NOT_FOUND);
@@ -1076,9 +1077,13 @@ impl FileAuthority {
         };
         {
             let mut file = file.borrow_mut();
-            if (options.write || options.truncate || options.create || options.create_new)
-                && !file.writable
-            {
+            // Some legacy modules ask CreateFile for read/write access even
+            // when the selected operation only reads. Let them receive the
+            // bounded in-memory handle, but keep every mutation denied by the
+            // handle itself. Creating or truncating still needs a writable
+            // grant because those operations mutate during open.
+            if (options.truncate || options.create || options.create_new) && !file.writable {
+                state.deny("filesystem write");
                 return Err(host::ERROR::ACCESS_DENIED);
             }
             if options.create_new && file.existed {
@@ -1097,7 +1102,11 @@ impl FileAuthority {
                 file.dirty = true;
             }
         }
-        Ok(Box::new(GrantedMemoryFile { file, position: 0 }))
+        Ok(Box::new(GrantedMemoryFile {
+            file,
+            position: 0,
+            state,
+        }))
     }
 
     fn stat(&self, path: &host::WindowsPath) -> Result<host::Stat, host::ERROR> {
@@ -1136,6 +1145,7 @@ impl FileAuthority {
 struct GrantedMemoryFile {
     file: Rc<RefCell<GrantedFile>>,
     position: u64,
+    state: Rc<HostState>,
 }
 
 impl Read for GrantedMemoryFile {
@@ -1156,6 +1166,7 @@ impl Write for GrantedMemoryFile {
     fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         let mut file = self.file.borrow_mut();
         if !file.writable {
+            self.state.deny("filesystem write");
             return Err(std::io::ErrorKind::PermissionDenied.into());
         }
         let start = usize::try_from(self.position)
@@ -1207,6 +1218,7 @@ impl host::File for GrantedMemoryFile {
         }
         let mut file = self.file.borrow_mut();
         if !file.writable {
+            self.state.deny("filesystem write");
             return Err(host::ERROR::ACCESS_DENIED);
         }
         file.bytes.resize(length, 0);
@@ -1238,7 +1250,7 @@ impl host::FileSystem for RestrictedHost {
             }
             return Ok(Box::new(MemoryFile(Cursor::new(bytes.clone()))));
         }
-        self.external.open(path, options)
+        self.external.open(path, options, Rc::clone(&self.state))
     }
 
     fn stat(&self, path: &host::WindowsPath) -> Result<host::Stat, host::ERROR> {
@@ -3001,10 +3013,23 @@ mod tests {
 
         let mut write_input = host::FileOptions::read();
         write_input.write = true;
-        assert!(
-            host.open(host::WindowsPath::new("C:\\work\\input.bin"), write_input)
-                .is_err()
+        let mut input = host
+            .open(host::WindowsPath::new("C:\\work\\input.bin"), write_input)
+            .unwrap();
+        assert_eq!(
+            input.write(b"mutate").unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
         );
+        let mut truncate_input = host::FileOptions::read();
+        truncate_input.write = true;
+        truncate_input.truncate = true;
+        assert!(matches!(
+            host.open(
+                host::WindowsPath::new("C:\\work\\input.bin"),
+                truncate_input
+            ),
+            Err(host::ERROR::ACCESS_DENIED)
+        ));
         assert!(matches!(
             host.open(
                 host::WindowsPath::new("C:\\work\\ungranted.bin"),
@@ -3043,7 +3068,7 @@ mod tests {
             }]
         );
         assert!(files.take_outputs().is_empty());
-        assert_eq!(state.denied.borrow().as_deref(), None);
+        assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
     }
 
     #[test]
