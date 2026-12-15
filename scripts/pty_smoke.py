@@ -8417,6 +8417,11 @@ def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(b"\r", "Recall the filter without restarting collection")
         session.send(ESC, "Return to the same filtered results")
         session.expect_file(data, mtime_ns=mtime_ns)
+        step(F5, "Open Strings Goto", b" Goto ")
+        session.send(bracketed_paste(b"0x0E"), "Paste a hexadecimal address in Strings Goto")
+        session.send(b"\r", "Goto an arbitrary byte from Strings")
+        session.expect_current_frame(b"0000000E", "the checked Strings Goto target")
+        step(BACKSPACE, "Return to the filtered Strings list", b" Strings ")
         session.send(b"\r", "Enter goes to the filtered string's byte range")
         session.send(F5 + b"0\r", "Goto the file start from the string result")
         before = len(session.output)
@@ -8463,7 +8468,7 @@ def strings_store(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "Strings Store writes independent checked output", read_only=True) as session:
         session.send(b"\x17", "Collect the mixed ASCII and UTF-16LE rows", expect_output=b"A01  File")
         session.send(CTRL_G, "Open Strings Help without F1", expect_output=b"[Strings]")
-        session.send(DOWN * 5 + b" ", "Run Store from Help without F10", expect_output=b" Store ")
+        session.send(DOWN * 6 + b" ", "Run Store from Help without F10", expect_output=b" Store ")
         session.send(b"canceled.txt" + LEFT * 2, "Enter an uncommitted output path")
         session.send(CTRL_G, "Open Store Help without F1", expect_output=b"[Strings Store]")
         session.send(bracketed_paste(b"unwanted.txt\r" + F10), "Keep pasted input inside Store Help",
@@ -8561,7 +8566,7 @@ def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(F9 + b"needle-*\r", "Apply a filter before testing nested modal input",
                      expect_output=b"needle-target")
         session.send(CTRL_G, "Open Strings Help without F1", expect_output=b"[Strings]")
-        session.send(DOWN * 4 + b" ", "Run Filter through Help without F9", expect_output=b" Filter ")
+        session.send(DOWN * 5 + b" ", "Run Filter through Help without F9", expect_output=b" Filter ")
         session.expect_current_frame(b"Help", "the active Strings Filter footer")
         session.send(CTRL_G, "Open Help above the filter without F1", expect_output=b"[StringEdit]")
         session.send(mouse_click(74, 6), "Close only the topmost Help", expect_output=b" Filter ")

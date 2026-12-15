@@ -23,6 +23,7 @@ pub(super) struct Calculator {
     menu: Option<HistoryMenu>,
     error: Option<&'static str>,
     answer: Result<u64, CalculationError>,
+    has_result: bool,
     checked_answer: bool,
     pub(super) help: Option<Help>,
 }
@@ -35,6 +36,7 @@ impl Default for Calculator {
             menu: None,
             error: None,
             answer: Ok(0),
+            has_result: false,
             checked_answer: false,
             help: None,
         }
@@ -63,6 +65,14 @@ impl Calculator {
 
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none() && self.menu.is_none()
+    }
+
+    pub(super) fn result(&self) -> Option<u64> {
+        if self.has_result {
+            self.answer.as_ref().ok().copied()
+        } else {
+            None
+        }
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
@@ -97,6 +107,7 @@ impl<S: ByteSource> Ui<S> {
                 _ if is_control_char(key, 'e') => {
                     let expression = calculator.expression.text();
                     calculator.answer = self.editor.calculate_checked(&expression);
+                    calculator.has_result = calculator.answer.is_ok();
                     calculator.checked_answer = true;
                     calculator.error = None;
                     if calculator.answer.is_ok() && !expression.is_empty() {
@@ -106,6 +117,7 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     let expression = calculator.expression.text();
                     calculator.answer = self.editor.calculate(&expression);
+                    calculator.has_result = calculator.answer.is_ok();
                     calculator.checked_answer = false;
                     calculator.error = None;
                     if calculator.answer.is_ok() && !expression.is_empty() {

@@ -712,6 +712,7 @@ impl<S: ByteSource> Ui<S> {
                 }));
             }
             Goto => self.open_prompt(PromptKind::Goto),
+            CopyAddress => self.copy_address_with(crate::clipboard::write),
             Search => self.open_search_prompt(),
             Crypt(action) => self.open_transform(action),
             RepeatSearch => self.repeat_search(),
@@ -737,6 +738,28 @@ impl<S: ByteSource> Ui<S> {
             TextTabs => return self.toggle_text_tabs(),
         }
         UiAction::Continue
+    }
+
+    pub(super) fn copy_address_with(
+        &mut self,
+        write: impl FnOnce(&str) -> std::io::Result<crate::clipboard::Copied>,
+    ) {
+        match self.editor.address_for_copy() {
+            Ok(address) => match write(&address) {
+                Ok(crate::clipboard::Copied::Clipboard) => {
+                    self.notice(format!("Address copied: {address}"));
+                }
+                Ok(crate::clipboard::Copied::Terminal) => {
+                    self.notice(format!("Address sent to the terminal clipboard: {address}"));
+                }
+                Err(error) => {
+                    self.notice(format!(
+                        "Clipboard unavailable ({error}); address: {address}"
+                    ));
+                }
+            },
+            Err(error) => self.notice(error.to_string()),
+        }
     }
 
     pub(super) fn open_key_hints(&mut self, help: Help) {

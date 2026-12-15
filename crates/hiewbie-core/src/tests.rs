@@ -1053,6 +1053,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::Help),
         Command::ViewControl(ViewControl::Mode),
         Command::ViewControl(ViewControl::Goto),
+        Command::ViewControl(ViewControl::CopyAddress),
         Command::ViewControl(ViewControl::Search),
         Command::ViewControl(ViewControl::SearchFiles),
         Command::ViewControl(ViewControl::ReplaceCurrent),

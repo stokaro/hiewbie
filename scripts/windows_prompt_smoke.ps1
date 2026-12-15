@@ -1696,7 +1696,7 @@ try {
         Expect-Screen ' Strings '
         Send-Key G 7 $control
         Expect-Screen '[Strings]'
-        for ($row = 0; $row -lt 4; $row++) { Send-Key DownArrow }
+        for ($row = 0; $row -lt 5; $row++) { Send-Key DownArrow }
         Send-Key Spacebar 32
         Expect-Screen ' Filter ' '[Strings]'
         Expect-Screen '1Help'

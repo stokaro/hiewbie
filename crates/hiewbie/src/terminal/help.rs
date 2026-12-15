@@ -1395,6 +1395,7 @@ const ASSEMBLY: &[Entry] = &[
         "Preview the affected bytes and explicitly change the span or padding",
     ),
     key("Ctrl-U", "Clear the source input"),
+    key("$", "Use the current instruction address as an operand"),
     FUNCTIONS,
     function("F4", "Select", "Toggle the encoding-choice list"),
     INSERT_MODE,
@@ -1727,6 +1728,7 @@ const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
 
 const GOTO_INPUT: &[Entry] = &[
     key("Enter", "Resolve the address and move the cursor"),
+    key("$", "Use the last valid Calculator result as the address"),
     key("Escape", "Keep the current position"),
 ];
 
@@ -2075,6 +2077,7 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text(""),
     Entry::Text("@b @w @d @q             Signed reads of 1, 2, 4, or 8 bytes"),
     Entry::Text("@B @W @D @Q             Unsigned reads in the same widths"),
+    Entry::Text("#b #w #d #q             Big-endian signed reads (later HIEW)"),
     Entry::Text("@o / @O                 Local address / file offset"),
     Entry::Text(""),
     Entry::Text("Bare value tags read little-endian bytes at the cursor."),

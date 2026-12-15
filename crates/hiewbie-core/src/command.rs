@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::VecDeque,
     fmt,
     sync::{Arc, atomic::AtomicBool},
@@ -7,6 +8,7 @@ use std::{
 use crate::analysis::{
     Analysis, CodeWindow, Interpretation, Location, LocationKind, PreparedAnalysis, analysis_error,
 };
+
 use crate::annotations::{
     AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, TextAnnotation,
 };
@@ -48,6 +50,35 @@ use crate::{
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
 };
+
+fn normalize_goto_address(input: &str) -> Result<Cow<'_, str>, Error> {
+    let input = input.trim();
+    if !input.contains('`') {
+        return Ok(Cow::Borrowed(input));
+    }
+    let (prefix, digits) = if let Some(digits) = input.strip_prefix("..") {
+        ("..", digits)
+    } else if let Some(digits) = input.strip_prefix(['.', '+', '-']) {
+        (&input[..1], digits)
+    } else {
+        ("", input)
+    };
+    let (high, low) = digits.split_once('`').ok_or(Error::InvalidGoto(
+        "expected a grouped 64-bit hexadecimal address",
+    ))?;
+    if high.len() != 8
+        || low.len() != 8
+        || !high
+            .bytes()
+            .chain(low.bytes())
+            .all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(Error::InvalidGoto(
+            "expected a grouped 64-bit hexadecimal address",
+        ));
+    }
+    Ok(Cow::Owned(format!("{prefix}{high}{low}")))
+}
 
 /// A range map captured for one open document revision and image selection.
 #[derive(Debug)]
@@ -347,6 +378,7 @@ pub enum ViewControl {
     Help,
     Mode,
     Goto,
+    CopyAddress,
     Search,
     RepeatSearch,
     Crypt(TransformAction),
@@ -863,8 +895,8 @@ impl<S: ByteSource> Editor<S> {
             {
                 Some("Available in Text view")
             }
-            Mode | Goto | Search | RepeatSearch | ReverseSearch | FindDifferentByte | Header
-            | Profiles | Bitness | Quit | FileInformation
+            Mode | Goto | CopyAddress | Search | RepeatSearch | ReverseSearch
+            | FindDifferentByte | Header | Profiles | Bitness | Quit | FileInformation
                 if self.is_editing() =>
             {
                 Some("Finish the edit transaction first")
@@ -1007,6 +1039,54 @@ impl<S: ByteSource> Editor<S> {
         } else {
             let (address, mapped) = self.view_address(offset);
             (i128::from(address), mapped)
+        }
+    }
+
+    /// Copy the current displayed coordinate without title padding.
+    /// Mapped addresses keep their dot; positive Base coordinates omit the
+    /// title's `+` marker, which Goto interprets as relative.
+    pub fn address_for_copy(&self) -> Result<String, Error> {
+        let cursor = if self.mode == ViewMode::Code {
+            self.analysis
+                .numbered_window
+                .filter(|window| {
+                    window.generation == self.document.generation() && window.group_padding
+                })
+                .and_then(|window| window.selected_row)
+                .filter(|(start, end)| *start <= self.cursor && self.cursor.get() < *end)
+                .map_or(self.cursor, |(start, _)| start)
+        } else {
+            self.cursor
+        };
+        let (address, mapped) = self.presentation_address(cursor);
+        let magnitude = u64::try_from(address.unsigned_abs())
+            .map_err(|_| Error::InvalidGoto("display address exceeds 64 bits"))?;
+        let wide = self.document.len().saturating_sub(1) > u64::from(u32::MAX)
+            || magnitude > u64::from(u32::MAX)
+            || self.executable().is_some_and(|image| {
+                matches!(
+                    image.format,
+                    BinaryFormat::Pe64
+                        | BinaryFormat::Elf64
+                        | BinaryFormat::MachO64
+                        | BinaryFormat::Te64
+                )
+            });
+        let prefix = if address < 0 {
+            "-"
+        } else if mapped {
+            "."
+        } else {
+            ""
+        };
+        if wide {
+            Ok(format!(
+                "{prefix}{:08X}`{:08X}",
+                magnitude >> 32,
+                magnitude as u32
+            ))
+        } else {
+            Ok(format!("{prefix}{magnitude:08X}"))
         }
     }
 
@@ -1554,6 +1634,8 @@ impl<S: ByteSource> Editor<S> {
 
     /// Resolve raw, dotted, or segmented navigation without changing search continuation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
+        let normalized = normalize_goto_address(expression)?;
+        let expression = normalized.as_ref();
         if let Some(relative) = expression.trim().strip_prefix("..") {
             self.dispatch(Command::GotoPeSectionOffset(crate::offset::parse_number(
                 relative,
@@ -1597,7 +1679,8 @@ impl<S: ByteSource> Editor<S> {
     /// virtual addresses hide it. Dotted, segmented, and relative expressions
     /// retain their explicit navigation domains.
     pub fn goto_display_expression(&mut self, expression: &str) -> Result<Effect, Error> {
-        let expression = expression.trim();
+        let normalized = normalize_goto_address(expression)?;
+        let expression = normalized.as_ref();
         let base = self.display_base;
         if base.delta() == 0 || expression.starts_with(['.', '+', '-']) || expression.contains(':')
         {
@@ -1606,6 +1689,21 @@ impl<S: ByteSource> Editor<S> {
         let address = crate::offset::parse_number(expression)?;
         let offset = base.file_offset(address)?;
         self.dispatch(Command::GotoFileTarget(offset))
+    }
+
+    /// Resolve the later Goto `$` form through the ordinary address rules.
+    /// No result or an invalid target leaves the current position and
+    /// navigation history untouched.
+    pub fn goto_display_calculator_result(
+        &mut self,
+        expression: &str,
+        result: Option<u64>,
+    ) -> Result<Effect, Error> {
+        if expression.trim() != "$" {
+            return Err(Error::InvalidGoto("expected $"));
+        }
+        let value = result.ok_or(Error::InvalidGoto("no valid calculator result"))?;
+        self.goto_display_expression(&format!("{value:X}"))
     }
 
     #[must_use]

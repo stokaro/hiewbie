@@ -45,6 +45,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
+| `navigate.copy-address` | None | Ask the frontend to copy the current displayed address |
 | `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
 | `navigate.text-eof` | None | Select the empty row after the last byte in Text view |
 | `navigate.dotted` | Unsigned numeric value | Resolve a mapped VA or PE RVA |
@@ -99,7 +100,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 The native frontend owns help and input dialogs, key translation, current input
 column, an incomplete hex digit, and display of search progress. Search requests,
 continuation, cancellation, and hit navigation use the shared `Editor` API. Goto
-uses `Editor::goto_expression`: hexadecimal default, optional `0x`, decimal suffix
+uses `Editor::goto_display_expression`: hexadecimal default, optional `0x`, decimal suffix
 `t`, and relative `+`/`-` apply to file positions. In PE, a single dot selects
 a full VA or a checked RVA within the image. On a PE32 image based at 400000h
 with a section at file offset 200h and RVA 1000h, `220`, `.1020`, and
@@ -121,6 +122,19 @@ either display state.
 The shared `parse_virtual_address` parses full-width absolute values for
 callers that already know the domain. It rejects relative expressions.
 See the [PE Goto recording](evidence/native-pe-goto.cast).
+
+In view mode, `$` copies the displayed address in Text and Hex and the current
+instruction address in Code. The native editor uses the desktop clipboard when
+available and shows the address when copying fails; the browser selects the
+address in a dialog when clipboard access fails. Mapped addresses retain a
+leading dot and 64-bit addresses use the split eight-digit form. In Goto, an
+entry consisting of `$` uses the last successful Calculator result as an
+unsigned hexadecimal number with the ordinary raw or Base address rules.
+Errors and out-of-range results preserve the cursor and return history.
+In assembly input, `$` is the current instruction address for that assembly
+operation; it never reads the Calculator result or invokes address copy.
+These are later-version additions tracked in the
+[post-8.63 inventory](post-8.63-inventory.md).
 
 In Hex and Code view, Shift+F9 (OffTbl) lists complete little-endian pointers
 at the cursor stride. Enter follows the selected value in the current view.
@@ -746,7 +760,12 @@ Enter follows the file bytes from Text or Hex. In Decode, Enter starts the
 reference scan within the current image or raw file, using the selected
 string's checked address. The scan inherits the existing raw and mapped
 reference rules. G always goes to the data bytes and R explicitly searches
-references. Backspace returns to the list with its previous selection and
+references. F5 opens Goto for an arbitrary checked address. It uses the same
+raw, mapped, Base, and Calculator `$` rules as document Goto. A failed address
+keeps the prompt and list open. The field starts empty so a raw string offset
+cannot be mistaken for a mapped or Base-adjusted address; Enter on the list
+already follows the selected string. Esc closes only the prompt. After a successful
+goto, Backspace returns to the list with its previous selection and
 restores the viewport. Escape cancels an active collection without moving.
 Changing the Text encoding retires the previous collection. Backspace reports
 that a saved return to those results is stale. Use Alt+F6 to collect under the
@@ -1163,10 +1182,13 @@ also deliver bracketed data. Control characters and data exceeding the active
 limit leave the draft and caret intact. A Help panel or confirmation without
 a text field consumes paste while preserving the covered draft and pending
 Hex digit. Browser Goto, Search, Write character, and Assembler validate paste
-without submitting the form. Write character accepts one Unicode scalar and
-applies the active encoding when submitted. Assembler accepts up to 256 bytes
-of printable ASCII. The browser's assembly review span accepts 1 through
-65,536 decimal bytes. Leave it blank to use the current instruction size.
+without submitting the form. Complete hexadecimal clipboard values starting
+with `0x` or `0X` lose only that prefix in numeric fields. Paths, filters,
+Search, and Calculator input retain the original text. Write character accepts
+one Unicode scalar and applies the active encoding when submitted. Assembler
+accepts up to 256 bytes of printable ASCII. The browser's assembly review span
+accepts 1 through 65,536 decimal bytes. Leave it blank to use the current
+instruction size.
 A pasted span stays in the field until review. Apply stages the reviewed
 bytes. The [Chromium replay](../scripts/web_smoke.mjs) checks rejected input,
 draft and selection retention, and exact download bytes.

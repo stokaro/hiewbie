@@ -378,6 +378,38 @@ fn all_cursor_value_widths_and_signs_have_explicit_byte_order() {
 }
 
 #[test]
+fn later_big_endian_aliases_reuse_signed_typed_reads() {
+    let mut data = document(&[0x80, 0xFE, 0x45, 0xE7, 0x89, 0xAB, 0xCD, 0xEF]);
+    for (alias, equivalent) in [
+        ("#b", "@b:be"),
+        ("#w", "@w:be"),
+        ("#d", "@d:be"),
+        ("#q", "@q:be"),
+    ] {
+        for checked in [false, true] {
+            let run = |expression: &str, data: &mut Document<_>| {
+                if checked {
+                    evaluate_checked(expression, data, FileOffset::new(0), None)
+                } else {
+                    evaluate(expression, data, FileOffset::new(0), None)
+                }
+            };
+            assert_eq!(
+                run(alias, &mut data).unwrap(),
+                run(equivalent, &mut data).unwrap(),
+                "{alias}, checked={checked}"
+            );
+        }
+    }
+    assert_eq!(
+        evaluate("#w+@W:le", &mut data, FileOffset::new(0), None).unwrap(),
+        ((-0x7F02_i64) as u64).wrapping_add(0xFE80)
+    );
+    assert_eq!(data.generation(), 0);
+    assert!(!data.is_dirty());
+}
+
+#[test]
 fn byte_order_and_sign_extension_cover_every_byte_pattern() {
     // Every possible byte is checked in positive and negative multi-byte
     // contexts. Expected values come from the independently specified bytes.
@@ -449,6 +481,7 @@ fn invalid_orders_and_widths_are_rejected_before_reading() {
         ("  @q:native", 4),
         ("@o:be", 2),
         ("@O:le", 2),
+        ("#w:le", 2),
     ] {
         let error = evaluate(expression, &mut data, FileOffset::new(0), Some(0)).unwrap_err();
         assert!(
@@ -458,7 +491,7 @@ fn invalid_orders_and_widths_are_rejected_before_reading() {
         assert_eq!(error.expression_offset(), Some(at));
         assert!(error.to_string().contains(":le/:be"));
     }
-    for expression in ["@x:le", "@u16:be", "@128:be"] {
+    for expression in ["@x:le", "@u16:be", "@128:be", "#B", "#o", "#x"] {
         assert!(matches!(
             evaluate(expression, &mut data, FileOffset::new(0), None),
             Err(CalculationError::InvalidTag { at: 0 })
@@ -482,6 +515,17 @@ fn reads_at_eof_and_u64_boundaries_never_invent_or_wrap_bytes() {
                 assert!(!data.is_dirty());
                 assert_eq!(data.generation(), 0);
             }
+        }
+    }
+
+    for (tag, width) in [("#b", 1), ("#w", 2), ("#d", 4), ("#q", 8)] {
+        for length in 0..width {
+            let mut data = Document::new(ProbeSource::new(length));
+            assert!(matches!(
+                evaluate(tag, &mut data, FileOffset::new(0), None),
+                Err(CalculationError::ShortRead { width: actual, .. }) if actual as u64 == width
+            ));
+            assert!(!data.is_dirty());
         }
     }
 
