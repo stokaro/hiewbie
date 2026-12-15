@@ -28,7 +28,9 @@ The portable run uses the hiewbie-owned retrowin32 fork at
 now accepts an unaligned guest output pointer used by LOCATE. All previously
 qualified traces were replayed at this pin without reached-operation drift.
 
-This is a paired output and workflow result for macOS arm64 portable emulation,
-Windows x64 native helper, and licensed HIEW 8.63 on Windows 10. It does not
-claim full module behavior or results on Intel Mac, Linux, or FreeBSD hardware.
+The same 15-profile trace replay also passed with x86_64 macOS editor and child
+host binaries running under Rosetta 2 on Apple silicon. This is a paired output
+and workflow result for macOS arm64 and Rosetta 2 portable emulation, Windows x64
+native helper, and licensed HIEW 8.63 on Windows 10. It does not claim full
+module behavior or results on Intel Mac, Linux, or FreeBSD hardware.
 No original screen capture, binary, or license data is stored here.
