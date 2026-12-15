@@ -9945,6 +9945,7 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
         session.send(ESC, "Cancel pixel edit")
         session.expect_file(bytes(original))
         session.send(b"3\r", "Stage reviewed pixel edit")
+        session.wait_for_screen("NES edit staged", "NES pixel edit did not stage")
         session.expect_file(bytes(original))
         expected = bytearray(original)
         expected[chr_start + 8] = 0x8F

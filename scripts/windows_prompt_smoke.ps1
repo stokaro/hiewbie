@@ -528,6 +528,7 @@ try {
         Send-Key D3 51
         Expect-Screen 'Review pixel (0,0): 1 -> 3'
         Send-Key Enter 13
+        Expect-Screen 'NES edit staged'
         Assert-Unchanged
         Send-Key F9
         Expect-Screen 'Quit' 'EDITMODE'
