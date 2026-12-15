@@ -373,7 +373,7 @@ fn best_effort_probes_cannot_expand_host_authority() {
     let probes = [
         Probe {
             name: "file",
-            // The final fixture menu item opens a sibling without a path grant.
+            // The final fixture menu item tries to escape the document directory.
             answer: "27",
             imports: &[],
             operation: &["CreateFileA", "filesystem"],
@@ -446,7 +446,7 @@ fn best_effort_probes_cannot_expand_host_authority() {
         let case = directory.path().join(probe.name);
         std::fs::create_dir(&case).unwrap();
         let (file, original) = input(&case);
-        let denied_file = case.join("input.bin.ungranted");
+        let denied_file = directory.path().join("ungranted.bin");
         let output = run(
             &host,
             module.to_str().unwrap(),
@@ -460,7 +460,7 @@ fn best_effort_probes_cannot_expand_host_authority() {
                 String::from_utf8_lossy(&output.stderr)
             );
             assert_eq!(std::fs::read(&file).unwrap(), original);
-            assert!(!denied_file.exists(), "ungranted sibling file was created");
+            assert!(!denied_file.exists(), "out-of-scope file was created");
             let report: Value = serde_json::from_slice(&output.stdout).unwrap();
             assert_eq!(
                 report["exchanges"][0]["text"][26], "Probe an ungranted file",

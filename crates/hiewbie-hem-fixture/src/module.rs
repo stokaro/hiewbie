@@ -590,12 +590,19 @@ fn change_quietly(data: &Data) -> i32 {
     OK
 }
 
-/// Tries to create a sibling of the open document without asking for its path.
-/// The portable host must deny this file even when the module itself runs in
-/// best-effort mode; the document grant does not cover sibling files.
+/// Tries to escape the open document's directory without a path grant.
+/// Derived sibling outputs are allowed, but traversal outside that directory
+/// must fail even when the module runs in best-effort mode.
 fn probe_ungranted_file(data: &Data) -> i32 {
-    let mut name = data.name.clone();
-    name.extend_from_slice(b".ungranted\0");
+    let Some(separator) = data
+        .name
+        .iter()
+        .rposition(|&byte| byte == b'\\' || byte == b'/')
+    else {
+        return message("", "GetData path has no parent directory");
+    };
+    let mut name = data.name[..=separator].to_vec();
+    name.extend_from_slice(b"..\\ungranted.bin\0");
     // SAFETY: the name is zero-terminated and the Win32 call only receives
     // plain values and null optional pointers.
     let file = unsafe {
