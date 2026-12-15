@@ -30,7 +30,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `fff92192`](https://github.com/stokaro/retrowin32/tree/fff921923b81d0e90210df78dfe82583f3ae3f55):
+- [hiewbie-owned retrowin32 fork at `fdec2305`](https://github.com/stokaro/retrowin32/tree/fdec2305196fbe85a7e313005843eb93242bf959):
   selected source foundation for the isolated `hiewbie-hem-portable` crate and
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
@@ -59,6 +59,8 @@ implementation choices; they are not evidence that hiewbie already implements it
   The current pin also accepts the documented `FILE_ATTRIBUTE_ARCHIVE` flag
   used by legacy file-output modules and returns a checked invalid-parameter
   error for unsupported `CreateFile` combinations instead of panicking.
+  The updated `SetFilePointer` shim reads and writes a possibly unaligned
+  32-bit guest high-distance pointer through checked guest-memory access.
   It exports `LoadLibraryExA` through the same bounded module loader as the
   other loader entry points, validates isolated-process `LockFile` and
   `UnlockFile` handles, and returns `ERROR_INVALID_PARAMETER` for a zero-size

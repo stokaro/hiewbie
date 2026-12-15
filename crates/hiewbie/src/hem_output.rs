@@ -774,6 +774,11 @@ pub(super) fn run(
         }
     };
     let hooks = returned.map_or(0, |returned| returned.hooks);
+    if returned.is_some_and(|returned| returned.result >= 0)
+        && let Some(bytes) = session.take_document_output()
+    {
+        gateway.stage_document_output(editor, bytes)?;
+    }
     let key_changes = (hooks & hiewbie_hem::wire::HOOK_READ_INPUT_A != 0).then(|| {
         let mut changes = Vec::new();
         for (index, key) in key_probe().into_iter().enumerate() {

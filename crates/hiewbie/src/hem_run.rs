@@ -119,6 +119,9 @@ pub(crate) struct Session {
     /// Host paths named explicitly by a text-dialog reply. The portable child
     /// receives only copied bytes and returns a completed output to this map.
     file_grants: BTreeMap<String, PathBuf>,
+    /// The open document has a separate, editor-owned review path.
+    document_grant: Option<String>,
+    document_output: Option<Vec<u8>>,
     /// File outputs stay private until the helper confirms that the module
     /// invocation returned successfully.
     file_outputs: Vec<(String, Vec<u8>)>,
@@ -229,6 +232,8 @@ impl LoadingSession {
                 gates: Vec::new(),
                 portable: is_portable_helper(helper),
                 file_grants: BTreeMap::new(),
+                document_grant: None,
+                document_output: None,
                 file_outputs: Vec::new(),
                 deferred_events: VecDeque::new(),
             }),
@@ -401,9 +406,9 @@ impl Session {
     }
 
     /// Gives the portable interpreter the current logical document under the
-    /// same path that `GetData` reports. The child receives a bounded,
-    /// read-only snapshot; it never opens the host path itself. Native helpers
-    /// already see the file and need no copy.
+    /// same path that `GetData` reports. The child receives a bounded copy;
+    /// writes to it return for transaction review and never touch the host path.
+    /// Native helpers already see the file and need no copy.
     pub(crate) fn grant_document<S: ByteSource>(
         &mut self,
         editor: &mut Editor<S>,
@@ -418,6 +423,7 @@ impl Session {
         };
         self.send(&grant)
             .map_err(|error| format!("cannot grant the open document to the helper: {error}"))?;
+        self.document_grant = Some(path.to_owned());
         Ok(None)
     }
 
@@ -434,6 +440,9 @@ impl Session {
             return Ok(());
         }
         let path = PathBuf::from(text);
+        if self.document_grant.as_deref() == Some(text) {
+            return Ok(());
+        }
         let path = match std::path::absolute(path) {
             Ok(path) => path,
             Err(_) => return Ok(()),
@@ -475,6 +484,11 @@ impl Session {
         persist_new_file(target, bytes)
     }
 
+    /// A completed direct write to the in-memory document, for transaction review.
+    pub(crate) fn take_document_output(&mut self) -> Option<Vec<u8>> {
+        self.document_output.take()
+    }
+
     /// The next event, or `None` when nothing arrived in time.
     pub(crate) fn next(&mut self, timeout: Duration) -> Option<Event> {
         if let Some(event) = self.deferred_events.pop_front() {
@@ -489,24 +503,28 @@ impl Session {
                 }
                 Ok(event @ Event::Message(FromHelper::Returned { result, .. })) => {
                     let outputs = std::mem::take(&mut self.file_outputs);
-                    if result >= 0
-                        && let Some(note) = outputs
-                            .into_iter()
-                            .find_map(|(path, bytes)| self.persist_file_output(&path, &bytes).err())
-                    {
-                        self.deferred_events.push_back(event);
-                        return Some(Event::Message(FromHelper::Note(note)));
+                    if result >= 0 {
+                        for (path, bytes) in outputs {
+                            if self.document_grant.as_deref() == Some(path.as_str()) {
+                                self.document_output = Some(bytes);
+                            } else if let Err(note) = self.persist_file_output(&path, &bytes) {
+                                self.deferred_events.push_back(event);
+                                return Some(Event::Message(FromHelper::Note(note)));
+                            }
+                        }
                     }
                     return Some(event);
                 }
                 Ok(Event::Ended(reason)) if reason.is_empty() => {
                     self.file_outputs.clear();
+                    self.document_output = None;
                     return Some(Event::Ended(describe_exit(&mut self.child)));
                 }
                 Ok(event) => return Some(event),
                 Err(RecvTimeoutError::Timeout) => return None,
                 Err(RecvTimeoutError::Disconnected) => {
                     self.file_outputs.clear();
+                    self.document_output = None;
                     return Some(Event::Ended(describe_exit(&mut self.child)));
                 }
             }
@@ -642,7 +660,7 @@ fn document_grant<S: ByteSource>(
     Ok(DocumentGrant::Message(ToHelper::FileGrant {
         path: path.to_owned(),
         bytes,
-        writable: false,
+        writable: !editor.is_read_only(),
         exists: true,
     }))
 }
@@ -784,6 +802,7 @@ pub(crate) struct Gateway {
     writable: bool,
     staged: Vec<Staged>,
     staged_bytes: u64,
+    document_output: Option<Vec<u8>>,
     /// What the module set with SetErrorMsg.
     pub(crate) error: Option<String>,
     /// Problems the helper or this gateway found in the module's calls.
@@ -808,6 +827,7 @@ impl Gateway {
             writable: false,
             staged: Vec::new(),
             staged_bytes: 0,
+            document_output: None,
             error: None,
             notes: Notes::default(),
             last_find: None,
@@ -1121,7 +1141,26 @@ impl Gateway {
 
     /// Whether the module wrote anything in this invocation.
     pub(crate) fn wrote(&self) -> bool {
-        !self.staged.is_empty()
+        !self.staged.is_empty() || self.document_output.is_some()
+    }
+
+    /// Holds a completed write to the child's in-memory copy until review.
+    pub(crate) fn stage_document_output<S: ByteSource>(
+        &mut self,
+        editor: &Editor<S>,
+        bytes: Vec<u8>,
+    ) -> Result<(), String> {
+        if editor.is_read_only() {
+            return Err("the module tried to change a read-only document".into());
+        }
+        if bytes.len() > wire::MAX_EXTERNAL_FILE_BYTES {
+            return Err("the portable document output exceeds the grant limit".into());
+        }
+        if !self.staged.is_empty() || self.document_output.is_some() {
+            return Err("the module mixed direct file changes with gateway writes".into());
+        }
+        self.document_output = Some(bytes);
+        Ok(())
     }
 
     /// The writes as one proposed edit of the document the invocation read.
@@ -1129,6 +1168,49 @@ impl Gateway {
         &mut self,
         editor: &mut Editor<S>,
     ) -> Result<Option<ProposedEdit>, String> {
+        if let Some(after) = self.document_output.take() {
+            let revision = self
+                .revision
+                .clone()
+                .ok_or("the document changed while the module ran")?;
+            let length = usize::try_from(editor.document().len())
+                .map_err(|_| "the document length does not fit memory".to_owned())?;
+            if length > wire::MAX_EXTERNAL_FILE_BYTES {
+                return Err("the document now exceeds the portable grant limit".into());
+            }
+            let before = read_document(editor, 0, length).map_err(|error| error.to_string())?;
+            if before.len() != length {
+                return Err("cannot read the full document for direct-write review".into());
+            }
+            let prefix = before
+                .iter()
+                .zip(&after)
+                .take_while(|(a, b)| a == b)
+                .count();
+            if prefix == before.len() && prefix == after.len() {
+                self.notes
+                    .push("the module wrote the bytes that were already there");
+                return Ok(None);
+            }
+            let suffix = before[prefix..]
+                .iter()
+                .rev()
+                .zip(after[prefix..].iter().rev())
+                .take_while(|(a, b)| a == b)
+                .count();
+            return ProposedEdit::new(
+                editor.document_mut(),
+                FileOffset::new(0),
+                revision,
+                Vec::new(),
+                Edited::Ranges(vec![LiteralReplacement {
+                    offset: FileOffset::new(prefix as u64),
+                    removed: (before.len() - prefix - suffix) as u64,
+                    bytes: after[prefix..after.len() - suffix].to_vec(),
+                }]),
+            )
+            .map_err(|error| error.to_string());
+        }
         if self.staged.is_empty() {
             return Ok(None);
         }
@@ -1575,7 +1657,7 @@ mod tests {
     }
 
     #[test]
-    fn portable_document_grant_is_read_only_exact_and_bounded() {
+    fn portable_document_grant_is_exact_writable_when_allowed_and_bounded() {
         let mut small = editor(b"document");
         small.dispatch(hiewbie_core::Command::BeginEdit).unwrap();
         small
@@ -1587,9 +1669,21 @@ mod tests {
             DocumentGrant::Message(ToHelper::FileGrant {
                 path,
                 bytes,
-                writable: false,
+                writable: true,
                 exists: true,
             }) if path == "C:\\work\\open.bin" && bytes == b"Document"
+        ));
+
+        let mut read_only = Editor::new(
+            hiewbie_core::Document::new(MemorySource::new(b"document".to_vec())),
+            true,
+        );
+        assert!(matches!(
+            document_grant(&mut read_only, "C:\\work\\open.bin").unwrap(),
+            DocumentGrant::Message(ToHelper::FileGrant {
+                writable: false,
+                ..
+            })
         ));
 
         let mut large = editor(&vec![0; wire::MAX_EXTERNAL_FILE_BYTES + 1]);
@@ -1598,6 +1692,42 @@ mod tests {
             DocumentGrant::Unavailable(note)
                 if note.contains("portable direct-file snapshot limit")
         ));
+    }
+
+    #[test]
+    fn a_portable_direct_truncate_is_reviewed_and_undoable() {
+        let mut editor = editor(b"MZ-content-overlay");
+        let mut gateway = Gateway::new(&mut editor, "open.exe");
+        gateway
+            .stage_document_output(&editor, b"MZ-content".to_vec())
+            .unwrap();
+        assert_eq!(editor.document().len(), 18);
+        let proposal = gateway.proposal(&mut editor).unwrap().unwrap();
+        assert_eq!(proposal.ranges(), 1);
+        assert_eq!(proposal.length_change(), -8);
+        editor.apply_extension_edit(&proposal).unwrap();
+        assert_eq!(editor.document().len(), 10);
+        let mut bytes = vec![0; 10];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, b"MZ-content");
+        editor.dispatch(Command::Undo).unwrap();
+        assert_eq!(editor.document().len(), 18);
+
+        let mut read_only = Editor::new(
+            hiewbie_core::Document::new(MemorySource::new(b"MZ-content-overlay".to_vec())),
+            true,
+        );
+        let mut gateway = Gateway::new(&mut read_only, "open.exe");
+        assert!(
+            gateway
+                .stage_document_output(&read_only, b"MZ-content".to_vec())
+                .unwrap_err()
+                .contains("read-only")
+        );
+        assert!(!gateway.wrote());
     }
 
     fn reply(served: Served) -> Reply {

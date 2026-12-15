@@ -53,9 +53,11 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`fff921923b81d0e90210df78dfe82583f3ae3f55`, derived from the upstream revision
+`fdec2305196fbe85a7e313005843eb93242bf959`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
-Apache-2.0 license. Its first changes add checked guest access and execution
+Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
+high-distance guest values through checked memory access, as PE-OVL requires.
+Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,
 reentrant dispatch of the same installed host callback through guest code,

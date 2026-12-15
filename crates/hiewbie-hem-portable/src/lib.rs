@@ -115,6 +115,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "OpenClipboard",
     "ReadFile",
     "SetClipboardData",
+    "SetEndOfFile",
     "SetFilePointer",
     "UnlockFile",
     "VirtualAlloc",

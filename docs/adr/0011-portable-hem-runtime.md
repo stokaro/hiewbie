@@ -43,10 +43,11 @@ dynamic-dependency, managed-runtime, scripting, or unknown-shim authority.
 Those operations fail visibly with the module, phase and denied operation.
 Before each invocation the editor may copy the current logical document,
 including pending edits, into the child under the exact path returned by
-`GetData`. This read-only snapshot uses the same 4 MiB direct-file ceiling and
-never opens the host path. A legacy module may request a read/write handle to
-that snapshot, but an actual write, create, or truncate remains a denied host
-operation.
+`GetData`. This snapshot uses the same 4 MiB direct-file ceiling and never
+opens the host path. A read-only editor grants only reads. Otherwise, the
+module may write or truncate its private copy. On successful return, the editor
+diffs the result against the unchanged document revision and offers one edit
+for review and undo. No guest write reaches the host path before review.
 When a legacy text dialog explicitly names a regular file, the editor may copy
 at most 4 MiB into one invocation as a read-only grant. A missing named path may
 instead become an empty create-only output grant. The child sees only these

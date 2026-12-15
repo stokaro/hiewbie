@@ -1379,7 +1379,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Ends a run and shows its review, or the reason it failed.
-    fn finish_hem(&mut self, returned: Option<Returned>, failure: Option<String>) {
+    fn finish_hem(&mut self, returned: Option<Returned>, mut failure: Option<String>) {
         let Some(super::Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
         };
@@ -1387,6 +1387,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let mut run = *run;
+        if returned.is_some_and(|returned| returned.result >= 0)
+            && let Some(bytes) = run.session.take_document_output()
+            && let Err(reason) = run.gateway.stage_document_output(&self.editor, bytes)
+        {
+            failure = Some(reason);
+        }
         self.hem.repaint = true;
         let hooks = returned.map_or(0, |returned| returned.hooks) | run.hooks;
         let passed = returned.is_some() && hooks & PASSED_HOOKS != 0;
@@ -1428,7 +1434,7 @@ impl<S: ByteSource> Ui<S> {
                 hooks,
             });
         }
-        let completed = returned.is_some_and(|returned| returned.result >= 0);
+        let completed = failure.is_none() && returned.is_some_and(|returned| returned.result >= 0);
         let copied = if completed {
             run.clipboard
                 .take()

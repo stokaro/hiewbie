@@ -353,10 +353,19 @@ def check_overlay_save(outcome: Outcome) -> list[Check]:
 def check_overlay_strip(outcome: Outcome) -> list[Check]:
     after = outcome.meta.get("input_after") or {}
     expected = hashlib.sha256(PE).hexdigest()
+    report = outcome.report or {}
+    if outcome.copy is not None:
+        return [result_ok(outcome),
+                ("the reviewed copy lost only its overlay", outcome.copy == PE,
+                 f"{len(outcome.copy)} bytes"),
+                ("the open input stayed unchanged", after.get("sha256") == hashlib.sha256(PE + OVERLAY).hexdigest(),
+                 f"{after.get('size')} bytes after"),
+                ("the change was proposed for review", bool((report.get("proposed_edit") or {}).get("copied"))
+                 and not report.get("file_changed"), repr(report.get("proposed_edit")))]
     return [result_ok(outcome),
             ("the file lost its overlay and nothing else", after.get("sha256") == expected,
              f"{after.get('size')} bytes after"),
-            ("hiewbie reports that the module changed the file", bool((outcome.report or {}).get("file_changed")),
+            ("hiewbie reports that the module changed the file", bool(report.get("file_changed")),
              "")]
 
 
@@ -622,7 +631,8 @@ SCENARIOS = [
     Scenario("pe-ovl-goto", "dosprog-pe-ovl", ["--mode", "hex", *answers("4")], "pe-ovl.exe", check_offset(len(PE))),
     Scenario("pe-ovl-save", "dosprog-pe-ovl", ["--mode", "hex", *answers("3", "Enter")], "pe-ovl.exe",
              check_overlay_save),
-    Scenario("pe-ovl-strip", "dosprog-pe-ovl", ["--mode", "hex", *answers("1")], "pe-ovl.exe", check_overlay_strip),
+    Scenario("pe-ovl-strip", "dosprog-pe-ovl", ["--mode", "hex", *answers("1")], "pe-ovl.exe", check_overlay_strip,
+             copy=True),
     Scenario("pe-aslr", "dosprog-pe-aslr", ["--mode", "code", *answers("Enter", "Esc")], "pe.exe", check_aslr,
              copy=True),
     Scenario("block-xor", "dosprog-block", ["--mode", "hex", "--extension-block", "10:20", *answers("1", "hex:5A")],
