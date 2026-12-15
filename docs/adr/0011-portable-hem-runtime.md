@@ -63,10 +63,12 @@ successful invocation, without replacing an existing file. A missing output
 may be deleted in the guest without granting deletion of a host file.
 
 A qualification record is evidence for an immutable SHA-256 artifact and one
-paired scenario. Twelve public artifacts currently have such records. F11 and
-the headless report call an exact match **Qualified** and any other validated
-artifact **Best effort**; the latter carries no parity or support claim. The
-label never changes runtime authority or a resource ceiling. CI replays all
+paired scenario. Twelve public artifacts currently have such records. F11
+offers exact matches as **Qualified** and keeps other artifacts visible as
+**Unavailable** with a reason and #609. The headless report still calls an
+unknown validated artifact **Best effort**, with no parity or support claim.
+That artifact may run under the same restricted policy. Qualification never
+changes runtime authority or a resource ceiling. CI replays all
 twelve artifacts when the retrowin32 pin changes and compares deterministic HEM
 and Win32 reached-operation traces. A newly reached operation that is already
 safe is qualification drift for developers to replay against HIEW 8.63; it is

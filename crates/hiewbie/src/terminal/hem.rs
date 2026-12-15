@@ -44,8 +44,7 @@ use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
 /// Files examined in one scan of the module folder.
 const MAX_FOLDER_ENTRIES: usize = 1024;
 /// Aggregate bytes preflighted while one portable F11 catalog is scanned.
-/// Entries beyond this UI-work budget remain best effort and are validated
-/// against the configured runtime policy when selected.
+/// Entries beyond this UI-work budget cannot be verified for F11 availability.
 #[cfg(not(windows))]
 const MAX_CATALOG_BYTES: u64 = 64 * 1024 * 1024;
 /// How long one step waits for the helper before the editor draws again.
@@ -60,6 +59,8 @@ const PATH_COLUMNS: usize = 64;
 const REVIEW_NOTES: usize = 4;
 /// Modules that stay loaded because they hook the console at once.
 const MAX_RESIDENT: usize = 8;
+#[cfg(not(windows))]
+const UNQUALIFIED_F11_REASON: &str = "Exact HEM artifact unqualified; see #609";
 /// The hooks whose functions the editor calls through the module, as HIEW
 /// calls its imports: screens pass through a hooked `WriteConsoleOutputW`,
 /// keys through a hooked `ReadConsoleInputA`. HIEW calls neither
@@ -355,7 +356,14 @@ impl HemModules {
                 }
                 #[cfg(not(windows))]
                 {
-                    format!("{count} HEM modules run through the restricted interpreter")
+                    let qualified = self
+                        .files
+                        .iter()
+                        .filter(|file| matches!(&file.availability, HemAvailability::Qualified(_)))
+                        .count();
+                    format!(
+                        "{qualified} of {count} HEM modules available through the restricted interpreter"
+                    )
                 }
             }
         }
@@ -373,14 +381,17 @@ impl HemModules {
                 }
                 #[cfg(not(windows))]
                 {
-                    format!(
-                        "HEM {}/file · {}/total · {} mods · {}/guest · {}",
-                        budget(self.policy.module_bytes),
-                        budget(self.policy.total_module_bytes),
-                        self.policy.module_count,
-                        budget(self.policy.memory_bytes),
-                        file.availability.detail()
-                    )
+                    match &file.availability {
+                        HemAvailability::Unavailable(_) => file.availability.detail(),
+                        _ => format!(
+                            "HEM {}/file · {}/total · {} mods · {}/guest · {}",
+                            budget(self.policy.module_bytes),
+                            budget(self.policy.total_module_bytes),
+                            self.policy.module_count,
+                            budget(self.policy.memory_bytes),
+                            file.availability.detail()
+                        ),
+                    }
                 }
             }
         })
@@ -493,14 +504,20 @@ fn inspect_module(
         ));
     }
     if length > *remaining {
-        // Underclaim rather than spend unbounded catalog work or infer
-        // qualification from a file name. Enter hashes and validates the
-        // exact bytes before execution.
-        return HemAvailability::BestEffort;
+        // A catalog entry cannot claim availability without checking its
+        // exact bytes against a qualified identity.
+        return HemAvailability::Unavailable(
+            "F11 scan budget exhausted before verification; see #609".into(),
+        );
     }
     *remaining -= length;
     read_module(path, file, policy, true)
-        .map(|(_, _, _, availability)| availability)
+        .map(|(_, _, _, availability)| match availability {
+            HemAvailability::BestEffort => {
+                HemAvailability::Unavailable(UNQUALIFIED_F11_REASON.into())
+            }
+            other => other,
+        })
         .unwrap_or_else(HemAvailability::Unavailable)
 }
 
@@ -1105,6 +1122,10 @@ impl<S: ByteSource> Ui<S> {
         }
         let (sha256, nx_compatible, resources, availability) =
             read_module(&file.path, &file.file, &self.hem.policy, true)?;
+        #[cfg(not(windows))]
+        if matches!(availability, HemAvailability::BestEffort) {
+            return Err(UNQUALIFIED_F11_REASON.into());
+        }
         file.availability = availability;
         Ok(if self.hem.granted(&sha256) {
             HemDialog::starting(file)
