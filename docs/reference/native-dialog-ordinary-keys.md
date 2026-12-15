@@ -70,7 +70,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Calculator expression | closes | no effect |
 | Calculator history | changes the panel | no effect |
 | Strings list | closes | no effect |
-| Strings Goto | returns to Strings list | edits the field |
+| Strings Goto | returns to Strings list | no effect |
 | Strings filter | returns to Strings list | no effect |
 | Strings store path | returns to Strings list | no effect |
 | Strings store history | returns to Strings store path | no effect |

@@ -28,8 +28,10 @@ the parent [#183](https://github.com/stokaro/hiewbie/issues/183).
 
 ## Implementation and qualification
 
-The code implementation is commit
+The initial code implementation is commit
 [`eb44ddf9b9e93b92e987e901371268f6321cf3d5`](https://github.com/stokaro/hiewbie/commit/eb44ddf9b9e93b92e987e901371268f6321cf3d5)
+and the Strings Goto prompt correction is commit
+[`c199447c84d97ec72cd7d55f376c9e81598b653c`](https://github.com/stokaro/hiewbie/commit/c199447c84d97ec72cd7d55f376c9e81598b653c)
 in draft [PR #663](https://github.com/stokaro/hiewbie/pull/663). Focused
 regressions include `copied_addresses_keep_mapped_and_based_forms_without_leading_space`,
 `code_address_copy_uses_the_rendered_instruction_start`,
@@ -39,15 +41,19 @@ regressions include `copied_addresses_keep_mapped_and_based_forms_without_leadin
 `later_big_endian_aliases_reuse_signed_typed_reads`,
 `goto_uses_only_a_valid_calculator_result_and_keeps_navigation_return`,
 `address_copy_uses_the_mapped_label_and_exposes_clipboard_failure`,
-`goto_paste_normalizes_only_hex_prefix_and_keeps_dotted_addresses`, and
-`strings_f5_goto_keeps_the_list_for_return_and_rejects_bad_addresses`.
+`goto_paste_normalizes_only_hex_prefix_and_keeps_dotted_addresses`,
+`strings_f5_goto_keeps_the_list_for_return_and_rejects_bad_addresses`, and
+`strings_f5_requires_an_explicit_target_and_respects_display_base`.
 
-On that code commit, `CARGO_INCREMENTAL=0 cargo xtask check` passed on native
+On the initial code commit, `CARGO_INCREMENTAL=0 cargo xtask check` passed on native
 macOS ARM64, including format, Clippy, 2,692 workspace tests and deterministic
 fuzz replay. The native macOS PTY Strings F5 replay passed, including return
 and unchanged source bytes. `python3 scripts/build_web.py` produced an archive
 labeled with the same commit, and the full Chromium web smoke run passed 196
-scenarios, including F5 Goto and address copy. These are local native and
-browser results, not release-matrix or later-HIEW runtime qualification.
+scenarios, including F5 Goto and address copy. The `c199447c` correction also
+passed its native unit and PTY replay; a Chromium archive labeled with that
+commit passed all 196 smoke scenarios, including the empty Strings Goto field.
+These are local native and browser results, not release-matrix or later-HIEW
+runtime qualification.
 HIEW 8.63 remains the permanent baseline; matching a later original runtime
 is not an acceptance gate. Neither #1 nor #98 is closed by this work.
