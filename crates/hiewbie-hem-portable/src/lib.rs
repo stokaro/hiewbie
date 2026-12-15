@@ -282,6 +282,16 @@ const SDK_SAMPLE2_SERVICES: &[Service] = &[Service::Message];
 #[cfg(test)]
 const DOSPROG_PE_SPLIT_SERVICES: &[Service] =
     &[Service::GetData, Service::GetString, Service::Menu];
+#[cfg(test)]
+const DOSPROG_PE_WIN9X_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::GetString,
+    Service::WaitClose,
+    Service::SetError,
+];
 
 /// An original module whose exact public artifact and observed service profile
 /// are qualified for the first restricted portable runtime.
@@ -295,6 +305,7 @@ pub enum OriginalModule {
     DosprogMbytes2100,
     DosprogCrack004a,
     DosprogPeSplit100,
+    DosprogPeWin9x100,
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
@@ -302,7 +313,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -311,6 +322,7 @@ impl OriginalModule {
         Self::DosprogMbytes2100,
         Self::DosprogCrack004a,
         Self::DosprogPeSplit100,
+        Self::DosprogPeWin9x100,
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
@@ -349,6 +361,7 @@ impl OriginalModule {
             Self::DosprogMbytes2100 => QualifiedModule::DosprogMbytes2100,
             Self::DosprogCrack004a => QualifiedModule::DosprogCrack004a,
             Self::DosprogPeSplit100 => QualifiedModule::DosprogPeSplit100,
+            Self::DosprogPeWin9x100 => QualifiedModule::DosprogPeWin9x100,
             Self::Kiewtai050 => QualifiedModule::Kiewtai050,
             Self::SdkSample1120 => QualifiedModule::SdkSample1120,
             Self::SdkSample201 => QualifiedModule::SdkSample201,
@@ -365,6 +378,7 @@ impl OriginalModule {
             QualifiedModule::DosprogMbytes2100 => Self::DosprogMbytes2100,
             QualifiedModule::DosprogCrack004a => Self::DosprogCrack004a,
             QualifiedModule::DosprogPeSplit100 => Self::DosprogPeSplit100,
+            QualifiedModule::DosprogPeWin9x100 => Self::DosprogPeWin9x100,
             QualifiedModule::Kiewtai050 => Self::Kiewtai050,
             QualifiedModule::SdkSample1120 => Self::SdkSample1120,
             QualifiedModule::SdkSample201 => Self::SdkSample201,
@@ -382,6 +396,7 @@ impl OriginalModule {
             Self::DosprogMbytes2100 => DOSPROG_MBYTES2_SERVICES,
             Self::DosprogCrack004a => DOSPROG_CRACK_SERVICES,
             Self::DosprogPeSplit100 => DOSPROG_PE_SPLIT_SERVICES,
+            Self::DosprogPeWin9x100 => DOSPROG_PE_WIN9X_SERVICES,
             Self::Kiewtai050 => KIEWTAI_SERVICES,
             Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
@@ -392,7 +407,7 @@ impl OriginalModule {
     const fn win32_profile(self) -> Win32Profile {
         match self {
             Self::PeEntryPointHere105 => Win32Profile::NoServices,
-            Self::XorBlock100 => Win32Profile::RecordedOriginalModules,
+            Self::XorBlock100 | Self::DosprogPeWin9x100 => Win32Profile::RecordedOriginalModules,
             Self::DosprogGoto001a
             | Self::DosprogBlock100
             | Self::DosprogBlockMd5100
@@ -1447,10 +1462,11 @@ impl host::Host for RestrictedHost {
         0
     }
 
-    fn system_time(&self) -> chrono::DateTime<chrono::Local> {
+    fn system_time(&self) -> chrono::DateTime<chrono::FixedOffset> {
         chrono::DateTime::from_timestamp(0, 0)
             .expect("the Unix epoch is representable")
             .with_timezone(&chrono::Local)
+            .fixed_offset()
     }
 
     fn get_message(&self) -> Option<host::Message> {

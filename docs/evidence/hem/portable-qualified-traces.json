@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "fdec2305196fbe85a7e313005843eb93242bf959"
+    "revision": "bf78f1359a3e798be1c543c05cf0028f211d0725"
   },
   "profiles": {
     "hiew-pe-entry-point-here": {
@@ -291,6 +291,25 @@
         "win32\tkernel32/nls\tGetACP",
         "win32\tkernel32/nls\tGetCPInfo",
         "win32\tkernel32/nls\tMultiByteToWideChar"
+      ]
+    },
+    "dosprog-pe-win9x": {
+      "artifacts": [
+        {
+          "name": "PE_WIN9X.HEM",
+          "sha256": "8061f202f7090a66ca693420c94d472f84428b9d69767a86751e37bb8f42d5ba"
+        }
+      ],
+      "scenario": "set PE32 OS and subsystem versions to 1 and 4; decline and deny writes",
+      "trace": [
+        "hem\tPE_WIN9X.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_WIN9X.HEM\texecution\tFileRead",
+        "hem\tPE_WIN9X.HEM\texecution\tFileWrite",
+        "hem\tPE_WIN9X.HEM\texecution\tGetData",
+        "hem\tPE_WIN9X.HEM\texecution\tGetString",
+        "hem\tPE_WIN9X.HEM\texecution\tMessageWaitClose",
+        "hem\tPE_WIN9X.HEM\texecution\tSetErrorMsg",
+        "win32\tkernel32/memory\tVirtualProtect"
       ]
     },
     "taviso-kiewtai-pe": {

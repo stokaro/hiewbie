@@ -36,6 +36,7 @@ VARIANTS = (
     "dosprog-bl-md5",
     "dosprog-mbytes2",
     "dosprog-pe-split",
+    "dosprog-pe-win9x",
     "taviso-kiewtai",
     "hiew-sdk-samples",
 )
@@ -153,6 +154,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("dosprog-pe-split", "split PE32 into six sibling output files",
                 (("PE_SPLIT.HEM", variants / "dosprog-pe-split/PE_SPLIT.HEM"),),
                 ("--mode", "code", "--hem-answer", "1", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("dosprog-pe-win9x", "set PE32 OS and subsystem versions to 1 and 4; decline and deny writes",
+                (("PE_WIN9X.HEM", variants / "dosprog-pe-win9x/PE_WIN9X.HEM"),),
+                ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
         Profile("taviso-kiewtai-pe", "MicrosoftPe parser over the generated two-section PE32 input",
                 (("kiewtai.hem", variants / "taviso-kiewtai/kiewtai.hem"),),
                 ("--mode", "hex", "--hem-answer", "69", "--hem-answer", "Esc",
@@ -197,6 +201,16 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
             output = work / item["name"]
             if not output.is_file() or output.stat().st_size != item["size"] or sha256(output.read_bytes()) != item["sha256"]:
                 raise ValueError(f"{profile.name}: {item['name']} differs from licensed HIEW 8.63")
+    if profile.name == "dosprog-pe-win9x":
+        status = (report.get("module") or {}).get("portable_status") or {}
+        if status.get("status") != "Qualified":
+            raise ValueError(f"{profile.name}: exact public artifact was not qualified")
+        expected = bytearray(reference.pe_input())
+        expected[0xC0] = 1
+        expected[0xC8] = 4
+        output = work / "pe-win9x-copy.exe"
+        if not output.is_file() or output.read_bytes() != expected:
+            raise ValueError(f"{profile.name}: the reviewed copy differs from the HIEW byte oracle")
     if profile.name == "taviso-kiewtai-pe":
         if len(report.get("labels") or []) != 93 or len(report.get("colors") or []) != 92:
             raise ValueError(f"{profile.name}: expected 93 labels and 92 colors")
@@ -218,6 +232,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     (work / "orig.bin").write_bytes(reference.original_for_crack())
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
+    negative_traces: list[str] = []
     if profile.name == "dosprog-pe-split":
         # A canceled invocation must not publish any of the six outputs. The
         # successful replay below then exercises a clean successor process.
@@ -236,11 +251,34 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
                 or target.read_bytes() != inputs[profile.input_name]
                 or any((work / name).exists() for name in outputs)):
             raise ValueError(f"{profile.name}: cancel changed the source or published an output")
+    if profile.name == "dosprog-pe-win9x":
+        environment = os.environ.copy()
+        environment["HIEWBIE_HEM_HOST"] = str(host)
+        for case, options in (
+            ("decline", ("--mode", "code", "--hem-answer", "Esc")),
+            ("read-only", ("--mode", "code", "--read-only", "--hem-answer", "Enter")),
+        ):
+            trace_path = work / f"{profile.name}-{case}.trace"
+            environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace_path)
+            rejected = subprocess.run(
+                [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json",
+                 *options, str(target)],
+                cwd=work, env=environment, capture_output=True, timeout=300,
+            )
+            rejection = json.loads(rejected.stdout)
+            if (rejected.returncode != 0 or rejection.get("result") != -1
+                    or not rejection.get("error")
+                    or rejection.get("proposed_edit") or target.read_bytes() != inputs[profile.input_name]):
+                raise ValueError(f"{profile.name}: {case} did not fail closed")
+            negative_traces.extend(trace_check.trace_lines(trace_path))
     trace = work / f"{profile.name}.trace"
     command = [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json"]
     for peer, _ in profile.modules[1:]:
         command += ["--hem-peer", str(work / peer)]
     command += [*profile.arguments, str(target)]
+    if profile.name == "dosprog-pe-win9x":
+        command.insert(-1, "--extension-copy")
+        command.insert(-1, str(work / "pe-win9x-copy.exe"))
     environment = os.environ.copy()
     environment["HIEWBIE_HEM_HOST"] = str(host)
     environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace)
@@ -251,7 +289,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
         )
     report = json.loads(done.stdout)
     validate(profile, report, work)
-    return trace_check.trace_lines(trace), report
+    return sorted(set(negative_traces + trace_check.trace_lines(trace))), report
 
 
 def replay(arguments: argparse.Namespace) -> None:
