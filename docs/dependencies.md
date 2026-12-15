@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`4f97b07c47b8f1ed4a88a688a080b560a28d8683`, derived from the upstream revision
+`fff921923b81d0e90210df78dfe82583f3ae3f55`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
@@ -91,8 +91,13 @@ over-limit iteration, even when another guest thread consumed the earlier work.
 The current pin additionally treats `FILE_ATTRIBUTE_ARCHIVE` as an ordinary
 file attribute and converts unsupported `CreateFile` argument combinations
 into `ERROR_INVALID_PARAMETER` rather than an interpreter panic. The portable
-host still exposes only in-memory files explicitly copied through hiewbie's
-bounded grant protocol; the fork does not receive native filesystem access.
+runtime also resolves `LoadLibraryExA` through its bounded builtin-DLL loader,
+checks file-lock handles within the isolated guest process, and rejects a
+zero-size `VirtualAlloc` request without entering the mapper. These services
+let the PECompact-packed PE-Hints module initialize without granting its
+failure-only `MessageBoxA` path. The portable host still exposes only in-memory
+files explicitly copied through hiewbie's bounded grant protocol; the fork does
+not receive native filesystem access.
 
 The generated DLL regression is intentionally ignored by an ordinary host
 test because its `i686-pc-windows-msvc` artifact is not present on every host.

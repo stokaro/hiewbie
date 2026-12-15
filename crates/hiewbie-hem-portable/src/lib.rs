@@ -111,10 +111,12 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "GlobalLock",
     "GlobalUnlock",
     "LoadLibraryA",
+    "LoadLibraryExA",
     "OpenClipboard",
     "ReadFile",
     "SetClipboardData",
     "SetFilePointer",
+    "UnlockFile",
     "VirtualAlloc",
     "VirtualFree",
     "VirtualProtect",
@@ -3105,6 +3107,10 @@ mod tests {
             OriginalModule::DosprogGoto001a.win32_profile(),
             Win32Profile::DosprogRuntime
         );
+        let dosprog_win32 = Win32Profile::DosprogRuntime.additional_services();
+        assert!(dosprog_win32.contains(&"LoadLibraryExA"));
+        assert!(dosprog_win32.contains(&"UnlockFile"));
+        assert!(!dosprog_win32.contains(&"MessageBoxA"));
         assert!(
             OriginalModule::DosprogGoto001a
                 .services()

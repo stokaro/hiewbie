@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`4f97b07c47b8f1ed4a88a688a080b560a28d8683`. Maintaining the narrow fork
+`fff921923b81d0e90210df78dfe82583f3ae3f55`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -307,19 +307,24 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record now has thirteen passing macOS arm64 variants:
-dosprog GOTO, PE_RWE, PE_TAILS, PE_ASLR, BLOCK, BL_MD5, MBYTES2, CRACK and
-BL_FILE; both CopyAs artifacts; Kiewtai 0.5; and the SDK Sample1/Sample2 provider
-pair. GOTO, BLOCK and BL_MD5 match direct licensed-HIEW replays.
+The production corpus record now has fifteen passing macOS arm64 variants:
+dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_ASLR, BLOCK, BL_MD5,
+MBYTES2, CRACK and BL_FILE; both CopyAs artifacts; Kiewtai 0.5; and the SDK
+Sample1/Sample2 provider pair. GOTO, BLOCK and BL_MD5 match direct
+licensed-HIEW replays.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
-direct clipboard match. Kiewtai and the SDK pair match native-helper records
-that independently match licensed HIEW 8.63. CRACK writes the same three
-byte-difference rows as its native-helper and licensed-HIEW scenario through a
-bounded input copy and create-only output grant. The other corpus rows remain
-blocked or excluded with an explicit reason rather than inheriting support
-from a neighboring profile. A passed best-effort variant is still not called
-**Qualified** until its exact reached-operation trace is reviewed and recorded.
+direct clipboard match. PE_TAIL and PE_HINTS use independent models without a
+paired licensed-HIEW replay: PE_TAIL checks the reported overlay boundary and
+PE_HINTS checks that only the two import-hint words change to the export-name
+indices of the pinned builtin `KERNEL32.dll`. Kiewtai and the SDK pair match
+native-helper records that independently match licensed HIEW 8.63. CRACK writes
+the same three byte-difference rows as its native-helper and licensed-HIEW
+scenario through a bounded input copy and create-only output grant. The other
+corpus rows remain blocked or excluded with an explicit reason rather than
+inheriting support from a neighboring profile. A passed best-effort variant is
+still not called **Qualified** until its exact reached-operation trace is
+reviewed and recorded.
 
 The production [macOS arm64 metrics](../evidence/hem/portable-production-macos-arm64-metrics.json)
 separate child startup from retained execution and prompt wait. They record 100
