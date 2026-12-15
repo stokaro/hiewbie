@@ -31,6 +31,7 @@ enum Pane {
     List,
     Type(StringRequest),
     Filter(TextField),
+    Goto(TextField),
     Store(TextField, Option<Box<TextExportDestination>>),
 }
 
@@ -39,6 +40,7 @@ enum ListCommand {
     Help,
     Offset,
     Reread,
+    Goto,
     Type,
     TypeOptions,
     Filter,
@@ -49,6 +51,8 @@ const LIST_BINDINGS: &[Binding<ListCommand>] = &[
     Binding::help_key(ListCommand::Help),
     Binding::new(2, "Offset", ListCommand::Offset).documented("Toggle file offsets"),
     Binding::new(4, "ReRead", ListCommand::Reread).documented("Collect again from the beginning"),
+    Binding::new(5, "Goto", ListCommand::Goto)
+        .documented("Go to an address and return to this list with Backspace"),
     Binding::new(6, "Type", ListCommand::Type)
         .documented("Cycle HIEW collection types or choose an explicit encoding"),
     Binding::new(6, "Options", ListCommand::TypeOptions)
@@ -278,6 +282,49 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Strings(browser));
             return action;
         }
+        if let Pane::Goto(input) = &mut browser.pane {
+            if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
+                let expression = input.text();
+                let mode = self.editor.mode();
+                let cursor = self.editor.cursor();
+                let top = self.top;
+                let column = self.text.horizontal().unwrap_or(0) as u16;
+                let result = if expression.contains('$') {
+                    self.editor
+                        .goto_display_calculator_result(&expression, self.calculator.result())
+                } else {
+                    self.editor.goto_display_expression(&expression)
+                };
+                match result {
+                    Ok(effect) => {
+                        if let Effect::PositionViewport(offset) = effect {
+                            self.top = offset.get();
+                        }
+                        browser.pane = Pane::List;
+                        browser.error = None;
+                        let order = self.editor.navigation_order();
+                        self.string_return = Some(StringReturn {
+                            browser,
+                            mode,
+                            cursor,
+                            top,
+                            column,
+                            navigation_order: order,
+                            reference_order: order,
+                            references: false,
+                        });
+                        return UiAction::Continue;
+                    }
+                    Err(error) => {
+                        browser.error = Some(escaped_text(&error.to_string()));
+                    }
+                }
+            } else {
+                browser.error = input.edit(key).err().map(str::to_owned);
+            }
+            self.dialog = Some(Dialog::Strings(browser));
+            return UiAction::Continue;
+        }
 
         if let Some(request) = browser.draft_key(key) {
             self.refresh_strings(&mut browser, request);
@@ -288,6 +335,15 @@ impl<S: ByteSource> Ui<S> {
                 Ok(ListCommand::Reread) => {
                     let request = browser.request.clone();
                     self.refresh_strings(&mut browser, request);
+                }
+                Ok(ListCommand::Goto) => {
+                    browser.error = None;
+                    let offset = self
+                        .editor
+                        .strings()
+                        .and_then(|scan| scan.hits().get(browser.selected))
+                        .map_or(self.editor.cursor().get(), |hit| hit.range.offset.get());
+                    browser.pane = Pane::Goto(TextField::integer(&format!("{offset:X}")));
                 }
                 Ok(ListCommand::Type) => {
                     if let StringEncoding::Hiew(kind) = browser.request.encoding {
@@ -471,7 +527,7 @@ impl<S: ByteSource> Ui<S> {
                         draft.encoding = browser.encodings.get(row)?.clone();
                         browser.error = None;
                     }
-                    Pane::Filter(_) | Pane::Store(..) => return None,
+                    Pane::Filter(_) | Pane::Goto(_) | Pane::Store(..) => return None,
                 }
                 if matches!(gesture, ListGesture::Select(_)) {
                     return Some(UiAction::Continue);
@@ -514,13 +570,15 @@ impl StringBrowser {
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        matches!(&self.pane, Pane::Filter(input) | Pane::Store(input, None) if !input.browsing_history())
+        matches!(&self.pane, Pane::Filter(input) | Pane::Goto(input) | Pane::Store(input, None) if !input.browsing_history())
             && self.help.is_none()
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
         match &self.pane {
-            Pane::Filter(input) | Pane::Store(input, None) if self.has_caret() => {
+            Pane::Filter(input) | Pane::Goto(input) | Pane::Store(input, None)
+                if self.has_caret() =>
+            {
                 Some(input.limit())
             }
             _ => None,
@@ -530,7 +588,8 @@ impl StringBrowser {
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
         self.clear_pointer();
         if self.has_caret()
-            && let Pane::Filter(input) | Pane::Store(input, None) = &mut self.pane
+            && let Pane::Filter(input) | Pane::Goto(input) | Pane::Store(input, None) =
+                &mut self.pane
         {
             self.error = input.paste(data).err().map(str::to_owned);
         }
@@ -588,7 +647,9 @@ impl StringBrowser {
     fn bindings(&self) -> &'static [Binding<ListCommand>] {
         match &self.pane {
             Pane::List => LIST_BINDINGS,
-            Pane::Filter(input) | Pane::Store(input, _) if !input.browsing_history() => {
+            Pane::Filter(input) | Pane::Goto(input) | Pane::Store(input, _)
+                if !input.browsing_history() =>
+            {
                 FIELD_HELP_BINDINGS
             }
             _ => &[],
@@ -629,6 +690,17 @@ impl StringBrowser {
                     frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
                 }
                 input.render_history(frame, area, filter_history);
+            }
+            Pane::Goto(input) => {
+                let surface = dialog_surface_layout(frame, area, 72, 6, " Goto ", PANEL);
+                let content = surface.content;
+                self.pointer.frame(Rect::default(), 0, 0, surface.close);
+                if content.height != 0 {
+                    input.render(frame, row(content, 0), self.help.is_none(), false);
+                }
+                if let Some(error) = self.error.as_deref().filter(|_| content.height >= 2) {
+                    frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
+                }
             }
             Pane::Store(input, destination) => {
                 let surface = dialog_surface_layout(frame, area, 72, 6, " Store ", PANEL);

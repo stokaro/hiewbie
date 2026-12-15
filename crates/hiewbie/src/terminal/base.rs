@@ -7,7 +7,7 @@ use ratatui::layout::{Margin, Rect};
 use ratatui::style::Color;
 use ratatui::widgets::Paragraph;
 
-use super::field::{Field, check_paste};
+use super::field::{Field, check_paste, normalize_numeric_paste};
 use super::help::{Help, HelpTopic};
 use super::hex_view::{display_address, wide_display_address};
 use super::modal_keys::{self, Bar, Binding};
@@ -64,14 +64,16 @@ impl BaseDialog {
             return;
         }
         let result = data.and_then(|text| {
-            check_paste(text, PROMPT_LIMIT)?;
+            check_paste(text, PROMPT_LIMIT + 2)?;
             if !text.is_ascii() {
                 return Err("Paste requires ASCII address input");
             }
-            if !text.is_empty() {
+            let normalized = normalize_numeric_paste(text);
+            check_paste(&normalized, PROMPT_LIMIT)?;
+            if !normalized.is_empty() {
                 self.draft
                     .get_or_insert_with(Field::default)
-                    .put_text(text, PROMPT_LIMIT)?;
+                    .put_text(&normalized, PROMPT_LIMIT)?;
             }
             Ok(())
         });

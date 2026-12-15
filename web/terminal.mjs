@@ -1638,14 +1638,16 @@ const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\
 const isPrintableAscii = (value) => /^[ -~]*$/.test(value);
 const isUnicodeScalar = (value) => /^[^\uD800-\uDFFF]$/u.test(value);
 const isHexSearchText = (value) => /^[0-9a-f? ]*$/i.test(value);
+const normalizeNumericPaste = (value) => value.replace(/^([+-]?)0[xX]([0-9a-f]+)$/i, "$1$2");
 
-function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = field.maxLength, multiline = false } = {}) {
+function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = field.maxLength,
+    multiline = false, normalize = (value) => value } = {}) {
     field.addEventListener("input", () => { error.hidden = true; });
     field.addEventListener("paste", (event) => {
         event.preventDefault();
         const clipboard = event.clipboardData?.getData("text/plain");
         if (!clipboard) return;
-        const pasted = multiline ? clipboard.replaceAll("\r\n", "\n") : clipboard;
+        const pasted = normalize(multiline ? clipboard.replaceAll("\r\n", "\n") : clipboard);
         const start = field.selectionStart;
         const end = field.selectionEnd;
         const value = field.value.slice(0, start) + pasted + field.value.slice(end);
@@ -1668,14 +1670,16 @@ function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = fi
 }
 
 function inputPanel(title, label, initial, action, {
-    options = [], validatePaste, waitForResult = true, maxLength, pasteByteLimit,
+    options = [], validatePaste, normalizePaste, waitForResult = true, maxLength, pasteByteLimit,
 } = {}) {
     const entry = input(label, initial);
     if (maxLength !== undefined) entry.field.maxLength = maxLength;
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     error.hidden = true;
-    bindDataOnlyPaste(entry.field, error, { validate: validatePaste, byteLimit: pasteByteLimit });
+    bindDataOnlyPaste(entry.field, error, {
+        validate: validatePaste, byteLimit: pasteByteLimit, normalize: normalizePaste,
+    });
     openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper), error,
         button("Enter", null, "submit"), button("Esc", closePanel)]);
     entry.field.select();
@@ -1840,7 +1844,24 @@ function renderTextPatch(patch) {
 function goto() {
     if (frame && !frame.searching) {
         inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }),
-            { validatePaste: isPrintableAscii });
+            { validatePaste: isPrintableAscii,
+                normalizePaste: normalizeNumericPaste });
+    }
+}
+
+async function copyAddress() {
+    if (!frame || frame.editing || operationBusy() || !frame.address_copy) return;
+    const address = frame.address_copy;
+    try {
+        await navigator.clipboard.writeText(address);
+        status.textContent = `Address copied: ${address}`;
+    } catch {
+        const shown = input("Address", address);
+        shown.field.readOnly = true;
+        const note = document.createElement("p");
+        note.textContent = "Clipboard unavailable. Select the address and copy it manually.";
+        openPanel("Current address", [shown.wrapper, note, button("Close", closePanel)]);
+        shown.field.select();
     }
 }
 
@@ -2333,7 +2354,10 @@ function renderIntegerReview(review) {
     } else {
         const { wrapper, field } = input("Value", review.value);
         field.maxLength = 64;
-        bindDataOnlyPaste(field, panel.error, { validate: isPrintableAscii });
+        bindDataOnlyPaste(field, panel.error, {
+            validate: isPrintableAscii,
+            normalize: normalizeNumericPaste,
+        });
         panel.value = () => field.value;
         panel.contents.replaceChildren(wrapper);
         rememberDialogFields(panel.contents);
@@ -2713,6 +2737,15 @@ function closeStrings() {
     closePanel();
 }
 
+function showStringsGoto() {
+    const panel = stringsPanel;
+    if (!panel || panel.version !== documentVersion || frame?.strings?.state === "stale") return;
+    const initial = frame?.strings?.rows[panel.rows.selectedIndex]?.offset ?? frame?.cursor ?? "0";
+    inputPanel("Strings Goto", "Offset", initial,
+        (input) => send("strings_goto", { ticket: panel.ticket, input }),
+        { validatePaste: isPrintableAscii, normalizePaste: normalizeNumericPaste, maxLength: 32 });
+}
+
 function showStrings(start = true, current = null) {
     if (!frame || frame.editing || frame.searching || frame.replaying || exporting) return;
     const ticket = current?.ticket ?? ++stringsTicket;
@@ -2758,6 +2791,7 @@ function showStrings(start = true, current = null) {
     const collect = button("Collect", null, "submit");
     const openBytes = button("Open byte span", null);
     const findReferences = button("Find references", null);
+    const gotoAddress = button("F5 Goto", showStringsGoto);
     openBytes.disabled = true;
     findReferences.disabled = true;
     const previous = button("Previous page", () => send("strings_page", { ticket, backward: true }));
@@ -2779,7 +2813,7 @@ function showStrings(start = true, current = null) {
     findReferences.addEventListener("click", () => navigate(true));
     stringsPanel = {
         ticket, encoding, scope, policy, minimum: minimum.field, filter: filter.field,
-        summary, rows, note, collect, openBytes, findReferences, previous, next,
+        summary, rows, note, collect, openBytes, findReferences, gotoAddress, previous, next,
         version: documentVersion, seen: Boolean(current), page: null,
     };
     if (current) {
@@ -2797,7 +2831,7 @@ function showStrings(start = true, current = null) {
         scope.value = frame.block_marked ? "selection" : "file";
     }
     openPanel("Strings", [encodingLabel, scopeLabel, policyLabel, minimum.wrapper, filter.wrapper,
-        summary, rows, note, collect, openBytes, findReferences, previous, next,
+        summary, rows, note, collect, openBytes, findReferences, gotoAddress, previous, next,
         button("Esc", closeStrings)]);
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
@@ -2857,6 +2891,7 @@ function renderStrings(data) {
     if (data.rows.length) panel.rows.selectedIndex = Math.max(0, Math.min(selected, data.rows.length - 1));
     panel.openBytes.disabled = !data.rows.length || data.state === "stale";
     panel.findReferences.disabled = !data.rows.length || data.state === "stale";
+    panel.gotoAddress.disabled = data.state === "stale";
     panel.previous.disabled = !data.has_previous;
     panel.next.disabled = !data.has_next;
 }
@@ -3388,7 +3423,7 @@ function showDisplayBase() {
     if (!frame || frame.mode === "Text" || frame.editing || frame.searching || exporting) return;
     inputPanel("Display base", "Base or current=target", frame.display_base, (expression) =>
         send("named", { id: "view.set-display-base", arguments: { expression } }),
-    { validatePaste: isPrintableAscii });
+    { validatePaste: isPrintableAscii, normalizePaste: normalizeNumericPaste });
 }
 
 async function showAnnotations(kind = "list") {
@@ -4839,6 +4874,7 @@ const browserCommandActions = new Map([
     ["offset-table", showOffsetTable],
     ["display-base", showDisplayBase],
     ["goto", goto],
+    ["copy-address", copyAddress],
     ["macro", showMacro],
     ["file-sessions", showFileSessions],
     ["next-session", () => cycleSession(1)],
@@ -4962,6 +4998,9 @@ function getBrowserActions() {
             viewing, viewReason, "Find the next byte that differs from the cursor byte in the current direction.", "Ctrl+F7", ["other"]),
         action("navigate.open-goto", "Go to offset", "Navigate", goto,
             available, waiting, "Enter a file offset, relative offset, or mapped address.", "", ["goto", "jump", "address"]),
+        action("navigate.copy-address", "Copy current address", "Navigate", copyAddress,
+            viewing && Boolean(frame.address_copy), viewReason,
+            "Copy the displayed file, mapped, or Base address without leading whitespace.", "$", ["clipboard", "address"]),
         action("navigate.first-byte", "Go to first byte", "Navigate", () => navigateBoundary(false),
             available, waiting, "Move to the beginning of the document.", "⌘↑ / Ctrl+Home"),
         action("navigate.last-byte", "Go to last byte", "Navigate", () => navigateBoundary(true),
@@ -5394,7 +5433,8 @@ function showHelp() {
         "Edit > Edit a numeric value opens numeric editors in Hex edit.",
         "F9 Files · Open a local file",
         "F4 Mode · Text, Hex, Decode",
-        "F5 Goto · File offset, relative offset or mapped address",
+        "F5 Goto · File offset, relative offset, mapped address, or $ for the last Calculator result",
+        "$ in a document view copies the current displayed address; $ in assembly uses the current instruction address.",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
@@ -5415,9 +5455,9 @@ function showHelp() {
         "The function bar also works with Tab, Enter, and Space; held modifiers show their contextual bindings.",
         "Downloads create a separate copy. The input stays local.",
         "Text presentation supports CP437, CP866, UTF-8, UTF-16, line feeds, tabs, wrapping, and horizontal scrolling.",
-        "Alt+= or Ctrl+K opens Calculator. Expressions use the shared 64-bit evaluator and can read :le/:be values at file offsets.",
+        "Alt+= or Ctrl+K opens Calculator. Expressions use the shared 64-bit evaluator and can read :le/:be values or #b/#w/#d/#q big-endian values at file offsets.",
         "Alt+K opens a bounded PE CheckSum review from view or edit mode.",
-        "Alt+F6 or Analyze > Find strings opens bounded Strings collection for File, Selection, or Image scopes.",
+        "Alt+F6 or Analyze > Find strings opens bounded Strings collection for File, Selection, or Image scopes. F5 Goto opens a checked address and Backspace returns to the list.",
     ];
     const list = document.createElement("div");
     const context = document.createElement("div");
@@ -6251,7 +6291,8 @@ document.addEventListener("keydown", (event) => {
         } else if (logicalPanel && key === "Escape") action = closeLogical;
         else if (analysisPanel && !logicalPanel && !event.ctrlKey && lower === "d" && !field) {
             action = () => showLogical(event.shiftKey ? "source" : "default");
-        } else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
+        } else if (stringsPanel && key === "F5" && layer === "normal" && !panelStack.length) action = showStringsGoto;
+        else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
         else if (key === "Escape" && dialogForm.contains(extensionRequestPanel?.refuse ?? null)) {
             action = () => extensionRequestPanel.refuse.click();
         }
@@ -6330,6 +6371,7 @@ document.addEventListener("keydown", (event) => {
             action = () => send("key", { input: key });
         } else if (!event.ctrlKey && key === "Backspace") action = () => send("named", { id: "navigate.return" });
         else if (!event.ctrlKey && key === ";" && frame.mode !== "Text") action = () => showAnnotations("comment");
+        else if (!event.ctrlKey && key === "$") action = copyAddress;
         else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) action = () => send("mark_block");
         else if (!event.ctrlKey && frame.mode === "Decode" && branchKey(event)) {
             const label = branchKey(event);

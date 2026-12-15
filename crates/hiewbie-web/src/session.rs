@@ -270,6 +270,10 @@ pub(crate) enum Request {
         index: usize,
         references: bool,
     },
+    StringsGoto {
+        ticket: u32,
+        input: String,
+    },
     StringsCancel,
     LogicalOpen {
         ticket: u32,
@@ -1053,6 +1057,8 @@ struct CalculatorFrame {
     checked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<String>,
+    #[serde(skip)]
+    result: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1279,6 +1285,7 @@ fn format_address(value: i128, width: usize) -> String {
 pub(crate) struct Frame {
     mode: &'static str,
     cursor: String,
+    address_copy: Option<String>,
     profile: String,
     file_offsets: bool,
     display_base: String,
@@ -2225,7 +2232,16 @@ impl<S: ByteSource> Session<S> {
             }
             Request::Goto { input } => {
                 self.capture_viewport();
-                self.editor.goto_display_expression(&input)?;
+                if input.contains('$') {
+                    self.editor.goto_display_calculator_result(
+                        &input,
+                        self.calculator
+                            .as_ref()
+                            .and_then(|calculator| calculator.result),
+                    )?;
+                } else {
+                    self.editor.goto_display_expression(&input)?;
+                }
                 self.low_nibble = false;
                 return Ok(());
             }
@@ -3018,6 +3034,47 @@ impl<S: ByteSource> Session<S> {
                 }
                 return Ok(());
             }
+            Request::StringsGoto { ticket, input } => {
+                self.strings_review
+                    .as_ref()
+                    .filter(|review| review.ticket == ticket && review.visible)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start string collection again",
+                    ))?;
+                self.editor
+                    .strings()
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "The string collection is stale; collect again",
+                    ))?;
+                let mut origin = StringsReturn {
+                    cursor: self.editor.cursor(),
+                    mode: self.editor.mode(),
+                    top: self.top,
+                    horizontal: self.text_horizontal,
+                    navigation_order: self.editor.navigation_order(),
+                    reference_order: self.editor.navigation_order(),
+                };
+                self.capture_viewport();
+                if input.contains('$') {
+                    self.editor.goto_display_calculator_result(
+                        &input,
+                        self.calculator
+                            .as_ref()
+                            .and_then(|calculator| calculator.result),
+                    )?;
+                } else {
+                    self.editor.goto_display_expression(&input)?;
+                }
+                self.low_nibble = false;
+                let order = self.editor.navigation_order();
+                origin.navigation_order = order;
+                origin.reference_order = order;
+                self.strings_return = Some(origin);
+                if let Some(review) = &mut self.strings_review {
+                    review.visible = false;
+                }
+                return Ok(());
+            }
             Request::StringsCancel => {
                 self.editor.cancel_strings();
                 self.strings_review = None;
@@ -3573,6 +3630,7 @@ impl<S: ByteSource> Session<S> {
                         input,
                         checked,
                         value: Some(format!("{value:016X} · {}t", value as i64)),
+                        result: Some(value),
                         ..CalculatorFrame::default()
                     },
                     Err(error) => CalculatorFrame {
@@ -5387,6 +5445,7 @@ impl<S: ByteSource> Session<S> {
                 ViewMode::Code => "Decode",
             },
             cursor: format!("{cursor:016X}"),
+            address_copy: self.editor.address_for_copy().ok(),
             profile,
             file_offsets: self.editor.shows_file_offsets(),
             display_base: format!("{:+X}", self.editor.display_base().delta()),
@@ -11595,6 +11654,34 @@ mod tests {
     }
 
     #[test]
+    fn browser_goto_uses_the_exact_calculator_bits_and_rejects_stale_results() {
+        let source: Vec<u8> = (0_u8..32).collect();
+        let mut session = Session::new(MemorySource::new(source.clone()));
+        request(&mut session, r#"{"action":"goto","input":"$"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":1,"input":"A","checked":false}"#,
+        );
+        request(&mut session, r#"{"action":"goto","input":"$"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(10));
+        assert_eq!(session.frame().address_copy.as_deref(), Some("0000000A"));
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(session.frame().address_copy.as_deref(), Some("00000000"));
+
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":2,"input":"1/0","checked":false}"#,
+        );
+        request(&mut session, r#"{"action":"goto","input":"$"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.dirty());
+        assert_eq!(session.editor.document().source().as_slice(), source);
+    }
+
+    #[test]
     fn calculator_uses_pending_bytes_and_preserves_search_and_edit_history() {
         let source = vec![0x80, 0xfe, 0x80, 0xfe, 0x11, 0x22, 0x33, 0x44];
         let mut session = Session::new(MemorySource::new(source.clone()));
@@ -11878,6 +11965,43 @@ mod tests {
         assert_eq!(session.editor.cursor(), cursor);
         assert!(session.analysis_return.is_none());
         assert!(frame.analysis.is_some());
+    }
+
+    #[test]
+    fn browser_strings_f5_goto_keeps_the_collection_for_return() {
+        let bytes = b"first-name\0second-name\0".to_vec();
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        session.request(Request::StringsOpen {
+            ticket: 47,
+            encoding: "ascii".into(),
+            minimum: 4,
+            scope: "file".into(),
+            policy: "printable".into(),
+            filter: String::new(),
+        });
+        while session.frame().strings.unwrap().state == "scanning" {
+            session.request(Request::StringsStep { ticket: 47 });
+        }
+        session.request(Request::StringsGoto {
+            ticket: 47,
+            input: "FFFF".into(),
+        });
+        assert!(session.frame().request_failed);
+        assert!(session.frame().strings.is_some());
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+
+        session.request(Request::StringsGoto {
+            ticket: 47,
+            input: "10".into(),
+        });
+        assert!(!session.frame().request_failed);
+        assert!(session.frame().strings.is_none());
+        assert_eq!(session.editor.cursor(), FileOffset::new(0x10));
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(session.frame().strings.unwrap().ticket, 47);
+        assert_eq!(session.editor.document().source().as_slice(), bytes);
+        assert!(!session.dirty());
     }
 
     #[test]

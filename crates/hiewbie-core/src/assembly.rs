@@ -245,7 +245,7 @@ pub fn assemble(
     mode: DecodeMode,
     endian: Endian,
     address: VirtualAddress,
-    resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
     if endian != Endian::Little {
         return Err(AssemblyError::UnsupportedProfile);
@@ -254,8 +254,14 @@ pub fn assemble(
         if source.len() > MAX_SOURCE_BYTES {
             return Err(AssemblyError::SourceLimit);
         }
-        return aarch64::encode(source, address, resolve)
-            .map(|word| vec![word.to_le_bytes().to_vec()]);
+        return aarch64::encode(source, address, |name| {
+            if name == "$" {
+                Some(address)
+            } else {
+                resolve(name)
+            }
+        })
+        .map(|word| vec![word.to_le_bytes().to_vec()]);
     }
     assemble_x86(source, mode, endian, address, resolve)
 }
@@ -269,7 +275,7 @@ pub fn assemble_x86(
     mode: DecodeMode,
     endian: Endian,
     address: VirtualAddress,
-    resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
     if !mode.is_x86() || endian != Endian::Little {
         return Err(AssemblyError::UnsupportedProfile);
@@ -277,6 +283,12 @@ pub fn assemble_x86(
     if source.len() > MAX_SOURCE_BYTES {
         return Err(AssemblyError::SourceLimit);
     }
-    let instruction = syntax::parse(source, resolve)?;
+    let instruction = syntax::parse(source, |name| {
+        if name == "$" {
+            Some(address)
+        } else {
+            resolve(name)
+        }
+    })?;
     x86::encode(&instruction, mode, address)
 }

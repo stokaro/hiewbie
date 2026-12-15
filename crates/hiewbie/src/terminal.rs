@@ -111,7 +111,7 @@ use backend::EditorBackend;
 use block::{BlockExportRequest, BlockWrite};
 use block_read::{BlockRead, ImportRequest, ImportSource};
 use calculator::Calculator;
-use field::{Field, History, HistoryMenu, check_paste};
+use field::{Field, History, HistoryMenu, check_paste, normalize_numeric_paste};
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
@@ -2672,11 +2672,13 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Input(prompt)) if prompt.help.is_none() && prompt.history.is_none() => {
                 prompt.error = data
                     .and_then(|text| {
-                        check_paste(text, PROMPT_LIMIT)?;
+                        check_paste(text, PROMPT_LIMIT + 2)?;
                         if !text.is_ascii() {
                             return Err("Paste requires ASCII address or length input");
                         }
-                        prompt.put(text)
+                        let normalized = normalize_numeric_paste(text);
+                        check_paste(&normalized, PROMPT_LIMIT)?;
+                        prompt.put(&normalized)
                     })
                     .err()
                     .map(str::to_owned);
@@ -2991,6 +2993,11 @@ impl<S: ByteSource> Ui<S> {
             return self.dispatch(Command::OpenCalculator);
         }
         if !self.editor.is_editing() {
+            if key.code == KeyCode::Char('$')
+                && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            {
+                return self.dispatch(Command::ViewControl(ViewControl::CopyAddress));
+            }
             let annotation = match (key.code, key.modifiers) {
                 (KeyCode::Char(';'), KeyModifiers::NONE)
                     if self.editor.mode() != ViewMode::Text =>
@@ -4102,9 +4109,15 @@ impl<S: ByteSource> Ui<S> {
                 self.apply_structural_edit(Command::InsertFill { length, byte })
             }
             PromptKind::Goto => {
-                self.editor
-                    .goto_display_expression(value)
-                    .map_err(|error| error.to_string())?;
+                if value.contains('$') {
+                    self.editor
+                        .goto_display_calculator_result(value, self.calculator.result())
+                        .map_err(|error| error.to_string())?;
+                } else {
+                    self.editor
+                        .goto_display_expression(value)
+                        .map_err(|error| error.to_string())?;
+                }
                 let target = self.editor.cursor();
                 if self.text_navigation() {
                     self.place_text_goto(target);

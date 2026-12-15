@@ -780,6 +780,8 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Mode);
     Command::ViewControl(ViewControl::Goto) => "navigate.open-goto", "Open the address prompt", Frontend,
         [] => Command::ViewControl(ViewControl::Goto);
+    Command::ViewControl(ViewControl::CopyAddress) => "navigate.copy-address", "Copy the displayed address", Frontend,
+        [] => Command::ViewControl(ViewControl::CopyAddress);
     Command::ViewControl(ViewControl::Search) => "search.open", "Open the pattern prompt", Frontend,
         [] => Command::ViewControl(ViewControl::Search);
     Command::ViewControl(ViewControl::SearchFiles) => "search.files", "Review and search an explicit set of files", Frontend,

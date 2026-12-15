@@ -102,6 +102,13 @@ These suffixes are case-insensitive and contiguous with the tag. The expression
 shows the effective width, signedness and byte order, so different read orders
 can coexist in one calculation without changing a global setting.
 
+The later `#b`, `#w`, `#d`, and `#q` forms read the same signed widths in
+big-endian order. They are aliases for `@b:be` through `@q:be`; the explicit
+`@` suffixes remain available. No uppercase `#` tag or `#` order suffix is
+accepted. The 8.83 announcement establishes the new tag names and byte order;
+signedness and rejection of other spellings are hiewbie's defined best effort
+behavior. See the [post-8.63 inventory](post-8.63-inventory.md).
+
 For bytes `80 FE`, `@W:be` is `80FEh` and `@w:be` is -32514; `@W:le`
 is `FE80h` and `@w:le` is -384. `@W:be+@W:le` reads the same two bytes
 twice in their respective orders. One-byte order qualifiers are accepted and

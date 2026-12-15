@@ -824,6 +824,10 @@ fn utilities(output: &mut String) {
     assert!(matches!(app.dialog, Some(Dialog::Strings(_))));
     app.advance_strings();
     observe(output, &mut app, "Strings list", "H22", 1);
+    key(&mut app, KeyCode::F(5));
+    assert!(app.has_input_caret());
+    observe(output, &mut app, "Strings Goto", "H10, H22", 1);
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(9));
     assert!(app.has_input_caret());
     observe(output, &mut app, "Strings filter", "H10, H22", 1);

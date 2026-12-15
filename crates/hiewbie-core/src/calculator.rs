@@ -236,7 +236,7 @@ impl<S: ByteSource> Parser<'_, S> {
                     _ => Ok(value),
                 }
             }
-            Some(b'@') => self.read_value(),
+            Some(b'@' | b'#') => self.read_value(),
             Some(b'"') => self.quoted(),
             Some(first) if first.is_ascii_hexdigit() => self.number(),
             Some(_) => Err(CalculationError::InvalidOperator { at: self.index }),
@@ -311,8 +311,12 @@ impl<S: ByteSource> Parser<'_, S> {
 
     fn read_value(&mut self) -> Result<u64, CalculationError> {
         let at = self.index;
+        let big_endian_alias = self.input.as_bytes()[at] == b'#';
         self.index += 1;
         let kind = self.input.as_bytes().get(self.index).copied();
+        if big_endian_alias && !matches!(kind, Some(b'b' | b'w' | b'd' | b'q')) {
+            return Err(CalculationError::InvalidTag { at });
+        }
         let width = match kind {
             Some(b'o' | b'O') => {
                 self.index += 1;
@@ -333,7 +337,14 @@ impl<S: ByteSource> Parser<'_, S> {
             _ => return Err(CalculationError::InvalidTag { at }),
         };
         self.index += 1;
-        let order = self.read_byte_order()?;
+        let order = if big_endian_alias {
+            if self.input.as_bytes().get(self.index) == Some(&b':') {
+                return Err(CalculationError::InvalidByteOrder { at: self.index });
+            }
+            Endian::Big
+        } else {
+            self.read_byte_order()?
+        };
         let mut buffer = [0; 8];
         let bytes = match order {
             Endian::Little => &mut buffer[..width],
