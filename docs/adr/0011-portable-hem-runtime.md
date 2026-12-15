@@ -315,11 +315,15 @@ Sample1/Sample2 provider pair. GOTO, BLOCK and BL_MD5 match direct
 licensed-HIEW replays.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
-direct clipboard match. PE_TAIL, PE_HINTS, and PE_OVL use independent models
-without a paired licensed-HIEW replay: PE_TAIL checks the reported overlay
-boundary, PE_HINTS checks that only the two import-hint words change to the
-export-name indices of the pinned builtin `KERNEL32.dll`, and PE_OVL checks its
-goto, 64-byte export, and reviewed truncation on a generated input. Kiewtai and
+direct clipboard match. PE_TAIL and PE_HINTS use independent models without a
+paired licensed-HIEW replay: PE_TAIL checks the reported overlay boundary, and
+PE_HINTS checks that only the two import-hint words change to the export-name
+indices of the pinned builtin `KERNEL32.dll`. The
+[PE_OVL paired replay](../evidence/hem/pe-ovl-hiew-863.json) on the same generated input confirms
+the `E00` goto destination, exact 64-byte export, and 3584-byte result after
+strip. HIEW changes its open file directly; the portable backend stages the
+same bytes for review and leaves its source unchanged until approval. This is
+output agreement for three operations, not a claim of full dialog parity. Kiewtai and
 the SDK pair match
 native-helper records that independently match licensed HIEW 8.63. CRACK writes
 the same three byte-difference rows as its native-helper and licensed-HIEW
