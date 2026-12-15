@@ -18,9 +18,9 @@
       "enabled": false
     },
     {
-      "description": "retrowin32 is maintained on a hiewbie branch; default-branch digests drop required APIs",
+      "description": "Pin the retrowin32 fork only after qualifying its embedding API and portable HEM behavior",
       "matchManagers": ["cargo"],
-      "matchPackageNames": ["retrowin32"],
+      "matchPackageNames": ["https://github.com/stokaro/retrowin32"],
       "enabled": false
     }
   ],
