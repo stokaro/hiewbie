@@ -373,7 +373,8 @@ fn best_effort_probes_cannot_expand_host_authority() {
     let probes = [
         Probe {
             name: "file",
-            answer: "15",
+            // The final fixture menu item opens a sibling without a path grant.
+            answer: "27",
             imports: &[],
             operation: &["CreateFileA", "filesystem"],
         },
@@ -445,6 +446,7 @@ fn best_effort_probes_cannot_expand_host_authority() {
         let case = directory.path().join(probe.name);
         std::fs::create_dir(&case).unwrap();
         let (file, original) = input(&case);
+        let denied_file = case.join("input.bin.ungranted");
         let output = run(
             &host,
             module.to_str().unwrap(),
@@ -458,6 +460,12 @@ fn best_effort_probes_cannot_expand_host_authority() {
                 String::from_utf8_lossy(&output.stderr)
             );
             assert_eq!(std::fs::read(&file).unwrap(), original);
+            assert!(!denied_file.exists(), "ungranted sibling file was created");
+            let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                report["exchanges"][0]["text"][26], "Probe an ungranted file",
+                "the authority probe selected a different fixture menu item: {report}"
+            );
             assert!(
                 String::from_utf8_lossy(&output.stdout).contains("CreateFileA failed"),
                 "the ungranted file access did not fail visibly: {}",
