@@ -308,17 +308,19 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record now has fifteen passing macOS arm64 variants:
-dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_ASLR, BLOCK, BL_MD5,
+The production corpus record now has sixteen passing macOS arm64 variants:
+dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_ASLR, BLOCK, BL_MD5,
 MBYTES2, CRACK and BL_FILE; both CopyAs artifacts; Kiewtai 0.5; and the SDK
 Sample1/Sample2 provider pair. GOTO, BLOCK and BL_MD5 match direct
 licensed-HIEW replays.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
-direct clipboard match. PE_TAIL and PE_HINTS use independent models without a
-paired licensed-HIEW replay: PE_TAIL checks the reported overlay boundary and
-PE_HINTS checks that only the two import-hint words change to the export-name
-indices of the pinned builtin `KERNEL32.dll`. Kiewtai and the SDK pair match
+direct clipboard match. PE_TAIL, PE_HINTS, and PE_OVL use independent models
+without a paired licensed-HIEW replay: PE_TAIL checks the reported overlay
+boundary, PE_HINTS checks that only the two import-hint words change to the
+export-name indices of the pinned builtin `KERNEL32.dll`, and PE_OVL checks its
+goto, 64-byte export, and reviewed truncation on a generated input. Kiewtai and
+the SDK pair match
 native-helper records that independently match licensed HIEW 8.63. CRACK writes
 the same three byte-difference rows as its native-helper and licensed-HIEW
 scenario through a bounded input copy and create-only output grant. The other
