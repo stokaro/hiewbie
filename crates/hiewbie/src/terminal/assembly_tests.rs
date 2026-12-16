@@ -31,6 +31,83 @@ fn segment(frame: &str, row: usize, start: usize, count: usize) -> String {
 }
 
 #[test]
+fn h20_x86_source_errors_and_quoted_patches_preserve_the_transaction() {
+    let original = [0xb8, 0, 0, 0, 0, 0xcc];
+    let mut ui = code_editor(&original, DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    for text in [
+        r#"mov eax,"ABCDEFGHI""#,
+        "mov eax,2*3",
+        "mov [eax],1",
+        "mov eax,@TEST",
+    ] {
+        source(&mut ui, text);
+        key(&mut ui, KeyCode::Enter);
+        assert!(!ui.has_input_caret(), "{text}");
+        assert_eq!(bytes(&mut ui), original);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(!ui.editor.document().is_dirty());
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.has_input_caret());
+    }
+    source(&mut ui, r#"mov eax,"sign""#);
+    key(&mut ui, KeyCode::Enter);
+    let expected = [0xb8, 0x6e, 0x67, 0x69, 0x73, 0xcc];
+    assert_eq!(bytes(&mut ui), expected);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), expected);
+}
+
+#[test]
+fn h20_x86_aliases_and_vex_patch_exactly_one_selected_span() {
+    for (mode, original, text, expected) in [
+        (
+            DecodeMode::X86_16,
+            &[0x8b, 0x86, 0, 0][..],
+            "vaddps xmm1,xmm2,xmm3",
+            &[0xc5, 0xe8, 0x58, 0xcb][..],
+        ),
+        (DecodeMode::X86_32, &[0xb0, 0], "jnae 10", &[0x72, 0x0e]),
+        (DecodeMode::X86_32, &[0xb0, 0], "loopnz 10", &[0xe0, 0x0e]),
+        (DecodeMode::X86_32, &[0xb0, 0], "sal eax,1", &[0xd1, 0xf0]),
+        (
+            DecodeMode::X86_32,
+            &[0x83, 0xc0, 0],
+            "setpo al",
+            &[0x0f, 0x9b, 0xc0],
+        ),
+        (
+            DecodeMode::X86_64,
+            &[0x83, 0xc0, 0],
+            "cmovng eax,ebx",
+            &[0x0f, 0x4e, 0xc3],
+        ),
+    ] {
+        let original = [original, &[0xcc]].concat();
+        let mut ui = code_editor(&original, mode);
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::F(2));
+        source(&mut ui, text);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(bytes(&mut ui), [expected, &[0xcc]].concat(), "{text}");
+        assert_eq!(
+            ui.editor.cursor(),
+            FileOffset::new(expected.len() as u64),
+            "{text}"
+        );
+        key(&mut ui, KeyCode::Esc);
+        control(&mut ui, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
 fn decode_tab_edits_the_selected_instruction_and_escape_leaves_raw_entry_active() {
     let mut ui = code_editor(&[0x90; 64], DecodeMode::X86_32);
     key(&mut ui, KeyCode::F(3));
