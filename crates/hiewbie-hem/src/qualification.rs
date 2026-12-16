@@ -22,6 +22,7 @@ pub enum QualifiedModule {
     DosprogBlFile100,
     DosprogLocate001a,
     MercesCopyAs200,
+    MercesHashes200,
     DosprogPeTail100,
     DosprogPeTime100,
     DosprogPeRwe100,
@@ -32,7 +33,7 @@ pub enum QualifiedModule {
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -48,6 +49,7 @@ impl QualifiedModule {
         Self::DosprogBlFile100,
         Self::DosprogLocate001a,
         Self::MercesCopyAs200,
+        Self::MercesHashes200,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
         Self::DosprogPeRwe100,
@@ -83,6 +85,7 @@ impl QualifiedModule {
             Self::DosprogBlFile100 => "dosprog BL_FILE 1.00",
             Self::DosprogLocate001a => "dosprog LOCATE 0.001a",
             Self::MercesCopyAs200 => "Merces CopyAs 2.00",
+            Self::MercesHashes200 => "Merces Hashes 2.00",
             Self::DosprogPeTail100 => "dosprog PE_TAIL 1.00",
             Self::DosprogPeTime100 => "dosprog PE_TIME 1.00",
             Self::DosprogPeRwe100 => "dosprog PE_RWE 1.00",
@@ -111,6 +114,7 @@ impl QualifiedModule {
             Self::DosprogBlFile100 => "BL_FILE.HEM",
             Self::DosprogLocate001a => "locate.HEM",
             Self::MercesCopyAs200 => "CopyAs.hem",
+            Self::MercesHashes200 => "Hashes_200.hem",
             Self::DosprogPeTail100 => "PE_TAIL.hem",
             Self::DosprogPeTime100 => "PE_TIME.HEM",
             Self::DosprogPeRwe100 => "PE_RWE.HEM",
@@ -198,6 +202,11 @@ impl QualifiedModule {
                 0xB8, 0x89, 0x0B, 0xA7, 0xDF, 0xED, 0x01, 0xC8, 0xA1, 0xBB, 0x95, 0xF4, 0x61, 0x85,
                 0x59, 0x5C, 0xF9, 0x3C, 0x99, 0xD6, 0x69, 0x5B, 0x89, 0x91, 0xC2, 0x9E, 0x0F, 0x1A,
                 0x82, 0x36, 0xE5, 0x79,
+            ],
+            Self::MercesHashes200 => &[
+                0x6B, 0x9B, 0xFF, 0x31, 0xB5, 0xF5, 0x9B, 0xD2, 0x56, 0x6E, 0x90, 0x4F, 0x63, 0xE5,
+                0x55, 0xD4, 0x94, 0xB3, 0x23, 0xED, 0x67, 0xBA, 0x72, 0xF3, 0x94, 0x18, 0xC8, 0x51,
+                0x10, 0x57, 0x24, 0x74,
             ],
             Self::DosprogPeTail100 => &[
                 0x33, 0xC7, 0x60, 0xB7, 0x1D, 0x25, 0x38, 0xCB, 0xF3, 0x94, 0x24, 0xA6, 0x9B, 0x85,
@@ -292,6 +301,11 @@ mod tests {
         assert_eq!(
             Qualification::from_digest(copyas.digest()),
             Qualification::Qualified(copyas)
+        );
+        let hashes = QualifiedModule::MercesHashes200;
+        assert_eq!(
+            Qualification::from_digest(hashes.digest()),
+            Qualification::Qualified(hashes)
         );
         let pe_ovl = QualifiedModule::DosprogPeOvl100;
         assert_eq!(

@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_two_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_three_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 23)
+        self.assertEqual(len(profiles), 27)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -38,6 +38,7 @@ class ReplayContractTests(unittest.TestCase):
                 "BL_FILE.HEM",
                 "locate.HEM",
                 "CopyAs.hem",
+                "Hashes_200.hem",
                 "PE_TAIL.hem",
                 "PE_TIME.HEM",
                 "PE_RWE.HEM",

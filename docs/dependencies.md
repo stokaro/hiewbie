@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`24c759f14e7c25ffb24bc3e6a78824d69d8ff795`, derived from the upstream revision
+`66186ba771f9cf8c3f505281d2dfb85fd3abf078`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
@@ -69,6 +69,9 @@ guest enters zero-filled executable memory during teardown.
 It also validates cached decoded x86 blocks against current guest bytes before
 reuse, so an unpacker that changes its entry point is not reexecuted during
 `DLL_PROCESS_DETACH`.
+It also implements checked CNG MD5, SHA-1, and SHA-256 hashing, CRC-32, and
+thread completion waits used by the public Hashes 2.00 module. The hash
+implementations use the RustCrypto crates recorded in this inventory.
 Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,
@@ -335,6 +338,20 @@ option. No upstream implementation was copied or vendored into hiewbie.
 | `hybrid-array 0.4.16` | [RustCrypto/hybrid-array, `88165fa`](https://github.com/RustCrypto/hybrid-array/tree/88165faad1f7e0cc8c27f35498820b04b4522655) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
 | `const-oid 0.10.3` | [RustCrypto/formats, `3c35e97`](https://github.com/RustCrypto/formats/tree/3c35e972cd4bbaf72c947364fdb964f8f95c3e9a/const-oid) | `Apache-2.0 OR MIT`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
 | `typenum 1.20.1` | [paholg/typenum, `0db9a0f`](https://github.com/paholg/typenum/tree/0db9a0f731981f29266b63586c29fa07e4477b1a) | `MIT OR Apache-2.0`; `LICENSE`, `LICENSE-MIT`, `LICENSE-APACHE`; Paho Lurie-Gregg |
+
+The selected retrowin32 revision adds these registry archives for its CNG
+implementation. Their manifests, `.cargo_vcs_info.json` revisions, and shipped
+license files were inspected separately from the original application graph.
+
+| Package | Reported source revision | Declared license and shipped notices |
+| --- | --- | --- |
+| `md-5 0.10.6` | [RustCrypto/hashes, `026b0e8`](https://github.com/RustCrypto/hashes/tree/026b0e81e90ba476a5d343a8e4efbc63b814737b/md5) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
+| `sha1 0.10.7` | [RustCrypto/hashes, `0b32162`](https://github.com/RustCrypto/hashes/tree/0b32162344ab2bbc3749889370927ae49137d4ae/sha1) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
+| `sha2 0.10.9` | [RustCrypto/hashes, `82c36a4`](https://github.com/RustCrypto/hashes/tree/82c36a428f8d6f05f3bfccdedb243e9d1f85359d/sha2) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
+| `digest 0.10.7` | [RustCrypto/traits, `3443894`](https://github.com/RustCrypto/traits/tree/344389411fd9718a0742435152e933a9e71461ee/digest) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
+| `crypto-common 0.1.7` | [RustCrypto/traits, `66a997c`](https://github.com/RustCrypto/traits/tree/66a997ccf5776ce873da5a48e2885a9908e940f6/crypto-common) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
+| `block-buffer 0.10.4` | [RustCrypto/utils, `6d35952`](https://github.com/RustCrypto/utils/tree/6d35952d3d3b124bc1049ad6fb406b42b1ce4bfe/block-buffer) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
+| `generic-array 0.14.7` | [fizyk20/generic-array, `1397d2b`](https://github.com/fizyk20/generic-array/tree/1397d2bb40c406901b7827161b73b34b056cbe3a) | `MIT`; `LICENSE`; Bartlomiej Kaminski and Aaron Trent |
 
 The actual binary metadata tools (`readelf`, `otool` and `llvm-readobj`) are
 external developer/runner tools. They are invoked for inspection and are not

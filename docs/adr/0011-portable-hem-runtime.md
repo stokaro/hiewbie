@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`24c759f14e7c25ffb24bc3e6a78824d69d8ff795`. Maintaining the narrow fork
+`66186ba771f9cf8c3f505281d2dfb85fd3abf078`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -65,13 +65,13 @@ may be deleted in the guest without granting deletion of a host file.
 A qualification record is evidence for an immutable SHA-256 artifact and one
 bounded scenario. Pairing with HIEW or the native helper is stated per
 workflow; missing original outputs use an explicit independent model.
-Twenty-two public artifacts currently have such records. F11
+Twenty-three public artifacts currently have such records. F11
 offers exact matches as **Qualified** and keeps other artifacts visible as
 **Unavailable** with a reason and #609. The headless report still calls an
 unknown validated artifact **Best effort**, with no parity or support claim.
 That artifact may run under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
-twenty-two artifacts when the retrowin32 pin changes and compares deterministic HEM
+twenty-three artifacts when the retrowin32 pin changes and compares deterministic HEM
 and Win32 reached-operation traces. A newly reached operation that is already
 safe is qualification drift for developers to replay against the applicable
 versioned licensed-HIEW reference; it is
@@ -259,12 +259,12 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Twenty-two exact public artifact identities now cover PeEntryPointHere
+authority. Twenty-three exact public artifact identities now cover PeEntryPointHere
 1.05, XorBlock 1.00, sixteen dosprog modules (GOTO 0.001a, BLOCK 1.00,
 BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00, PE_WIN9X 1.00,
 BL_FILE 1.00, LOCATE 0.001a, PE_TAIL 1.00, PE_TIME 1.00, PE_RWE 1.00,
 PE_TAILS 1.00, PE_HINTS 1.00, PE_OVL 1.00, and PE_ASLR 1.00), Kiewtai 0.5,
-HEM SDK Sample1 1.20 plus Sample2 1.01, and Merces CopyAs 2.00. The helper captures bounded
+HEM SDK Sample1 1.20 plus Sample2 1.01, and Merces CopyAs 2.00 plus Hashes 2.00. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
 clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
 Sample1 obtains Sample2's gate by short name and invokes it through the checked
@@ -273,8 +273,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. Apple
-Silicon CI downloads every digest-pinned artifact, runs all twenty-three scenarios
-covering the twenty-two artifacts, and compares their HEM/Win32 traces. BL_FILE
+Silicon CI downloads every digest-pinned artifact, runs all twenty-seven scenarios
+covering the twenty-three artifacts, and compares their HEM/Win32 traces. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. PE_TAIL identifies
