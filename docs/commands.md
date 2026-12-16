@@ -1410,6 +1410,18 @@ from an earlier checkpoint or the file start. Escape cancels the operation
 and preserves completed checkpoint work. Raw bytes remain accessible while
 the decoder context is unproven.
 
+#### Browser Text columns
+
+Goto, search, block boundaries and edits use byte offsets. A UTF-8 or UTF-16
+base letter with a combining accent occupies one visible cell. A wide glyph
+uses two columns. Clicking either half selects the first source byte.
+Searching or selecting part of the glyph highlights it as a unit without
+expanding the byte range. The cursor and active search keep priority over a
+fixed block. Each expanded tab column points to the tab. When horizontal
+scrolling exposes only half of a wide glyph, the remaining column is blank
+and still points to its source. A line ending directly after the last column
+starts the next line without inserting an extra blank row.
+
 #### Existing Text workflow
 
 Native Text recognizes UTF-8 from a bounded prefix and displays Unicode

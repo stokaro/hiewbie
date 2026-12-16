@@ -19,6 +19,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | --- | --- |
 | `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. ureq sends the [HTTP requests of extensions](#http-requests-of-extensions), and nothing else in the editor uses the network. The application depends on the local MIT-licensed `hiewbie-core`. |
+| `hiewbie-web` | The Wasm worker and its native tests use the locked Serde, Serde JSON and SHA-256 crates plus the [Text layout dependencies](#browser-text-layout). The worker uses local core and plugin crates. |
 | `hiewbie-plugin` | Wasmi 2.0.6 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
 | `hiewbie-hem-portable` | The isolated implementation boundary for interpreted x86 PE32 HEM modules. Qualified macOS packages ship its child host, while the ordinary editor library and portable core do not depend on retrowin32. |
 | `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
@@ -263,6 +264,21 @@ Kornel) and its `bytemuck 1.25.2` dependency (Zlib OR Apache-2.0 OR MIT,
 
 `libc` licenses the Rust bindings and constants. Its package license does not
 replace the licenses of host system libraries or toolchains.
+
+## Browser Text layout
+
+On 2026-12-16 the browser adapter added direct pins for two packages already
+locked through Ratatui. The worker and its host tests use the same versions.
+Neither dependency introduces a native engine or a new package in Cargo.lock.
+
+| Package and revision | Version | Role |
+| --- | --- | --- |
+| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation/tree/35ee5c10a5ff119d9e9197a475bd27fbe260978f) | `=1.14.0` | Extended grapheme boundaries across consecutive valid source units |
+| [unicode-width](https://github.com/unicode-rs/unicode-width/tree/79eab0d9fc2060783b43046f9611648dcd35172f) | `=0.2.0` | Column widths including double-width glyphs |
+
+Both declare `MIT OR Apache-2.0`. The registry archives identify the revisions
+above. The browser ZIP includes each package's `COPYRIGHT`, `LICENSE-MIT` and
+`LICENSE-APACHE` in its versioned notices directory.
 
 ## Direct portable analysis dependencies
 

@@ -1449,7 +1449,9 @@
       "expected": "/observations",
       "differences": "reference/hiew-8.63.md#preserve-contextual-and-version-specific-scope",
       "regression": [
-        "crates/hiewbie/src/terminal/tests.rs::text_code_page_stages_changes_and_preserves_physical_utf16_offsets"
+        "crates/hiewbie/src/terminal/tests.rs::text_code_page_stages_changes_and_preserves_physical_utf16_offsets",
+        "crates/hiewbie/src/terminal/text_encoding.rs::unicode_code_page_aliases_separate_conversion_and_system_oem_glyphs",
+        "crates/hiewbie/src/terminal/text_encoding.rs::h25_central_european_aliases_and_explicit_pages_render_the_same_rows"
       ]
     },
     "hiew-8.63-windows-x86-16.json": {
