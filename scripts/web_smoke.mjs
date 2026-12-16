@@ -6249,6 +6249,65 @@ try {
     await waitPosition("0000000000000054");
     console.log("PASS: Chromium matched an AVX alias across ignored predicate bits, skipped the signaling form, and kept numeric searches exact.");
 
+    const alternateSource = Buffer.from(JSON.parse(await readFile(
+        new URL("../tests/fixtures/h19-search.json", import.meta.url), "utf8")));
+    const alternateFile = join(directory, "h19-search.bin");
+    await writeFile(alternateFile, alternateSource);
+    await selectFile("#file", alternateFile);
+    await poll("the two MOV encodings", async () => (await text("#filename")) === "h19-search.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Decode");
+    await searchInstructions("mov al,cl");
+    await waitStatus("Match at 0000000000000008");
+    await mode("Hex");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000014");
+    await goto("C");
+    await key("*");
+    await goto("2D");
+    await key("*");
+    await goto("0");
+    await openInstructionSearch();
+    await evaluate(`[...document.querySelectorAll("#dialog-form label")]
+        .find((label) => label.textContent === "Marked block only").querySelector("input").click()`);
+    await submit("mov al,cl");
+    await waitStatus("Match at 0000000000000014");
+    await waitPosition("0000000000000014");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000028");
+    // Select the alternate encoding by bytes in the browser.
+    await goto("0");
+    await clickLabel("F7 Search");
+    await evaluate(`(() => {
+        for (const label of document.querySelectorAll("#dialog-form label")) {
+            const field = label.querySelector("input");
+            if (label.textContent === "Instructions (/ separated)" && field.checked) field.click();
+            if (label.textContent.startsWith("Hex bytes") && !field.checked) field.click();
+        }
+    })()`);
+    assert(await evaluate(`[...document.querySelectorAll("#dialog-form label")]
+        .find((label) => label.textContent === "Marked block only").querySelector("input").checked`));
+    await submit("8A C1");
+    await waitStatus("Match at 000000000000000C");
+    await goto("1");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000001C");
+    await clickLabel("F7 Search");
+    await key("Escape");
+    await waitPosition("000000000000001C");
+    await mode("Decode");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000002C");
+    await key("F7", false, true);
+    await waitStatus("Search direction: Backward");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000001C");
+    await mode("Hex");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000000C");
+    assert.deepEqual(await readFile(alternateFile), alternateSource);
+    console.log("PASS: Chromium retained raw MOV encoding, scope and repeat across mode changes, Goto and cancellation.");
+
     const otherBytes = Buffer.from("AAAABAAACCCAAA");
     const otherFixture = join(directory, "different-byte.bin");
     await writeFile(otherFixture, otherBytes);

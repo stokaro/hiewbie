@@ -4119,6 +4119,202 @@ fn search_bar_labels_alignment_and_assembly_and_searches_assembled_bytes() {
 }
 
 #[test]
+fn h19_search_picker_restores_the_parent_and_repeats_the_chosen_bytes() {
+    let source: Vec<u8> =
+        serde_json::from_str(include_str!("../../../../tests/fixtures/h19-search.json")).unwrap();
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(mode));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(4));
+        type_text(&mut ui, "mov al,cl");
+        key(&mut ui, KeyCode::Enter);
+        for (width, height, left, top) in [(80, 25, 25, 12), (100, 35, 35, 17)] {
+            let frame = screen(&mut ui, width, height);
+            assert!(
+                frame
+                    .lines()
+                    .nth(top - 1)
+                    .unwrap()
+                    .contains("Select command")
+            );
+            assert!(!frame.contains("CommandSelect"));
+            assert!(!ui.has_input_caret());
+            for (row, value) in [(top, "88C8"), (top + 1, "8AC1")] {
+                assert_eq!(
+                    frame
+                        .lines()
+                        .nth(row)
+                        .unwrap()
+                        .chars()
+                        .skip(left)
+                        .take(4)
+                        .collect::<String>(),
+                    value
+                );
+            }
+        }
+        key(&mut ui, KeyCode::Down);
+        let cells = screen_cells(&mut ui, 80, 25);
+        assert_eq!(cells[(25, 12)].fg, Color::Blue);
+        assert_eq!(cells[(25, 13)].fg, Color::White);
+        key(&mut ui, KeyCode::Esc);
+        let restored = screen(&mut ui, 80, 25);
+        assert!(restored.contains("mov al,cl") && restored.contains("CommandSelect"));
+        assert!(ui.has_input_caret());
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Down);
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Esc);
+        assert!(matches!(&ui.dialog, Some(Dialog::Search(s)) if s.input() == "8A C1 "));
+        key(&mut ui, KeyCode::Enter);
+        for hit in [12, 28, 44] {
+            if hit != 12 {
+                ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+            }
+            ui.advance_search();
+            assert_eq!(
+                ui.editor.last_search_match(),
+                Some(FileRange {
+                    offset: FileOffset::new(hit),
+                    len: 2
+                }),
+                "{mode:?}"
+            );
+            assert_eq!(ui.editor.cursor(), FileOffset::new(hit), "{mode:?}");
+            key(&mut ui, KeyCode::F(7));
+            assert!(matches!(&ui.dialog, Some(Dialog::Search(s)) if s.input() == "8A C1 "));
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(hit));
+        }
+        assert_unchanged(&mut ui, &source);
+    }
+}
+
+#[test]
+fn h19_scoped_choice_survives_goto_mode_changes_resets_and_cancel() {
+    let source: Vec<u8> =
+        serde_json::from_str(include_str!("../../../../tests/fixtures/h19-search.json")).unwrap();
+    let mut ui = ui(&source);
+    let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+    ui.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(12),
+        len: 34,
+    }));
+    control(&mut ui, KeyCode::Home);
+    for code in [KeyCode::F(7), KeyCode::F(4), KeyCode::F(7), KeyCode::F(4)] {
+        key(&mut ui, code);
+    }
+    type_text(&mut ui, "mov al,cl");
+    for code in [
+        KeyCode::Enter,
+        KeyCode::Down,
+        KeyCode::Enter,
+        KeyCode::Esc,
+        KeyCode::Enter,
+    ] {
+        key(&mut ui, code);
+    }
+    let check = |ui: &mut Ui<MemorySource>, at, direction| {
+        ui.advance_search();
+        assert_eq!(
+            ui.editor.last_search_match(),
+            Some(FileRange {
+                offset: FileOffset::new(at),
+                len: 2
+            })
+        );
+        assert_eq!(ui.editor.cursor(), FileOffset::new(at));
+        assert!(ui.editor.search_uses_block());
+        assert_eq!(ui.editor.search_direction(), direction);
+    };
+    check(&mut ui, 12, SearchDirection::Forward);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "1");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    ui.key(repeat);
+    check(&mut ui, 28, SearchDirection::Forward);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    ui.key(repeat);
+    check(&mut ui, 44, SearchDirection::Forward);
+    control(&mut ui, KeyCode::Home);
+    ui.key(repeat);
+    check(&mut ui, 12, SearchDirection::Forward);
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT));
+    control(&mut ui, KeyCode::End);
+    ui.key(repeat);
+    check(&mut ui, 44, SearchDirection::Backward);
+    ui.key(repeat);
+    check(&mut ui, 28, SearchDirection::Backward);
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog,Some(Dialog::Search(s)) if s.block_area && s.input()=="8A C1 "));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Esc);
+    ui.key(repeat);
+    check(&mut ui, 12, SearchDirection::Backward);
+    assert_unchanged(&mut ui, &source);
+}
+
+#[test]
+fn h19_unicode_oem_query_preserves_alignment_and_case_after_cancel() {
+    let source: Vec<u8> =
+        serde_json::from_str(include_str!("../../../../tests/fixtures/h19-search.json")).unwrap();
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    for code in [
+        KeyCode::F(8),
+        KeyCode::End,
+        KeyCode::Up,
+        KeyCode::Enter,
+        KeyCode::F(7),
+    ] {
+        key(&mut ui, code);
+    }
+    assert!(ui.text.encoding.uses_legacy_unicode());
+    type_text(&mut ui, "a");
+    let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+    for (first, second) in [(90, 100), (95, 105)] {
+        if first == 95 {
+            control(&mut ui, KeyCode::Home);
+            key(&mut ui, KeyCode::F(7));
+            key(&mut ui, KeyCode::F(6));
+        }
+        key(&mut ui, KeyCode::Enter);
+        for at in [first, second] {
+            if at == second {
+                ui.key(repeat);
+            }
+            ui.advance_search();
+            assert_eq!(
+                ui.editor.last_search_match(),
+                Some(FileRange {
+                    offset: FileOffset::new(at),
+                    len: 2
+                })
+            );
+        }
+    }
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(105)));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(105));
+    control(&mut ui, KeyCode::Home);
+    ui.key(repeat);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(105)));
+    assert_unchanged(&mut ui, &source);
+}
+
+#[test]
 fn search_assembler_uses_the_selected_encoding_and_keeps_appending() {
     let source = [0x90, 0x66, 0x90, 0xc3];
     let mut ui = ui(&source);

@@ -79,6 +79,19 @@ if command == b"r":
 if command == b"h":
     os.write(1, b"\x1b[2J" + b"x" * 8192)
     command = os.read(0, 1)
+if command == b"1":
+    draft = command
+    while not draft.endswith(b"Z"):
+        draft += os.read(0, 1)
+    assert draft == b"100000001\\t1\\tZ"
+    os.write(1, b"\x1b[10;9H100000001\x1b[12;9H1")
+    if select.select([0], [], [], 0.5)[0]:
+        raise AssertionError("Enter arrived before the replacement was drawn")
+    os.write(1, b"\x1b[14;9HZ")
+    assert os.read(0, 1) == b"\\r"
+    time.sleep(0.5)
+    os.write(1, b"Checking decoder context")
+    command = os.read(0, 1)
 if command == b"t":
     os.write(1, b"\x1b[1;1HChecking decoder context")
     os.write(1, b"\x1b[1;1HIndex")
@@ -328,6 +341,15 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertIn(b"Scan canceled", session.output)
             self.assertNotIn(b"Scan completed", session.output)
             session.finish()
+
+    def test_cold_patch_waits_for_the_replacement_before_preparation(self) -> None:
+        with mock.patch.object(pty_smoke, "ACTION_SECONDS", 0.35):
+            with self.session() as session:
+                pty_smoke.prepare_cold_iso_patch(session)
+                self.assertIn(b"Z", session.output[:session.last_action_output_start])
+                self.assertIn(b"Checking decoder context", session.output[session.last_action_output_start:])
+                session.send(b"q", "exit after preparation", expect_exit=True, action_seconds=2.0)
+                session.finish()
 
     def test_transient_differential_frame_is_observed_within_one_pty_read(self) -> None:
         with self.session() as session:

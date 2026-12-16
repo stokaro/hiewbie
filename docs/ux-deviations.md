@@ -112,6 +112,24 @@ failed submission editable under
 [#376](https://github.com/stokaro/hiewbie/issues/376). The original
 dismissed the sampled missing-parent draft.
 
+## H07 Search continuation
+
+### H07-01
+
+**Pending** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+At a backward hit at 1Ch in the [marked MOV case](evidence/search-cross-mode.md),
+press F7, F2, Esc, Shift+F7. The original applies the canceled direction
+change and advances to 2Ch. Hiewbie retains the accepted backward direction
+under SEARCH-002 and returns to 0Ch.
+
+### H07-02
+
+**Pending** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+At the 1Ch Text hit, F7 and Esc show the first visible row at 00h in the
+original and the selected hit at 1Ch in hiewbie. The first visible line and
+next hit at 2Ch agree. The [Unicode OEM case](evidence/search-cross-mode.md)
+also distinguishes the selected offset from the line origin.
+
 ## NES-01
 
 **Declined by the owner on 2026-12-16.** Enter the header in Hex and press F5 Entry.

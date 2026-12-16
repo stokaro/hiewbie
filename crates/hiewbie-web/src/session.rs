@@ -310,6 +310,8 @@ pub(crate) enum Request {
         by_byte: bool,
         #[serde(default)]
         backward: bool,
+        #[serde(default)]
+        block: bool,
     },
     SearchRepeat,
     SearchReverse,
@@ -3330,27 +3332,12 @@ impl<S: ByteSource> Session<S> {
                 insensitive,
                 block,
             } => {
-                let mut request = if hex {
+                let request = if hex {
                     SearchRequest::hex(&HexSearchPattern::parse(&input)?)
                 } else {
                     self.text_search_request(&input, insensitive)?
                 };
-                if backward {
-                    request.direction = SearchDirection::Backward;
-                }
-                if block {
-                    let range = self
-                        .editor
-                        .block_selection()
-                        .filter(|selection| !selection.is_marking)
-                        .ok_or(hiewbie_core::Error::Block("Mark a block with * first"))?
-                        .range;
-                    let end = range
-                        .end()
-                        .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
-                    request.scope = Some(range.offset..end);
-                }
-                self.editor.start_search(request);
+                self.start_search(request, backward, block)?;
                 self.status = "Searching · Esc cancels".into();
                 return Ok(());
             }
@@ -3358,6 +3345,7 @@ impl<S: ByteSource> Session<S> {
                 input,
                 by_byte,
                 backward,
+                block,
             } => {
                 self.editor.refresh_analysis();
                 let mode = self.editor.decode_context().mode.ok_or_else(|| {
@@ -3366,7 +3354,7 @@ impl<S: ByteSource> Session<S> {
                     )
                 })?;
                 let parts = InstructionSearchPart::parse_sequence(&input)?;
-                let mut request = self.editor.instruction_search_request(
+                let request = self.editor.instruction_search_request(
                     &parts,
                     mode,
                     if by_byte {
@@ -3375,10 +3363,7 @@ impl<S: ByteSource> Session<S> {
                         InstructionSearchStep::Command
                     },
                 )?;
-                if backward {
-                    request.direction = SearchDirection::Backward;
-                }
-                self.editor.start_search(request);
+                self.start_search(request, backward, block)?;
                 self.status = "Searching instructions · Esc cancels".into();
                 return Ok(());
             }
@@ -4198,6 +4183,31 @@ impl<S: ByteSource> Session<S> {
         } else {
             "Reviewed replacements already match the current bytes".into()
         };
+        Ok(())
+    }
+
+    fn start_search(
+        &mut self,
+        mut request: SearchRequest,
+        backward: bool,
+        block: bool,
+    ) -> Result<(), hiewbie_core::Error> {
+        if backward {
+            request.direction = SearchDirection::Backward;
+        }
+        if block {
+            let range = self
+                .editor
+                .block_selection()
+                .filter(|selection| !selection.is_marking)
+                .ok_or(hiewbie_core::Error::Block("Mark a block with * first"))?
+                .range;
+            let end = range
+                .end()
+                .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
+            request.scope = Some(range.offset..end);
+        }
+        self.editor.start_search(request);
         Ok(())
     }
 
@@ -10955,6 +10965,58 @@ mod tests {
         assert_eq!(session.frame().cursor, "0000000000000008");
         assert_eq!(session.frame().status, "Match at 0000000000000008");
         assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn browser_instruction_block_requires_a_complete_mark_and_retains_its_edges() {
+        let bytes: Vec<u8> =
+            serde_json::from_str(include_str!("../../../tests/fixtures/h19-search.json")).unwrap();
+        let scoped = r#"{"action":"instruction_search","input":"mov al,cl","block":true}"#;
+        for (end, backward_hit) in [(41, 40), (40, 20)] {
+            let mut session = Session::new(MemorySource::new(bytes.clone()));
+            request(
+                &mut session,
+                r#"{"action":"instruction_search","input":"mov al,cl"}"#,
+            );
+            request(&mut session, r#"{"action":"search_step"}"#);
+            assert_eq!(session.editor.cursor(), FileOffset::new(8));
+            for marked in [false, true] {
+                if marked {
+                    session
+                        .dispatch(Command::Goto(FileOffset::new(20)))
+                        .unwrap();
+                    session.dispatch(Command::ToggleBlock).unwrap();
+                }
+                request(&mut session, scoped);
+                assert!(session.frame().status.contains("Mark a block with * first"));
+                assert!(!session.frame().searching);
+                assert_eq!(session.editor.last_search_hit(), Some(FileOffset::new(8)));
+            }
+            session
+                .dispatch(Command::Goto(FileOffset::new(end)))
+                .unwrap();
+            session.dispatch(Command::ToggleBlock).unwrap();
+            session.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+            request(&mut session, scoped);
+            request(&mut session, r#"{"action":"search_step"}"#);
+            assert_eq!(session.editor.cursor(), FileOffset::new(20));
+            assert!(session.editor.search_uses_block());
+            session
+                .dispatch(Command::Goto(FileOffset::new(127)))
+                .unwrap();
+            request(
+                &mut session,
+                r#"{"action":"instruction_search","input":"mov al,cl","backward":true,"block":true}"#,
+            );
+            request(&mut session, r#"{"action":"search_step"}"#);
+            assert_eq!(session.editor.cursor(), FileOffset::new(backward_hit));
+            session.dispatch(Command::ToggleBlock).unwrap();
+            request(&mut session, r#"{"action":"search_repeat"}"#);
+            request(&mut session, r#"{"action":"search_step"}"#);
+            assert_eq!(session.editor.cursor(), FileOffset::new(20));
+            assert!(session.editor.search_uses_block());
+            assert!(!session.frame().dirty);
+        }
     }
 
     #[test]

@@ -2538,6 +2538,10 @@ fn render_search(
             render_search_notice(frame, area, error);
             return;
         }
+        if let Some(choices) = &input.choices {
+            super::assembly::render_choices(frame, super::assembly::assembly_area(area), choices);
+            return;
+        }
         let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
         let width = available.width.min(72);
         let height = available.height.min(5);
@@ -2564,13 +2568,9 @@ fn render_search(
             DialogFrame::BottomTitle,
         )
         .content;
-        if let Some(choices) = &input.choices {
-            super::assembly::render_choices(frame, area, choices);
-        } else {
-            input
-                .source
-                .render(frame, body.inner(Margin::new(1, 0)), area, assembly_history);
-        }
+        input
+            .source
+            .render(frame, body.inner(Margin::new(1, 0)), area, assembly_history);
         return;
     }
 

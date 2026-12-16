@@ -2102,6 +2102,69 @@ fn raw_code_editor(bytes: &[u8], mode: instructions::DecodeMode) -> Editor<Memor
     editor
 }
 
+fn finish_instruction_search(editor: &mut Editor<MemorySource>) -> Option<SearchProgress> {
+    for _ in 0..512 {
+        let progress = editor.step_search(1024).unwrap();
+        if !matches!(progress, Some(SearchProgress::Pending { .. })) {
+            return progress;
+        }
+    }
+    panic!("instruction search did not settle");
+}
+
+#[test]
+fn h19_instruction_selection_checks_both_edges_and_keeps_scope_after_a_mode_change() {
+    use instructions::DecodeMode;
+    let bytes: Vec<u8> =
+        serde_json::from_str(include_str!("../../../tests/fixtures/h19-search.json")).unwrap();
+    let mode = DecodeMode::X86_32;
+    for (direction, origin, expected) in [
+        (SearchDirection::Forward, 0, [12, 28, 44]),
+        (SearchDirection::Backward, 127, [44, 28, 12]),
+    ] {
+        for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+            for (start, end) in [(0, 128), (12, 46), (12, 45), (13, 46)] {
+                let mut editor = raw_code_editor(&bytes, mode);
+                let mut request = editor
+                    .instruction_search_request(
+                        &[InstructionSearchPart {
+                            source: "mov al,cl".into(),
+                            candidate: 1,
+                        }],
+                        mode,
+                        step,
+                    )
+                    .unwrap();
+                request.direction = direction;
+                if end != 128 {
+                    request.scope = Some(offset(start)..offset(end));
+                }
+                editor.start_search_at(request, offset(origin));
+                for hit in expected
+                    .into_iter()
+                    .filter(|&hit| hit >= start && hit + 2 <= end)
+                {
+                    assert_eq!(
+                        finish_instruction_search(&mut editor),
+                        Some(SearchProgress::Found(offset(hit))),
+                        "{direction:?} {step:?} {start}..{end}"
+                    );
+                    assert_eq!(editor.last_search_match().unwrap().len, 2);
+                    assert_eq!(editor.search_direction(), direction);
+                    assert_eq!(editor.search_uses_block(), end != 128);
+                    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+                    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+                }
+                assert_eq!(
+                    finish_instruction_search(&mut editor),
+                    Some(SearchProgress::NotFound)
+                );
+                assert_eq!(logical(editor.document_mut()), bytes);
+            }
+        }
+    }
+}
+
 #[test]
 fn instruction_search_reassembles_x86_relative_targets_at_each_candidate_address() {
     use instructions::DecodeMode;
@@ -2156,15 +2219,6 @@ fn instruction_search_keeps_the_selected_near_branch_past_short_range() {
             candidate: 0,
         },
     ];
-    let finish = |editor: &mut Editor<MemorySource>| {
-        for _ in 0..512 {
-            let progress = editor.step_search(1024).unwrap();
-            if !matches!(progress, Some(SearchProgress::Pending { .. })) {
-                return progress;
-            }
-        }
-        panic!("instruction search did not settle");
-    };
     for (direction, start, hits) in [
         (SearchDirection::Forward, 0, [8, 0x100]),
         (SearchDirection::Backward, 0x10a, [0x100, 8]),
@@ -2179,14 +2233,17 @@ fn instruction_search_keeps_the_selected_near_branch_past_short_range() {
             editor.start_search(request);
             for hit in hits {
                 assert_eq!(
-                    finish(&mut editor),
+                    finish_instruction_search(&mut editor),
                     Some(SearchProgress::Found(offset(hit))),
                     "{direction:?} {step:?}"
                 );
                 assert_eq!(editor.last_search_match().unwrap().len, 7);
                 assert_eq!(editor.repeat_search(), SearchRepeat::Started);
             }
-            assert_eq!(finish(&mut editor), Some(SearchProgress::NotFound));
+            assert_eq!(
+                finish_instruction_search(&mut editor),
+                Some(SearchProgress::NotFound)
+            );
         }
     }
 }

@@ -388,6 +388,16 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
+// Both F2 and F7 center the encoding list below the document title.
+pub(super) fn assembly_area(area: Rect) -> Rect {
+    Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    )
+}
+
 pub(super) fn render_assembly(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -395,12 +405,7 @@ pub(super) fn render_assembly(
     select: bool,
     history: &History<String>,
 ) {
-    let area = Rect::new(
-        area.x,
-        area.y.saturating_add(1),
-        area.width,
-        area.height.saturating_sub(1),
-    );
+    let area = assembly_area(area);
     if let Some(error) = &input.error {
         let content = dialog_surface(frame, area, 48, 5, "", ERROR_PANEL);
         if content.height > 0 {

@@ -494,7 +494,9 @@ to Search with the appended bytes. The generated examples confirmed
 enabled in 64-bit mode, both Windows builds opened the encoding list and
 appended `90` when the first row was confirmed. The paired Text run also
 matched the first visible line and match color and row before and after a
-repeat at 140 by 35. Other instruction families still need paired checks.
+repeat at 140 by 35. The [cross-mode replay](../evidence/search-cross-mode.md)
+compares both encodings of a register move, selection, the Hex prefill,
+scope and continuation in all three modes.
 
 A registered HIEW 8.63 Windows console at 100×30 used x86-32 Decode and
 three generated comparison rows. F7 Asm assembled `vcmpge_oqps xmm1,xmm2,xmm3`

@@ -1696,7 +1696,9 @@ pattern highlight. Editing hides the highlight. Changing bytes or reopening
 a file resets it.
 
 F4 switches between the file and a completed block. A match must fit entirely
-inside the selected range. Repeat uses the range captured at confirmation even
+inside the selected range. In the browser, Marked block only also applies to
+Instructions. Enter exact Hex bytes to choose an alternate encoding there.
+Repeat uses the range captured at confirmation even
 if the visible mark later changes. The engine allows up to 4,096 pattern bytes.
 A literal step reads at most 64 KiB, plus at most one byte for UTF-16 case
 comparison across a read boundary. Its prefix matcher is linear in the input
