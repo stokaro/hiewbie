@@ -19,6 +19,8 @@ mod macho_signature;
 #[path = "../../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 
+#[path = "address_presentation_tests.rs"]
+mod address_presentation;
 #[path = "header_reference_tests.rs"]
 mod header_reference;
 #[path = "logical_section_tests.rs"]
@@ -9184,9 +9186,10 @@ fn code_edit_restore_keys_leave_the_explicit_physical_branch_return_available() 
     assert!(ui.editor.is_editing());
 
     key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor().get(), 0x206);
     key(&mut ui, KeyCode::Backspace);
     assert!(!ui.editor.is_editing());
-    assert_eq!(ui.editor.cursor().get(), 0x207);
+    assert_eq!(ui.editor.cursor().get(), 0x206);
     key(&mut ui, KeyCode::Char('0'));
     assert_eq!(ui.editor.cursor().get(), 0x200);
     assert_eq!(bytes(&mut ui), original);

@@ -631,6 +631,10 @@ append, and a later change to its low digit records an overwrite. In one
 the edit indicator. The offset and Hex body were already unchanged, and the
 next sample and saved file matched the expected result.
 
+The [address and Base comparison](../evidence/base-address-domains.md)
+records the Decode byte shown after Escape and the next F3, including
+the candidate mismatch and corrected native replay.
+
 The [paired access-token replay](../evidence/hiew-8.63-windows-access-tokens.json)
 compares licensed HIEW 8.63 and hiewbie at 80×25 and 100×35. Both start at
 `FRO`, show `FRI` for the insertion preference, and show `FWO` on the first
