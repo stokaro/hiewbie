@@ -218,7 +218,7 @@ jobs:
         if: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
         run: cargo test --locked -p hiewbie --test persistence -- --ignored --exact windows::windows_sparse_save_keeps_holes_beyond_four_gib
       - name: Run HEM modules through the 32-bit helper
-        if: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
+        if: ${{ endsWith(matrix.target, '-pc-windows-msvc') }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -284,10 +284,10 @@ jobs:
           cargo test --locked -p hiewbie --test hem_cli
           if ($LASTEXITCODE -ne 0) { throw 'The HEM fixture tests failed with the debug helper.' }
       - name: Retain the native-link HEM fixture after a failure
-        if: ${{ failure() && matrix.target == 'x86_64-pc-windows-msvc' }}
+        if: ${{ failure() && endsWith(matrix.target, '-pc-windows-msvc') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hem-fixture-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hem-fixture-failure-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll
           if-no-files-found: error
           retention-days: 3
