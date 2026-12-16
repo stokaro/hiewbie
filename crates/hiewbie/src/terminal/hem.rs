@@ -33,7 +33,7 @@ use sha2::{Digest, Sha256};
 
 use super::field::TextField;
 use super::modal_keys::NamedKey;
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
+use super::render::{ERROR_PANEL, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Ui, UiAction, escaped_text};
 use crate::clipboard;
 use crate::hem_labels::{Colored, Label};
@@ -2163,6 +2163,62 @@ fn render_menu(
     }
 }
 
+/// A HEM Message is an answer prompt, not a generic extension notification.
+/// The licensed HIEW 8.63 PE Entrypoint Here observation shows a compact red
+/// window with the module name and its literal `[y/n]` choices.
+fn render_message(frame: &mut Frame<'_>, area: Rect, title: &str, text: &str, error: Option<&str>) {
+    let lines: Vec<String> = text.lines().take(DIALOG_LINES).map(escaped_text).collect();
+    let content_width = lines
+        .iter()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0)
+        .max(escaped_text(title).chars().count());
+    let outer_width = u16::try_from(content_width.saturating_add(8))
+        .unwrap_or(u16::MAX)
+        .max(42)
+        .min(area.width);
+    let outer_height = u16::try_from(
+        lines
+            .len()
+            .max(1)
+            .saturating_add(4 + usize::from(error.is_some())),
+    )
+    .unwrap_or(u16::MAX)
+    .min(area.height.saturating_sub(2));
+    let surface = dialog_surface_layout(
+        frame,
+        area,
+        outer_width,
+        outer_height,
+        ratatui::text::Line::from(format!(" {} ", escaped_text(title))).centered(),
+        ERROR_PANEL,
+    );
+    let body = surface.content;
+    for (index, line) in lines.iter().enumerate() {
+        frame.render_widget(
+            Paragraph::new(line.as_str()).centered().style(ERROR_PANEL),
+            row(body, index as u16),
+        );
+    }
+    if let Some(error) = error {
+        frame.render_widget(
+            Paragraph::new(escaped_text(error))
+                .centered()
+                .style(ERROR_PANEL),
+            row(body, lines.len() as u16),
+        );
+    }
+}
+
+fn message_title<'a>(title: &'a str, short_name: &'a str) -> &'a str {
+    if title.trim().is_empty() {
+        short_name
+    } else {
+        title
+    }
+}
+
 /// Draws the dialog of a module over the catalog.
 pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, error: Option<&str>) {
     if let HemDialog::Running(run) = dialog
@@ -2176,6 +2232,14 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
         }) = &run.asking
     {
         render_menu(frame, area, title, lines, *width, *selected, error);
+        return;
+    }
+    if let HemDialog::Running(run) = dialog
+        && !run.lends_console()
+        && let Some(Asking::Message { title, text }) = &run.asking
+    {
+        let title = message_title(title, &run.session.module.short_name);
+        render_message(frame, area, title, text, error);
         return;
     }
     let mut body_lines: Vec<(String, bool)> = Vec::new();
@@ -2312,12 +2376,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 let footer = "Esc again stops the module; its writes are discarded";
                 (run.name.clone(), footer.to_owned())
             }
-            Some(Asking::Message { title, text }) => {
-                for line in text.lines() {
-                    body_lines.push((escaped_text(line), false));
-                }
-                (title.clone(), "Enter | Esc".to_owned())
-            }
+            Some(Asking::Message { .. }) => return,
             Some(Asking::Window { title, lines, keys }) => {
                 let (_, shown) = lines_window(lines, 0);
                 body_lines.extend(shown.iter().map(|line| (escaped_text(line), false)));
@@ -2470,6 +2529,61 @@ mod tests {
     use hiewbie_core::{Document, Editor, FileOffset, MemorySource};
     use hiewbie_hem::abi::KeyRow;
     use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn module_message_shows_original_choices_on_a_red_surface() {
+        let mut message = Asking::new(Request::Message {
+            title: String::new(),
+            text: "Do set entrypoint here ? [y/n]".into(),
+        })
+        .unwrap();
+        assert_eq!(message_title("", "PE EP Here"), "PE EP Here");
+        assert_eq!(
+            message
+                .key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE))
+                .unwrap(),
+            Some(Reply::Status(i32::from(b'Y')))
+        );
+        assert_eq!(
+            message
+                .key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE))
+                .unwrap(),
+            Some(Reply::Status(i32::from(b'N')))
+        );
+
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal
+            .draw(|frame| {
+                frame.render_widget(Paragraph::new("status"), Rect::new(0, 0, 80, 1));
+                frame.render_widget(Paragraph::new("functions"), Rect::new(0, 24, 80, 1));
+                render_message(
+                    frame,
+                    frame.area(),
+                    message_title("", "PE EP Here"),
+                    "Do set entrypoint here ? [y/n]",
+                    None,
+                );
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let row_text = |y| {
+            (0..80)
+                .map(|x| buffer[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        };
+        assert_eq!(buffer[(0, 0)].symbol(), "s");
+        assert_eq!(buffer[(0, 24)].symbol(), "f");
+        assert!((1..24).any(|y| row_text(y).contains("PE EP Here")));
+        let prompt_row = (1..24)
+            .find(|&y| row_text(y).contains("Do set entrypoint here ? [y/n]"))
+            .expect("the module choices are visible");
+        let prompt_column = row_text(prompt_row).find("Do set entrypoint").unwrap();
+        assert_eq!(buffer[(prompt_column as u16, prompt_row)].bg, Color::Red);
+        assert_eq!(buffer[(20, prompt_row)].bg, Color::Red);
+        assert_ne!(buffer[(10, prompt_row)].bg, Color::Red);
+        assert_ne!(buffer[(70, prompt_row)].bg, Color::Red);
+        assert!(!(1..24).any(|y| row_text(y).contains("Enter | Esc")));
+    }
 
     #[test]
     fn module_function_bar_shows_hashes_copy_actions() {
