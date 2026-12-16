@@ -198,7 +198,9 @@ def actions(licensed: dict, outcome: str, fixture: bool = False) -> list[str]:
         marker = "Enter Xor mask" if licensed["module"] == "XorBlock" else "Do set entrypoint here ? [y/n]"
         result += ["WaitFor=" + marker, *keys[pos + 2:]]
     if outcome == "cancel":
-        return [*result, "WaitFor=the document is unchanged"]
+        # Both originals leave a native helper notice in the result dialog.
+        # Dismiss it only after the module has returned without an edit.
+        return [*result, "WaitFor=: Completed", "Escape", "WaitFor=the document is unchanged"]
     result += ["WaitFor=Proposed edit", "F5", "WaitFor=Staged ", "Ctrl+Z"]
     if outcome == "redo":
         result.append("Ctrl+Y")
@@ -209,6 +211,7 @@ def check_console(frames: dict, keys: list[str], proposal: dict | None) -> None:
     require(frames["exit_code"] == 0 and not frames["forced_termination"], "unclean editor exit")
     snapshots = frames["frames"]
     require([row["action"] for row in snapshots] == ["Initial", *keys], "incomplete console replay")
+    require("Using built-in settings" not in snapshots[0]["screen"], "replay settings were rejected")
     for frame in snapshots:
         marker = frame["action"].removeprefix("WaitFor=")
         if frame["action"].startswith("WaitFor="):
@@ -221,6 +224,12 @@ def check_console(frames: dict, keys: list[str], proposal: dict | None) -> None:
         require(not reviews, "unexpected edit review after denial or cancellation")
 
 
+def replay_ini(licensed: dict) -> str:
+    mode = licensed["start_mode"]
+    require(mode in ("Hex", "Code"), "unexpected reference start mode")
+    return f"[HiewIni 5.03]\nKbdFlush=Off\nStartMode={mode}\n"
+
+
 def f11(directory: Path, files: dict[str, bytes], name: str, module: bytes,
         licensed: dict, proposal: dict | None, before: bytes, after: bytes, outcome: str) -> None:
     work = directory / outcome
@@ -231,7 +240,7 @@ def f11(directory: Path, files: dict[str, bytes], name: str, module: bytes,
     (work / "Hem" / name).write_bytes(module)
     path = work / licensed["input"]
     path.write_bytes(before)
-    (work / "hiew.ini").write_text(f"KbdFlush=Off\nStartMode={licensed['start_mode']}\n", encoding="ascii")
+    (work / "hiew.ini").write_text(replay_ini(licensed), encoding="ascii")
     keys = actions(licensed, outcome, name == "fixture.hem")
     env = environment(work)
     env.update(REPLAY_INPUT=path.name, REPLAY_KEYS=",".join(keys), REPLAY_SCRIPTS=str(ROOT / "scripts"))
@@ -239,10 +248,13 @@ def f11(directory: Path, files: dict[str, bytes], name: str, module: bytes,
     no_helper()
     if run.returncode:
         # Keep raw frames and the trace private. Only print known checkpoint names.
-        trace = (work / "console.vt").read_bytes()
+        vt = work / "console.vt"
+        trace = vt.read_bytes() if vt.exists() else b""
+        if b"Using built-in settings" in trace:
+            print("The editor rejected the replay INI file.", flush=True)
         for key in keys:
-            if key.startswith("WaitFor=") and key[8:].encode() in trace:
-                print(f"Trace contains {key}", flush=True)
+            if key.startswith("WaitFor=") and f"Missing console checkpoint '{key[8:]}'".encode() in trace:
+                print(f"Missing checkpoint: {key[8:]}", flush=True)
         raise ValueError(f"{name} F11 {outcome} failed in ConPTY")
     frames = json.loads((work / "frames.json").read_bytes())
     check_console(frames, keys, proposal if outcome in ("undo", "redo") else None)

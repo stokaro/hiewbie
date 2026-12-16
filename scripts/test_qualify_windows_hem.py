@@ -113,13 +113,24 @@ class WindowsHemQualification(unittest.TestCase):
             self.assertEqual(deny[-2:], ["F8", "WaitFor=not loaded"])
             self.assertNotIn("F9", deny)
             if not self.helper[case]["report"].get("proposed_edit"):
-                self.assertNotIn("F9", replay.actions(row, "cancel"))
+                canceled = replay.actions(row, "cancel")
+                self.assertEqual(canceled[-3:], ["WaitFor=: Completed", "Escape",
+                                                "WaitFor=the document is unchanged"])
+                self.assertNotIn("F9", canceled)
                 continue
             undo = replay.actions(row, "undo")
             redo = replay.actions(row, "redo")
             self.assertEqual(undo[-2:], ["Ctrl+Z", "F9"])
             self.assertEqual(redo[-3:], ["Ctrl+Z", "Ctrl+Y", "F9"])
             self.assertLess(redo.index("WaitFor=F5 run once"), redo.index("WaitFor=Proposed edit"))
+
+    def test_f11_supplies_a_versioned_ini_with_the_reference_start_mode(self):
+        for case, mode in (("xor-cancel", "Hex"), ("pe-entry-declined", "Code")):
+            with self.subTest(case=case):
+                ini = replay.replay_ini(self.licensed[case])
+                self.assertEqual(ini.splitlines(), ["[HiewIni 5.03]", "KbdFlush=Off", "StartMode=" + mode])
+        with self.assertRaisesRegex(ValueError, "start mode"):
+            replay.replay_ini({"start_mode": "unexpected"})
 
     def test_wrong_cli_reply_and_failed_or_incomplete_f11_sessions_are_rejected(self):
         expected = self.helper["pe-entry"]["report"]
@@ -134,6 +145,10 @@ class WindowsHemQualification(unittest.TestCase):
             {"action": keys[0], "screen": "Proposed edit: " + proposal["summary"] + " F5 apply the edit"},
         ]}
         replay.check_console(report, keys, proposal)
+        fallback = copy.deepcopy(report)
+        fallback["frames"][0]["screen"] = "Invalid configuration. Using built-in settings"
+        with self.assertRaisesRegex(ValueError, "settings"):
+            replay.check_console(fallback, keys, proposal)
         for override in ({"exit_code": 1}, {"forced_termination": True}, {"frames": []}):
             with self.assertRaises(ValueError):
                 replay.check_console(report | override, keys, proposal)
