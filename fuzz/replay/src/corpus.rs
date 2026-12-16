@@ -717,27 +717,32 @@ pub fn seeds() -> Vec<Seed> {
     let mut input = vec![0, 0];
     input.extend_from_slice(&operations);
     add(Target::EditCommands, "empty-edit-transaction", input);
-    let mut input = vec![0, 1, b'A'];
-    for operation in [
-        [0, 0, 0],    // Begin editing.
-        [2, b'B', 0], // Write the last byte and move to EOF.
-        [2, b'C', 0], // Reject overwrite at EOF.
-        [3, 0, 0],    // Reject restore at EOF.
-        [4, 0, 0],    // Undo without moving the cursor.
-        [5, 0, 0],    // Redo without moving the cursor.
-        [8, 0, 0],    // Restore the last byte from EOF.
-        [2, b'D', 0], // Move to EOF again.
-        [11, 1, 0],   // Switch to Text and select the last byte.
-        [11, 0, 0],   // Switch back to Hex.
-        [2, b'E', 0],
-        [1, 0, 0], // Discard and select the last byte.
-        [0, 0, 0],
-        [2, b'F', 0],
-        [9, 1, 0], // Complete a save and select the last byte.
-    ] {
-        input.extend_from_slice(&operation);
+    for (mode, name) in [(0, "hex-eof-cursor"), (2, "decode-eof-cursor")] {
+        let mut input = vec![0, 1, b'A'];
+        if mode != 0 {
+            input.extend_from_slice(&[11, mode, 0]);
+        }
+        for operation in [
+            [0, 0, 0],     // Begin editing.
+            [2, b'B', 0],  // Write the last byte and move to EOF.
+            [2, b'C', 0],  // Reject overwrite at EOF.
+            [3, 0, 0],     // Reject restore at EOF.
+            [4, 0, 0],     // Undo without moving the cursor.
+            [5, 0, 0],     // Redo without moving the cursor.
+            [8, 0, 0],     // Restore the last byte from EOF.
+            [2, b'D', 0],  // Move to EOF again.
+            [11, 1, 0],    // Switch to Text and select the last byte.
+            [11, mode, 0], // Return to the byte view.
+            [2, b'E', 0],
+            [1, 0, 0], // Discard and select the last byte.
+            [0, 0, 0],
+            [2, b'F', 0],
+            [9, 1, 0], // Complete a save and select the last byte.
+        ] {
+            input.extend_from_slice(&operation);
+        }
+        add(Target::EditCommands, name, input);
     }
-    add(Target::EditCommands, "hex-eof-cursor", input);
     for (name, operations) in structure_edit_seeds() {
         let mut input = vec![2, 12];
         input.extend_from_slice(b"abcdefghijkl");
