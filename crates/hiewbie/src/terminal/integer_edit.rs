@@ -49,8 +49,8 @@ const VALUE_KEYS: &[Binding<Function>] = &[
 ];
 const BITS_KEYS: &[Binding<Function>] = &[
     HELP,
-    Binding::new(2, "Not", Function::Toggle).documented("Invert the selected bit"),
-    Binding::new(3, "Undo", Function::Restore).documented("Restore the selected bit"),
+    Binding::new(2, "Not", Function::Toggle).documented("Invert the selected bit and advance"),
+    Binding::new(3, "Undo", Function::Restore).documented("Restore the selected bit and advance"),
     Binding::new(9, "Update", Function::Update).documented("Apply the bits to the pending edit"),
 ];
 
@@ -62,7 +62,7 @@ impl IntegerPanel {
                 value,
             }
         } else {
-            Draft::Value(TextField::integer(&format!(
+            Draft::Value(TextField::fixed_integer(&format!(
                 "{value:0width$X}",
                 width = target.width.bytes() * 2
             )))
@@ -102,8 +102,14 @@ impl IntegerPanel {
                     (KeyCode::Right, _) => *cursor = (*cursor + 1).min(bits - 1),
                     (KeyCode::Home, _) => *cursor = 0,
                     (KeyCode::End, _) => *cursor = bits - 1,
-                    (_, Some(Function::Toggle)) => *value ^= mask,
-                    (_, Some(Function::Restore)) => *value = (*value & !mask) | (*initial & mask),
+                    (_, Some(Function::Toggle)) => {
+                        *value ^= mask;
+                        *cursor = (*cursor + 1).min(bits - 1);
+                    }
+                    (_, Some(Function::Restore)) => {
+                        *value = (*value & !mask) | (*initial & mask);
+                        *cursor = (*cursor + 1).min(bits - 1);
+                    }
                     (KeyCode::Backspace, _) if *cursor > 0 => {
                         let previous = mask << 1;
                         *cursor -= 1;
@@ -117,6 +123,14 @@ impl IntegerPanel {
                 }
             }
             Draft::Value(field) => {
+                if let KeyCode::Char(ch) = key.code
+                    && !ch.is_ascii_hexdigit()
+                    && !matches!(ch, '-' | '+' | 't' | 'T' | 'x' | 'X')
+                    && !is_control_char(key, 'u')
+                    && !super::field::toggles_insert(key)
+                {
+                    return;
+                }
                 match field.edit(key) {
                     Ok(true) => self.error = None,
                     Ok(false) => {}
@@ -196,32 +210,52 @@ impl IntegerPanel {
             Draft::Value(_) => format!("{bits} bits {order}   Hex or decimal with t"),
         };
         frame.render_widget(Paragraph::new(detail).style(PANEL), row(body, 0));
-        let field = row(body, 1);
+        let field_row = (body.height / 2).max(1);
+        let mut field = row(body, field_row);
         match &self.draft {
             Draft::Bits { value, .. } => {
-                let first = self.cursor.saturating_sub(usize::from(field.width - 1));
-                let text = format!("{value:0bits$b}");
-                frame.render_widget(
-                    Paragraph::new(&text[first..]).style(ACTIVE_SEARCH_FIELD),
+                // All widths share a right edge twelve cells past center.
+                let groups = self.target.width.bytes();
+                let digits = format!("{value:0bits$b}");
+                let mut text = String::with_capacity(bits + groups - 1);
+                for i in 0..groups {
+                    if i != 0 {
+                        text.push(' ');
+                    }
+                    text.push_str(&digits[i * 8..i * 8 + 8]);
+                }
+                let end = (body.width / 2 + 12).min(body.width);
+                field.width = end.min(text.len() as u16);
+                field.x += end - field.width;
+                super::render::render_edit_field(
+                    frame,
                     field,
+                    &text,
+                    Some(self.cursor + self.cursor / 8),
+                    ACTIVE_SEARCH_FIELD,
+                    false,
                 );
-                frame.set_cursor_position((field.x + (self.cursor - first) as u16, field.y));
             }
             Draft::Value(input) => {
+                field.width = body.width.min(if bits == 32 { 11 } else { 22 });
+                field.x += (body.width - field.width) / 2;
                 super::render::render_edit_field(
                     frame,
                     field,
                     &input.text(),
                     input.active_caret(),
                     ACTIVE_SEARCH_FIELD,
-                    false,
+                    true,
                 );
             }
         }
         if let Some(error) = &self.error
-            && body.height > 2
+            && body.height > field_row + 1
         {
-            frame.render_widget(Paragraph::new(error.as_str()).style(PANEL), row(body, 2));
+            frame.render_widget(
+                Paragraph::new(error.as_str()).style(PANEL),
+                row(body, field_row + 1),
+            );
         }
         if let Draft::Value(input) = &self.draft
             && let Some(index) = self.history_index()
@@ -311,6 +345,7 @@ impl<S: ByteSource> Ui<S> {
                 Draft::Bits { value, .. } => Ok(*value),
                 Draft::Value(field) => input.target.width.parse(&field.text()),
             };
+            let low = self.hex_caret_on_low_digit();
             let result = value.and_then(|value| {
                 self.dispatch_checked(Command::WriteInteger {
                     target: input.target,
@@ -319,6 +354,23 @@ impl<S: ByteSource> Ui<S> {
             });
             match result {
                 Ok(_) => {
+                    // Only accepting a panel advances the Hex caret. A direct
+                    // write-integer command has an independent explicit target.
+                    // A no-op overwrite cannot consume a separate insert draft.
+                    if !(self.editor.is_inserting() && self.pending_nibble.is_some()) {
+                        let end = input
+                            .target
+                            .offset
+                            .get()
+                            .saturating_add(input.target.width.bytes() as u64);
+                        self.clear_hex_entry();
+                        self.dispatch(if end == self.editor.document().len() {
+                            Command::GotoHexEof
+                        } else {
+                            Command::Goto(hiewbie_core::FileOffset::new(end))
+                        });
+                        self.pointed_low_nibble = low && !self.editor.is_inserting();
+                    }
                     if let Draft::Value(field) = &input.draft
                         && let Some(index) = history_index
                     {

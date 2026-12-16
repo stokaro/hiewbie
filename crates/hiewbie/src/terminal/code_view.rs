@@ -89,7 +89,8 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
         self.mouse_map.begin(body);
         let length = self.editor.document().len();
-        if self.reopen_required || length == 0 {
+        let eof = self.editor.is_editing() && self.editor.cursor().get() == length;
+        if self.reopen_required || (length == 0 && !eof) {
             let text = if self.reopen_required {
                 "<file was replaced; exit and reopen before analysis>".into()
             } else {
@@ -356,6 +357,16 @@ impl<S: ByteSource> Ui<S> {
             spans.extend(instruction);
             lines.push(Line::from(spans));
         }
+        if eof {
+            let address = display_address(base.apply(length), ' ', wide_row);
+            lines.push(Line::from(format!(" {address}: ")));
+            if self.editing_caret_visible() {
+                caret = Some((
+                    op_column + usize::from(self.hex_caret_on_low_digit()),
+                    rows.len(),
+                ));
+            }
+        }
         if let Some((x, y)) = caret {
             set_body_caret(frame, body, x, y);
         }
@@ -365,7 +376,7 @@ impl<S: ByteSource> Ui<S> {
             selected_line: rows
                 .iter()
                 .position(|row| code_row_contains(row, cursor))
-                .unwrap_or(0),
+                .unwrap_or(if eof { rows.len() } else { 0 }),
         };
         frame.render_widget(Paragraph::new(lines).style(BYTE_BODY), body);
         self.render_scrollbar(frame, body, self.top, length, end.saturating_sub(self.top));
@@ -379,7 +390,13 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .code_viewport(FileOffset::new(self.top), self.visible_rows)?;
         let mut end = code_window_end(&rows);
-        if self.top != cursor.get() && cursor.get() >= end {
+        let eof = self.editor.is_editing() && cursor.get() == self.editor.document().len();
+        if eof && end == cursor.get() {
+            if rows.len() == self.visible_rows && !rows.is_empty() {
+                rows.remove(0);
+                self.top = rows.first().map_or(end, |row| row.offset.get());
+            }
+        } else if self.top != cursor.get() && cursor.get() >= end {
             self.top = cursor.get();
             rows = self.editor.code_viewport(cursor, self.visible_rows)?;
             end = code_window_end(&rows);

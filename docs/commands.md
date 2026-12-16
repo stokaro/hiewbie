@@ -206,13 +206,12 @@ the Search keys until that history closes. In Block Export, enter the
 output filename directly. The Files slot is dim because that dialog cannot
 open a destination picker.
 
-Edit F3 and Backspace use the shared source-byte restore commands. In Hex
-overwrite, F3 advances to the next byte after a successful restore. Backspace
-restores the previous byte and preserves the active digit. At offset zero in
-Hex overwrite, Backspace preserves both the digit selection and any previewed
-high digit. At other offsets Hex overwrite keeps the current high digit,
-restores the previous source byte, and moves to its low digit in one undoable
-command. Insert and Decode cancel a previewed first digit on Backspace.
+In Hex and Decode overwrite, F3 restores the current source byte and advances.
+Backspace restores the previous byte and preserves the active digit. At offset
+zero it preserves the selection and any previewed high digit. At other offsets
+it keeps a typed high digit, restores the previous source byte and moves to
+its low digit in one undoable command. In Insert, Backspace cancels a previewed
+first digit.
 Restores participate in undo/redo history and use the transaction's source,
 rebased after each save. After a structural edit, they follow the
 original source offset of a surviving byte. An inserted byte gains a source
@@ -405,11 +404,11 @@ prevents replacement has a separate save restriction and can use Save Copy As.
 
 In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Typing then
 inserts a byte, Delete removes the byte at the cursor, and Ctrl+End reaches the
-insertion position at EOF. In Hex overwrite, Right from the last digit reaches
-EOF. Typing there appends one byte. A first hex digit initially supplies a zero
-low digit, and editing that low digit is a separate undoable change. Tab keeps
-an appended byte and switches input columns at its address. F9 preserves an
-EOF position and uses the saved bytes as the source for the next edit.
+insertion position at EOF. In Hex and Decode overwrite, Right from the last
+digit reaches EOF. Typing there appends one byte. A first hex digit initially
+supplies a zero low digit, and editing that low digit is a separate undoable
+change. In Hex, Tab keeps an appended byte and switches input columns at its
+address. F9 preserves EOF in Hex and uses saved bytes as the next edit source.
 In Hex and Code, Shift+F3 prompts for a hexadecimal
 count and an optional two-digit fill byte, which defaults to `00`. Shift+F2
 confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
@@ -570,10 +569,11 @@ order used by the native bindings. The shared integer command also accepts
 explicit big-endian order for other clients.
 
 In a bit editor, the highest-numbered bit is at the left. Move with Left/Right
-or Home/End. F2 inverts the current bit, F3 restores it to the value when the
-panel opened, and Backspace restores the previous bit and moves there. Typing
-0 or 1 sets the bit and advances within the field. The value editor starts with
-the current bit pattern in hex. Accept bare hex, a `0x` prefix, or decimal
+or Home/End. F2 inverts the current bit. F3 restores its value at panel entry.
+Both advance one bit and stop on the last bit. Backspace restores the previous
+bit and moves there. Typing 0 or 1 sets the bit and advances within the field.
+The value editor starts with the current bit pattern in hex. Typing replaces
+the prefill and then overwrites individual digits. Accept bare hex, a `0x` prefix, or decimal
 with the `t` suffix. A minus sign selects the signed range and writes the
 two's-complement bit pattern. The [Windows observation](reference/hiew-8.63.md#bit-and-fixed-width-integer-entry)
 covers high bits, bare hexadecimal, and a negative decimal value.
@@ -582,9 +582,12 @@ F9, Enter, or Ctrl+S stages the complete field as one undoable command. Press
 F9 from Hex edit to save the pending transaction. Esc closes the field without
 applying it. F1 opens contextual Help and closing it restores the active
 field and caret. Space on a selected Not, Undo, or Update row runs its
-dialog action. Update stages the draft in the transaction. Failed reads,
-invalid values, cancel, and no-op confirmations
-preserve any incomplete Hex nibble. A changed field clears that nibble.
+dialog action. In overwrite, the panel includes any typed high digit. Acceptance
+moves past the field in the same digit column, even for an unchanged value.
+An unchanged field leaves a separate Insert draft in place. Failed reads,
+invalid values and cancel preserve an incomplete Hex nibble. Explicit
+`edit.write-integer` commands keep the cursor at its original position.
+See the [field and caret replay](evidence/integer-edit-boundaries.md).
 
 The browser editor uses the same fixed-width parsing and write commands. In Hex
 edit the function bar opens the three bit fields. Alt+F3/F4 open the two value
@@ -1317,14 +1320,14 @@ movement or save, a source restore, or cancellation. If a source read fails
 while entering the second digit, retry from the same caret with the first
 digit still present.
 
-Right from the final byte in Hex view, or from its low digit in Hex overwrite,
-selects the blank position at EOF. Finishing the last byte or restoring it
-with F3 also moves the edit caret there. At EOF, Left returns to the previous
-digit or character cell, and edit Backspace restores the final source byte.
-An overwrite at EOF leaves the transaction unchanged. Switch to Insert to
-append. Goto expressions still require a backed byte for a nonempty file,
-and block ranges end at the last backed byte. Esc restores a starting EOF
-selection. After saving, the view returns to a backed byte.
+Right from the final byte in Hex view or from its low digit in Hex or Decode
+overwrite selects the blank position at EOF. Finishing the last byte or
+restoring it with F3 also moves the edit caret there. Left returns to the
+previous digit or character cell. Edit Backspace restores the final source
+byte. Typing a digit at EOF appends a byte to the transaction. Goto expressions
+still require a backed byte for a nonempty file, and block ranges end at the
+last backed byte. After saving, Hex can retain EOF. Decode view returns to
+a backed byte when one exists.
 
 ### Text view
 

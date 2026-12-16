@@ -72,10 +72,11 @@ impl Model {
                 }
                 self.replace(self.cursor, value);
                 let next = self.cursor + 1;
-                self.cursor = if self.mode == ViewMode::Hex {
-                    next
-                } else {
-                    next.min(self.last_byte())
+                // Text keeps a backed byte. Both binary edit views have an
+                // extra blank digit position immediately after the final byte.
+                self.cursor = match self.mode {
+                    ViewMode::Text => next.min(self.last_byte()),
+                    ViewMode::Hex | ViewMode::Code => next,
                 };
             }
             Command::RestoreByte => {

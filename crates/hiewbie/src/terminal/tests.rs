@@ -41,6 +41,8 @@ mod dyld;
 #[allow(dead_code)]
 mod nes_images;
 
+#[path = "edit_boundary_tests.rs"]
+mod edit_boundaries;
 #[path = "nes_tests.rs"]
 mod nes_tests;
 
@@ -876,6 +878,32 @@ fn hex_source_failure_preserves_the_caret_and_pending_bytes() {
     assert_eq!(&restored, b"\xF3BC");
     control(&mut ui, KeyCode::Char('z'));
     assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Esc);
+
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        ui.dispatch(Command::SetMode(mode));
+        ui.dispatch(Command::Goto(FileOffset::new(0)));
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "AAF");
+        let generation = ui.editor.document().generation();
+        fail.set(true);
+        key(&mut ui, KeyCode::Backspace);
+        assert!(ui.message.contains("Source read failed"));
+        assert_eq!(ui.editor.cursor().get(), 1);
+        assert_eq!(ui.pending_nibble, Some(15));
+        assert_eq!(ui.editor.document().generation(), generation);
+        assert!(ui.editor.document().is_dirty());
+        fail.set(false);
+        assert_eq!(bytes(&mut ui), [0xaa, b'B', b'C']);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(bytes(&mut ui), [b'A', 0xf2, b'C']);
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert!(ui.hex_caret_on_low_digit());
+        control(&mut ui, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut ui), [0xaa, b'B', b'C']);
+        key(&mut ui, KeyCode::Esc);
+        assert_unchanged(&mut ui, b"ABC");
+    }
 }
 
 #[test]
@@ -2105,33 +2133,36 @@ fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let caret = terminal.get_cursor_position().unwrap();
-    let initial_caret = caret;
     let field = &terminal.backend().buffer()[(caret.x, caret.y)];
     assert_eq!(field.symbol(), "0");
     assert_eq!(field.bg, ratatui::style::Color::Cyan);
     let initial = screen(&mut ui, 80, 25);
     assert!(initial.contains("Word bits"));
-    assert!(initial.contains("16 bits LE   0201h   Bit 15"));
+    assert!(initial.contains("16 bits LE   02A1h   Bit 15"));
     assert!(initial.contains('╔') && initial.contains('╝'));
     assert!(initial.contains("Not") && initial.contains("Update"));
 
     key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
+    assert!(screen(&mut ui, 80, 25).contains("82A1h   Bit 14"));
     assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Left);
     key(&mut ui, KeyCode::F(3));
-    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
+    assert!(screen(&mut ui, 80, 25).contains("02A1h   Bit 14"));
+    key(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::F(2));
-    key(&mut ui, KeyCode::Right);
     key(&mut ui, KeyCode::Backspace);
-    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
+    assert!(screen(&mut ui, 80, 25).contains("02A1h   Bit 15"));
     key(&mut ui, KeyCode::F(2));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let initial_caret = terminal.get_cursor_position().unwrap();
+    assert_eq!(initial_caret.x, caret.x + 1);
     key(&mut ui, KeyCode::F(1));
     assert!(!ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("[BitsEdit]"));
     key(&mut ui, KeyCode::Esc);
     terminal.draw(|frame| ui.render(frame)).unwrap();
     assert_eq!(terminal.get_cursor_position().unwrap(), initial_caret);
-    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
+    assert!(screen(&mut ui, 80, 25).contains("82A1h   Bit 14"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, Some(10));
     assert!(ui.has_input_caret());
@@ -2141,13 +2172,13 @@ fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
     key(&mut ui, KeyCode::F(2));
     assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
-    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), [0xa1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
     assert!(ui.pending_nibble.is_none());
     control(&mut ui, KeyCode::Char('z'));
     assert_eq!(bytes(&mut ui), original);
     control(&mut ui, KeyCode::Char('y'));
-    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
+    assert_eq!(bytes(&mut ui), [0xa1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
 }
 
@@ -2158,7 +2189,7 @@ fn integer_help_runs_bit_actions_and_value_update_without_saving() {
     let mut fallback = ui(&fixture);
     for terminal in [&mut physical, &mut fallback] {
         key(terminal, KeyCode::F(3));
-        type_text(terminal, "A");
+        type_text(terminal, "9");
         key(terminal, KeyCode::F(4));
     }
 
@@ -2190,7 +2221,7 @@ fn integer_help_runs_bit_actions_and_value_update_without_saving() {
         assert!(fallback.editor.is_editing());
         assert_eq!(bytes(&mut fallback), bytes(&mut physical));
     }
-    assert_eq!(bytes(&mut fallback), [0x81, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(bytes(&mut fallback), [0x31, 2, 3, 4, 5, 6, 7, 8]);
     assert_eq!(fallback.editor.document().generation(), 1);
 
     for terminal in [&mut physical, &mut fallback] {
@@ -2199,13 +2230,13 @@ fn integer_help_runs_bit_actions_and_value_update_without_saving() {
     }
     key(&mut physical, KeyCode::Enter);
     run_help(&mut fallback, 1, "Apply this value to the pending edit");
-    assert_eq!(bytes(&mut fallback), [0xfe, 0, 0, 0, 5, 6, 7, 8]);
+    assert_eq!(bytes(&mut fallback), [0x31, 0xfe, 0, 0, 0, 6, 7, 8]);
     assert_eq!(bytes(&mut fallback), bytes(&mut physical));
     assert_eq!(fallback.editor.document().generation(), 2);
     assert!(fallback.editor.is_editing());
     assert!(fallback.dialog.is_none());
     control(&mut fallback, KeyCode::Char('z'));
-    assert_eq!(bytes(&mut fallback), [0x81, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(bytes(&mut fallback), [0x31, 2, 3, 4, 5, 6, 7, 8]);
     assert_eq!(key(&mut fallback, KeyCode::F(9)), UiAction::Save);
 }
 
@@ -2291,6 +2322,8 @@ fn typed_integer_field_pastes_safely_and_recalls_only_the_same_width() {
     updated[..4].copy_from_slice(&0x1a_u32.to_le_bytes());
     assert_eq!(bytes(&mut ui), updated);
 
+    assert_eq!(ui.editor.cursor().get(), 4);
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
     ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
     key(&mut ui, KeyCode::PageDown);
     assert!(ui.has_input_caret());
@@ -14652,7 +14685,7 @@ fn integer_catalog_and_shortcuts_preserve_the_pending_digit_until_a_write() {
 
     index_command(&mut catalog, "edit.write-integer");
     control(&mut catalog, KeyCode::Char('u'));
-    catalog.paste(r#"{"offset":0,"width":"byte","order":"little","value":193}"#);
+    catalog.paste(r#"{"offset":0,"width":"byte","order":"little","value":33}"#);
     key(&mut catalog, KeyCode::Enter);
     key(&mut physical, KeyCode::F(4));
     key(&mut physical, KeyCode::F(2));
@@ -14663,12 +14696,15 @@ fn integer_catalog_and_shortcuts_preserve_the_pending_digit_until_a_write() {
         .dispatch_named(
             "edit.write-integer",
             serde_json::json!({
-                "offset": 0, "width": "byte", "order": "little", "value": 193
+                "offset": 0, "width": "byte", "order": "little", "value": 33
             })
             .as_object()
             .unwrap(),
         )
         .unwrap();
+    // The panel advances past its field. Explicit-target writes do not move.
+    assert_eq!(physical.editor.cursor().get(), 1);
+    assert_eq!(catalog.editor.cursor(), headless.cursor());
     for terminal in [&mut physical, &mut catalog] {
         assert_eq!(terminal.pending_nibble, None);
         assert!(terminal.dialog.is_none());
@@ -14677,8 +14713,7 @@ fn integer_catalog_and_shortcuts_preserve_the_pending_digit_until_a_write() {
             terminal.editor.document().generation(),
             headless.document().generation()
         );
-        assert_eq!(terminal.editor.cursor(), headless.cursor());
-        assert_eq!(bytes(terminal), b"\xC1BCDEFGH");
+        assert_eq!(bytes(terminal), b"\x21BCDEFGH");
         control(terminal, KeyCode::Char('z'));
         assert_eq!(bytes(terminal), original);
     }

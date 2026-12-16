@@ -195,7 +195,7 @@ The remaining analysis and parity requirements stay in
 
 | Command | Baseline behavior | Refined hiewbie behavior and evidence |
 | --- | --- | --- |
-| Edit Backspace | Moves left and leaves the edited byte changed | Restore the preceding byte from the transaction's source, then move there. Hex overwrite retains a pending high digit (see the registered observation below). Documented: `hiew8.hlp`, `[HexEdit]`, line 337. |
+| Edit Backspace | Moves left and leaves the edited byte changed | Restore the preceding byte from the transaction's source, then move there. Hex and Decode overwrite retain a pending high digit (see the registered observation below). Documented: `hiew8.hlp`, `[HexEdit]`, line 337. |
 | Edit F3 | Reports byte restore as unavailable | Restore the byte at the cursor to its source value, preserving other edits. Documented: `[HexEdit]`, line 323. |
 | View F4 | Shares Enter's immediate mode cycle | Hiewbie implements an explicit Text/Hex/Code chooser using the shared `view.set-mode` command; Enter cycles all three. Observed Hiew 8.63 opens a centered Text/Hex/Decode chooser with the current mode selected and F1-F4 shortcuts for Text/Hex/Decode/Next. |
 | View Shift+F7 | Rejected as an unsupported modified key | Invoke the same repeat-search path as Ctrl+Enter and Ctrl+R. Documented: `[Text]`, line 232; `[Hex]`, line 295. Original search continuation semantics remain a separate gap. |
@@ -207,11 +207,11 @@ on the wrong byte. Hiewbie keeps Ctrl+Z/Y as additive command-history operations
 restores themselves are undoable. A successful save establishes a new source
 baseline for later transactions.
 
-The hiewbie boundary policy is explicit: previous-byte restore at offset zero is
-a no-op; a source read failure changes neither bytes, history, nor cursor. The
-exact original offset-zero, nibble, buffer-boundary and cursor behavior still
-needs observation. Code is available in the chooser and uses the same byte
-transaction. In Code view, Backspace returns from a followed branch; in Code
+Previous-byte restore at offset zero is a no-op in hiewbie. A failed
+source read preserves bytes, history and cursor. The
+[boundary replay](../evidence/integer-edit-boundaries.md) separates registered
+digit and cursor observations from hiewbie read-window tests. Code is
+available in the chooser and uses the same byte transaction. In Code view, Backspace returns from a followed branch; in Code
 edit mode it restores the previous byte. Text editing remains a hiewbie addition
 rather than a verified original Text-mode command.
 
@@ -905,6 +905,10 @@ The required CryBlk/Crypt/CrySet workflows, including parameters, persistence,
 and range, are listed in [Crypt programs](../crypt.md).
 
 ### Bit and fixed-width integer entry
+
+The [integer and restore replay](../evidence/integer-edit-boundaries.md)
+adds intermediate drafts, cursor coordinates, error cases and return positions
+for both widths of value entry and all three bit fields.
 
 The Windows Server 2022 native console at 80×25 and 100×30 used a generated
 64-byte file containing 40h through 7Fh. In Hex edit, F4/F5/F6 opened byte,

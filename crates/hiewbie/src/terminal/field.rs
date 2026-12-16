@@ -261,6 +261,15 @@ impl TextField {
         Self::new(text, TextKind::Integer)
     }
 
+    /// Fixed-width value entry opens at the end of the selected number.
+    /// The first digit replaces it. Subsequent digits overwrite in place.
+    pub(super) fn fixed_integer(text: &str) -> Self {
+        let mut field = Self::integer(text);
+        field.input.insert = false;
+        field.input.move_to_end();
+        field
+    }
+
     pub(super) fn filter(text: &str) -> Self {
         Self::new(text, TextKind::Filter)
     }

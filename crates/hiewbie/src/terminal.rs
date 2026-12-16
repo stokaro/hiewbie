@@ -2482,6 +2482,14 @@ impl<S: ByteSource> Ui<S> {
                 target,
                 value,
             } => {
+                // Native integer panels are little endian. Include the visible
+                // high digit without committing it until the field is accepted.
+                let value = match self.pending_nibble {
+                    Some(high) if !self.editor.is_inserting() => {
+                        (value & !0xf0) | (u64::from(high) << 4)
+                    }
+                    _ => value,
+                };
                 self.dialog = Some(Dialog::Integer(Box::new(integer_edit::IntegerPanel::new(
                     kind, target, value,
                 ))));
@@ -3493,7 +3501,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             KeyCode::Backspace
-                if self.editor.mode() == ViewMode::Hex && self.hex_digit_navigation() =>
+                if self.editor.mode() != ViewMode::Text && self.hex_digit_navigation() =>
             {
                 self.restore_edit_byte(true)
             }
@@ -3514,14 +3522,14 @@ impl<S: ByteSource> Ui<S> {
 
     fn restore_edit_byte(&mut self, previous: bool) -> UiAction {
         if !previous
-            && self.editor.mode() == ViewMode::Hex
+            && self.editor.mode() != ViewMode::Text
             && !self.editor.is_inserting()
             && self.editor.cursor().get() == self.editor.document().len()
         {
             return UiAction::Continue;
         }
         let at_start = self.editor.cursor().get() == 0;
-        let hex_overwrite = self.editor.mode() == ViewMode::Hex && self.hex_digit_navigation();
+        let hex_overwrite = self.editor.mode() != ViewMode::Text && self.hex_digit_navigation();
         if previous && hex_overwrite && at_start {
             return UiAction::Continue;
         }
@@ -3543,10 +3551,8 @@ impl<S: ByteSource> Ui<S> {
                         "Previous byte restored; F9 saves; Esc discards"
                     });
                 } else {
-                    if self.editor.mode() == ViewMode::Hex && !self.editor.is_inserting() {
+                    if self.editor.mode() != ViewMode::Text && !self.editor.is_inserting() {
                         self.move_hex_byte(true);
-                    } else if self.editor.mode() == ViewMode::Code && !self.editor.is_inserting() {
-                        self.dispatch(Command::Move(1));
                     }
                     self.hint("Original byte restored; F9 saves; Esc discards");
                 }
@@ -3578,7 +3584,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn enter_character(&mut self, character: char) -> UiAction {
-        let extending_hex = self.editor.mode() == ViewMode::Hex
+        let extending_hex = self.editor.mode() != ViewMode::Text
             && !self.editor.is_inserting()
             && self.editor.cursor().get() == self.editor.document().len();
         match self.entry_column {
@@ -3587,6 +3593,9 @@ impl<S: ByteSource> Ui<S> {
                     return UiAction::Continue;
                 };
                 if extending_hex {
+                    if self.pointed_low_nibble {
+                        return self.append_hex_edit_byte(digit as u8, false);
+                    }
                     return self.append_hex_edit_byte((digit as u8) << 4, true);
                 }
                 let mut high = self.pending_nibble;

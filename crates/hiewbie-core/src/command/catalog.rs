@@ -637,7 +637,7 @@ command_catalog! {
         [] => Command::RestoreByte;
     Command::RestorePreviousByte => "edit.restore-previous-byte", "Restore the previous source byte and move back to it", Editor,
         [] => Command::RestorePreviousByte;
-    Command::RestorePreviousByteWithHighDigit(digit) => "edit.restore-previous-byte-with-high-digit", "Keep a high digit in Hex overwrite and restore the preceding source byte", Editor,
+    Command::RestorePreviousByteWithHighDigit(digit) => "edit.restore-previous-byte-with-high-digit", "Keep a high digit in Hex or Decode overwrite and restore the preceding source byte", Editor,
         [digit: u8 => digit] => Command::RestorePreviousByteWithHighDigit(digit);
     Command::Undo => "edit.undo", "Undo one pending byte edit", Editor,
         [] => Command::Undo;
@@ -693,7 +693,7 @@ command_catalog! {
         [delta: i64 => delta] => Command::Move(delta);
     Command::Goto(offset) => "navigate.goto", "Move to a raw file offset, clamped to the document", Editor,
         [offset: FileOffset => offset] => Command::Goto(offset);
-    Command::GotoHexEof => "navigate.hex-eof", "Select the position immediately after the last Hex byte", Editor,
+    Command::GotoHexEof => "navigate.hex-eof", "Select the position after the last byte in Hex or Decode edit", Editor,
         [] => Command::GotoHexEof;
     Command::GotoTextEof => "navigate.text-eof", "Select the empty row after the last Text byte", Editor,
         [] => Command::GotoTextEof;

@@ -80,7 +80,9 @@ impl<S: ByteSource> Ui<S> {
         let cursor = self.editor.cursor().get();
         let length = self.editor.document().len();
         if cursor == length {
-            if !forward && length != 0 {
+            if !forward && self.pointed_low_nibble {
+                self.pointed_low_nibble = false;
+            } else if !forward && length != 0 {
                 self.dispatch(Command::Move(-1));
                 self.pointed_low_nibble = true;
             }
@@ -105,7 +107,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn move_hex_byte(&mut self, forward: bool) -> UiAction {
-        if self.editor.mode() == hiewbie_core::ViewMode::Hex
+        if self.editor.mode() != hiewbie_core::ViewMode::Text
             && forward
             && self.editor.cursor().get().saturating_add(1) >= self.editor.document().len()
         {
