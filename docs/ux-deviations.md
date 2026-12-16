@@ -13,6 +13,43 @@ Use **Pending** until the owner explicitly decides. An accepted difference
 applies only to its stated scope. For a declined proposal, keep the baseline
 and link a regression. A visual bug has no implicit approval.
 
+## H22 annotation controls
+
+Each entry is **Pending** under [#667](https://github.com/stokaro/hiewbie/issues/667).
+The [paired observations](evidence/annotation-interchange.md) use generated
+data. Saved bytes, sidecars and field geometry are separate from these decisions.
+
+### H22-01
+
+**Pending.** Create a name and a comment at one address, open F12 and
+press Delete. The reference left both entries in the list. The candidate
+removes the selected entry immediately in memory. Keeping that shortcut
+allows precise removal alongside the reference's clear-field gesture.
+
+### H22-02
+
+**Pending.** At a named byte in Hex the measured reference printed the
+name and comment next to the bytes. The candidate uses the status area,
+leaving byte rows in place and showing the owner of extension entries.
+
+### H22-03
+
+**Pending.** With no completed block, Alt+M had no visible effect in the
+measured reference. The candidate allows marking a single byte directly.
+
+### H22-04
+
+**Pending.** With a completed block, Alt+M opened a palette in the
+reference. The candidate gives four named colors with numeric shortcuts.
+These cover the current sidecar palette and limit the available choices.
+
+### H22-05
+
+**Pending.** After moving beyond a cyan range, Alt+N then Enter cleared
+the highlight in the reference probe. The candidate uses Alt+N to follow
+the next range and F12 Delete to remove it. The follow operation preserves
+the range and records the origin for Backspace.
+
 ## NES-01
 
 **Declined by the owner on 2026-12-16.** Enter the header in Hex and press F5 Entry.

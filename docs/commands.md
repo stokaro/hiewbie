@@ -1828,6 +1828,8 @@ reviewed snapshot even if the import source changes later.
 In Hex and Decode, F12 opens Names, Alt+F12 sets a name, and `;` sets a comment.
 Hex also provides Shift+F12 for naming, Alt+M for coloring the completed block
 or current byte, and Alt+N for following the next active color mark.
+Accepting a color releases the completed block. Escape keeps the selection.
+Clear an existing name or comment and press Enter to remove only that entry.
 F2 in Names or Ctrl+F10 writes the
 [revision-bound annotation sidecar](annotations.md). F3 in Names explicitly
 opts the current file into persisting its eight screen slots per view.
