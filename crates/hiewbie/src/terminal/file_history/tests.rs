@@ -987,6 +987,54 @@ fn revisiting_text_preserves_the_presentation_and_eof() {
 }
 
 #[test]
+fn h25_reopening_uses_the_native_path_and_only_escapes_its_display_label() {
+    use std::ffi::OsString;
+
+    let root = tempfile::tempdir().unwrap();
+    let other = fixture(root.path(), "other.bin", b"second");
+    let cases = [
+        (OsString::from("ширина-界.bin"), "ширина-界.bin"),
+        #[cfg(unix)]
+        (OsString::from("test-\u{1b}.bin"), r"test-\u{1b}.bin"),
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            (
+                OsString::from_vec(b"test-\xff.bin".to_vec()),
+                r"test-\xFF.bin",
+            )
+        },
+    ];
+    for (name, label) in cases {
+        let path = root.path().join(name);
+        let source = b"abc\x80Z";
+        fs::write(&path, source).unwrap();
+        let before = fs::metadata(&path).unwrap().modified().unwrap();
+        let mut ui = open(&path, true);
+        let mut files = FileSession::new(
+            &ui,
+            Some(&path),
+            vec![other.clone()],
+            true,
+            FileStartup::default(),
+        );
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        assert_eq!(ui.short_label, label);
+        ui.dispatch(Command::Goto(FileOffset::new(3)));
+        files.advance(&mut ui, FileNavigation::NextArgument);
+        assert_eq!(active_path(&ui), other);
+        files.advance(&mut ui, FileNavigation::NextRecent);
+        assert_eq!(active_path(&ui), path);
+        assert_eq!(ui.short_label, label);
+        assert_eq!(ui.editor.mode(), ViewMode::Text);
+        assert_eq!(ui.editor.cursor().get(), 3);
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), source);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);
+    }
+}
+
+#[test]
 fn reopening_the_active_file_from_files_refreshes_the_source() {
     let root = tempfile::tempdir().unwrap();
     let path = fixture(root.path(), "active.bin", &[1, 2]);

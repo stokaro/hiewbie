@@ -13829,6 +13829,56 @@ fn text_utf8_keeps_combining_and_wide_cells_anchored_to_the_source_bytes() {
 }
 
 #[test]
+fn h25_wide_text_hits_survive_horizontal_scroll_and_repeated_resize() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+    let fixture = "\u{feff}e\u{301}界🙂\tZ\r\nok";
+    let mut ui = ui(fixture.as_bytes());
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    if ui.text.horizontal().is_none() {
+        key(&mut ui, KeyCode::F(2));
+    }
+    for width in [80, 23, 100, 23, 80] {
+        let mut terminal = Terminal::new(TestBackend::new(width, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(1, 1)].symbol(), "e\u{301}");
+        assert_eq!(buffer[(2, 1)].symbol(), "界");
+        assert_eq!(buffer[(4, 1)].symbol(), "🙂");
+        assert_eq!(buffer[(9, 1)].symbol(), "Z");
+        for (column, offset) in [
+            (1, 3),
+            (2, 6),
+            (3, 6),
+            (4, 9),
+            (5, 9),
+            (6, 13),
+            (8, 13),
+            (9, 14),
+        ] {
+            pointer(&mut ui, Down(Left), column, 1).unwrap();
+            assert_eq!(
+                ui.editor.cursor().get(),
+                offset,
+                "column {column} at width {width}"
+            );
+            // Native Text uses the selected byte as its next page origin.
+            ui.dispatch(Command::Goto(FileOffset::new(0)));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+        }
+        key(&mut ui, KeyCode::Right);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(terminal.backend().buffer()[(1, 1)].symbol(), "界");
+        pointer(&mut ui, Down(Left), 2, 1).unwrap();
+        assert_eq!(ui.editor.cursor().get(), 6);
+        ui.dispatch(Command::Goto(FileOffset::new(0)));
+        key(&mut ui, KeyCode::Left);
+    }
+    assert_eq!(bytes(&mut ui), fixture.as_bytes());
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn backward_wrapped_text_keeps_unicode_row_boundaries_beyond_the_read_window() {
     let text = "界".repeat(8000);
     for (bom, scalar_bytes, mut source) in [
