@@ -734,6 +734,14 @@ to exercise the checker with invalid links, missing owners, and duplicate rows.
 
 ### Replaying the requirement report
 
+The macOS arm64 job checks that every Rust probe in the report still has
+exactly one matching test. Run `cargo test --workspace --locked --tests -- --list`
+and pass its stdout to `python3 scripts/check_parity_inventory.py --rust-list FILE`.
+This checks discovery only. The portable HEM job also checks for a passing
+result for each of its four exact Kiewtai filters with the fixture and host
+present. After a test rename, update the caller and rerun the report before
+changing its recorded revision.
+
 The [per-ID report](evidence/requirement-replay.md) samples each requirement
 on a named revision. On a Unix host with a sparse filesystem, run from
 a clean checkout. The PTY subset uses temporary generated files and the

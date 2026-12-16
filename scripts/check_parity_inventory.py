@@ -390,16 +390,8 @@ def load_issue_index(path: Path) -> set[int]:
     return {int(number) for number in unique("issue index", [str(row["number"]) for row in data])}
 
 
-def check_replay(report: str, contract: set[str], log: str) -> tuple[str, int, int]:
-    """Cross-check a local rerun, leaving the published snapshot unchanged."""
-    lines = log.splitlines()
-    if (len(lines) < 3 or not re.fullmatch(r"[0-9a-f]{40}", lines[0])
-            or lines[-1] != lines[0] or any(re.fullmatch(r"[0-9a-f]{40}", line) for line in lines[1:-1])):
-        raise SystemExit("Expected one replay bounded by the same full Git revision.")
-    if any(line.startswith("test result: FAILED") or line.endswith(" ... FAILED") for line in lines):
-        raise SystemExit("Replay contains failing tests.")
-    results = Counter(re.findall(r"^test ([\w:]+) \.\.\. ok$", log, re.M))
-    results.update(re.findall(r"^PASS: (pty_smoke::\w+)$", log, re.M))
+def replay_checks(report: str, contract: set[str]) -> dict[str, str]:
+    """Collect the exact probe for each requirement, including shared probes."""
     rows = re.findall(
         rf"^\| ({REQUIREMENT}) \| ([^|\n]+) \| `([\w:]+)` \| Pass \| ([^|\n]+) \|$",
         report, re.M,
@@ -410,13 +402,39 @@ def check_replay(report: str, contract: set[str], log: str) -> tuple[str, int, i
     if covered != contract:
         raise SystemExit(f"Replay coverage differs. Missing: {sorted(contract - covered)}. "
                          f"Extra: {sorted(covered - contract)}.")
-    checks = set()
+    checks = {}
     for name, fixture, check_name, boundary in rows:
         if not fixture.strip() or not boundary.strip():
             raise SystemExit(f"Missing fixture or scope for {name}.")
+        checks[name] = check_name
+    return checks
+
+
+def check_rust_list(report: str, contract: set[str], listing: str) -> int:
+    """Catch missing or ambiguous selectors without treating discovery as a pass."""
+    tests = Counter(re.findall(r"^([\w:]+): test$", listing, re.M))
+    checks = replay_checks(report, contract)
+    for name, selector in checks.items():
+        if not selector.startswith("pty_smoke::") and tests[selector] != 1:
+            raise SystemExit(f"{name} needs exactly one listed Rust test for {selector}.")
+    return len({test for test in checks.values() if not test.startswith("pty_smoke::")})
+
+
+def check_replay(report: str, contract: set[str], log: str) -> tuple[str, int, int]:
+    """Cross-check a local rerun, leaving the published snapshot unchanged."""
+    lines = log.splitlines()
+    if (len(lines) < 3 or not re.fullmatch(r"[0-9a-f]{40}", lines[0])
+            or lines[-1] != lines[0] or any(re.fullmatch(r"[0-9a-f]{40}", line) for line in lines[1:-1])):
+        raise SystemExit("Expected one replay bounded by the same full Git revision.")
+    if any(line.startswith("test result: FAILED") or line.endswith(" ... FAILED") for line in lines):
+        raise SystemExit("Replay contains failing tests.")
+    results = Counter(re.findall(r"^test ([\w:]+) \.\.\. ok$", log, re.M))
+    results.update(re.findall(r"^PASS: (pty_smoke::\w+)$", log, re.M))
+    selectors = replay_checks(report, contract)
+    for name, check_name in selectors.items():
         if results[check_name] != 1:
             raise SystemExit(f"{name} needs exactly one passing result for {check_name}.")
-        checks.add(check_name)
+    checks = set(selectors.values())
     pty_count = sum(name.startswith("pty_smoke::") for name in checks)
     return lines[0], len(checks) - pty_count, pty_count
 
@@ -425,6 +443,7 @@ def check(
     issue_index: set[int] | None = None,
     open_issues: set[int] | None = None,
     replay_log: Path | None = None,
+    rust_list: Path | None = None,
 ) -> None:
     definitions = re.findall(
         rf"^- \*\*({REQUIREMENT})\*\*:|^\| ({REQUIREMENT}) \|",
@@ -471,6 +490,11 @@ def check(
           f"and {captures} HIEW captures with {len(gaps)} metadata gaps.")
     for gap in gaps:
         print(f"Capture metadata gap: {gap}")
+    if rust_list is not None:
+        count = check_rust_list(
+            read("docs/evidence/requirement-replay.md"), contract, rust_list.read_text(encoding="utf-8")
+        )
+        print(f"Found {count} distinct Rust probes in the test list.")
     if replay_log is not None:
         revision, rust, pty = check_replay(
             read("docs/evidence/requirement-replay.md"), contract, replay_log.read_text(encoding="utf-8")
@@ -484,9 +508,11 @@ if __name__ == "__main__":
     parser.add_argument("--issue-index", type=Path, help="GitHub issue list JSON with a number field")
     parser.add_argument("--open-issue-index", type=Path, help="GitHub open issue list JSON with a number field")
     parser.add_argument("--replay-log", type=Path, help="combined workspace and PTY log for the requirement report")
+    parser.add_argument("--rust-list", type=Path, help="Cargo test list for checking the report's Rust selectors")
     options = parser.parse_args()
     check(
         load_issue_index(options.issue_index) if options.issue_index is not None else None,
         load_issue_index(options.open_issue_index) if options.open_issue_index is not None else None,
         options.replay_log,
+        options.rust_list,
     )
