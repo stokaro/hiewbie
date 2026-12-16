@@ -52,6 +52,7 @@ VARIANTS = (
     "dosprog-locate",
     "merces-copyas",
     "dosprog-pe-tail",
+    "dosprog-pe-time",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -195,6 +196,10 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("dosprog-pe-tail", "identify the first PE32 section tail at file offset 704",
                 (("PE_TAIL.hem", variants / "dosprog-pe-tail/PE_TAIL!.HEM"),),
                 ("--mode", "code", "--offset", "704", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("dosprog-pe-time", "set PE32 file time from its link timestamp",
+                (("PE_TIME.HEM", variants / "dosprog-pe-time/PE_TIME.HEM"),),
+                ("--mode", "code", "--hem-answer", "1", "--hem-answer", "Enter",
+                 "--hem-answer", "Esc"), "pe.exe"),
     )
 
 
@@ -318,6 +323,22 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and sha256((work / profile.input_name).read_bytes()) == hiew["input_after"]["sha256"]):
             raise ValueError(f"{profile.name}: section-tail report, identity, or source differ from HIEW")
+    if profile.name == "dosprog-pe-time":
+        hiew = next(item for item in json.loads(
+            (ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())["scenarios"]
+                    if item["name"] == "pe-time")
+        native = next(item for item in json.loads(HELPER_RECORD.read_text())["scenarios"]
+                      if item["name"] == "pe-time")
+        target = work / profile.input_name
+        if not (hiew["agrees"] and hiew["hiew_status"] == "ok"
+                and report["result"] == native["report"]["result"]
+                and report.get("exchanges") == native["report"]["exchanges"]
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and target.read_bytes() == reference.pe_input()
+                and target.stat().st_mtime_ns == reference.PE_TIME * 1_000_000_000):
+            raise ValueError(f"{profile.name}: dialog, file time, identity, or source differs from the reference")
 
 
 def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:
@@ -334,6 +355,29 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
     negative_traces: list[str] = []
+    if profile.name == "dosprog-pe-time":
+        environment = os.environ.copy()
+        environment["HIEWBIE_HEM_HOST"] = str(host)
+        seeded_time = 1_700_000_000_000_000_000
+        for case, options in (
+            ("cancel", ("--mode", "code", "--hem-answer", "Esc")),
+            ("read-only", ("--mode", "code", "--read-only", "--hem-answer", "1",
+                           "--hem-answer", "Enter", "--hem-answer", "Esc")),
+        ):
+            os.utime(target, ns=(seeded_time, seeded_time))
+            trace_path = work / f"{profile.name}-{case}.trace"
+            environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace_path)
+            rejected = subprocess.run(
+                [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json",
+                 *options, str(target)],
+                cwd=work, env=environment, capture_output=True, timeout=300,
+            )
+            rejection = json.loads(rejected.stdout)
+            if (not rejection.get("error") or rejection.get("proposed_edit")
+                    or target.read_bytes() != inputs[profile.input_name]
+                    or target.stat().st_mtime_ns != seeded_time):
+                raise ValueError(f"{profile.name}: {case} changed bytes or metadata")
+            negative_traces.extend(trace_check.trace_lines(trace_path))
     if profile.name in ("dosprog-bl-file", "merces-copyas-block"):
         # A declined prompt must leave the source and output state alone.
         # The successful replay below starts a clean child afterward.
