@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`44f2adad42b2e6eb9a89d4850b3bf33e3e04248b`, derived from the upstream revision
+`c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
@@ -63,6 +63,9 @@ It accepts unaligned guest output pointers for `GetFileSize`, `ReadFile`, and
 `WriteFile` through checked memory access, as LOCATE requires. The selected
 revision also includes guest stdcall callback support and rectangular console
 output. These are generic interpreter changes in the reusable fork.
+It caps each decoded x86 basic block at 256 instructions so the machine's
+instruction and time limits can be checked between chunks, including when a
+guest enters zero-filled executable memory during teardown.
 Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,
@@ -86,10 +89,10 @@ allowlist and reports unlisted services, unknown shim references, malformed
 syscall stacks, and an exhausted scheduler as stable machine errors instead of
 entering incomplete handlers or panicking. Every validated original module
 receives the same restricted HEM and Win32 service union; a file name or
-artifact identity grants no additional authority. Twelve exact public identities
-separately carry qualification evidence for PeEntryPointHere 1.05, XorBlock
-1.00, seven dosprog modules, Kiewtai 0.5, and the SDK Sample1 1.20/Sample2 1.01
-pair. The fork also exposes bounded clipboard allocations to the host without
+artifact identity grants no additional authority. The exact public identities
+that separately carry qualification evidence are listed in
+[ADR 0011](adr/0011-portable-hem-runtime.md). The fork also exposes bounded
+clipboard allocations to the host without
 giving the guest access to the native clipboard. A separate generated fixture
 profile adds only the 27 deterministic compiler-runtime services its regression
 reaches, including the four fiber-local storage calls and Windows-1252

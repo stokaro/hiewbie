@@ -80,7 +80,7 @@ dependencies = [
 [[package]]
 name = "builtin-advapi32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -91,7 +91,7 @@ dependencies = [
 [[package]]
 name = "builtin-bass"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -102,7 +102,7 @@ dependencies = [
 [[package]]
 name = "builtin-comctl32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "builtin-user32",
  "memory",
@@ -114,7 +114,7 @@ dependencies = [
 [[package]]
 name = "builtin-ddraw"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "bitflags",
  "builtin-gdi32",
@@ -129,7 +129,7 @@ dependencies = [
 [[package]]
 name = "builtin-dinput"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -140,7 +140,7 @@ dependencies = [
 [[package]]
 name = "builtin-dsound"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "bitflags",
  "memory",
@@ -152,7 +152,7 @@ dependencies = [
 [[package]]
 name = "builtin-gdi32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "log",
  "memory",
@@ -164,7 +164,7 @@ dependencies = [
 [[package]]
 name = "builtin-kernel32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "anyhow",
  "bitflags",
@@ -180,7 +180,7 @@ dependencies = [
 [[package]]
 name = "builtin-ntdll"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "builtin-kernel32",
  "memory",
@@ -192,7 +192,7 @@ dependencies = [
 [[package]]
 name = "builtin-ole32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -203,7 +203,7 @@ dependencies = [
 [[package]]
 name = "builtin-oleaut32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -214,7 +214,7 @@ dependencies = [
 [[package]]
 name = "builtin-retrowin32_test"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -225,7 +225,7 @@ dependencies = [
 [[package]]
 name = "builtin-shlwapi"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -236,7 +236,7 @@ dependencies = [
 [[package]]
 name = "builtin-ucrtbase"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "builtin-user32",
  "memory",
@@ -248,7 +248,7 @@ dependencies = [
 [[package]]
 name = "builtin-user32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "anyhow",
  "bitflags",
@@ -265,7 +265,7 @@ dependencies = [
 [[package]]
 name = "builtin-vcruntime140"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -276,7 +276,7 @@ dependencies = [
 [[package]]
 name = "builtin-version"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -287,7 +287,7 @@ dependencies = [
 [[package]]
 name = "builtin-wininet"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "memory",
  "win32-derive",
@@ -298,7 +298,7 @@ dependencies = [
 [[package]]
 name = "builtin-winmm"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "bitflags",
  "log",
@@ -609,7 +609,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1221,7 +1221,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "memory"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "log",
 ]
@@ -1349,7 +1349,7 @@ dependencies = [
 [[package]]
 name = "pe"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "anyhow",
  "bitflags",
@@ -1528,7 +1528,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1585,7 +1585,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1913,7 +1913,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2185,7 +2185,7 @@ dependencies = [
 [[package]]
 name = "win32"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "builtin-advapi32",
  "builtin-bass",
@@ -2216,7 +2216,7 @@ dependencies = [
 [[package]]
 name = "win32-derive"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "anyhow",
  "proc-macro2",
@@ -2228,7 +2228,7 @@ dependencies = [
 [[package]]
 name = "win32-system"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "chrono",
  "log",
@@ -2240,7 +2240,7 @@ dependencies = [
 [[package]]
 name = "win32-winapi"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "log",
  "memory",
@@ -2270,7 +2270,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2464,7 +2464,7 @@ dependencies = [
 [[package]]
 name = "x86"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/retrowin32?rev=2c44a67218f58f7151f0b9501598d3806338f014#2c44a67218f58f7151f0b9501598d3806338f014"
+source = "git+https://github.com/stokaro/retrowin32?rev=c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31#c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31"
 dependencies = [
  "bitflags",
  "extended",

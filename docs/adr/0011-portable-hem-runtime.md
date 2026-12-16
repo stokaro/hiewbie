@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`fff921923b81d0e90210df78dfe82583f3ae3f55`. Maintaining the narrow fork
+`c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -296,8 +296,11 @@ helper's corpus result, and a paired licensed HIEW 8.63 run on the same input.
 The [PE_TAILS replay](../evidence/hem/pe-tails-portable.md) checks all four
 section virtual sizes against their raw sizes, the helper's corpus result, and
 a paired licensed HIEW run on the same generated input.
-The five-second portable-child unload note observed after PE_RWE and PE_TAILS
-is tracked by [#711](https://github.com/stokaro/hiewbie/issues/711).
+The [bounded-decoder follow-up](../evidence/hem/portable-unload-711.md) removes
+the five-second portable-child unload timeout observed after PE_RWE and
+PE_TAILS and reports the specific failing teardown stage instead. The
+remaining out-of-bounds guest error during some detach paths is tracked by
+[#714](https://github.com/stokaro/hiewbie/issues/714).
 Kiewtai's F11 regression separately repeats Kiewtai's names/color workflow. A second exact
 Kiewtai regression selects its GIF parser, which is not part of the recorded
 qualification trace, and proves that a safe unrecorded scenario is admitted

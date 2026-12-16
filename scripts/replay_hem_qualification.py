@@ -211,9 +211,17 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
     )
 
 
+def require_specific_teardown(profile_name: str, report: dict) -> None:
+    notes = report.get("notes") or []
+    if any("did not unload in 5 seconds" in note for note in notes):
+        raise ValueError(f"{profile_name}: portable child regressed to the generic unload timeout")
+
+
 def validate(profile: Profile, report: dict, work: Path) -> None:
     if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
         raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
+    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails"):
+        require_specific_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
     if profile.name in {"hiew-xor-block", "dosprog-block-xor"}:
@@ -451,6 +459,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
                 cwd=work, env=environment, capture_output=True, timeout=300,
             )
             rejection = json.loads(rejected.stdout)
+            require_specific_teardown(profile.name, rejection)
             if (rejected.returncode != 0 or rejection.get("result") != -1
                     or not rejection.get("error") or rejection.get("proposed_edit")
                     or (work / ("pe-rwe-copy.exe" if profile.name == "dosprog-pe-rwe"

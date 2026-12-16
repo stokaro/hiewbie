@@ -110,6 +110,10 @@ class ReplayContractTests(unittest.TestCase):
                 },
             }
             replay.validate(profile, report, folder)
+            report["notes"] = ["unload: the module did not unload in 5 seconds"]
+            with self.assertRaisesRegex(ValueError, "generic unload timeout"):
+                replay.validate(profile, report, folder)
+            report.pop("notes")
             expected[0x1C7] = 0xFE
             output.write_bytes(expected)
             with self.assertRaisesRegex(ValueError, "reviewed flags"):
