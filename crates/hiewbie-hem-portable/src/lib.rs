@@ -248,6 +248,16 @@ const HASHES_SERVICES: &[Service] = &[
     Service::WaitClose,
 ];
 #[cfg(test)]
+const SVD_HASHES_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::Read,
+    Service::Menu,
+    Service::WaitOpen,
+    Service::WaitClose,
+];
+#[cfg(test)]
 const PE_ENTRY_POINT_HERE_SERVICES: &[Service] = &[
     Service::GetData,
     Service::OpenForWrite,
@@ -450,6 +460,7 @@ pub enum OriginalModule {
     DosprogLocate001a,
     MercesCopyAs200,
     MercesHashes200,
+    SvdHashes102,
     DosprogPeTail100,
     DosprogPeTime100,
     DosprogPeRwe100,
@@ -461,7 +472,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 24] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -478,6 +489,7 @@ impl OriginalModule {
         Self::DosprogLocate001a,
         Self::MercesCopyAs200,
         Self::MercesHashes200,
+        Self::SvdHashes102,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
         Self::DosprogPeRwe100,
@@ -528,6 +540,7 @@ impl OriginalModule {
             Self::DosprogLocate001a => QualifiedModule::DosprogLocate001a,
             Self::MercesCopyAs200 => QualifiedModule::MercesCopyAs200,
             Self::MercesHashes200 => QualifiedModule::MercesHashes200,
+            Self::SvdHashes102 => QualifiedModule::SvdHashes102,
             Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
             Self::DosprogPeTime100 => QualifiedModule::DosprogPeTime100,
             Self::DosprogPeRwe100 => QualifiedModule::DosprogPeRwe100,
@@ -556,6 +569,7 @@ impl OriginalModule {
             QualifiedModule::DosprogLocate001a => Self::DosprogLocate001a,
             QualifiedModule::MercesCopyAs200 => Self::MercesCopyAs200,
             QualifiedModule::MercesHashes200 => Self::MercesHashes200,
+            QualifiedModule::SvdHashes102 => Self::SvdHashes102,
             QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
             QualifiedModule::DosprogPeTime100 => Self::DosprogPeTime100,
             QualifiedModule::DosprogPeRwe100 => Self::DosprogPeRwe100,
@@ -585,6 +599,7 @@ impl OriginalModule {
             Self::DosprogLocate001a => DOSPROG_LOCATE_SERVICES,
             Self::MercesCopyAs200 => COPYAS_SERVICES,
             Self::MercesHashes200 => HASHES_SERVICES,
+            Self::SvdHashes102 => SVD_HASHES_SERVICES,
             Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
             Self::DosprogPeTime100 => DOSPROG_PE_TIME_SERVICES,
             Self::DosprogPeRwe100 => DOSPROG_PE_RWE_SERVICES,
@@ -618,7 +633,7 @@ impl OriginalModule {
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,
-            Self::MercesHashes200 => Win32Profile::HashRuntime,
+            Self::MercesHashes200 | Self::SvdHashes102 => Win32Profile::HashRuntime,
         }
     }
 }
