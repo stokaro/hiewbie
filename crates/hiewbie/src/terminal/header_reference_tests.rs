@@ -423,6 +423,9 @@ fn macho_header_keys_reach_the_header_load_commands_and_segments() {
     assert!(app.dialog.is_none());
     assert_eq!(app.editor.cursor(), FileOffset::new(0));
 
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x500));
+
     // F10 LdCmd follows the second command (LC_MAIN at 68h), as in HIEW.
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::F(10));
@@ -545,6 +548,21 @@ fn macho_symbol_table_needs_lc_symtab() {
 use super::{pe_checksum_fixture as directories, pe_loader_fixture as loader};
 #[path = "../../../../tests/fixtures/pe_workflow_image.rs"]
 mod pe_workflow_image;
+
+#[test]
+fn h21_pe_go_hdr_returns_to_the_previous_byte() {
+    for (bits, machine) in [(32, 0x14c), (64, 0x8664)] {
+        let original = pe_workflow_image::fixture(bits, machine);
+        let mut app = ui(&original);
+        app.dispatch(Command::Goto(FileOffset::new(2)));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(4));
+        assert_eq!(app.editor.cursor(), FileOffset::new(0x80));
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(app.editor.cursor(), FileOffset::new(2));
+        assert_unchanged(&mut app, &original);
+    }
+}
 
 #[test]
 fn pe_object_table_uses_the_measured_header_and_selection_cells() {

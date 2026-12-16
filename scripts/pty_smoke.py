@@ -10526,6 +10526,12 @@ def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
         screen.feed(session.output)
         if "000000C0" not in screen.lines()[0]:
             session.fail("NE Help did not select the segment table offset")
+        session.send(BACKSPACE, "Return from SegRaw to GoHdr")
+        session.wait_until(lambda lines, _: "00000080" in lines[0],
+                           "SegRaw lost the NE header position")
+        session.send(BACKSPACE, "Return from GoHdr to the start")
+        session.wait_until(lambda lines, _: "00000000" in lines[0],
+                           "GoHdr lost the original file position")
         session.send(F8 + F6, "Open the segment table")
         session.send(DOWN + b"r", "Follow the exact record for the allocation-only segment")
         session.send(F8 + F5, "Follow the initial CS:IP")
@@ -10608,6 +10614,9 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
     with PtySession(binary, path, "NetWare LAN entry, exit, and data", record=record) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(F8 + F6, "Follow the NetWare exit procedure")
+        session.send(BACKSPACE, "Return from Exit to the start")
+        session.wait_until(lambda lines, _: "00000000" in lines[0],
+                           "Exit lost the original NetWare position")
         session.send(F8 + F5, "Follow the NetWare entry point")
         session.send(F4 + F3, "Decode the entry in x86-32")
         session.send(b"1", "Follow the code-relative near branch")

@@ -689,7 +689,7 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
         header_jump(
             4,
             "GoHdr",
-            Some(Command::Goto(ne.header.offset)),
+            Some(Command::GotoFileTarget(ne.header.offset)),
             "Go to the NE header",
             "Moved to NE header bytes",
             "No file-backed NE header",
@@ -720,7 +720,8 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
         header_jump(
             2,
             "SegRaw",
-            ne.segment_table.map(|range| Command::Goto(range.offset)),
+            ne.segment_table
+                .map(|range| Command::GotoFileTarget(range.offset)),
             "Go to the raw segment table bytes",
             "Moved to NE segment table bytes",
             "No file-backed NE segment table",
@@ -800,7 +801,7 @@ fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<Analysi
         header_jump(
             4,
             "Unload",
-            module.unload.map(Command::Goto),
+            module.unload.map(Command::GotoFileTarget),
             "Go to the check-unload procedure",
             "Moved to NetWare check-unload procedure",
             "No file-backed NetWare check-unload procedure",
@@ -809,7 +810,7 @@ fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<Analysi
         header_jump(
             6,
             "Exit",
-            module.exit.map(Command::Goto),
+            module.exit.map(Command::GotoFileTarget),
             "Go to the exit procedure",
             "Moved to NetWare exit procedure",
             "No file-backed NetWare exit procedure",
@@ -823,7 +824,9 @@ fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<Analysi
         header_jump(
             2,
             "Custom",
-            module.custom.map(|range| Command::Goto(range.offset)),
+            module
+                .custom
+                .map(|range| Command::GotoFileTarget(range.offset)),
             "Go to the custom data",
             "Moved to NetWare custom data",
             "No file-backed NetWare custom data",
@@ -832,7 +835,9 @@ fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<Analysi
         header_jump(
             9,
             "Code",
-            module.code.map(|range| Command::Goto(range.offset)),
+            module
+                .code
+                .map(|range| Command::GotoFileTarget(range.offset)),
             "Go to the code start",
             "Moved to NetWare code",
             "No file-backed NetWare code",
@@ -841,7 +846,9 @@ fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<Analysi
         header_jump(
             10,
             "Data",
-            module.data.map(|range| Command::Goto(range.offset)),
+            module
+                .data
+                .map(|range| Command::GotoFileTarget(range.offset)),
             "Go to the initialized data",
             "Moved to NetWare initialized data",
             "No file-backed NetWare initialized data",
@@ -1933,7 +1940,7 @@ impl<S: ByteSource> Ui<S> {
             AnalysisAction::Header => {
                 if let Some(offset) = self.editor.executable().and_then(pe_header::header_address) {
                     return self.analysis_dispatch(
-                        Command::Goto(super::FileOffset::new(offset)),
+                        Command::GotoFileTarget(super::FileOffset::new(offset)),
                         "Moved to the PE signature",
                     );
                 }
@@ -1943,8 +1950,10 @@ impl<S: ByteSource> Ui<S> {
                     .filter(|image| portable_header::is_macho(image))
                     .map(|image| image.slice.offset)
                 {
-                    return self
-                        .analysis_dispatch(Command::Goto(offset), "Moved to the Mach-O header");
+                    return self.analysis_dispatch(
+                        Command::GotoFileTarget(offset),
+                        "Moved to the Mach-O header",
+                    );
                 }
             }
             AnalysisAction::EditTableRow => {
@@ -2000,7 +2009,7 @@ impl<S: ByteSource> Ui<S> {
                         .and_then(ne_header::stored_iterated_entry)
                 {
                     return self.analysis_dispatch(
-                        Command::Goto(offset),
+                        Command::GotoFileTarget(offset),
                         "Moved to the stored NE entry position",
                     );
                 }
@@ -3140,7 +3149,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 KeyCode::Enter => {
                     if self.analysis_dispatch(
-                        Command::Goto(row.record.offset),
+                        Command::GotoFileTarget(row.record.offset),
                         "Moved to COFF auxiliary record bytes",
                     ) {
                         return;
