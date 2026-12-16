@@ -2415,8 +2415,9 @@ F6 route from metadata Help and the exact file position reached by Enter in
 the auxiliary panel. [PE metadata and COFF Help evidence](../evidence/pe-metadata-help-acceptance.json)
 
 Registered HIEW 8.63 and hiewbie opened the same generated PE32 and PE32+
-fixtures in Decode at 80×25 and 100×35. The tables differ in their first
-selection, columns, and available commands.
+fixtures in Decode at 80×25 and 100×35. The following table records the
+historical differences in that run. The [H21 navigation replay](../evidence/header-navigation-acceptance.md)
+tracks the later fixes and the remaining presentation differences.
 
 | Header key | HIEW 8.63 | hiewbie at the measured revision |
 | --- | --- | --- |
@@ -2876,9 +2877,11 @@ covers eight combinations of PE32 or PE32+, 80×25 or 100×35, and UTC or
 Hawaiian Standard Time. A fixed COFF timestamp checks both the date and time
 across a day boundary. Alt+F9 marks UTC explicitly in both editors, including
 on the UTC host where the displayed time is identical in either mode.
-Hiewbie's Help action toggles the same setting. The F6 section table uses
-different header columns in the two editors and shows the same section ordinal,
-name, address, size, offset, and flags. F11 with no stored TLS callback keeps
+Hiewbie's Help action toggles the same setting. The F6 section table in that run used
+different header columns in the two editors and showed the same section ordinal,
+name, address, size, offset, and flags. The [new cell tests](../evidence/header-navigation-acceptance.md#f6-objtbl)
+match the measured headings and selection span in both geometries. Opening
+the table now selects the section containing the cursor. F11 with no stored TLS callback keeps
 the summary open in both editors. Hiewbie also reports why the action is
 unavailable. The two Escape presses restore the exact Hex character frame
 with byte 2 selected. The source bytes and modification time stay unchanged.
