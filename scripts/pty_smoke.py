@@ -2053,6 +2053,12 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
             if ".40000140:" not in expect("00000001`40001000"):
                 session.fail("returning from the Code reference lost the first Hex row")
 
+            session.send(F4 + F1, "Visit Text immediately after the centered Hex reference", expect_output=b"LnFeed")
+            session.send(b"\r", "Cycle back to the same Hex reference")
+            session.wait_until(lambda lines, _: "DatRef" in lines[-1], "Hex bar did not return after Text")
+            if ".40000140:" not in expect("00000001`40001000"):
+                session.fail("an immediate Text visit moved the centered Hex reference")
+
             for action, description, address, top in (
                 (b"\x1b[17;5~", "Next reference", "40001040", "40000180"),
                 (F4 + F1, "Immediate Text visit", "40001000", "40000140"),

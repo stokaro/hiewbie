@@ -3780,9 +3780,8 @@ function showBookmarks() {
     };
     openPanel("Bookmarks", [slots, button("Go", select), button("Store in next slot", store),
         button("Delete selected", async () => {
-            await send("bookmark", { operation: "select", slot: Number(slots.value) });
-            await send("bookmark", { operation: "delete" });
-            closePanel();
+            const next = await send("bookmark", { operation: "delete", slot: Number(slots.value) });
+            if (next && !next.request_failed) closePanel();
         }), button("Clear all views", async () => {
             await send("bookmark", { operation: "clear" });
             closePanel();
