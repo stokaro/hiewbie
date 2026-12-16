@@ -303,14 +303,23 @@ The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.
-Each guest also runs most of the [example extensions](../examples/plugins/README.md)
+FreeBSD and Ubuntu guests run all 25 [example extensions](../examples/plugins/README.md)
 with the packaged editor. [`build/extension-check.sh`](../build/extension-check.sh)
-compares what they report with the
-[expected text](../build/extension-check.txt) and prints the SHA-256 of each complete
-HXE artifact into the guest log. The Ubuntu guests do the same, and so does each native CI job on
-macOS, Linux and Windows with the editor that it built. The browser smoke runs all
-extensions in Chromium and prints the same list, with the whole-artifact SHA-256
-of the files that it loaded.
+compares the [expected report](../build/extension-check.txt) and checks that
+the generated input files are unchanged before printing each complete HXE
+artifact's SHA-256. Base64 text calls the decoder service. Names as a C header
+checks its empty Names case. The CLI regression compares every reported name
+and digest with the checkout, including the service. Chromium reports the
+same identities and exercises a populated Names export.
+
+Native Linux and macOS jobs run the examples against their debug build.
+The two Windows jobs run the editor extracted from the tested ZIP after
+matching its digest to inspection. Separate macOS jobs run
+[`check_extensions.py`](../build/macos/check_extensions.py) on each native CPU.
+They use the target manifest, native release build, inspection and thin archive
+packager. Both extracted executables must match their inputs before replay.
+These disposable archives have no Developer ID qualification. Only the signed
+workflow verifies signing, notarization and the universal archive.
 
 After the runtime marker, the driver requests an orderly guest poweroff and
 still requires QEMU to exit successfully. The bounded shutdown grace is 30

@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 import candidate
+import check_extensions
 
 
 REVISION = "0" * 40
@@ -70,6 +71,35 @@ class CandidateTests(unittest.TestCase):
     def test_normal_archive_returns_bytes_and_mode(self):
         self.archive_with([(self.stem + "/hiewbie", b"signed", tarfile.REGTYPE)])
         self.assertEqual(candidate.archive_files(self.archive), {"hiewbie": (b"signed", 0o755)})
+
+    def test_hxe_replay_only_runs_the_extracted_build(self):
+        names = ("hiewbie", "hiewbie-hem-portable-host")
+        for name in names:
+            (self.root / name).write_bytes(name.encode())
+        self.archive_with([(self.stem + "/" + name, name.encode(), tarfile.REGTYPE)
+                           for name in names])
+
+        def check_run(args):
+            self.assertEqual(args[:2], ["sh", "build/extension-check.sh"])
+            binary, modules = args[2:4]
+            self.assertNotEqual(binary.parent, self.root)
+            self.assertEqual(binary.read_bytes(), b"hiewbie")
+            self.assertEqual((binary.parent / names[1]).read_bytes(), names[1].encode())
+            self.assertTrue((modules / "zip-entries.hxe").is_file())
+            return "checked"
+
+        with mock.patch.object(candidate, "run", side_effect=check_run) as execute, mock.patch("builtins.print"):
+            check_extensions.replay(self.archive, self.root)
+            execute.assert_called_once()
+            self.assertFalse(execute.call_args.args[0][2].exists())
+
+        for name in names:
+            with self.subTest(name=name), mock.patch.object(candidate, "run") as execute:
+                (self.root / name).write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "differs from the native build"):
+                    check_extensions.replay(self.archive, self.root)
+                execute.assert_not_called()
+                (self.root / name).write_bytes(name.encode())
 
     def test_traversal_and_links_are_never_extracted(self):
         for name, kind in [(self.stem + "/../outside", tarfile.REGTYPE),

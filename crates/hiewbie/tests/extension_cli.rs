@@ -848,6 +848,7 @@ fn a_service_is_named_on_the_command_line() {
 fn the_check_for_release_guests_accepts_the_examples() {
     let build = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build");
     let directory = tempfile::tempdir().unwrap();
+    let mut identities = Vec::new();
     for entry in fs::read_dir(build.join("../examples/plugins")).unwrap() {
         let entry = entry.unwrap().path();
         for file in entry
@@ -858,7 +859,8 @@ fn the_check_for_release_guests_accepts_the_examples() {
         {
             let file = file.unwrap();
             let name = file.file_name().into_string().unwrap();
-            if name.ends_with(".hxe") {
+            if let Some(id) = name.strip_suffix(".hxe") {
+                identities.push(format!("Extension {id} {}", artifact_hash(&file.path())));
                 fs::copy(file.path(), directory.path().join(name)).unwrap();
             }
         }
@@ -876,11 +878,12 @@ fn the_check_for_release_guests_accepts_the_examples() {
         "{said}{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(said.contains(&format!(
-        "Extension int3-runs {}",
-        artifact_hash(&example("int3-runs"))
-    )));
-    assert!(said.ends_with("HIEWBIE_EXTENSIONS=23\n"), "{said}");
+    let mut reported: Vec<_> = said.lines().collect();
+    let count = format!("HIEWBIE_EXTENSIONS={}", identities.len());
+    assert_eq!(reported.pop(), Some(count.as_str()));
+    identities.sort_unstable();
+    reported.sort_unstable();
+    assert_eq!(reported, identities);
 }
 
 #[test]

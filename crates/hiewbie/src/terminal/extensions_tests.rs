@@ -2462,6 +2462,66 @@ fn a_document_module_reads_the_whole_file_with_its_pending_edits() {
 }
 
 #[test]
+fn zip_header_discovery_unload_and_restart_preserve_raw_access() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("zip-entries.hxe"),
+        include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe"),
+    )
+    .unwrap();
+    let sample = zip_sample(&["a.txt", "b.txt"]);
+    let installed = || {
+        let mut app = ui(&sample);
+        app.extension_directory = Some(directory.path().to_owned());
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        app
+    };
+    let mut app = installed();
+    let generation = app.editor.document().generation();
+    key(&mut app, KeyCode::F(8));
+    assert!(app.run_pending_extension());
+    let view = screen(&mut app, 80, 25);
+    assert!(view.contains("b.txt"), "{view}");
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    // The second local header follows 30 fixed bytes and the first five-byte name.
+    assert_eq!(app.editor.cursor().get(), 35);
+    key(&mut app, KeyCode::F(11));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::F(8));
+    let catalog = screen(&mut app, 80, 25);
+    assert!(catalog.contains("Unloaded ZIP entries"), "{catalog}");
+    key(&mut app, KeyCode::Esc);
+
+    let mut absent = ui(&sample);
+    absent.dispatch(Command::SetMode(ViewMode::Hex));
+    absent.dispatch(Command::Goto(FileOffset::new(35)));
+    for current in [&mut app, &mut absent] {
+        let order = current.editor.navigation_order();
+        key(current, KeyCode::F(8));
+        assert!(!current.run_pending_extension());
+        assert!(screen(current, 100, 35).contains("executable metadata is unavailable"));
+        key(current, KeyCode::Esc);
+        assert!(current.dialog.is_none());
+        assert_eq!(current.editor.navigation_order(), order);
+        assert_eq!(current.editor.cursor().get(), 35);
+        key(current, KeyCode::Right);
+        assert_eq!(current.editor.cursor().get(), 36);
+        assert_unchanged(current, &sample);
+    }
+    assert_eq!(app.editor.document().generation(), generation);
+    let mut restarted = installed();
+    key(&mut restarted, KeyCode::F(8));
+    assert!(restarted.run_pending_extension());
+    assert!(screen(&mut restarted, 80, 25).contains("a.txt"));
+    key(&mut restarted, KeyCode::Esc);
+    assert!(restarted.dialog.is_none());
+    assert_unchanged(&mut restarted, &sample);
+}
+
+#[test]
 fn the_header_command_opens_the_extension_that_names_the_format() {
     let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/plugins/zip-entries/zip-entries.hxe");
