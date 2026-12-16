@@ -460,6 +460,7 @@ pub enum OriginalModule {
     DosprogLocate001a,
     MercesCopyAs200,
     MercesHashes200,
+    SvdCopyAs100,
     SvdHashes102,
     DosprogPeTail100,
     DosprogPeTime100,
@@ -472,7 +473,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 24] = [
+    const ALL: [Self; 25] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -489,6 +490,7 @@ impl OriginalModule {
         Self::DosprogLocate001a,
         Self::MercesCopyAs200,
         Self::MercesHashes200,
+        Self::SvdCopyAs100,
         Self::SvdHashes102,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
@@ -540,6 +542,7 @@ impl OriginalModule {
             Self::DosprogLocate001a => QualifiedModule::DosprogLocate001a,
             Self::MercesCopyAs200 => QualifiedModule::MercesCopyAs200,
             Self::MercesHashes200 => QualifiedModule::MercesHashes200,
+            Self::SvdCopyAs100 => QualifiedModule::SvdCopyAs100,
             Self::SvdHashes102 => QualifiedModule::SvdHashes102,
             Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
             Self::DosprogPeTime100 => QualifiedModule::DosprogPeTime100,
@@ -569,6 +572,7 @@ impl OriginalModule {
             QualifiedModule::DosprogLocate001a => Self::DosprogLocate001a,
             QualifiedModule::MercesCopyAs200 => Self::MercesCopyAs200,
             QualifiedModule::MercesHashes200 => Self::MercesHashes200,
+            QualifiedModule::SvdCopyAs100 => Self::SvdCopyAs100,
             QualifiedModule::SvdHashes102 => Self::SvdHashes102,
             QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
             QualifiedModule::DosprogPeTime100 => Self::DosprogPeTime100,
@@ -597,7 +601,7 @@ impl OriginalModule {
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
             Self::DosprogBlFile100 => DOSPROG_BL_FILE_SERVICES,
             Self::DosprogLocate001a => DOSPROG_LOCATE_SERVICES,
-            Self::MercesCopyAs200 => COPYAS_SERVICES,
+            Self::MercesCopyAs200 | Self::SvdCopyAs100 => COPYAS_SERVICES,
             Self::MercesHashes200 => HASHES_SERVICES,
             Self::SvdHashes102 => SVD_HASHES_SERVICES,
             Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
@@ -632,7 +636,7 @@ impl OriginalModule {
             | Self::DosprogPeAslr100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
-            Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,
+            Self::MercesCopyAs200 | Self::SvdCopyAs100 => Win32Profile::CopyAsRuntime,
             Self::MercesHashes200 | Self::SvdHashes102 => Win32Profile::HashRuntime,
         }
     }
