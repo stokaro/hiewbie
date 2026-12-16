@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_hem_qualification_trace as trace_check
+import hem_portable_hiew_reference as hiew_reference
 import hem_windows_reference as reference
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +57,7 @@ VARIANTS = (
     "dosprog-pe-rwe",
     "dosprog-pe-tails",
     "dosprog-pe-hints",
+    "dosprog-pe-ovl",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -212,6 +214,15 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("dosprog-pe-hints", "correct PE32 import hints to the emulated kernel32 export indices",
                 (("PE_HINTS.HEM", variants / "dosprog-pe-hints/PE_HINTS.HEM"),),
                 ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("dosprog-pe-ovl-goto", "navigate to the 64-byte PE32 overlay",
+                (("PE_OVL.HEM", variants / "dosprog-pe-ovl/PE_OVL.HEM"),),
+                ("--mode", "hex", "--hem-answer", "4"), "pe-ovl.exe"),
+        Profile("dosprog-pe-ovl-save", "save the 64-byte PE32 overlay to a sibling file",
+                (("PE_OVL.HEM", variants / "dosprog-pe-ovl/PE_OVL.HEM"),),
+                ("--mode", "hex", "--hem-answer", "3", "--hem-answer", "Enter"), "pe-ovl.exe"),
+        Profile("dosprog-pe-ovl-strip", "stage removal of the 64-byte PE32 overlay",
+                (("PE_OVL.HEM", variants / "dosprog-pe-ovl/PE_OVL.HEM"),),
+                ("--mode", "hex", "--hem-answer", "1"), "pe-ovl.exe"),
     )
 
 
@@ -224,7 +235,8 @@ def require_clean_teardown(profile_name: str, report: dict) -> None:
 def validate(profile: Profile, report: dict, work: Path) -> None:
     if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
         raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
-    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints"):
+    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints",
+                        "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip"):
         require_clean_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
@@ -467,6 +479,53 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and (work / profile.input_name).read_bytes() == source
                 and output.is_file() and output.read_bytes() == portable):
             raise ValueError(f"{profile.name}: export indices, dialog, identity, or source differ from the paired reference")
+    if profile.name.startswith("dosprog-pe-ovl-"):
+        source = hiew_reference.INPUTS["pe-ovl.exe"]
+        scenario_name = profile.name.removeprefix("dosprog-")
+        hiew = next(item for item in json.loads(
+            (ROOT / "docs/evidence/hem/pe-ovl-hiew-863.json").read_text())["scenarios"]
+                    if item["name"] == scenario_name)
+        choices = ["Strip", "Add", "Save", "Goto"]
+        selected = {"pe-ovl-goto": ("4", 4), "pe-ovl-save": ("3", 3),
+                    "pe-ovl-strip": ("1", 1)}[scenario_name]
+        exchanges = report.get("exchanges") or []
+        menu = {"service": "Menu", "title": "Overlay: 0x40 bytes", "text": choices,
+                "answer": selected[0], "result": selected[1]}
+        if not (hiew["matches"] and hiew["status"] == "ok"
+                and hiew["input_before"] == sha256(source)
+                and report["result"] == 0
+                and exchanges[0:1] == [menu]
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and (work / profile.input_name).read_bytes() == source):
+            raise ValueError(f"{profile.name}: menu, identity, or source differs from HIEW")
+        if scenario_name == "pe-ovl-goto":
+            if not (len(exchanges) == 1 and report.get("set_offset") == hiew["offset"]["expected"]
+                    and hiew["input_after"] == sha256(source)
+                    and report.get("proposed_edit") is None):
+                raise ValueError(f"{profile.name}: overlay offset differs from HIEW")
+        elif scenario_name == "pe-ovl-save":
+            output = work / "overlay.bin"
+            if not (len(exchanges) == 2
+                    and exchanges[1] == {"service": "GetString", "title": "Save Overlay to file:",
+                                         "text": ["overlay.bin"], "answer": "Enter", "result": 1}
+                    and output.is_file() and output.read_bytes() == hiew_reference.OVERLAY
+                    and hiew["saved_size"] == len(hiew_reference.OVERLAY)
+                    and hiew["saved_sha256"] == sha256(hiew_reference.OVERLAY)
+                    and hiew["input_after"] == sha256(source)
+                    and report.get("proposed_edit") is None):
+                raise ValueError(f"{profile.name}: saved overlay differs from HIEW")
+        else:
+            output = work / "pe-ovl-copy.exe"
+            if not (len(exchanges) == 1
+                    and report.get("proposed_edit") == {
+                        "summary": "-64 +0 bytes in 1 range, 00000E00-00000E3F",
+                        "ranges": 1, "changed_bytes": "64", "copied": True,
+                    }
+                    and output.is_file() and output.read_bytes() == reference.pe_input()
+                    and hiew["input_after"] == sha256(reference.pe_input())
+                    and hiew["size_after"] == len(reference.pe_input())):
+                raise ValueError(f"{profile.name}: reviewed strip differs from HIEW")
 
 
 def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:
@@ -477,6 +536,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     inputs = {
         "data.bin": bytes(range(256)),
         "pe.exe": reference.pe_input(),
+        "pe-ovl.exe": hiew_reference.INPUTS["pe-ovl.exe"],
         "kiewtai.exe": kiewtai_pe(),
     }
     (work / "orig.bin").write_bytes(reference.original_for_crack())
@@ -603,6 +663,29 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
                     or rejection.get("proposed_edit") or target.read_bytes() != inputs[profile.input_name]):
                 raise ValueError(f"{profile.name}: {case} did not fail closed")
             negative_traces.extend(trace_check.trace_lines(trace_path))
+    if profile.name == "dosprog-pe-ovl-strip":
+        environment = os.environ.copy()
+        environment["HIEWBIE_HEM_HOST"] = str(host)
+        for case, options in (
+            ("cancel", ("--mode", "hex", "--hem-answer", "Esc")),
+            ("read-only", ("--mode", "hex", "--read-only", "--hem-answer", "1")),
+        ):
+            trace_path = work / f"{profile.name}-{case}.trace"
+            environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace_path)
+            rejected = subprocess.run(
+                [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json",
+                 *options, str(target)],
+                cwd=work, env=environment, capture_output=True, timeout=300,
+            )
+            rejection = json.loads(rejected.stdout)
+            if (rejected.returncode != 0 or rejection.get("result") != -1
+                    or not rejection.get("error") or rejection.get("proposed_edit")
+                    or rejection.get("file_changed") or (work / "pe-ovl-copy.exe").exists()
+                    or (work / "overlay.bin").exists()
+                    or target.read_bytes() != inputs[profile.input_name]):
+                raise ValueError(f"{profile.name}: {case} changed bytes or published output")
+            if trace_path.is_file():
+                negative_traces.extend(trace_check.trace_lines(trace_path))
     trace = work / f"{profile.name}.trace"
     command = [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json"]
     for peer, _ in profile.modules[1:]:
@@ -620,6 +703,9 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     if profile.name == "dosprog-pe-hints":
         command.insert(-1, "--extension-copy")
         command.insert(-1, str(work / "pe-hints-copy.exe"))
+    if profile.name == "dosprog-pe-ovl-strip":
+        command.insert(-1, "--extension-copy")
+        command.insert(-1, str(work / "pe-ovl-copy.exe"))
     environment = os.environ.copy()
     environment["HIEWBIE_HEM_HOST"] = str(host)
     environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace)

@@ -664,6 +664,78 @@
         "win32\tkernel32/memory\tVirtualAlloc",
         "win32\tkernel32/memory\tVirtualFree"
       ]
+    },
+    "dosprog-pe-ovl-goto": {
+      "artifacts": [
+        {
+          "name": "PE_OVL.HEM",
+          "sha256": "a9efa131ddc807e21e4a910a8e75b3c5bb6631f751bd83c9dd1b603414b56d50"
+        }
+      ],
+      "scenario": "navigate to the 64-byte PE32 overlay",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_OVL.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_OVL.HEM\texecution\tFileRead",
+        "hem\tPE_OVL.HEM\texecution\tGetData",
+        "hem\tPE_OVL.HEM\texecution\tMenu",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree"
+      ]
+    },
+    "dosprog-pe-ovl-save": {
+      "artifacts": [
+        {
+          "name": "PE_OVL.HEM",
+          "sha256": "a9efa131ddc807e21e4a910a8e75b3c5bb6631f751bd83c9dd1b603414b56d50"
+        }
+      ],
+      "scenario": "save the 64-byte PE32 overlay to a sibling file",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_OVL.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_OVL.HEM\texecution\tFileRead",
+        "hem\tPE_OVL.HEM\texecution\tGetData",
+        "hem\tPE_OVL.HEM\texecution\tGetFilename",
+        "hem\tPE_OVL.HEM\texecution\tMenu",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/file\tWriteFile",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/misc\tCloseHandle"
+      ]
+    },
+    "dosprog-pe-ovl-strip": {
+      "artifacts": [
+        {
+          "name": "PE_OVL.HEM",
+          "sha256": "a9efa131ddc807e21e4a910a8e75b3c5bb6631f751bd83c9dd1b603414b56d50"
+        }
+      ],
+      "scenario": "stage removal of the 64-byte PE32 overlay",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_OVL.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_OVL.HEM\texecution\tFileRead",
+        "hem\tPE_OVL.HEM\texecution\tGetData",
+        "hem\tPE_OVL.HEM\texecution\tMenu",
+        "hem\tPE_OVL.HEM\texecution\tMessageWaitClose",
+        "hem\tPE_OVL.HEM\texecution\tSetErrorMsg",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tSetEndOfFile",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree"
+      ]
     }
   }
 }
