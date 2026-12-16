@@ -68,6 +68,8 @@ SCENARIOS = (
              ("F5", "0", "Enter", "F11", "Enter", "Home", "Enter")),
     Scenario("pe-rwe", "dosprog-pe-rwe", "PE_RWE.HEM", "pe.exe", "Code",
              ("F11", "Enter", "Enter", "Escape")),
+    Scenario("pe-tails", "dosprog-pe-tails", "PE_TAILS.HEM", "pe.exe", "Code",
+             ("F11", "Enter", "Enter", "Escape")),
 )
 
 
@@ -330,6 +332,24 @@ def result(entry: dict, output: Path) -> dict:
                                 and "set all PE sections for r/w/e" in screen for screen in items),
             "success": any("All Ok" in screen
                            and "All PE sections corrected for r/w/e" in screen for screen in items),
+        }
+        common.update(changed=entry.get("changed") or [], expected_after=sha256(expected),
+                      dialogs=dialogs,
+                      matches=entry["input_after"] == sha256(expected)
+                      and entry.get("changed") == changed and all(dialogs.values()))
+    elif entry["name"] == "pe-tails":
+        expected = bytearray(PE)
+        for section in range(4):
+            at = 0x180 + 40 * section
+            expected[at:at + 4] = PE[at + 8:at + 12]
+        changed = [{"offset": f"{at:X}", "before": f"{PE[at]:02X}",
+                    "after": f"{expected[at]:02X}"}
+                   for at in range(len(PE)) if PE[at] != expected[at]]
+        dialogs = {
+            "confirmation": any("PE_TAILS.HEM v.1.0 (c).SVD." in screen
+                                and "set all PE sections for no tails" in screen for screen in items),
+            "success": any("All Ok" in screen
+                           and "All PE sections corrected for no tails" in screen for screen in items),
         }
         common.update(changed=entry.get("changed") or [], expected_after=sha256(expected),
                       dialogs=dialogs,

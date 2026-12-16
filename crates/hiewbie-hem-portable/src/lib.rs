@@ -326,6 +326,16 @@ const DOSPROG_PE_RWE_SERVICES: &[Service] = &[
     Service::SetError,
 ];
 #[cfg(test)]
+const DOSPROG_PE_TAILS_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::GetString,
+    Service::WaitClose,
+    Service::SetError,
+];
+#[cfg(test)]
 const KIEWTAI_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -385,11 +395,12 @@ pub enum OriginalModule {
     DosprogPeTail100,
     DosprogPeTime100,
     DosprogPeRwe100,
+    DosprogPeTails100,
 }
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -408,6 +419,7 @@ impl OriginalModule {
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
         Self::DosprogPeRwe100,
+        Self::DosprogPeTails100,
     ];
 
     /// Returns the qualified profile for these exact public module bytes.
@@ -453,6 +465,7 @@ impl OriginalModule {
             Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
             Self::DosprogPeTime100 => QualifiedModule::DosprogPeTime100,
             Self::DosprogPeRwe100 => QualifiedModule::DosprogPeRwe100,
+            Self::DosprogPeTails100 => QualifiedModule::DosprogPeTails100,
         }
     }
 
@@ -476,6 +489,7 @@ impl OriginalModule {
             QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
             QualifiedModule::DosprogPeTime100 => Self::DosprogPeTime100,
             QualifiedModule::DosprogPeRwe100 => Self::DosprogPeRwe100,
+            QualifiedModule::DosprogPeTails100 => Self::DosprogPeTails100,
         }
     }
 
@@ -500,6 +514,7 @@ impl OriginalModule {
             Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
             Self::DosprogPeTime100 => DOSPROG_PE_TIME_SERVICES,
             Self::DosprogPeRwe100 => DOSPROG_PE_RWE_SERVICES,
+            Self::DosprogPeTails100 => DOSPROG_PE_TAILS_SERVICES,
         }
     }
 
@@ -518,7 +533,8 @@ impl OriginalModule {
             | Self::DosprogLocate001a
             | Self::DosprogPeTail100
             | Self::DosprogPeTime100
-            | Self::DosprogPeRwe100 => Win32Profile::DosprogRuntime,
+            | Self::DosprogPeRwe100
+            | Self::DosprogPeTails100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,

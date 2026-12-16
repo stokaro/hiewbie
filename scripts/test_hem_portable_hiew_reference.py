@@ -95,6 +95,31 @@ class PortableHiewReferenceTests(unittest.TestCase):
             (root / "frames.json").write_text(json.dumps({"frames": []}))
             self.assertFalse(oracle.result(entry, root)["matches"])
 
+    def test_pe_tails_reference_requires_the_expected_virtual_sizes(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "frames.json").write_text(json.dumps({"frames": [
+                {"screen": "PE_TAILS.HEM v.1.0 (c).SVD.\nset all PE sections for no tails"},
+                {"screen": "All Ok\nAll PE sections corrected for no tails"},
+            ]}))
+            expected = bytearray(oracle.PE)
+            for section in range(4):
+                at = 0x180 + 40 * section
+                expected[at:at + 4] = oracle.PE[at + 8:at + 12]
+            changes = [{"offset": f"{at:X}", "before": f"{oracle.PE[at]:02X}",
+                        "after": f"{expected[at]:02X}"}
+                       for at in range(len(expected)) if oracle.PE[at] != expected[at]]
+            entry = {
+                "name": "pe-tails", "status": "ok", "input": "pe.exe",
+                "input_before": oracle.sha256(oracle.PE),
+                "input_after": oracle.sha256(expected),
+                "changed": changes, "frames": "frames.json",
+            }
+            self.assertTrue(oracle.result(entry, root)["matches"])
+            self.assertFalse(oracle.result({**entry, "changed": changes[:-1]}, root)["matches"])
+            (root / "frames.json").write_text(json.dumps({"frames": []}))
+            self.assertFalse(oracle.result(entry, root)["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()
