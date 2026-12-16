@@ -10,22 +10,29 @@ and the file cursor. The edit dialog and patch transactions belong to #78.
 [Portable API](../crates/hiewbie-core/src/assembly.rs)
 [Shared editor adapter](../crates/hiewbie-core/src/command.rs)
 
+The [8.63 family and mode matrix](evidence/x86-8.63-family-matrix.md)
+separates Decode from text input and compares defaults, alternatives,
+numeric notation, label lookup and rejected operators.
+
 ## Syntax
 
 | Element | Accepted forms |
 | --- | --- |
 | Source | One ASCII instruction, up to 256 bytes. Mnemonics, registers, and size qualifiers are case-insensitive. A semicolon outside quoted text begins a comment. Comments accept printable Unicode, including the displayed character annotations in HIEW Decode. |
 | Numbers | Default hexadecimal, hexadecimal `0x` prefix or `h` suffix, decimal `t` suffix. A backtick can divide a hexadecimal address into high and low 32-bit words. |
-| Constants | Signed terms, addition and subtraction, and quoted ASCII immediates up to eight bytes packed in little-endian order. |
+| Constants | Signed terms, addition and subtraction. Double-quoted ASCII packs zero to eight bytes with the first byte most significant. Empty double quotes mean zero. Single quotes are a hiewbie extension preserving one to eight bytes in source order. |
 | Registers | General-purpose, segment, control, debug, x87 `st(n)`, MMX, XMM, and YMM where the selected opcode accepts them. |
 | Memory | Brackets with an absolute address or a base, optional index, scale of 1, 2, 4 or 8, and displacement. The base, index and displacement can also use HIEW-style groups, as in `[rdi][rcx]*2[053]` or `[bp][si][-8]`. The external scale applies to a single register. 16-bit index forms use scale 1. |
 | Memory width | Short and long qualifiers including `b`/`byte`, `w`/`word`, `d`/`dword`, `fword`, `q`/`qword`, `tbyte`, `oword`/`xmmword`, and `yword`/`ymmword`. HIEW also writes a separate size before the bracket, as in `lock add w,[bx],1`. Optional `ptr` suffix and segment before the bracket. An ambiguous width requires a qualifier. |
 | Names | Case-sensitive names resolved by the caller. Use `@name` to force lookup of names that also parse as hexadecimal or a register. The editor resolves mapped definitions, section-relative file targets, and import slots. |
 | Prefixes | `lock` on a supported memory destination, and `rep`, `repe` or `repne` on compatible string instructions. |
-| Aliases | `jmps`, `jmpf`, `callf`, `jz`, `jnz`, `jc`, `jnc`, `sal`, and `retn`. |
+| Aliases | `jmps`, `jmpf`, `callf`, `loopz`, `loopnz`, `retn` and the J, CMOV and SET suffixes `c`, `nae`, `nc`, `nb`, `z`, `nz`, `na`, `nbe`, `pe`, `po`, `nge`, `nl`, `ng`, `nle`. SAL encodes /6 and SHL encodes /4. |
 | Comparison aliases | Eight SSE predicate names and 32 AVX predicate names for each of the PS, PD, SS, and SD forms. The mnemonic supplies the immediate. |
 
-For example, `mov eax,"sign"` assembles to `B8 73 69 67 6E` and
+Earlier hiewbie versions used source order for both quote forms. Review
+old double-quoted input before assembling again. For example,
+`mov eax,"sign"` now gives `B8 6E 67 69 73`,
+`mov eax,'sign'` gives `B8 73 69 67 6E` and
 `mov ax,10t` to `B8 0A 00` in x86-16. For a target of hexadecimal 1010
 and PC of hexadecimal 1000, `jmp 1010` gives `E9 0B 00 00 00` in
 x86-32 and x86-64. `jmps 1010` gives `EB 0E`. Moving the PC by one byte
@@ -183,14 +190,17 @@ family policy. The golden tests exercise the stated representative forms.
 | Control transfer | Checked near relative, conditional, segmented far and sizes for indirect memory | `jmp`, `jmps`, `jz`, `jmpf` |
 | x87, MMX, SSE through SSE4.2 | Typed registers, sized memory, and supported immediates in allowed legacy opcode forms | `fadd st(0),st(1)`, `paddb mm1,mm2`, `addps xmm1,xmm2` |
 | AES, PCLMULQDQ and selected system extensions | Legacy forms selected by the explicit CPUID-family filter and supported operands | Legacy vector forms and integer/system forms with supported operands |
-| Baseline AVX | VEX instructions tagged AVX by iced-x86 with supported XMM/YMM, memory and immediate operands in x86-32/64 | `vaddps`, `vblendps` |
-| VEX.128 AES and carry-less multiply | XMM or 128-bit memory forms in x86-32/64 with AES and AVX, or PCLMULQDQ and AVX | `vaesenc`, `vaeskeygenassist`, `vpclmulqdq` |
-| FMA3 | VEX instructions tagged FMA by iced-x86 in x86-32/64, including XMM/YMM registers and sized memory | `vfmadd132ps`, `vfmsub213sd`, `vfnmadd231pd` |
+| Baseline AVX | VEX instructions tagged AVX by iced-x86 with supported XMM/YMM, memory and immediate operands in x86-16/32/64 | `vaddps`, `vblendps` |
+| VEX.128 AES and carry-less multiply | XMM or 128-bit memory forms in x86-16/32/64 with AES and AVX, or PCLMULQDQ and AVX | `vaesenc`, `vaeskeygenassist`, `vpclmulqdq` |
+| FMA3 | VEX instructions tagged FMA by iced-x86 in x86-16/32/64, including XMM/YMM registers and sized memory | `vfmadd132ps`, `vfmsub213sd`, `vfnmadd231pd` |
 
 The family filter omits AVX2, FMA4, VEX.256 VAES and VPCLMULQDQ,
-EVEX/AVX-512, XOP, MVEX, and other unqualified extensions. Remaining grammar work includes wider HIEW alias coverage,
-expression operators beyond addition and subtraction, and exact choice
-order for instructions beyond the measured cases. Macros, directives, and
+EVEX/AVX-512, XOP, MVEX, and other unqualified extensions. In 16-bit mode
+an accepted VEX encoding can span several legacy Decode rows. The
+[decision register](ux-deviations.md#h20-x86-assembly) covers F4 ordering
+and explicit address widths. The constant grammar excludes multiplication,
+division, shifts, grouping and bitwise operators. Register scaling is a
+memory operand rule. Macros, directives, and
 multi-instruction source are outside the single-instruction API.
 [Versioned opcode filter](../crates/hiewbie-core/src/assembly/x86.rs)
 

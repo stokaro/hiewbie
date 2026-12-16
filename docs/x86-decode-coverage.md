@@ -1,5 +1,10 @@
 # x86 Decode capability for HIEW 8.63
 
+The [8.63 family and mode matrix](evidence/x86-8.63-family-matrix.md)
+compares the listing with interactive assembly. In 16-bit mode F2 accepts
+VEX input even though the listing splits the emitted stream at legacy
+boundaries. Instruction stepping continues to follow the listing.
+
 The portable adapter uses iced-x86 1.22.0. The
 [fixture corpus](../tests/fixtures/x86-decode-8.63.tsv) contains 58 rows in
 16-, 32-, and 64-bit modes. The

@@ -13,6 +13,26 @@ Use **Pending** until the owner explicitly decides. An accepted difference
 applies only to its stated scope. For a declined proposal, keep the baseline
 and link a regression. A visual bug has no implicit approval.
 
+## H20 x86 assembly
+
+See the [paired source and selection tables](evidence/x86-8.63-family-matrix.md).
+
+### H20-01
+
+**Pending** in [#681](https://github.com/stokaro/hiewbie/issues/681).
+Open F2 in Decode edit, enable F4 and submit `add eax,1` or `sal eax,1`.
+HIEW presents longer alternatives first. Hiewbie sorts by length and bytes.
+With F4 off both editors select the same short encoding. With F4 on a
+different row can be needed to keep the original instruction length.
+
+### H20-02
+
+**Pending** in [#681](https://github.com/stokaro/hiewbie/issues/681).
+Enter `vaddps xmm1,xmm2,[eax]` in 16-bit Decode edit. HIEW wrote
+`C5 E8 58 08`. Hiewbie includes a leading 67h to request the 32-bit
+address register explicitly. This requires one more byte in the patch.
+The 16-bit listing still interprets C5 as a legacy opcode.
+
 ## H22 annotation controls
 
 Each entry is **Pending** under [#667](https://github.com/stokaro/hiewbie/issues/667).

@@ -607,6 +607,12 @@ the editor advances by the bytes written and seeds the next instruction when
 one is available. Esc closes the active panel. Returning from the assembly
 input selects the selected byte's high digit.
 
+In x86 input, `mov eax,"sign"` writes `B8 6E 67 69 73`. Use single quotes
+to keep the earlier hiewbie byte order `B8 73 69 67 6E`. SAL and SHL also
+have distinct encodings. In 16-bit mode the assembler accepts VEX input
+while the listing retains legacy instruction boundaries. Check the
+[mode table](evidence/x86-8.63-family-matrix.md) and preview the exact span.
+
 In the Decode overwrite grid, Up and Down select the start of the adjacent
 decoded row and retain the high or low digit. Up on the first displayed row
 stays there. Ordinary Home, End, Page Up, and Page Down leave the edit
