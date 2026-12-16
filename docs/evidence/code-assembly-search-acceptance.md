@@ -39,11 +39,10 @@ without copying proprietary implementation or text.
 | H21 | Generated PE, ELF, Mach-O, and legacy header/table navigation, including malformed records | Unsupported optional records remain raw and navigable. Structure-specific screens retain documented partial rows outside #210 |
 | H25 | Compact, 80-column, wide, tall, EOF, malformed, sparse, and bounded-read cases | PTY and ConPTY evidence establishes terminal cells and behavior, not font rendering or graphical caret shape |
 
-Original field history, trim, and paste behavior inside every assembler prompt
-remains unobserved. Those input conveniences are not required to reproduce the
-accepted instruction bytes or transactions. No other mandatory #210 criterion
-remains; the wider limitations named above stay visible in the capability and
-compatibility ledgers.
+Later paired Code and Fill runs measured field history, trim, and paste.
+The [assembly review trace](assembly-review-acceptance.md) records those
+comparisons and the remaining differences. Other prompt combinations and
+the broader grammar retain their separate acceptance scopes.
 
 ## Finishing revision gates
 
