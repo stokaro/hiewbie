@@ -308,10 +308,7 @@ pub extern "C" fn hx_hem_message() -> u32 {
 pub extern "C" fn hx_hem_answer(ticket: u32, status: i32, key: u32, hex: u32) -> u32 {
     with_session(|session| {
         let bytes = INPUT.with_borrow(Clone::clone);
-        let text = match String::from_utf8(bytes.clone()) {
-            Ok(text) => text,
-            Err(_) => String::new(),
-        };
+        let text = String::from_utf8(bytes.clone()).unwrap_or_default();
         match session.answer_hem(ticket, status, key, text, bytes, hex != 0) {
             Ok(bytes) => {
                 OUTPUT.with_borrow_mut(|output| *output = bytes);
