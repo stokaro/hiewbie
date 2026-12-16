@@ -28,10 +28,11 @@ pub enum QualifiedModule {
     DosprogPeTails100,
     DosprogPeHints100,
     DosprogPeOvl100,
+    DosprogPeAslr100,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -53,6 +54,7 @@ impl QualifiedModule {
         Self::DosprogPeTails100,
         Self::DosprogPeHints100,
         Self::DosprogPeOvl100,
+        Self::DosprogPeAslr100,
     ];
 
     /// Returns the qualification record for an exact SHA-256 digest.
@@ -87,6 +89,7 @@ impl QualifiedModule {
             Self::DosprogPeTails100 => "dosprog PE_TAILS 1.00",
             Self::DosprogPeHints100 => "dosprog PE_HINTS 1.00",
             Self::DosprogPeOvl100 => "dosprog PE_OVL 1.00",
+            Self::DosprogPeAslr100 => "dosprog PE_ASLR 1.00",
         }
     }
 
@@ -114,6 +117,7 @@ impl QualifiedModule {
             Self::DosprogPeTails100 => "PE_TAILS.HEM",
             Self::DosprogPeHints100 => "PE_HINTS.HEM",
             Self::DosprogPeOvl100 => "PE_OVL.HEM",
+            Self::DosprogPeAslr100 => "PE_ASLR.HEM",
         }
     }
 
@@ -225,6 +229,11 @@ impl QualifiedModule {
                 0xB3, 0xC5, 0xBB, 0x66, 0x31, 0xF7, 0x51, 0xBD, 0x83, 0xC9, 0xDD, 0x1B, 0x60, 0x34,
                 0x14, 0xB5, 0x6D, 0x50,
             ],
+            Self::DosprogPeAslr100 => &[
+                0x58, 0xD6, 0x38, 0xE1, 0xD4, 0x9F, 0x47, 0xE4, 0x52, 0xD2, 0xC4, 0x95, 0x37, 0x90,
+                0xE5, 0x46, 0xBA, 0x1A, 0xF0, 0x5A, 0x49, 0x50, 0x88, 0x1C, 0x4B, 0x43, 0xC5, 0x54,
+                0x22, 0x85, 0x91, 0x6D,
+            ],
         }
     }
 }
@@ -288,6 +297,11 @@ mod tests {
         assert_eq!(
             Qualification::from_digest(pe_ovl.digest()),
             Qualification::Qualified(pe_ovl)
+        );
+        let pe_aslr = QualifiedModule::DosprogPeAslr100;
+        assert_eq!(
+            Qualification::from_digest(pe_aslr.digest()),
+            Qualification::Qualified(pe_aslr)
         );
         // A different public CopyAs 2.00 build has the same apparent name.
         let other = crate::portable::parse_digest(

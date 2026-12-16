@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_one_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_two_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 22)
+        self.assertEqual(len(profiles), 23)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -44,6 +44,7 @@ class ReplayContractTests(unittest.TestCase):
                 "PE_TAILS.HEM",
                 "PE_HINTS.HEM",
                 "PE_OVL.HEM",
+                "PE_ASLR.HEM",
             },
         )
 
@@ -60,7 +61,8 @@ class ReplayContractTests(unittest.TestCase):
 
     def test_packed_pe_profiles_require_clean_teardown(self):
         for profile in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints",
-                        "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip"):
+                        "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip",
+                        "dosprog-pe-aslr"):
             for note in ("unload: the module did not unload in 5 seconds",
                          "portable HEM module stopped during teardown: oob at 004270B4"):
                 with self.subTest(profile=profile, note=note):
@@ -225,6 +227,38 @@ class ReplayContractTests(unittest.TestCase):
             expected[0x86E] = 88
             output.write_bytes(expected)
             with self.assertRaisesRegex(ValueError, "export indices"):
+                replay.validate(profile, report, folder)
+
+    def test_pe_aslr_requires_the_reviewed_flag_and_paired_dialog(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "dosprog-pe-aslr")
+            source = replay.reference.pe_input()
+            (folder / "pe.exe").write_bytes(source)
+            expected = bytearray(source)
+            expected[0x96] = 0x03
+            output = folder / "pe-aslr-copy.exe"
+            output.write_bytes(expected)
+            report = {
+                "result": 0,
+                "notes": [],
+                "module": {"portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+                "exchanges": [
+                    {"title": " PE_ASLR.HEM v.1.0 (c).SVD.", "answer": "Enter",
+                     "text": [' <Enter> = set "Relocations Stripped" flag (no ASLR) ']},
+                    {"title": " All Ok ", "answer": "Esc",
+                     "text": [' PE-file "Relocations Stripped" flag is set.']},
+                ],
+                "proposed_edit": {
+                    "summary": "-1 +1 bytes in 1 range, 00000096-00000096",
+                    "ranges": 1, "changed_bytes": "1", "copied": True,
+                },
+            }
+            replay.validate(profile, report, folder)
+            output.write_bytes(source)
+            with self.assertRaisesRegex(ValueError, "reviewed flag"):
                 replay.validate(profile, report, folder)
 
     def test_bl_file_requires_the_exact_hiew_output(self):

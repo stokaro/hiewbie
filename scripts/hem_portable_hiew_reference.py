@@ -72,6 +72,8 @@ SCENARIOS = (
              ("F11", "Enter", "Enter", "Escape")),
     Scenario("pe-hints", "dosprog-pe-hints", "PE_HINTS.HEM", "pe.exe", "Code",
              ("F11", "Enter", "Enter", "Escape")),
+    Scenario("pe-aslr", "dosprog-pe-aslr", "PE_ASLR.HEM", "pe.exe", "Code",
+             ("F11", "Enter", "Enter", "Escape")),
 )
 
 
@@ -379,6 +381,24 @@ def result(entry: dict, output: Path) -> dict:
         }
         common.update(changed=entry.get("changed") or [], expected_after=sha256(expected),
                       import_hints=hints, dialogs=dialogs,
+                      matches=entry["input_after"] == sha256(expected)
+                      and entry.get("changed") == changed and all(dialogs.values()))
+    elif entry["name"] == "pe-aslr":
+        at = int.from_bytes(PE[0x3C:0x40], "little") + 22
+        expected = bytearray(PE)
+        flags = int.from_bytes(expected[at:at + 2], "little") | 1
+        expected[at:at + 2] = flags.to_bytes(2, "little")
+        changed = [{"offset": f"{offset:X}", "before": f"{PE[offset]:02X}",
+                    "after": f"{expected[offset]:02X}"}
+                   for offset in range(len(PE)) if PE[offset] != expected[offset]]
+        dialogs = {
+            "confirmation": any("PE_ASLR.HEM v.1.0 (c).SVD." in screen
+                                and "set \"Relocations Stripped\" flag" in screen for screen in items),
+            "success": any("All Ok" in screen
+                           and "Relocations Stripped\" flag is set" in screen for screen in items),
+        }
+        common.update(changed=entry.get("changed") or [], expected_after=sha256(expected),
+                      dialogs=dialogs,
                       matches=entry["input_after"] == sha256(expected)
                       and entry.get("changed") == changed and all(dialogs.values()))
     else:  # pragma: no cover - every scenario is handled above

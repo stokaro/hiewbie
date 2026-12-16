@@ -144,6 +144,27 @@ class PortableHiewReferenceTests(unittest.TestCase):
             (root / "frames.json").write_text(json.dumps({"frames": []}))
             self.assertFalse(oracle.result(entry, root)["matches"])
 
+    def test_pe_aslr_reference_requires_the_coff_flag_and_dialogs(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "frames.json").write_text(json.dumps({"frames": [
+                {"screen": 'PE_ASLR.HEM v.1.0 (c).SVD.\nset "Relocations Stripped" flag'},
+                {"screen": 'All Ok\n"Relocations Stripped" flag is set'},
+            ]}))
+            expected = bytearray(oracle.PE)
+            expected[0x96] = 0x03
+            changed = [{"offset": "96", "before": "02", "after": "03"}]
+            entry = {
+                "name": "pe-aslr", "status": "ok", "input": "pe.exe",
+                "input_before": oracle.sha256(oracle.PE),
+                "input_after": oracle.sha256(expected),
+                "changed": changed, "frames": "frames.json",
+            }
+            self.assertTrue(oracle.result(entry, root)["matches"])
+            self.assertFalse(oracle.result({**entry, "changed": []}, root)["matches"])
+            (root / "frames.json").write_text(json.dumps({"frames": []}))
+            self.assertFalse(oracle.result(entry, root)["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -545,9 +545,9 @@ native/browser transaction and UI integration remain separately owned by
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. The runtime offers every validated PE32 x86 HEM under one generic,
-bounded admission policy. Twenty-one exact public artifacts separately carry
+bounded admission policy. Twenty-two exact public artifacts separately carry
 SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
-fifteen dosprog modules, Kiewtai 0.5, the SDK Sample1 1.20/Sample2 1.01 pair,
+sixteen dosprog modules, Kiewtai 0.5, the SDK Sample1 1.20/Sample2 1.01 pair,
 and Merces CopyAs 2.00.
 A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support

@@ -736,6 +736,27 @@
         "win32\tkernel32/memory\tVirtualAlloc",
         "win32\tkernel32/memory\tVirtualFree"
       ]
+    },
+    "dosprog-pe-aslr": {
+      "artifacts": [
+        {
+          "name": "PE_ASLR.HEM",
+          "sha256": "58d638e1d49f47e452d2c4953790e546ba1af05a4950881c4b43c5542285916d"
+        }
+      ],
+      "scenario": "set the PE32 Relocations Stripped flag",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_ASLR.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_ASLR.HEM\texecution\tFileRead",
+        "hem\tPE_ASLR.HEM\texecution\tFileWrite",
+        "hem\tPE_ASLR.HEM\texecution\tGetData",
+        "hem\tPE_ASLR.HEM\texecution\tGetString",
+        "hem\tPE_ASLR.HEM\texecution\tMessageWaitClose",
+        "hem\tPE_ASLR.HEM\texecution\tSetErrorMsg",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree"
+      ]
     }
   }
 }
