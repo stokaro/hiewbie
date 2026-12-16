@@ -79,7 +79,9 @@ impl Program {
             .read_guest_bytes(self.base + SLOTS as u32, self.original.len() * 4)
             .map_err(|error| Error::GuestMemory(error.to_string()))?;
         Ok(slots
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .enumerate()
             .filter(|(index, bytes)| {
                 let address = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
