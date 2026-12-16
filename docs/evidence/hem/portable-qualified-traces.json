@@ -465,6 +465,65 @@
         "win32\tkernel32/nls\tGetCPInfo"
       ]
     },
+    "merces-copyas-block": {
+      "artifacts": [
+        {
+          "name": "CopyAs.hem",
+          "sha256": "b8890ba7dfed01c8a1bb95f46185595cf93c99d6695b8991c29e0f1a8236e579"
+        }
+      ],
+      "scenario": "copy the marked block as space-separated hex",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tCopyAs.hem\texecution\tFileRead",
+        "hem\tCopyAs.hem\texecution\tFreeMemory",
+        "hem\tCopyAs.hem\texecution\tGetData",
+        "hem\tCopyAs.hem\texecution\tGetMemory",
+        "hem\tCopyAs.hem\texecution\tMenu",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/command_line\tGetCommandLineW",
+        "win32\tkernel32/dll\tFreeLibrary",
+        "win32\tkernel32/dll\tGetModuleFileNameW",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoW",
+        "win32\tkernel32/dll\tLoadLibraryExW",
+        "win32\tkernel32/env\tFreeEnvironmentStringsW",
+        "win32\tkernel32/env\tGetEnvironmentStringsW",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tGetProcessHeap",
+        "win32\tkernel32/memory\tGlobalAlloc",
+        "win32\tkernel32/memory\tGlobalLock",
+        "win32\tkernel32/memory\tGlobalUnlock",
+        "win32\tkernel32/memory\tHeapAlloc",
+        "win32\tkernel32/memory\tHeapFree",
+        "win32\tkernel32/misc\tGetCurrentProcessId",
+        "win32\tkernel32/misc\tGetLastError",
+        "win32\tkernel32/misc\tInitializeSListHead",
+        "win32\tkernel32/misc\tInterlockedFlushSList",
+        "win32\tkernel32/misc\tIsProcessorFeaturePresent",
+        "win32\tkernel32/misc\tSetLastError",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/nls\tIsValidCodePage",
+        "win32\tkernel32/nls\tWideCharToMultiByte",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSectionEx",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tFlsAlloc",
+        "win32\tkernel32/thread\tFlsFree",
+        "win32\tkernel32/thread\tFlsGetValue",
+        "win32\tkernel32/thread\tFlsSetValue",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/time\tGetSystemTimeAsFileTime",
+        "win32\tkernel32/time\tQueryPerformanceCounter",
+        "win32\tuser32/clipboard\tCloseClipboard",
+        "win32\tuser32/clipboard\tEmptyClipboard",
+        "win32\tuser32/clipboard\tOpenClipboard",
+        "win32\tuser32/clipboard\tSetClipboardData"
+      ]
+    },
     "dosprog-pe-tail": {
       "artifacts": [
         {
