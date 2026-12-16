@@ -391,6 +391,8 @@ fn the_fixture_runs_from_f11_and_its_edit_is_one_undo_step() {
     assert_eq!(bytes(&mut ui), expected);
     ui.editor.dispatch(Command::Undo).unwrap();
     assert_eq!(bytes(&mut ui), original);
+    ui.editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(&mut ui), expected);
 }
 
 #[test]

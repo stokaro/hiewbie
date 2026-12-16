@@ -741,10 +741,12 @@ a stop drops the module's writes, and the next run starts a new helper.
 
 ## Consequences
 
-- The Windows x64 archive carries the helper next to `hiewbie.exe`; the
-  manifest row names it, and packaging checks its header and imports and
-  records its notices. The ARM64 archive does not carry it yet: the ARM64
-  runner has not shown that it can build and run the x86 helper.
+- The Windows x64 and ARM64 archives carry the x86 helper next to
+  `hiewbie.exe`; each manifest row names it, and packaging checks its header
+  and imports and records its notices. The native ARM64 runner builds and
+  executes the helper with the generated HEM fixture through the ARM64 editor.
+  Qualified public modules and same-input licensed-HIEW comparisons on ARM64
+  remain open under [#572](https://github.com/stokaro/hiewbie/issues/572).
 - F11 loads a Hem2Hem peer only when a module asks for it, and only a file with
   a grant or the user's answer. Loading every granted module as a peer, as HIEW
   loads its folder, would run each one's load code on every run.
