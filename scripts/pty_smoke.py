@@ -8382,6 +8382,53 @@ def encoded_text_strings(binary: Path, directory: Path, *, record: bool = False)
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def binary_block_output_rows(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    header = b"HiewXlat\0".ljust(14, b"\0") + b"\x05\x40"
+    name = b"PairedXLT".ljust(16, b"\0")
+    output, input_map, case = (bytearray(range(256)) for _ in range(3))
+    output[0x41] = output[0x42] = 0x51
+    output[0xE9] = 0x91
+    input_map[0x41], input_map[0x51] = 0x52, 0x41
+    case[0x41] = 0x90
+    (directory / "hiew.xlt").write_bytes(header + name + output + input_map + case)
+    ini = directory / "tables.ini"
+    ini.write_text("[HiewIni 5.03]\n", encoding="ascii")
+    selected = bytes.fromhex("41 00 E9 00 93 03 42 00")
+    for start in (0, 1):
+        path = directory / f"source-{start}.bin"
+        original = b"#" * start + selected + b"#"
+        path.write_bytes(original)
+        mtime = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"Binary output rows at offset {start}",
+                        editor_options=("--mode", "hex", "--ini", ini.name)) as session:
+            session.send(F5 + str(start).encode() + b"\r*" + RIGHT * 7 + b"*",
+                         "Select eight bytes including the last NUL")
+            for row, steps, expected in (
+                ("asis", HOME, selected),
+                ("xlt", HOME + DOWN, bytes.fromhex("51 00 91 00 93 03 51 00")),
+                ("utf8", HOME + DOWN * 3, selected),
+            ):
+                target = directory / f"{row}-{start}.bin"
+                target.write_bytes(b"head........tail")
+                session.send(F2 + target.name.encode() + b"\r4\r",
+                             "Choose the destination range", expect_output=b"PairedXLT")
+                session.send(steps + b"\r", "Review the selected output", expect_output=b"Enter confirms")
+                if row == "utf8":
+                    session.expect_current_frame(b"Table: Utf-8", "the selected binary output row")
+                session.send(ESC, "Refuse the overwrite")
+                if target.read_bytes() != b"head........tail":
+                    session.fail("refusal changed the destination")
+                session.send(F2 + target.name.encode() + b"\r4\r" + steps + b"\r",
+                             "Repeat the export with the retained mark", expect_output=b"Enter confirms")
+                session.send(b"\r", "Confirm the overwrite", commit_path=target)
+                if target.read_bytes() != b"head" + expected + b"tail":
+                    session.fail(f"unexpected {row} export at {start}")
+                session.expect_file(original, mtime_ns=mtime)
+            session.send(F10, "Exit after exporting", expect_exit=True)
+            session.finish()
+
+
 def oem_block_export(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "source.bin"
@@ -11093,6 +11140,7 @@ def main() -> int:
             print("PASS: Strings inherits Text encoding and absolute alignment with exact source navigation")
             encoded_block_export(binary, root / "encoded-block-export")
             print("PASS: explicit UTF-8 block export from Text preserves the exact source bytes")
+            binary_block_output_rows(binary, root / "binary-block-output")
             oem_block_export(binary, root / "oem-block-export")
             print("PASS: OEM block export from an odd offset preserves the source and unrelated output bytes")
             malformed_text_block_export(binary, root / "malformed-text-block-export")

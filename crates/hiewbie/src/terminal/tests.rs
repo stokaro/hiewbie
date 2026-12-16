@@ -10953,6 +10953,64 @@ fn block_import_help_restores_the_active_field_and_cannot_stage_a_review() {
 }
 
 #[test]
+fn binary_block_export_reaches_utf8_and_preserves_every_selected_byte() {
+    use hiewbie::file::ExportFormat;
+
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        for start in [0, 1] {
+            let mut original = vec![b'#'; start];
+            original.extend_from_slice(b"A\0\xe9\0\x93\x03B\0#");
+            let mut view = ui(&original);
+            view.dispatch(Command::Goto(FileOffset::new(start as u64)));
+            view.dispatch(Command::ToggleBlock);
+            view.dispatch(Command::Move(7));
+            view.dispatch(Command::ToggleBlock);
+            view.dispatch(Command::SetMode(mode));
+            let mark = view.editor.block_selection().unwrap();
+            let position = (view.editor.cursor(), view.top);
+
+            for cancel in [true, false] {
+                key(&mut view, KeyCode::F(2));
+                type_text(&mut view, "block.bin");
+                key(&mut view, KeyCode::Enter);
+                key(&mut view, KeyCode::Enter);
+                for (action, y) in [
+                    (KeyCode::Down, 12),
+                    (KeyCode::Down, 13),
+                    (KeyCode::Home, 11),
+                    (KeyCode::End, 13),
+                ] {
+                    key(&mut view, action);
+                    let cells = screen_cells(&mut view, 80, 25);
+                    assert_eq!(cells[(31, y)].bg, Color::Black, "{mode:?} after {action:?}");
+                    assert_eq!(cells[(31, y)].fg, Color::White);
+                    assert_eq!(cells[(31, 13)].symbol(), "U");
+                }
+                let UiAction::ExportBlock(request) = key(&mut view, KeyCode::Enter) else {
+                    panic!("expected an export request");
+                };
+                assert_eq!(request.range.offset.get(), start as u64);
+                assert_eq!(request.range.len, 8);
+                assert_eq!(request.format, ExportFormat::Raw);
+                if cancel {
+                    view.confirm_block_output();
+                    assert!(screen(&mut view, 80, 25).contains("Table: Utf-8"));
+                    key(&mut view, KeyCode::Esc);
+                } else {
+                    view.report_export_success(8);
+                }
+                assert!(view.dialog.is_none());
+                assert_eq!(view.editor.block_selection(), Some(mark));
+                assert_eq!((view.editor.cursor(), view.top), position);
+                assert_eq!(view.editor.document().generation(), 0);
+                assert!(!view.editor.document().is_dirty());
+                assert_eq!(bytes(&mut view), original);
+            }
+        }
+    }
+}
+
+#[test]
 fn block_export_from_text_offers_utf8_with_the_active_file_alignment() {
     use hiewbie_core::strings::StringEncoding;
 
@@ -11040,7 +11098,12 @@ fn block_export_xlt_picker_warns_and_captures_the_selected_output_map() {
     key(&mut ui, KeyCode::Enter);
     let picker = screen(&mut ui, 80, 25);
     assert!(picker.lines().nth(12).unwrap().contains("Demo"));
-    assert_eq!(pointer(&mut ui, Down(Left), 32, 14), None);
+    assert_eq!(pointer(&mut ui, Down(Left), 32, 15), None);
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 32, 14),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(screen_cells(&mut ui, 80, 25)[(32, 14)].bg, Color::Black);
     assert_eq!(
         pointer(&mut ui, Down(Left), 32, 13),
         Some(UiAction::Continue)
@@ -12435,6 +12498,47 @@ fn edit_help_runs_xor_actions_through_the_active_function_bindings() {
         assert_eq!(via_help.editor.cursor(), FileOffset::new(7));
         key(&mut via_help, KeyCode::Esc);
         assert_eq!(bytes(&mut via_help), original);
+    }
+}
+
+#[test]
+fn xor_applies_at_the_cursor_outside_a_reverse_mark_in_hex_and_decode() {
+    let source = [0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xfe, 0xff];
+    let expected = [0x00, 0x01, 0x7f, 0xd1, 0xf0, 0x55, 0xfe, 0xff];
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut view = ui(&source);
+        view.dispatch(Command::SetMode(mode));
+        view.dispatch(Command::Goto(FileOffset::new(1)));
+        view.dispatch(Command::ToggleBlock);
+        view.dispatch(Command::Move(-1));
+        view.dispatch(Command::ToggleBlock);
+        let mark = view.editor.block_selection().unwrap();
+        view.dispatch(Command::Goto(FileOffset::new(3)));
+        key(&mut view, KeyCode::F(3));
+        control(&mut view, KeyCode::F(8));
+        type_text(&mut view, "QZ");
+        key(&mut view, KeyCode::Enter);
+        assert_eq!(bytes(&mut view), source);
+        assert!(!view.editor.document().is_dirty());
+        key(&mut view, KeyCode::F(8));
+        assert_eq!(bytes(&mut view), expected);
+        assert_eq!(view.editor.cursor(), FileOffset::new(5));
+        assert_eq!(view.editor.block_selection(), Some(mark));
+        assert!(view.editor.document().is_dirty());
+        control(&mut view, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut view), source);
+        assert!(!view.editor.document().is_dirty());
+        control(&mut view, KeyCode::Char('y'));
+        assert_eq!(bytes(&mut view), expected);
+        view.dispatch(Command::Goto(FileOffset::new(7)));
+        let revision = view.editor.document().generation();
+        key(&mut view, KeyCode::F(8));
+        assert_eq!(view.editor.document().generation(), revision);
+        assert_eq!(view.editor.cursor(), FileOffset::new(7));
+        assert_eq!(view.editor.block_selection(), Some(mark));
+        assert_eq!(bytes(&mut view), expected);
+        key(&mut view, KeyCode::Esc);
+        assert_unchanged(&mut view, &source);
     }
 }
 
