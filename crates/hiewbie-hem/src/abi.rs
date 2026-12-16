@@ -812,6 +812,13 @@ pub struct DocumentState {
 
 /// Fills a get-data packet.
 pub fn write_document_state(packet: &mut [u8], state: &DocumentState) {
+    // Header::check has already limited this slice to the published layout.
+    // SDK 0.54 returns that actual size, even if the caller supplied a larger buffer.
+    put_u32(
+        packet,
+        0,
+        packet.len().min(Service::GetData.sizes().1) as u32,
+    );
     let file = &state.file[..state.file.len().min(FILENAME_SIZE - 1)];
     packet[12..12 + FILENAME_SIZE].fill(0);
     packet[12..12 + file.len()].copy_from_slice(file);
@@ -828,7 +835,12 @@ pub fn write_document_state(packet: &mut [u8], state: &DocumentState) {
     let wide_base = base + 40;
     if packet.len() >= wide_base + 2 * FILENAME_SIZE {
         packet[wide_base..wide_base + 2 * FILENAME_SIZE].fill(0);
-        let wide = &state.wide_file[..state.wide_file.len().min(FILENAME_SIZE - 1)];
+        let mut wide_end = state.wide_file.len().min(FILENAME_SIZE - 1);
+        if wide_end > 0 && (0xd800..=0xdbff).contains(&state.wide_file[wide_end - 1]) {
+            // Leave room for a terminator without splitting a surrogate pair.
+            wide_end -= 1;
+        }
+        let wide = &state.wide_file[..wide_end];
         for (index, unit) in wide.iter().enumerate() {
             let at = wide_base + 2 * index;
             packet[at..at + 2].copy_from_slice(&unit.to_le_bytes());
@@ -1087,6 +1099,33 @@ mod tests {
         write_document_state(&mut short, &DocumentState::default());
         assert_eq!(u64_at(&short, 288), OFFSET_NOT_FOUND);
         assert_eq!(u64_at(&short, 304), 0);
+    }
+
+    #[test]
+    fn document_state_truncates_wide_filename_at_character_boundaries() {
+        for (bmp_count, expected) in [
+            (257, format!("{}😀", "a".repeat(257))),
+            (258, "a".repeat(258)),
+        ] {
+            let name = format!("{}😀", "a".repeat(bmp_count));
+            let mut bytes = packet(Service::GetData, 832);
+            write_document_state(
+                &mut bytes,
+                &DocumentState {
+                    wide_file: name.encode_utf16().collect(),
+                    ..DocumentState::default()
+                },
+            );
+            let units: Vec<u16> = bytes[312..832]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
+                .collect();
+            let terminator = units.iter().position(|&unit| unit == 0).unwrap();
+            assert_eq!(String::from_utf16(&units[..terminator]).unwrap(), expected);
+            assert_eq!(units[terminator], 0);
+        }
     }
 
     #[test]

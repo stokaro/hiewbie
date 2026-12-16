@@ -928,6 +928,53 @@ mod tests {
     }
 
     #[test]
+    fn get_data_reports_the_published_size_and_preserves_newer_packet_tail() {
+        for requested in [312_usize, 832, 900] {
+            let mut host = FakeHost::new();
+            let packet = 64_usize;
+            host.memory[packet..packet + 900].fill(0xa5);
+            host.put_u32(packet as u32, requested as u32);
+            host.put_u32(packet as u32 + 4, Service::GetData as u32);
+            host.put_u32(packet as u32 + 8, 1);
+            host.replies.push_back(Reply::Data {
+                path: "C:\\é😀.bin".into(),
+                length: 0x1_0000_0007,
+                cursor: 9,
+                block: Some((3, 5)),
+            });
+
+            assert_eq!(serve(&mut host, packet as u32), status::OK);
+            assert_eq!(host.requests, [Request::GetData]);
+            let bytes = &host.memory[packet..packet + 900];
+            let published = requested.min(832);
+            assert_eq!(
+                u32::from_le_bytes(bytes[..4].try_into().unwrap()),
+                published as u32
+            );
+            assert_eq!(abi::c_string(&bytes[12..272]), "C:\\é😀.bin".as_bytes());
+            assert_eq!(u64_at(bytes, 272), 0x1_0000_0007);
+            assert_eq!(u64_at(bytes, 280), 9);
+            assert_eq!((u64_at(bytes, 288), u64_at(bytes, 296)), (3, 5));
+            assert_eq!(u64_at(bytes, 304), 3);
+            if published == 832 {
+                let expected: Vec<u16> = "C:\\é😀.bin".encode_utf16().collect();
+                let actual: Vec<u16> = bytes[312..312 + expected.len() * 2]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| u16::from_le_bytes(*pair))
+                    .collect();
+                assert_eq!(actual, expected);
+                assert_eq!(
+                    &bytes[312 + expected.len() * 2..314 + expected.len() * 2],
+                    &[0, 0]
+                );
+            }
+            assert!(bytes[published..].iter().all(|&byte| byte == 0xa5));
+        }
+    }
+
+    #[test]
     fn message_reads_only_checked_guest_strings_and_forwards_the_status() {
         let mut host = FakeHost::new();
         let packet = 64;
