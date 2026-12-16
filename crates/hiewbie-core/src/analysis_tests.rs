@@ -78,6 +78,48 @@ fn raw(bytes: Vec<u8>, mode: DecodeMode) -> Editor<MemorySource> {
 }
 
 #[test]
+fn nes_code_uses_selected_bank_and_native_branch_history() {
+    let mut image = crate::nes_images::uxrom(3);
+    let bank_one = crate::nes_images::HEADER + crate::nes_images::PRG_BANK;
+    image[bank_one - 1] = 0x01; // ORA ($nn,X) crosses a noncontiguous bank switch.
+    image[bank_one..bank_one + 3].copy_from_slice(&[0x4C, 0x04, 0x80]); // JMP $8004
+    image[bank_one + 4] = 0x60; // RTS
+    let mut editor = editor(image);
+    editor.select_nes_prg_bank(1).unwrap();
+    editor
+        .dispatch(Command::GotoFileTarget(FileOffset::new(bank_one as u64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor
+        .code_viewport(FileOffset::new(bank_one as u64), 5)
+        .unwrap();
+    assert_eq!(rows[0].instruction.address, VirtualAddress::new(0x8000));
+    assert_eq!(rows[0].instruction.text, "JMP $8004");
+    assert_eq!(rows[0].branch_label, Some('1'));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new((bank_one + 4) as u64));
+    assert_eq!(editor.code_rows(1).unwrap()[0].instruction.text, "RTS");
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(bank_one as u64));
+    assert_eq!(editor.nes_bank_context().prg, Some(1));
+
+    editor.select_nes_prg_bank(0).unwrap();
+    let data = editor
+        .code_viewport(FileOffset::new(bank_one as u64), 1)
+        .unwrap();
+    assert!(!data[0].mapped);
+    assert_eq!(data[0].mode, None);
+    assert!(data[0].instruction.text.contains("no CPU mapping"));
+    assert_eq!(data[0].branch_number, None);
+    let switch_boundary =
+        FileOffset::new((crate::nes_images::HEADER + crate::nes_images::PRG_BANK - 1) as u64);
+    let boundary = editor.code_viewport(switch_boundary, 2).unwrap();
+    assert_eq!(boundary.len(), 2);
+    assert!(boundary[0].instruction.text.contains("bank boundary"));
+    assert!(boundary.iter().all(|row| row.mode.is_none() && !row.mapped));
+}
+
+#[test]
 fn identical_pe_and_arm64_macho_workflows_are_independent_of_host_cpu() {
     for (bytes, mode, entry, destination) in [
         (pe32(), DecodeMode::X86_32, 0x401000, 0x206),
@@ -3764,4 +3806,62 @@ fn code_edits_that_break_the_headers_keep_the_opened_format_until_discarded() {
     editor.refresh_analysis();
     assert!(editor.executable().is_some());
     assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn nes_nrom_aliases_survive_entry_dotted_goto_and_return() {
+    let mut image = crate::nes_images::homebrew();
+    image[4] = 1;
+    image.drain(16..16 + 0x4000);
+    let mut app = editor(image);
+    app.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .unwrap();
+    app.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(app.cursor().get(), 0x110);
+    assert_eq!(app.view_address(app.cursor()), (0xc100, true));
+    app.dispatch(Command::GotoDotted(0x8100)).unwrap();
+    assert_eq!(app.cursor().get(), 0x110);
+    assert_eq!(app.view_address(app.cursor()), (0x8100, true));
+    app.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(app.view_address(app.cursor()), (0xc100, true));
+    for (offset, reason) in [(0, "NES header"), (0x4010, "CHR-ROM")] {
+        let bytes = app.code_viewport(FileOffset::new(offset), 1).unwrap();
+        assert_eq!(bytes[0].mode, None);
+        assert!(bytes[0].instruction.text.contains(reason));
+    }
+    app.document_mut()
+        .overwrite(FileOffset::new(0), b"X")
+        .unwrap();
+    app.refresh_analysis();
+    assert!(app.executable().is_none());
+}
+
+#[test]
+fn nes_raw_2a03_steps_instructions_without_a_cartridge() {
+    let mut app = raw(vec![0xa9, 0x42, 0x78, 0x60], DecodeMode::Nes2a03);
+    app.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    app.dispatch(Command::MoveCode(1)).unwrap();
+    assert_eq!(app.cursor().get(), 2);
+    app.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(app.cursor().get(), 0);
+}
+
+#[test]
+fn nes_code_at_header_shows_data_up_to_the_first_qualified_prg_byte() {
+    let mut editor = editor(crate::nes_images::homebrew());
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(17).unwrap();
+    assert_eq!(rows.len(), 17);
+    assert!(rows[..16].iter().all(|r| r.mode.is_none() && !r.mapped));
+    assert!(rows[0].instruction.text.contains("db 0x4e"));
+    assert_eq!(rows[16].instruction.address.get(), 0x8000);
+    assert_eq!(rows[16].instruction.text, "NOP");
+    editor.dispatch(Command::MoveCode(16)).unwrap();
+    assert_eq!(editor.cursor().get(), 16);
+    let chr = editor.code_viewport(FileOffset::new(0x8010), 8).unwrap();
+    assert!(
+        chr.iter()
+            .all(|r| !r.mapped && r.instruction.text.contains("CHR-ROM"))
+    );
 }

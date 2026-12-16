@@ -653,6 +653,16 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/example-plugins
         run: sh examples/plugins/build.sh --check
+      - name: Rebuild the NES cartridge index and compare its bytes
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: |
+          guest=plugins/nes-cartridge
+          cargo build --locked --release --manifest-path "$guest/Cargo.toml" --target "$BUILD_TARGET"
+          cargo xtask extension pack --manifest "$guest/nes-cartridge.manifest" \
+            --module "$CARGO_TARGET_DIR/$BUILD_TARGET/release/hiewbie_nes_cartridge.wasm" \
+            --output "$guest/nes-cartridge.hxe" --check
 
   macos-signing:
     name: Signed macOS candidates

@@ -9941,6 +9941,170 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def nes_fixture() -> bytearray:
+    """Independent 32K/8K test cartridge with known vectors and asset locations."""
+    original = bytearray(16 + 2 * 16384 + 8192)
+    original[:4] = b"NES\x1a"
+    original[4:8] = bytes([2, 1, 1, 8])
+    prg = 16
+    original[prg:prg + 32768] = b"\xEA" * 32768
+    original[prg + 0x4100:prg + 0x4103] = bytes([0x20, 0x10, 0xC1])
+    original[prg + 0x4110] = 0x60
+    original[0x4410:0x4418] = b"HB263NES"
+    original[0x4510:0x4516] = b"HELLO\x00"
+    original[0x4610:0x4616] = bytes([3, 65, 2, 66, 1, 67])
+    original[0x4C30:0x4C36] = bytes([0, 0xC5, 0, 0xC8, 0, 0xCC])
+    original[prg + 32768 - 6:prg + 32768] = bytes([0, 0xC2, 0, 0xC1, 0, 0xC3])
+    chr_start = prg + 32768
+    for row in range(8):
+        original[chr_start + row] = 0xF0
+        original[chr_start + 8 + row] = 0x0F
+    return original
+
+
+def nes_switch_carts() -> tuple[bytes, bytes]:
+    """Two deterministic switchable cartridges shared with the NES recording."""
+    ux = bytearray(16 + 3 * 16384)
+    ux[:7] = b"NES\x1a\x03\x00\x20"
+    ux[-6:] = bytes([0, 0x80, 0, 0xC0, 0, 0x60])
+    ux[0x4010:0x4013] = bytes([0xA9, 0x42, 0x60])
+    cn = nes_fixture() + bytearray([0xFF] * 8192)
+    cn[5:7] = bytes([2, 0x30])
+    return bytes(ux), bytes(cn)
+
+
+def nes_cartridge(binary: Path, directory: Path) -> None:
+    """Exercise the NES header, bank contexts, native Code, assets and byte publication."""
+    directory.mkdir()
+    path = directory / "homebrew.nes"
+    original = nes_fixture()
+    prg = 16
+    chr_start = prg + 32768
+    path.write_bytes(original)
+    with PtySession(binary, path, "NES cartridge tile review and save") as session:
+        session.send(F8, "Open NES cartridge")
+        session.wait_for_screen("NES 2.0 cartridge", "Native NES metadata did not open")
+        session.wait_for_screen("0000800C   $C100", "Missing RESET mapping")
+        session.send(F2, "Inspect cartridge flags")
+        session.wait_for_screen("Flags 6", "Cartridge flags did not open")
+        session.send(DOWN, "Dismiss the flags and return to the header")
+        session.wait_for_screen("2Flags", "Flags did not return to the header")
+        session.send(F3, "Inspect header fields")
+        session.wait_for_screen("0000000F: Default expansion device", "Missing NES 2.0 fields")
+        session.send(b"m" + F3 + UP + b"\r", "Preview a mirroring flag change")
+        session.wait_for_screen("Review Mirroring FO 6: 01 -> 00", "Wrong flag or source byte")
+        session.send(ESC + ESC, "Cancel and return to the cartridge header")
+        session.wait_for_screen("2Flags", "Escape lost the cartridge header")
+        session.expect_file(bytes(original))
+        session.send(F5, "Go to RESET without changing Hex mode")
+        session.wait_for_screen(".0000C100:  20 10 C1", "RESET did not open as Hex bytes")
+        session.send(b"\r", "Decode the current byte in the main Code view")
+        session.wait_for_screen("JSR $C110", "NES reset disassembly did not decode JSR")
+        session.send(b"1", "Follow the direct CPU branch")
+        session.wait_for_screen("RTS", "NES branch destination did not decode")
+        session.send(b"0", "Return to the reset disassembly")
+        session.wait_for_screen("JSR $C110", "NES Code return failed")
+        session.send(F8 + F7, "Open CHR tiles")
+        session.wait_for_screen("NES CHR tiles", "NES CHR tile panel did not open")
+        session.send(b"3", "Preview pixel 0,0 as color index 3")
+        session.wait_for_screen("Review pixel", "NES pixel review did not appear")
+        session.send(ESC, "Cancel pixel edit")
+        session.expect_file(bytes(original))
+        session.send(b"3\r", "Stage reviewed pixel edit")
+        session.wait_for_screen("NES edit staged", "NES pixel edit did not stage")
+        session.expect_file(bytes(original))
+        expected = bytearray(original)
+        expected[chr_start + 8] = 0x8F
+        session.send(F9, "Save the tile edit", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit cartridge view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+    with PtySession(binary, path, "NES cartridge read-only refusal", read_only=True) as session:
+        session.send(F8 + F7 + b"1\r", "Reject a changed pixel in read-only mode")
+        session.wait_for_screen("the document is open read-only", "Read-only pixel rejection was not visible")
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Dismiss the read-only error")
+        session.wait_for_screen("NES CHR tiles", "Read-only refusal lost the tile window")
+        session.send(ESC, "Return to the header")
+        session.wait_for_screen("2Flags", "Read-only refusal lost the header")
+        session.send(ESC + ESC, "Exit read-only cartridge view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+
+
+    profile = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "nes-assets.json"
+    (directory / "assets.json").write_bytes(profile.read_bytes())
+    with PtySession(binary, path, "NES pointer to asset to exact byte save") as session:
+        session.send(F8 + F9 + b"l", "Load a local asset profile")
+        session.wait_for_screen("JSON file name", "Missing path field")
+        session.send(bracketed_paste(b"assets.json") + b"\r", "Check ROM and profile marker")
+        session.wait_for_screen("Asset 1/5", "Profile did not load")
+        session.send(DOWN * 4 + b"\r", "Inspect a declared run-length resource")
+        session.wait_for_screen("6 decoded bytes", "Missing transformed view")
+        session.send(F9, "Store decoded data in a new file")
+        session.wait_for_screen("Store decoded bytes", "Missing decoded output prompt")
+        decoded = directory / "runs.bin"
+        session.send(b"runs.bin\r", "Export decoded runs", commit_path=decoded)
+        session.wait_for_screen("Exported 6 decoded bytes", "Missing decoded output feedback")
+        if decoded.read_bytes() != b"AAABBC":
+            session.fail("Wrong decoded bytes")
+        session.send(F9 + b"homebrew.nes\r", "Reject exporting to the open file")
+        session.wait_for_screen("this path is the open document", "Unsafe export to current ROM")
+        session.expect_file(bytes(expected))
+        session.send(ESC + ESC + ESC, "Dismiss the error, cancel Store and return to the list")
+        session.wait_for_screen("Asset 5/5", "Did not return to the selected resource")
+        session.send(UP * 2 + b"\r", "Inspect declared pointers")
+        session.wait_for_screen("00004C30   $C500", "Pointer source and target were not shown")
+        session.send(b"\r", "Follow the checked pointer in Hex")
+        session.wait_for_screen("HELLO", "Pointer did not reach the text asset")
+        session.send(F8 + F9 + DOWN * 3, "Select the same message in Assets")
+        session.wait_for_screen("Asset 4/5", "Profile did not persist for this ROM")
+        session.send(F9 + b"message.bin\r", "Store the source bytes", commit_path=directory / "message.bin")
+        session.wait_for_screen("Exported 6 raw bytes", "Missing source export feedback")
+        if (directory / "message.bin").read_bytes() != b"HELLO\x00":
+            session.fail("Wrong source bytes")
+        session.send(b"\r" + RIGHT + F3, "Select the second byte for editing")
+        session.wait_for_screen("00004511", "Incorrect byte selected for editing")
+        session.send(b"41\r", "Preview E to A")
+        session.wait_for_screen("00004511: 45 -> 41", "Incorrect asset review")
+        session.send(b"\r", "Stage one resource byte")
+        session.wait_for_screen("NES edit staged", "Asset edit did not stage")
+        session.expect_file(bytes(expected))
+        expected[0x4511] = 0x41
+        session.send(F9, "Publish the asset byte", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit after asset save", expect_exit=True)
+        session.finish()
+
+    ux, cn = nes_switch_carts()
+    path.write_bytes(ux)
+    with PtySession(binary, path, "NES explicit UxROM switching") as session:
+        session.send(F8 + F6, "Inspect UxROM")
+        session.wait_for_screen("unresolved", "A lower PRG bank was guessed")
+        session.send(b"pp", "Select physical PRG bank 1")
+        session.wait_for_screen("PRG    1    selected", "Missing UxROM bank selection")
+        session.send(b"1", "Follow NMI under bank 1")
+        session.wait_for_screen("A9 42 60", "NMI did not land on the selected bank in Hex")
+        session.send(b"\r", "Decode NMI in the selected window")
+        session.wait_for_screen("LDA #$42", "NMI used the wrong bank")
+        session.send(ESC, "Exit UxROM", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(ux))
+
+    path.write_bytes(cn)
+    with PtySession(binary, path, "NES explicit CNROM switching") as session:
+        session.send(F8 + F7, "Open unresolved CNROM pattern table")
+        session.wait_for_screen("Select a CNROM CHR bank", "A CHR bank was guessed")
+        session.send(b"cc", "Select physical CHR bank 1")
+        session.wait_for_screen("FO 0000A010", "Missing CNROM source")
+        session.send(DOWN + b"h", "Open the high plane for row one")
+        session.wait_for_screen("0000A019", "Wrong bitplane source offset")
+        session.send(ESC, "Exit CNROM", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(cn))
+
+
 def dos_far_navigation(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "far-dos.exe"
@@ -10500,6 +10664,7 @@ def main() -> int:
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-name-transfer", action="store_true", help="run only the native HIEW Names transfer scenario")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
+    parser.add_argument("--only-nes-cartridge", action="store_true", help="run only NES bank, Code, tile, asset and publication scenarios")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
         "--high-offset-transfers", action="store_true",
@@ -10594,6 +10759,10 @@ def main() -> int:
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")
                 print("PASS: revision-bound annotations, bookmarks, stale reconciliation, and raw fallback")
+                return 0
+            if options.only_nes_cartridge:
+                nes_cartridge(binary, root / "nes-cartridge")
+                print("PASS: NES banks, Code branches, tiles, pointer targets, exact saves and read-only refusal")
                 return 0
             if options.high_offset_transfers:
                 save_high_offset_block_transfers(binary, root / "block-transfer-high-offset")
@@ -10927,6 +11096,8 @@ def main() -> int:
             cancel_sparse_pe_checksum(binary, root / "pe-checksum-cancel")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
+            nes_cartridge(binary, root / "nes-cartridge")
+            print("PASS: NES header, bank selection, Code branches, CHR, pointer and exact asset saves")
             dos_far_navigation(binary, root / "dos-far")
             print("PASS: DOS relocation-backed far jump, near jump in the new segment, and return")
             dos_far_slot_navigation(binary, root / "dos-far-slot")

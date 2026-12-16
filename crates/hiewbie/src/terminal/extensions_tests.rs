@@ -3972,3 +3972,69 @@ fn a_link_is_shown_before_a_browser_gets_it() {
     key(&mut ui, KeyCode::Esc);
     assert!(matches!(ui.dialog, Some(Dialog::Extensions(_))));
 }
+
+#[test]
+fn nes_index_matches_logical_bytes_at_open_and_dispatch_without_shadowing_f8() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins/nes-cartridge/nes-cartridge.hxe");
+    let installed = |input: &[u8]| {
+        let mut app = ui(input);
+        load(&mut app, &path);
+        key(&mut app, KeyCode::Esc);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        app
+    };
+    let mut cart = installed(&nes_images::homebrew());
+    key(&mut cart, KeyCode::F(8));
+    assert!(matches!(cart.dialog, Some(Dialog::Analysis(_))));
+    assert!(screen(&mut cart, 80, 25).contains("NES 2.0 cartridge"));
+    key(&mut cart, KeyCode::Esc);
+    index_command(&mut cart, "nes cartridge index");
+    assert!(cart.run_pending_extension());
+    let result = screen(&mut cart, 80, 25);
+    assert!(result.contains("Mapper 0  NROM"), "{result}");
+    assert!(result.contains("00000010 CPU $8000"));
+    assert!(!result.contains("00000010 00000010"));
+    assert!(!result.contains("Esc returns"), "{result}");
+    for (width, height) in [(80, 25), (100, 35)] {
+        let grid = screen_cells(&mut cart, width, height);
+        let x = (width - 76) / 2 + 4;
+        assert_eq!(grid[(x - 2, 3)].symbol(), "╔");
+        assert_eq!(grid[(x - 2, 3)].bg, Color::Cyan);
+        assert_eq!(
+            (grid[(x, 6)].fg, grid[(x, 6)].bg),
+            (Color::White, Color::Black)
+        );
+        assert_eq!(
+            (grid[(x, 7)].fg, grid[(x, 7)].bg),
+            (Color::Blue, Color::Cyan)
+        );
+    }
+    key(&mut cart, KeyCode::Home);
+    let summary = screen(&mut cart, 80, 25);
+    assert!(!summary.contains("Enter goes to the address"), "{summary}");
+    key(&mut cart, KeyCode::Down);
+    key(&mut cart, KeyCode::Down);
+    key(&mut cart, KeyCode::Enter);
+    assert!(cart.dialog.is_none());
+    assert_eq!(cart.editor.mode(), ViewMode::Hex);
+    assert_eq!(cart.editor.cursor().get(), 0x10);
+    let mut unrelated = installed(b"ordinary file");
+    index_command(&mut unrelated, "extension.nes-cartridge.inspect");
+    assert!(!unrelated.run_pending_extension());
+    assert!(screen(&mut unrelated, 80, 25).contains("does not have the"));
+    let mut stale = installed(&nes_images::homebrew());
+    key(&mut stale, KeyCode::F(1));
+    key(&mut stale, KeyCode::Char('/'));
+    type_text(&mut stale, "nes cartridge index");
+    assert!(screen(&mut stale, 80, 25).contains("Browse banks"));
+    stale
+        .editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), b"X")
+        .unwrap();
+    key(&mut stale, KeyCode::Enter);
+    assert!(!stale.run_pending_extension());
+    assert!(matches!(stale.dialog, Some(Dialog::CommandIndex(_))));
+    assert!(screen(&mut stale, 80, 25).contains("does not have the"));
+}

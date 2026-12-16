@@ -14,6 +14,28 @@
   },
   "values": "A field holds a JSON pointer, a list of JSON pointers, a document anchor (differences), a list of checks (regression), {not_applicable: reason}, or {gap: reason}. A gap keeps #24 open until the capture is repeated.",
   "captures": {
+    "hiew-8.63-settings-inventory.json": {
+      "candidate_commit": {
+        "commit": "4649e81e6c3cae746743ba9981af0ef240456c96",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/source",
+      "environment": {
+        "not_applicable": "The inventory classifies configuration key names without running a console."
+      },
+      "dimensions": {
+        "not_applicable": "The configuration has no screen geometry."
+      },
+      "fixture": "/source",
+      "expected": ["/key_count", "/dispositions"],
+      "differences": "settings.md#ini-import-and-typeahead",
+      "regression": ["scripts/check_hiew_settings_inventory.py::check"],
+      "unobserved": {
+        "cursor": "The settings check opens no editor.",
+        "viewport": "The settings check renders no screen.",
+        "transaction": "Reading key names starts no document transaction."
+      }
+    },
     "hiew-8.63-runtime-attempt.json": {
       "candidate_commit": {
         "not_applicable": "The launch was blocked before HIEW started; no candidate comparison exists."

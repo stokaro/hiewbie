@@ -35,6 +35,19 @@ mod symbols;
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;
 
+#[path = "../../../../tests/fixtures/nes_images.rs"]
+#[allow(dead_code)]
+mod nes_images;
+
+#[path = "nes_tests.rs"]
+mod nes_tests;
+
+fn screen_cells(app: &mut Ui<MemorySource>, width: u16, height: u16) -> ratatui::buffer::Buffer {
+    let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
+    term.draw(|frame| app.render(frame)).unwrap();
+    term.backend().buffer().clone()
+}
+
 fn ui(bytes: &[u8]) -> Ui<MemorySource> {
     Ui::new(
         Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false),
@@ -7509,6 +7522,18 @@ fn raw_base_prompt_returns_to_the_same_decoder_selection() {
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(ui.editor.document().generation(), generation);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn decoder_picker_exposes_the_in_tree_2a03_backend() {
+    let mut app = ui(&[0xA9, 0x42, 0x60]); // LDA #$42; RTS
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('7'));
+    assert!(screen(&mut app, 80, 25).contains("2a03 [hiewbie 2A03]"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.decode_context().mode, Some(DecodeMode::Nes2a03));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    assert!(screen(&mut app, 80, 25).contains("LDA #$42"));
 }
 
 #[test]

@@ -1,0 +1,19 @@
+[package]
+name = "hiewbie-nes-cartridge"
+description = "Jump to NES bank, vector, and asset records from the hiewbie extension index"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

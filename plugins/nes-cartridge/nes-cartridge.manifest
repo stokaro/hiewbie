@@ -1,0 +1,16 @@
+hiewbie-extension 4
+kind=plugin
+id=nes-cartridge
+name=NES cartridge
+version=1.0.0
+input=document
+format=0:4E45531A
+reads=image
+command=inspect:-:NES cartridge index:Browse banks, vectors and declared assets
+placement=inspect:index,main,context
+applies=inspect:document,format
+help=Inspect cartridge sources in the current bank context.
+help=Enter on a mapped pointer or window opens its target in Hex.
+help=Enter on a bank or asset marks its source block for export.
+help=Use F8 for bank selection, Code, tiles and editing.
+help=Up to 1,000 rows. Use --nes-json for the full snapshot.

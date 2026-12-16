@@ -203,10 +203,16 @@ public static class PromptConsole {
     }
 
     public static void MarkPrimary(string marker) {
+        MarkPrimary(marker, 0);
+    }
+
+    public static void MarkPrimary(string marker, int row) {
         using (var output = Open("CONOUT$", 0xC0000000)) {
             BufferInfo info;
             if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
-            var start = new Point { x = info.window.left, y = info.window.top };
+            if (row < 0 || row > info.window.bottom - info.window.top)
+                throw new ArgumentOutOfRangeException("row");
+            var start = new Point { x = info.window.left, y = (short)(info.window.top + row) };
             uint written;
             if (!WriteConsoleOutputCharacter(output, marker, (uint)marker.Length, start, out written))
                 throw LastError();

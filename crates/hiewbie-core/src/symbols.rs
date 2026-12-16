@@ -346,6 +346,9 @@ fn inspect_with_cancel<S: ByteSource>(
     };
     reader.range(0, image.slice.len)?;
     match image.format {
+        BinaryFormat::Nes => Err(FormatError::Unsupported(
+            "NES cartridge symbol tables require an identified asset profile",
+        )),
         BinaryFormat::Com => Err(FormatError::Unsupported(
             "symbol tables in headerless DOS COM files",
         )),

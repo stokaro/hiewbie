@@ -501,6 +501,24 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &["docs/capabilities.md"],
     },
     Capability {
+        id: "decode.nes2a03",
+        category: Category::Decode,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["nes-2a03", "official-nmos-6502", "ines", "nes2"],
+        byte_orders: &["little"],
+        limitations: &[
+            "All 151 official NMOS 6502 opcodes are decoded through qualified CPU-to-PRG mappings. Direct branch targets are followed only when uniquely file-backed in the selected bank context.",
+            "Native Code view and headless output; no unofficial opcodes, assembly, mapper execution, or code/data inference.",
+        ],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/nes/disasm.rs",
+            "crates/hiewbie-core/src/formats/nes_tests.rs",
+            "crates/hiewbie/tests/nes_cli.rs",
+            "crates/hiewbie/src/terminal/tests.rs",
+        ],
+    },
+    Capability {
         id: "decode.powerpc32",
         category: Category::Decode,
         status: Status::Unavailable,
@@ -839,6 +857,31 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &[
             "crates/hiewbie-core/src/formats/ne_tests.rs",
             "docs/compatibility-status.md",
+        ],
+    },
+    Capability {
+        id: "format.nes",
+        category: Category::Format,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &[
+            "ines",
+            "nes2",
+            "nrom",
+            "uxrom",
+            "cnrom",
+            "chr-tiles",
+            "asset-profiles",
+        ],
+        byte_orders: &[],
+        limitations: &[
+            "Container sections and physical banks are checked separately from CPU/PPU address domains. NROM, UxROM, and CNROM mappings require qualified layouts; switchable banks require explicit analyst selection.",
+            "CHR tiles, raw resource profiles, official 2A03 disassembly, and reviewed geometry-preserving edits are available. No mapper emulation, game-specific directory, inferred palette, compressed-resource inverse, or checksum repair is claimed.",
+        ],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/nes_tests.rs",
+            "crates/hiewbie/tests/nes_cli.rs",
+            "docs/nes-cartridges.md",
         ],
     },
     netware_v4("format.netware", &["nlm-v4", "lan-v4", "dsk-v4"]),

@@ -54,6 +54,61 @@ def color(value, default):
     return "#" + (default if value == "default" else TERMINAL_PALETTE.get(value, value))
 
 
+def demo_fonts():
+    return (
+        ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 16),
+        ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 16, index=1),
+        ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 33),
+        ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 20),
+    )
+
+
+def scene_recorder(session, directory, title, detail, public_folder="builds", *, settle=False):
+    screen = pyte.Screen(WIDTH, HEIGHT)
+    stream = pyte.Stream(screen)
+    seen = 0
+
+    def frame(caption, milliseconds=2300, *, hint=None, visible=None):
+        nonlocal seen
+        if settle and visible:
+            session.wait_for_screen(visible, f"Missing {visible!r} after {caption}")
+        for _, kind, data in sanitized_events(session.events[seen:], str(directory)):
+            if kind == "o":
+                stream.feed(data)
+        seen = len(session.events)
+        rows = screen.display
+        if visible and not any(visible in row for row in rows):
+            session.fail(f"missing visible text {visible!r} in {rows!r}")
+        cells = [[screen.buffer[y][x] for x in range(WIDTH)] for y in range(HEIGHT)]
+        # Files can clip the leading part of its absolute path before it
+        # reaches the PTY. Keep only the public directory name in the GIF.
+        if any(">UP---DIR<" in row for row in rows):
+            for index, row in enumerate(rows):
+                path = re.search(rf"╔([^═]*?/{re.escape(public_folder)})(?=═)", row)
+                if path:
+                    start, end = path.span(1)
+                    name = public_folder
+                    cells[index][start:end] = [
+                        cells[index][start]._replace(data=letter) for letter in name
+                    ] + [cells[index][end]] * (end - start - len(name))
+                    break
+            else:
+                session.fail("could not redact the Files directory title")
+        cursor = None if screen.cursor.hidden else (screen.cursor.x, screen.cursor.y)
+        return Scene(title, detail, caption, milliseconds, cells, cursor, hint)
+
+    def press(data, caption, hint, milliseconds=2300, *, visible=None, **send_options):
+        # Capture the actual screen on both sides of the input. The GIF
+        # assigns its own reading time to the cue and the settled result.
+        yield frame(caption, hint=hint)
+        session.send(data, caption, **send_options)
+        result = frame(caption, milliseconds, visible=visible)
+        yield result
+        return result
+
+    return frame, press
+
+
 def capture(directory, binary, freebsd) -> Iterator[Scene]:
     """Yield settled screens and timed captions while driving the real editor."""
     builds = directory / "builds"
@@ -80,47 +135,7 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
         )
 
     def frames(session, title, detail):
-        screen = pyte.Screen(WIDTH, HEIGHT)
-        stream = pyte.Stream(screen)
-        seen = 0
-
-        def frame(caption, milliseconds=2300, *, hint=None, visible=None):
-            nonlocal seen
-            for _, kind, data in sanitized_events(session.events[seen:], str(directory)):
-                if kind == "o":
-                    stream.feed(data)
-            seen = len(session.events)
-            rows = screen.display
-            if visible and not any(visible in row for row in rows):
-                session.fail(f"missing visible text {visible!r} in {rows!r}")
-            cells = [[screen.buffer[y][x] for x in range(WIDTH)] for y in range(HEIGHT)]
-            # Files can clip the leading part of its absolute path before it
-            # reaches the PTY. Keep only the public directory name in the GIF.
-            if any(">UP---DIR<" in row for row in rows):
-                for index, row in enumerate(rows):
-                    path = re.search(r"╔([^═]*?/builds)(?=═)", row)
-                    if path:
-                        start, end = path.span(1)
-                        name = builds.name
-                        cells[index][start:end] = [
-                            cells[index][start]._replace(data=letter) for letter in name
-                        ] + [cells[index][end]] * (end - start - len(name))
-                        break
-                else:
-                    session.fail("could not redact the Files directory title")
-            cursor = None if screen.cursor.hidden else (screen.cursor.x, screen.cursor.y)
-            return Scene(title, detail, caption, milliseconds, cells, cursor, hint)
-
-        def press(data, caption, hint, milliseconds=2300, *, visible=None, **send_options):
-            # Capture the actual screen on both sides of the input. The GIF
-            # assigns its own reading time to the cue and the settled result.
-            yield frame(caption, hint=hint)
-            session.send(data, caption, **send_options)
-            result = frame(caption, milliseconds, visible=visible)
-            yield result
-            return result
-
-        return frame, press
+        return scene_recorder(session, directory, title, detail)
 
     def close(session):
         session.send(ESC, "Exit viewer", expect_exit=True)
@@ -270,7 +285,11 @@ def artwork(frame, fonts, chapter, total):
             left, top = x + col * cell_w, y + row * cell_h
             fg, bg = (cell.bg, cell.fg) if cell.reverse else (cell.fg, cell.bg)
             draw.rectangle((left, top, left + cell_w - 1, top + cell_h - 1), fill=color(bg, "0e1526"))
-            if cell.data.strip():
+            if cell.data == "▀":
+                # Render half-block pixels edge to edge, including the font's side bearings.
+                draw.rectangle((left, top, left + cell_w - 1, top + cell_h // 2 - 1),
+                               fill=color(fg, "dce6fa"))
+            elif cell.data.strip():
                 draw.text(
                     (left, top - 1), cell.data, font=bold if cell.bold else mono,
                     fill=color(fg, "dce6fa"),
@@ -312,12 +331,7 @@ def main():
     parser.add_argument("--freebsd", type=Path, required=True, help="FreeBSD x86-64 hiewbie input")
     parser.add_argument("--output", type=Path, default=Path("docs/assets/hiewbie-demo.gif"))
     args = parser.parse_args()
-    fonts = (
-        ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 16),
-        ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 16, index=1),
-        ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 33),
-        ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 20),
-    )
+    fonts = demo_fonts()
     with tempfile.TemporaryDirectory(prefix="hiewbie-demo-") as work:
         frames = list(capture(Path(work).resolve(), args.macos.resolve(), args.freebsd.resolve()))
     titles = list(dict.fromkeys(frame.title for frame in frames))

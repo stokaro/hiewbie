@@ -392,6 +392,7 @@ impl<S: ByteSource> Ui<S> {
         let address = display_address(address, self.title_address_marker(mapped), wide);
         let automatic = self.editor.decode_mode_override().is_none();
         let context = match (profile.mode, automatic, profile.arm_revision) {
+            (Some(DecodeMode::Nes2a03), _, _) => "2A03",
             (Some(DecodeMode::Arm), _, Some(ArmRevision::V6)) => "ARMv6",
             (Some(DecodeMode::Arm), _, Some(ArmRevision::V6T2)) => "ARMv6T2",
             (Some(DecodeMode::Thumb), _, Some(ArmRevision::V6)) => "THM v6",
@@ -799,6 +800,7 @@ pub(super) const fn wide_display_address(value: i128) -> bool {
 /// HIEW labels the image format next to the title address.
 const fn title_format_label(format: BinaryFormat) -> &'static str {
     match format {
+        BinaryFormat::Nes => "NES",
         BinaryFormat::Mz => "MZ",
         BinaryFormat::Com => "COM",
         BinaryFormat::Ne => "NE",

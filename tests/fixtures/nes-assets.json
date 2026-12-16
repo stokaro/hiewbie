@@ -1,0 +1,16 @@
+{
+  "name": "Independent homebrew fixture",
+  "version": 1,
+  "identity": {
+    "mapper": 0, "prg_rom_bytes": 32768, "chr_rom_bytes": 8192,
+    "marker_bank": 1, "marker_offset": 1024, "marker_bytes": [72,66,50,54,51,78,69,83]
+  },
+  "preview_palette": [[16,16,16],[80,120,240],[240,160,40],[250,250,250]],
+  "resources": [
+    {"name":"nametable","prg_bank":1,"bank_offset":2048,"kind":{"type":"nametable"}},
+    {"name":"palette","prg_bank":1,"bank_offset":3072,"kind":{"type":"palette"}},
+    {"name":"pointers","prg_bank":1,"bank_offset":3104,"kind":{"type":"pointer_table","entries":3}},
+    {"name":"message","prg_bank":1,"bank_offset":1280,"kind":{"type":"text","length":6}},
+    {"name":"runs","prg_bank":1,"bank_offset":1536,"kind":{"type":"rle_pairs","encoded_length":6,"decoded_length":6}}
+  ]
+}

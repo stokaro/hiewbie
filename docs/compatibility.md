@@ -94,7 +94,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   dimensions, terminal settings, and application state match. Include border
   types, padding, shadows, field positions, and native caret in the comparison.
   Preserve the dense 80x25 layout. Above 80 columns, distribute the visible
-  function-key slots over the full terminal width. Verify resize behavior separately.
+  function-key slots over the full terminal width ([BAR-01](ux-deviations.md#bar-01)).
+  Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
   For a plugin screen with a versioned later original recording, match the
@@ -378,6 +379,16 @@ each capability requires independent fixtures and acceptance evidence.
 | FMT-008 | TE / TE64 | Explicit firmware-format parity work | Official [S1] |
 | FMT-009 | NetWare NLM / DSK / LAN | Explicit legacy parity work | Official [S1] |
 | FMT-010 | Other formats | Extension-driven expansion; no automatic parity claim | Proposed |
+
+The [NES cartridge workflow](nes-cartridges.md) is a bounded additive
+implementation under FMT-010. F8 opens the native header and F5 Entry
+preserves the current mode. Enter in Hex decodes the selected byte in the
+ordinary editor, as recorded in [NES-01](ux-deviations.md#nes-01).
+This does not change the HIEW 8.63 format matrix
+or imply that arbitrary mapper and game-specific resources are supported. Its
+in-tree 2A03 decoder covers official NMOS opcodes through qualified CPU-to-PRG
+mappings in the ordinary Code view and headless report; unofficial opcodes,
+runtime bank state, and code/data inference remain outside this scope.
 
 - **FMT-011**: Do not drop legacy rows because an initial parser library does not support them.
 - **FMT-012**: Detection failure must retain raw viewing and display the parser's limitation.

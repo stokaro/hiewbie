@@ -35,6 +35,7 @@ pub const MAX_INSTRUCTION_TEXT_BYTES: usize = 256;
 #[derive(Clone, Copy, Debug, serde::Deserialize, Eq, Hash, PartialEq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecodeMode {
+    Nes2a03,
     X86_16,
     X86_32,
     X86_64,
@@ -50,6 +51,7 @@ impl DecodeMode {
 
     pub const fn max_instruction_len(self) -> usize {
         match self {
+            Self::Nes2a03 => 3,
             Self::X86_16 | Self::X86_32 | Self::X86_64 => MAX_INSTRUCTION_BYTES,
             Self::Arm | Self::Thumb | Self::Aarch64 => 4,
         }
@@ -58,6 +60,7 @@ impl DecodeMode {
     /// Smallest unit consumed when the backend cannot interpret an encoding.
     pub const fn alignment(self) -> usize {
         match self {
+            Self::Nes2a03 => 1,
             Self::X86_16 | Self::X86_32 | Self::X86_64 => 1,
             Self::Thumb => 2,
             Self::Arm | Self::Aarch64 => 4,
@@ -66,6 +69,7 @@ impl DecodeMode {
 
     pub const fn bitness(self) -> u32 {
         match self {
+            Self::Nes2a03 => 8,
             Self::X86_16 => 16,
             Self::X86_32 | Self::Arm | Self::Thumb => 32,
             Self::X86_64 | Self::Aarch64 => 64,
@@ -74,6 +78,7 @@ impl DecodeMode {
 
     pub const fn backend(self) -> &'static str {
         match self {
+            Self::Nes2a03 => "hiewbie 2A03",
             Self::X86_16 | Self::X86_32 | Self::X86_64 => "iced-x86 1.22.0",
             Self::Arm | Self::Thumb | Self::Aarch64 => "yaxpeax-arm 0.5.0",
         }
@@ -83,6 +88,7 @@ impl DecodeMode {
 impl fmt::Display for DecodeMode {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
+            Self::Nes2a03 => "2a03",
             Self::X86_16 => "x86-16",
             Self::X86_32 => "x86-32",
             Self::X86_64 => "x86-64",
@@ -98,7 +104,7 @@ pub struct ParseDecodeModeError;
 
 impl fmt::Display for ParseDecodeModeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("expected x86-16, x86-32, x86-64, arm, thumb, or aarch64")
+        formatter.write_str("expected 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64")
     }
 }
 
@@ -109,6 +115,7 @@ impl FromStr for DecodeMode {
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
+            "2a03" | "6502" | "nes-2a03" => Ok(Self::Nes2a03),
             "x86-16" | "x86_16" => Ok(Self::X86_16),
             "x86-32" | "x86_32" | "x86" => Ok(Self::X86_32),
             "x86-64" | "x86_64" | "x64" => Ok(Self::X86_64),
@@ -275,6 +282,28 @@ pub(crate) fn decode_in_profile(
     let mode = profile.mode;
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
     Some(match (mode, endian) {
+        (DecodeMode::Nes2a03, Endian::Little) => {
+            let Some(cpu) = u16::try_from(address.get()).ok() else {
+                return Some(fallback(bytes, address, mode, DecodeStatus::Unsupported));
+            };
+            let decoded = crate::formats::nes::decode_2a03(bytes, cpu)?;
+            let status = match decoded.status {
+                crate::formats::nes::CpuInstructionStatus::Decoded => DecodeStatus::Decoded,
+                crate::formats::nes::CpuInstructionStatus::Unknown => DecodeStatus::Unknown,
+                crate::formats::nes::CpuInstructionStatus::Truncated => DecodeStatus::Truncated,
+            };
+            let length = usize::from(decoded.len);
+            instruction(
+                &decoded.bytes[..length],
+                address,
+                decoded.text,
+                status,
+                decoded.branch.map(|target| BranchTarget {
+                    address: VirtualAddress::new(u64::from(target)),
+                    mode,
+                }),
+            )
+        }
         (DecodeMode::Arm | DecodeMode::Thumb, _) => {
             arm::decode_arm(bytes, address, mode, endian, profile.arm_revision)
         }

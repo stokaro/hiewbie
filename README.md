@@ -27,7 +27,8 @@ manually deployed `main` commit.
 <p align="center">
   <img src="docs/assets/hiewbie-demo.gif" alt="hiewbie disassembles its own macOS ARM64 and FreeBSD x86-64 builds, inspects executable layouts, searches bytes and strings, exports a selection, and patches a temporary copy. Key overlays show each action.">
   <br>
-  <a href="docs/screencast.md">Reproduce this screencast</a>
+  <a href="docs/screencast.md">Reproduce this screencast</a> ·
+  <a href="docs/assets/nes-void-lancer-demo.mp4">Explore an NES cartridge (MP4, 4:52)</a>
 </p>
 
 **Current status.** hiewbie already supports binary editing, disassembly,
@@ -176,6 +177,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Files | Arrows / Enter / Esc | Select / open a directory or file / cancel |
 | Files | F2 / F3–F8 / F10 | Toggle hidden entries / sort and reverse / set a filename mask |
 | View | F8 / Ctrl+O | Executable headers; F5 entry, F6 regions, F4 fields, S slices, T structures |
+| [NES cartridge](docs/nes-cartridges.md) | F8, then F5 / F6 / F7 / F9 | Go to RESET (Enter in Hex opens Code) / inspect banks / browse CHR tiles / open declared resources |
 | Headers | F7 / F9 / N | Parsed imports / exports / all symbols; tables load on request |
 | Symbols | Enter / R | Follow target bytes / the exact metadata record |
 | View / Edit | Alt+= / Ctrl+L | Open the 64-bit Calculator |

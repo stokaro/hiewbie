@@ -55,6 +55,15 @@ native function-key inventory records the current resolver.
 
 ## Select skills by task
 
+- Terminal screens and interaction changes, including new format and plugin
+  views: [hiew-design-code](.agents/skills/hiew-design-code/SKILL.md) for
+  presentation and [hiew-ux](.agents/skills/hiew-ux/SKILL.md) for commands.
+  Record each intentional difference from HIEW 8.63 separately in the
+  [UX decision register](docs/ux-deviations.md). Show the owner matching
+  views privately in the conversation, including transitions when needed.
+  Obtain personal approval for each difference. Do not retain comparison
+  screenshots or recordings.
+
 - Nontrivial Rust implementation or review: [rust-best-practices](.agents/skills/rust-best-practices/SKILL.md).
 - Cause unclear after initial inspection, nondeterminism, or failed fixes: [systematic-debugging](.agents/skills/systematic-debugging/SKILL.md).
 - Failing GitHub Actions checks: [gh-fix-ci](.agents/skills/gh-fix-ci/SKILL.md).

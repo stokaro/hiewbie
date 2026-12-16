@@ -25,6 +25,11 @@ impl<S: ByteSource> Editor<S> {
     /// Capture one numeric header field without changing cursor or edit state.
     pub fn header_field_target(&self, index: usize) -> Result<HeaderFieldTarget, Error> {
         let image = self.executable().ok_or_else(stale_selection)?;
+        if image.nes.is_some() {
+            return Err(Error::Unavailable(
+                "Use the cartridge header review for supported NES fields or Hex for raw bytes",
+            ));
+        }
         let field = image.header_field(index).ok_or_else(stale_selection)?;
         let HeaderFieldValue::Number(expected) = field.value else {
             return Err(Error::Unavailable(
@@ -66,6 +71,7 @@ impl<S: ByteSource> Editor<S> {
 
         let current = self
             .executable()
+            .filter(|image| image.nes.is_none())
             .and_then(|image| {
                 let field = image.header_field(target.index)?;
                 Some((image.endian, field.range, field.value))

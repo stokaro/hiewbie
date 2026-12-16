@@ -1,5 +1,33 @@
 # References and source reuse
 
+The NES cartridge implementation uses the public
+[NESdev iNES](https://www.nesdev.org/wiki/INES),
+[NES 2.0](https://www.nesdev.org/wiki/NES_2.0),
+[NROM](https://www.nesdev.org/wiki/NROM),
+[UxROM](https://www.nesdev.org/wiki/UxROM),
+[CNROM](https://www.nesdev.org/wiki/CNROM), and
+[nametable](https://www.nesdev.org/wiki/PPU_nametables) descriptions as
+format references. It is independently written MIT Rust. The generated
+[fixture](../tests/fixtures/nes_images.rs) contains no proprietary ROM bytes.
+The original in-tree [2A03 decoder](../crates/hiewbie-core/src/formats/nes/disasm.rs)
+uses opcode facts from the [NESdev instruction reference](https://www.nesdev.org/wiki/Instruction_reference)
+and [standard opcode matrix](https://www.masswerk.at/6502/instruction-tables/).
+No third-party decoder code or dependency is included. Cartridge and
+graphics details follow the NESdev [CPU vectors](https://www.nesdev.org/wiki/CPU_ALL),
+[PPU memory](https://www.nesdev.org/wiki/PPU_memory_map),
+[pattern tables](https://www.nesdev.org/wiki/PPU_pattern_tables),
+[attributes](https://www.nesdev.org/wiki/PPU_attribute_tables), and
+[palette](https://www.nesdev.org/wiki/PPU_palettes) descriptions.
+
+The [walkthrough](assets/nes-void-lancer-demo.mp4) uses a local build of
+[VOID LANCER at f936b33](https://github.com/Riyoway/void-lancer-nes/tree/f936b33073cb40915e3195a653710d6f3ec767b5)
+under the [accompanying MIT notice](assets/nes-void-lancer-LICENSE.txt).
+The [analyst profile](../plugins/nes-cartridge/profiles/void-lancer.json)
+records independently checked offsets, the identifying text, six screen
+relationships, and display-only RGB swatches. The
+[profile guide](nes-cartridges.md#profiles-and-provenance) links the source
+locations. The ROM and upstream toolchain remain outside the repository.
+
 Baseline research snapshot: 2026-11-27; analysis, symbol, and structure-record
 readers updated 2026-11-28.
 These sources describe upstream behavior or inform

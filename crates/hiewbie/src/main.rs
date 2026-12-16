@@ -15,6 +15,7 @@ mod hem_screen;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
+mod nes_output;
 mod search_output;
 mod settings;
 mod startup;
@@ -49,6 +50,18 @@ Options:
       --dump          Print at most 16 hex rows without requiring a terminal
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
+      --nes-cartridge  Inspect NES header, banks, mappings, tiles, and opt-in assets
+      --nes-json       Write structured cartridge records and selected mappings
+      --nes-prg-bank N Select a UxROM PRG bank for CPU mapping (decimal)
+      --nes-chr-bank N Select a CNROM CHR bank for PPU mapping (decimal)
+      --nes-cpu HEX    Resolve one CPU address under the selected bank context
+      --nes-disasm HEX Decode 16 official 2A03 instructions from a CPU address
+      --nes-ppu HEX    Resolve one PPU address under the selected bank context
+      --nes-tile N     Show one CHR tile's two planes and color indices
+      --nes-extract-tile N  Write exactly 16 CHR bytes to stdout
+      --nes-extract-decoded NAME  Write an explicitly decoded resource
+      --nes-profile PATH  Load an explicitly authored JSON resource profile
+      --nes-extract NAME  Write one declared resource's exact bytes to stdout
       --ranges        Print file-backed ranges, padding, overlays, and zero-fill
       --pe-checksum   Print a PE checksum preview without writing
       --recovery      Verify an interrupted F9 save and report its state
@@ -102,7 +115,7 @@ Options:
       --end           Start at the last byte, or byte zero for an empty file
       --mode MODE     Start in text, hex, or decode (also code) when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
-      --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
+      --arch MODE     auto, 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64
       --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
@@ -134,6 +147,7 @@ Examples:
   hiewbie --dump --offset 256t program.bin
   hiewbie --headers program.exe
   hiewbie --structures --structure-page 0 firmware.te
+  hiewbie --nes-cartridge --nes-tile 0 homebrew.nes
   hiewbie --imports program.exe
   hiewbie --symbols --slice 1 universal-macho
   hiewbie --disassemble --entry program.exe
@@ -184,6 +198,7 @@ enum OutputMode {
     Dump,
     Headers,
     Structures,
+    Nes,
     Ranges,
     RangeBytes(usize),
     PeChecksum,
@@ -210,6 +225,7 @@ struct Options {
     header_page: usize,
     range_page: usize,
     section_page: usize,
+    nes: nes_output::Options,
     preferences: settings::Options,
     startup_macro: Option<PathBuf>,
 }
@@ -305,6 +321,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut header_page = None;
     let mut range_page = None;
     let mut section_page = None;
+    let mut nes = nes_output::Options::default();
+    let mut nes_option_seen = false;
     let mut search = search_output::Options::default();
     let mut extension_block = None;
     let mut extension_copy = None;
@@ -358,6 +376,81 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--read-only" | "-r") => {
                     read_only = true;
+                    continue;
+                }
+                Some("--nes-json") => {
+                    if nes.json {
+                        return Err("--nes-json may be supplied only once".into());
+                    }
+                    nes.json = true;
+                    nes_option_seen = true;
+                    continue;
+                }
+                Some("--nes-prg-bank" | "--nes-chr-bank" | "--nes-tile" | "--nes-extract-tile") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.to_str()?.parse::<u64>().ok())
+                        .ok_or_else(|| {
+                            format!("{} requires a decimal number", arg.to_string_lossy())
+                        })?;
+                    match arg.to_str() {
+                        Some("--nes-prg-bank") => {
+                            set_once(&mut nes.prg_bank, value, "--nes-prg-bank")?
+                        }
+                        Some("--nes-chr-bank") => {
+                            set_once(&mut nes.chr_bank, value, "--nes-chr-bank")?
+                        }
+                        Some("--nes-extract-tile") => {
+                            set_once(&mut nes.extract_tile, value, "--nes-extract-tile")?
+                        }
+                        _ => set_once(&mut nes.tile, value, "--nes-tile")?,
+                    }
+                    nes_option_seen = true;
+                    continue;
+                }
+                Some("--nes-cpu" | "--nes-ppu" | "--nes-disasm") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or_else(|| {
+                            format!("{} requires a hexadecimal address", arg.to_string_lossy())
+                        })?;
+                    let digits = value
+                        .strip_prefix("0x")
+                        .or_else(|| value.strip_prefix("0X"))
+                        .unwrap_or(&value);
+                    let address = u16::from_str_radix(digits, 16).map_err(|_| {
+                        format!(
+                            "{} requires a 16-bit hexadecimal address",
+                            arg.to_string_lossy()
+                        )
+                    })?;
+                    match arg.to_str() {
+                        Some("--nes-cpu") => set_once(&mut nes.cpu, address, "--nes-cpu")?,
+                        Some("--nes-disasm") => set_once(&mut nes.disasm, address, "--nes-disasm")?,
+                        _ => set_once(&mut nes.ppu, address, "--nes-ppu")?,
+                    }
+                    nes_option_seen = true;
+                    continue;
+                }
+                Some("--nes-profile") => {
+                    let path = args
+                        .next()
+                        .filter(|value| !value.is_empty())
+                        .ok_or("--nes-profile requires a JSON file path")?;
+                    set_once(&mut nes.profile, PathBuf::from(path), "--nes-profile")?;
+                    nes_option_seen = true;
+                    continue;
+                }
+                Some("--nes-extract" | "--nes-extract-decoded") => {
+                    let name = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .filter(|value| !value.is_empty())
+                        .ok_or("--nes-extract requires a resource name")?;
+                    nes.decoded = arg == "--nes-extract-decoded";
+                    set_once(&mut nes.extract, name, "--nes-extract")?;
+                    nes_option_seen = true;
                     continue;
                 }
                 Some("--device" | "--device-write") => {
@@ -577,13 +670,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     continue;
                 }
                 Some(
-                    "--dump" | "--headers" | "--structures" | "--ranges" | "--disassemble"
-                    | "--symbols" | "--imports" | "--exports" | "--pe-checksum",
+                    "--dump" | "--headers" | "--structures" | "--nes-cartridge" | "--ranges"
+                    | "--disassemble" | "--symbols" | "--imports" | "--exports" | "--pe-checksum",
                 ) => {
                     let mode = match arg.to_str() {
                         Some("--dump") => OutputMode::Dump,
                         Some("--headers") => OutputMode::Headers,
                         Some("--structures") => OutputMode::Structures,
+                        Some("--nes-cartridge") => OutputMode::Nes,
                         Some("--ranges") => OutputMode::Ranges,
                         Some("--pe-checksum") => OutputMode::PeChecksum,
                         Some("--symbols") => OutputMode::Symbols,
@@ -1062,6 +1156,38 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
     }
+    if nes_option_seen
+        && output != Some(OutputMode::Nes)
+        && !(matches!(output, Some(OutputMode::Extension(_))) && nes.context_only())
+    {
+        return Err("--nes-* options require --nes-cartridge".into());
+    }
+    if nes.extract.is_some() && nes.profile.is_none() {
+        return Err("--nes-extract requires --nes-profile".into());
+    }
+    if nes.extract_tile.is_some()
+        && (nes.tile.is_some()
+            || nes.extract.is_some()
+            || nes.profile.is_some()
+            || nes.cpu.is_some()
+            || nes.ppu.is_some()
+            || nes.disasm.is_some()
+            || nes.prg_bank.is_some()
+            || nes.json)
+    {
+        return Err("--nes-extract-tile only accepts an optional --nes-chr-bank".into());
+    }
+    if nes.extract.is_some()
+        && (nes.tile.is_some()
+            || nes.json
+            || nes.cpu.is_some()
+            || nes.disasm.is_some()
+            || nes.ppu.is_some()
+            || nes.prg_bank.is_some()
+            || nes.chr_bank.is_some())
+    {
+        return Err("--nes-extract cannot be combined with bank or address inspection".into());
+    }
     if header_page.is_some() && output != Some(OutputMode::Headers) {
         return Err("--header-page requires --headers".into());
     }
@@ -1180,6 +1306,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         header_page: header_page.unwrap_or(0),
         range_page: range_page.unwrap_or(0),
         section_page: section_page.unwrap_or(0),
+        nes,
         preferences,
         startup_macro,
     })))
@@ -1344,6 +1471,8 @@ fn run(options: Options) -> Result<(), String> {
             );
         }
         if let OutputMode::Extension(request) = &options.output {
+            nes_output::apply_context(&mut editor, &options.nes)
+                .map_err(|error| error.to_string())?;
             let name = options.path.file_name().unwrap_or_default();
             editor.set_file_name(&name.to_string_lossy());
             return extension_output::run(
@@ -1362,6 +1491,7 @@ fn run(options: Options) -> Result<(), String> {
             OutputMode::Structures => {
                 structure_output::write(&mut editor, options.structure_page, &mut output)
             }
+            OutputMode::Nes => nes_output::write(&mut editor, &options.nes, &mut output),
             OutputMode::Ranges => {
                 structure_output::write_ranges(&mut editor, options.range_page, &mut output)
             }
@@ -2093,6 +2223,7 @@ mod tests {
                 header_page: 0,
                 range_page: 0,
                 section_page: 0,
+                nes: nes_output::Options::default(),
                 preferences: settings::Options::default(),
                 startup_macro: None,
             }))

@@ -1,6 +1,8 @@
 //! Keyboard fallback for the versioned application command schema.
 
-use hiewbie_core::extensions::{Catalog, ExtensionCommandContext, RegisteredExtensionCommand};
+use std::collections::HashMap;
+
+use hiewbie_core::extensions::{Catalog, RegisteredExtensionCommand};
 use hiewbie_core::{
     ByteSource, COMMANDS, Command, CommandInfo, ViewControl, ViewMode, resolve_command,
 };
@@ -52,6 +54,9 @@ impl IndexReturn {
 
 pub(super) struct CommandIndex {
     origin: IndexReturn,
+    /// Rendering is read-only. Check the signatures once on open and
+    /// recheck the selected command against current logical bytes on Enter.
+    unavailable: HashMap<String, String>,
     filter: TextField,
     selected: usize,
     arguments: Option<TextField>,
@@ -61,9 +66,20 @@ pub(super) struct CommandIndex {
 }
 
 impl CommandIndex {
-    pub(super) fn new(origin: IndexReturn) -> Self {
+    pub(super) fn new<S: ByteSource>(ui: &mut Ui<S>, origin: IndexReturn) -> Self {
+        ui.discover_extensions_once();
+        let ids = ui
+            .extensions
+            .commands()
+            .map(|entry| entry.id())
+            .collect::<Vec<_>>();
+        let unavailable = ids
+            .into_iter()
+            .filter_map(|id| ui.catalog_unavailable(&id).map(|reason| (id, reason)))
+            .collect();
         Self {
             origin,
+            unavailable,
             filter: TextField::command_filter(),
             selected: 0,
             arguments: None,
@@ -253,7 +269,7 @@ impl<S: ByteSource> Ui<S> {
         })
     }
 
-    pub(super) fn catalog_unavailable(&self, id: &str) -> Option<String> {
+    pub(super) fn catalog_unavailable(&mut self, id: &str) -> Option<String> {
         if let Some(registered) = self.extensions.command(id) {
             if let Some(reason) =
                 self.extension_command_abi_blocker(registered.manifest, registered.command)
@@ -261,22 +277,13 @@ impl<S: ByteSource> Ui<S> {
                 return Some(reason.into());
             }
             let missing = self.extensions.missing_dependency(registered.manifest);
-            let fixed_block = self
-                .editor
-                .block_selection()
-                .is_some_and(|block| !block.is_marking);
-            let context = ExtensionCommandContext {
-                document: true,
-                block: fixed_block,
-                mode: self.editor.mode(),
-                // Format recognition needs a bounded mutable document read.
-                // Commands that declare it are disabled until dispatch builds
-                // the checked context in the extension runner.
-                format: false,
-                writable: !self.editor.is_read_only(),
-                idle: !self.editor.is_editing() && self.pending_nibble.is_none(),
-                ready: true,
-            };
+            let idle = self.editor.can_run_extension() && self.pending_nibble.is_none();
+            let context = self.editor.extension_command_context(
+                registered.manifest,
+                registered.command,
+                idle,
+                true,
+            );
             return registered
                 .command
                 .unavailable_reason(context)
@@ -285,6 +292,10 @@ impl<S: ByteSource> Ui<S> {
                     missing.map(|service| format!("Load an extension that provides {service}"))
                 });
         }
+        self.builtin_unavailable(id)
+    }
+
+    fn builtin_unavailable(&self, id: &str) -> Option<String> {
         if let Ok(command) = resolve_command(id, &Map::new()) {
             match command {
                 Command::ViewControl(control) => {
@@ -429,16 +440,15 @@ impl<S: ByteSource> Ui<S> {
                         index.entries(&self.extensions).get(index.selected).copied()
                     {
                         let id = entry.id();
+                        let builtin = entry.built_in();
                         if let Some(reason) = self.catalog_unavailable(&id) {
                             index.error = Some(reason.to_owned());
-                        } else if entry
-                            .built_in()
-                            .is_some_and(|info| !info.arguments.is_empty())
+                        } else if builtin.is_some_and(|info| !info.arguments.is_empty())
                             && index.arguments.is_none()
                         {
                             index.arguments = Some(TextField::command_arguments());
                             index.argument_choices = self.command_index_history.arguments_for(&id);
-                        } else if entry.built_in().is_none() {
+                        } else if builtin.is_none() {
                             index.remember(&mut self.command_index_history, &id);
                             match self.invoke_extension_command(&id) {
                                 Ok(action) => return action,
@@ -583,9 +593,11 @@ impl<S: ByteSource> Ui<S> {
                     PANEL
                 };
                 let id = entry.id();
-                let detail = self
-                    .catalog_unavailable(&id)
-                    .unwrap_or_else(|| entry.description().to_owned());
+                let detail = match entry {
+                    IndexEntry::BuiltIn(_) => self.builtin_unavailable(&id),
+                    IndexEntry::Extension(_) => index.unavailable.get(&id).cloned(),
+                }
+                .unwrap_or_else(|| entry.description().to_owned());
                 let text = format!("{id:<28} {detail}");
                 frame.render_widget(
                     Paragraph::new(text).style(style),

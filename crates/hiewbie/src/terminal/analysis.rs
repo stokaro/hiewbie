@@ -29,7 +29,7 @@ use super::{
     render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
-const PROFILES: [Option<DecodeMode>; 7] = [
+const PROFILES: [Option<DecodeMode>; 8] = [
     None,
     Some(DecodeMode::X86_16),
     Some(DecodeMode::X86_32),
@@ -37,6 +37,7 @@ const PROFILES: [Option<DecodeMode>; 7] = [
     Some(DecodeMode::Arm),
     Some(DecodeMode::Thumb),
     Some(DecodeMode::Aarch64),
+    Some(DecodeMode::Nes2a03),
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -189,6 +190,7 @@ impl AnalysisPage {
 #[derive(Clone, Copy)]
 enum AnalysisAction {
     Help,
+    OpenNes(super::nes::Action),
     Header,
     Entry,
     DosOverlay(usize),
@@ -250,6 +252,36 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
             .documented("Return to the executable overview"),
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
             .documented("Browse parsed exports and coverage notes"),
+    ]
+}
+
+fn nes_bindings(width: u16) -> [Binding<AnalysisAction>; 10] {
+    use super::nes::Action;
+    use AnalysisAction::{OpenNes, Page};
+    [
+        ANALYSIS_HELP,
+        Binding::new(2, "Flags", OpenNes(Action::Flags)).documented("Show the cartridge flags"),
+        Binding::new(3, "Edit", OpenNes(Action::Fields))
+            .documented("Inspect header bytes and review individual fields"),
+        Binding::new(4, "GoHdr", OpenNes(Action::GoHeader))
+            .documented("Go to the cartridge signature in the current mode"),
+        Binding::new(5, "Entry", OpenNes(Action::Reset))
+            .documented("Go to RESET in the current mode"),
+        Binding::new(6, "Banks", OpenNes(Action::Banks))
+            .documented("Inspect physical banks and CPU or PPU windows"),
+        Binding::new(7, "Tiles", OpenNes(Action::Tiles)).documented("Browse CHR-ROM tiles"),
+        // F12 is outside the visible bar at 80 columns. Keep F9 as a keyboard
+        // alias on wide screens without printing the same command twice.
+        if width < 96 {
+            Binding::new(9, "Assets", OpenNes(Action::Resources))
+                .documented("Browse the resource list or load a profile")
+        } else {
+            Binding::new(9, "", OpenNes(Action::Resources))
+        },
+        Binding::new(10, "Dir", Page(AnalysisPage::Structures))
+            .documented("Browse cartridge records and vector sources"),
+        Binding::new(12, "Resour", OpenNes(Action::Resources))
+            .documented("Open resources with the PE resource key"),
     ]
 }
 
@@ -975,6 +1007,7 @@ pub(super) struct AnalysisDialog {
     pub(super) pe_exports: Option<Box<pe_exports::ExportList>>,
     pub help: Option<Help>,
     timestamp_utc: bool,
+    nes_header_note: usize,
     layout: Option<FileLayoutSnapshot>,
     rows_origin: Option<ImageRowsOrigin>,
     pub(super) resource_filter_input: Option<Box<TextField>>,
@@ -1042,8 +1075,15 @@ impl AnalysisDialog {
     }
 
     fn show_page(&mut self, page: AnalysisPage, image: Option<&Executable>) {
+        if self.page == AnalysisPage::Overview && image.is_some_and(|image| image.nes.is_some()) {
+            self.nes_header_note = self.selected;
+        }
         self.page = page;
-        self.selected = 0;
+        self.selected = if page == AnalysisPage::Overview {
+            self.nes_header_note
+        } else {
+            0
+        };
         self.detail_scroll = 0;
         self.coff_auxiliary = None;
         self.pe_resource_order = image
@@ -1229,6 +1269,7 @@ impl<S: ByteSource> Ui<S> {
             pe_exports: self.pe_export_list(page),
             help: None,
             timestamp_utc: false,
+            nes_header_note: 0,
             layout: None,
             rows_origin: self
                 .editor
@@ -1257,7 +1298,7 @@ impl<S: ByteSource> Ui<S> {
             Some(DecodeMode::X86_32) => DecodeMode::X86_64,
             Some(DecodeMode::X86_64) => DecodeMode::X86_16,
             _ => {
-                self.notice("Bitness cycling is x86 16/32/64; use Ctrl+A for ARM/Thumb/AArch64");
+                self.notice("Bitness cycling is x86 16/32/64; use Ctrl+A for other decoders");
                 return UiAction::Continue;
             }
         };
@@ -1298,6 +1339,7 @@ impl<S: ByteSource> Ui<S> {
                 executable.macho_segments().len()
             }
             AnalysisPage::ElfLibraries | AnalysisPage::SymbolTable | AnalysisPage::MachOFlags => 0,
+            AnalysisPage::Overview if executable.nes.is_some() => executable.notes.len(),
             AnalysisPage::Overview
             | AnalysisPage::Profiles
             | AnalysisPage::NeFlags
@@ -1529,6 +1571,25 @@ impl<S: ByteSource> Ui<S> {
                 &metadata_bindings(image.entry.is_some()),
                 Bar::TwelveSlots,
                 HelpTopic::ExecutableMetadata(page),
+            ));
+        }
+        if image.nes.is_some() && matches!(page, AnalysisPage::Overview | AnalysisPage::Structures)
+        {
+            if page != AnalysisPage::Overview {
+                return Some(use_bindings(
+                    &[
+                        ANALYSIS_HELP,
+                        Binding::new(8, "Header", AnalysisAction::Page(AnalysisPage::Overview))
+                            .documented("Return to the cartridge header"),
+                    ],
+                    Bar::WideWithGrayInactive,
+                    HelpTopic::Nes,
+                ));
+            }
+            return Some(use_bindings(
+                &nes_bindings(self.viewport_area.width),
+                Bar::WideWithGrayInactive,
+                HelpTopic::Nes,
             ));
         }
         if page == AnalysisPage::Fields && (image.dos.is_some() || image.netware.is_some()) {
@@ -1822,6 +1883,7 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .executable()
             .and_then(|image| match page {
+                AnalysisPage::Overview if image.nes.is_some() => Some(dialog.nes_header_note),
                 AnalysisPage::LinearObjects => linear_header::current_object(image, cursor),
                 AnalysisPage::NeSegments => ne_header::current_segment(image, cursor),
                 AnalysisPage::ElfPrograms => portable_header::current_elf_program(image, cursor),
@@ -1861,6 +1923,10 @@ impl<S: ByteSource> Ui<S> {
                 dialog.help = self.with_analysis_bindings(dialog, |bindings, _, topic| {
                     Help::new(topic).with_bindings(bindings)
                 });
+            }
+            AnalysisAction::OpenNes(action) => {
+                self.open_nes_action(action, dialog.selected);
+                return true;
             }
             AnalysisAction::Header => {
                 if let Some(offset) = self.editor.executable().and_then(pe_header::header_address) {
@@ -2324,7 +2390,12 @@ impl<S: ByteSource> Ui<S> {
         }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             // HIEW 8.63 closes the PE OldHdr panel to the view, as it does for LE and LX.
-            if ((is_pe || is_portable)
+            if ((is_pe
+                || is_portable
+                || self
+                    .editor
+                    .executable()
+                    .is_some_and(|image| image.nes.is_some()))
                 && !matches!(
                     dialog.page,
                     AnalysisPage::Overview | AnalysisPage::Profiles | AnalysisPage::DosStubHeader
@@ -2352,6 +2423,65 @@ impl<S: ByteSource> Ui<S> {
                 self.hint("Dialog canceled");
             }
             return;
+        }
+        if dialog.page == AnalysisPage::Structures
+            && matches!(key.code, KeyCode::Enter | KeyCode::Char('r' | 'R'))
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && let Some(image) = self.editor.executable()
+            && let Some(cart) = &image.nes
+        {
+            if dialog.rows_stale(Some(image)) {
+                self.notice(STALE_IMAGE_ROWS);
+            } else {
+                let target =
+                    dialog
+                        .structure_rows(image)
+                        .nth(dialog.selected)
+                        .and_then(|(_, record)| {
+                            if key.code == KeyCode::Enter {
+                                super::nes::structure_target(
+                                    cart,
+                                    self.editor.nes_bank_context(),
+                                    record,
+                                )
+                            } else {
+                                Some(record.record)
+                            }
+                        });
+                if let Some(target) = target {
+                    match self.nes_hex(target.offset) {
+                        Ok(_) => return,
+                        Err(error) => self.notice(error.to_string()),
+                    }
+                } else {
+                    self.notice("No mapped destination. R opens the source bytes");
+                }
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        if dialog.page == AnalysisPage::Overview
+            && self
+                .editor
+                .executable()
+                .is_some_and(|image| image.nes.is_some())
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+        {
+            use super::nes::Action;
+            let action = match key.code {
+                KeyCode::Char('c' | 'C') => Some(Action::Banks),
+                KeyCode::Char('d' | 'D') => Some(Action::DecodeReset),
+                KeyCode::Enter => Some(Action::Reset),
+                KeyCode::Char('r' | 'R') => Some(Action::Resources),
+                KeyCode::Char(digit @ '1'..='3') => {
+                    Some(Action::Vector(usize::from(digit as u8 - b'1')))
+                }
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.open_nes_action(action, dialog.selected);
+                return;
+            }
         }
         if is_pe
             && dialog.page == AnalysisPage::Overview
@@ -2413,6 +2543,29 @@ impl<S: ByteSource> Ui<S> {
                 self.hex_unaligned = false;
                 self.show_hex_message = false;
             }
+            return;
+        }
+        // An unbound cartridge key must not fall through to executable imports,
+        // exports or generic field editing. T still opens the record list.
+        if matches!(
+            dialog.page,
+            AnalysisPage::Overview | AnalysisPage::Structures
+        ) && self
+            .editor
+            .executable()
+            .is_some_and(|image| image.nes.is_some())
+            && !matches!(
+                key.code,
+                KeyCode::Up
+                    | KeyCode::Down
+                    | KeyCode::Home
+                    | KeyCode::End
+                    | KeyCode::PageUp
+                    | KeyCode::PageDown
+                    | KeyCode::Char('t' | 'T')
+            )
+        {
+            self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
         // HIEW ignores the function keys that an ELF or Mach-O page does not bind.
@@ -2548,7 +2701,7 @@ impl<S: ByteSource> Ui<S> {
                     .saturating_add(48)
                     .min(length.saturating_sub(1));
             }
-            KeyCode::Char(number @ '0'..='6') if dialog.page == AnalysisPage::Profiles => {
+            KeyCode::Char(number @ '0'..='7') if dialog.page == AnalysisPage::Profiles => {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
             KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
@@ -3060,7 +3213,49 @@ impl<S: ByteSource> Ui<S> {
         frame: &mut Frame<'_>,
         area: Rect,
         dialog: &AnalysisDialog,
-    ) {
+    ) -> super::mouse::ListFrame {
+        if !dialog.rows_stale(self.editor.executable())
+            && let Some(image) = self.editor.executable()
+            && let Some(cart) = image.nes.as_ref()
+        {
+            let context = self.editor.nes_bank_context();
+            match dialog.page {
+                AnalysisPage::Overview => {
+                    return super::nes::render_header(
+                        frame,
+                        area,
+                        cart,
+                        context,
+                        &image.notes,
+                        dialog.selected,
+                    );
+                }
+                AnalysisPage::Structures => {
+                    super::nes::render_header(
+                        frame,
+                        area,
+                        cart,
+                        context,
+                        &image.notes,
+                        dialog.nes_header_note,
+                    );
+                    return super::nes::render_structures(
+                        frame,
+                        area,
+                        cart,
+                        context,
+                        &image.records,
+                        dialog.selected,
+                    );
+                }
+                _ => {}
+            }
+        }
+        self.render_image_dialog(frame, area, dialog);
+        super::mouse::ListFrame::default()
+    }
+
+    fn render_image_dialog(&self, frame: &mut Frame<'_>, area: Rect, dialog: &AnalysisDialog) {
         if dialog.page == AnalysisPage::FileLayout {
             self.render_file_layout(frame, area, dialog);
             return;
@@ -3336,7 +3531,7 @@ impl<S: ByteSource> Ui<S> {
         ))];
         if dialog.page == AnalysisPage::Profiles {
             lines.push(Line::raw(
-                "Up/Down or 0..6 selects; Enter applies; Esc cancels",
+                "Up/Down or 0..7 selects; Enter applies; Esc cancels",
             ));
             let start = dialog.selected.saturating_sub(available.saturating_sub(1));
             for (index, profile) in PROFILES.iter().enumerate().skip(start).take(available) {

@@ -176,11 +176,13 @@ function Request-Resize([int] $Columns, [int] $Rows) {
     throw "ConPTY did not resize to ${Columns}x${Rows}."
 }
 function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
-        [switch] $DefaultStartup, [string] $HexOptions = '', [long] $LogicalLength = 0) {
+        [switch] $DefaultStartup, [string] $HexOptions = '', [long] $LogicalLength = 0,
+        [string] $FixtureDirectory = '') {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $outcome = 'failed'
     $failure = ''
-    $file = Join-Path $root $Name
+    $fixtureRoot = if ($FixtureDirectory) { $FixtureDirectory } else { $root }
+    $file = Join-Path $fixtureRoot $Name
     [IO.File]::WriteAllBytes($file, $Bytes)
     if ($LogicalLength) {
         $stream = [IO.File]::OpenWrite($file)
@@ -189,13 +191,17 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     }
     $stamp = [IO.File]::GetLastWriteTimeUtc($file)
     $inheritedInputMode = [PromptConsole]::InputMode()
-    $primary = 'HIEWBIE PROMPT TEST CONSOLE'
-    [PromptConsole]::MarkPrimary($primary)
+    # Shrinking to 64x20 can scroll the top of the primary buffer off screen
+    # when previous PASS lines put the cursor near the bottom. Keep a distinct
+    # marker for this launch in a row visible throughout all three resizes.
+    $primary = "HIEWBIE PROMPT TEST CONSOLE $($script:scenarioResults.Count)."
+    $middleRow = [int][Math]::Floor([PromptConsole]::Dimensions()[1] / 2)
+    [PromptConsole]::MarkPrimary($primary, $middleRow)
     if (![PromptConsole]::Screen().Contains($primary)) { throw 'Unable to mark primary console.' }
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Binary
     $start.Arguments = if ($DefaultStartup) { $Name } else { "--mode hex $HexOptions $Name" }
-    $start.WorkingDirectory = $root
+    $start.WorkingDirectory = $fixtureRoot
     $start.UseShellExecute = $false
     $editor = [Diagnostics.Process]::Start($start)
     try {
@@ -502,6 +508,179 @@ try {
     Exercise 'default-text.bin' ([byte[]](0, 144, 65, 66, 67)) {
         Expect-Screen 'LnFeed' 'PutBlk'
     } -DefaultStartup
+    $nesBytes = New-Object byte[] (16 + 32768 + 8192)
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('NES'), 0, $nesBytes, 0, 3)
+    $nesBytes[3] = 0x1A
+    $nesBytes[4] = 2; $nesBytes[5] = 1; $nesBytes[6] = 1; $nesBytes[7] = 8
+    for ($index = 16; $index -lt (16 + 32768); $index++) { $nesBytes[$index] = 0xEA }
+    $nesBytes[16 + 0x4100] = 0x20; $nesBytes[16 + 0x4101] = 0x10; $nesBytes[16 + 0x4102] = 0xC1
+    $nesBytes[16 + 0x4110] = 0x60
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('HB263NES'), 0, $nesBytes, 0x4410, 8)
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('HELLO'), 0, $nesBytes, 0x4510, 5)
+    $nesBytes[0x4515] = 0
+    $nesBytes[0x4C30] = 0
+    $nesBytes[0x4C31] = 0xC5
+    $nesBytes[16 + 32768 - 4] = 0x00; $nesBytes[16 + 32768 - 3] = 0xC1
+    $chrStart = 16 + 32768
+    for ($row = 0; $row -lt 8; $row++) {
+        $nesBytes[$chrStart + $row] = 0xF0
+        $nesBytes[$chrStart + 8 + $row] = 0x0F
+    }
+    $nesSaved = [byte[]] $nesBytes.Clone()
+    $nesSaved[$chrStart + 8] = 0x8F
+    $nesRoot = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-nes-' + [Guid]::NewGuid())
+    $null = [IO.Directory]::CreateDirectory($nesRoot)
+    Exercise 'nes-cartridge.nes' $nesBytes {
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Expect-Screen '0000800C   $C100' 'F5  Reset'
+        Send-Key F2
+        Expect-Screen 'Flags 6'
+        Send-Key DownArrow
+        Expect-Screen '2Flags' 'Flags 6'
+        Send-Key F3
+        Expect-Screen '0000000F: Default expansion device'
+        Send-Key Escape 27
+        Expect-Screen '2Flags' 'Default expansion device'
+        Send-Key F5
+        Expect-Screen '.0000C100:  20 10 C1' 'JSR $C110'
+        Send-Key Enter 13
+        Expect-Screen '2A03'
+        Expect-Screen 'JSR $C110'
+        Send-Key D1 49
+        Expect-Screen 'RTS'
+        Send-Key D0 48
+        Expect-Screen 'JSR $C110'
+        Send-Key F8
+        Expect-Screen '2Flags'
+        Send-Key F6
+        Expect-Screen 'PRG bank  Offset'
+        Send-Key F7
+        Expect-Screen 'NES CHR tiles'
+        Send-Key D3 51
+        Expect-Screen 'Review pixel (0,0): 1 -> 3'
+        Send-Key Escape 27
+        Expect-Screen 'NES CHR tiles' 'Review pixel'
+        Assert-Unchanged
+        Send-Key D3 51
+        Expect-Screen 'Review pixel (0,0): 1 -> 3'
+        Send-Key Enter 13
+        Expect-Screen 'NES edit staged'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'Quit' 'EDITMODE'
+        Assert-Bytes $nesSaved
+    } -SavedBytes $nesSaved -FixtureDirectory $nesRoot
+    Exercise 'nes-read-only.nes' $nesSaved {
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Send-Key F7
+        Expect-Screen 'NES CHR tiles'
+        Send-Key D1 49
+        Expect-Screen 'Review pixel'
+        Send-Key Enter 13
+        Expect-Screen 'the document is open read-only'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen 'NES CHR tiles' 'the document is open read-only'
+        Send-Key Escape 27
+        Expect-Screen '2Flags' 'NES CHR tiles'
+        Send-Key Escape 27
+        Expect-Screen 'Quit' '2Flags'
+    } -HexOptions '--read-only' -FixtureDirectory $nesRoot
+    $nesProfile = @'
+{"version":1,"name":"NES console test","identity":{
+"mapper":0,"prg_rom_bytes":32768,"chr_rom_bytes":8192,
+"marker_bank":1,"marker_offset":1024,"marker_bytes":[72,66,50,54,51,78,69,83]},
+"resources":[
+{"name":"pointers","prg_bank":1,"bank_offset":3104,"kind":{"type":"pointer_table","entries":1}},
+{"name":"message","prg_bank":1,"bank_offset":1280,"kind":{"type":"text","length":6}}
+]}
+'@
+    [IO.File]::WriteAllText((Join-Path $nesRoot 'assets.json'), $nesProfile, [Text.Encoding]::ASCII)
+    $assetSaved = [byte[]] $nesSaved.Clone()
+    $assetSaved[0x4511] = 0x41
+    Exercise 'nes-assets.nes' $nesSaved {
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Send-Key F9
+        Expect-Screen 'NES assets'
+        Send-Key L 108
+        Expect-Screen 'JSON file name'
+        [PromptConsole]::Clipboard('assets.json')
+        Send-Key V 22 $control
+        Expect-Screen 'assets.json'
+        Send-Key Enter 13
+        Expect-Screen 'Asset 1/2' 'JSON file name'
+        Send-Key Enter 13
+        Expect-Screen '00004C30   $C500'
+        Send-Key Enter 13
+        Expect-Screen 'HELLO' 'NES assets'
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Send-Key F9
+        Expect-Screen 'Asset 1/2'
+        Send-Key DownArrow
+        Expect-Screen 'Asset 2/2'
+        Send-Key Enter 13
+        Expect-Screen 'HELLO'
+        Send-Key RightArrow
+        Expect-Screen '00004511'
+        Send-Key F3
+        Expect-Screen 'Resource byte'
+        [PromptConsole]::Clipboard('41')
+        Send-Key V 22 $control
+        Expect-Screen '00004511: 41'
+        Send-Key Enter 13
+        Expect-Screen '00004511: 45 -> 41'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen 'NES edit staged'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'Quit' 'EDITMODE'
+        Assert-Bytes $assetSaved
+    } -SavedBytes $assetSaved -FixtureDirectory $nesRoot
+    $uxBytes = New-Object byte[] (16 + 3 * 16384)
+    [Array]::Copy($nesBytes, 0, $uxBytes, 0, 4)
+    $uxBytes[4] = 3
+    $uxBytes[6] = 0x20
+    $uxBytes[$uxBytes.Length - 5] = 0x80
+    $uxBytes[0x4010] = 0xA9
+    $uxBytes[0x4011] = 0x42
+    Exercise 'nes-uxrom.nes' $uxBytes {
+        Send-Key F8
+        Expect-Screen 'iNES cartridge'
+        Send-Key F6
+        Expect-Screen 'CPU $8000-BFFF'
+        Expect-Screen 'PRG    -    unresolved'
+        Send-Key P 112
+        Expect-Screen 'PRG    0    selected'
+        Send-Key P 112
+        Expect-Screen 'PRG    1    selected'
+        Send-Key D1 49
+        Expect-Screen 'A9 42 00' 'LDA #$42'
+        Send-Key Enter 13
+        Expect-Screen 'LDA #$42'
+    } -FixtureDirectory $nesRoot
+    $cnBytes = New-Object byte[] ($nesBytes.Length + 8192)
+    [Array]::Copy($nesBytes, $cnBytes, $nesBytes.Length)
+    $cnBytes[5] = 2
+    $cnBytes[6] = 0x30
+    Exercise 'nes-cnrom.nes' $cnBytes {
+        Send-Key F8
+        Expect-Screen 'NES 2.0 cartridge'
+        Send-Key F7
+        Expect-Screen 'Select a CNROM CHR bank'
+        Send-Key C 99
+        Expect-Screen 'FO 00008010'
+        Send-Key C 99
+        Expect-Screen 'FO 0000A010'
+        Send-Key DownArrow
+        Expect-Screen 'H 0000A019'
+        Send-Key H 104
+        Expect-Screen '0000A019' 'NES CHR tiles'
+    } -FixtureDirectory $nesRoot
     $workflowSaved = [byte[]](0x90,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)
     Exercise 'workflow.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
         Send-Key F4; Send-Key F1
@@ -2110,6 +2289,7 @@ try {
     throw
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
+    if ($nesRoot) { Remove-Item -LiteralPath $nesRoot -Recurse -Force -ErrorAction SilentlyContinue }
     $suiteTimer.Stop()
     $reportDirectory = Split-Path -Parent $Report
     if ($reportDirectory) { [IO.Directory]::CreateDirectory($reportDirectory) | Out-Null }

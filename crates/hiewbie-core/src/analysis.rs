@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::formats::nes::BankContext;
 use crate::formats::{
     self, BinaryFormat, DosAddress, Endian, EntryMode, Executable, FileRange, Machine, NeAddress,
     RelocatedValue, VirtualAddress,
@@ -51,7 +52,7 @@ pub struct DecodeContext {
 pub struct CodeRow {
     pub offset: FileOffset,
     pub instruction: DecodedInstruction,
-    /// Effective mode of this row. ELF data rows have no instruction mode.
+    /// Effective mode of this row. Data rows have no instruction mode.
     pub mode: Option<DecodeMode>,
     /// True when the instruction address is a mapped or explicitly based VA.
     /// False marks a row displayed at its file offset without a mapped VA.
@@ -165,6 +166,8 @@ pub(crate) struct Interpretation {
 pub(crate) struct Location {
     pub offset: FileOffset,
     pub interpretation: Interpretation,
+    pub nes_context: BankContext,
+    pub nes_upper_window: bool,
     pub show_file_offsets: bool,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
@@ -212,6 +215,12 @@ pub(crate) struct Analysis {
     pub hiew_x86: bool,
     pub jump_table: JumpTable,
     pub raw_decode_default: Option<DecodeMode>,
+    /// Explicit analyst mapper selection shared by the NES panel and Code view.
+    pub nes_context: BankContext,
+    /// Optional analyst-supplied profile. Sources are rechecked on every resolution.
+    pub nes_profile: Option<Box<formats::nes::AssetProfile>>,
+    /// Selects one CPU alias when a physical PRG byte is mirrored.
+    pub nes_upper_window: bool,
     /// A navigation hint from parsed symbols, below an explicit user override.
     pub symbol_mode: Option<DecodeMode>,
     pub executable: Option<Executable>,
@@ -339,6 +348,9 @@ impl Analysis {
         self.symbol_mode = None;
         self.revision = None;
         self.executable = None;
+        self.nes_context = BankContext::default();
+        self.nes_profile = None;
+        self.nes_upper_window = false;
         self.loader_relocations_loaded = false;
         self.elf_reference_mappings = None;
         self.cancel_reference_preparation();
@@ -348,6 +360,26 @@ impl Analysis {
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
+    }
+
+    pub fn set_nes_context(&mut self, context: BankContext) {
+        self.nes_context = context;
+        if let Some(cartridge) = self
+            .executable
+            .as_mut()
+            .and_then(|image| image.nes.as_mut())
+        {
+            cartridge.context = context;
+        }
+    }
+
+    pub fn uses_nes_mapping(&self) -> bool {
+        matches!(self.interpretation.mode, None | Some(DecodeMode::Nes2a03))
+            && !self.interpretation.raw
+            && self
+                .executable
+                .as_ref()
+                .is_some_and(|image| image.nes.is_some())
     }
 
     pub fn reset_code_window(&mut self) {
@@ -518,9 +550,34 @@ impl Analysis {
                 self.pe_code_imports = None;
                 self.reset_code_window();
                 self.interpretation.slice = selected_slice;
+                if let Some(old) = self
+                    .executable
+                    .as_ref()
+                    .and_then(|image| image.nes.as_ref())
+                {
+                    // A location from a previous ROM must never select a bank on a new one.
+                    if !old.is_current(document) {
+                        self.history.clear();
+                    }
+                    if !self
+                        .revision
+                        .as_ref()
+                        .is_some_and(|previous| previous.same_layout(document))
+                        || !executable
+                            .as_ref()
+                            .as_ref()
+                            .and_then(|image| image.nes.as_ref())
+                            .is_some_and(|new| new.header == old.header)
+                    {
+                        self.nes_context = BankContext::default();
+                        self.nes_upper_window = false;
+                        self.nes_profile = None;
+                    }
+                }
                 let opened = match self.executable.take() {
                     Some(mut image)
                         if keep_format
+                            && image.nes.is_none()
                             && executable.is_none()
                             && document.is_dirty()
                             && self
@@ -545,6 +602,7 @@ impl Analysis {
                     self.symbol_problem = symbol_problem;
                     self.symbols_loaded = symbols_loaded;
                 }
+                self.set_nes_context(self.nes_context);
                 self.revision = Some(revision);
                 Ok(())
             }
@@ -1038,6 +1096,7 @@ impl Analysis {
             }),
             Machine::Aarch64 => Some(DecodeMode::Aarch64),
             Machine::Thumb => Some(DecodeMode::Thumb),
+            Machine::Nes6502 => Some(DecodeMode::Nes2a03),
             Machine::Other(_) => None,
         });
         let mode = self
@@ -1095,6 +1154,13 @@ impl Analysis {
         map: impl Fn(&Executable, FileOffset) -> Result<VirtualAddress, formats::AddressError>,
     ) -> Result<(VirtualAddress, bool), Error> {
         if let Some(image) = &self.executable {
+            if self.uses_nes_mapping()
+                && let Some(cartridge) = &image.nes
+                && let Some(cpu) =
+                    cartridge.file_cpu(self.nes_context, offset, self.nes_upper_window)
+            {
+                return Ok((VirtualAddress::new(u64::from(cpu)), true));
+            }
             return Ok(match map(image, offset) {
                 Ok(address) => (address, true),
                 Err(_) => (VirtualAddress::new(offset.get()), false),
@@ -1112,6 +1178,16 @@ impl Analysis {
 
     pub fn virtual_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
         let offset = if let Some(image) = &self.executable {
+            if self.uses_nes_mapping()
+                && let Some(cartridge) = &image.nes
+            {
+                let cpu = u16::try_from(address.get())
+                    .map_err(|_| analysis_error("NES CPU address exceeds 16 bits"))?;
+                let file = cartridge.cpu(self.nes_context, cpu).file.ok_or_else(|| {
+                    analysis_error("NES CPU address has no qualified PRG backing")
+                })?;
+                return check_target_offset(file, len);
+            }
             image.va_to_file(address).map_err(analysis_error)?
         } else {
             if !self.interpretation.raw
@@ -1134,7 +1210,11 @@ impl Analysis {
     }
 
     pub fn dotted_offset(&self, value: u64, len: u64) -> Result<FileOffset, Error> {
-        let Some(image) = &self.executable else {
+        let Some(image) = self
+            .executable
+            .as_ref()
+            .filter(|_| !self.uses_nes_mapping())
+        else {
             return self.virtual_offset(VirtualAddress::new(value), len);
         };
         check_target_offset(
@@ -1169,6 +1249,9 @@ impl Analysis {
     ) -> Result<FileOffset, Error> {
         let address = branch.address;
         let len = document.len();
+        if branch.mode == DecodeMode::Nes2a03 {
+            return self.virtual_offset(address, len);
+        }
         if matches!(branch.mode, DecodeMode::Arm | DecodeMode::Thumb) {
             return self.arm_code_offset(document, address, branch.mode);
         }
@@ -2009,6 +2092,143 @@ impl Analysis {
         Ok(offset)
     }
 
+    fn nes_rows<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        start: FileOffset,
+        limit: usize,
+        stop_before: Option<FileOffset>,
+    ) -> Result<Vec<CodeRow>, Error> {
+        let cartridge = self
+            .executable
+            .as_ref()
+            .and_then(|image| image.nes.as_ref())
+            .ok_or(Error::Unavailable("No NES cartridge"))?;
+        let mut offset = start;
+        let mut rows = Vec::with_capacity(limit);
+        let mut destinations = Vec::new();
+        let target_count = self.jump_table.target_keys().len();
+        for _ in 0..limit {
+            let mapped = cartridge.file_cpu(self.nes_context, offset, self.nes_upper_window);
+            let source = if let Some(cpu) = mapped {
+                cartridge
+                    .cpu_instruction(document, self.nes_context, cpu)?
+                    .filter(|source| {
+                        source.source == offset
+                            && (1..source.instruction.len).all(|step| {
+                                cpu.checked_add(u16::from(step))
+                                    .zip(offset.get().checked_add(u64::from(step)))
+                                    .is_some_and(|(address, file)| {
+                                        cartridge.cpu(self.nes_context, address).file
+                                            == Some(FileOffset::new(file))
+                                    })
+                            })
+                    })
+                    .map(|source| (cpu, source))
+            } else {
+                None
+            };
+            let Some((cpu, source)) = source else {
+                // A Code row is one contiguous file range. Keep the header,
+                // CHR, inactive banks and split operands readable as data.
+                let mut byte = [0];
+                if document.read_at(offset, &mut byte)? != 1 {
+                    break;
+                }
+                let reason = if mapped.is_some() {
+                    "NES bank boundary"
+                } else if offset.get() < 16 {
+                    "NES header"
+                } else if (cartridge.chr.start..cartridge.chr.start + cartridge.chr.available)
+                    .contains(&offset.get())
+                {
+                    "CHR-ROM"
+                } else {
+                    "no CPU mapping"
+                };
+                rows.push(CodeRow {
+                    offset,
+                    instruction: mapped_data(&byte, VirtualAddress::new(offset.get()), reason),
+                    mode: None,
+                    mapped: false,
+                    branch_number: None,
+                    branch_label: None,
+                    operand: None,
+                    indirect_target: None,
+                    thumb_it_unknown: false,
+                    branch_outside_file: false,
+                    dos_target: None,
+                    indirect_branch_target: None,
+                    branch_problem: None,
+                });
+                let next = offset.get() + 1;
+                if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {
+                    break;
+                }
+                offset = FileOffset::new(next);
+                continue;
+            };
+            let instruction = decode_in_profile(
+                source.instruction.bytes(),
+                VirtualAddress::new(u64::from(cpu)),
+                self.instruction_profile(DecodeMode::Nes2a03),
+                Endian::Little,
+            )
+            .ok_or_else(|| Error::Analysis("NES decoder returned no instruction".into()))?;
+            let branch = source
+                .instruction
+                .branch
+                .filter(|_| source.target.is_some_and(|target| target.file.is_some()));
+            let numbered = branch.and_then(|target| {
+                destinations
+                    .iter()
+                    .position(|known| *known == target)
+                    .map(|index| index + 1)
+                    .or_else(|| {
+                        if destinations.len() >= target_count {
+                            return None;
+                        }
+                        destinations.push(target);
+                        Some(destinations.len())
+                    })
+            });
+            let next_file = offset
+                .get()
+                .checked_add(instruction.length as u64)
+                .ok_or_else(|| Error::Analysis("NES instruction file offset overflow".into()))?;
+            let next_cpu = cpu.checked_add(instruction.length as u16);
+            rows.push(CodeRow {
+                offset,
+                instruction,
+                mode: Some(DecodeMode::Nes2a03),
+                mapped: true,
+                branch_number: numbered,
+                branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                operand: None,
+                indirect_target: None,
+                thumb_it_unknown: false,
+                branch_outside_file: false,
+                dos_target: None,
+                indirect_branch_target: None,
+                branch_problem: (source.instruction.branch.is_some() && branch.is_none())
+                    .then_some("NES branch target has no qualified PRG backing"),
+            });
+            if next_file >= document.len()
+                || stop_before.is_some_and(|stop| next_file >= stop.get())
+            {
+                break;
+            }
+            let Some(next_cpu) = next_cpu else {
+                break;
+            };
+            if cartridge.cpu(self.nes_context, next_cpu).file != Some(FileOffset::new(next_file)) {
+                break;
+            }
+            offset = FileOffset::new(next_file);
+        }
+        Ok(rows)
+    }
+
     pub fn rows<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
@@ -2027,6 +2247,14 @@ impl Analysis {
         self.refresh_code(document);
         if start.get() >= document.len() || limit == 0 {
             return Ok(Vec::new());
+        }
+        if self.uses_nes_mapping() {
+            if self.context().endian != Endian::Little {
+                return Err(analysis_error(
+                    "The NES CPU requires little-endian decoding",
+                ));
+            }
+            return self.nes_rows(document, start, limit, stop_before);
         }
         let context = self.context();
         let default_mode = context.mode.ok_or_else(|| {

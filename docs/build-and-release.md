@@ -1028,6 +1028,11 @@ optimizers/stripping before this packaging step; post-package tooling must
 explicitly preserve `hiewbie.manifest` and the final
 artifact must be validated again. Install, publish, and copy only `.hxe` files.
 
+The Wasm compile job also rebuilds the [NES cartridge index](../plugins/nes-cartridge/README.md)
+and compares its complete package with `pack --check`. The native NES CLI and
+terminal tests exercise the packaged index on generated cartridges. The index
+is distributed separately from the 25 example extensions.
+
 Native guest acceptance (`build/extension-check.sh`) and packaged browser smoke
 report the SHA-256 of the entire final artifact, so metadata differences are
 visible in cross-host evidence. `--run-extension` and `--extension-service`

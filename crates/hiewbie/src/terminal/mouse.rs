@@ -590,6 +590,16 @@ impl<S: ByteSource> Ui<S> {
             return matches!(dialog.pointer.gesture(event, now), Some(ListGesture::Close))
                 .then(|| self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
         }
+        if matches!(self.dialog, Some(Dialog::Nes(_)))
+            || (matches!(self.dialog, Some(Dialog::Analysis(_)))
+                && self
+                    .editor
+                    .executable()
+                    .is_some_and(|image| image.nes.is_some()))
+        {
+            let gesture = self.shortcut_pointer.gesture(event, now)?;
+            return self.nes_mouse(gesture);
+        }
         if matches!(self.dialog, Some(Dialog::Extensions(_))) {
             return self.extension_mouse(event, now);
         }
@@ -687,6 +697,36 @@ pub(super) enum ListGesture {
     Activate(usize),
     Scroll(bool),
     Close,
+}
+
+/// Bind the topmost window after drawing its parents. Installing a hidden
+/// parent's geometry even briefly would cancel a click during a repaint.
+#[derive(Default)]
+pub(super) struct ListFrame {
+    close: Rect,
+    rows: Rect,
+    visible: Range<usize>,
+}
+
+impl ListFrame {
+    pub(super) fn close(close: Rect) -> Self {
+        Self {
+            close,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn list(close: Rect, rows: Rect, visible: Range<usize>) -> Self {
+        Self {
+            close,
+            rows,
+            visible,
+        }
+    }
+
+    pub(super) fn bind(self, pointer: &mut ListPointer) {
+        pointer.frame(self.rows, self.visible.start, self.visible.end, self.close);
+    }
 }
 
 #[derive(Debug, Default)]
