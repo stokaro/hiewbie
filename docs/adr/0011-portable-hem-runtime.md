@@ -533,7 +533,7 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child ran all eleven qualification profiles without trace drift and passed 20 of 26 public-corpus variants under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
+| macOS x86-64 | The x86-64 editor and child ran all twenty-seven qualification scenarios without trace drift and passed 21 of 26 public-corpus variants under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
