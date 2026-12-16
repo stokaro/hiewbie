@@ -68,6 +68,7 @@ self.onmessage = async ({ data: message }) => {
                 throw new Error("The portable HEM channel has an invalid size.");
             }
             const bytes = new Uint8Array(message.bytes);
+            const name = new TextEncoder().encode(message.name);
             if (!bytes.length) throw new Error("Choose one original HEM module.");
             channel = message.channel;
             control = new Int32Array(channel, 0, 4);
@@ -77,11 +78,25 @@ self.onmessage = async ({ data: message }) => {
             const pointer = wasm.hb_reserve(bytes.length) >>> 0;
             if (!pointer) throw new Error("The HEM module exceeds the portable input limit.");
             new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+            const namePointer = wasm.hb_reserve_name(name.length) >>> 0;
+            if (!namePointer) throw new Error("The HEM module name exceeds the portable limit.");
+            new Uint8Array(wasm.memory.buffer, namePointer, name.length).set(name);
             if (!wasm.hb_initialize()) {
                 outputFrame();
                 return;
             }
             outputFrame();
+            const grant = new Uint8Array(message.grant);
+            if (!grant.length || grant.length > MAX_FRAME) {
+                throw new Error("The portable HEM document grant is invalid.");
+            }
+            const grantPointer = wasm.hb_reserve(grant.length) >>> 0;
+            if (!grantPointer) throw new Error("The portable HEM document grant exceeds the wire limit.");
+            new Uint8Array(wasm.memory.buffer, grantPointer, grant.length).set(grant);
+            if (!wasm.hb_grant()) {
+                outputFrame();
+                return;
+            }
             const { flags, columns, rows, fileHash } = message.invocation;
             wasm.hb_invoke(flags >>> 0, columns >>> 0, rows >>> 0, fileHash >>> 0);
             outputFrame();

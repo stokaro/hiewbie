@@ -25,6 +25,7 @@ unsafe extern "C" {
 
 thread_local! {
     static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static NAME: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static LOADED: RefCell<Option<Loaded>> = const { RefCell::new(None) };
 }
@@ -139,19 +140,43 @@ pub extern "C" fn hb_reserve(length: usize) -> *mut u8 {
     })
 }
 
-/// Verifies, loads, and registers the reserved original HEM module.
+/// Reserves the selected module's basename separately from its image bytes.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hb_reserve_name(length: usize) -> *mut u8 {
+    if length == 0 || length > 255 {
+        return std::ptr::null_mut();
+    }
+    NAME.with_borrow_mut(|name| {
+        name.resize(length, 0);
+        name.as_mut_ptr()
+    })
+}
+
+/// Validates, loads, and registers the selected original HEM module.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hb_initialize() -> u32 {
     LOADED.with_borrow_mut(|loaded| *loaded = None);
-    let bytes = INPUT.take();
-    let Some(profile) = OriginalModule::identify(&bytes) else {
-        return fail("the module has no qualified portable HEM profile");
+    let name = NAME.take();
+    let Ok(name) = std::str::from_utf8(&name) else {
+        return fail("the portable HEM module name is invalid");
     };
-    let runtime = match Runtime::with_original_module(
-        profile,
+    if name.is_empty()
+        || !name.to_ascii_lowercase().ends_with(".hem")
+        || name
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '/' | '\\'))
+    {
+        return fail("the portable HEM module name is invalid");
+    }
+    let bytes = INPUT.take();
+    let profile = OriginalModule::identify(&bytes);
+    let runtime = match Runtime::with_restricted_peers(
+        name,
         bytes,
-        Limits::for_original_module(profile),
+        Vec::new(),
+        Limits::for_portable_module(),
         BrowserExchange,
     ) {
         Ok(runtime) => runtime,
@@ -162,8 +187,43 @@ pub extern "C" fn hb_initialize() -> u32 {
         Err(error) => return fail(error.to_string()),
     };
     publish(FromHelper::Loaded(module(&loaded.registration)));
+    if !matches!(
+        profile,
+        Some(OriginalModule::PeEntryPointHere105 | OriginalModule::XorBlock100)
+    ) {
+        notify(FromHelper::Note(
+            "This module is running as best effort; its behavior has no browser parity claim"
+                .into(),
+        ));
+    }
     LOADED.with_borrow_mut(|slot| *slot = Some(loaded));
     1
+}
+
+/// Grants the editor's bounded document snapshot before the guest invocation.
+/// The reserved bytes are exactly one FileGrant wire frame.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hb_grant() -> u32 {
+    let frame = INPUT.take();
+    let Ok(ToHelper::FileGrant {
+        path,
+        bytes,
+        writable,
+        exists,
+    }) = ToHelper::decode(&frame)
+    else {
+        return fail("the portable HEM document grant is invalid");
+    };
+    LOADED.with_borrow_mut(|loaded| {
+        let Some(loaded) = loaded.as_mut() else {
+            return fail("the portable HEM module is not loaded");
+        };
+        match loaded.grant_file(path, bytes, writable, exists) {
+            Ok(()) => 1,
+            Err(error) => fail(error),
+        }
+    })
 }
 
 /// Invokes the loaded module with the same checked call structure as the
@@ -182,6 +242,22 @@ pub extern "C" fn hb_invoke(flags: u32, columns: u32, rows: u32, file_hash: u32)
             file_hash,
         }) {
             Ok(result) => {
+                if result.result >= 0 {
+                    for output in loaded.take_file_outputs() {
+                        notify(FromHelper::FileOutput {
+                            path: output.path,
+                            bytes: output.bytes,
+                        });
+                    }
+                    for output in loaded.take_file_time_outputs() {
+                        notify(FromHelper::FileTimeOutput {
+                            path: output.path,
+                            modified_unix_nanos: output.modified_unix_nanos,
+                        });
+                    }
+                } else {
+                    loaded.discard_file_time_outputs();
+                }
                 publish(FromHelper::Returned {
                     result: result.result,
                     actions: result.returned.actions,

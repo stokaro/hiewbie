@@ -189,11 +189,14 @@ function unloadHem(ticket) {
 
 function receiveHemFrame(frame, exchange) {
     const bytes = frame instanceof ArrayBuffer ? new Uint8Array(frame) : frame;
+    // Both immediate gateway replies and page-mediated answers resume the
+    // same blocked guest call. Record the request before asking Rust to serve
+    // it, so the immediate path has a valid generation and channel too.
+    if (exchange) hemPending = { generation: hemGeneration, control: hemControl };
     const state = hemMessage(bytes);
     if (exchange) {
         if (state === 1) resumeHem(output().slice());
         else if (state === 2) {
-            hemPending = { generation: hemGeneration, control: hemControl };
             publish();
         } else {
             throw new Error("The portable HEM gateway did not produce a reply.");
@@ -216,7 +219,9 @@ function startHem(file) {
         throw new Error("Portable HEM needs a cross-origin-isolated browser package.");
     }
     stopHem();
-    const path = encoder.encode(file.name);
+    // HiewGate names the document being edited, not the selected .hem module.
+    // Browser File objects expose a basename but not an absolute local path.
+    const path = encoder.encode(source.name);
     reserveHem(path);
     hemTicket = wasm.hx_hem_begin();
     if (!hemTicket) throw new Error("The editor could not begin the portable HEM run.");
@@ -229,6 +234,10 @@ function startHem(file) {
         rows: view.getUint32(8, true),
         fileHash: view.getUint32(12, true),
     };
+    if (!wasm.hx_hem_document_grant(hemTicket)) {
+        throw new Error("The open document cannot be copied for this HEM run.");
+    }
+    const grant = output().slice().buffer;
     hemGeneration = (hemGeneration + 1) >>> 0;
     hemChannel = new SharedArrayBuffer(HEM_CONTROL_BYTES + HEM_MAX_FRAME);
     hemControl = new Int32Array(hemChannel, 0, 4);
@@ -242,8 +251,8 @@ function startHem(file) {
         try {
             if (data.kind === "ready") {
                 worker.postMessage({
-                    kind: "initialize", bytes, channel: hemChannel, generation, invocation,
-                }, [bytes]);
+                    kind: "initialize", name: file.name, bytes, grant, channel: hemChannel, generation, invocation,
+                }, [bytes, grant]);
             } else if (data.kind === "exchange") {
                 if (data.generation !== generation || Atomics.load(hemControl, 0) !== 1) {
                     throw new Error("The portable HEM gateway request is stale.");

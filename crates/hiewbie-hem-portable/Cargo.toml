@@ -19,7 +19,9 @@ required-features = ["research-fixtures"]
 [dependencies]
 hiewbie-hem.workspace = true
 hiewbie-core.workspace = true
-chrono = "=0.4.46"
+# The raw browser worker has no wasm-bindgen glue; keep Chrono's clock and
+# wasmbind defaults out of this shared runtime.
+chrono = { version = "=0.4.46", default-features = false, features = ["std"] }
 retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "023f2d7a08206d341f806e593b8e21e95081a819", default-features = false, features = ["x86-emu"] }
 sha2 = "=0.11.3"
 

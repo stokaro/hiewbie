@@ -261,6 +261,23 @@ pub extern "C" fn hx_hem_begin() -> u32 {
     })
 }
 
+/// Copy the exact open document as one bounded FileGrant wire frame. The
+/// editor worker sends this to the isolated HEM worker before invocation.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_document_grant(ticket: u32) -> u32 {
+    with_session(|session| match session.hem_document_grant(ticket) {
+        Ok(frame) => {
+            OUTPUT.with_borrow_mut(|output| *output = frame);
+            1
+        }
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
 /// Handle one frame copied from the HEM child worker. Returns 1 with an
 /// immediate reply in the output, 2 while the child waits for the page, or 3
 /// after an informational frame changed the editor state.

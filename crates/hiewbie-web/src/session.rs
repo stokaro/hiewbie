@@ -9739,6 +9739,16 @@ mod tests {
     }
 
     #[test]
+    fn browser_hem_invocation_detects_the_open_pe_before_registration() {
+        let mut session = Session::new(MemorySource::new(pe_checksum_fixture::sample(0x14c)));
+        let (_, invocation) = session.begin_hem("portable-pe.exe".into());
+        assert_eq!(
+            invocation.flags & (hiewbie_hem::abi::flag::PE | hiewbie_hem::abi::flag::FILE),
+            hiewbie_hem::abi::flag::PE,
+        );
+    }
+
+    #[test]
     fn pe_checksum_browser_cancel_and_stale_review_never_mutate_bytes() {
         let bytes = pe_checksum_fixture::sample(0x14c);
         let mut session = Session::new(MemorySource::new(bytes.clone()));

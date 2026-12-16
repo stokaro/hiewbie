@@ -7,8 +7,8 @@
 use hiewbie_core::extensions::ProposedEdit;
 use hiewbie_core::{ByteSource, Command, FileOffset, ViewMode};
 use hiewbie_hem::abi::{Invocation, Modifiers, action, function_key, status};
-use hiewbie_hem::wire::{FromHelper, Module, Reply, Request, ToHelper};
-use hiewbie_hem_editor::{Gateway, Served, path_hash, state_flags};
+use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+use hiewbie_hem_editor::{Gateway, Served, path_hash, read_document, state_flags};
 use serde::Serialize;
 
 use super::Session;
@@ -24,10 +24,12 @@ pub(crate) enum HemMessage {
 
 pub(super) struct HemRun {
     ticket: u32,
+    path: String,
     module: Option<Module>,
     gateway: Gateway,
     pending: Option<Request>,
     proposal: Option<ProposedEdit>,
+    invalid_output: Option<String>,
     state: &'static str,
     outcome: String,
     waiting: Option<String>,
@@ -229,13 +231,18 @@ fn encoded(reply: Reply) -> Vec<u8> {
 
 impl<S: ByteSource> Session<S> {
     pub(crate) fn begin_hem(&mut self, path: String) -> (u32, Invocation) {
+        // HEM registration receives the detected format, just as the native
+        // editor does. Browser analysis is otherwise prepared on demand.
+        self.editor.refresh_analysis();
         self.hem_ticket = self.hem_ticket.wrapping_add(1).max(1);
         self.hem = Some(HemRun {
             ticket: self.hem_ticket,
+            path: path.clone(),
             module: None,
             gateway: Gateway::new(&mut self.editor, &path),
             pending: None,
             proposal: None,
+            invalid_output: None,
             state: "loading",
             outcome: String::new(),
             waiting: None,
@@ -250,6 +257,38 @@ impl<S: ByteSource> Session<S> {
                 file_hash: path_hash(&path),
             },
         )
+    }
+
+    /// Copies the current logical document into the guest's private file
+    /// authority. This includes unsaved editor changes and grants no sibling
+    /// paths or host filesystem access.
+    pub(crate) fn hem_document_grant(&mut self, ticket: u32) -> Result<Vec<u8>, String> {
+        let run = self
+            .hem
+            .as_ref()
+            .filter(|run| run.ticket == ticket)
+            .ok_or("the portable HEM run changed")?;
+        let length = self.editor.document().len();
+        if length > wire::MAX_EXTERNAL_FILE_BYTES as u64 {
+            return Err(format!(
+                "the open document is {length} bytes; portable direct-file snapshot limit is {} bytes",
+                wire::MAX_EXTERNAL_FILE_BYTES
+            ));
+        }
+        let expected =
+            usize::try_from(length).map_err(|_| "the open document length does not fit memory")?;
+        let bytes = read_document(&mut self.editor, 0, expected)
+            .map_err(|error| format!("cannot snapshot the open document: {error}"))?;
+        if bytes.len() != expected {
+            return Err("the open document changed while it was copied".into());
+        }
+        Ok(ToHelper::FileGrant {
+            path: run.path.clone(),
+            bytes,
+            writable: !self.editor.is_read_only(),
+            exists: true,
+        }
+        .encode())
     }
 
     pub(super) fn hem_frame(&self) -> Option<HemFrame> {
@@ -315,6 +354,30 @@ impl<S: ByteSource> Session<S> {
                 run.gateway.notes.push(note);
                 Ok(HemMessage::Notice)
             }
+            FromHelper::FileOutput { path, bytes } => {
+                if path != run.path {
+                    let error = "the module returned a file outside the open document".to_string();
+                    run.invalid_output = Some(error.clone());
+                    return Err(error);
+                }
+                if let Err(error) = run.gateway.stage_document_output(&self.editor, bytes) {
+                    run.invalid_output = Some(error.clone());
+                    return Err(error);
+                }
+                Ok(HemMessage::Notice)
+            }
+            FromHelper::FileTimeOutput { path, .. } => {
+                if path != run.path {
+                    let error =
+                        "the module returned a file time outside the open document".to_string();
+                    run.invalid_output = Some(error.clone());
+                    return Err(error);
+                }
+                run.gateway
+                    .notes
+                    .push("browser file time changes are unavailable");
+                Ok(HemMessage::Notice)
+            }
             FromHelper::GateRequested { short_name, result } => {
                 if result != status::OK {
                     run.gateway.notes.push(format!(
@@ -330,6 +393,12 @@ impl<S: ByteSource> Session<S> {
                 mode,
                 ..
             } => {
+                if let Some(error) = &run.invalid_output {
+                    run.state = "failed";
+                    run.outcome = format!("The module returned an invalid output: {error}");
+                    self.status = run.outcome.clone();
+                    return Ok(HemMessage::Notice);
+                }
                 run.state = if result < 0 { "failed" } else { "review" };
                 run.outcome = if result < 0 {
                     format!("The module returned {result}")
@@ -535,6 +604,100 @@ mod tests {
         assert!(session.dirty());
         session.close_hem(ticket).unwrap();
         assert!(session.hem_frame().is_none());
+    }
+
+    #[test]
+    fn direct_file_output_uses_only_the_granted_document_and_requires_review() {
+        let mut session = session();
+        let (ticket, _) = session.begin_hem("sample.bin".into());
+        assert_eq!(
+            ToHelper::decode(&session.hem_document_grant(ticket).unwrap()).unwrap(),
+            ToHelper::FileGrant {
+                path: "sample.bin".into(),
+                bytes: b"0123456789".to_vec(),
+                writable: true,
+                exists: true,
+            }
+        );
+        assert!(matches!(
+            session
+                .hem_message(
+                    &FromHelper::FileOutput {
+                        path: "sample.bin".into(),
+                        bytes: b"0123AB6789".to_vec(),
+                    }
+                    .encode()
+                )
+                .unwrap(),
+            HemMessage::Notice
+        ));
+        session
+            .hem_message(
+                &FromHelper::Returned {
+                    result: status::OK,
+                    actions: 0,
+                    offset: 0,
+                    mode: 0,
+                    hooks: 0,
+                }
+                .encode(),
+            )
+            .unwrap();
+        assert!(session.hem_frame().unwrap().proposal.is_some());
+        assert_eq!(
+            read_document(&mut session.editor, 0, 10).unwrap(),
+            b"0123456789"
+        );
+        session.apply_hem(ticket).unwrap();
+        assert_eq!(
+            read_document(&mut session.editor, 0, 10).unwrap(),
+            b"0123AB6789"
+        );
+    }
+
+    #[test]
+    fn invalid_file_output_discards_other_staged_writes() {
+        let mut session = session();
+        let (_ticket, _) = session.begin_hem("sample.bin".into());
+        session
+            .hem_message(
+                &FromHelper::FileOutput {
+                    path: "sample.bin".into(),
+                    bytes: b"0123AB6789".to_vec(),
+                }
+                .encode(),
+            )
+            .unwrap();
+        assert!(
+            session
+                .hem_message(
+                    &FromHelper::FileOutput {
+                        path: "other.bin".into(),
+                        bytes: b"changed".to_vec(),
+                    }
+                    .encode(),
+                )
+                .is_err()
+        );
+        session
+            .hem_message(
+                &FromHelper::Returned {
+                    result: status::OK,
+                    actions: 0,
+                    offset: 0,
+                    mode: 0,
+                    hooks: 0,
+                }
+                .encode(),
+            )
+            .unwrap();
+        let frame = session.hem_frame().unwrap();
+        assert_eq!(frame.state, "failed");
+        assert!(frame.proposal.is_none());
+        assert_eq!(
+            read_document(&mut session.editor, 0, 10).unwrap(),
+            b"0123456789"
+        );
     }
 
     #[test]

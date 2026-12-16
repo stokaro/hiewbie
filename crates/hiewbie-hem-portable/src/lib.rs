@@ -1856,9 +1856,9 @@ impl host::Host for RestrictedHost {
     }
 
     fn system_time(&self) -> chrono::DateTime<chrono::FixedOffset> {
+        // The restricted guest observes a deterministic UTC clock on every host.
         chrono::DateTime::from_timestamp(0, 0)
             .expect("the Unix epoch is representable")
-            .with_timezone(&chrono::Local)
             .fixed_offset()
     }
 
@@ -3034,6 +3034,21 @@ pub struct RuntimeMetrics {
 }
 
 impl Loaded {
+    /// Grants one editor-selected in-memory file to the already loaded guest.
+    /// The guest never receives a host filesystem handle.
+    pub fn grant_file(
+        &mut self,
+        path: String,
+        bytes: Vec<u8>,
+        writable: bool,
+        exists: bool,
+    ) -> Result<(), String> {
+        if self.state != LoadedState::Active {
+            return Err("the portable HEM module is not active".into());
+        }
+        self.runtime.files.grant(path, bytes, writable, exists)
+    }
+
     pub fn hooks(&self) -> Result<u32, Error> {
         self.runtime
             .program

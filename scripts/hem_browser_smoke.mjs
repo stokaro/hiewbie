@@ -89,6 +89,12 @@ try {
     await mkdir(site);
     await mkdir(downloads);
     execFileSync("unzip", ["-q", resolve(archive), "-d", site], { timeout: 15_000 });
+    const hemModule = await WebAssembly.compile(await readFile(join(site, "hiewbie_hem_browser.wasm")));
+    assert.deepEqual(WebAssembly.Module.imports(hemModule)
+        .map(({ module, name, kind }) => `${module}.${name}:${kind}`).sort(), [
+        "hiewbie.hem_exchange:function",
+        "hiewbie.hem_notify:function",
+    ], "The raw HEM worker can satisfy every Wasm import without generated JavaScript glue");
 
     const peOriginal = await readFile(resolve(peInput));
     const xorOriginal = await readFile(resolve(xorInput));
@@ -184,6 +190,12 @@ try {
         const event = { key: value, code, modifiers, windowsVirtualKeyCode };
         await cdp("Input.dispatchKeyEvent", { ...event, type: "rawKeyDown" });
         await cdp("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+        if (modifiers & 2) {
+            await cdp("Input.dispatchKeyEvent", {
+                type: "keyUp", key: "Control", code: "ControlLeft",
+                modifiers: 0, windowsVirtualKeyCode: 17,
+            });
+        }
     };
     async function setFileInput(selector, paths) {
         const { root } = await cdp("DOM.getDocument");
@@ -194,6 +206,14 @@ try {
     async function selectFile(path) {
         await setFileInput("#file", [path]);
         const name = basename(path);
+        const transition = await poll(`the ${name} open decision`, () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            [...document.querySelectorAll("#dialog-form button")]
+                .some((button) => button.textContent === "Keep edits")
+                ? "keep" : document.querySelector("#filename").textContent === ${JSON.stringify(name)}
+                    ? "ready" : null
+        `));
+        if (transition === "keep") await clickFormButton("Keep edits");
         await poll(`the ready ${name} editor session`, () => evaluate(`
             document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
             document.querySelector("#position").textContent.length > 0 &&
@@ -201,6 +221,7 @@ try {
         `));
     }
     async function mode(name) {
+        await poll("F4 Mode key", () => evaluate(`Boolean(document.querySelector('#keys [aria-label="F4 Mode"]'))`));
         await clickLabel("F4 Mode");
         await poll("mode selector", () => evaluate(`
             !document.querySelector("#popup").hidden &&
@@ -256,6 +277,8 @@ try {
                 status: document.querySelector("#status").textContent,
                 position: document.querySelector("#position").textContent,
                 editState: document.querySelector("#edit-state").textContent,
+                browserErrors: ${JSON.stringify(browserErrors)},
+                statusHistory: globalThis.__hemStatusHistory,
             })`);
             throw new Error(`${error.message}: ${JSON.stringify(state)}`);
         });
@@ -274,6 +297,12 @@ try {
         globalThis.crossOriginIsolated === true &&
         document.querySelector("#status")?.textContent.includes("Choose a local binary")
     `));
+    await evaluate(`(() => {
+        globalThis.__hemStatusHistory = [];
+        const status = document.querySelector("#status");
+        new MutationObserver(() => globalThis.__hemStatusHistory.push(status.textContent))
+            .observe(status, { childList: true, characterData: true, subtree: true });
+    })()`);
 
     await selectFile(peFixture);
     await mode("Decode");
@@ -282,7 +311,7 @@ try {
     await poll("PeEntryPointHere confirmation", () => evaluate(`
         !document.querySelector("#popup").hidden &&
         [...document.querySelectorAll("#dialog-form button")]
-            .some((button) => button.textContent === "Enter")
+            .some((button) => button.textContent === "Y")
     `)).catch(async (error) => {
         const state = await evaluate(`({
             popup: document.querySelector("#popup").hidden ? null : {
@@ -293,10 +322,11 @@ try {
             position: document.querySelector("#position").textContent,
             requests: ${JSON.stringify(requests)},
             browserErrors: ${JSON.stringify(browserErrors)},
+            statusHistory: globalThis.__hemStatusHistory,
         })`);
         throw new Error(`${error.message}: ${JSON.stringify(state)}`);
     });
-    await cdpKey("y", "KeyY", 0);
+    await clickFormButton("Y");
     await applyProposal("PeEntryPointHere");
 
     const expectedPe = Buffer.from(peOriginal);
@@ -329,9 +359,10 @@ try {
     await key("*");
     await poll("the marked XorBlock range", async () => (await text("#status")).includes("Block marked"));
     await loadHem(xorBlock);
-    await poll("XorBlock input", () => evaluate('Boolean(document.querySelector("#dialog-form input"))'));
+    await poll("XorBlock input", () => evaluate('Boolean(document.querySelector("#dialog-form input[type=text]"))'));
+    await clickFormButton("F2 Hex");
     await evaluate(`(() => {
-        const input = document.querySelector("#dialog-form input");
+        const input = document.querySelector("#dialog-form input[type=text]");
         input.value = "FF";
         input.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
@@ -345,14 +376,39 @@ try {
     await cdpKey("y", "KeyY", 2);
     assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorOriginal.length), expectedXor);
 
+    // A changed DOS-stub byte changes the module identity without changing
+    // the PE image's behavior. Qualification evidence must not be an
+    // execution allowlist for a validated module.
+    const bestEffortBytes = Buffer.from(await readFile(resolve(peEntry)));
+    assert.equal(bestEffortBytes.toString("ascii", 0, 2), "MZ");
+    assert(bestEffortBytes.readUInt32LE(0x3c) > 0x40);
+    bestEffortBytes[0x40] ^= 1;
+    const bestEffortModule = join(directory, "best-effort.hem");
+    const bestEffortFixture = join(directory, "best-effort-pe.exe");
+    await writeFile(bestEffortModule, bestEffortBytes);
+    await writeFile(bestEffortFixture, peOriginal);
+    await selectFile(bestEffortFixture);
+    await mode("Decode");
+    await goTo("500");
+    await loadHem(bestEffortModule);
+    await poll("best-effort PeEntryPointHere confirmation", () => evaluate(`
+        !document.querySelector("#popup").hidden &&
+        [...document.querySelectorAll("#dialog-form button")]
+            .some((button) => button.textContent === "Y")
+    `));
+    await clickFormButton("Y");
+    await applyProposal("best-effort PeEntryPointHere");
+    assert.deepEqual(await savePatchedCopy("best-effort-pe.exe", peOriginal.length), expectedPe);
+
     assert.deepEqual(await readFile(peFixture), peOriginal);
     assert.deepEqual(await readFile(xorFixture), xorOriginal);
+    assert.deepEqual(await readFile(bestEffortFixture), peOriginal);
     assert(requests.some(([, url]) => url === "/hem-worker.mjs"));
     assert(requests.some(([, url]) => url === "/hiewbie_hem_browser.wasm"));
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock in the dedicated portable worker, applied exact reference bytes through one review, and preserved one Undo/Redo transaction and both source files.");
+    console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort module in the dedicated portable worker, applied exact reference bytes through review, and preserved Undo/Redo transactions and all source files.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;

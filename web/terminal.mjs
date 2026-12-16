@@ -3945,22 +3945,50 @@ function renderHem(data) {
             input.autocomplete = "off";
             input.spellcheck = false;
             if (request.kind === "text") input.maxLength = Math.max(0, request.capacity - 1);
+            let dualHex = request.hex;
+            if (request.kind === "dual") {
+                const toggle = button(dualHex ? "F2 ASCII" : "F2 Hex", () => {
+                    if (dualHex) {
+                        const bytes = parseHemHex(input.value, request.capacity);
+                        if (!bytes) {
+                            status.textContent = "Enter pairs of hexadecimal digits.";
+                            return;
+                        }
+                        input.value = new TextDecoder().decode(Uint8Array.from(bytes));
+                    } else {
+                        input.value = [...promptEncoder.encode(input.value)]
+                            .slice(0, request.capacity)
+                            .map((byte) => byte.toString(16).padStart(2, "0").toUpperCase())
+                            .join(" ");
+                    }
+                    dualHex = !dualHex;
+                    toggle.textContent = dualHex ? "F2 ASCII" : "F2 Hex";
+                    input.focus();
+                });
+                toggle.dataset.hemDualToggle = "";
+                controls.push(toggle);
+            }
             controls.push(input, button("Enter", () => {
                 if (request.kind === "dual") {
-                    const bytes = request.hex
+                    const bytes = dualHex
                         ? parseHemHex(input.value, request.capacity)
                         : [...promptEncoder.encode(input.value)].slice(0, request.capacity);
                     if (!bytes?.length) {
-                        status.textContent = request.hex
+                        status.textContent = dualHex
                             ? "Enter pairs of hexadecimal digits."
                             : "Enter at least one byte.";
                         return;
                     }
-                    sendHemAnswer(data, { status: bytes.length, bytes, hex: request.hex });
+                    sendHemAnswer(data, { status: bytes.length, bytes, hex: dualHex });
                 } else {
                     sendHemAnswer(data, { status: 1, text: input.value });
                 }
             }));
+        } else if (request.kind === "message" && /\[y\/n\]/i.test(request.text)) {
+            controls.push(
+                button("Y", () => sendHemAnswer(data, { status: 0x59, key: 0 })),
+                button("N", () => sendHemAnswer(data, { status: 0x4e, key: 0 })),
+            );
         } else {
             controls.push(button("Enter", () => sendHemAnswer(data, {
                 status: request.kind === "message" ? 0x0d : 0,
@@ -5225,7 +5253,7 @@ function getBrowserActions() {
             viewing, viewReason, "Open the portable extension catalog."),
         action("browser.native-capabilities", "Browser and native capabilities", "Tools", showNativeCapabilities,
             ready && !busy, waiting,
-            "Explain local-file support and unavailable raw-device or Windows HEM integrations.", "", ["device", "disk", "HEM", "DLL"]),
+            "Explain local-file support, raw-device limits, and optional original HEM execution.", "", ["device", "disk", "HEM", "DLL"]),
         action("macro.play", "Replay a macro", "Tools", showMacro,
             viewing, viewReason, "Preflight and replay a local portable command recording."),
         action("view.help", "Help and shortcuts", "Tools", showHelp,
@@ -5582,7 +5610,7 @@ function showNativeCapabilities() {
     const summary = document.createElement("div");
     summary.className = "context-help";
     const hem = legacyHemAvailable && crossOriginIsolated
-        ? ["Original HEM DLLs", "Limited", "Run a hash-qualified x86 HEM module in a dedicated restricted worker. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests. Other module identities are denied before execution."]
+        ? ["Original HEM DLLs", "Limited", "Run a validated x86 HEM module in a dedicated restricted worker. Exact artifacts with browser replay evidence are qualified; others run as best effort without a parity claim. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests."]
         : ["Original HEM DLLs", "Unavailable", legacyHemAvailable
             ? "This server does not provide the cross-origin isolation required by the dedicated HEM worker."
             : "This package does not include the opt-in portable HEM worker. The native Windows x64 build uses its separate 32-bit helper."];
@@ -5621,7 +5649,7 @@ function showHelp() {
         "Escape first closes a menu or dialog, or cancels an active operation. In the editor, Esc matches the native command and immediately discards the current edit transaction. When an action button has focus, any arrow key cycles through the enabled dialog actions.",
         "Drag across Hex bytes to select a block. Alt+F2 fills a marked block; Ctrl+F2 reviews a local file range for import.",
         "F2 downloads a raw block in Hex or Decode view. Formatted printing and user XLT output tables use the native terminal editor.",
-        "The browser opens regular files through its local picker. Raw devices and Windows HEM DLLs require native integrations.",
+        "The browser opens regular files through its local picker. Raw devices need native integrations. An opt-in package runs original HEM modules in a restricted worker.",
         "Cmd+K searches Commands. Ctrl+K opens Calculator. Cmd/Ctrl+O opens files, Cmd/Ctrl+F searches, and Cmd/Ctrl+S prepares a modified copy.",
         "Cmd/Ctrl+Z undoes; Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Text fields keep their own native editing shortcuts.",
         "Cmd+Up/Down and Ctrl+Home/End navigate to the document boundaries.",
@@ -6602,6 +6630,12 @@ document.fonts.ready.then(() => {
     if (frame && !exporting) send("resize", size());
 });
 popup.addEventListener("keydown", (event) => {
+    if (hemPanel?.request?.kind === "dual" && event.key === "F2") {
+        event.preventDefault();
+        event.stopPropagation();
+        popup.querySelector("[data-hem-dual-toggle]")?.click();
+        return;
+    }
     if (hemPanel?.request?.kind === "message" && !event.ctrlKey && !event.altKey
         && !event.metaKey && !event.shiftKey && /^[a-z0-9]$/i.test(event.key)) {
         event.preventDefault();

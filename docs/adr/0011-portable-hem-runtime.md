@@ -102,8 +102,12 @@ qualification registry described above. Qualified macOS, GNU/Linux, and
 FreeBSD packages carry their same-target
 helper; macOS arm64 and an x86-64 process under Rosetta 2 on Apple silicon now
 have public-module workflow evidence. Intel Mac hardware, GNU/Linux, and FreeBSD
-per-module rows remain untested, and the browser
-keeps reporting original HEM loading as unavailable until #517 passes.
+per-module rows remain untested. An archive built without `--legacy-hem`
+reports original HEM loading as unavailable. An opt-in archive now carries a
+separate portable worker; its packaged Chrome replay covers PeEntryPointHere
+1.05 and XorBlock 1.00 with generated inputs, reviewed edits, Undo/Redo, and
+unchanged source files. Broader browser and module qualification remains in
+#517.
 
 ## Evidence
 
