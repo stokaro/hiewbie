@@ -627,6 +627,68 @@ fn catalog_names(ui: &Ui<MemorySource>) -> Vec<String> {
 }
 
 #[test]
+fn extension_discovery_routes_restore_the_selected_row_and_return_to_the_same_byte() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+
+    let original = b"0123456789ABCDEF".repeat(8);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut catalog = None;
+        for route in ["F11", "Ctrl+N", "extensions.open"] {
+            let mut app = ui(&original);
+            app.dispatch(Command::Goto(FileOffset::new(4)));
+            let before = screen_cells(&mut app, width, height);
+            let history = app.editor.navigation_order();
+            let generation = app.editor.document().generation();
+            match route {
+                "F11" => key(&mut app, KeyCode::F(11)),
+                "Ctrl+N" => control(&mut app, KeyCode::Char('n')),
+                id => index_command(&mut app, id),
+            };
+            assert!(matches!(app.dialog, Some(Dialog::Extensions(_))), "{route}");
+            let first = screen_cells(&mut app, width, height);
+            assert_eq!(
+                catalog.get_or_insert_with(|| first.clone()),
+                &first,
+                "{route}"
+            );
+            let text = screen(&mut app, width, height);
+            let row = text
+                .lines()
+                .position(|line| line.contains("Invert block bits"))
+                .unwrap() as u16;
+            let now = Instant::now();
+            for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+                app.mouse_at(
+                    MouseEvent {
+                        kind,
+                        column: width / 2,
+                        row,
+                        modifiers: KeyModifiers::NONE,
+                    },
+                    now,
+                );
+            }
+            let second = screen_cells(&mut app, width, height);
+            assert!(screen(&mut app, width, height).contains("Stage a bitwise complement"));
+            key(&mut app, KeyCode::Up);
+            assert_eq!(screen_cells(&mut app, width, height), first);
+            key(&mut app, KeyCode::Down);
+            assert_eq!(screen_cells(&mut app, width, height), second);
+            key(&mut app, KeyCode::F(1));
+            assert!(screen(&mut app, width, height).contains("[Extensions]"));
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen_cells(&mut app, width, height), second);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen_cells(&mut app, width, height), before);
+            assert_eq!(app.editor.cursor().get(), 4);
+            assert_eq!(app.editor.navigation_order(), history);
+            assert_eq!(app.editor.document().generation(), generation);
+            assert_unchanged(&mut app, &original);
+        }
+    }
+}
+
+#[test]
 fn the_extension_catalog_footer_stays_outside_the_selectable_list() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
 
