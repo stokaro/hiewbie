@@ -37,6 +37,13 @@ def pe_image(base: int, sections: list[tuple[int, int, int]]) -> bytes:
 
 
 class PlanTests(unittest.TestCase):
+    def test_mbytes2_plan_captures_clipboard_before_hiew_exits(self) -> None:
+        candidate = scenario(["--mode", "hex"], [])
+        candidate["name"] = "mbytes2"
+        self.assertIn("clipboard", reference.extras(candidate))
+        candidate["name"] = "another-module"
+        self.assertNotIn("clipboard", reference.extras(candidate))
+
     def test_driver_passes_the_ini_switch_without_literal_quotes(self) -> None:
         # ConPTY preserves the argv boundary. Literal quotes made HIEW try to
         # open the INI as a document instead of loading the selected fixture.

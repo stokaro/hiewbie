@@ -93,6 +93,39 @@ class ReplayContractTests(unittest.TestCase):
         self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
                          oracle["artifact"]["sha256"])
 
+    def test_mbytes2_requires_the_exact_live_hiew_clipboard_text(self):
+        oracle = json.loads((replay.ROOT / "docs/evidence/hem/mbytes2-live-hiew-863.json").read_text())
+        scenario = oracle["scenario"]
+        text = scenario["clipboard_text"]
+        self.assertEqual(len(text), scenario["clipboard_characters"])
+        self.assertEqual(replay.sha256(text.encode()), scenario["clipboard_utf8_sha256"])
+        self.assertEqual(scenario["input_sha256"], replay.sha256(bytes(range(256))))
+        self.assertEqual(scenario["input_after_sha256"], scenario["input_sha256"])
+        traces = json.loads(replay.RECORD.read_text())["profiles"]
+        self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
+                         oracle["artifact"]["sha256"])
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            profile = next(profile for profile in replay.profiles(work)
+                           if profile.name == scenario["name"])
+            (work / profile.input_name).write_bytes(bytes(range(256)))
+            report = {
+                "result": 0,
+                "exchanges": [
+                    {"service": "Menu", "text": menu["items"], "answer": str(menu["selected"])}
+                    for menu in scenario["menus"]
+                ],
+                "clipboard": text,
+                "module": {"sha256": oracle["artifact"]["sha256"],
+                           "portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+            }
+            replay.validate(profile, report, work)
+            with self.assertRaisesRegex(ValueError, "differs from HIEW"):
+                replay.validate(profile, {**report, "clipboard": text.replace("\r\n", "\n")}, work)
+            with self.assertRaisesRegex(ValueError, "differs from HIEW"):
+                replay.validate(profile, {**report, "exchanges": report["exchanges"][:1]}, work)
+
     def test_packed_pe_profiles_require_clean_teardown(self):
         for profile in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints",
                         "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip",

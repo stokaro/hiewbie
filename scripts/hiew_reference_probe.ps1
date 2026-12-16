@@ -12,6 +12,7 @@ param(
     # Arguments placed before the fixture, such as a separate HIEW INI.
     [string[]] $Arguments = @(),
     [string] $Output,
+    [switch] $CaptureClipboard,
     # The title text that shows the program has drawn its first screen.
     [string] $ReadyText = 'Hiew 8.63',
     [ValidateRange(50, 2000)][int] $SettleMilliseconds = 180,
@@ -353,6 +354,33 @@ try {
         Send-ReferenceKey $action
         $screen = Wait-SettledScreen $screen
         $frames.Add((Snapshot $action $screen))
+    }
+    if ($CaptureClipboard -and $Output) {
+        # Capture while the clipboard owner is alive. Its text may disappear
+        # when the reference process exits during the cleanup below.
+        Add-Type -AssemblyName System.Windows.Forms
+        $liveClipboard = [ordered]@{
+            process_alive = !$process.HasExited
+            formats = @()
+            text = $null
+            error = $null
+        }
+        for ($attempt = 0; $attempt -lt 6; ++$attempt) {
+            try {
+                $data = [Windows.Forms.Clipboard]::GetDataObject()
+                if ($null -ne $data) { $liveClipboard.formats = @($data.GetFormats()) }
+                $liveClipboard.text = [string](Get-Clipboard -Raw -Format Text -ErrorAction Stop)
+                $liveClipboard.process_alive = !$process.HasExited
+                $liveClipboard.error = $null
+                break
+            } catch {
+                $liveClipboard.error = $_.Exception.Message
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        [IO.File]::WriteAllText(($Output + '.clipboard-live.json'),
+            ($liveClipboard | ConvertTo-Json -Depth 3 -Compress),
+            (New-Object Text.UTF8Encoding($false)))
     }
 } finally {
     if ($null -ne $process -and !$process.HasExited) {

@@ -121,9 +121,11 @@ foreach ($line in Get-Content -LiteralPath $Plan) {
     New-Item -ItemType Directory -Force $work | Out-Null
     $fixture = Join-Path $work $file
     $readOnly = $false
+    $captureClipboard = $false
     $placed = @()
     foreach ($extra in @($extras -split ';' | Where-Object { $_ })) {
         if ($extra -eq 'readonly') { $readOnly = $true }
+        elseif ($extra -eq 'clipboard') { $captureClipboard = $true }
         elseif ($extra.StartsWith('program:')) {
             $target = Join-Path $hiewFolder $extra.Substring(8)
             if (Test-Path -LiteralPath $target) { throw "$target exists; the kit does not replace it" }
@@ -143,15 +145,31 @@ foreach ($line in Get-Content -LiteralPath $Plan) {
     [IO.File]::WriteAllText($ini, $text, [Text.Encoding]::ASCII)
     $before = @(Get-ChildItem -LiteralPath $hiewFolder -File | ForEach-Object { $_.Name })
     $json = Join-Path $Out "$name.frames.json"
+    if ($captureClipboard) { Set-Clipboard -Value 'HIEWBIE_ORACLE_SENTINEL' }
     Set-Location $work; [Environment]::CurrentDirectory = $work
     $status = 'ok'
     # run_conpty preserves argument boundaries; embedded quotes become part of HIEW's filename.
     try {
-        & (Join-Path $root 'run_conpty.ps1') -Executable $shell -Arguments @('-NoLogo', '-NoProfile', '-File',
+        $probeArguments = @('-NoLogo', '-NoProfile', '-File',
             (Join-Path $root 'hiew_reference_probe.ps1'), '-Binary', $Hiew, '-Fixture', $fixture,
-            '-Actions', $actions.Replace('{work}', $work + '\'), '-Arguments', ('/INI=' + $ini), '-Output', $json) `
+            '-Actions', $actions.Replace('{work}', $work + '\'), '-Arguments', ('/INI=' + $ini), '-Output', $json)
+        if ($captureClipboard) { $probeArguments += '-CaptureClipboard' }
+        & (Join-Path $root 'run_conpty.ps1') -Executable $shell -Arguments $probeArguments `
             -Trace (Join-Path $Out "$name.trace") -Columns 80 -Rows 25 -TimeoutSeconds 180 | Out-Null
     } catch { $status = $_.Exception.Message }
+    if ($captureClipboard -and $status -eq 'ok') {
+        $livePath = $json + '.clipboard-live.json'
+        if (!(Test-Path -LiteralPath $livePath)) {
+            $status = 'live clipboard capture missing'
+        } else {
+            try {
+                $live = Get-Content -Raw -LiteralPath $livePath | ConvertFrom-Json
+                if (!$live.process_alive -or !$live.text -or $live.text -eq 'HIEWBIE_ORACLE_SENTINEL') {
+                    $status = 'live clipboard text missing while reference was running'
+                }
+            } catch { $status = "live clipboard capture unreadable: $($_.Exception.Message)" }
+        }
+    }
     Set-Location $root
     foreach ($target in $placed) { Remove-Item -LiteralPath $target }
     foreach ($left in Get-ChildItem -LiteralPath $hiewFolder -File) {
@@ -245,6 +263,8 @@ def extras(scenario: dict) -> list[str]:
         items.append("system:" + SYSTEM_INPUTS[scenario["input"]])
     if "--read-only" in scenario["arguments"]:
         items.append("readonly")
+    if scenario["name"] == "mbytes2":
+        items.append("clipboard")
     return items
 
 
