@@ -182,7 +182,7 @@ does not widen the generic HEM/Win32 admission set or the instruction and
 host-call ceilings. Native Windows DLL execution does not use this interpreter
 policy, and the browser remains under #517.
 
-Other current default ceilings include a separate 64 KiB gateway heap,
+Other current default ceilings include a separate 8 MiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
 instructions, 16,384 total host calls, 64 MiB of cumulative x86 string-operation
 memory work, 16,384 HEM gateway callbacks, 16,384 guest line callbacks,
@@ -194,15 +194,19 @@ qualification does not select a larger budget. Initialization shares one
 cumulative phase budget between DLL loading and `Hem_Load`; each command gets
 one execution budget, and explicit unload gets a separate teardown budget.
 Limit diagnostics name the phase that stopped. The gateway heap is
-configurable only from one byte through 256 KiB, cumulative I/O only from one
+configurable only from one byte through 8 MiB and uses at most one quarter of
+the selected guest-memory budget; cumulative I/O ranges from one
 byte through 256 MiB, and both gateway and guest callback calls from one through
 65,536. Gateway callback depth is one: a recursive entry is rejected before its
 packet pointer is read. Guest line callback depth is also one, and an entry
 address outside every registered module image is rejected before execution.
-The heap zeroes new and grown storage, tracks exact allocation
-ownership, preserves a block when reallocation fails, and coalesces released
-space. Guest memory access and callback invocation use checked safe interfaces,
-and the crate forbids unsafe code.
+The gateway heap uses a separate guest mapping because retrowin32's process
+heap is 1 MiB. The larger bounded mapping accommodates the 4 MiB GetMemory
+chunk used by Hashes 1.02 when hashing a complete file. Smaller guest-memory
+policies scale the mapping down. The heap zeroes new and grown storage,
+tracks exact allocation ownership, preserves a block when reallocation fails,
+and coalesces released space. Guest memory access and callback invocation use
+checked safe interfaces, and the crate forbids unsafe code.
 
 The [resource sizing record](../evidence/hem/portable-resource-sizing-macos-arm64.json)
 separates raw file bytes, PE `SizeOfImage`, configured guest backing, process
@@ -533,7 +537,7 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child ran all twenty-seven qualification scenarios without trace drift and passed 21 of 26 public-corpus variants under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
+| macOS x86-64 | The x86-64 editor and child ran all twenty-seven qualification scenarios without trace drift and passed 22 of 26 public-corpus variants under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |

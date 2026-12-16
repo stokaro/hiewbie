@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "ed82709500f1349526094fe95ff42f43ba786e24",
+  "source_commit": "9a7dfef073e4c87ae770e81e70edc9f493a9514a",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "84c562391bb69b7425e8b47cc4de5cba75acb249fed3b4e9c75f609775edfc3a"
+      "hiewbie": "67d7ffa2e2a470ea5e88926a23c5797e58c2e1ddffb9bb1f771061a9cd2687b1"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -1285,7 +1285,7 @@
           "stage": 3,
           "name": "loaded by the backend",
           "status": "failed",
-          "detail": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 esp=0020FF9C ebp=0020FFDC; instructions=214635; host_calls=15"
+          "detail": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=00A0FFC0 ecx=00000000 edx=00000000 esi=00A13569 edi=00000000 esp=00A0FF9C ebp=00A0FFDC; instructions=214635; host_calls=15"
         },
         {
           "stage": 4,
@@ -1324,7 +1324,7 @@
           "input": "data.bin",
           "exit_code": 1,
           "result": null,
-          "error": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=0020FFC0 ecx=00000000 edx=00000000 esi=00213569 edi=00000000 esp=0020FF9C ebp=0020FFDC; instructions=214635; host_calls=15",
+          "error": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=00A0FFC0 ecx=00000000 edx=00000000 esi=00A13569 edi=00000000 esp=00A0FF9C ebp=00A0FFDC; instructions=214635; host_calls=15",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
@@ -2032,7 +2032,7 @@
     {
       "id": "svd-hashes",
       "plugin": "hashes",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -2073,8 +2073,8 @@
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "CRC-32, MD5, SHA-1 and SHA-256 match: shown ['memory allocation error']"
+          "status": "passed",
+          "detail": "module returned without an error; CRC-32, MD5, SHA-1 and SHA-256 match"
         }
       ],
       "scenarios": [
@@ -2129,8 +2129,8 @@
           "error": null,
           "exchanges": [
             {
-              "service": "Message",
-              "title": "Error",
+              "service": "Menu",
+              "title": "Hashes: CRC-32, MD5, SHA-1, SHA-256",
               "answer": "Esc"
             }
           ],
@@ -2145,8 +2145,8 @@
             },
             {
               "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
-              "passed": false,
-              "detail": "shown ['memory allocation error']"
+              "passed": true,
+              "detail": "shown ['c63f8c5d', 'dd60d06709fe64174ba3db4fe2e254c7', 'e26eeb670e041e638a430b0fe8f519db673d7a56', 'e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829']"
             }
           ]
         }
