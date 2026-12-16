@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "4e27867227021daee6998384e058b953f6c2cd6f",
+  "source_commit": "9806830586462091b84d1b95f7a32e1ab691eec4",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "6838baa2c409a236619197e29e01ce88609944c7d49a0fefccd5114fc9bad354"
+      "hiewbie": "9201421827d4c2bcd8be787737ed0aaf5bbf0a239b399f87d2ec26ee372134fd"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -1267,7 +1267,7 @@
     {
       "id": "dosprog-kbd-cyr",
       "plugin": "kbd-cyr",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1284,32 +1284,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "failed",
-          "detail": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=00A0FFC0 ecx=00000000 edx=00000000 esi=00A13569 edi=00000000 esp=00A0FF9C ebp=00A0FFDC; instructions=214635; host_calls=15"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "KBD_CYR v.0.001a (c).SVD. 2.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; the module shows its menu; the module hooks ReadConsoleInputA; after Left Ctrl+Shift the F key types A0h"
         }
       ],
       "scenarios": [
@@ -1322,14 +1322,43 @@
             "1"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=00A0FFC0 ecx=00000000 edx=00000000 esi=00A13569 edi=00000000 esp=00A0FF9C ebp=00A0FFDC; instructions=214635; host_calls=15",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Use CYR <-> LAT switch",
+              "answer": "1"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
-          "files": [],
-          "checks": []
+          "files": [
+            "work/kbd_cyr.ini"
+          ],
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "the module shows its menu",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "the module hooks ReadConsoleInputA",
+              "passed": true,
+              "detail": "hooks ['ReadConsoleInputA']"
+            },
+            {
+              "name": "after Left Ctrl+Shift the F key types A0h",
+              "passed": true,
+              "detail": "changes [{'index': 6, 'virtual_key': '46', 'pressed': True, 'before': '66', 'after': 'A0'}, {'index': 7, 'virtual_key': '46', 'pressed': False, 'before': '66', 'after': 'A0'}]"
+            }
+          ]
         }
       ]
     },
@@ -1846,7 +1875,7 @@
     {
       "id": "dosprog-cursor",
       "plugin": "cursor",
-      "status": "blocked",
+      "status": "failed",
       "stages": [
         {
           "stage": 1,
@@ -1881,14 +1910,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "blocked",
-          "detail": "Unsupported version of HIEW32.EXE ..."
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "the cursor row of the probe screen gets the mask 28h: changes []"
         }
       ],
       "scenarios": [
@@ -1902,39 +1931,39 @@
           ],
           "input": "data.bin",
           "exit_code": 0,
-          "result": -1,
-          "error": "Unsupported version of HIEW32.EXE ...",
-          "exchanges": [],
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "CURSOR",
+              "answer": "1"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
-          "files": [],
+          "files": [
+            "work/cursor.ini"
+          ],
           "checks": [
             {
               "name": "module returned without an error",
-              "passed": false,
-              "detail": "result -1, error 'Unsupported version of HIEW32.EXE ...'"
+              "passed": true,
+              "detail": "result 0, error None"
             },
             {
               "name": "the module hooks WriteConsoleOutputW",
-              "passed": false,
-              "detail": "hooks []"
+              "passed": true,
+              "detail": "hooks ['WriteConsoleOutputW']"
             },
             {
               "name": "the cursor row of the probe screen gets the mask 28h",
               "passed": false,
-              "detail": "changes None"
+              "detail": "changes []"
             }
           ]
         }
-      ],
-      "cause": {
-        "category": "hiew-internals",
-        "text": "The module highlights the cursor row by replacing WriteConsoleOutputW in the first import descriptor of the program, and reports \"Unsupported version of HIEW32.EXE\" when it finds no such slot.",
-        "established": true,
-        "issues": [
-          597
-        ]
-      }
+      ]
     },
     {
       "id": "svd-copyas",
