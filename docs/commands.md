@@ -1772,6 +1772,8 @@ and writes the Windows system OEM code page, with CP437 as the portable
 fallback. The first pair can start at an odd file offset. An incomplete
 word, malformed UTF-16LE, or unmappable character cancels the export before
 publication. The selected output offset still counts bytes.
+In Hex and Decode, **Utf-8** writes the exact selected bytes, including NULs
+and invalid UTF-8. See the [binary output comparison](evidence/block-output-rows.md).
 From Text, select **Utf-8** to export the marked range using the captured
 encoding, XLT display map, or aligned UTF-16 profile. The output preserves
 decoded line endings and NULs. A split code unit, malformed sequence, or

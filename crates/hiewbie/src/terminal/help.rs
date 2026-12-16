@@ -1545,6 +1545,10 @@ const PRINT_BLOCK: &[Entry] = &[
 
 const BLOCK_WRITE_FORMAT: &[Entry] = &[
     key("Arrow keys", "Select raw bytes or a translation table"),
+    key(
+        "Utf-8",
+        "Convert Text or keep the selected Hex and Decode bytes",
+    ),
     key("Enter", "Export the marked block in the selected format"),
     key("Tab", "Return to the destination path"),
     key("Escape", "Return to the output offset"),

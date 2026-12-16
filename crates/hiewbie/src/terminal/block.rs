@@ -177,25 +177,15 @@ impl BlockWrite {
         self.oem_row() + 1
     }
 
-    fn max_selection(&self) -> usize {
-        if self.text_encoding.is_some() {
-            self.utf8_row()
-        } else if self.oem_page.is_some() {
-            self.oem_row()
-        } else {
-            self.tables.len()
-        }
-    }
-
     fn selectable(&self, row: usize) -> bool {
         row <= self.tables.len()
             || (row == self.oem_row() && self.oem_page.is_some())
-            || (row == self.utf8_row() && self.text_encoding.is_some())
+            || row == self.utf8_row()
     }
 
     fn move_selection(&mut self, forward: bool) {
         let next = if forward {
-            (self.selected + 1).min(self.max_selection())
+            (self.selected + 1).min(self.utf8_row())
         } else {
             self.selected.saturating_sub(1)
         };
@@ -371,13 +361,13 @@ impl BlockWrite {
             .clamp(self.selected.saturating_sub(visible - 1), self.selected)
             .min(count.saturating_sub(visible));
         self.pointer
-            .frame(content, self.first, self.max_selection() + 1, surface.close);
+            .frame(content, self.first, self.utf8_row() + 1, surface.close);
         for (visible_row, index) in (self.first..count).take(usize::from(height)).enumerate() {
             let (label, disabled) = match index {
                 0 => ("As Is", false),
                 index if index <= self.tables.len() => (self.tables[index - 1].name(), false),
                 index if index == self.oem_row() => (UNICODE_OEM_LABEL, self.oem_page.is_none()),
-                _ => ("Utf-8", self.text_encoding.is_none()),
+                _ => ("Utf-8", false),
             };
             let style = if index == self.selected {
                 FOCUSED_ROW
@@ -424,11 +414,11 @@ impl BlockWrite {
             } else if self.selected == self.oem_row() {
                 ExportFormat::UnicodeOem(self.oem_page.ok_or("The OEM code page is unavailable")?)
             } else if self.selected == self.utf8_row() {
-                let encoding = self
-                    .text_encoding
+                // H13 keeps the selected binary bytes intact in Hex and Decode.
+                // Only Text supplies a source profile for transcoding.
+                self.text_encoding
                     .clone()
-                    .ok_or("Select a Text encoding first")?;
-                ExportFormat::Utf8Text(encoding)
+                    .map_or(ExportFormat::Raw, ExportFormat::Utf8Text)
             } else {
                 self.selected_table().map_or(ExportFormat::Raw, |table| {
                     ExportFormat::Xlt(Box::new(*table.output_map()))
@@ -584,7 +574,7 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::End | KeyCode::PageDown, KeyModifiers::NONE)
                     if dialog.choosing_table() =>
                 {
-                    dialog.selected = dialog.max_selection();
+                    dialog.selected = dialog.utf8_row();
                 }
                 (KeyCode::Tab | KeyCode::Down, KeyModifiers::NONE) => dialog.change_field(false),
                 (KeyCode::Up, KeyModifiers::NONE) | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
