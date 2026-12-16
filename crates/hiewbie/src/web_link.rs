@@ -129,9 +129,18 @@ mod tests {
         let seen = directory.path().join("seen");
         let release = directory.path().join("release");
         let script = |before: &str, end: &str| {
+            // Open the output before the delay to exercise the gap between
+            // creating a file and writing it. Publish only a complete record.
             let text = format!(
-                "#!/bin/sh\n{before}\nprintf '%s\\n' \"$#\" \"$@\" >'{}'\n{end}\n",
-                seen.display()
+                r#"#!/bin/sh
+dir=${{0%/*}}
+{{
+    {before}
+    printf '%s\n' "$#" "$@"
+}} >"$dir/seen.part" || exit 1
+mv "$dir/seen.part" "$dir/seen" || exit 1
+{end}
+"#
             );
             std::fs::write(&program, text).unwrap();
             let mode = std::fs::Permissions::from_mode(0o755);
@@ -168,16 +177,17 @@ mod tests {
         // A browser helper is accepted when it stays alive past PATIENCE. Its
         // externally visible work may therefore arrive after show returns.
         script(
-            &format!(
-                "while [ ! -e '{}' ]; do sleep 0.02; done",
-                release.display()
-            ),
+            r#"while [ ! -e "$dir/release" ]; do [ -d "$dir" ] || exit 1; sleep 0.02; done"#,
             "exit 0",
         );
         let values = [("PATH", path), ("BROWSER", "show-link")];
         assert_eq!(show(url, &variables(&values)), Ok(()));
-        assert!(!seen.exists());
+        let visible_early = seen.exists();
         std::fs::write(&release, []).unwrap();
+        assert!(
+            !visible_early,
+            "the reader could observe an incomplete argument list"
+        );
         assert_eq!(read_seen(), format!("1\n{url}\n"));
         std::fs::remove_file(&seen).unwrap();
 

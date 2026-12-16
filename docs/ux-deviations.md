@@ -15,23 +15,34 @@ and link a regression. A visual bug has no implicit approval.
 
 ## H20 x86 assembly
 
-See the [paired source and selection tables](evidence/x86-8.63-family-matrix.md).
+The [paired source and selection tables](evidence/x86-8.63-family-matrix.md)
+use registered 8.63 on Windows x64 at 100×35. These decisions cover ISA-001,
+ISA-002, ASM-001 and ASM-007 in the [x86 assembler](../crates/hiewbie-core/src/assembly/x86.rs)
+and [native picker](../crates/hiewbie/src/terminal/assembly.rs) from
+[#809](https://github.com/stokaro/hiewbie/pull/809). See the
+[migration notes](commands.md#decode-assembler).
 
 ### H20-01
 
-**Pending** in [#681](https://github.com/stokaro/hiewbie/issues/681).
+**Accepted by the owner on 2026-12-16** in [#681](https://github.com/stokaro/hiewbie/issues/681).
 Open F2 in Decode edit, enable F4 and submit `add eax,1` or `sal eax,1`.
 HIEW presents longer alternatives first. Hiewbie sorts by length and bytes.
 With F4 off both editors select the same short encoding. With F4 on a
 different row can be needed to keep the original instruction length.
+Keep the shortest encoding first so that the first row matches the
+default. The [candidate regression](../crates/hiewbie-core/src/assembly/tests.rs)
+checks the full order, including ties. The [native F4 test](../crates/hiewbie/src/terminal/assembly_tests.rs)
+selects the second row in both cases and undoes the patch.
 
 ### H20-02
 
-**Pending** in [#681](https://github.com/stokaro/hiewbie/issues/681).
+**Accepted by the owner on 2026-12-16** in [#681](https://github.com/stokaro/hiewbie/issues/681).
 Enter `vaddps xmm1,xmm2,[eax]` in 16-bit Decode edit. HIEW wrote
 `C5 E8 58 08`. Hiewbie includes a leading 67h to request the 32-bit
 address register explicitly. This requires one more byte in the patch.
 The 16-bit listing still interprets C5 as a legacy opcode.
+The [native](../crates/hiewbie/src/terminal/assembly_tests.rs) and
+[browser](../scripts/web_smoke.mjs) tests use the same five-byte span.
 
 ## H22 annotation controls
 
@@ -72,15 +83,19 @@ the range and records the origin for Backspace.
 
 ## H22 Strings
 
-The [paired runs](evidence/strings-boundaries.md) use the generated H22
-fixture in Hex. These decisions are independent.
+The following Strings comparisons use registered 8.63 on Windows x64
+at 80×25 and 100×35. See [the fixtures and results](evidence/strings-boundaries.md)
+for SEARCH-003 and [#804](https://github.com/stokaro/hiewbie/pull/804).
 
 ### H22-06
 
 **Accepted by the owner on 2026-12-16** in [#672](https://github.com/stokaro/hiewbie/issues/672).
 Follow the `AL*` match with Enter and press Backspace. HIEW uses the
 earlier Hex location if available. Hiewbie returns to the selected row of
-the filtered list, keeping the previous Goto behind it.
+the filtered list, keeping the previous Goto behind it. The
+[list return](../crates/hiewbie/src/terminal/strings.rs) lets the user
+continue through the matches. Reaching the earlier location takes an
+extra step.
 
 ### H22-07
 
@@ -95,7 +110,10 @@ one row down and 22 cells to the right.
 **Accepted by the owner on 2026-12-16** in [#672](https://github.com/stokaro/hiewbie/issues/672).
 Store a run crossing or starting at 10000h. HIEW inserts 07h at the
 boundary in the tested rows. Hiewbie keeps the payload contiguous and
-places the marker only after a terminated run.
+places the marker only after a terminated run. This preserves the
+string bytes at the cost of a different export length. See
+[Store](../crates/hiewbie-core/src/strings/store.rs) and the [boundary
+tests](../crates/hiewbie-core/src/strings_tests.rs).
 
 ### H22-09
 
@@ -114,21 +132,31 @@ dismissed the sampled missing-parent draft.
 
 ## H07 Search continuation
 
+The [Windows x64 comparison](evidence/search-cross-mode.md) uses registered
+8.63 with injected console keys. SEARCH-002 uses the accepted query in
+[the editor](../crates/hiewbie-core/src/command.rs). The
+[native regressions](../crates/hiewbie/src/terminal/tests.rs) from
+[#812](https://github.com/stokaro/hiewbie/pull/812) cover repeat and cancel.
+These decisions apply only to canceling F7.
+
 ### H07-01
 
-**Pending** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+**Accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
 At a backward hit at 1Ch in the [marked MOV case](evidence/search-cross-mode.md),
 press F7, F2, Esc, Shift+F7. The original applies the canceled direction
 change and advances to 2Ch. Hiewbie retains the accepted backward direction
-under SEARCH-002 and returns to 0Ch.
+under SEARCH-002 and returns to 0Ch. This lets Esc discard the entire
+draft. In the [earlier replay](evidence/hiew-8.63-windows-search-origin.json)
+at 12h this means 0Eh in hiewbie and 13h in HIEW.
 
 ### H07-02
 
-**Pending** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+**Accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
 At the 1Ch Text hit, F7 and Esc show the first visible row at 00h in the
 original and the selected hit at 1Ch in hiewbie. The first visible line and
 next hit at 2Ch agree. The [Unicode OEM case](evidence/search-cross-mode.md)
-also distinguishes the selected offset from the line origin.
+also distinguishes the selected offset from the line origin. Keep the
+match address visible so the title identifies the byte used for repeat.
 
 ## NES-01
 

@@ -4222,6 +4222,11 @@ fn h19_search_picker_restores_the_parent_and_repeats_the_chosen_bytes() {
             assert!(matches!(&ui.dialog, Some(Dialog::Search(s)) if s.input() == "8A C1 "));
             key(&mut ui, KeyCode::Esc);
             assert_eq!(ui.editor.cursor(), FileOffset::new(hit));
+            if mode == ViewMode::Text && hit == 0x1c {
+                let frame = screen(&mut ui, 80, 25);
+                let title = frame.lines().next().unwrap();
+                assert!(title.contains("0000001C"), "{title}");
+            }
         }
         assert_unchanged(&mut ui, &source);
     }

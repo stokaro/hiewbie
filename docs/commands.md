@@ -636,6 +636,13 @@ have distinct encodings. In 16-bit mode the assembler accepts VEX input
 while the listing retains legacy instruction boundaries. Check the
 [mode table](evidence/x86-8.63-family-matrix.md) and preview the exact span.
 
+**Moving from HIEW 8.63 on Windows x64.** In the [32-bit F4 comparison](evidence/x86-8.63-family-matrix.md#selection),
+hiewbie puts the default short ADD and SAL first. Use Down once to keep a
+five-byte `add eax,1` or three-byte `sal eax,1`. In 16-bit VEX input,
+`vaddps xmm1,xmm2,[eax]` needs five bytes in hiewbie. The extra 67h
+preserves the requested address width. Review the [prefix example](evidence/x86-8.63-family-matrix.md#vex)
+before replacing a four-byte span.
+
 In the Decode overwrite grid, Up and Down select the start of the adjacent
 decoded row and retain the high or low digit. Up on the first displayed row
 stays there. Ordinary Home, End, Page Up, and Page Down leave the edit
@@ -810,6 +817,12 @@ restores the viewport. Escape cancels an active collection without moving.
 Changing the Text encoding retires the previous collection. Backspace reports
 that a saved return to those results is stale. Use Alt+F6 to collect under the
 new encoding.
+
+**Moving from HIEW 8.63 on Windows x64.** After following a filtered hit,
+Backspace returns to the selected list row so you can continue reading
+the results. Store keeps a string intact across a 64 KiB boundary.
+When comparing exports, allow for the extra 07h in 8.63 at that boundary.
+See the [paired list and export examples](evidence/strings-boundaries.md).
 
 The native Strings list also accepts mouse input. Click a rendered result to
 select it, use the wheel to move the highlight, or double-click the same cell
@@ -1696,6 +1709,13 @@ matches. Cursor movement and F5 Goto preserve that point.
 Ctrl+Home and Ctrl+End reset repeat to the first possible match position in
 the saved direction and scope. Cancellation preserves the previous completed
 query and resume point. Searches stop at the boundary without wrapping.
+
+**Moving from HIEW 8.63 on Windows x64.** After a backward hit, F7, F2,
+Esc leaves repeat going backward in hiewbie. Accept the new search to
+change direction or use Alt+F7. In Text, the title still identifies the
+match after Esc, even if the first visible line starts earlier. See the
+[paired continuation examples](evidence/search-cross-mode.md#registered-comparison).
+
 Search shows an offset and a processing panel while pending. A completed
 pattern scan with no match displays the inclusive file or block boundary in
 the title above the unchanged view. The bar is full for a forward miss and

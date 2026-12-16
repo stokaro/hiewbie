@@ -4,7 +4,8 @@
 ASM-003, ASM-005, ASM-006, ASM-008 and TEST-005. This extends the
 [Code acceptance trace](code-assembly-search-acceptance.md) for the published
 [x86](../x86-text-assembly.md) and [A64](../aarch64-text-assembly.md) profiles.
-Grammar coverage remains with [#681](https://github.com/stokaro/hiewbie/issues/681).
+The [H20 matrix](x86-8.63-family-matrix.md) records the x86 grammar checks
+for [#681](https://github.com/stokaro/hiewbie/issues/681).
 
 ## Independent bytes
 
