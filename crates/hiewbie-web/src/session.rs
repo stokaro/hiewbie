@@ -3751,6 +3751,11 @@ impl<S: ByteSource> Session<S> {
                 return self.dispatch(Command::FollowCursorOffset { source, target });
             }
             Request::Bookmark { operation, slot } => {
+                let selected = || {
+                    slot.filter(|slot| (1..=8).contains(slot)).ok_or_else(|| {
+                        hiewbie_core::Error::Analysis("Bookmark slot must be 1 through 8".into())
+                    })
+                };
                 let command = match operation.as_str() {
                     "store" => Command::Bookmark(BookmarkCommand::Store(BookmarkViewport {
                         top: FileOffset::new(self.top.min(self.editor.cursor().get())),
@@ -3760,15 +3765,20 @@ impl<S: ByteSource> Session<S> {
                             0
                         },
                     })),
-                    "select" => Command::Bookmark(BookmarkCommand::Select(
-                        slot.filter(|slot| (1..=8).contains(slot)).ok_or_else(|| {
-                            hiewbie_core::Error::Analysis(
-                                "Bookmark slot must be 1 through 8".into(),
-                            )
-                        })?,
-                    )),
+                    "select" => Command::Bookmark(BookmarkCommand::Select(selected()?)),
                     "recall" => Command::Bookmark(BookmarkCommand::Recall),
-                    "delete" => Command::Bookmark(BookmarkCommand::Delete),
+                    "delete" => {
+                        // An empty selection leaves the old slot current. Never
+                        // let a deletion fall through to that unrelated slot.
+                        let number = selected()?;
+                        if self.editor.bookmark_marks()[usize::from(number - 1)]
+                            == BookmarkMark::Empty
+                        {
+                            return Ok(());
+                        }
+                        self.dispatch(Command::Bookmark(BookmarkCommand::Select(number)))?;
+                        Command::Bookmark(BookmarkCommand::Delete)
+                    }
                     "clear" => Command::Bookmark(BookmarkCommand::Clear),
                     _ => {
                         return Err(hiewbie_core::Error::Analysis(
@@ -11742,6 +11752,49 @@ mod tests {
             session.editor.cursor(),
             FileOffset::new((boundary - 1) as u64)
         );
+    }
+
+    #[test]
+    fn deleting_a_selected_bookmark_cannot_delete_a_different_slot() {
+        let data = vec![0x90; 64];
+        for mode in ["text", "hex", "decode"] {
+            let mut session = Session::new(MemorySource::new(data.clone()));
+            session.apply(Request::Mode { mode: mode.into() }).unwrap();
+            let bookmark = |action: &str, slot| Request::Bookmark {
+                operation: action.into(),
+                slot,
+            };
+            for at in [2, 4, 6] {
+                session
+                    .apply(Request::Goto {
+                        input: at.to_string(),
+                    })
+                    .unwrap();
+                session.apply(bookmark("store", None)).unwrap();
+            }
+            session.apply(Request::Goto { input: "7".into() }).unwrap();
+            let before = session.frame();
+            let top = session.top;
+            assert_eq!(before.bookmarks, ['+', '+', '*', ' ', ' ', ' ', ' ', ' ']);
+            for slot in [None, Some(0), Some(9)] {
+                assert!(session.apply(bookmark("delete", slot)).is_err());
+            }
+            session.apply(bookmark("delete", Some(8))).unwrap();
+            assert_eq!(session.frame().bookmarks, before.bookmarks);
+            assert_eq!(session.frame().cursor, before.cursor);
+            assert_eq!(session.top, top);
+            session.apply(bookmark("delete", Some(2))).unwrap();
+            assert_eq!(
+                session.frame().bookmarks,
+                ['+', ' ', '+', ' ', ' ', ' ', ' ', ' ']
+            );
+            assert_eq!(session.editor.cursor(), FileOffset::new(4));
+            session.apply(bookmark("select", Some(3))).unwrap();
+            assert_eq!(session.editor.cursor(), FileOffset::new(6));
+            assert_eq!(session.editor.document().generation(), 0);
+            assert!(!session.editor.document().is_dirty());
+            assert_eq!(browser_bytes(&mut session), data);
+        }
     }
 
     #[test]

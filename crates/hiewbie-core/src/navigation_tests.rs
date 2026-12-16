@@ -251,6 +251,149 @@ fn navigation_return_matches_registered_goto_and_search_order() {
 }
 
 #[test]
+fn all_three_bookmark_tables_keep_their_own_numbers_and_views() {
+    use crate::{BOOKMARK_SLOTS, BookmarkMark};
+    use BookmarkCommand::{Delete, Select, Store};
+
+    let data = [0xcc; 512];
+    let mut editor = editor(&data);
+    let modes = [
+        (ViewMode::Text, 32),
+        (ViewMode::Hex, 160),
+        (ViewMode::Code, 288),
+    ];
+    for (mode, base) in modes {
+        editor.dispatch(Command::SetMode(mode)).unwrap();
+        for i in 1..=BOOKMARK_SLOTS as u64 + 1 {
+            editor
+                .dispatch(Command::Goto(offset(base + 3 * i)))
+                .unwrap();
+            editor
+                .dispatch(Command::Bookmark(Store(viewport(base + i, 0))))
+                .unwrap();
+        }
+        assert_eq!(editor.bookmark_marks()[7], BookmarkMark::Current);
+        editor.dispatch(Command::Bookmark(Select(4))).unwrap();
+        editor.dispatch(Command::Bookmark(Delete)).unwrap();
+        assert_eq!(editor.bookmark_marks()[3], BookmarkMark::Empty);
+    }
+    for (mode, base) in modes {
+        editor.dispatch(Command::SetMode(mode)).unwrap();
+        for slot in (1..=8).rev() {
+            let previous = editor.cursor();
+            let effect = editor.dispatch(Command::Bookmark(Select(slot))).unwrap();
+            assert_eq!(editor.mode(), mode);
+            if slot == 4 {
+                assert_eq!(effect, Effect::None);
+                assert_eq!(editor.cursor(), previous);
+            } else {
+                let i = u64::from(slot);
+                assert_eq!(editor.cursor(), offset(base + 3 * i));
+                assert_eq!(effect, Effect::RestoreBookmark(viewport(base + i, 0)));
+            }
+        }
+        editor.dispatch(Command::Goto(offset(base + 100))).unwrap();
+        editor
+            .dispatch(Command::Bookmark(Store(viewport(base + 90, 0))))
+            .unwrap();
+        assert_eq!(editor.bookmark_marks()[3], BookmarkMark::Current);
+    }
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
+    let mut actual = [0; 512];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut actual)
+        .unwrap();
+    assert_eq!(actual, data);
+}
+
+#[test]
+fn mapped_nested_returns_keep_reference_cycle_bookmarks_and_next_byte_hit() {
+    let mut data = crate::symbol_fixtures::pe64();
+    // Entry at 200h and a second jump at 218h both reach 206h.
+    // The byte search has a second match at 220h.
+    data[0x206..0x208].copy_from_slice(&[0xeb, 4]);
+    data[0x208..0x220].fill(0x90);
+    data[0x20c] = 0xc3;
+    data[0x218..0x21a].copy_from_slice(&[0xeb, 0xec]);
+    data[0x220..0x222].copy_from_slice(&[0xeb, 4]);
+    let mut editor = editor(&data).with_hiew_x86_decode();
+    editor.refresh_analysis();
+    let mapped = editor.decode_context();
+    editor.dispatch(Command::Goto(offset(0x10))).unwrap();
+    editor.set_navigation_viewport(viewport(0, 0));
+    editor.goto_expression(".140001002").unwrap();
+    editor.start_search(SearchRequest::bytes(vec![0xeb, 4]).unwrap());
+    assert_eq!(
+        editor.step_search(4096).unwrap(),
+        Some(SearchProgress::Found(offset(0x206)))
+    );
+    editor.set_navigation_viewport(viewport(0x160, 0));
+    editor
+        .dispatch(Command::Bookmark(BookmarkCommand::Store(viewport(
+            0x160, 0,
+        ))))
+        .unwrap();
+    let marks = editor.bookmark_marks();
+    for (command, at, top) in [
+        (Command::FindReferences, 0x200, 0x1ea),
+        (Command::NextReference, 0x218, 0x202),
+    ] {
+        editor.dispatch(command).unwrap();
+        // Metadata and the first executable span can occupy separate steps.
+        let result = (0..8)
+            .filter_map(|_| editor.step_search(4096).unwrap())
+            .find(|step| !matches!(step, SearchProgress::Pending { .. }));
+        assert_eq!(result, Some(SearchProgress::Found(offset(at))));
+        assert_eq!(editor.mode(), ViewMode::Code);
+        editor.set_reference_viewport_top(offset(top));
+        assert_eq!(editor.last_search_hit(), Some(offset(0x206)));
+    }
+    for (from, to) in [(0x218, 0x206), (0x206, 0x20c)] {
+        assert_eq!(editor.cursor(), offset(from));
+        editor.code_viewport(offset(from), 1).unwrap();
+        editor.set_navigation_viewport(viewport(from, 0));
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), offset(to));
+    }
+    editor.set_navigation_viewport(viewport(0x20c, 0));
+    editor
+        .dispatch(Command::GotoFileTarget(offset(0x80)))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(0x80));
+    for at in [0x20c, 0x206, 0x218] {
+        return_to(&mut editor, ViewMode::Code, at, viewport(at, 0));
+        assert_eq!(editor.decode_context(), mapped);
+        assert_eq!(editor.last_search_hit(), Some(offset(0x206)));
+    }
+    for (at, top) in [(0x218, 0x202), (0x200, 0x1ea)] {
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::PositionViewport(offset(top))
+        );
+        assert_eq!(editor.cursor(), offset(at));
+        assert_eq!(editor.mode(), ViewMode::Code);
+    }
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    return_to(&mut editor, ViewMode::Hex, 0x206, viewport(0x160, 0));
+    assert_eq!(editor.bookmark_marks(), marks);
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(4096).unwrap(),
+        Some(SearchProgress::Found(offset(0x220)))
+    );
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
+    let mut actual = vec![0; data.len()];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut actual)
+        .unwrap();
+    assert_eq!(actual, data);
+}
+
+#[test]
 fn navigation_return_preserves_search_resume_and_bookmarks() {
     let mut editor = editor(b"----a----a---b");
     editor.dispatch(Command::Goto(offset(1))).unwrap();

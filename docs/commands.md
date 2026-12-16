@@ -1080,9 +1080,10 @@ moving the cursor. Recalling an empty slot leaves the current view as it was.
 
 The restored screen includes the Hex top row and the selected file byte,
 Text's horizontal scroll when wrapping is off, or the active Code decoder
-mode. Bookmarks are held for the current open document. Stored bookmarks
-across separate openings, annotations, and general navigation return remain
-separate repository work.
+mode. History restores the slots for an unchanged visit. To keep them across
+sessions, enable bookmark persistence in Names and save the
+[annotation sidecar](annotations.md). A revision mismatch withholds saved
+slots. Backspace follows its own return history.
 
 ### Screen export
 
