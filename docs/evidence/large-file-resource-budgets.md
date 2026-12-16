@@ -67,6 +67,52 @@ The separate copy and move cases review a 16 MiB range crossing 4 GiB, exercise
 Undo and Redo, verify the untouched source before F9, save, reopen, compare every
 block byte and sentinel, and enforce the sparse allocation limit.
 
+## Decode and reference work near EOF
+
+For [#679](https://github.com/stokaro/hiewbie/issues/679), the
+[instrumented example](../../crates/hiewbie-core/examples/large_file_resources.rs)
+compares the same nine operations on both synthetic zero sources. Enter
+Decode, go to the last byte, move one page each way, reanchor at the last
+byte with a taller viewport, then move up and down twice. For each event
+the test requires the cursor inside a decoded row. It compares the minimum
+source offset during context lookup, calls and bytes for context, visible
+rows and the entire event across file sizes. The origin of the final row
+may vary with instruction boundaries.
+
+| Stage | Enforced limit | Observed on both sizes |
+| --- | --- | --- |
+| Initial format probe on zeros | 64 KiB | One four-byte read |
+| Context lookbehind | 15 bytes and at most 15 calls per row | At most 345 bytes at 23 rows and 495 at 33 |
+| Decode including movement and display | 17 calls and 255 bytes per row | At most 267 calls and 3,929 bytes per event |
+| Visible rows alone | One call per row | At most one call per row |
+| Pending reference step | 128 KiB | One 64 KiB read followed by cancellation |
+
+These are work limits for the generated inputs. Source reads and process
+RSS are separate measurements. The [PTY gate](../../scripts/large_file_benchmark.py)
+adds the same end-of-file actions on both real files, including 80×25 →
+100×35 → 80×25 and four up/down pairs. It requires the final address in
+the Decode title. Goto uses the existing Goto limit. Every other action
+uses the individual viewport limit, including each resize. Timing includes
+waiting for the terminal to settle. Missing samples fail the gate.
+
+The [fast run](native-decode-resource-budgets.json) on macOS arm64 APFS at
+`0324c523` used an unoptimized build. The slowest of the 28 Decode samples
+took 182 ms rounded up. Peak descendant RSS was 98,254,848 bytes. The fast
+suite also passed progress, cancellation, repetitive search, copy, move,
+Undo/Redo, save, reopen and sparse allocation checks. CI measures release
+binaries separately for each tier.
+
+The [worker tests](../../crates/hiewbie/src/terminal/scan_io.rs) acknowledge
+Escape while the read is blocked, redraw on resize and preserve the next
+queued key. A late reference hit stays unpublished. The marked transaction
+retains its bytes and both history directions and a retry finds offset 5.
+The [core tests](../../crates/hiewbie-core/src/analysis_tests.rs) invalidate
+ready results after edits and profile changes. The [file switch replay](../../crates/hiewbie/src/terminal/file_history/tests.rs)
+checks distinct offsets 5 and 9 across equal-length files, including a return
+visit and independent disk reads. A worker cannot force a blocked operating
+system call to return. The cancellation indication and refusal to publish a
+late result are the observable guarantees.
+
 ## Reproduce and inspect
 
 Run the fast gate on a Unix filesystem with sparse-file support:
