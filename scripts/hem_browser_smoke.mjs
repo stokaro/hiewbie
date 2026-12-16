@@ -302,8 +302,45 @@ try {
         await clickFormButton("Apply");
         await poll(`the applied ${moduleName} transaction`, () => evaluate(`
             document.querySelector("#popup").hidden &&
-            ["PENDING EDITS", "MODIFIED"].includes(document.querySelector("#edit-state").textContent)
+            document.querySelector("#edit-state").textContent === "PENDING EDITS"
         `));
+    }
+
+    async function runPeEntry(modulePath, offset, label = "PeEntryPointHere") {
+        await goTo(offset);
+        await loadHem(modulePath);
+        await poll("PeEntryPointHere confirmation", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            [...document.querySelectorAll("#dialog-form button")]
+                .some((button) => button.textContent === "Y")
+        `)).catch(async (error) => {
+            const state = await evaluate(`({
+                popup: document.querySelector("#popup").hidden ? null : {
+                    title: document.querySelector("#dialog-title").textContent,
+                    body: document.querySelector("#dialog-form").textContent,
+                },
+                status: document.querySelector("#status").textContent,
+                position: document.querySelector("#position").textContent,
+                requests: ${JSON.stringify(requests)},
+                browserErrors: ${JSON.stringify(browserErrors)},
+                statusHistory: globalThis.__hemStatusHistory,
+            })`);
+            throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+        });
+        await clickFormButton("Y");
+        await applyProposal(label);
+    }
+
+    async function checkCleanHistory(name, expected) {
+        assert.deepEqual(await savePatchedCopy(name, expected.length), expected);
+        await cdpKey("z", "KeyZ", 2);
+        await poll(`Undo the ${name} transaction`, async () => (await text("#edit-state")) !== "PENDING EDITS");
+        assert.equal(await text("#edit-state"), "EDITING", "Undo must clear the only staged edit before F9");
+        assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+        assert(!(await text("#position")).includes("*"));
+        await cdpKey("y", "KeyY", 2);
+        await poll(`Redo the ${name} transaction`, async () => (await text("#edit-state")) === "PENDING EDITS");
+        assert.deepEqual(await savePatchedCopy(name, expected.length), expected);
     }
 
     // Keep the same document and editor worker throughout each failure and recovery.
@@ -405,28 +442,7 @@ try {
 
     await selectFile(peFixture);
     await mode("Decode");
-    await goTo("500");
-    await loadHem(peEntry);
-    await poll("PeEntryPointHere confirmation", () => evaluate(`
-        !document.querySelector("#popup").hidden &&
-        [...document.querySelectorAll("#dialog-form button")]
-            .some((button) => button.textContent === "Y")
-    `)).catch(async (error) => {
-        const state = await evaluate(`({
-            popup: document.querySelector("#popup").hidden ? null : {
-                title: document.querySelector("#dialog-title").textContent,
-                body: document.querySelector("#dialog-form").textContent,
-            },
-            status: document.querySelector("#status").textContent,
-            position: document.querySelector("#position").textContent,
-            requests: ${JSON.stringify(requests)},
-            browserErrors: ${JSON.stringify(browserErrors)},
-            statusHistory: globalThis.__hemStatusHistory,
-        })`);
-        throw new Error(`${error.message}: ${JSON.stringify(state)}`);
-    });
-    await clickFormButton("Y");
-    await applyProposal("PeEntryPointHere");
+    await runPeEntry(peEntry, "500");
 
     const expectedPe = Buffer.from(peOriginal);
     const peHeader = expectedPe.readUInt32LE(0x3c);
@@ -444,11 +460,19 @@ try {
     }
     assert.notEqual(entryRva, undefined, "the PeEntryPointHere cursor is outside every section");
     expectedPe.writeUInt32LE(entryRva, optional + 16);
-    assert.deepEqual(await savePatchedCopy("portable-pe.exe", peOriginal.length), expectedPe);
+    await checkCleanHistory("portable-pe.exe", expectedPe);
+    await key("F9");
+    await poll("the saved browser session", async () => (await text("#edit-state")) === "MODIFIED");
+    assert.deepEqual(await savePatchedCopy("portable-pe.exe", expectedPe.length), expectedPe);
+
+    // Undo must retain a real session save even after a second HEM invocation.
+    await runPeEntry(peEntry, "510");
+    const secondPe = Buffer.from(expectedPe);
+    secondPe.writeUInt32LE(entryRva + 0x10, optional + 16);
+    assert.deepEqual(await savePatchedCopy("portable-pe.exe", secondPe.length), secondPe);
     await cdpKey("z", "KeyZ", 2);
-    assert.deepEqual(await savePatchedCopy("portable-pe.exe", peOriginal.length), peOriginal);
-    await cdpKey("y", "KeyY", 2);
-    assert.deepEqual(await savePatchedCopy("portable-pe.exe", peOriginal.length), expectedPe);
+    await poll("Undo to the saved PE", async () => (await text("#edit-state")) === "MODIFIED");
+    assert.deepEqual(await savePatchedCopy("portable-pe.exe", expectedPe.length), expectedPe);
 
     await selectFile(xorFixture);
     await mode("Hex");
@@ -457,6 +481,10 @@ try {
     await goTo("1F");
     await key("*");
     await poll("the marked XorBlock range", async () => (await text("#status")).includes("Block marked"));
+    const xorRow = () => evaluate(`[...document.querySelectorAll("#viewport .row")]
+        .find((row) => row.textContent.includes("00000010:"))?.textContent`);
+    const markedRow = await xorRow();
+    assert.match(markedRow, /10 11 12 13-14 15 16 17-18 19 1A 1B-1C 1D 1E 1F/);
     await loadHem(xorBlock);
     await poll("XorBlock input", () => evaluate('Boolean(document.querySelector("#dialog-form input[type=text]"))'));
     await clickFormButton("F2 Hex");
@@ -469,11 +497,12 @@ try {
     await applyProposal("XorBlock");
     const expectedXor = Buffer.from(xorOriginal);
     for (let offset = 0x10; offset < 0x20; offset++) expectedXor[offset] ^= 0xff;
-    assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorOriginal.length), expectedXor);
-    await cdpKey("z", "KeyZ", 2);
-    assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorOriginal.length), xorOriginal);
-    await cdpKey("y", "KeyY", 2);
-    assert.deepEqual(await savePatchedCopy("portable-xor.bin", xorOriginal.length), expectedXor);
+    await checkCleanHistory("portable-xor.bin", expectedXor);
+    assert.match(await xorRow(), /EF EE ED EC-EB EA E9 E8-E7 E6 E5 E4-E3 E2 E1 E0/);
+    await key("Escape");
+    await poll("the discarded XOR edit", async () => (await text("#edit-state")) === "VIEWING");
+    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+    assert.equal(await xorRow(), markedRow);
 
     // A changed DOS-stub byte changes the module identity without changing
     // the PE image's behavior. Qualification evidence must not be an
@@ -488,15 +517,7 @@ try {
     await writeFile(bestEffortFixture, peOriginal);
     await selectFile(bestEffortFixture);
     await mode("Decode");
-    await goTo("500");
-    await loadHem(bestEffortModule);
-    await poll("best-effort PeEntryPointHere confirmation", () => evaluate(`
-        !document.querySelector("#popup").hidden &&
-        [...document.querySelectorAll("#dialog-form button")]
-            .some((button) => button.textContent === "Y")
-    `));
-    await clickFormButton("Y");
-    await applyProposal("best-effort PeEntryPointHere");
+    await runPeEntry(bestEffortModule, "500", "best-effort PeEntryPointHere");
     assert.deepEqual(await savePatchedCopy("best-effort-pe.exe", peOriginal.length), expectedPe);
 
     assert.deepEqual(await readFile(peFixture), peOriginal);

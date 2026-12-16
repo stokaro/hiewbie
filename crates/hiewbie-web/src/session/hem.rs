@@ -562,6 +562,30 @@ mod tests {
         reply
     }
 
+    fn check_review_history(mut session: Session<MemorySource>, ticket: u32, edited: &[u8]) {
+        assert!(session.hem_frame().unwrap().proposal.is_some());
+        assert!(!session.dirty());
+        assert_eq!(
+            read_document(&mut session.editor, 0, 10).unwrap(),
+            b"0123456789"
+        );
+        session.apply_hem(ticket).unwrap();
+        assert!(session.apply_hem(ticket).is_err());
+        session.close_hem(ticket).unwrap();
+        assert!(session.hem_frame().is_none());
+        assert!(session.dirty());
+        assert_eq!(read_document(&mut session.editor, 0, 10).unwrap(), edited);
+        session.editor.dispatch(Command::Undo).unwrap();
+        assert!(!session.dirty());
+        assert_eq!(
+            read_document(&mut session.editor, 0, 10).unwrap(),
+            b"0123456789"
+        );
+        session.editor.dispatch(Command::Redo).unwrap();
+        assert!(session.dirty());
+        assert_eq!(read_document(&mut session.editor, 0, 10).unwrap(), edited);
+    }
+
     #[test]
     fn immediate_calls_and_one_proposal_share_the_editor_gateway() {
         let mut session = session();
@@ -602,11 +626,7 @@ mod tests {
             session.hem_message(&returned).unwrap(),
             HemMessage::Notice
         ));
-        assert!(session.hem_frame().unwrap().proposal.is_some());
-        session.apply_hem(ticket).unwrap();
-        assert!(session.dirty());
-        session.close_hem(ticket).unwrap();
-        assert!(session.hem_frame().is_none());
+        check_review_history(session, ticket, b"01XY456789");
     }
 
     #[test]
@@ -646,16 +666,7 @@ mod tests {
                 .encode(),
             )
             .unwrap();
-        assert!(session.hem_frame().unwrap().proposal.is_some());
-        assert_eq!(
-            read_document(&mut session.editor, 0, 10).unwrap(),
-            b"0123456789"
-        );
-        session.apply_hem(ticket).unwrap();
-        assert_eq!(
-            read_document(&mut session.editor, 0, 10).unwrap(),
-            b"0123AB6789"
-        );
+        check_review_history(session, ticket, b"0123AB6789");
     }
 
     #[test]
