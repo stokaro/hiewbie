@@ -32,6 +32,10 @@ pub(super) enum Fault {
     Replace,
     CancelBeforeRename,
     BeforePublication,
+    BeforeCapture,
+    BeforeLink,
+    AfterLink,
+    AfterUnlink,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     ExchangeUnsupported,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -50,7 +54,11 @@ impl Fault {
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
             Self::CancelBeforeRename => io::ErrorKind::Interrupted,
-            Self::BeforePublication => io::ErrorKind::Other,
+            Self::BeforePublication
+            | Self::BeforeCapture
+            | Self::BeforeLink
+            | Self::AfterLink
+            | Self::AfterUnlink => io::ErrorKind::Other,
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             Self::ExchangeUnsupported | Self::RestoreExchange => io::ErrorKind::Other,
             Self::StageSync
@@ -329,7 +337,7 @@ fn cancellation_at_rename_drops_the_complete_record_and_keeps_undo() {
 }
 
 /// The staged save's directory entry, found while the save is in progress.
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn stage_entry(directory: &std::path::Path) -> PathBuf {
     let mut stages = fs::read_dir(directory)
         .unwrap()
@@ -481,170 +489,270 @@ fn a_change_that_cannot_be_exchanged_back_reports_the_displaced_original() {
     );
 }
 
-/// Publish by ordinary rename: FreeBSD and Windows have no exchange, and
-/// Linux and macOS are made to fall back as on a filesystem without one.
+/// Force the path used when the filesystem cannot exchange two entries.
 #[cfg(any(
     target_os = "linux",
     target_os = "macos",
     target_os = "freebsd",
     windows
 ))]
-fn by_ordinary_rename<T>(f: impl FnOnce() -> T) -> T {
+pub(super) fn without_exchange<T>(f: impl FnOnce() -> T) -> T {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     return with_fault(Fault::ExchangeUnsupported, f);
     #[cfg(any(target_os = "freebsd", windows))]
     f()
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
-#[test]
-fn a_write_during_fallback_publication_is_copied_beside_the_replacement() {
-    use std::os::unix::fs::PermissionsExt;
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
+mod fallback {
+    use super::*;
+    use std::path::Path;
 
-    let (directory, path, mut document) = fixture();
-    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
-        panic!("expected an active save");
-    };
-    while !job.is_staged() {
-        job.step(&mut document).unwrap();
+    fn recover_once(path: &Path) {
+        let copy = path.with_extension("recovered");
+        let record = Recovery::open(path).unwrap();
+        assert_eq!(record.state().unwrap(), RecoveryState::SourceChanged);
+        assert_eq!(record.copy(&copy).unwrap(), RecoveryState::SourceChanged);
+        assert_eq!(fs::read(&copy).unwrap(), TARGET);
+        assert!(record.copy(&copy).is_err());
+        assert_eq!(record.clear().unwrap(), RecoveryState::SourceChanged);
+        assert!(!recovery_pending(path).unwrap());
+        assert_eq!(fs::read(&copy).unwrap(), TARGET);
     }
-    let publication = Publication::default();
-    let mut notices = 0;
-    let result = with_action(
-        Fault::BeforePublication,
-        same_length_write_with_restored_mtime(path.clone()),
-        || {
-            by_ordinary_rename(|| {
-                job.commit_with_publication(&document, &publication, || notices += 1)
-            })
-        },
-    );
-    let Err(error @ SaveError::ReplacedButRefreshFailed(_)) = result else {
-        panic!("expected a published replacement over a changed source");
-    };
-    assert_eq!(notices, 1);
-    assert_eq!(publication.phase(), PublicationPhase::Published);
-    assert_eq!(fs::read(&path).unwrap(), TARGET);
-    let copy = stage_entry(directory.path());
-    assert_eq!(fs::read(&copy).unwrap(), b"HEADTAIL");
-    assert_eq!(
-        fs::metadata(&copy).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    let message = error.to_string();
-    assert!(
-        message.contains("the original changed during publication")
-            && message.contains(&copy.display().to_string()),
-        "{message}"
-    );
-}
 
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
-#[test]
-fn fallback_publication_without_a_change_saves_normally() {
-    let (directory, path, mut document) = fixture();
-    by_ordinary_rename(|| {
-        save_document(&mut document).unwrap();
-    });
-    assert_eq!(fs::read(&path).unwrap(), TARGET);
-    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
-}
+    fn refuse_change(change: impl FnOnce(PathBuf) + 'static, expected: &[u8], moved: bool) {
+        let (directory, path, mut document) = fixture();
+        let source = path.clone();
+        let error = with_action(
+            Fault::BeforeCapture,
+            move || change(source),
+            || without_exchange(|| save_document(&mut document).unwrap_err()),
+        );
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+        assert!(document.is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        assert!(save_document(&mut document).is_err());
+        recover_once(&path);
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        if moved {
+            assert_eq!(fs::read(path.with_extension("moved")).unwrap(), SOURCE);
+        }
+        assert_eq!(
+            fs::read_dir(directory.path()).unwrap().count(),
+            2 + usize::from(moved)
+        );
+    }
 
-/// Another process moves the original away and puts a file in its place
-/// after the final check. An ordinary rename cannot refuse that, so the save
-/// reports that the original moved; the original keeps its bytes under its new
-/// name.
-#[cfg(any(
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "freebsd",
-    windows
-))]
-#[test]
-fn a_source_moved_during_fallback_publication_is_reported() {
-    let (directory, path, mut document) = fixture();
-    let aside = directory.path().join("moved.bin");
-    let (source, moved) = (path.clone(), aside.clone());
-    let error = with_action(
-        Fault::BeforePublication,
-        move || {
-            fs::rename(&source, &moved).unwrap();
-            fs::write(&source, b"intruder").unwrap();
-        },
-        || by_ordinary_rename(|| save_document(&mut document).unwrap_err()),
-    );
-    assert!(
-        matches!(error, SaveError::ReplacedButRefreshFailed(_)),
-        "{error:?}"
-    );
-    assert!(
-        error
-            .to_string()
-            .contains("the original was moved before publication"),
-        "{error}"
-    );
-    assert_eq!(fs::read(&path).unwrap(), TARGET);
-    assert_eq!(fs::read(&aside).unwrap(), SOURCE);
-}
+    #[test]
+    fn delete_and_replace_preserves_the_intervening_file() {
+        refuse_change(
+            |path| {
+                fs::remove_file(&path).unwrap();
+                fs::write(&path, b"intruder").unwrap();
+            },
+            b"intruder",
+            false,
+        );
+    }
 
-/// Another process deletes the original and puts a file in its place after
-/// the final check. Deleting the original and renaming over it leave the same
-/// state and events behind, so an ordinary rename cannot report this. The test
-/// records that limit: the path holds the exact edit, and the other file is
-/// gone. Publication by exchange refuses the same substitution.
-#[cfg(any(
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "freebsd",
-    windows
-))]
-#[test]
-fn a_source_deleted_and_replaced_during_fallback_publication_is_not_detected() {
-    let (directory, path, mut document) = fixture();
-    let source = path.clone();
-    with_action(
-        Fault::BeforePublication,
-        move || {
-            fs::remove_file(&source).unwrap();
-            fs::write(&source, b"intruder").unwrap();
-        },
-        || by_ordinary_rename(|| save_document(&mut document).unwrap()),
-    );
-    assert_eq!(fs::read(&path).unwrap(), TARGET);
-    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
-}
+    #[test]
+    fn moving_the_source_preserves_both_files() {
+        refuse_change(
+            |path| {
+                fs::rename(&path, path.with_extension("moved")).unwrap();
+                fs::write(&path, b"intruder").unwrap();
+            },
+            b"intruder",
+            true,
+        );
+    }
 
-/// Shrinking reports only an attribute change on APFS and UFS, and that
-/// counts as a modification of the displaced original.
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
-#[test]
-fn a_truncation_during_fallback_publication_is_copied_beside_the_replacement() {
-    let (directory, path, mut document) = fixture();
-    let truncated = path.clone();
-    let error = with_action(
-        Fault::BeforePublication,
-        move || {
-            fs::OpenOptions::new()
-                .write(true)
-                .open(&truncated)
-                .unwrap()
-                .set_len(2)
-                .unwrap();
-        },
-        || by_ordinary_rename(|| save_document(&mut document).unwrap_err()),
-    );
-    assert!(
-        matches!(error, SaveError::ReplacedButRefreshFailed(_)),
-        "{error:?}"
-    );
-    assert!(
-        error
-            .to_string()
-            .contains("the original changed during publication"),
-        "{error}"
-    );
-    assert_eq!(fs::read(&path).unwrap(), TARGET);
-    assert_eq!(fs::read(stage_entry(directory.path())).unwrap(), b"he");
+    #[test]
+    fn truncation_preserves_the_short_file() {
+        refuse_change(
+            |path| {
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open(path)
+                    .unwrap()
+                    .set_len(2)
+                    .unwrap();
+            },
+            b"he",
+            false,
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn in_place_write_with_restored_mtime_refuses_publication() {
+        refuse_change(
+            |path| same_length_write_with_restored_mtime(path)(),
+            b"HEADTAIL",
+            false,
+        );
+    }
+
+    fn backup_in(directory: &Path) -> PathBuf {
+        let paths: Vec<_> = fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect();
+        assert_eq!(paths.len(), 1);
+        let backup = paths[0].join("original");
+        assert_eq!(fs::read_dir(&paths[0]).unwrap().count(), 1);
+        assert_eq!(fs::read(&backup).unwrap(), SOURCE);
+        backup
+    }
+
+    #[test]
+    fn a_new_entry_in_the_gap_blocks_both_publication_and_restore() {
+        let (directory, path, mut document) = fixture();
+        let other = path.clone();
+        let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+            panic!("expected an active save");
+        };
+        while !job.is_staged() {
+            job.step(&mut document).unwrap();
+        }
+        let publication = Publication::default();
+        let result = with_action(
+            Fault::BeforeLink,
+            move || {
+                assert!(!other.try_exists().unwrap());
+                fs::write(&other, b"new occupant").unwrap();
+            },
+            || {
+                without_exchange(|| {
+                    job.commit_with_publication(&document, &publication, || panic!("no commit"))
+                })
+            },
+        );
+        let Err(error @ SaveError::RecoveryRetained(_)) = result else {
+            panic!("expected refusal before publication");
+        };
+        assert_ne!(publication.phase(), PublicationPhase::Published);
+        let backup = backup_in(directory.path());
+        assert!(
+            error.to_string().contains(&backup.display().to_string()),
+            "{error}"
+        );
+        assert!(error.to_string().contains("Save Copy As"));
+        assert_eq!(fs::read(&path).unwrap(), b"new occupant");
+        recover_once(&path);
+        assert_eq!(fs::read(&path).unwrap(), b"new occupant");
+        assert_eq!(fs::read(&backup).unwrap(), SOURCE);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn link_failure_restores_an_empty_path_and_allows_a_fresh_save() {
+        let (directory, path, mut document) = fixture();
+        let err = inject_after_capture(Fault::BeforeLink, || {
+            save_document(&mut document).unwrap_err()
+        });
+        assert!(matches!(err, SaveError::RecoveryRetained(_)), "{err:?}");
+        assert_fault(&err, Fault::BeforeLink);
+        assert_eq!(fs::read(&path).unwrap(), SOURCE);
+        assert!(document.is_dirty());
+        let record = Recovery::open(&path).unwrap();
+        let copy = path.with_extension("copy");
+        assert_ne!(record.copy(&copy).unwrap(), RecoveryState::Committed);
+        assert_eq!(fs::read(&copy).unwrap(), TARGET);
+        record.clear().unwrap();
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+        // Moving the source can change its revision. Reopen before retry.
+        let mut fresh = Document::new(FileSource::open(&path).unwrap());
+        fresh.insert_fill(FileOffset::new(4), 3, 0xa5).unwrap();
+        fresh.overwrite(FileOffset::new(7), b"T").unwrap();
+        without_exchange(|| assert_retry_is_exact(&path, &mut fresh));
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    }
+
+    // The unsupported-exchange fault has already fired by this point.
+    fn inject_after_capture<T>(point: Fault, f: impl FnOnce() -> T) -> T {
+        with_action(
+            Fault::BeforeCapture,
+            move || {
+                NEXT_FAULT.with(|next| assert_eq!(next.replace(Some(point)), None));
+            },
+            || without_exchange(f),
+        )
+    }
+
+    #[test]
+    fn failed_verification_after_link_reports_commit_and_preserves_backup() {
+        let (directory, path, mut document) = fixture();
+        let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+            panic!("expected an active save");
+        };
+        while !job.is_staged() {
+            job.step(&mut document).unwrap();
+        }
+        let publication = Publication::default();
+        let mut notices = 0;
+        let result = inject_after_capture(Fault::AfterUnlink, || {
+            job.commit_with_publication(&document, &publication, || notices += 1)
+        });
+        let Err(error @ SaveError::ReplacedButRefreshFailed(_)) = result else {
+            panic!("expected post-publication error");
+        };
+        assert_eq!(notices, 1);
+        assert_eq!(publication.phase(), PublicationPhase::Published);
+        let backup = backup_in(directory.path());
+        assert!(
+            error.to_string().contains(&backup.display().to_string()),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), TARGET);
+        let record = Recovery::open(&path).unwrap();
+        assert_eq!(record.state().unwrap(), RecoveryState::Committed);
+        assert_eq!(record.clear().unwrap(), RecoveryState::Committed);
+        assert_eq!(fs::read(&path).unwrap(), TARGET);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn substitution_after_publication_keeps_the_stage_and_both_other_versions() {
+        let (directory, path, mut document) = fixture();
+        let other = path.clone();
+        let error = with_action(
+            Fault::AfterLink,
+            move || {
+                fs::remove_file(&other).unwrap();
+                fs::write(other, b"third").unwrap();
+            },
+            || without_exchange(|| save_document(&mut document).unwrap_err()),
+        );
+        assert!(
+            matches!(error, SaveError::ReplacedButRefreshFailed(_)),
+            "{error:?}"
+        );
+        let backup = backup_in(directory.path());
+        assert!(error.to_string().contains(&backup.display().to_string()));
+        recover_once(&path);
+        assert_eq!(fs::read(path).unwrap(), b"third");
+        assert_eq!(fs::read(backup).unwrap(), SOURCE);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn uncontested_save_keeps_existing_readers_and_removes_private_names() {
+        use std::io::Read;
+        let (directory, path, mut document) = fixture();
+        let mut reader = fs::File::open(&path).unwrap();
+        without_exchange(|| assert_retry_is_exact(&path, &mut document));
+        let mut old = Vec::new();
+        reader.read_to_end(&mut old).unwrap();
+        assert_eq!(old, SOURCE);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
 }
 
 #[cfg(windows)]
@@ -673,36 +781,6 @@ fn the_locked_original_refuses_other_writers_during_publication() {
     );
     // ERROR_LOCK_VIOLATION: the region is locked by another handle.
     assert_eq!(refused.get(), Some(33));
-    assert_eq!(fs::read(&path).unwrap(), TARGET);
-}
-
-#[cfg(windows)]
-#[test]
-fn a_size_change_during_locked_publication_is_reported() {
-    let (_directory, path, mut document) = fixture();
-    let resized = path.clone();
-    let error = with_action(
-        Fault::BeforePublication,
-        move || {
-            fs::OpenOptions::new()
-                .write(true)
-                .open(&resized)
-                .unwrap()
-                .set_len(2)
-                .unwrap();
-        },
-        || save_document(&mut document).unwrap_err(),
-    );
-    assert!(
-        matches!(error, SaveError::ReplacedButRefreshFailed(_)),
-        "{error:?}"
-    );
-    assert!(
-        error
-            .to_string()
-            .contains("changed size during publication"),
-        "{error}"
-    );
     assert_eq!(fs::read(&path).unwrap(), TARGET);
 }
 

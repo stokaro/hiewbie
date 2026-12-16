@@ -1,0 +1,146 @@
+//! Publish a complete recovery stage when an atomic exchange is unavailable.
+//! Both publication and restoration must fail if another writer filled the gap.
+
+use std::{fs, fs::File, io, path::Path};
+
+use super::{PublishedOverChange, SourceWatch};
+use crate::file::recovery::{check_entry, sync_directory};
+
+#[cfg(test)]
+use crate::file::save_faults::{Fault, fail_at};
+
+fn check_original(path: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Result<()> {
+    check_entry(path, source).map_err(|error| {
+        io::Error::other(format!(
+            "the original was moved or replaced before publication ({error})"
+        ))
+    })?;
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+    {
+        if watch.watch.is_none() {
+            return Err(io::Error::other(
+                "cannot monitor the original file. Use Save Copy As",
+            ));
+        }
+        // Our own rename sends a move event. Identity distinguishes a foreign entry.
+        if watch.changed()? {
+            return Err(io::Error::other("the original changed during publication"));
+        }
+    }
+    #[cfg(windows)]
+    if source.metadata()?.len() != watch.locked.1 {
+        return Err(io::Error::other(
+            "the original changed size during publication",
+        ));
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "freebsd",
+        windows
+    )))]
+    {
+        let _ = watch;
+        return Err(io::Error::other(
+            "cannot verify the original file. Use Save Copy As",
+        ));
+    }
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "freebsd",
+        windows
+    ))]
+    Ok(())
+}
+
+pub(super) fn replace(
+    from: &Path,
+    to: &Path,
+    staged: &File,
+    source: &File,
+    watch: &SourceWatch<'_>,
+) -> io::Result<()> {
+    let parent = to
+        .parent()
+        .ok_or_else(|| io::Error::other("missing save directory"))?;
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".hiewbie-reserve-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    // Never let TempDir recursively delete a displaced file, even on unwind.
+    let directory = builder.tempdir_in(parent)?.keep();
+    let backup = directory.join("original");
+    let ready = directory.join("ready");
+    let result = (|| {
+        // Pin the staged inode under a private name and test link support
+        // before moving the original. Recovery still owns the public stage.
+        fs::hard_link(from, &ready).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("cannot reserve the staged save ({error}). Use Save Copy As"),
+            )
+        })?;
+        check_entry(&ready, staged)?;
+        check_original(to, source, watch)?;
+        #[cfg(test)]
+        fail_at(Fault::BeforeCapture)?;
+        fs::rename(to, &backup)?;
+        let publish = (|| {
+            // A substitution between the last check and rename is now here.
+            check_original(&backup, source, watch)?;
+            sync_directory(&backup)?;
+            sync_directory(to)?;
+            #[cfg(test)]
+            fail_at(Fault::BeforeLink)?;
+            check_entry(from, staged)?;
+            check_entry(&ready, staged)?;
+            check_original(&backup, source, watch)?;
+            fs::hard_link(&ready, to)
+        })();
+        if let Err(problem) = publish {
+            // Restore the entry actually displaced, even if it is foreign.
+            // A competing entry at the original path must never be replaced.
+            let restore = fs::hard_link(&backup, to)
+                .and_then(|()| sync_directory(to))
+                .and_then(|()| fs::remove_file(&backup));
+            return match restore {
+                Ok(()) => Err(problem),
+                Err(error) => Err(io::Error::other(format!(
+                    "save refused ({problem}). Cannot finish restoring the original path ({error}). Displaced entry retained at {}. Use Save Copy As",
+                    backup.display()
+                ))),
+            };
+        }
+
+        // From here on the new entry has been published. A delayed write or
+        // failed verification retains the displaced inode for inspection.
+        let finish = (|| {
+            #[cfg(test)]
+            fail_at(Fault::AfterLink)?;
+            // Keep the journal's stage if a third file took the public name.
+            check_entry(to, staged)?;
+            sync_directory(to)?;
+            check_entry(from, staged)?;
+            fs::remove_file(from)?;
+            #[cfg(test)]
+            fail_at(Fault::AfterUnlink)?;
+            check_original(&backup, source, watch)?;
+            fs::remove_file(&backup)
+        })();
+        finish.map_err(|error| PublishedOverChange::retained(&backup, error))
+    })();
+    // Only remove our own staging link and an empty reservation directory.
+    // On a conflict, the directory may still hold the only displaced copy.
+    let cleanup = if check_entry(&ready, staged).is_ok() {
+        fs::remove_file(&ready)
+    } else {
+        Ok(())
+    }
+    .and_then(|()| fs::remove_dir(&directory));
+    result?;
+    cleanup.map_err(|error| PublishedOverChange::cleanup(&directory, error))
+}
