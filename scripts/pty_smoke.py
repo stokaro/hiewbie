@@ -6400,6 +6400,36 @@ def tab_assembly(binary: Path, directory: Path) -> None:
 
 
 
+def decode_cancel_origin(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "cancel.exe"
+    original = pe_fixture_bytes()
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode Escape restores the entry byte",
+                    editor_options=("/Oc=200",)) as session:
+        for move, suffix in ((b"57", "201"), (DOWN, "202")):
+            session.send(F3, "Enter Decode edit", expect_output=b"EDITMODE")
+            session.wait_until(
+                lambda rows, _caret: "EDITMODE a64 PE+ 00000000`00000200" in rows[0],
+                "Decode edit did not start at the original physical byte",
+            )
+            session.send(move, "Change a byte or move to the next instruction")
+            session.wait_until(
+                lambda rows, _caret: f"EDITMODE a64 PE+ 00000000`00000{suffix}" in rows[0],
+                "the edit did not move to the expected physical byte",
+            )
+            session.send(ESC, "Discard and show the original mapped byte")
+            session.wait_until(
+                lambda rows, _caret: "FWO -------- a64 PE+.00000001`40001000" in rows[0]
+                and "EB04" in rows[1],
+                "Decode discard did not restore the title and first instruction",
+            )
+            session.expect_file(original, mtime_ns=mtime)
+        session.send(F10, "Exit the unchanged file", expect_exit=True)
+        session.finish()
+
+
 def decode_header_nop(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "nop-header.exe"
@@ -10922,6 +10952,7 @@ def main() -> int:
             print("PASS: individual nibble saves, EOF append and re-edit, Backspace restore, and a single Hex Search digit")
             tab_assembly(binary, root / "tab-assembly")
             print("PASS: Decode Tab loads, replaces, and saves an instruction")
+            decode_cancel_origin(binary, root / "decode-cancel-origin")
             decode_header_nop(binary, root / "decode-header-nop")
             print("PASS: Decode NOP retains the cursor and format until discard or save")
             if sys.platform == "darwin":

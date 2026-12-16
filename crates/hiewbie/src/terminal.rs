@@ -1895,7 +1895,7 @@ struct Ui<S: ByteSource> {
     top: u64,
     hex_unaligned: bool,
     mode_viewports: mode_view::ModeViewports,
-    hex_edit_origin: Option<(FileOffset, u64)>,
+    binary_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
     visible_rows: usize,
     viewport_area: Rect,
@@ -2023,7 +2023,7 @@ impl<S: ByteSource> Ui<S> {
             top: 0,
             hex_unaligned: false,
             mode_viewports: mode_view::ModeViewports::default(),
-            hex_edit_origin: None,
+            binary_edit_origin: None,
             bytes_per_row: 16,
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),
@@ -3282,15 +3282,16 @@ impl<S: ByteSource> Ui<S> {
     fn cancel_or_exit(&mut self) -> UiAction {
         if self.editor.is_editing() {
             let action = self.dispatch(Command::DiscardEdit);
-            if let Some((offset, top)) = self.hex_edit_origin.take() {
-                let restore = if offset.get() == self.editor.document().len() {
+            if let Some((offset, top)) = self.binary_edit_origin.take() {
+                let hex = self.editor.mode() == ViewMode::Hex;
+                let restore = if hex && offset.get() == self.editor.document().len() {
                     Command::GotoHexEof
                 } else {
                     Command::Goto(offset)
                 };
                 self.dispatch(restore);
                 self.top = top;
-                self.hex_unaligned = true;
+                self.hex_unaligned = hex;
             }
             self.hint("Pending edits discarded; viewing original bytes. Esc quits");
             action
@@ -3322,8 +3323,9 @@ impl<S: ByteSource> Ui<S> {
         if self.editor.mode() == ViewMode::Text && !self.editor.is_editing() {
             self.prepare_text_options();
         }
-        let hex_origin = (self.editor.mode() == ViewMode::Hex && !self.editor.is_editing())
-            .then(|| (self.editor.cursor(), self.top));
+        let binary_origin = (matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Code)
+            && !self.editor.is_editing())
+        .then(|| (self.editor.cursor(), self.top));
         self.entry_column = match self.editor.mode() {
             ViewMode::Hex | ViewMode::Code => EntryColumn::Hex,
             ViewMode::Text => EntryColumn::Ascii,
@@ -3333,8 +3335,8 @@ impl<S: ByteSource> Ui<S> {
         self.hint("Editing: F9 saves; Esc discards; F3 restores byte; Backspace restores previous");
         let action = self.dispatch(Command::BeginEdit);
         if self.editor.is_editing() {
-            if hex_origin.is_some() {
-                self.hex_edit_origin = hex_origin;
+            if binary_origin.is_some() {
+                self.binary_edit_origin = binary_origin;
             }
             if matches!(self.file_access, FileAccess::Read) {
                 self.file_access = FileAccess::Write;

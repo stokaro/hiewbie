@@ -220,16 +220,38 @@ fn edit_titles_track_draft_pending_bytes_and_cancellation_at_both_widths() {
         key(&mut view, KeyCode::Esc);
         expect_title(
             &mut view,
-            &[
-                "FWO --------",
-                profile,
-                if mode == ViewMode::Hex {
-                    "PE+.00000001`40001000"
-                } else {
-                    "PE+.00000001`40001001"
-                },
-            ],
+            &["FWO --------", profile, "PE+.00000001`40001000"],
         );
+        assert_eq!(view.editor.cursor().get(), 0x200);
+        assert_unchanged(&mut view, &data);
+    }
+}
+
+#[test]
+fn cancel_decode_restores_the_original_byte_and_viewport_after_scrolling() {
+    let data = [0x90; 256];
+    let mut view = ui(&data);
+    view.dispatch(Command::SetMode(ViewMode::Code));
+    view.dispatch(Command::Goto(FileOffset::new(0x33)));
+    view.top = 0x30;
+    for dirty in [false, true] {
+        screen(&mut view, 80, 8);
+        key(&mut view, KeyCode::F(3));
+        assert_eq!(view.editor.cursor().get(), 0x33);
+        if dirty {
+            type_text(&mut view, "57");
+        }
+        for _ in 0..10 {
+            screen(&mut view, 80, 8);
+            key(&mut view, KeyCode::Down);
+        }
+        screen(&mut view, 80, 8);
+        assert!(view.top > 0x30);
+        assert_eq!(view.editor.document().is_dirty(), dirty);
+        key(&mut view, KeyCode::Esc);
+        screen(&mut view, 80, 8);
+        assert_eq!(view.editor.cursor().get(), 0x33);
+        assert_eq!(view.top, 0x30);
         assert_unchanged(&mut view, &data);
     }
 }

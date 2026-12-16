@@ -368,7 +368,7 @@ impl Ui<FileSource> {
                 }
                 self.editor.complete_save(source);
                 self.mode_viewports = super::mode_view::ModeViewports::default();
-                self.hex_edit_origin = None;
+                self.binary_edit_origin = None;
                 self.file_access = FileAccess::Updated;
                 self.clear_hex_entry();
                 if keep_hex_eof {
