@@ -615,6 +615,27 @@
         "win32\tkernel32/memory\tVirtualAlloc",
         "win32\tkernel32/memory\tVirtualFree"
       ]
+    },
+    "dosprog-pe-tails": {
+      "artifacts": [
+        {
+          "name": "PE_TAILS.HEM",
+          "sha256": "075151f7d1d470269d311221d349a0c200ec7fe8105937adbdb63e6c2e0a7761"
+        }
+      ],
+      "scenario": "align all four PE32 section virtual sizes to their raw sizes",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_TAILS.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_TAILS.HEM\texecution\tFileRead",
+        "hem\tPE_TAILS.HEM\texecution\tFileWrite",
+        "hem\tPE_TAILS.HEM\texecution\tGetData",
+        "hem\tPE_TAILS.HEM\texecution\tGetString",
+        "hem\tPE_TAILS.HEM\texecution\tMessageWaitClose",
+        "hem\tPE_TAILS.HEM\texecution\tSetErrorMsg",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree"
+      ]
     }
   }
 }

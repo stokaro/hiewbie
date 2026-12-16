@@ -54,6 +54,7 @@ VARIANTS = (
     "dosprog-pe-tail",
     "dosprog-pe-time",
     "dosprog-pe-rwe",
+    "dosprog-pe-tails",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -203,6 +204,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                  "--hem-answer", "Esc"), "pe.exe"),
         Profile("dosprog-pe-rwe", "set all four PE32 section flags for read, write, and execute",
                 (("PE_RWE.HEM", variants / "dosprog-pe-rwe/PE_RWE.HEM"),),
+                ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("dosprog-pe-tails", "align all four PE32 section virtual sizes to their raw sizes",
+                (("PE_TAILS.HEM", variants / "dosprog-pe-tails/PE_TAILS.HEM"),),
                 ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
     )
 
@@ -379,6 +383,43 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and (work / profile.input_name).read_bytes() == reference.pe_input()
                 and output.is_file() and output.read_bytes() == expected):
             raise ValueError(f"{profile.name}: reviewed flags, dialog, identity, or source differ from HIEW")
+    if profile.name == "dosprog-pe-tails":
+        source = reference.pe_input()
+        expected = bytearray(source)
+        for section in range(4):
+            at = 0x180 + 40 * section
+            expected[at:at + 4] = source[at + 8:at + 12]
+        changed = [{"offset": f"{at:X}", "before": f"{source[at]:02X}",
+                    "after": f"{expected[at]:02X}"}
+                   for at in range(len(source)) if source[at] != expected[at]]
+        hiew = next(item for item in json.loads(
+            (ROOT / "docs/evidence/hem/pe-tails-hiew-863.json").read_text())["scenarios"]
+                    if item["name"] == "pe-tails")
+        exchanges = report.get("exchanges") or []
+        output = work / "pe-tails-copy.exe"
+        if not (hiew["matches"] and hiew["status"] == "ok"
+                and all(hiew["dialogs"].values())
+                and hiew["input_before"] == sha256(source)
+                and hiew["input_after"] == sha256(expected)
+                and hiew["changed"] == changed
+                and report.get("result") == 0
+                and len(exchanges) == 2
+                and [item.get("title", "").strip() for item in exchanges]
+                == ["PE_TAILS.HEM v.1.0 (c).SVD.", "All Ok"]
+                and [item.get("answer") for item in exchanges] == ["Enter", "Esc"]
+                and [item.get("text") for item in exchanges] == [
+                    ["  <Enter> =  set all PE sections for no tails  "],
+                    [" All PE sections corrected for no tails "],
+                ]
+                and report.get("proposed_edit") == {
+                    "summary": "-7 +7 bytes in 4 ranges, 00000181-000001F9",
+                    "ranges": 4, "changed_bytes": "7", "copied": True,
+                }
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and (work / profile.input_name).read_bytes() == source
+                and output.is_file() and output.read_bytes() == expected):
+            raise ValueError(f"{profile.name}: reviewed sizes, dialog, identity, or source differ from HIEW")
 
 
 def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:
@@ -395,7 +436,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
     negative_traces: list[str] = []
-    if profile.name == "dosprog-pe-rwe":
+    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails"):
         environment = os.environ.copy()
         environment["HIEWBIE_HEM_HOST"] = str(host)
         for case, options in (
@@ -412,7 +453,8 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
             rejection = json.loads(rejected.stdout)
             if (rejected.returncode != 0 or rejection.get("result") != -1
                     or not rejection.get("error") or rejection.get("proposed_edit")
-                    or (work / "pe-rwe-copy.exe").exists()
+                    or (work / ("pe-rwe-copy.exe" if profile.name == "dosprog-pe-rwe"
+                                else "pe-tails-copy.exe")).exists()
                     or target.read_bytes() != inputs[profile.input_name]):
                 raise ValueError(f"{profile.name}: {case} changed bytes or published a copy")
             negative_traces.extend(trace_check.trace_lines(trace_path))
@@ -525,6 +567,9 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     if profile.name == "dosprog-pe-rwe":
         command.insert(-1, "--extension-copy")
         command.insert(-1, str(work / "pe-rwe-copy.exe"))
+    if profile.name == "dosprog-pe-tails":
+        command.insert(-1, "--extension-copy")
+        command.insert(-1, str(work / "pe-tails-copy.exe"))
     environment = os.environ.copy()
     environment["HIEWBIE_HEM_HOST"] = str(host)
     environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace)

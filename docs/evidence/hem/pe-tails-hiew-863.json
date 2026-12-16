@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "purpose": "Selected portable HEM profiles replayed in licensed HIEW 8.63",
+  "reproduction": "scripts/hem_portable_hiew_reference.py",
+  "reference": {
+    "product": "HIEW 8.63, registered",
+    "host": "Windows Server 2022, Hyper-V isolated container",
+    "terminal": "ConPTY, 80x25",
+    "privacy": "the HIEW executable, license and their fingerprints are not retained"
+  },
+  "modules": {
+    "dosprog-pe-tails": {
+      "file": "PE_TAILS.HEM",
+      "sha256": "075151f7d1d470269d311221d349a0c200ec7fe8105937adbdb63e6c2e0a7761"
+    }
+  },
+  "inputs": {
+    "data.bin": {
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+    },
+    "pe.exe": {
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    },
+    "pe-ovl.exe": {
+      "size": 3648,
+      "sha256": "e96016ce1115af828d088a54ff11f607a72d331a582a46f21751aea13135c8c2"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "pe-tails",
+      "variant": "dosprog-pe-tails",
+      "actions": [
+        "F11",
+        "Enter",
+        "Enter",
+        "Escape"
+      ],
+      "status": "ok",
+      "input_before": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "input_after": "95f788f40db7d0984383f03b1d8bb94a18fee1baded39b7187a94a4e8e3e7e75",
+      "changed": [
+        {
+          "offset": "181",
+          "before": "03",
+          "after": "04"
+        },
+        {
+          "offset": "1A8",
+          "before": "8F",
+          "after": "00"
+        },
+        {
+          "offset": "1A9",
+          "before": "00",
+          "after": "02"
+        },
+        {
+          "offset": "1D0",
+          "before": "30",
+          "after": "00"
+        },
+        {
+          "offset": "1D1",
+          "before": "00",
+          "after": "02"
+        },
+        {
+          "offset": "1F8",
+          "before": "20",
+          "after": "00"
+        },
+        {
+          "offset": "1F9",
+          "before": "00",
+          "after": "02"
+        }
+      ],
+      "expected_after": "95f788f40db7d0984383f03b1d8bb94a18fee1baded39b7187a94a4e8e3e7e75",
+      "dialogs": {
+        "confirmation": true,
+        "success": true
+      },
+      "matches": true
+    }
+  ]
+}
