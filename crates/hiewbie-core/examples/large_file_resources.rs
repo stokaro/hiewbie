@@ -1,4 +1,4 @@
-//! Reproducible source-read budgets for opening, browsing, and one search step.
+//! Reproducible source-read budgets for browsing, Decode, analysis and search.
 
 use std::io;
 use std::sync::Arc;
@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use hiewbie_core::{
-    ByteSource, Document, FileOffset, MAX_READ_BYTES, SearchProgress, SearchRequest, SearchStream,
+    ByteSource, Command, Document, Editor, FileOffset, MAX_READ_BYTES, SearchProgress,
+    SearchRequest, SearchStream, ViewMode,
 };
 use serde_json::{Value, json};
 
@@ -18,6 +19,7 @@ const SEARCH_STEP_BYTES: usize = 128 * 1024;
 struct Counters {
     calls: AtomicU64,
     bytes: AtomicU64,
+    first: AtomicU64,
 }
 
 #[derive(Debug)]
@@ -41,6 +43,9 @@ impl ByteSource for CountedZeroSource {
         let remaining = usize::try_from(self.len - offset.get()).unwrap_or(usize::MAX);
         let count = out.len().min(remaining);
         out[..count].fill(0);
+        self.counters
+            .first
+            .fetch_min(offset.get(), Ordering::Relaxed);
         self.counters.calls.fetch_add(1, Ordering::Relaxed);
         self.counters
             .bytes
@@ -54,6 +59,101 @@ fn snapshot(counters: &Counters) -> (u64, u64) {
         counters.calls.load(Ordering::Relaxed),
         counters.bytes.load(Ordering::Relaxed),
     )
+}
+
+const ROWS: usize = 23;
+const TALL_ROWS: usize = 33;
+const INSTRUCTION_BYTES: usize = 15;
+const CALLS_PER_ROW: usize = INSTRUCTION_BYTES + 2;
+
+fn read_delta(counters: &Counters, before: (u64, u64)) -> Value {
+    let (calls, bytes) = snapshot(counters);
+    json!({"source_calls": calls - before.0, "source_bytes": bytes - before.1})
+}
+
+// Keep the parser and the background reference step out of the viewport total.
+// Both probes run on the same logical source as the byte-search benchmark.
+fn measure_analysis(
+    document: Document<CountedZeroSource>,
+    counters: &Counters,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let end = document.len() - 1;
+    let before = snapshot(counters);
+    let mut editor = Editor::new(document, true).with_hiew_x86_decode();
+    editor.refresh_analysis();
+    let parser = read_delta(counters, before);
+    let mut frames = Vec::new();
+    for (name, command, rows) in [
+        ("enter", Command::SetMode(ViewMode::Code), ROWS),
+        ("goto", Command::Goto(FileOffset::new(end)), ROWS),
+        ("page_up", Command::MoveCode(-(ROWS as i32)), ROWS),
+        ("page_down", Command::MoveCode(ROWS as i32), ROWS),
+        ("resize", Command::Goto(FileOffset::new(end)), TALL_ROWS),
+        ("up", Command::MoveCode(-1), TALL_ROWS),
+        ("down", Command::MoveCode(1), TALL_ROWS),
+        ("up", Command::MoveCode(-1), TALL_ROWS),
+        ("down", Command::MoveCode(1), TALL_ROWS),
+    ] {
+        let start = snapshot(counters);
+        let timer = Instant::now();
+        editor.dispatch(command)?;
+        let target = editor.cursor();
+        let before_context = snapshot(counters);
+        counters.first.store(u64::MAX, Ordering::Relaxed);
+        let top = editor
+            .code_context_origin(rows / 2, rows)?
+            .ok_or("expected x86 Decode")?;
+        let first = counters.first.load(Ordering::Relaxed);
+        let lookbehind = target.get().saturating_sub(first);
+        let context = read_delta(counters, before_context);
+        let before_frame = snapshot(counters);
+        let window = editor.code_viewport(top, rows)?;
+        let elapsed = timer.elapsed().as_micros();
+        let frame = read_delta(counters, before_frame);
+        let total = read_delta(counters, start);
+        if window.is_empty()
+            || window.len() > rows
+            || !window.iter().any(|row| {
+                row.offset <= target
+                    && target.get() - row.offset.get() < row.instruction.length as u64
+            })
+        {
+            return Err(format!("{name}: viewport lost the selected instruction").into());
+        }
+        let max_calls = (rows * CALLS_PER_ROW) as u64;
+        if lookbehind > (rows * INSTRUCTION_BYTES) as u64
+            || context["source_calls"].as_u64().unwrap() > (rows * INSTRUCTION_BYTES) as u64
+            || frame["source_calls"].as_u64().unwrap() > rows as u64
+            || total["source_calls"].as_u64().unwrap() > max_calls
+            || total["source_bytes"].as_u64().unwrap() > max_calls * INSTRUCTION_BYTES as u64
+        {
+            return Err(format!("{name}: exceeded Decode budget at {rows} rows: {total}").into());
+        }
+        frames.push(json!({
+            "event": name, "rows": rows, "microseconds": elapsed,
+            "distance_to_eof": end - target.get(), "lookbehind_bytes": lookbehind,
+            "context": context, "viewport": frame, "total": total,
+        }));
+    }
+
+    let before = snapshot(counters);
+    editor.dispatch(Command::FindReferences)?;
+    if !matches!(
+        editor.scan_search(SEARCH_STEP_BYTES)?,
+        Some(SearchProgress::Pending { .. })
+    ) {
+        return Err("reference scan should publish progress before reaching EOF".into());
+    }
+    let references = read_delta(counters, before);
+    editor.cancel_search();
+    if editor.is_searching() || editor.accept_search_result()?.is_some() {
+        return Err("canceled reference step published a result".into());
+    }
+    Ok(json!({
+        "parser": parser,
+        "decode": frames,
+        "reference_step": references,
+    }))
 }
 
 fn measure(length: u64) -> Result<Value, Box<dyn std::error::Error>> {
@@ -83,6 +183,7 @@ fn measure(length: u64) -> Result<Value, Box<dyn std::error::Error>> {
 
     Ok(json!({
         "logical_bytes": length,
+        "analysis": measure_analysis(document, &counters)?,
         "open": {
             "microseconds": open_microseconds,
             "source_calls": after_open.0,
@@ -120,6 +221,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let search_limit = SEARCH_STEP_BYTES as u64;
 
     for measurement in [&small, &large] {
+        let analysis = &measurement["analysis"];
+        for (stage, limit) in [
+            ("parser", MAX_READ_BYTES as u64),
+            ("reference_step", search_limit),
+        ] {
+            if !(1..=limit).contains(&metric(analysis, stage, "source_bytes")) {
+                return Err(format!("{stage} is empty or exceeded {limit} bytes").into());
+            }
+        }
         if metric(measurement, "open", "source_bytes") != 0 {
             return Err("opening a document read source bytes".into());
         }
@@ -141,6 +251,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("browse work grew with the logical source length".into());
     }
 
+    for stage in ["parser", "reference_step"] {
+        if small["analysis"][stage] != large["analysis"][stage] {
+            return Err(format!("{stage} work changed with logical source length").into());
+        }
+    }
+    let frames = |value: &Value| value["analysis"]["decode"].as_array().unwrap().len();
+    if frames(&small) == 0 || frames(&small) != frames(&large) {
+        return Err("missing Decode samples".into());
+    }
+    for i in 0..frames(&small) {
+        for field in [
+            "event",
+            "rows",
+            "lookbehind_bytes",
+            "context",
+            "viewport",
+            "total",
+        ] {
+            if small["analysis"]["decode"][i][field] != large["analysis"]["decode"][i][field] {
+                return Err(format!("Decode frame {i} {field} changed with logical length").into());
+            }
+        }
+    }
     println!(
         "{}",
         serde_json::to_string_pretty(&json!({
@@ -150,6 +283,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "open_source_bytes": 0,
                 "browse_source_bytes": browse_limit,
                 "search_step_source_bytes": search_limit,
+                "parser_source_bytes": MAX_READ_BYTES,
+                "reference_step_source_bytes": search_limit,
+                "decode_lookbehind_bytes_per_row": INSTRUCTION_BYTES,
+                "decode_calls_per_row": CALLS_PER_ROW,
+                "decode_bytes_per_row": CALLS_PER_ROW * INSTRUCTION_BYTES,
             },
             "small": small,
             "large": large,

@@ -1,0 +1,584 @@
+{
+  "tier": "fast",
+  "source_commit": "0324c5235c2905e134489814fb88cbc3e896a27f",
+  "budgets": {
+    "cancel_seconds": 1.0,
+    "dense_bytes": 67108864,
+    "goto_seconds": 2.5,
+    "peak_descendant_rss_bytes": 402653184,
+    "search_progress_seconds": 2.5,
+    "sparse_bytes": 4362076160,
+    "startup_seconds": 12.0,
+    "transfer_seconds": 180.0,
+    "viewport_seconds": 1.0
+  },
+  "resources": {
+    "peak_descendant_rss_bytes": 98254848,
+    "sampler_error": null,
+    "samples": 1206
+  },
+  "transfers": [
+    {
+      "action": "copy",
+      "allocated_bytes_after": 33701888,
+      "block_bytes": 16777216,
+      "destination_offset": 4311748608,
+      "elapsed_seconds": 72.966743,
+      "logical_bytes_after": 4345315328,
+      "logical_bytes_before": 4328538112,
+      "reopened_offset": 4311748608,
+      "source_offset": 4294963200
+    },
+    {
+      "action": "move",
+      "allocated_bytes_after": 16859136,
+      "block_bytes": 16777216,
+      "destination_offset": 4311748608,
+      "elapsed_seconds": 83.775604,
+      "logical_bytes_after": 4311760896,
+      "logical_bytes_before": 4328538112,
+      "reopened_offset": 4294971392,
+      "source_offset": 4294963200
+    }
+  ],
+  "passed": true,
+  "schema": 1,
+  "target": "aarch64-apple-darwin",
+  "profile": "dev",
+  "filesystem": "apfs",
+  "kernel": "27.2.0",
+  "transport": "Unix PTY, 80 by 25 and 100 by 35",
+  "interactions": {
+    "dense": {
+      "allocated_bytes": 67108864,
+      "cancel_seconds": 0.161511,
+      "creation_seconds": 0.010269,
+      "decode": {
+        "last_offset": 67108863,
+        "timings_seconds": {
+          "down": [
+            0.153046,
+            0.179257,
+            0.157263,
+            0.158974
+          ],
+          "enter": [
+            0.165555
+          ],
+          "goto": [
+            0.176241
+          ],
+          "page_down": [
+            0.16036
+          ],
+          "page_up": [
+            0.156303
+          ],
+          "resize": [
+            0.156231,
+            0.161672
+          ],
+          "up": [
+            0.158832,
+            0.168095,
+            0.155102,
+            0.156057
+          ]
+        }
+      },
+      "goto_seconds": 0.168672,
+      "high_offset": 33554432,
+      "logical_bytes": 67108864,
+      "search_progress_seconds": 0.004433,
+      "source_unchanged": true,
+      "sparse": false,
+      "startup_seconds": 0.371788,
+      "viewport_max_seconds": 0.18009,
+      "viewport_seconds": [
+        0.159833,
+        0.178241,
+        0.177778,
+        0.172941,
+        0.18009,
+        0.151107,
+        0.160197,
+        0.155117
+      ]
+    },
+    "sparse": {
+      "allocated_bytes": 32768,
+      "cancel_seconds": 0.15577,
+      "creation_seconds": 0.000293,
+      "decode": {
+        "last_offset": 4362076159,
+        "timings_seconds": {
+          "down": [
+            0.164208,
+            0.157308,
+            0.181552,
+            0.161926
+          ],
+          "enter": [
+            0.160959
+          ],
+          "goto": [
+            0.16233
+          ],
+          "page_down": [
+            0.161504
+          ],
+          "page_up": [
+            0.164531
+          ],
+          "resize": [
+            0.152115,
+            0.158342
+          ],
+          "up": [
+            0.165432,
+            0.168347,
+            0.164846,
+            0.164615
+          ]
+        }
+      },
+      "goto_seconds": 0.153283,
+      "high_offset": 4296015872,
+      "logical_bytes": 4362076160,
+      "search_progress_seconds": 0.006873,
+      "source_unchanged": true,
+      "sparse": true,
+      "startup_seconds": 0.878243,
+      "viewport_max_seconds": 0.175631,
+      "viewport_seconds": [
+        0.161083,
+        0.151944,
+        0.150636,
+        0.155343,
+        0.166304,
+        0.162713,
+        0.154563,
+        0.175631
+      ]
+    }
+  },
+  "instrumented_source": {
+    "budgets": {
+      "browse_source_bytes": 131072,
+      "decode_bytes_per_row": 255,
+      "decode_calls_per_row": 17,
+      "decode_lookbehind_bytes_per_row": 15,
+      "open_source_bytes": 0,
+      "parser_source_bytes": 65536,
+      "reference_step_source_bytes": 131072,
+      "search_step_source_bytes": 131072
+    },
+    "kind": "instrumented-source-budget",
+    "large": {
+      "analysis": {
+        "decode": [
+          {
+            "context": {
+              "source_bytes": 0,
+              "source_calls": 0
+            },
+            "distance_to_eof": 8589934591,
+            "event": "enter",
+            "lookbehind_bytes": 0,
+            "microseconds": 71,
+            "rows": 23,
+            "total": {
+              "source_bytes": 345,
+              "source_calls": 23
+            },
+            "viewport": {
+              "source_bytes": 345,
+              "source_calls": 23
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 2546,
+              "source_calls": 173
+            },
+            "distance_to_eof": 0,
+            "event": "goto",
+            "lookbehind_bytes": 345,
+            "microseconds": 692,
+            "rows": 23,
+            "total": {
+              "source_bytes": 2662,
+              "source_calls": 184
+            },
+            "viewport": {
+              "source_bytes": 116,
+              "source_calls": 11
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 2595,
+              "source_calls": 173
+            },
+            "distance_to_eof": 24,
+            "event": "page_up",
+            "lookbehind_bytes": 345,
+            "microseconds": 1011,
+            "rows": 23,
+            "total": {
+              "source_bytes": 2891,
+              "source_calls": 196
+            },
+            "viewport": {
+              "source_bytes": 296,
+              "source_calls": 23
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 2553,
+              "source_calls": 173
+            },
+            "distance_to_eof": 1,
+            "event": "page_down",
+            "lookbehind_bytes": 345,
+            "microseconds": 906,
+            "rows": 23,
+            "total": {
+              "source_bytes": 2823,
+              "source_calls": 198
+            },
+            "viewport": {
+              "source_bytes": 124,
+              "source_calls": 12
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3671,
+              "source_calls": 248
+            },
+            "distance_to_eof": 0,
+            "event": "resize",
+            "lookbehind_bytes": 495,
+            "microseconds": 730,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3862,
+              "source_calls": 264
+            },
+            "viewport": {
+              "source_bytes": 191,
+              "source_calls": 16
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3690,
+              "source_calls": 248
+            },
+            "distance_to_eof": 3,
+            "event": "up",
+            "lookbehind_bytes": 495,
+            "microseconds": 568,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3904,
+              "source_calls": 266
+            },
+            "viewport": {
+              "source_bytes": 214,
+              "source_calls": 18
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3684,
+              "source_calls": 248
+            },
+            "distance_to_eof": 2,
+            "event": "down",
+            "lookbehind_bytes": 495,
+            "microseconds": 1322,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3895,
+              "source_calls": 266
+            },
+            "viewport": {
+              "source_bytes": 206,
+              "source_calls": 17
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3700,
+              "source_calls": 248
+            },
+            "distance_to_eof": 5,
+            "event": "up",
+            "lookbehind_bytes": 495,
+            "microseconds": 954,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3929,
+              "source_calls": 267
+            },
+            "viewport": {
+              "source_bytes": 229,
+              "source_calls": 19
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3695,
+              "source_calls": 248
+            },
+            "distance_to_eof": 4,
+            "event": "down",
+            "lookbehind_bytes": 495,
+            "microseconds": 1074,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3923,
+              "source_calls": 267
+            },
+            "viewport": {
+              "source_bytes": 221,
+              "source_calls": 18
+            }
+          }
+        ],
+        "parser": {
+          "source_bytes": 4,
+          "source_calls": 1
+        },
+        "reference_step": {
+          "source_bytes": 65536,
+          "source_calls": 1
+        }
+      },
+      "browse_first_and_last_viewports": {
+        "microseconds": 4,
+        "source_bytes": 131072,
+        "source_calls": 2
+      },
+      "logical_bytes": 8589934592,
+      "one_search_step": {
+        "microseconds": 752,
+        "progress": "pending",
+        "source_bytes": 65536,
+        "source_calls": 1
+      },
+      "open": {
+        "microseconds": 1,
+        "source_bytes": 0,
+        "source_calls": 0
+      }
+    },
+    "passed": true,
+    "schema": 1,
+    "small": {
+      "analysis": {
+        "decode": [
+          {
+            "context": {
+              "source_bytes": 0,
+              "source_calls": 0
+            },
+            "distance_to_eof": 67108863,
+            "event": "enter",
+            "lookbehind_bytes": 0,
+            "microseconds": 3026,
+            "rows": 23,
+            "total": {
+              "source_bytes": 345,
+              "source_calls": 23
+            },
+            "viewport": {
+              "source_bytes": 345,
+              "source_calls": 23
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 2546,
+              "source_calls": 173
+            },
+            "distance_to_eof": 0,
+            "event": "goto",
+            "lookbehind_bytes": 345,
+            "microseconds": 366,
+            "rows": 23,
+            "total": {
+              "source_bytes": 2662,
+              "source_calls": 184
+            },
+            "viewport": {
+              "source_bytes": 116,
+              "source_calls": 11
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 2595,
+              "source_calls": 173
+            },
+            "distance_to_eof": 24,
+            "event": "page_up",
+            "lookbehind_bytes": 345,
+            "microseconds": 405,
+            "rows": 23,
+            "total": {
+              "source_bytes": 2891,
+              "source_calls": 196
+            },
+            "viewport": {
+              "source_bytes": 296,
+              "source_calls": 23
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 2553,
+              "source_calls": 173
+            },
+            "distance_to_eof": 1,
+            "event": "page_down",
+            "lookbehind_bytes": 345,
+            "microseconds": 476,
+            "rows": 23,
+            "total": {
+              "source_bytes": 2823,
+              "source_calls": 198
+            },
+            "viewport": {
+              "source_bytes": 124,
+              "source_calls": 12
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3671,
+              "source_calls": 248
+            },
+            "distance_to_eof": 0,
+            "event": "resize",
+            "lookbehind_bytes": 495,
+            "microseconds": 501,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3862,
+              "source_calls": 264
+            },
+            "viewport": {
+              "source_bytes": 191,
+              "source_calls": 16
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3690,
+              "source_calls": 248
+            },
+            "distance_to_eof": 3,
+            "event": "up",
+            "lookbehind_bytes": 495,
+            "microseconds": 478,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3904,
+              "source_calls": 266
+            },
+            "viewport": {
+              "source_bytes": 214,
+              "source_calls": 18
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3684,
+              "source_calls": 248
+            },
+            "distance_to_eof": 2,
+            "event": "down",
+            "lookbehind_bytes": 495,
+            "microseconds": 497,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3895,
+              "source_calls": 266
+            },
+            "viewport": {
+              "source_bytes": 206,
+              "source_calls": 17
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3700,
+              "source_calls": 248
+            },
+            "distance_to_eof": 5,
+            "event": "up",
+            "lookbehind_bytes": 495,
+            "microseconds": 1064,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3929,
+              "source_calls": 267
+            },
+            "viewport": {
+              "source_bytes": 229,
+              "source_calls": 19
+            }
+          },
+          {
+            "context": {
+              "source_bytes": 3695,
+              "source_calls": 248
+            },
+            "distance_to_eof": 4,
+            "event": "down",
+            "lookbehind_bytes": 495,
+            "microseconds": 1427,
+            "rows": 33,
+            "total": {
+              "source_bytes": 3923,
+              "source_calls": 267
+            },
+            "viewport": {
+              "source_bytes": 221,
+              "source_calls": 18
+            }
+          }
+        ],
+        "parser": {
+          "source_bytes": 4,
+          "source_calls": 1
+        },
+        "reference_step": {
+          "source_bytes": 65536,
+          "source_calls": 1
+        }
+      },
+      "browse_first_and_last_viewports": {
+        "microseconds": 251,
+        "source_bytes": 131072,
+        "source_calls": 2
+      },
+      "logical_bytes": 67108864,
+      "one_search_step": {
+        "microseconds": 1522,
+        "progress": "pending",
+        "source_bytes": 65536,
+        "source_calls": 1
+      },
+      "open": {
+        "microseconds": 155,
+        "source_bytes": 0,
+        "source_calls": 0
+      }
+    }
+  }
+}

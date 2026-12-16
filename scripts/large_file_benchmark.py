@@ -16,7 +16,10 @@ import tempfile
 import threading
 import time
 
-from pty_smoke import ESC, F5, F7, F10, HEIGHT, PAGE_DOWN, PAGE_UP, SHIFT_F7, WIDTH, PtySession
+from pty_smoke import (
+    DOWN, ESC, F2, F3, F4, F5, F7, F10, HEIGHT, PAGE_DOWN, PAGE_UP,
+    SHIFT_F7, UP, WIDTH, PtySession,
+)
 from pty_smoke import bracketed_paste, save_high_offset_block_transfers
 from terminal_screen import TerminalScreen
 
@@ -204,6 +207,47 @@ def create_fixture(path: Path, length: int, *, sparse: bool) -> dict[str, object
     }
 
 
+def measure_decode(session: PtySession, length: int) -> dict[str, object]:
+    """Measure completed PTY actions, including a redraw at the last byte."""
+    end = length - 1
+    address = f"{end:08X}" if end <= 0xFFFF_FFFF else f"{end >> 32:08X}`{end & 0xFFFF_FFFF:08X}"
+    timings: dict[str, list[float]] = {}
+
+    def record(action: str, started: float) -> None:
+        timings.setdefault(action, []).append(round(time.monotonic() - started, 6))
+
+    started = time.monotonic()
+    session.send(F4 + F3, "Enter Decode", expect_output=b"a32")
+    record("enter", started)
+    started = time.monotonic()
+    session.send(F5 + f"{end:X}\r".encode(), "Decode the last file byte")
+    session.wait_until(
+        lambda lines, _: "a32" in lines[0] and address in lines[0],
+        "Decode missed the last byte",
+    )
+    record("goto", started)
+    for name, key in [("page_up", PAGE_UP), ("page_down", PAGE_DOWN)]:
+        started = time.monotonic()
+        session.send(key, f"Decode {name}")
+        record(name, started)
+    for width, height in [(100, 35), (WIDTH, HEIGHT)]:
+        started = time.monotonic()
+        session.resize(width, height)
+        record("resize", started)
+    # Anchor the short row again after the page movement.
+    session.send(F5 + f"{end:X}\r".encode(), "Return to the final Decode row")
+    for name, key in [("up", UP), ("down", DOWN)] * 4:
+        started = time.monotonic()
+        session.send(key, f"Decode {name} at EOF")
+        record(name, started)
+    session.wait_until(
+        lambda lines, _: "a32" in lines[0] and address in lines[0],
+        "Decode lost the last byte after resize and repeated movement",
+    )
+    session.send(F4 + F2, "Restore Hex before searching")
+    return {"last_offset": end, "timings_seconds": timings}
+
+
 def measure_interaction(
     binary: Path, directory: Path, *, length: int, sparse: bool
 ) -> dict[str, object]:
@@ -239,6 +283,7 @@ def measure_interaction(
             session.send(key, label)
             viewport.append(time.monotonic() - started)
 
+        decode = measure_decode(session, length)
         session.send(F5 + b"0\r", "Return to the first byte")
         session.send(F7, "Open a no-hit search", expect_output=b"ASCII")
         output_start = len(session.output)
@@ -273,6 +318,7 @@ def measure_interaction(
         "startup_seconds": round(startup, 6),
         "goto_seconds": round(goto, 6),
         "high_offset": high_offset,
+        "decode": decode,
         "viewport_seconds": [round(value, 6) for value in viewport],
         "viewport_max_seconds": round(max(viewport), 6),
         "search_progress_seconds": round(search_progress, 6),
@@ -398,6 +444,22 @@ def violations(report: dict[str, object], budgets: dict[str, object]) -> list[st
                 failures.append(
                     f"{name}.{metric}={measured} exceeds {limit}"
                 )
+        decode = measurement.get("decode")
+        samples = decode.get("timings_seconds") if isinstance(decode, dict) else None
+        for action, count in [
+            ("enter", 1), ("goto", 1), ("page_up", 1), ("page_down", 1),
+            ("resize", 2), ("up", 4), ("down", 4),
+        ]:
+            values = samples.get(action) if isinstance(samples, dict) else None
+            limit = budgets.get("goto_seconds" if action == "goto" else "viewport_seconds")
+            if (
+                not isinstance(values, list) or len(values) != count
+                or not isinstance(limit, (int, float))
+                or not all(isinstance(value, (int, float)) and 0 <= value for value in values)
+            ):
+                failures.append(f"{name}.decode.{action} measurements or budget are missing")
+            elif max(values) > limit:
+                failures.append(f"{name}.decode.{action}={max(values)} exceeds {limit}")
     repetitive = interactions.get("repetitive_search")
     timings = repetitive.get("timings") if isinstance(repetitive, dict) else None
     for name in ("masked_hex", "utf16le_text"):
@@ -451,6 +513,10 @@ def run(options: argparse.Namespace) -> dict[str, object]:
     core = json.loads(options.core_report.read_text())
     if core.get("passed") is not True:
         raise RuntimeError("instrumented source budget did not pass")
+    for size in ("small", "large"):
+        analysis = core.get(size, {}).get("analysis", {})
+        if not all(analysis.get(stage) for stage in ("parser", "decode", "reference_step")):
+            raise RuntimeError(f"missing {size} analysis counters, regenerate the core report")
     root = options.workspace or Path(tempfile.mkdtemp(prefix="hiewbie-large-file-", dir="/tmp"))
     owned = options.workspace is None
     root.mkdir(parents=True, exist_ok=True)

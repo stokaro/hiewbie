@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression checks for the reproducible large-file resource benchmark."""
 
+import argparse
 import pathlib
 import tempfile
 import unittest
@@ -36,6 +37,10 @@ class LargeFileBenchmarkTests(unittest.TestCase):
                     "startup_seconds": 2.0,
                     "goto_seconds": 2.0,
                     "viewport_max_seconds": 2.0,
+                    "decode": {"timings_seconds": {
+                        "enter": [0.1], "goto": [0.2], "page_up": [0.2], "page_down": [0.1],
+                        "resize": [0.3, 0.1], "up": [0.2] * 4, "down": [0.1, 0.2, 0.1, 1.1],
+                    }},
                     "search_progress_seconds": 2.0,
                     "cancel_seconds": 2.0,
                 }
@@ -70,11 +75,20 @@ class LargeFileBenchmarkTests(unittest.TestCase):
 
         failures = benchmark.violations(report, budgets)
 
-        self.assertEqual(len(failures), 14)
+        self.assertEqual(len(failures), 16)
+        self.assertTrue(any("dense.decode.down" in item for item in failures))
+        report["interactions"]["dense"]["decode"]["timings_seconds"]["resize"].pop()
+        self.assertTrue(any("dense.decode.resize" in item for item in benchmark.violations(report, budgets)))
         self.assertTrue(any("sparse.startup_seconds" in item for item in failures))
         self.assertTrue(any("repetitive_search.masked_hex.cancel_seconds" in item for item in failures))
         self.assertTrue(any("transfer.copy" in item for item in failures))
         self.assertTrue(any("peak descendant RSS" in item for item in failures))
+
+    def test_old_core_report_cannot_qualify_decode(self):
+        report = self.root / "core.json"
+        report.write_text('{"passed": true, "small": {}, "large": {}}')
+        with self.assertRaisesRegex(RuntimeError, "missing small analysis"):
+            benchmark.run(argparse.Namespace(tier="fast", core_report=report))
 
     def test_missing_measurements_fail_closed(self):
         self.assertEqual(
