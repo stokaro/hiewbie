@@ -2579,6 +2579,9 @@ mod tests {
             .expect("the module choices are visible");
         let prompt_column = row_text(prompt_row).find("Do set entrypoint").unwrap();
         assert_eq!(buffer[(prompt_column as u16, prompt_row)].bg, Color::Red);
+        assert_eq!(buffer[(20, prompt_row)].bg, Color::Red);
+        assert_ne!(buffer[(10, prompt_row)].bg, Color::Red);
+        assert_ne!(buffer[(70, prompt_row)].bg, Color::Red);
         assert!(!(1..24).any(|y| row_text(y).contains("Enter | Esc")));
     }
 
