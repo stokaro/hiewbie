@@ -76,7 +76,8 @@ working directory. Each dialog's regressions cover its Enter action.
 | Strings Goto | returns to Strings list | no effect |
 | Strings filter | returns to Strings list | no effect |
 | Strings store path | returns to Strings list | no effect |
-| Strings store history | returns to Strings store path | no effect |
+| Strings store prefilled path | returns to Strings list | edits the field |
+| Strings store history | returns to Strings store prefilled path | no effect |
 | Save screen | closes | no effect |
 | Crypt program | closes | changes the panel |
 | Crypt preview | returns to Crypt program | no effect |

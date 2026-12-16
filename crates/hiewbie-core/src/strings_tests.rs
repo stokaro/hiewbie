@@ -829,6 +829,41 @@ fn hiew_store_matches_the_windows_fixture_exactly() {
 }
 
 #[test]
+fn hiew_store_keeps_offsets_and_terminators_across_the_read_boundary() {
+    for offset in [0xffff, 0x10000, 0x10001] {
+        let mut source = vec![0; offset + 14];
+        source[..4].copy_from_slice(b"HEAD");
+        source[offset..offset + 4].copy_from_slice(b"TAIL");
+        let mut editor = memory(&source);
+        let request = StringRequest {
+            encoding: StringEncoding::Hiew(HiewStringType::AsciiAndUnicode),
+            ..StringRequest::default()
+        };
+        editor.start_strings(&request).unwrap();
+        assert_eq!(page(&mut editor, MAX_READ_BYTES), StringProgress::Complete);
+        assert_eq!(
+            hits(&editor),
+            [(0, 4, 4, "HEAD"), (offset as u64, 4, 4, "TAIL")]
+        );
+        let expected = format!(" 00000000: HEAD\x07\r\n {offset:08X}: TAIL\x07\r\n");
+        for budget in [113, MAX_READ_BYTES] {
+            assert_eq!(stored(&mut editor, budget), expected.as_bytes());
+        }
+        let mut clipped = request.clone();
+        clipped.scope = StringScope::Range(FileRange {
+            offset: FileOffset::new(offset as u64),
+            len: 4,
+        });
+        editor.start_strings(&clipped).unwrap();
+        assert_eq!(
+            stored(&mut editor, 3),
+            format!(" {offset:08X}: TAIL\r\n").as_bytes()
+        );
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
 fn hiew_store_caps_long_rows_and_writes_the_full_filtered_collection() {
     let mut bytes = vec![0; 0x6000];
     for (index, length) in [1022, 1023, 1024, 1025, 2000].into_iter().enumerate() {

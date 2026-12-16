@@ -893,10 +893,22 @@ fn utilities(output: &mut String) {
     type_text(&mut app, "strings-output.txt");
     app.complete_strings_store(2);
     key(&mut app, KeyCode::F(10));
+    let prefill = observe(
+        output,
+        &mut app,
+        "Strings store prefilled path",
+        "H10, H22",
+        1,
+    );
+    assert!(prefill.contains("strings-output.txt"));
     key(&mut app, KeyCode::PageDown);
     let history = observe(output, &mut app, "Strings store history", "H10, H22", 1);
     assert!(history.contains("strings-output.txt"));
     key(&mut app, KeyCode::Esc);
+    assert_eq!(
+        app.strings_store_path().unwrap().as_os_str(),
+        "strings-output.txt"
+    );
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
 

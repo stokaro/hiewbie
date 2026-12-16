@@ -8996,6 +8996,61 @@ try {
     }
     console.log("PASS: Chromium followed complete flat x86-32 sources and declined sources crossing the address limit.");
 
+    {
+        const fixture = join(directory, "strings-pages.bin");
+        const original = Buffer.alloc(0x10008);
+        for (let i = 0; i < 519; i++) original.write(`HIT${String(i).padStart(4, "0")}`, i * 8, "ascii");
+        original.write("HIT0519", 0x10000, "ascii");
+        await writeFile(fixture, original);
+        await selectFile("#file", fixture);
+        await mode("Hex");
+        await runNamed("block.select-file-range", '{"offset":4096,"length":61448}');
+        await runMenuAction("Analyze", "tools.strings");
+        const scope = 'select[aria-label="String collection scope"]';
+        const encoding = 'select[aria-label="String encoding"]';
+        const list = 'select[aria-label="Collected strings"]';
+        const last = "0000000000010000+7";
+        await poll("the scoped Unicode and ASCII list", async () =>
+            (await text("#dialog-title")) === "Strings" && (await text("#dialog-form")).includes("Collection complete"));
+        const listState = () => evaluate(`(() => {
+            const rows = document.querySelector(${JSON.stringify(list)});
+            return [document.querySelector(${JSON.stringify(scope)}).value,
+                document.querySelector(${JSON.stringify(encoding)}).value, rows.options.length,
+                rows.selectedIndex, rows.options[rows.selectedIndex]?.textContent,
+                document.querySelectorAll('#dialog-form input[type="text"]')[1].value];
+        })()`);
+        assert.deepEqual((await listState()).slice(0, 4), ["selection", "A01", 8, 0]);
+        await evaluate(`(() => {
+            document.querySelector(${JSON.stringify(scope)}).value = "file";
+            document.querySelector(${JSON.stringify(encoding)}).value = "A--";
+            document.querySelectorAll('#dialog-form input[type="text"]')[1].value = "HIT*";
+        })()`);
+        await clickFormButton("Collect");
+        await poll("512 filtered hits", async () => (await text("#dialog-form")).includes("Page cap reached"));
+        assert.deepEqual((await listState()).slice(0, 4), ["file", "A--", 512, 0]);
+        await clickFormButton("Next page");
+        await poll("eight remaining hits", async () =>
+            (await text("#dialog-form")).includes("page 2") && (await text(list)).includes(last));
+        await evaluate(`document.querySelector(${JSON.stringify(list)}).selectedIndex = 7`);
+        const before = await listState();
+        assert.deepEqual(before.slice(0, 4), ["file", "A--", 8, 7]);
+        assert.match(before[4], /0000000000010000\+7.*ASCII.*HIT0519/);
+        assert.equal(before[5], "HIT*");
+        await clickFormButton("Open byte span");
+        await waitPosition("0000000000010000");
+        await key("Backspace");
+        await poll("restored filtered second page", async () =>
+            (await text("#dialog-title")) === "Strings" && (await text("#dialog-form")).includes("page 2"));
+        assert.deepEqual(await listState(), before);
+        await clickFormButton("Previous page");
+        await poll("first page after navigating back", async () =>
+            (await text("#dialog-form")).includes("Page cap reached") && (await text(list)).includes("HIT0000"));
+        await key("Escape");
+        await poll("dismissed Strings", () => evaluate('document.querySelector("#popup").hidden'));
+        assert.deepEqual(await readFile(fixture), original);
+        console.log("PASS: Chromium restored the filter, encoding, page and selection after following hit 520 at byte 65536.");
+    }
+
     const stringsFixture = join(directory, "strings-and-reference.bin");
     const stringsBytes = Buffer.alloc(0x60);
     Buffer.from("E91B000000", "hex").copy(stringsBytes, 0);
