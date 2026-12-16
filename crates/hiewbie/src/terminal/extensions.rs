@@ -676,28 +676,34 @@ impl Results {
             .unwrap_or(0)
     }
 
-    fn finding_action_hint(&self) -> String {
-        let mut hint = String::new();
+    fn finish_hint(&self, mut hint: String) -> String {
+        let mut append = |label: &str| {
+            if !hint.is_empty() {
+                hint.push_str(" | ");
+            }
+            hint.push_str(label);
+        };
         if self.finding_actions.can_mark {
-            hint.push_str(if self.finding_actions.marked {
-                " | F3 Clear"
+            append(if self.finding_actions.marked {
+                "F3 Clear"
             } else {
-                " | F3 Mark"
+                "F3 Mark"
             });
         }
         if self.finding_actions.can_keep {
-            hint.push_str(if self.finding_actions.kept {
-                " | F4 Remove"
+            append(if self.finding_actions.kept {
+                "F4 Remove"
             } else {
-                " | F4 Keep"
+                "F4 Keep"
             });
         }
+        append("Esc returns");
         hint
     }
 
     fn footer_hint(&self) -> String {
         let derived = self.derived_summary();
-        let mut hint = if self.findings.is_empty() {
+        let hint = if self.findings.is_empty() {
             derived.map_or_else(String::new, |derived| format!("F2 saves {derived}"))
         } else {
             format!(
@@ -715,12 +721,7 @@ impl Results {
                 },
             )
         };
-        hint.push_str(&self.finding_action_hint());
-        if !hint.is_empty() {
-            hint.push_str(" | ");
-        }
-        hint.push_str("Esc returns");
-        hint
+        self.finish_hint(hint)
     }
 }
 
@@ -1130,7 +1131,6 @@ impl ExtensionPicker {
             } else {
                 " | Tab Findings"
             };
-            let finding_actions = results.finding_action_hint();
             let action = match results.view.get(results.view_selected) {
                 Some(ViewRow {
                     command: Some(command),
@@ -1149,7 +1149,7 @@ impl ExtensionPicker {
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                format!("Enter {action}{save}{tab}{finding_actions} | Esc returns"),
+                results.finish_hint(format!("Enter {action}{save}{tab}")),
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(

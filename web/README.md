@@ -461,8 +461,12 @@ slice at a time, so Escape cancels them. Data-only operations and key maps do
 not start a plugin instance. Text descriptors and bare `.wasm` files are not
 installable extensions. Choosing a finding jumps to it with a return position, and
 **F3 Mark in views** underlines the findings in Hex and Code until the
-document changes. The
-analysis reads at most 64 KiB. A module whose manifest declares
+document changes. **F4 Keep in Names** adds them to the annotations.
+For a report without findings, **F3 Clear marks** and **F4 Remove from Names**
+appear only for earlier marks or entries belonging to that extension.
+The shortcuts activate the corresponding buttons. Help, Esc, Save, and Copy
+remain available when applicable. The analysis reads at most 64 KiB.
+A module whose manifest declares
 `capability=edit` may propose bytes: the panel shows what changes, **Apply**
 stages them as one undoable edit, and Esc discards them. **Allow** and
 **Deny** decide until the page reloads; **Always** and **Never** save the

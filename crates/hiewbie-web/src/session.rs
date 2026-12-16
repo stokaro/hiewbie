@@ -6772,7 +6772,19 @@ mod tests {
 
     #[test]
     fn browser_empty_results_only_offer_cleanup_for_the_same_extension() {
+        use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
         let mut session = session_with_plugin();
+        session
+            .editor
+            .dispatch(Command::SetAnnotationText {
+                id: None,
+                domain: AnnotationDomain::File,
+                kind: TextAnnotation::Name,
+                text: AnnotationText::new("mine").unwrap(),
+            })
+            .unwrap();
+        let original = session.editor.annotations().entries().to_vec();
         session
             .editor
             .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
@@ -6799,12 +6811,19 @@ mod tests {
         assert!(results.rows.is_empty());
         assert!(results.marked && results.kept && results.mark_available && results.keep_available);
 
-        session.request(Request::ExtensionMark { ticket });
         session.request(Request::ExtensionKeep { ticket });
+        assert_eq!(session.editor.annotations().entries(), original);
+        let remaining = session.frame().extension_results.unwrap();
+        assert!(remaining.marked && remaining.mark_available);
+        assert!(!remaining.kept && !remaining.keep_available);
+        session.request(Request::ExtensionKeep { ticket });
+        assert!(session.frame().request_failed);
+        session.request(Request::ExtensionMark { ticket });
         let results = session.frame().extension_results.unwrap();
         assert!(
             !results.marked && !results.kept && !results.mark_available && !results.keep_available
         );
+        assert_eq!(session.editor.annotations().entries(), original);
     }
 
     #[test]
@@ -6868,6 +6887,37 @@ mod tests {
         assert!(!marked(&session, 0x38) && !frame.extension_follow_pending);
         session.request(Request::ExtensionFollow { index: 0 });
         assert!(session.frame().request_failed);
+    }
+
+    #[test]
+    fn browser_review_blocks_finding_actions_until_the_report_is_visible() {
+        let mut session = Session::new(MemorySource::new(padding_sample()));
+        let ticket = propose_in_browser(&mut session, "hex");
+        let review = session.frame().extension_results.unwrap();
+        assert!(review.proposal.is_some() && !review.rows.is_empty());
+        for request in [
+            Request::ExtensionMark { ticket },
+            Request::ExtensionKeep { ticket },
+        ] {
+            session.request(request);
+            assert!(session.frame().request_failed);
+        }
+        assert!(!review.mark_available && !review.keep_available);
+        assert!(session.editor.extension_marks_owner().is_none());
+        assert!(session.editor.annotations().entries().is_empty());
+        session.request(Request::ExtensionDiscard {
+            ticket,
+            session: false,
+            save: false,
+        });
+        let report = session.frame().extension_results.unwrap();
+        assert!(report.mark_available && report.keep_available);
+        session.request(Request::ExtensionMark { ticket });
+        session.request(Request::ExtensionKeep { ticket });
+        let report = session.frame().extension_results.unwrap();
+        assert!(report.marked && report.kept);
+        assert_eq!(browser_bytes(&mut session), padding_sample());
+        assert!(!session.dirty());
     }
 
     #[test]
@@ -7721,6 +7771,30 @@ mod tests {
         };
 
         let (mut session, ticket) = running();
+        // Even earlier ownership cannot activate cleanup over a live report.
+        let prior = hiewbie_core::ExtensionMark {
+            range: hiewbie_core::formats::FileRange {
+                offset: FileOffset::new(0),
+                len: 1,
+            },
+            label: "previous".into(),
+            is_name: false,
+            color: None,
+        };
+        let revision = session.editor.document().revision().unwrap();
+        session
+            .editor
+            .set_extension_marks("entropy-map", revision.clone(), vec![prior.clone()])
+            .unwrap();
+        session
+            .editor
+            .toggle_extension_findings("entropy-map", revision, vec![prior])
+            .unwrap();
+        let live = session.frame().extension_results.unwrap();
+        assert!(live.marked && live.kept);
+        assert!(!live.mark_available && !live.keep_available);
+        session.request(Request::ExtensionMark { ticket });
+        session.request(Request::ExtensionKeep { ticket });
         // The run owns the session, so its rows do nothing yet.
         session.request(Request::ExtensionViewRow {
             ticket,
@@ -7733,6 +7807,7 @@ mod tests {
         assert!(frame.extension_run.is_none());
         let results = frame.extension_results.unwrap();
         assert!(!results.live && !results.interactive);
+        assert!(results.marked && results.kept && results.mark_available && results.keep_available);
         assert_eq!(results.summary, "Not complete");
         assert!((2..128).contains(&results.view.len()));
         session.request(Request::ExtensionViewRow {

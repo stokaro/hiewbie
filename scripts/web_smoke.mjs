@@ -4111,6 +4111,8 @@ try {
     assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
         .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    const findingButtons = () => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .map((button) => button.textContent).filter((label) => /^F[34] /.test(label))`);
     // Both buttons and their keyboard equivalents share the same actions.
     // F3 underlines the findings in the view; the file stays clean.
     await clickFormButton("F3 Mark in views");
@@ -4145,12 +4147,18 @@ try {
         const dialog = await text("#dialog-form");
         return dialog.includes("F3 Clear marks") && dialog.includes("F4 Remove from Names");
     });
+    // Modified keys must never fall through to the plain cleanup actions.
+    assert.equal(await key("F3", false, false, true), true);
+    assert.equal(await key("F4", true), true);
+    assert.deepEqual(await findingButtons(), ["F3 Clear marks", "F4 Remove from Names"]);
     await key("F3");
     await waitStatus("Marks cleared");
+    assert.deepEqual(await findingButtons(), ["F4 Remove from Names"]);
+    assert.equal(await key("F3"), true);
     await clickFormButton("F4 Remove from Names");
     await waitStatus("Removed 2 comments");
-    assert(!((await text("#dialog-form")).includes("F3 Mark in views")));
-    assert(!((await text("#dialog-form")).includes("F4 Keep in Names")));
+    assert.deepEqual(await findingButtons(), []);
+    assert.equal(await key("F4"), true);
     await key("Escape");
     await poll("the closed empty rerun", () => evaluate('document.querySelector("#popup").hidden'));
     await loadPlugin("spin.hxe");
@@ -4201,13 +4209,15 @@ try {
     assert.equal(await evaluate("document.activeElement.textContent.trim()"), "+ DOS header");
     await cdpKey("Enter", "Enter", 0, "\r");
     await poll("the unfolded section", async () => (await firstRow()) === "- DOS header");
-    // The function keys that the manifest names are buttons as well. F5 does not
-    // reload the page, and a key that changes nothing says why.
+    // The module's keys and the editor's finding actions share one set of
+    // button bindings. F5 folds the view and a disabled key explains why.
     const actionButtons = () => evaluate(`[...document.querySelectorAll("#dialog-form [data-extension-key]")]
         .map((button) => [button.textContent, button.title, button.disabled])`);
     assert.deepEqual(await actionButtons(), [
         ["F5 Fold", "Fold both sections", false],
         ["F6 Unfold", "Both sections are unfolded", true],
+        ["F3 Mark in views", "Underline the findings in the views until the document changes", false],
+        ["F4 Keep in Names", "Add the findings to Names", false],
     ]);
     await cdpKey("F6", "F6", 0);
     await waitStatus("Both sections are unfolded");
@@ -4506,8 +4516,9 @@ try {
     await runNamed("extension.copy-as-c.copy-as-c");
     await poll("the output results", async () =>
         (await text("#dialog-title")) === "Extensions · Block as a C array");
-    assert(!((await text("#dialog-form")).includes("F3 Mark in views")));
-    assert(!((await text("#dialog-form")).includes("F4 Keep in Names")));
+    assert.deepEqual(await findingButtons(), []);
+    assert.equal(await key("F3"), true);
+    assert.equal(await key("F4"), true);
     const outputControl = () => evaluate(`(() => {
         const control = document.querySelector("#dialog-form .extension-output");
         return { tag: control.tagName, text: control.textContent, name: control.download };
@@ -4590,6 +4601,9 @@ try {
     for (const name of ["block-sum.hxe"]) {
         await writeFile(join(pluginDirectory, name), await readFile(join(choiceExample, name)));
     }
+    const sumFixture = join(directory, "checksum.txt");
+    await writeFile(sumFixture, "123456789");
+    await selectFile("#file", sumFixture);
     await loadPlugin("block-sum.hxe");
     await waitStatus("Extension registered");
     await openApplicationMenu("Tools");
@@ -4597,8 +4611,11 @@ try {
         .getAttribute("aria-disabled")`), "true");
     await key("Escape");
     await runNamed("view.set-mode", '{"mode":"hex"}');
-    assert.equal(await runNamed("block.select-file-range", '{"offset":8,"length":2}'), "completed",
-        await text("#dialog-form"));
+    for (const offset of ["0", "8"]) {
+        await goto(offset);
+        await key("*");
+    }
+    await waitStatus("Block marked");
     const waitChoice = async (chosen) => {
         await poll("the list of the form", () => evaluate(
             `document.querySelector("#dialog-form label select")?.value === ${JSON.stringify(chosen)}`));
@@ -4612,15 +4629,17 @@ try {
         document.querySelector("#dialog-form button[type=submit]").click();
     })()`);
     await poll("the result for the choice", async () =>
-        (await text("#dialog-form")).includes("Sum of bytes: 00000010"));
+        (await text("#dialog-form")).includes("Sum of bytes: 000001DD"));
     const checksumResults = await text("#dialog-form");
-    assert(!checksumResults.includes("F3 Mark in views"));
-    assert(!checksumResults.includes("F4 Keep in Names"));
-    await key("F3");
-    await key("F4");
-    const unchangedChecksumResults = await text("#dialog-form");
-    assert(!unchangedChecksumResults.includes("F3 Clear marks"));
-    assert(!unchangedChecksumResults.includes("F4 Remove from Names"));
+    assert.deepEqual(await findingButtons(), []);
+    assert.equal(await key("F3"), true);
+    assert.equal(await key("F4"), true);
+    await clickFormButton("F1 Help");
+    await poll("checksum result Help", async () =>
+        (await text("#dialog-title")) === "Help · Checksum of the block 1.0.0");
+    await key("Escape");
+    await poll("the unchanged summary after Help", async () =>
+        (await text("#dialog-form")) === checksumResults);
     await key("Escape");
     await poll("the closed checksum", () => evaluate('document.querySelector("#popup").hidden'));
     await openContext(await cellPoint(8));
@@ -4641,8 +4660,8 @@ try {
         .find((control) => control.textContent === "Cancel").click()`);
     await key("Escape");
     await poll("the closed choice", () => evaluate('document.querySelector("#popup").hidden'));
-    assert.deepEqual(await readFile(addressFixture), addresses);
-    console.log("PASS: Chromium offered the listed values of a Wasm module.");
+    assert.equal(await readFile(sumFixture, "utf8"), "123456789");
+    console.log("PASS: Chromium kept a checksum summary and Help available without Mark or Keep actions.");
 
     // One module calls the service of another one in the same session.
     for (const name of ["base64-text", "base64-decoder"]) {

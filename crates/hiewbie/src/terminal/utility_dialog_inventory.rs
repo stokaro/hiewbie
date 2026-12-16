@@ -213,7 +213,7 @@ fn extension_prompts(output: &mut String) {
         include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.hxe"),
     )
     .unwrap();
-    let mut app = ui(b"ABCD");
+    let mut app = ui(b"\x10\x00\x40\x00ABCD");
     control(&mut app, KeyCode::Char('n'));
     key(&mut app, KeyCode::F(2));
     app.paste(
@@ -226,6 +226,28 @@ fn extension_prompts(output: &mut String) {
     key(&mut app, KeyCode::Enter);
     key(&mut app, KeyCode::Enter);
     assert!(observe(output, &mut app, "Extension values", "H10, H24", 1).contains("needs values"));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.run_pending_extension());
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::F(4));
+    key(&mut app, KeyCode::Esc);
+
+    // Rerun past the only matching dword. Each prior result can be removed once.
+    app.dispatch(Command::Goto(FileOffset::new(4)));
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.run_pending_extension());
+    assert!(
+        observe(output, &mut app, "Empty extension rerun", "H24", 1)
+            .contains("F3 Clear | F4 Remove | Esc returns")
+    );
+    key(&mut app, KeyCode::F(3));
+    assert!(
+        observe(output, &mut app, "Empty rerun with kept entries", "H24", 1)
+            .contains("F4 Remove | Esc returns")
+    );
+    key(&mut app, KeyCode::F(4));
+    observe(output, &mut app, "Extension summary only", "H24", 1);
 }
 
 fn save_decisions(output: &mut String) {
