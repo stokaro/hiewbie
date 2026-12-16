@@ -88,6 +88,68 @@ function keys.
 | A versioned record for each cell of the matrix | The reports above and the [matrix](../adr/0002-terminal-input.md#terminal-application-and-runtime-evidence). A report names the application and its version, the system, the machine, the commit and the SHA-256 of the editor |
 | A replay instead of steps by hand | `scripts/macos_terminal_smoke.py`, `scripts/kitty_terminal_smoke.py` and `scripts/windows_terminal_smoke.ps1`, run by the jobs |
 
+## Contextual key checks for #665
+
+At [698d2c45](https://github.com/stokaro/hiewbie/commit/698d2c45c2397be11735afe4a608049396917d42),
+the following checks passed on macOS arm64 with generated input. These are
+candidate results. The [8.63 observations](../reference/hiew-8.63.md#differential-scenario-inventory)
+and the [physical-input question](../reference/hiew-8.63.md#unresolved-reference-questions)
+remain separate.
+
+The [document table](../reference/native-document-functions.md) gives every
+modifier layer, command ID or native action, and availability reason. The
+[contract replay](../reference/native-contract-bindings.md) exercises the
+initial bindings on a generated PE32+ image starting at 200h. The
+[dialog table](../reference/native-dialog-functions.md) identifies the
+local handler and Help alias. In the table below a dash means there is no
+binding in that layer. The file is writable.
+
+| Receiving state | F2 | F3 | F9 |
+| --- | --- | --- | --- |
+| Text view | Wrap toggle | — | Files |
+| Hex or Code view, no mark or still marking | Export unavailable | Begin edit | Files |
+| Hex or Code view, mark complete | Export block | Begin edit | Files |
+| Text or Hex edit | — | Restore current byte | Save |
+| Code edit | Assembler | Restore current byte | Save |
+| Text Search | Direction | Case | — |
+| Base list, Base value or Goto draft | — | — | — |
+| Integer bits | Invert | Undo local change | Apply to pending edit |
+| Names list | Save annotations | Bookmark | — |
+| Pending patch review | Export patch | — | — |
+| Save Copy As, checkpoint, staging or replacement | — | — | — |
+| Device write recovery | — | — | Retry reconciliation |
+
+- `document_help_runs_the_same_action_as_each_function_key` compares direct
+  input with the layer menu and applicable Help rows, including the resulting
+  screen, action, cursor, selection, editing state, generation, dirty flag and
+  bytes. `document_editor_commands_match_headless_replay` checks portable editor
+  commands with the same fixture. Dialog-local operations stay in the dialog.
+- `native_dialog_function_inventory_matches_rendered_bindings` checks Ctrl in
+  the Base list and value field, and Shift in Search Files, Names and patch
+  review at 100×30. Modified F9 leaves the entire state intact. Both release
+  and focus reset restore the ordinary footer. F1 opens contextual Help and
+  Escape restores the original cells and caret. The [ordinary-key replay](../reference/native-dialog-ordinary-keys.md)
+  also checks Escape and Backspace with the modifier down, then plain Escape
+  after release. `device_save_panels_own_commands_and_keep_reconciliation_explicit`
+  covers Retry independently of ordinary document Save.
+- `kitty_modal_modifiers` in [the PTY suite](../../scripts/pty_smoke.py)
+  sends the corresponding enhanced key and focus reports at 80×25. It
+  opens Help after each reset, checks the draft and caret, and checks that
+  the original 1,024 bytes and modification time survive through patch
+  review. The one document save changes the first two bytes from
+  `00 01` to `44 A1`. The next shell command must run after exit.
+  The same run passed `kitty_modified_dialog_escape`, `kitty_modifier_help`,
+  `modifier_help`, `terminal_application_keys`, `terminal_key_report` and
+  `inherited_private_modes`.
+
+[Issue #665](https://github.com/stokaro/hiewbie/issues/665) still needs
+physical keys and focus changes in Windows Terminal, Terminal.app and iTerm2.
+Compare interception, release and the next ordinary key in document, edit and
+modal states. Injected input cannot establish which chords reach the terminal
+from a physical keyboard. [Issue #666](https://github.com/stokaro/hiewbie/issues/666)
+tracks the remaining comparison of intercepted shortcuts with menu, catalog
+and macro routes.
+
 ## Not covered
 
 - Nothing was measured with a physical keyboard. System Events and `SendInput` put keys

@@ -53,6 +53,9 @@ pub(super) fn observe(
     });
     // The Help check restores the state, so key probes skip it to save time.
     if KEY_PROBE.with_borrow(Option::is_none) {
+        if !app.held_modifiers.is_empty() {
+            check_modifier_reset(app, context);
+        }
         check_help_fallback(app, context);
     }
     if PASTE_PROBE.get() && app.has_input_caret() {
@@ -118,6 +121,55 @@ fn overlay_open(app: &Ui<MemorySource>) -> bool {
         || app.editor.is_searching()
 }
 
+/// These five dialogs have no modified F9 action. A held key must never
+/// start a document save or disturb the field when the layer changes.
+fn check_modifier_reset(app: &mut Ui<MemorySource>, context: &str) {
+    let held = app.held_modifiers;
+    let snapshot = |app: &mut Ui<MemorySource>| {
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        (
+            terminal.backend().buffer().clone(),
+            terminal.get_cursor_position().unwrap(),
+            app.has_input_caret(),
+            app.editor.cursor(),
+            app.editor.block_selection(),
+            app.editor.document().generation(),
+            app.editor.document().is_dirty(),
+            bytes(app),
+        )
+    };
+    let active = snapshot(app);
+    app.update_held_modifiers(KeyModifiers::NONE, false);
+    let ordinary = snapshot(app);
+    for focus_lost in [false, true] {
+        app.update_held_modifiers(held, true);
+        let action = app.key(KeyEvent::new(KeyCode::F(9), held));
+        assert!(
+            matches!(action, UiAction::Continue),
+            "{context}: {action:?}"
+        );
+        assert_eq!(snapshot(app), active, "{context}: modified F9");
+        if focus_lost {
+            app.clear_held_modifiers();
+        } else {
+            app.update_held_modifiers(KeyModifiers::NONE, false);
+        }
+        assert_eq!(
+            snapshot(app),
+            ordinary,
+            "{context}: focus loss {focus_lost}"
+        );
+        // An ordinary Help key must reach this dialog, even after focus loss.
+        key(app, KeyCode::F(1));
+        assert!(app.active_help().is_some(), "{context}: no Help");
+        key(app, KeyCode::Esc);
+        assert_eq!(snapshot(app), ordinary, "{context}: return from Help");
+    }
+    app.update_held_modifiers(held, true);
+    assert_eq!(snapshot(app), active, "{context}: restored modifier");
+}
+
 fn ordinary_key_effect(
     app: &mut Ui<MemorySource>,
     code: KeyCode,
@@ -135,10 +187,6 @@ fn ordinary_key_effect(
             "save worker ignores it".to_owned()
         };
     }
-    // With a modifier held, any key arrives with that modifier.
-    if !app.held_modifiers.is_empty() {
-        return "not probed: modifier held".to_owned();
-    }
     let recovery = matches!(app.save_display, Some(SaveDisplay::DeviceRecovery { .. }));
     let before = screen_rows(app);
     let caret = app.has_input_caret();
@@ -146,7 +194,8 @@ fn ordinary_key_effect(
     let bytes = bytes(app);
     let generation = app.editor.document().generation();
     let cursor = app.editor.cursor();
-    let action = app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    let held = app.held_modifiers;
+    let action = app.key(KeyEvent::new(code, held));
     let exited = matches!(action, UiAction::Exit | UiAction::ExitKeepTimestamp);
     let after = screen_rows(app);
     let mut effect = Vec::new();
@@ -206,6 +255,12 @@ fn ordinary_key_effect(
         !exited && !changed_bytes,
         "{context}: {code:?} exited or changed bytes"
     );
+    if code == KeyCode::Esc && !held.is_empty() {
+        assert_eq!(effect, ["no effect"], "{context}: modified Escape");
+        app.update_held_modifiers(KeyModifiers::NONE, false);
+        let canceled = ordinary_key_effect(app, code, known, context);
+        return format!("no effect, after release {canceled}");
+    }
     assert!(
         code != KeyCode::Esc || changed != 0 || ran || recovery,
         "{context}: Escape did nothing"
@@ -1003,12 +1058,15 @@ caret. **Changes the panel** covers any other state of the dialog. **Moves to**
 gives the new cursor offset. **Runs** names the action that the event loop then
 performs, such as canceling a save.
 
-In every state, Escape changes the state or runs a cancellation, and neither key
+In every state, plain Escape changes the state or runs a cancellation, and neither key
 exits the editor or changes bytes (KEY-007). The exception is Device write
 recovery, which waits for F9 or Ctrl+S to retry or Q to quit. During the
 checkpoint sync and the final replacement, the save worker reads keys itself.
-States captured while a modifier is held are not probed, because a key pressed
-then carries that modifier.
+In held layers, Escape and Backspace carry the indicated modifier. Modified
+Escape preserves the dialog. The test then releases the modifier and presses
+plain Escape in that same dialog. A separate probe checks that modified F9
+is inert, release and focus loss restore the ordinary bar, and F1 followed
+by Escape restores the prompt and caret.
 
 Files and History render standalone panels and keep their own regressions.
 Enter is not probed: accepting a file-name prompt would write into the test's
