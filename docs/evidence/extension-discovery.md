@@ -95,6 +95,13 @@ parser through the production helper after its digest changes. Best effort
 confers no qualification or extra authority. A helper's presence alone cannot
 promote a row.
 
+The [packaged browser replay](../../scripts/hem_browser_smoke.mjs) checks the
+difference between approving a proposal and saving the browser session. For
+both original modules, Undo before F9 must clear the pending edit and disable
+Download. Redo must restore the exact proposed bytes. Escape discards the XOR
+edit. After F9 saves a PE change, Undo of a second proposal must leave the
+first saved copy available for download. The selected files stay unchanged.
+
 The [native dialog checks](../../crates/hiewbie/src/terminal/hem.rs)
 cover the 8.63 message choices, the later Kiewtai menu width and choice
 navigation, and the later Hashes copy actions. The [ABI test](../../crates/hiewbie-hem/src/abi.rs)

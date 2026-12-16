@@ -965,7 +965,8 @@ self.onmessage = async ({ data: message }) => {
             if (!wasm.hx_hem_apply(message.ticket >>> 0)) {
                 throw new Error("The portable HEM proposal could not be applied.");
             }
-            sessionModified = true;
+            // Apply stages one undoable edit. Only a completed F9 save
+            // replaces the browser's source and sets sessionModified.
             unloadHem(message.ticket);
             publish();
             break;
