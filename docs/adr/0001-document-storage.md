@@ -425,6 +425,10 @@ Reopening the copy establishes the recovered bytes as its saved baseline.
 
 ### Restart qualification
 
+The [save boundary matrix](../evidence/save-recovery-boundaries.md) links
+the backend tests, including a second process interruption after recovery
+copy and before Clear, to the separate VM results below.
+
 [`build/linux/restart.sh`](../../build/linux/restart.sh) cuts power to a
 disposable Linux VM at each save boundary. A
 [workflow](../../.github/workflows/restart-durability.yml) runs it for changes
