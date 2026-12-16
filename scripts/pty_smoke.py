@@ -5435,7 +5435,11 @@ def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
         # Progress is a transient frame: on a loaded Intel runner the editor can
         # draw and clear it within one PTY read. Replay the differential redraw
         # transitions and cancel only after the actual indexing frame appears.
-        session.send(b"\r", "Prepare a cold high-offset patch", wait_for_quiet=False)
+        # A late redraw from the last typed character can otherwise satisfy
+        # send() before Enter has reached the editor. Wait for the preparation
+        # frame from Enter itself before observing the transient index frame.
+        session.send(b"\r", "Prepare a cold high-offset patch",
+                     expect_output=b"Checking decoder context", wait_for_quiet=False)
         session.wait_until(
             lambda lines, _caret: any("Indexing decoder context" in line for line in lines),
             "the cold patch must show indexing progress",
@@ -5756,7 +5760,15 @@ def backward_text_at_tab(binary: Path, directory: Path) -> None:
     for width, height, wrap, previous, next_row, filled in cases:
         policy = "wrapped" if wrap else "unwrapped"
         with PtySession(binary, path, f"backward {policy} tab at {width}x{height}",
-                        editor_options=("--mode", "text", "--offset", f"{origin:X}")) as session:
+                        editor_options=("--mode", "text", "--offset", f"{origin:X}"),
+                        session_seconds=45.0) as session:
+            # Startup can pause on the Analyze frame after the terminal takes
+            # over. Wait for the requested offset before changing the view.
+            session.settle(
+                require_output=False,
+                output_marker=(0, f"{origin:08X}".encode()),
+                action_seconds=30.0,
+            )
             redraw = 0
             if (width, height) != (WIDTH, HEIGHT):
                 redraw = len(session.output)
