@@ -30,5 +30,5 @@ hiewbie_toolchain="$(python3 -c 'import pathlib,tomllib; print(tomllib.loads(pat
 rustup toolchain install "$hiewbie_toolchain" --profile minimal \
     --target wasm32-unknown-unknown --component rustfmt --component clippy
 export RUSTUP_TOOLCHAIN="$hiewbie_toolchain"
-python3 scripts/build_web.py
+python3 scripts/build_web.py --legacy-hem
 python3 scripts/build_online.py

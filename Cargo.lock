@@ -399,9 +399,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
- "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -876,6 +874,7 @@ dependencies = [
  "hiewbie-freebsd-metadata",
  "hiewbie-freebsd-watch",
  "hiewbie-hem",
+ "hiewbie-hem-editor",
  "hiewbie-macos-acl",
  "hiewbie-plugin",
  "hiewbie-unix-device",
@@ -941,6 +940,22 @@ dependencies = [
 [[package]]
 name = "hiewbie-hem"
 version = "0.1.0"
+
+[[package]]
+name = "hiewbie-hem-browser"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-hem",
+ "hiewbie-hem-portable",
+]
+
+[[package]]
+name = "hiewbie-hem-editor"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-core",
+ "hiewbie-hem",
+]
 
 [[package]]
 name = "hiewbie-hem-fixture"
@@ -1010,6 +1025,8 @@ name = "hiewbie-web"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-hem",
+ "hiewbie-hem-editor",
  "hiewbie-plugin",
  "serde",
  "serde_json",

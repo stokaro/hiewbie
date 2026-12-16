@@ -5,7 +5,9 @@ members = [
     "crates/hiewbie-freebsd-metadata",
     "crates/hiewbie-freebsd-watch",
     "crates/hiewbie-hem",
+    "crates/hiewbie-hem-editor",
     "crates/hiewbie-hem-host",
+    "crates/hiewbie-hem-browser",
     "crates/hiewbie-hem-portable",
     "crates/hiewbie-hem-fixture",
     "crates/hiewbie-hxe",
@@ -35,6 +37,7 @@ repository = "https://github.com/stokaro/hiewbie"
 [workspace.dependencies]
 hiewbie-core = { path = "crates/hiewbie-core" }
 hiewbie-hem = { path = "crates/hiewbie-hem" }
+hiewbie-hem-editor = { path = "crates/hiewbie-hem-editor" }
 ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm"] }
 tempfile = "=3.27.0"
 same-file = "=1.0.6"

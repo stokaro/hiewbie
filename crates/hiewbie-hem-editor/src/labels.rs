@@ -13,27 +13,27 @@ use hiewbie_core::annotations::{
 use hiewbie_hem::abi::{names, status};
 
 /// The longest range one ColorMarker call colors.
-pub(crate) const MAX_COLOR_LENGTH: u32 = 0x00FF_FFFF;
+pub const MAX_COLOR_LENGTH: u32 = 0x00FF_FFFF;
 
 /// A name or a comment the module proposes, at a file offset.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Label {
-    pub(crate) offset: u64,
+pub struct Label {
+    pub offset: u64,
     /// The local address the module gave, when it added the label by one.
-    pub(crate) local: Option<u64>,
-    pub(crate) comment: bool,
-    pub(crate) text: String,
+    pub local: Option<u64>,
+    pub comment: bool,
+    pub text: String,
 }
 
 /// A colored range the module proposes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Colored {
-    pub(crate) offset: u64,
-    pub(crate) length: u32,
+pub struct Colored {
+    pub offset: u64,
+    pub length: u32,
     /// The console attribute the module gave: background in the high
     /// nibble, text in the low one.
-    pub(crate) attribute: u8,
-    pub(crate) color: MarkColor,
+    pub attribute: u8,
+    pub color: MarkColor,
 }
 
 /// A name or comment the user has, as lookups see it.
@@ -101,9 +101,9 @@ pub(crate) struct Call<'a> {
 
 /// What the module proposes during one run.
 #[derive(Debug, Default)]
-pub(crate) struct Labels {
-    pub(crate) labels: Vec<Label>,
-    pub(crate) colors: Vec<Colored>,
+pub struct Labels {
+    pub labels: Vec<Label>,
+    pub colors: Vec<Colored>,
     /// Why calls were refused, for the report.
     pub(crate) refused: Vec<String>,
 }

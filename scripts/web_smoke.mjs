@@ -423,8 +423,10 @@ const assets = new Map([
     ["/actions.mjs", ["actions.mjs", "text/javascript"]],
     ["/context-menu.mjs", ["context-menu.mjs", "text/javascript"]],
     ["/worker.mjs", ["worker.mjs", "text/javascript"]],
+    ["/hem-worker.mjs", ["hem-worker.mjs", "text/javascript"]],
     ["/edit-spool.mjs", ["edit-spool.mjs", "text/javascript"]],
     ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
+    ["/hiewbie_hem_browser.wasm", ["hiewbie_hem_browser.wasm", "application/wasm"]],
     ["/build-info.json", ["build-info.json", "application/json"]],
     ["/assets/favicon.svg", ["assets/favicon.svg", "image/svg+xml"]],
     ["/assets/instrument-sans-var-latin.woff2", ["assets/instrument-sans-var-latin.woff2", "font/woff2"]],
@@ -450,6 +452,9 @@ const server = createServer(async (request, response) => {
             { ASSETS: { fetch: async () => new Response() } });
         response.writeHead(200, {
             "Content-Type": mime, "Content-Security-Policy": headers.get("Content-Security-Policy"),
+            "Cross-Origin-Opener-Policy": headers.get("Cross-Origin-Opener-Policy"),
+            "Cross-Origin-Embedder-Policy": headers.get("Cross-Origin-Embedder-Policy"),
+            "Cross-Origin-Resource-Policy": headers.get("Cross-Origin-Resource-Policy"),
         }).end(await readFile(join(site, path)));
     } catch {
         response.end();
@@ -830,6 +835,7 @@ try {
             }
         }
     }
+
     async function playMacro(path) {
         await key("F1");
         await poll("the Help panel", async () => (await text("#dialog-title")) === "Help");
@@ -1278,7 +1284,7 @@ try {
     assert.match(capabilityDiagnostic, /Local regular files: Available/);
     assert.match(capabilityDiagnostic, /Portable extensions: Limited/);
     assert.match(capabilityDiagnostic, /Raw disks and devices: Unavailable/);
-    assert.match(capabilityDiagnostic, /Original Windows HEM DLLs: Unavailable/);
+    assert.match(capabilityDiagnostic, /Original HEM DLLs: (Limited|Unavailable)/);
     assert.equal(await evaluate(`document.querySelectorAll("#dialog-form .dialog-actions button").length`), 3);
     await cdpKey("Escape", "Escape");
     await poll("the browser capability diagnostic to close", () => evaluate(
@@ -4239,7 +4245,9 @@ try {
     await cancelCatalog();
     await key("F11");
     assert.deepEqual(await catalogRows(), listed);
-    assert((await text("#dialog-form")).includes("Original Windows HEM loader unavailable"));
+    assert((await text("#dialog-form")).includes("Original HEM runs in an isolated portable x86 worker"));
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Load original HEM (.hem)").disabled`), false);
     const manifest = join(directory, "extension.hxe");
     const manifestText = "hiewbie-extension 4\nkind=operation\nid=smoke\nname=Local complement\noperation=invert-block\n";
     const loadArtifact = async (content) => {

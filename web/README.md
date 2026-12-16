@@ -391,8 +391,16 @@ Firefox, Safari, mobile, and other host environments are not release-qualified.
 The browser uses the core's bounded edit transactions for fixed-length
 overwrites and supported structural operations, including insertion, deletion,
 truncation, and block copy/move. Export prepares a separate copy and keeps the
-selected `File` unchanged. Arbitrary filesystem paths, devices, user XLT tables,
-and native HEM DLLs require native integrations.
+selected `File` unchanged. Arbitrary filesystem paths, devices, and user XLT
+tables require native integrations. The opt-in archive built with
+`--legacy-hem` can load a selected original `.hem` DLL into
+a separate portable browser worker. The worker receives only a bounded copy
+of the open document, and proposed changes require review before becoming
+one undoable edit. This browser route has been exercised with PeEntryPointHere
+1.05 and XorBlock 1.00; other validated modules can be attempted as best effort
+under the same limits, with no parity claim. Desktop services, file-time
+changes, and broader browser versions remain unqualified. An archive built
+without `--legacy-hem` does not include this worker.
 
 ## Names and annotations
 

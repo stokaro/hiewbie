@@ -1,0 +1,15 @@
+[package]
+name = "hiewbie-hem-editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shared editor transaction adapter for original HEM modules"
+
+[dependencies]
+hiewbie-core.workspace = true
+hiewbie-hem.workspace = true
+
+[lints]
+workspace = true

@@ -15,7 +15,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 
-from build_online import REQUIRED
+from build_online import LEGACY_HEM_REQUIRED, REQUIRED
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -39,6 +39,16 @@ REPLAY_MARKERS = {
         "PASS: Chromium requested only packaged same-origin assets and blob downloads; ordinary "
         "use required no application network service."
     ),
+    "legacy_hem": (
+        "PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort "
+        "module in the dedicated portable worker, recovered from an oversized grant, applied "
+        "exact reference bytes through review, and preserved Undo/Redo transactions and all source files."
+    ),
+}
+
+HEM_INPUTS = {
+    "HIEWBIE_HEM_PE_ENTRY": ("PeEntryPointHere 1.05", "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47"),
+    "HIEWBIE_HEM_XOR_BLOCK": ("XorBlock 1.00", "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c"),
 }
 
 
@@ -119,6 +129,14 @@ def inspect_archive(archive: pathlib.Path, required_channel: str) -> dict:
         if package.read("hiewbie_web.wasm")[:8] != b"\x00asm\x01\x00\x00\x00":
             raise ValueError("Browser candidate does not contain a WebAssembly module.")
         identity = json.loads(package.read("build-info.json"))
+        if identity.get("legacy_hem"):
+            missing = LEGACY_HEM_REQUIRED - names
+            if missing:
+                raise ValueError(
+                    "Legacy HEM assets are missing: " + ", ".join(sorted(missing))
+                )
+            if package.read("hiewbie_hem_browser.wasm")[:8] != b"\x00asm\x01\x00\x00\x00":
+                raise ValueError("Browser candidate lacks the portable HEM WebAssembly module.")
         if identity.get("channel") != required_channel:
             raise ValueError(
                 f"Browser candidate channel is {identity.get('channel')!r}, "
@@ -163,15 +181,39 @@ def write_json(path: pathlib.Path, value: dict) -> None:
 
 def qualify(options: argparse.Namespace) -> dict:
     started = time.monotonic()
+    artifact = inspect_archive(options.archive, options.require_channel)
+    hem_paths = {
+        "HIEWBIE_HEM_PE_ENTRY": options.hem_pe_entry,
+        "HIEWBIE_HEM_PE_INPUT": options.hem_pe_input,
+        "HIEWBIE_HEM_XOR_BLOCK": options.hem_xor_block,
+        "HIEWBIE_HEM_XOR_INPUT": options.hem_xor_input,
+    }
+    if artifact["build"].get("legacy_hem") and not all(hem_paths.values()):
+        raise ValueError("A legacy-enabled browser candidate needs both qualified modules and both replay inputs.")
+    hem_evidence = {}
+    for variable, (name, expected) in HEM_INPUTS.items():
+        path = hem_paths[variable]
+        if path is not None:
+            observed = digest(path)
+            if observed != expected:
+                raise ValueError(f"{name} does not match its qualified artifact identity.")
+            hem_evidence[name] = {"sha256": observed, "size": path.stat().st_size}
+    for variable in ("HIEWBIE_HEM_PE_INPUT", "HIEWBIE_HEM_XOR_INPUT"):
+        path = hem_paths[variable]
+        if path is not None:
+            hem_evidence[variable] = {"sha256": digest(path), "size": path.stat().st_size}
+    replay_markers = dict(REPLAY_MARKERS)
+    if not artifact["build"].get("legacy_hem"):
+        replay_markers.pop("legacy_hem")
     report = {
         "schema": SCHEMA,
         "recorded_at": datetime.now(timezone.utc).isoformat(),
-        "artifact": inspect_archive(options.archive, options.require_channel),
+        "artifact": artifact,
         "fixture": {
             "id": "packaged-browser-replay-v1",
             "path": "scripts/web_smoke.mjs",
             "sha256": digest(ROOT / "scripts/web_smoke.mjs"),
-            "required_checks": sorted(REPLAY_MARKERS),
+            "required_checks": sorted(replay_markers),
         },
         "environment": {
             "system": platform.system(),
@@ -182,6 +224,15 @@ def qualify(options: argparse.Namespace) -> dict:
         },
         "result": {"status": "failed", "checks": {}},
     }
+    if artifact["build"].get("legacy_hem"):
+        report["hem_fixture"] = {
+            "id": "packaged-original-hem-replay-v1",
+            "path": "scripts/hem_browser_smoke.mjs",
+            "sha256": digest(ROOT / "scripts/hem_browser_smoke.mjs"),
+            "required_checks": ["legacy_hem"],
+        }
+    if hem_evidence:
+        report["hem_evidence"] = hem_evidence
     log = options.log or options.output.with_suffix(".log")
     log.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -229,45 +280,81 @@ def qualify(options: argparse.Namespace) -> dict:
             command.append("--no-sandbox")
         environment = dict(os.environ)
         environment.update({"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
-        try:
-            replay = subprocess.run(
-                command,
-                cwd=ROOT,
-                env=environment,
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                timeout=options.timeout,
-            )
-        except subprocess.TimeoutExpired as error:
-            output = error.stdout or ""
-            if isinstance(output, bytes):
-                output = output.decode("utf-8", "replace")
-            log.write_text(output)
-            report["result"].update({"log": log.name, "log_sha256": digest(log)})
-            print_log_tail(log, output)
-            raise RuntimeError(
-                f"Packaged replay did not finish in {options.timeout} seconds"
-            ) from error
-        log.write_text(replay.stdout)
+        report["result"]["log"] = log.name
+        report["result"]["replays"] = {}
+
+        def run_replay(name: str, replay_command: list[str], replay_log: pathlib.Path):
+            try:
+                result = subprocess.run(
+                    replay_command,
+                    cwd=ROOT,
+                    env=environment,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    timeout=options.timeout,
+                )
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or ""
+                if isinstance(output, bytes):
+                    output = output.decode("utf-8", "replace")
+                replay_log.write_text(output)
+                report["result"]["replays"][name] = {
+                    "log": replay_log.name,
+                    "log_sha256": digest(replay_log),
+                    "status": "timed_out",
+                }
+                print_log_tail(replay_log, output)
+                raise RuntimeError(
+                    f"{name} replay did not finish in {options.timeout} seconds"
+                ) from error
+            replay_log.write_text(result.stdout)
+            report["result"]["replays"][name] = {
+                "exit_code": result.returncode,
+                "log": replay_log.name,
+                "log_sha256": digest(replay_log),
+                "status": "passed" if result.returncode == 0 else "failed",
+            }
+            if result.returncode:
+                print_log_tail(replay_log, result.stdout)
+                raise RuntimeError(f"{name} replay exited {result.returncode}")
+            return result.stdout
+
+        outputs = [run_replay("editor", command, log)]
+        if artifact["build"].get("legacy_hem"):
+            hem_log = log.with_name(f"{log.stem}.hem{log.suffix}")
+            hem_command = [
+                str(options.node),
+                str(ROOT / "scripts/hem_browser_smoke.mjs"),
+                str(options.archive),
+                str(options.browser),
+                *(str(hem_paths[name]) for name in (
+                    "HIEWBIE_HEM_PE_ENTRY",
+                    "HIEWBIE_HEM_PE_INPUT",
+                    "HIEWBIE_HEM_XOR_BLOCK",
+                    "HIEWBIE_HEM_XOR_INPUT",
+                )),
+            ]
+            if options.disable_browser_sandbox:
+                hem_command.append("--no-sandbox")
+            outputs.append(run_replay("legacy_hem", hem_command, hem_log))
+        combined_output = "\n".join(outputs)
         checks = {
-            name: marker in replay.stdout for name, marker in REPLAY_MARKERS.items()
+            name: marker in combined_output for name, marker in replay_markers.items()
         }
         report["result"].update(
             {
-                "exit_code": replay.returncode,
+                "exit_code": 0,
                 "checks": checks,
                 "log": log.name,
                 "log_sha256": digest(log),
                 "screenshot": options.screenshot.name,
             }
         )
-        if replay.returncode or not all(checks.values()):
-            print_log_tail(log, replay.stdout)
+        if not all(checks.values()):
+            print_log_tail(log, combined_output)
             missing = [name for name, passed in checks.items() if not passed]
-            raise RuntimeError(
-                f"Packaged replay exited {replay.returncode}; missing checks: {missing}"
-            )
+            raise RuntimeError(f"Packaged replay is missing checks: {missing}")
         if not options.screenshot.is_file():
             raise RuntimeError("Packaged replay did not retain its edit screenshot.")
         report["result"].update(
@@ -293,6 +380,10 @@ def main() -> None:
     parser.add_argument("--screenshot", required=True, type=pathlib.Path)
     parser.add_argument("--log", type=pathlib.Path)
     parser.add_argument("--node", default="node", type=pathlib.Path)
+    parser.add_argument("--hem-pe-entry", type=pathlib.Path)
+    parser.add_argument("--hem-pe-input", type=pathlib.Path)
+    parser.add_argument("--hem-xor-block", type=pathlib.Path)
+    parser.add_argument("--hem-xor-input", type=pathlib.Path)
     parser.add_argument("--expected-family", default="Google Chrome")
     parser.add_argument("--expected-version")
     parser.add_argument("--minimum-version", default="120.0.6099.109")

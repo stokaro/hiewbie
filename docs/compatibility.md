@@ -561,8 +561,10 @@ executes two original modules on native and browser hosts and accepts a narrow
 restricted-interpreter direction under
 [#159](https://github.com/stokaro/hiewbie/issues/159). The restricted
 production runtime was delivered by [#516](https://github.com/stokaro/hiewbie/issues/516);
-native/browser transaction and UI integration remain separately owned by
-[#517](https://github.com/stokaro/hiewbie/issues/517). The separate
+remaining frontend transaction and UI integration is owned by
+[#517](https://github.com/stokaro/hiewbie/issues/517). Its optional
+browser package runs the exact PeEntryPointHere and XorBlock modules in a
+separate worker and stages their edits for review and Undo/Redo; a browser package built without `--legacy-hem` still excludes original HEM loading. The separate
 `hiewbie-hem-portable` crate loads, registers, and invokes the generated PE32
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows

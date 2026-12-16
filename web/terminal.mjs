@@ -2,6 +2,12 @@ import { createWorkbench } from "./shell.mjs";
 import { createActionPalette } from "./actions.mjs";
 import { createContextMenu, createMenuBar } from "./context-menu.mjs";
 
+const legacyHemAvailable = await fetch(new URL("./build-info.json", import.meta.url), {
+    credentials: "same-origin",
+}).then((response) => response.ok ? response.json() : null)
+    .then((metadata) => metadata?.legacy_hem === true)
+    .catch(() => false);
+
 const terminal = document.querySelector("#terminal");
 const viewport = document.querySelector("#viewport");
 const filename = document.querySelector("#filename");
@@ -587,6 +593,8 @@ let stringsPanel = null;
 let extensionResultsPanel = null;
 // The question about a request of the running extension.
 let extensionRequestPanel = null;
+// Original HEM request or review shown for the active file session.
+let hemPanel = null;
 // The selected character in the rows of an extension's view. It stays when
 // the module draws the view again.
 let extensionViewColumn = 0;
@@ -893,6 +901,7 @@ function renderFrame(next, name, id, requestId) {
     renderExtensionResults(frame.extension_results);
     renderResidentExtension(frame.extension_resident);
     askExtensionRequest(frame.extension_run);
+    renderHem(frame.hem);
     renderLogical(frame.logical);
     renderBlockTransfer(frame.block_transfer);
     renderPatchReview(frame.patch_review);
@@ -3817,11 +3826,27 @@ function showExtensions() {
         // file's MIME type does not determine whether its bytes are an HXE.
         worker.postMessage({ kind: "extension_load", file });
     });
+    const hemLoad = document.createElement("input");
+    hemLoad.type = "file";
+    hemLoad.accept = ".hem";
+    hemLoad.hidden = true;
+    hemLoad.addEventListener("change", () => {
+        const [file] = hemLoad.files;
+        if (!file) return;
+        closePanel();
+        if (!file.name.toLowerCase().endsWith(".hem")) {
+            status.textContent = "Choose one original HEM module (.hem).";
+            return;
+        }
+        worker.postMessage({ kind: "hem_load", file });
+    });
     const blockNeeded = frame.extensions.some((entry) => entry.block);
     const note = document.createElement("div");
-    note.textContent = frame.block_marked || !blockNeeded
-        ? "Original Windows HEM loader unavailable"
-        : "Press * at both ends of a block. Original Windows HEM loader unavailable.";
+    note.textContent = !legacyHemAvailable
+        ? "This package does not include the opt-in original HEM worker."
+        : frame.block_marked || !blockNeeded
+            ? "Original HEM runs in an isolated portable x86 worker."
+            : "Press * at both ends of a block. Original HEM uses an isolated portable x86 worker.";
     const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
             if (extension.arguments.length) {
@@ -3855,8 +3880,169 @@ function showExtensions() {
             : "Remove what the extension keeps in this browser";
         return [entry, forget];
     });
-    openPanel("Extensions", [...entries, button("Load extension (.hxe)", () => load.click()), load, note,
+    const hem = button("Load original HEM (.hem)", () => hemLoad.click());
+    hem.disabled = !legacyHemAvailable || !crossOriginIsolated;
+    hem.title = !legacyHemAvailable
+        ? "This build was packaged without the opt-in original HEM worker"
+        : crossOriginIsolated
+        ? "Run a qualified original x86 HEM module in the portable worker"
+        : "This server does not provide the isolation headers required by SharedArrayBuffer";
+    openPanel("Extensions", [...entries, button("Load extension (.hxe)", () => load.click()), load,
+        hem, hemLoad, note,
         button("Esc", closePanel)]);
+}
+
+function sendHemAnswer(data, answer) {
+    worker.postMessage({ kind: "hem_answer", ticket: data.ticket, ...answer });
+    hemPanel = null;
+    closePanel();
+}
+
+function parseHemHex(value, capacity) {
+    const digits = value.replaceAll(/\s/g, "");
+    if (!digits.length || digits.length % 2 || !/^[0-9a-f]+$/i.test(digits)) return null;
+    const bytes = [];
+    for (let at = 0; at < digits.length && bytes.length < capacity; at += 2) {
+        bytes.push(Number.parseInt(digits.slice(at, at + 2), 16));
+    }
+    return bytes;
+}
+
+function renderHem(data) {
+    const marker = dialogForm.querySelector("[data-hem-panel]");
+    if (!data) {
+        hemPanel = null;
+        if (marker) closePanel();
+        return;
+    }
+    const request = data.request;
+    const identity = JSON.stringify([
+        data.ticket, data.state, data.outcome, data.proposal?.summary, request?.kind,
+        request?.title, request?.text, request?.selected, request?.initial,
+    ]);
+    if (hemPanel?.identity === identity && marker) return;
+    if (data.state !== "asking" && data.state !== "review" && data.state !== "failed") {
+        if (marker) closePanel();
+        hemPanel = null;
+        return;
+    }
+    const tag = document.createElement("div");
+    tag.dataset.hemPanel = "";
+    const controls = [tag];
+    if (request) {
+        const body = document.createElement("pre");
+        body.className = "context-help";
+        body.textContent = request.text || request.lines.join("\n");
+        controls.push(body);
+        if (request.kind === "menu") {
+            controls.push(...request.lines.map((line, index) => {
+                const choice = button(line, () => sendHemAnswer(data, { status: index + 1, key: 0 }));
+                choice.setAttribute("role", "option");
+                choice.setAttribute("aria-selected", String(index === request.selected));
+                return choice;
+            }));
+        } else if (request.kind === "text" || request.kind === "dual") {
+            const input = document.createElement("input");
+            input.type = "text";
+            input.value = request.initial;
+            input.autocomplete = "off";
+            input.spellcheck = false;
+            if (request.kind === "text") input.maxLength = Math.max(0, request.capacity - 1);
+            let dualHex = request.hex;
+            if (request.kind === "dual") {
+                const toggle = button(dualHex ? "F2 ASCII" : "F2 Hex", () => {
+                    if (dualHex) {
+                        const bytes = parseHemHex(input.value, request.capacity);
+                        if (!bytes) {
+                            status.textContent = "Enter pairs of hexadecimal digits.";
+                            return;
+                        }
+                        input.value = new TextDecoder().decode(Uint8Array.from(bytes));
+                    } else {
+                        input.value = [...promptEncoder.encode(input.value)]
+                            .slice(0, request.capacity)
+                            .map((byte) => byte.toString(16).padStart(2, "0").toUpperCase())
+                            .join(" ");
+                    }
+                    dualHex = !dualHex;
+                    toggle.textContent = dualHex ? "F2 ASCII" : "F2 Hex";
+                    input.focus();
+                });
+                toggle.dataset.hemDualToggle = "";
+                controls.push(toggle);
+            }
+            controls.push(input, button("Enter", () => {
+                if (request.kind === "dual") {
+                    const bytes = dualHex
+                        ? parseHemHex(input.value, request.capacity)
+                        : [...promptEncoder.encode(input.value)].slice(0, request.capacity);
+                    if (!bytes?.length) {
+                        status.textContent = dualHex
+                            ? "Enter pairs of hexadecimal digits."
+                            : "Enter at least one byte.";
+                        return;
+                    }
+                    sendHemAnswer(data, { status: bytes.length, bytes, hex: dualHex });
+                } else {
+                    sendHemAnswer(data, { status: 1, text: input.value });
+                }
+            }));
+        } else if (request.kind === "message" && /\[y\/n\]/i.test(request.text)) {
+            controls.push(
+                button("Y", () => sendHemAnswer(data, { status: 0x59, key: 0 })),
+                button("N", () => sendHemAnswer(data, { status: 0x4e, key: 0 })),
+            );
+        } else {
+            controls.push(button("Enter", () => sendHemAnswer(data, {
+                status: request.kind === "message" ? 0x0d : 0,
+                key: 0,
+            })));
+        }
+        controls.push(...request.keys.map((key) => button(key.label, () => sendHemAnswer(data, {
+            status: 0,
+            key: key.code,
+        }))));
+        controls.push(button("Esc", () => sendHemAnswer(data, {
+            status: request.kind === "message" ? 0x1b : 0,
+            key: 0,
+            text: request.initial,
+            bytes: request.kind === "dual"
+                ? (request.hex ? parseHemHex(request.initial, request.capacity) ?? []
+                    : [...promptEncoder.encode(request.initial)].slice(0, request.capacity))
+                : undefined,
+            hex: request.hex,
+        })));
+        openPanel(request.title || data.module || "Original HEM", controls);
+    } else {
+        const summary = document.createElement("pre");
+        summary.className = "context-help";
+        summary.textContent = [data.outcome, data.proposal?.summary,
+            data.proposal && `Before: ${data.proposal.before}`,
+            data.proposal && `After:  ${data.proposal.after}`,
+            ...data.notes].filter(Boolean).join("\n");
+        controls.push(summary);
+        if (data.proposal) {
+            controls.push(
+                button("Apply", () => {
+                    worker.postMessage({ kind: "hem_apply", ticket: data.ticket });
+                    hemPanel = null;
+                    closePanel();
+                }),
+                button("Discard", () => {
+                    worker.postMessage({ kind: "hem_discard", ticket: data.ticket });
+                    hemPanel = null;
+                    closePanel();
+                }),
+            );
+        }
+        controls.push(button("Close", () => {
+            worker.postMessage({ kind: "hem_close", ticket: data.ticket });
+            hemPanel = null;
+            closePanel();
+        }));
+        openPanel(data.module || "Original HEM", controls);
+    }
+    hemPanel = { identity, data, request };
 }
 
 function runExtension(extension, index, values = [], commandId = null) {
@@ -5072,7 +5258,7 @@ function getBrowserActions() {
             viewing, viewReason, "Open the portable extension catalog."),
         action("browser.native-capabilities", "Browser and native capabilities", "Tools", showNativeCapabilities,
             ready && !busy, waiting,
-            "Explain local-file support and unavailable raw-device or Windows HEM integrations.", "", ["device", "disk", "HEM", "DLL"]),
+            "Explain local-file support, raw-device limits, and optional original HEM execution.", "", ["device", "disk", "HEM", "DLL"]),
         action("macro.play", "Replay a macro", "Tools", showMacro,
             viewing, viewReason, "Preflight and replay a local portable command recording."),
         action("view.help", "Help and shortcuts", "Tools", showHelp,
@@ -5428,12 +5614,17 @@ function showMacro() {
 function showNativeCapabilities() {
     const summary = document.createElement("div");
     summary.className = "context-help";
+    const hem = legacyHemAvailable && crossOriginIsolated
+        ? ["Original HEM DLLs", "Limited", "Run a validated x86 HEM module in a dedicated restricted worker. Exact artifacts with browser replay evidence are qualified; others run as best effort without a parity claim. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests."]
+        : ["Original HEM DLLs", "Unavailable", legacyHemAvailable
+            ? "This server does not provide the cross-origin isolation required by the dedicated HEM worker."
+            : "This package does not include the opt-in portable HEM worker. The native Windows x64 build uses its separate 32-bit helper."];
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
         ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],
         ["Portable extensions", "Limited", "Load one .hxe file for a built-in operation, key map, or WebAssembly plugin with findings, views, formats, commands, and resident views. The browser runs no other programs."],
         ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
-        ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. The native Windows x64 build runs them through its 32-bit helper; a portable HEM runtime is not available yet."],
+        hem,
     ]) {
         const row = document.createElement("p");
         const heading = document.createElement("strong");
@@ -5463,7 +5654,7 @@ function showHelp() {
         "Escape first closes a menu or dialog, or cancels an active operation. In the editor, Esc matches the native command and immediately discards the current edit transaction. When an action button has focus, any arrow key cycles through the enabled dialog actions.",
         "Drag across Hex bytes to select a block. Alt+F2 fills a marked block; Ctrl+F2 reviews a local file range for import.",
         "F2 downloads a raw block in Hex or Decode view. Formatted printing and user XLT output tables use the native terminal editor.",
-        "The browser opens regular files through its local picker. Raw devices and Windows HEM DLLs require native integrations.",
+        "The browser opens regular files through its local picker. Raw devices need native integrations. An opt-in package runs original HEM modules in a restricted worker.",
         "Cmd+K searches Commands. Ctrl+K opens Calculator. Cmd/Ctrl+O opens files, Cmd/Ctrl+F searches, and Cmd/Ctrl+S prepares a modified copy.",
         "Cmd/Ctrl+Z undoes; Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Text fields keep their own native editing shortcuts.",
         "Cmd+Up/Down and Ctrl+Home/End navigate to the document boundaries.",
@@ -6444,6 +6635,22 @@ document.fonts.ready.then(() => {
     if (frame && !exporting) send("resize", size());
 });
 popup.addEventListener("keydown", (event) => {
+    if (hemPanel?.request?.kind === "dual" && event.key === "F2") {
+        event.preventDefault();
+        event.stopPropagation();
+        popup.querySelector("[data-hem-dual-toggle]")?.click();
+        return;
+    }
+    if (hemPanel?.request?.kind === "message" && !event.ctrlKey && !event.altKey
+        && !event.metaKey && !event.shiftKey && /^[a-z0-9]$/i.test(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        sendHemAnswer(hemPanel.data, {
+            status: event.key.toUpperCase().codePointAt(0),
+            key: 0,
+        });
+        return;
+    }
     if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
     const controls = [...popup.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
         .filter((control) => control.getClientRects().length && !control.closest("[hidden], [inert]"));

@@ -9,6 +9,7 @@ import pathlib
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import build_online
 import qualify_browser_archive as qualifier
@@ -21,7 +22,8 @@ class BrowserCandidateTests(unittest.TestCase):
         self.root = pathlib.Path(self.temporary.name)
         self.archive = self.root / "candidate.zip"
 
-    def package(self, *, channel="release-candidate", commit="a" * 40, omit=None, extra=None, record=None):
+    def package(self, *, channel="release-candidate", commit="a" * 40, omit=None, extra=None, record=None,
+                legacy_hem=False):
         assets = {name: b"fixture" for name in build_online.REQUIRED}
         assets.update({name: b"notice" for name in qualifier.FIXED_NOTICES})
         assets["hiewbie_web.wasm"] = b"\x00asm\x01\x00\x00\x00"
@@ -35,9 +37,12 @@ class BrowserCandidateTests(unittest.TestCase):
             }],
         }).encode()
         assets.update(extra or {})
-        assets["build-info.json"] = json.dumps(
-            {"channel": channel, "commit": commit, "branch": "fixture"}
-        ).encode()
+        identity = {"channel": channel, "commit": commit, "branch": "fixture"}
+        if legacy_hem:
+            identity["legacy_hem"] = True
+            assets.update({name: b"fixture" for name in build_online.LEGACY_HEM_REQUIRED})
+            assets["hiewbie_hem_browser.wasm"] = b"\x00asm\x01\x00\x00\x00"
+        assets["build-info.json"] = json.dumps(identity).encode()
         if omit:
             assets.pop(omit)
         with zipfile.ZipFile(self.archive, "w") as package:
@@ -113,6 +118,10 @@ class BrowserCandidateTests(unittest.TestCase):
             disable_browser_sandbox=False,
             require_channel="release-candidate",
             timeout=30,
+            hem_pe_entry=None,
+            hem_pe_input=None,
+            hem_xor_block=None,
+            hem_xor_input=None,
         )
 
     def executable(self, name, script):
@@ -151,6 +160,62 @@ class BrowserCandidateTests(unittest.TestCase):
         report = json.loads(options.output.read_text())
         self.assertEqual(report["result"]["status"], "failed")
         self.assertIn("missing-browser", report["result"]["error"])
+
+    def test_legacy_candidate_requires_exact_original_module_replays(self):
+        self.package(legacy_hem=True)
+        options = self.options(self.root / "missing-browser")
+        with self.assertRaisesRegex(ValueError, "both qualified modules"):
+            qualifier.qualify(options)
+
+    def test_legacy_replay_uses_a_separate_bounded_harness(self):
+        self.package(legacy_hem=True)
+        browser = self.root / "chrome"
+        options = self.options(browser)
+        options.screenshot.write_bytes(b"png")
+        inputs = {}
+        qualified = {}
+        for variable, name in [
+            ("HIEWBIE_HEM_PE_ENTRY", "pe.hem"),
+            ("HIEWBIE_HEM_PE_INPUT", "pe.exe"),
+            ("HIEWBIE_HEM_XOR_BLOCK", "xor.hem"),
+            ("HIEWBIE_HEM_XOR_INPUT", "xor.bin"),
+        ]:
+            path = self.root / name
+            path.write_bytes(variable.encode())
+            inputs[variable] = path
+            if variable in qualifier.HEM_INPUTS:
+                qualified[variable] = (name, qualifier.digest(path))
+        options.hem_pe_entry = inputs["HIEWBIE_HEM_PE_ENTRY"]
+        options.hem_pe_input = inputs["HIEWBIE_HEM_PE_INPUT"]
+        options.hem_xor_block = inputs["HIEWBIE_HEM_XOR_BLOCK"]
+        options.hem_xor_input = inputs["HIEWBIE_HEM_XOR_INPUT"]
+        ordinary = "\n".join(
+            marker for name, marker in qualifier.REPLAY_MARKERS.items()
+            if name != "legacy_hem"
+        )
+        legacy = qualifier.REPLAY_MARKERS["legacy_hem"]
+        runs = [
+            mock.Mock(returncode=0, stdout=ordinary),
+            mock.Mock(returncode=0, stdout=legacy),
+        ]
+        with (
+            mock.patch.dict(qualifier.HEM_INPUTS, qualified, clear=True),
+            mock.patch.object(qualifier.subprocess, "check_output", side_effect=[
+                "Google Chrome for Testing 120.0.6099.109\n", "v24.0.0\n",
+            ]),
+            mock.patch.object(qualifier.subprocess, "run", side_effect=runs) as replay,
+        ):
+            report = qualifier.qualify(options)
+        self.assertEqual(replay.call_count, 2)
+        editor_command = replay.call_args_list[0].args[0]
+        hem_command = replay.call_args_list[1].args[0]
+        self.assertTrue(editor_command[1].endswith("scripts/web_smoke.mjs"))
+        self.assertTrue(hem_command[1].endswith("scripts/hem_browser_smoke.mjs"))
+        self.assertEqual(hem_command[2:4], [str(self.archive), str(browser)])
+        self.assertEqual(hem_command[4:], [str(path) for path in inputs.values()])
+        self.assertEqual(report["result"]["status"], "passed")
+        self.assertEqual(set(report["result"]["replays"]), {"editor", "legacy_hem"})
+        self.assertEqual(report["hem_fixture"]["required_checks"], ["legacy_hem"])
 
 
 if __name__ == "__main__":

@@ -37,12 +37,12 @@ use super::modal_keys::NamedKey;
 use super::render::{ERROR_PANEL, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Ui, UiAction, escaped_text};
 use crate::clipboard;
-use crate::hem_labels::{Colored, Label};
 use crate::hem_output::pressable;
 use crate::hem_run::{
     self, Event, FileCheck, FileStamp, Gateway, LoadingSession, Returned, Served, Session,
 };
 use crate::settings::hem_grants::{self, HemGrant, MAX_GRANTS};
+use hiewbie_hem_editor::{Colored, Label};
 
 /// Files examined in one scan of the module folder.
 const MAX_FOLDER_ENTRIES: usize = 1024;

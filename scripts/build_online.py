@@ -21,6 +21,7 @@ REQUIRED = {
     "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",
     "assets/OFL-Instrument-Sans.txt", "assets/OFL-IBM-Plex.txt",
 }
+LEGACY_HEM_REQUIRED = {"hem-worker.mjs", "hiewbie_hem_browser.wasm"}
 
 
 def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
@@ -35,6 +36,14 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
             missing = REQUIRED - names
             if missing:
                 raise ValueError(f"The browser archive is incomplete: {', '.join(sorted(missing))}")
+            packaged_identity = json.loads(package.read("build-info.json"))
+            if packaged_identity.get("legacy_hem"):
+                missing = LEGACY_HEM_REQUIRED - names
+                if missing:
+                    raise ValueError(
+                        "The legacy-HEM browser archive is incomplete: "
+                        + ", ".join(sorted(missing))
+                    )
             for entry in entries:
                 path = pathlib.PurePosixPath(entry.filename)
                 if path.is_absolute() or pathlib.PureWindowsPath(entry.filename).drive or ".." in path.parts or "\\" in entry.filename:
@@ -50,6 +59,10 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
         if (staged / "hiewbie_web.wasm").read_bytes()[:8] != b"\x00asm\x01\x00\x00\x00":
             raise ValueError("The browser archive does not contain a WebAssembly module.")
         packaged_identity = json.loads((staged / "build-info.json").read_text())
+        if packaged_identity.get("legacy_hem") and (
+            staged / "hiewbie_hem_browser.wasm"
+        ).read_bytes()[:8] != b"\x00asm\x01\x00\x00\x00":
+            raise ValueError("The browser archive does not contain the portable HEM module.")
         if not identity.get("commit") or packaged_identity.get("commit") != identity["commit"]:
             raise ValueError("The browser archive source commit does not match the hosting checkout.")
         metadata = {
@@ -57,6 +70,10 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
             "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
             "wasm_sha256": hashlib.sha256((staged / "hiewbie_web.wasm").read_bytes()).hexdigest(),
         }
+        if packaged_identity.get("legacy_hem"):
+            metadata["hem_wasm_sha256"] = hashlib.sha256(
+                (staged / "hiewbie_hem_browser.wasm").read_bytes()
+            ).hexdigest()
         (staged / "build-info.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
         if output.exists():
             shutil.rmtree(output)

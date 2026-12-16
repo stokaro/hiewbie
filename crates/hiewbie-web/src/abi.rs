@@ -8,6 +8,7 @@ use hiewbie_core::screen::MAX_SCREEN_BYTES;
 use hiewbie_core::{ByteSource, EditSnapshot, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
 
 use crate::session::blocks::MAX_BROWSER_FILE_BYTES;
+use crate::session::hem::HemMessage;
 use crate::session::{CopyChunk, Frame, Request, Session, encode_screen_snapshot};
 
 // Crypt source is limited to 16 KiB before JSON escaping, and the private data
@@ -228,6 +229,132 @@ pub extern "C" fn hx_register_extension() -> u32 {
     with_session(|session| {
         INPUT.with_borrow(|input| session.register_extension(input));
         1
+    })
+}
+
+/// Reserve one copied HEM wire frame, or the path used to begin a run.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_reserve_hem(length: usize) -> *mut u8 {
+    reserve(length, hiewbie_hem::wire::MAX_FRAME)
+}
+
+/// Begin one browser-owned HEM transaction. The reserved bytes are its path.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_begin() -> u32 {
+    with_session(|session| {
+        let path = INPUT.with_borrow(|input| String::from_utf8(input.clone()));
+        let Ok(path) = path else {
+            session.error("The HEM path is not UTF-8");
+            return 0;
+        };
+        let (ticket, invocation) = session.begin_hem(path);
+        let mut record = Vec::with_capacity(20);
+        record.extend_from_slice(&invocation.flags.to_le_bytes());
+        record.extend_from_slice(&invocation.columns.to_le_bytes());
+        record.extend_from_slice(&invocation.rows.to_le_bytes());
+        record.extend_from_slice(&invocation.file_hash.to_le_bytes());
+        record.extend_from_slice(&ticket.to_le_bytes());
+        OUTPUT.with_borrow_mut(|output| *output = record);
+        ticket
+    })
+}
+
+/// Copy the exact open document as one bounded FileGrant wire frame. The
+/// editor worker sends this to the isolated HEM worker before invocation.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_document_grant(ticket: u32) -> u32 {
+    with_session(|session| match session.hem_document_grant(ticket) {
+        Ok(frame) => {
+            OUTPUT.with_borrow_mut(|output| *output = frame);
+            1
+        }
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+/// Handle one frame copied from the HEM child worker. Returns 1 with an
+/// immediate reply in the output, 2 while the child waits for the page, or 3
+/// after an informational frame changed the editor state.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_message() -> u32 {
+    with_session(|session| {
+        let result = INPUT.with_borrow(|input| session.hem_message(input));
+        match result {
+            Ok(HemMessage::Reply(bytes)) => {
+                OUTPUT.with_borrow_mut(|output| *output = bytes);
+                1
+            }
+            Ok(HemMessage::Waiting) => 2,
+            Ok(HemMessage::Notice) => 3,
+            Err(error) => {
+                session.error(error);
+                0
+            }
+        }
+    })
+}
+
+/// Answer the pending HEM request. The reserved bytes are both UTF-8 text and
+/// the exact byte answer for a dual field; the request kind chooses which one.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_answer(ticket: u32, status: i32, key: u32, hex: u32) -> u32 {
+    with_session(|session| {
+        let bytes = INPUT.with_borrow(Clone::clone);
+        let text = String::from_utf8(bytes.clone()).unwrap_or_default();
+        match session.answer_hem(ticket, status, key, text, bytes, hex != 0) {
+            Ok(bytes) => {
+                OUTPUT.with_borrow_mut(|output| *output = bytes);
+                1
+            }
+            Err(error) => {
+                session.error(error);
+                0
+            }
+        }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_apply(ticket: u32) -> u32 {
+    with_session(|session| match session.apply_hem(ticket) {
+        Ok(()) => 1,
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_discard(ticket: u32) -> u32 {
+    with_session(|session| match session.discard_hem(ticket) {
+        Ok(()) => 1,
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_hem_close(ticket: u32) -> u32 {
+    with_session(|session| match session.close_hem(ticket) {
+        Ok(()) => 1,
+        Err(error) => {
+            session.error(error);
+            0
+        }
     })
 }
 

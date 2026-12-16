@@ -321,7 +321,14 @@ silicon. The GNU/Linux and
 FreeBSD release guests qualify the package, helper architecture and typed child
 protocol with an unqualified generated module; they do not qualify a public
 module workflow. Those per-module rows remain untested. The browser
-keeps the unavailable entry until its worker is qualified. Native settings can
+keeps the unavailable entry when built without `--legacy-hem`. An opt-in
+archive built with `scripts/build_web.py --legacy-hem` includes a separate
+portable worker. Its packaged Chrome replay runs exact PeEntryPointHere 1.05
+and XorBlock 1.00 artifacts against generated inputs, confirms reviewed
+Undo/Redo edits, and verifies that the source files remain unchanged. This is
+browser evidence for those two scenarios, not a release qualification. Other
+validated modules can be attempted as best effort under the same restricted
+policy, with no parity claim. Native settings can
 raise or lower the portable child's per-file, aggregate, module-count, and
 guest-memory budgets within the documented engine ranges. F11 and `--run-hem`
 use one immutable policy; exact artifact overrides do not change admission.

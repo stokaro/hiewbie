@@ -92,7 +92,7 @@ load, register, and invoke the generated PE32 fixture and user-supplied
 original modules without placing the interpreter in the editor process. The
 runtime admission policy is independent of artifact identity: every validated
 PE32 x86 HEM image gets the same bounded HEM bridge, compiler-runtime Win32
-shims, resource ceilings, and host-authority denials. Twelve exact public
+shims, resource ceilings, and host-authority denials. Twenty-nine exact public
 inventory identities separately carry qualification evidence. A SHA-256 match
 can therefore say **Qualified**, while any other validated image says **Best
 effort** and makes no parity or support claim; neither status changes what the
@@ -1151,6 +1151,15 @@ associated with its originating session and cannot update the active one.
 The page fetches and compiles the editor WebAssembly module once and posts the
 compiled module to each new worker, which only instantiates it. A starting
 worker that fetched the module itself could stall in Chrome 120 (#568).
+An opt-in package also carries a separate WebAssembly worker for
+original PE32 x86 HEM modules. The file-session editor worker owns the shared
+HEM gateway, a bounded logical-document grant, and the revision-bound review
+ticket; the HEM worker owns guest memory and can block only on its own
+synchronous request channel. The parent copies each checked request and reply
+across the worker boundary. Canceling a run retires its generation so a late
+answer cannot apply to the next file or module. A successful direct write
+returns as a proposal and follows the same Apply, Undo, and Redo path as the
+native terminal; the browser never writes the selected `File`.
 Dirty or browser-saved switch, reload, and close transitions require an explicit
 keep, discard, or download-first decision. The download-first continuation is
 claimed only by activation of the prepared link. Reload reopens the retained
