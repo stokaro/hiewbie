@@ -1,0 +1,180 @@
+{
+  "pull_request": 785,
+  "head": "70bd349124c0f4dec8d1ebe863ca9c1a5787a2a4",
+  "merge_checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+  "artifact_sha256": {
+    "base64-decoder": "ec02b446ce52ce10bb1c729751f89eea9bfa50b8a46b961e8166dc3ca2651015",
+    "base64-text": "4daa01f294d07074682714d5384892b1c6e826ac369820affbbfef096f610e84",
+    "block-sum": "20ef2612337b9f3ec368e03535b4de1fe58d217475142ef79cafd3f979eb291e",
+    "byte-map": "e71978aa272acb4e2d0edf9289efd218cf0a17433331cc87cc5cf3a4a1a4bae5",
+    "command-menu": "805c7538f86c01c55c451163e4275f0c530d9688472edc53cf1337cf9a8f750d",
+    "copy-as-c": "c930835ffd1be36bf35ee2e16b0703da2dab798d5810c63cbe57eaad7baf3fa8",
+    "dwords-in-range": "3e774471dc5ba79c1132e7d5ac9eaf05760c9f11ae5f90942a079cd93ca43e7c",
+    "entropy-map": "afbcd62548d3a0906d7858f1286829cdbfdfd74aa56dbdd3740de060006e8db1",
+    "file-diff": "1f64a2945f30662b0e66fbe7545105ca99ea8f413816ae54be100dc84ec0d865",
+    "file-type": "6ab532bd15bdf6f0aaa86dd86f00ddca49cccab570e935fceb5ed2de2039e1f6",
+    "hex-to-bytes": "3b6cb116badf1282570ba3eaaf13c0ed45b472fd15574acdb358a8ceb0aa45a8",
+    "int3-runs": "cbe31ba4e7a3c9b22828bf75af07870d25ba6300d1533dba9fe2831c63ec1507",
+    "int3-to-nop": "a62e40c9f36295494ead60818eb5c58f0e7c24d615ba16edda3e89dfe95adee8",
+    "known-file": "ce50b3cc4d8cdbbc88f1b03ce110d95ed5655587f7dcb1e77298f87266505091",
+    "library-symbols": "0f73b0ed492d3e7ad421424109736110037df77f9e72867388b0685e332c1596",
+    "mz-header": "e369022b93656ddcba98724ef5b61252589dbc08031b1cea2c7c26c95d5aeb8e",
+    "names-to-header": "b43f87b362eb56a999fd393f5316c81c9f74aab7c0db1e652d99240dcde10a01",
+    "nm-names": "3fab0e0abc388228b873a6b86a77b193c9b74c66fd8fe9b8d6e11ccf6204fe07",
+    "pattern-list": "bd47e800abe118f508ca562a2e0ce182fbe4ea2fd8f575cde7c0a745235eccfd",
+    "pe-checksum": "f8fa9a57574b943c8f24ef62c085312444c6e87bc11f4d05d97604593bf4a47b",
+    "pe-time": "31cf8293bea3c9cee2ceec850c51f3bd38b35916bbc8a4d40734fe64cae57957",
+    "png-chunks": "01f42c140a56bb1292405c6685454b9f6972c0f8d60e9d90bf24a72198fcb09d",
+    "same-bytes": "16b525dc7b98f0a57e5bbbfd42ff4fb67beac2553c886a3f821c53e07fbe72fa",
+    "section-entropy": "ae041003fec50e779ed389fe3f0768a94f8e003d18961c8d7c1501a1c025605f",
+    "zip-entries": "208a52911c505b30f48b8cd4e47d3d4e78ddf54f3703345bab24b7d1f6c1d8f8"
+  },
+  "runs": [
+    {
+      "target": "aarch64-apple-darwin",
+      "host": "macos-15",
+      "mode": "native, extracted unsigned thin macOS archive",
+      "archive_sha256": "71d4ad7921c8b1babb631ce6f813adf71099d37f6ff042e146dd0826d1e8e041",
+      "editor_sha256": "518cbac992d8dae61c573e473b2301e0d1de038456a3f97365004daa9a597f8b",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246869/job/153486289926",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "host": "macos-15-intel",
+      "mode": "native, extracted unsigned thin macOS archive",
+      "archive_sha256": "cfb710ff48d90d50166cedec956649c13e2f50e3c436e734a945df4b03b3a3e9",
+      "editor_sha256": "f0c4101005c740552fa60ee4ec0daccf5ce9e0e49cd6f095b629987c8b9bbc7d",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246869/job/153486290051",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "aarch64-apple-darwin",
+      "host": "macos-15",
+      "mode": "native debug",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246869/job/153486290128",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "aarch64-pc-windows-msvc",
+      "host": "windows-11-arm",
+      "mode": "native, extracted Windows ZIP",
+      "archive_sha256": "16500c4e09da84e610c04eb8b38a106a3beb6ddfbd9aa97b66b7e49e7f506cf9",
+      "editor_sha256": "9f8cb5bbb37c513e743065f1294b9acf653a9f38da90430da16e108f0cc63de9",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246869/job/153486290078",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "host": "ubuntu-22.04-arm",
+      "mode": "native debug",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246869/job/153486290030",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "host": "windows-2022",
+      "mode": "native, extracted Windows ZIP",
+      "archive_sha256": "c74aa661a156592b84aaba458bc49bf1f215b70fcca34130ef709027656bcbbb",
+      "editor_sha256": "936291709b35ab795777e42972f4dfbb8c6304beb6610096c93ff1f07ae9c035",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246869/job/153486290135",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "host": "ubuntu-22.04",
+      "mode": "native debug",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246869/job/153486289999",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "wasm32-unknown-unknown",
+      "host": "Google Chrome 158.0.8127.88",
+      "mode": "packaged browser ZIP",
+      "archive_sha256": "22223168b079a351c0908d5281d471f581b92fddfc69113ab7a02fef343bf6f3",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246969/job/153486192525",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "wasm32-unknown-unknown",
+      "host": "Google Chrome for Testing 120.0.6099.109",
+      "mode": "packaged browser ZIP",
+      "archive_sha256": "22223168b079a351c0908d5281d471f581b92fddfc69113ab7a02fef343bf6f3",
+      "checkout": "6cf1c290d3815b9f89951751f0ef81c30693cd67",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246969/job/153486192525",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "riscv64gc-unknown-linux-gnu",
+      "host": "Ubuntu 24.04",
+      "mode": "emulated guest, extracted tar.gz",
+      "archive_sha256": "cc2a67deb280eb2b88fd714331b3fb3bc16fc43aa96eb81f724255354c2012ff",
+      "editor_sha256": "d5d2e67c7249399cdb8ca39ed40dcc5bc6b095306d1272556b80b0b795c71afd",
+      "checkout": "70bd349124c0f4dec8d1ebe863ca9c1a5787a2a4",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816247237/job/153486191284",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "aarch64-unknown-freebsd",
+      "host": "FreeBSD 14.5",
+      "mode": "emulated guest, extracted tar.gz",
+      "archive_sha256": "ac594be52bc093c7cf7d8ec9d21835a7fe4d9ef620aaee0e8f6ba3848e446df7",
+      "editor_sha256": "9f5ec855c4695c048ef65d4fd4fc0e543db50d187a3eb9f7c8460427897d2646",
+      "checkout": "70bd349124c0f4dec8d1ebe863ca9c1a5787a2a4",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246785/job/153486190949",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "host": "Ubuntu 22.04",
+      "mode": "emulated guest, extracted tar.gz",
+      "archive_sha256": "bdfdb60b1d34e6ae869d60310bb11c33f0667ca65b9f8ab96e30a99d86ef4f92",
+      "editor_sha256": "58d3b263c266add6d44676231c51e88bd141a6d0d1c74c04014a0ac5009906d1",
+      "checkout": "70bd349124c0f4dec8d1ebe863ca9c1a5787a2a4",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816247000/job/153486192116",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "x86_64-unknown-freebsd",
+      "host": "FreeBSD 14.5",
+      "mode": "emulated guest, extracted tar.gz",
+      "archive_sha256": "58451ed093c27345e14215c6a3083c13e107f112fe74b4909e1a1037c97f5129",
+      "editor_sha256": "9c23e4f55aaff868334f7e4adbf94b7135445d6c44a9a74ad93963c3eebae46f",
+      "checkout": "70bd349124c0f4dec8d1ebe863ca9c1a5787a2a4",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816246785/job/153486191529",
+      "matched": 25,
+      "result": "passed"
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "host": "Ubuntu 22.04",
+      "mode": "emulated guest, extracted tar.gz",
+      "archive_sha256": "432a657309830cffc65eaba1cc9a4211c876ca7007cb14cd21c6bf78b94d6ec3",
+      "editor_sha256": "b1027cafee274e2a3f8dac3f21ea71dcef3f776bd9690cf2e0649778d2b7199c",
+      "checkout": "70bd349124c0f4dec8d1ebe863ca9c1a5787a2a4",
+      "job": "https://github.com/stokaro/hiewbie/actions/runs/49816247000/job/153486191356",
+      "matched": 25,
+      "result": "passed"
+    }
+  ]
+}

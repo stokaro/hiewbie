@@ -4550,7 +4550,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.finish()
     with PtySession(binary, program, "Names of a Wasm module after a restart") as session:
         session.send(b"\x1b[24~", "Open Names")
-        on_screen(session, "FO 210  Name  [nm-names] run_once", "Names did not list the kept name")
+        on_screen(session, "FO 210  Name [nm-names] run_once", "Names did not list the kept name")
         session.send(ESC, "Close Names")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -8531,29 +8531,45 @@ def binary_block_output_rows(binary: Path, directory: Path) -> None:
         mtime = path.stat().st_mtime_ns
         with PtySession(binary, path, f"Binary output rows at offset {start}",
                         editor_options=("--mode", "hex", "--ini", ini.name)) as session:
+            session.send(ALT_F8 + HOME + DOWN + b"\r", "Display through PairedXLT")
+            session.wait_until(lambda lines, _: lines[1].count("Q") == 2,
+                               "PairedXLT did not map A and B to Q in the byte row")
             session.send(F5 + str(start).encode() + b"\r*" + RIGHT * 7 + b"*",
                          "Select eight bytes including the last NUL")
+
+            def check_range() -> None:
+                session.wait_until(
+                    lambda lines, _: f"{start + 7:08X}" in lines[0]
+                    and "00000000" in lines[1] and lines[1].count("Q") == 2,
+                    "Output changed the cursor, top row or display profile",
+                )
+                session.expect_file(original, mtime_ns=mtime)
+
+            check_range()
             for row, steps, expected in (
                 ("asis", HOME, selected),
                 ("xlt", HOME + DOWN, bytes.fromhex("51 00 91 00 93 03 51 00")),
+                ("oem", HOME + DOWN * 2, bytes.fromhex("41 82 E2 42")),
                 ("utf8", HOME + DOWN * 3, selected),
             ):
                 target = directory / f"{row}-{start}.bin"
-                target.write_bytes(b"head........tail")
+                guarded = b"head" + b"." * len(expected) + b"tail"
+                target.write_bytes(guarded)
                 session.send(F2 + target.name.encode() + b"\r4\r",
                              "Choose the destination range", expect_output=b"PairedXLT")
                 session.send(steps + b"\r", "Review the selected output", expect_output=b"Enter confirms")
                 if row == "utf8":
                     session.expect_current_frame(b"Table: Utf-8", "the selected binary output row")
                 session.send(ESC, "Refuse the overwrite")
-                if target.read_bytes() != b"head........tail":
+                if target.read_bytes() != guarded:
                     session.fail("refusal changed the destination")
+                check_range()
                 session.send(F2 + target.name.encode() + b"\r4\r" + steps + b"\r",
                              "Repeat the export with the retained mark", expect_output=b"Enter confirms")
                 session.send(b"\r", "Confirm the overwrite", commit_path=target)
                 if target.read_bytes() != b"head" + expected + b"tail":
                     session.fail(f"unexpected {row} export at {start}")
-                session.expect_file(original, mtime_ns=mtime)
+                check_range()
             session.send(F10, "Exit after exporting", expect_exit=True)
             session.finish()
 

@@ -3563,6 +3563,43 @@ try {
     assert.deepEqual(await namesRows(), []);
     await clickFormButton("Close");
     console.log("PASS: Chromium transferred names, comments, color marks and opt-in bookmarks through an exact-content sidecar, rejected a different revision, and preserved file bytes.");
+    const markFixture = join(directory, "colors.bin");
+    const markInput = Buffer.alloc(64, 0x50); // A single-byte instruction in each x86 mode.
+    await writeFile(markFixture, markInput);
+    const markTime = (await stat(markFixture)).mtimeMs;
+    await selectFile("#file", markFixture);
+    await mode("Hex");
+    const colors = ["yellow", "cyan", "green", "magenta"];
+    for (const [index, color] of colors.entries()) {
+        await goto(String(index + 1));
+        await openNames();
+        await clickFormButton("Mark color");
+        await poll("the color selector", () => evaluate(
+            "Boolean(document.querySelector('#dialog-form select[aria-label=Color]'))"));
+        await evaluate("document.querySelector('#dialog-form select[aria-label=Color]').value = " + JSON.stringify(color));
+        await clickFormButton("Apply");
+        await poll("the saved range", async () => (await namesRows()).length === index + 1);
+        await clickFormButton("Close");
+    }
+    await goto("0");
+    for (const view of ["Hex", "Decode", "Text"]) {
+        await mode(view);
+        const palette = await evaluate(`(() => {
+            const style = (element) => {
+                if (!element || !element.textContent.trim()) return null;
+                const {color, backgroundColor} = getComputedStyle(element);
+                return [color, backgroundColor];
+            };
+            return ["plain", ...${JSON.stringify(colors)}].map(name =>
+                style([...document.querySelectorAll("#viewport ." + (name === "plain" ? name : "annotation_" + name))]
+                    .find(element => element.textContent.trim())));
+        })()`);
+        assert(palette.every(pair => pair && pair[0] !== pair[1]), view + " " + JSON.stringify(palette));
+        assert.equal(new Set(palette.map(pair => pair.join("/"))).size, 5, view);
+    }
+    assert.deepEqual(await readFile(markFixture), markInput);
+    assert.equal((await stat(markFixture)).mtimeMs, markTime);
+    console.log("PASS: All four saved colors stay distinct from ordinary bytes in Hex, Decode and Text.");
     const cryptInput = Buffer.from([0x00, 0x55, 0xAA, 0x15]);
     const cryptFixture = join(directory, "crypt.bin");
     await writeFile(cryptFixture, cryptInput);

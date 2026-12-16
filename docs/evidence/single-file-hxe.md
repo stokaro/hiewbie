@@ -122,6 +122,11 @@ no local browser replay is claimed.
 
 ## Platform boundary
 
+The [later execution matrix](portable-extension-runs.md) binds every
+example to the native, emulated and packaged browser workflows for PR
+#785. The earlier staging and recording results below retain their
+original scope.
+
 The existing macOS Intel/ARM64, Windows, Linux, RISC-V and FreeBSD matrix is
 preserved. The three guest staging commands were separately executed in fresh
 directories after removing their obsolete `.wasm` globs: each staged exactly the

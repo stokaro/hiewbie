@@ -541,7 +541,8 @@ fn names_and_colors_of_the_fixture_show_at_once_and_f4_keeps_them() {
         .collect();
     let cyan = Some(hiewbie_core::annotations::MarkColor::Cyan);
     assert_eq!(colors, [cyan, cyan, cyan, None]);
-    assert_eq!(cells(&mut ui), [plain; 4]);
+    let kept = (Color::Black, false);
+    assert_eq!(cells(&mut ui), [kept, kept, kept, plain]);
     let owners: Vec<_> = ui
         .editor
         .annotations()
@@ -1033,6 +1034,7 @@ fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
     close_review(&mut ui);
     ui.editor.dispatch(Command::GotoFileTarget(at(0))).unwrap();
     assert_eq!(ui.editor.annotation_color(at(0x3C)), yellow);
+    assert_eq!(hex_cell(&mut ui, row, 0x0B), (Color::Black, false));
     assert_eq!(hex_cell(&mut ui, row, 0x0C), (Color::LightYellow, false));
     assert!(ui.annotation_visit.dirty);
     assert_eq!(bytes(&mut ui), pe);

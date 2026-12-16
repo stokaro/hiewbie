@@ -24,6 +24,8 @@ bookmark persistence for that file. F4 starts reconciliation when the sidecar
 describes another revision. An unsaved metadata change prompts for Save,
 Discard, or Stay before leaving the visit. The annotation editor is available
 from view mode. Enter commits the field to memory, and Escape cancels it.
+Clearing an existing native name or comment and pressing Enter removes
+that entry alone. An empty new field cannot delete a saved entry.
 Press F1 in Names, the name or comment field, or a transfer dialog to open
 its Help. Arrow keys select an action and Space runs it. Enter or Escape
 returns to the same selection, review, or draft. In a name, comment, or
@@ -33,7 +35,13 @@ Pasting never submits a field or applies a transfer.
 A new name or comment defaults to a file offset. F2 in its entry form cycles
 through file offset, virtual address, and selected-container slice offset.
 Mapped entries require an unambiguous backed byte. Colors are physical
-ranges. Select the same range and choose another color to change it. The
+ranges. A successful color choice releases the completed block so that
+the range is visible immediately. Canceling or refusing a choice preserves
+the selection. Select the same range and choose another color to change it.
+In native Hex, Text and Decode, saved cyan marks use black text on cyan.
+Yellow, green and magenta keep their existing foregrounds. Temporary
+extension marks keep their underline. Browser views distinguish all four
+saved colors from ordinary bytes. The
 latest added overlapping range takes precedence. Navigation excludes stale
 entries. The list labels file offsets `FO`, virtual addresses `VA`, and
 slice offsets `SL`. Mapped entries outside their recorded slice appear
@@ -381,8 +389,9 @@ of the integrated revision.
 | `revision_bound_annotations` in the Unix PTY suite | Generated binary, keyboard routes, names, comments, color marks, opt-in bookmark restore, explicit stale reconciliation, F9 rebase, and malformed-metadata raw opening. |
 
 Run the workspace gate with `cargo xtask check`. The PTY scenario verifies
-the hiewbie terminal workflow. The new annotation forms still need paired
-HIEW 8.63 observations.
+the hiewbie terminal workflow. See the [paired observations and interchange
+matrix](evidence/annotation-interchange.md) for the measured 8.63 behavior
+and the scope of independent format checks.
 
 ```sh
 cargo build --locked -p hiewbie
