@@ -82,16 +82,18 @@ behavior. It does not imply every DLL works on every host.
 | Windows ARM64 | The package lacks the original helper. [#572](https://github.com/stokaro/hiewbie/issues/572) owns this path. |
 | macOS arm64 and x86-64 terminal and CLI | At `5e01a543`, 26 of 26 included variants passed on each target after the [CURSOR fix](hem/cursor-portable.md). The x86-64 executable ran under Rosetta 2 on Apple silicon. The earlier failed row is linked from the ADR. See the [per-host report](../hem-corpus-results.md) and the separate [trace replay](../adr/0011-portable-hem-runtime.md#host-matrix). |
 | GNU/Linux x86-64, arm64, RISC-V and FreeBSD x86-64, arm64 | Packaged child protocol runs cover startup and a generated probe. The public variant matrix has no production per-module run on these hosts. [#609](https://github.com/stokaro/hiewbie/issues/609) retains host and corpus qualification. |
-| Browser | Packaged HXE execution is available. The original DLL worker remains unavailable under [#517](https://github.com/stokaro/hiewbie/issues/517). Earlier Chromium research is separate. |
+| Browser | Packaged HXE execution is available. An opt-in package runs original HEM DLLs in a dedicated restricted worker; PeEntryPointHere and XorBlock have packaged Chromium replays, and other validated artifacts are best effort. Broader browser qualification remains under [#517](https://github.com/stokaro/hiewbie/issues/517). |
 
 [Capabilities](../../crates/hiewbie/src/capability_output.rs) report
 `extensions.hem` as limited with the matching helper and unavailable without
 it. `hem_answers_need_the_runner_and_the_runner_names_a_missing_helper`
 exercises the missing case. On portable hosts,
-`unqualified_module_is_unavailable_in_f11_before_any_grant` and
-`a_byte_distinct_kiewtai_copy_is_unavailable_in_f11` keep an unqualified
-artifact visible with #609. Headless best effort confers no qualification.
-A helper's presence alone cannot promote a row.
+`unqualified_module_is_offered_as_best_effort_before_any_grant` confirms that
+an unknown but valid artifact reaches consent without an automatic grant. The
+opt-in `a_byte_distinct_kiewtai_copy_runs_as_best_effort_in_f11` replays the
+parser through the production helper after its digest changes. Best effort
+confers no qualification or extra authority. A helper's presence alone cannot
+promote a row.
 
 The [native dialog checks](../../crates/hiewbie/src/terminal/hem.rs)
 cover the 8.63 message choices, the later Kiewtai menu width and choice

@@ -72,10 +72,9 @@ A qualification record is evidence for an immutable SHA-256 artifact and one
 bounded scenario. Pairing with HIEW or the native helper is stated per
 workflow; missing original outputs use an explicit independent model.
 Twenty-nine public artifacts currently have such records. F11
-offers exact matches as **Qualified** and keeps other artifacts visible as
-**Unavailable** with a reason and #609. The headless report still calls an
-unknown validated artifact **Best effort**, with no parity or support claim.
-That artifact may run under the same restricted policy. Qualification never
+offers exact matches as **Qualified** and other validated artifacts as
+**Best effort**, with no parity or support claim. F11 and headless may run
+either under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
 twenty-nine artifacts when the retrowin32 pin changes and compares
 deterministic HEM and Win32 reached-operation traces. A newly reached operation

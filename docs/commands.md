@@ -3483,8 +3483,11 @@ and its SHA-256: **F5** loads it once, **Alt+F5** always allows the file, and
 **F8** or Escape answers "not found". The peer runs in the same helper until the
 module ends. A module whose short name differs from its file name, such as the
 SDK's Sample2 ("Sample TWO"), is found only after a rename. Without a matching
-file, the request gets "not found" and a note. On other hosts the rows say why
-they cannot run.
+file, the request gets "not found" and a note. On portable hosts, F11 labels
+exact artifacts with replay evidence **Qualified** and other validated
+artifacts **Best effort**. Both may run after the same SHA-256-bound consent
+under the same restricted policy. Invalid files and unavailable backends show
+their reason in the catalog.
 
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. The editor looks next to itself
@@ -3497,7 +3500,7 @@ scenarios bind their SHA-256, reached calls, resource profile, and checked
 behavior in the [qualification record](evidence/hem/portable-qualified-traces.json).
 The [corpus results](hem-corpus-results.md) show all 26 included variants passing
 on macOS arm64 and on the x86-64 binary under Rosetta 2; SECTOR is excluded.
-Other validated artifacts are shown as **Best effort** in headless mode and
+Other validated artifacts are shown as **Best effort** in F11 and headless mode and
 carry no parity or support claim. Both statuses get the same
 bounded HEM bridge, safe compiler-runtime Win32 shims, resource ceilings and
 host-authority denials. A primary module may name one or more peers with

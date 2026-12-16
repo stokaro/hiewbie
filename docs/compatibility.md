@@ -511,11 +511,11 @@ runtime bank state, and code/data inference remain outside this scope.
 - **EXT-004**: Preserve an F11-style extension discovery workflow. The native
   catalog visually separates selectable extensions from informational details.
 - **EXT-005**: Original HEM files are Windows DLLs with a HIEW gateway [S3].
-  On portable hosts, F11 lists a module as runnable only after its exact
-  artifact has a qualified replay. Other validated artifacts stay visible with
-  an unavailable reason and the owning qualification issue. Headless
-  `--run-hem` may attempt them under the same bounded best effort policy;
-  qualification never grants extra runtime authority.
+  On portable hosts, F11 labels exact artifacts with a qualified replay as
+  **Qualified**. Other validated artifacts remain runnable as **Best effort**
+  under the same bounded policy, with no parity or support claim. Headless
+  `--run-hem` follows the same rule; qualification never grants extra runtime
+  authority. Invalid files and unavailable backends still show a reason.
   Where a versioned later HIEW recording shows a newer module screen, use its
   observed UI and workflow for that scenario, and keep the HIEW 8.63
   functional comparison distinct. Do not infer unseen actions from a recording.
@@ -577,8 +577,7 @@ Merces CopyAs 2.00 plus Hashes 2.00, the SVD CopyAs 1.00, Hashes 1.02,
 and Keyhelp 1.02 rebuilds, and the Taviso hiewkey 0.1 author release.
 A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
-claim in headless use. F11 marks that artifact unavailable until its exact
-replay is qualified under #609. Both receive the same checked HEM bridge, safe
+claim in F11 and headless use. Both receive the same checked HEM bridge, safe
 compiler-runtime shims, resource ceilings, and host-authority denials.
 Twenty-six corpus variants pass end to end on macOS arm64 and under Rosetta 2
 with x86-64 binaries.
