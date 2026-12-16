@@ -76,6 +76,9 @@ if command == b"r":
         os.write(1, b"Scan canceled")
     else:
         os.write(1, b"Scan completed")
+if command == b"h":
+    os.write(1, b"\x1b[2J" + b"x" * 8192)
+    command = os.read(0, 1)
 if command == b"t":
     os.write(1, b"\x1b[1;1HChecking decoder context")
     os.write(1, b"\x1b[1;1HIndex")
@@ -132,6 +135,17 @@ class TerminalScreenTests(unittest.TestCase):
         screen.feed(b"OLD MATCH\x1b[?1049h\x1b[2;1HNEW MATCH")
         self.assertFalse(screen.contains("OLD MATCH"))
         self.assertTrue(screen.contains("NEW MATCH"))
+
+    def test_cached_rows_follow_erase_and_scroll(self) -> None:
+        screen = TerminalScreen(4, 2)
+        screen.feed(b"AB\r\nCD")
+        self.assertEqual(screen.lines(), ("AB  ", "CD  "))
+        screen.feed(b"\r\nEF")
+        self.assertEqual(screen.lines(), ("CD  ", "EF  "))
+        screen.feed(b"\x1b[2K")
+        self.assertEqual(screen.lines(), ("CD  ", "    "))
+        screen.feed(b"\x1b[2J")
+        self.assertEqual(screen.lines(), ("    ", "    "))
 
 
 class FileRecordingTests(unittest.TestCase):
@@ -325,6 +339,30 @@ class PtyLifecycleTests(unittest.TestCase):
                 observe_transitions=True,
             )
             self.assertTrue(any("Indexing decoder context" in row for row in lines))
+            session.send(b"q", "exit after transient frame", expect_exit=True)
+            session.finish()
+
+    def test_transient_frame_only_snapshots_the_last_action_byte_by_byte(self) -> None:
+        with self.session() as session:
+            session.send(b"h", "draw a long earlier action")
+            session.send(b"t", "draw and replace a transient frame", wait_for_quiet=False)
+            snapshots = 0
+            original_lines = TerminalScreen.lines
+
+            def counted_lines(screen: TerminalScreen) -> tuple[str, ...]:
+                nonlocal snapshots
+                snapshots += 1
+                return original_lines(screen)
+
+            with mock.patch.object(TerminalScreen, "lines", counted_lines):
+                lines, _caret = session.wait_until(
+                    lambda rows, _position: any("Indexing decoder context" in row for row in rows),
+                    "transient indexing frame was not observed",
+                    wait_for_quiet=False,
+                    observe_transitions=True,
+                )
+            self.assertTrue(any("Indexing decoder context" in row for row in lines))
+            self.assertLess(snapshots, 500)
             session.send(b"q", "exit after transient frame", expect_exit=True)
             session.finish()
 
