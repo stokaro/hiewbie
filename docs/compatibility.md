@@ -567,9 +567,9 @@ native/browser transaction and UI integration remain separately owned by
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. The runtime offers every validated PE32 x86 HEM under one generic,
-bounded admission policy. Twenty-eight exact public artifacts separately carry
+bounded admission policy. Twenty-nine exact public artifacts separately carry
 SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
-seventeen dosprog modules, including KBD_CYR 0.001a, Kiewtai 0.5, the SDK
+eighteen dosprog modules, including KBD_CYR 0.001a and CURSOR 0.001a, Kiewtai 0.5, the SDK
 Sample1 1.20/Sample2 1.01 pair,
 Merces CopyAs 2.00 plus Hashes 2.00, the SVD CopyAs 1.00, Hashes 1.02,
 and Keyhelp 1.02 rebuilds, and the Taviso hiewkey 0.1 author release.
@@ -578,7 +578,7 @@ another validated artifact reports **Best effort** without a parity or support
 claim in headless use. F11 marks that artifact unavailable until its exact
 replay is qualified under #609. Both receive the same checked HEM bridge, safe
 compiler-runtime shims, resource ceilings, and host-authority denials.
-Twenty-five corpus variants pass end to end on macOS arm64 and under Rosetta 2
+Twenty-six corpus variants pass end to end on macOS arm64 and under Rosetta 2
 with x86-64 binaries.
 PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
@@ -586,7 +586,10 @@ direct licensed-HIEW replays; the [MBYTES2 live clipboard replay](evidence/hem/m
 matches HIEW's exact Byte-to-C text on the same generated block. The
 [KBD_CYR console-hook replay](evidence/hem/kbd-cyr-portable.md) matches
 the native helper's `66` to `A0` key transformation, with licensed HIEW 8.63
-showing the corresponding saved byte in Hex edit mode. Kiewtai and
+showing the corresponding saved byte in Hex edit mode. The
+[CURSOR screen-hook replay](evidence/hem/cursor-portable.md) matches the native
+helper's three changed attribute spans, with licensed HIEW 8.63 independently
+showing the recolored cursor row. Kiewtai and
 the SDK provider scenario match native-helper records that independently match
 licensed HIEW 8.63. The generated fixture exercises additional deterministic
 compiler-runtime services without gaining a distinct production authority set.
