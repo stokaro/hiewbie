@@ -264,6 +264,21 @@ fn save_decisions(output: &mut String) {
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
     let revision = app.editor.document().revision().unwrap();
+    app.save_display = Some(SaveDisplay::MetadataChoice {
+        risk: hiewbie::file::UnverifiedMetadata::WindowsAudit,
+        revision: revision.clone(),
+    });
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Metadata replacement confirmation",
+            "H05",
+            1
+        )
+        .contains("Y replaces the original")
+    );
+    key(&mut app, KeyCode::Esc);
     app.save_display = Some(SaveDisplay::DenseChoice {
         bytes: 4_294_967_315,
         revision: revision.clone(),

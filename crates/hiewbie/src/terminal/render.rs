@@ -800,6 +800,12 @@ impl<S: ByteSource> Ui<S> {
                     );
                     return;
                 }
+                SaveDisplay::MetadataChoice { risk, .. } => vec![
+                    Line::raw("Cannot verify all file metadata."),
+                    Line::raw(risk.warning()),
+                    Line::raw("Alt+S saves a copy to a new path"),
+                    Line::raw("Esc cancels | Y replaces the original"),
+                ],
                 SaveDisplay::DenseChoice { bytes, .. } => vec![
                     Line::raw("Sparse staging is unavailable on this volume."),
                     Line::raw(format!("A dense copy may need {bytes} bytes.")),

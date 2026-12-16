@@ -835,7 +835,10 @@ fn no_key_edits_or_saves_in_a_read_only_session() {
                             press(&mut ui, key),
                             UiAction::Save
                                 | UiAction::SaveDevice { .. }
-                                | UiAction::SaveDense(SaveDestination::Original)
+                                | UiAction::ApproveMetadata(_)
+                                | UiAction::SaveDense(
+                                    SaveDestination::Original | SaveDestination::Acknowledged(_)
+                                )
                                 | UiAction::StartBlockImport
                         );
                     }

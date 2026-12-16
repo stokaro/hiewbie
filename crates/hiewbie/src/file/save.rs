@@ -13,7 +13,7 @@ use super::recovery::{
 use super::save_metadata::WINDOWS_SPARSE_FILE;
 use super::save_metadata::{ReplacementMetadata, clear_inherited_acl};
 use super::{
-    FileSource, Fingerprint, Publication, SaveError, check_temporary_identity,
+    FileSource, Fingerprint, Publication, SaveError, UnverifiedMetadata, check_temporary_identity,
     checked_file_read_len, read_file_at, resolved_entry, save_io,
 };
 use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
@@ -120,9 +120,21 @@ pub struct SaveJob {
 impl SaveJob {
     /// Preserve sparse allocation when a sparse source can be staged sparsely.
     /// A dense fallback requires a separate confirmed invocation.
+    /// This low-level entry point accepts loss of unobservable metadata.
+    /// Interactive callers must use [`Self::begin_with_metadata_check`].
     pub fn begin(
         document: &Document<FileSource>,
         allow_dense: bool,
+    ) -> Result<SaveStart, SaveError> {
+        Self::begin_with_metadata_check(document, allow_dense, |_| true)
+    }
+
+    /// Check the exact snapshot used for staging. Refusal creates no temporary
+    /// file or recovery record. A retry rereads the source and all metadata.
+    pub fn begin_with_metadata_check(
+        document: &Document<FileSource>,
+        allow_dense: bool,
+        approved: impl FnOnce(UnverifiedMetadata) -> bool,
     ) -> Result<SaveStart, SaveError> {
         let source = document.source();
         let metadata = source.check_save_policy()?;
@@ -148,8 +160,14 @@ impl SaveJob {
             return Ok(SaveStart::Unchanged(refreshed));
         }
         require_new_record(&path)?;
+        let captured = ReplacementMetadata::capture(source, &metadata)?;
+        if let Some(risk) = captured.unverified()
+            && !approved(risk)
+        {
+            return Err(SaveError::MetadataApprovalRequired(risk));
+        }
         let target = SaveTarget::Replacement {
-            metadata: Box::new(ReplacementMetadata::capture(document.source(), &metadata)?),
+            metadata: Box::new(captured),
             digest: Box::new(Sha256::new()),
             opening_modified: match regular.restore_modified {
                 Some(original) => original,

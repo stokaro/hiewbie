@@ -89,6 +89,7 @@ pub(super) enum HelpTopic {
     ReplacementInput,
     ReplacementReview,
     ReplacementConfirm,
+    ReplacementMetadata,
     UnicodeSearch,
     TextChart,
     TextTable,
@@ -193,7 +194,7 @@ impl HelpTopic {
             Self::FileSetResults => "[File-set results]",
             Self::ReplacementInput => "[Replacement input]",
             Self::ReplacementReview => "[Replacement review]",
-            Self::ReplacementConfirm => "[Confirm replacement]",
+            Self::ReplacementConfirm | Self::ReplacementMetadata => "[Confirm replacement]",
             Self::TextChart => "[XlatChart]",
             Self::TextTable => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
@@ -301,6 +302,7 @@ impl HelpTopic {
             Self::ReplacementInput => [REPLACEMENT_INPUT, &[], &[]],
             Self::ReplacementReview => [REPLACEMENT_REVIEW, &[], &[]],
             Self::ReplacementConfirm => [REPLACEMENT_CONFIRM, &[], &[]],
+            Self::ReplacementMetadata => [REPLACEMENT_METADATA, &[], &[]],
             Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
@@ -1627,6 +1629,11 @@ const REPLACEMENT_REVIEW: &[Entry] = &[
     key("Arrow keys", "Select a file or hit"),
     key("Space", "Toggle the selected hit"),
     key("Escape", "Return to the search results"),
+];
+
+const REPLACEMENT_METADATA: &[Entry] = &[
+    key("Y", "Replace despite possible hidden metadata loss"),
+    key("Escape", "Return to review without replacing any files"),
 ];
 
 const REPLACEMENT_CONFIRM: &[Entry] = &[

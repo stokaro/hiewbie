@@ -297,7 +297,10 @@ mode, and stable inode/mtime after cancel. The privileged fixture checks
 refusal for visible system attributes. It also prepares a plain control,
 a file with both user and hidden system attributes, and a system attribute
 on a source for Save Copy As. An ordinary guest user runs the saves and the
-privileged observer checks the resulting bytes and attributes. Both guests use a
+privileged observer checks the resulting bytes and attributes. The ordinary
+user's PTY cancels the metadata warning, saves a separate copy, then
+explicitly accepts replacement. Both outputs must match the expected bytes.
+Both guests use a
 disposable vnode-backed GEOM memory disk for read access, advisory access,
 competing-writer refusal, Files device selection, canceled edits, and exact
 save and reopen. A read-only memory disk verifies write denial as an ordinary

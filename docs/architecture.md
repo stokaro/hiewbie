@@ -329,8 +329,12 @@ sector-aligned I/O, identity and geometry checks, and `DIOCGFLUSH`. A changed
 provider or a failed flush uses the same error and recovery paths as other
 native devices.
 
-A scoped worker checks the native save path, reads metadata, and creates the
-private stage. The terminal accepts cancellation while those checks run.
+A scoped worker checks the native save path and reads metadata. Before it
+creates a private stage, an unreadable FreeBSD system namespace or Windows
+audit policy returns a [metadata decision](adr/0001-document-storage.md#hidden-metadata-and-separate-output)
+to the terminal. The user can cancel, save a copy or authorize a fresh
+check for the same risk and document revision. The terminal accepts
+cancellation while the checks run.
 An F9 save to the original path holds the last editor frame and defers progress
 feedback for 300 ms across all save phases. After the delay, progress
 temporarily replaces the function-key bar. At the same terminal size, the

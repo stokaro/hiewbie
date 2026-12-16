@@ -202,14 +202,12 @@ The regression still checks both readers' byte sequences.
   permission to list them. An attribute other than the active file ACL's
   backing attribute refuses replacement before staging. The adapter checks the
   source again before rename and also checks the stage. Save Copy As remains
-  available for logical bytes. A process without system-namespace privileges
-  can still save using the user namespace and the native ACL interface. That
-  path cannot verify hidden system attributes. The FreeBSD guest
-  qualification measures it on UFS: root sets a system attribute on a file
-  owned by an ordinary user, that user cannot list it, the replacement
-  publishes the edit, and the attribute is gone afterward. Refusing instead
-  would block every unprivileged save, because such a process cannot tell
-  whether any system attribute exists.
+  available for logical bytes. When the system namespace cannot be listed,
+  the terminal asks before replacement. The FreeBSD guest qualification
+  measures the risk on UFS. Root sets a system attribute on a file owned by
+  an ordinary user. That user cannot list it. After an approved replacement
+  the attribute is gone. The same warning applies to a plain control because
+  the editor cannot distinguish the two files.
 - Windows audit SACL entries are visible only through a handle opened with
   `ACCESS_SYSTEM_SECURITY`, which requires `SeSecurityPrivilege`. Before the
   first save the editor enables that privilege if the token holds it; the
@@ -218,10 +216,10 @@ The regression still checks both readers' byte sequences.
   protection flag, sets them on the empty stage, verifies them before rename,
   and treats a source audit change during staging like any other access
   control change. A stage that cannot match refuses replacement, and Save
-  Copy As remains available. Without the privilege, the editor cannot read
-  the entries and saves as before: the replacement keeps the audit entries it
-  inherits from its directory and loses entries set directly on the file or a
-  SACL protection flag. `ReplaceFileW` does not preserve SACLs either.
+  Copy As remains available. When the audit list on a volume with persistent
+  ACLs is unreadable, the terminal asks before replacement. An approved
+  replacement keeps the entries inherited from the directory and can lose
+  entries set directly on the file or a SACL protection flag. `ReplaceFileW` does not preserve SACLs either.
   Inherited entries are the usual way audit policy reaches files. Tests run
   the replacement steps with a restricted token that holds no privileges.
   The audit tests skip on a host whose token lacks the privilege; the
@@ -354,11 +352,30 @@ conflict, canceled prompt, exact copy, and reopen from the native terminal.
 
 ### Hidden metadata and separate output
 
-For [#677](https://github.com/stokaro/hiewbie/issues/677), an ordinary
-user who must preserve the original's hidden metadata can use Alt+S
-before F9. Save Copy As creates a new file from the pending logical bytes.
-The new file has its own metadata. The original stays in place. The pending
-transaction remains open, so a later F9 can still replace the original.
+For EDIT-018, the owner accepted two independent safeguards on December
+16, 2026. [H05-01](../ux-deviations.md#h05-01) covers the reservation and
+no-overwrite publication described above. [H05-02](../ux-deviations.md#h05-02)
+covers the decision in [#677](https://github.com/stokaro/hiewbie/issues/677).
+
+On a dirty regular file the terminal checks the source metadata snapshot
+before creating a stage or checkpoint. If FreeBSD system attributes or
+Windows audit policy cannot be inspected, it names the possible loss.
+Esc keeps the transaction open. Alt+S creates a new file with the logical
+edits and its own metadata. The source stays in place and the transaction
+remains open. A fresh Y authorizes replacement for this risk and revision.
+The retry repeats preflight. It cannot override a visible unsupported
+attribute, a source conflict or a later change in metadata visibility.
+A clean save and a fully inspected save need no such prompt.
+
+File-set review considers only included, eligible files. Y confirms the
+disclosed risk for these targets with the usual per-file backups. A new
+risk on a previously inspectable target stops that replacement. Backups
+preserve logical bytes and cannot recover invisible metadata. To keep the
+original, cancel and use Save Copy As on the individual edit.
+
+Interactive callers use [`SaveJob::begin_with_metadata_check`](../../crates/hiewbie/src/file/save.rs).
+The low-level `SaveJob::begin` and synchronous `save_document` entry points
+retain their programmatic contract and accept loss of unobservable metadata.
 
 The [guest setup](../../build/freebsd/guest.sh) compares a plain control
 and a UFS file with a visible user attribute and a hidden system attribute.
@@ -376,10 +393,11 @@ file copy is a control. The separate Windows persistence test exercises
 Save Copy As and replacement through the file backend with visible audit
 entries, checking both protection settings.
 
-Edit Help and the capability report explain the risk and the separate copy
-route. A warning in Help still requires the user to consult it. The decision
-about an explicit check before replacement is open in #677. Ordinary F9
-still replaces files when these namespaces are unreadable.
+Edit Help and the capability report explain the risk. The
+[terminal tests](../../crates/hiewbie/src/terminal/tests.rs) inject both
+outcomes and exercise cancellation, separate output, repeated keys and a
+stale revision. The [FreeBSD PTY](../../build/freebsd/run_guest.py) drives
+all three choices under an ordinary account.
 
 ## Interrupted replacement
 
