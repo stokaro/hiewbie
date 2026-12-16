@@ -55,6 +55,7 @@ VARIANTS = (
     "dosprog-pe-time",
     "dosprog-pe-rwe",
     "dosprog-pe-tails",
+    "dosprog-pe-hints",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -208,6 +209,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("dosprog-pe-tails", "align all four PE32 section virtual sizes to their raw sizes",
                 (("PE_TAILS.HEM", variants / "dosprog-pe-tails/PE_TAILS.HEM"),),
                 ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("dosprog-pe-hints", "correct PE32 import hints to the emulated kernel32 export indices",
+                (("PE_HINTS.HEM", variants / "dosprog-pe-hints/PE_HINTS.HEM"),),
+                ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
     )
 
 
@@ -220,7 +224,7 @@ def require_specific_teardown(profile_name: str, report: dict) -> None:
 def validate(profile: Profile, report: dict, work: Path) -> None:
     if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
         raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
-    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails"):
+    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints"):
         require_specific_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
@@ -428,6 +432,41 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and (work / profile.input_name).read_bytes() == source
                 and output.is_file() and output.read_bytes() == expected):
             raise ValueError(f"{profile.name}: reviewed sizes, dialog, identity, or source differ from HIEW")
+    if profile.name == "dosprog-pe-hints":
+        source = reference.pe_input()
+        hiew = next(item for item in json.loads(
+            (ROOT / "docs/evidence/hem/pe-hints-hiew-863.json").read_text())["scenarios"]
+                    if item["name"] == "pe-hints")
+        native = bytearray(source)
+        portable = bytearray(source)
+        places = {"ExitProcess": 0x860, "GetModuleHandleA": 0x86E}
+        # HIEW reads the host's real kernel32 export indices. The portable
+        # interpreter reports indices from its own emulated export table.
+        portable_hints = {"ExitProcess": 28, "GetModuleHandleA": 87}
+        for name, at in places.items():
+            native[at:at + 2] = int(hiew["import_hints"][name]).to_bytes(2, "little")
+            portable[at:at + 2] = portable_hints[name].to_bytes(2, "little")
+        exchanges = report.get("exchanges") or []
+        output = work / "pe-hints-copy.exe"
+        if not (hiew["matches"] and hiew["status"] == "ok"
+                and all(hiew["dialogs"].values())
+                and hiew["input_before"] == sha256(source)
+                and hiew["input_after"] == sha256(native)
+                and hiew["import_hints"] == {"ExitProcess": 354, "GetModuleHandleA": 633}
+                and report.get("result") == 0
+                and len(exchanges) == 2
+                and [item.get("title", "").strip() for item in exchanges]
+                == ["PE_HINTS.HEM v.1.0 (c).SVD.", "All Ok"]
+                and [item.get("answer") for item in exchanges] == ["Enter", "Esc"]
+                and [item.get("text") for item in exchanges] == [
+                    ["  <Enter> = Correct all import hints "],
+                    [" Import hints corrected "],
+                ]
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and (work / profile.input_name).read_bytes() == source
+                and output.is_file() and output.read_bytes() == portable):
+            raise ValueError(f"{profile.name}: export indices, dialog, identity, or source differ from the paired reference")
 
 
 def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tuple[list[str], dict]:
@@ -444,7 +483,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
     negative_traces: list[str] = []
-    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails"):
+    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints"):
         environment = os.environ.copy()
         environment["HIEWBIE_HEM_HOST"] = str(host)
         for case, options in (
@@ -462,8 +501,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
             require_specific_teardown(profile.name, rejection)
             if (rejected.returncode != 0 or rejection.get("result") != -1
                     or not rejection.get("error") or rejection.get("proposed_edit")
-                    or (work / ("pe-rwe-copy.exe" if profile.name == "dosprog-pe-rwe"
-                                else "pe-tails-copy.exe")).exists()
+                    or (work / f"{profile.name.removeprefix('dosprog-')}-copy.exe").exists()
                     or target.read_bytes() != inputs[profile.input_name]):
                 raise ValueError(f"{profile.name}: {case} changed bytes or published a copy")
             negative_traces.extend(trace_check.trace_lines(trace_path))
@@ -579,6 +617,9 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     if profile.name == "dosprog-pe-tails":
         command.insert(-1, "--extension-copy")
         command.insert(-1, str(work / "pe-tails-copy.exe"))
+    if profile.name == "dosprog-pe-hints":
+        command.insert(-1, "--extension-copy")
+        command.insert(-1, str(work / "pe-hints-copy.exe"))
     environment = os.environ.copy()
     environment["HIEWBIE_HEM_HOST"] = str(host)
     environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace)

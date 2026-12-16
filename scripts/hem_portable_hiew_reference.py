@@ -70,6 +70,8 @@ SCENARIOS = (
              ("F11", "Enter", "Enter", "Escape")),
     Scenario("pe-tails", "dosprog-pe-tails", "PE_TAILS.HEM", "pe.exe", "Code",
              ("F11", "Enter", "Enter", "Escape")),
+    Scenario("pe-hints", "dosprog-pe-hints", "PE_HINTS.HEM", "pe.exe", "Code",
+             ("F11", "Enter", "Enter", "Escape")),
 )
 
 
@@ -353,6 +355,30 @@ def result(entry: dict, output: Path) -> dict:
         }
         common.update(changed=entry.get("changed") or [], expected_after=sha256(expected),
                       dialogs=dialogs,
+                      matches=entry["input_after"] == sha256(expected)
+                      and entry.get("changed") == changed and all(dialogs.values()))
+    elif entry["name"] == "pe-hints":
+        # These are export indices from the independently inspected Windows
+        # Server 2022 kernel32.dll used by the native corpus run. They are
+        # deliberately different from the portable shim's export indices.
+        native = json.loads((ROOT / "docs/evidence/hem/corpus-results/windows-x64-hyperv.json")
+                            .read_text(encoding="utf-8"))
+        hints = native["environment"]["import_hints"]
+        places = {"ExitProcess": 0x860, "GetModuleHandleA": 0x86E}
+        expected = bytearray(PE)
+        for name, at in places.items():
+            expected[at:at + 2] = int(hints[name]).to_bytes(2, "little")
+        changed = [{"offset": f"{at:X}", "before": f"{PE[at]:02X}",
+                    "after": f"{expected[at]:02X}"}
+                   for at in range(len(PE)) if PE[at] != expected[at]]
+        dialogs = {
+            "confirmation": any("PE_HINTS.HEM v.1.0 (c).SVD." in screen
+                                and "Correct all import hints" in screen for screen in items),
+            "success": any("All Ok" in screen
+                           and "Import hints corrected" in screen for screen in items),
+        }
+        common.update(changed=entry.get("changed") or [], expected_after=sha256(expected),
+                      import_hints=hints, dialogs=dialogs,
                       matches=entry["input_after"] == sha256(expected)
                       and entry.get("changed") == changed and all(dialogs.values()))
     else:  # pragma: no cover - every scenario is handled above

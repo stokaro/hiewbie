@@ -636,6 +636,34 @@
         "win32\tkernel32/memory\tVirtualAlloc",
         "win32\tkernel32/memory\tVirtualFree"
       ]
+    },
+    "dosprog-pe-hints": {
+      "artifacts": [
+        {
+          "name": "PE_HINTS.HEM",
+          "sha256": "99262b4641aed1202aa6aaaa0eb0d06c9fcfe9891f94e4bdb5e8f8354dd5f6d8"
+        }
+      ],
+      "scenario": "correct PE32 import hints to the emulated kernel32 export indices",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_HINTS.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_HINTS.HEM\texecution\tFileRead",
+        "hem\tPE_HINTS.HEM\texecution\tFileWrite",
+        "hem\tPE_HINTS.HEM\texecution\tFreeMemory",
+        "hem\tPE_HINTS.HEM\texecution\tGetData",
+        "hem\tPE_HINTS.HEM\texecution\tGetMemory",
+        "hem\tPE_HINTS.HEM\texecution\tGetString",
+        "hem\tPE_HINTS.HEM\texecution\tLocal2Global",
+        "hem\tPE_HINTS.HEM\texecution\tMessageWaitClose",
+        "hem\tPE_HINTS.HEM\texecution\tSetErrorMsg",
+        "win32\tkernel32/dll\tFreeLibrary",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/dll\tLoadLibraryExA",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree"
+      ]
     }
   }
 }

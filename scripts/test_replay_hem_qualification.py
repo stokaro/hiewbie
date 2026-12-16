@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_nineteen_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 18)
+        self.assertEqual(len(profiles), 19)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -42,6 +42,7 @@ class ReplayContractTests(unittest.TestCase):
                 "PE_TIME.HEM",
                 "PE_RWE.HEM",
                 "PE_TAILS.HEM",
+                "PE_HINTS.HEM",
             },
         )
 
@@ -151,6 +152,39 @@ class ReplayContractTests(unittest.TestCase):
             expected[0x1D0] = 0x01
             output.write_bytes(expected)
             with self.assertRaisesRegex(ValueError, "reviewed sizes"):
+                replay.validate(profile, report, folder)
+
+    def test_pe_hints_requires_the_emulated_exports_and_paired_dialog(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "dosprog-pe-hints")
+            source = replay.reference.pe_input()
+            (folder / "pe.exe").write_bytes(source)
+            expected = bytearray(source)
+            expected[0x860:0x862] = (28).to_bytes(2, "little")
+            expected[0x86E:0x870] = (87).to_bytes(2, "little")
+            output = folder / "pe-hints-copy.exe"
+            output.write_bytes(expected)
+            report = {
+                "result": 0,
+                "module": {"portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+                "exchanges": [
+                    {"title": " PE_HINTS.HEM v.1.0 (c).SVD.", "answer": "Enter",
+                     "text": ["  <Enter> = Correct all import hints "]},
+                    {"title": " All Ok ", "answer": "Esc",
+                     "text": [" Import hints corrected "]},
+                ],
+            }
+            replay.validate(profile, report, folder)
+            report["notes"] = ["unload: the module did not unload in 5 seconds"]
+            with self.assertRaisesRegex(ValueError, "generic unload timeout"):
+                replay.validate(profile, report, folder)
+            report.pop("notes")
+            expected[0x86E] = 88
+            output.write_bytes(expected)
+            with self.assertRaisesRegex(ValueError, "export indices"):
                 replay.validate(profile, report, folder)
 
     def test_bl_file_requires_the_exact_hiew_output(self):

@@ -65,13 +65,13 @@ may be deleted in the guest without granting deletion of a host file.
 A qualification record is evidence for an immutable SHA-256 artifact and one
 bounded scenario. Pairing with HIEW or the native helper is stated per
 workflow; missing original outputs use an explicit independent model.
-Nineteen public artifacts currently have such records. F11
+Twenty public artifacts currently have such records. F11
 offers exact matches as **Qualified** and keeps other artifacts visible as
 **Unavailable** with a reason and #609. The headless report still calls an
 unknown validated artifact **Best effort**, with no parity or support claim.
 That artifact may run under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
-nineteen artifacts when the retrowin32 pin changes and compares deterministic HEM
+twenty artifacts when the retrowin32 pin changes and compares deterministic HEM
 and Win32 reached-operation traces. A newly reached operation that is already
 safe is qualification drift for developers to replay against HIEW 8.63; it is
 not a reason to interrupt the user's command. Adding authority remains a
@@ -258,11 +258,11 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Nineteen exact public artifact identities now cover PeEntryPointHere
-1.05, XorBlock 1.00, thirteen dosprog modules (GOTO 0.001a, BLOCK 1.00,
+authority. Twenty exact public artifact identities now cover PeEntryPointHere
+1.05, XorBlock 1.00, fourteen dosprog modules (GOTO 0.001a, BLOCK 1.00,
 BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00, PE_WIN9X 1.00,
 BL_FILE 1.00, LOCATE 0.001a, PE_TAIL 1.00, PE_TIME 1.00, PE_RWE 1.00, and
-PE_TAILS 1.00), Kiewtai 0.5,
+PE_TAILS 1.00, and PE_HINTS 1.00), Kiewtai 0.5,
 HEM SDK Sample1 1.20 plus Sample2 1.01, and Merces CopyAs 2.00. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
 clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
@@ -272,8 +272,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. Apple
-Silicon CI downloads every digest-pinned artifact, runs all eighteen scenarios
-covering the nineteen artifacts, and compares their HEM/Win32 traces. BL_FILE
+Silicon CI downloads every digest-pinned artifact, runs all nineteen scenarios
+covering the twenty artifacts, and compares their HEM/Win32 traces. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. PE_TAIL identifies
@@ -296,11 +296,15 @@ helper's corpus result, and a paired licensed HIEW 8.63 run on the same input.
 The [PE_TAILS replay](../evidence/hem/pe-tails-portable.md) checks all four
 section virtual sizes against their raw sizes, the helper's corpus result, and
 a paired licensed HIEW run on the same generated input.
+The [PE_HINTS replay](../evidence/hem/pe-hints-portable.md) confirms the same
+two dialogs and writes import hints from the active host's `kernel32` export
+table. The native Windows and portable emulated tables have different export
+indices, so their output PE bytes are recorded separately.
 The [bounded-decoder follow-up](../evidence/hem/portable-unload-711.md) removes
-the five-second portable-child unload timeout observed after PE_RWE and
-PE_TAILS and reports the specific failing teardown stage instead. The
-remaining out-of-bounds guest error during some detach paths is tracked by
-[#714](https://github.com/stokaro/hiewbie/issues/714).
+the five-second portable-child unload timeout observed after PE_RWE,
+PE_TAILS, and PE_HINTS and reports the specific failing teardown stage
+instead. The remaining out-of-bounds guest error during some detach paths
+is tracked by [#714](https://github.com/stokaro/hiewbie/issues/714).
 Kiewtai's F11 regression separately repeats Kiewtai's names/color workflow. A second exact
 Kiewtai regression selects its GIF parser, which is not part of the recorded
 qualification trace, and proves that a safe unrecorded scenario is admitted
@@ -371,16 +375,16 @@ passes its generated-input corpus checks, including the saved offset and comment
 its original run is also in the linked HIEW comparison record.
 The separate [macOS x86-64 record](../evidence/hem/corpus-results/macos-x86_64.json)
 has the same 20 passing and six failing variants under Rosetta 2 on Apple
-silicon. All eleven digest-bound qualification profiles
+silicon. At that checkpoint, eleven digest-bound qualification profiles
 [replayed without trace drift](../evidence/hem/macos-x86_64-qualification.json)
 with x86-64 editor and child binaries. This is target-binary evidence,
 not an Intel Mac hardware result.
 HIEW publishes MBYTES2 through private clipboard formats, so its portable
 result is checked against an independent output model rather than claimed as a
-direct clipboard match. PE_TAIL and PE_HINTS use independent models without a
-paired licensed-HIEW replay: PE_TAIL checks the reported overlay boundary, and
-PE_HINTS checks that only the two import-hint words change to the export-name
-indices of the pinned builtin `KERNEL32.dll`. The
+direct clipboard match. PE_TAIL's separate document-snapshot scenario still
+uses an independent model. The [PE_HINTS paired replay](../evidence/hem/pe-hints-portable.md)
+checks that only the two import-hint words change and records the different
+export indices used by native Windows and the pinned builtin `KERNEL32.dll`. The
 [PE_OVL paired replay](../evidence/hem/pe-ovl-hiew-863.json) on the same generated input confirms
 the `E00` goto destination, exact 64-byte export, and 3584-byte result after
 strip. HIEW changes its open file directly; the portable backend stages the
