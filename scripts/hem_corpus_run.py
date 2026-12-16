@@ -1388,6 +1388,7 @@ def report(arguments: argparse.Namespace | None = None) -> str:
                 cells.append(f"`{settings.get('missing', ('not_run', ''))[0]}`")
         lines.append("| " + " | ".join(cells) + " |")
     lines.append("")
+    included = {variant["id"] for variant in variants if variant["support"] != "excluded"}
     for backend, settings in BACKENDS.items():
         lines += [f"## {settings['title']}", ""]
         record = records.get(backend, {}).get("_record")
@@ -1403,9 +1404,13 @@ def report(arguments: argparse.Namespace | None = None) -> str:
         missing = [name.replace("_", " ") for name, value in capabilities.items() if not value]
         if missing:
             lines += ["Checks that this environment cannot observe stay `blocked`: " + ", ".join(missing) + ".", ""]
-        supported = [entry for entry in record["variants"] if entry["status"] != "excluded"]
+        supported = [entry for entry in record["variants"]
+                     if entry["id"] in included and entry["status"] != "excluded"]
         passed = [entry for entry in supported if entry["status"] == "passed"]
-        lines += [f"{len(passed)} of {len(supported)} supported variants passed.", ""]
+        lines += [f"{len(passed)} of {len(included)} supported variants passed.", ""]
+        unrecorded = included.difference(entry["id"] for entry in supported)
+        if unrecorded:
+            lines += [f"Variants missing from this run: {len(unrecorded)} (`not_run`).", ""]
         groups: dict[tuple, list[str]] = {}
         for entry in supported:
             if entry["status"] == "passed":
@@ -1424,7 +1429,7 @@ def report(arguments: argparse.Namespace | None = None) -> str:
         if groups:
             lines += ["| Variants | Status | Stage | Diagnostics | Cause |", "| --- | --- | --- | --- | --- |"]
             for (status, stage, detail, cause_text), names in groups.items():
-                listed = (f"all {len(names)} supported variants" if len(names) == len(supported) and len(names) > 2
+                listed = (f"all {len(names)} supported variants" if len(names) == len(included) and len(names) > 2
                           else ", ".join(f"`{name}`" for name in names))
                 lines.append(f"| {listed} | `{status}` | {stage} | {detail} | {cause_text} |")
             lines.append("")

@@ -182,6 +182,16 @@ class ReduceTests(unittest.TestCase):
         self.assertEqual(self.variant(record)["scenarios"][0]["exchanges"][0]["answer"],
                          "text:KIT\\work\\goto\\orig.bin")
 
+    def test_older_results_keep_the_current_denominator_and_exclude_sector(self):
+        self.reduce(PASSING)
+        added = {**VARIANTS[0], "id": "test-added"}
+        with mock.patch.object(run, "manifest", return_value={"variants": [*VARIANTS, added]}), \
+                mock.patch("builtins.print"):
+            text = run.report(argparse.Namespace(check=False))
+        self.assertIn("1 of 2 supported variants passed.", text)
+        self.assertIn("Variants missing from this run: 1 (`not_run`).", text)
+        self.assertIn("| `test-added` | GOTO | `not_run` |", text)
+
     def test_the_report_covers_every_backend_and_detects_a_stale_copy(self):
         self.reduce({**PASSING, "set_offset": "90"})
         with mock.patch("builtins.print"):

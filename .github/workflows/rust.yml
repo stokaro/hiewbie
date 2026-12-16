@@ -111,12 +111,7 @@ jobs:
     needs: matrix
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            runner: macos-15
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
+      matrix: ${{ fromJSON(needs.matrix.outputs.macos) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     env:

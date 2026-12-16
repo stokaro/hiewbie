@@ -1,13 +1,14 @@
 # HEM corpus
 
 The corpus is a fixed set of original HEM modules that compatibility checks
-run. It has 27 variants. A plugin that exists as several builds has one
+run. It has 31 variants. A plugin that exists as several builds has one
 variant per build, and each variant is downloaded, unpacked and checked on its
 own.
 
 | Collection | Variants | Source |
 | --- | ---: | --- |
-| `dosprog` | 19 | The dosprog collection on old-dos.ru, among them SECTOR; the modules that name an author name .SVD. |
+| `official-catalog` | 3 | SubBlock 1.00 and AddBlock 1.00 from one archive, each with a separate entry DLL, and FileWalker 1.12 |
+| `dosprog` | 20 | The dosprog collection on old-dos.ru, among them SECTOR; the modules that name an author name .SVD. |
 | `svd-rebuild` | 3 | Compact rebuilds of CopyAs 1.00, Hashes 1.02 and KeyHelp 1.02 (fixed) on old-dos.ru |
 | `author-release` | 4 | merces/hem-copyas 2.00, merces/hem-hashes 2.00, taviso/hiewkey 0.1 and taviso/kiewtai 0.5 on GitHub |
 | `official-sdk` | 1 | Sample1 1.20 with its Hem2Hem provider Sample2 1.01 from the official HEM SDK 0.54 |
@@ -108,6 +109,12 @@ manifest, then run `fetch` and `pin` for it.
 manifest and the commands without the network.
 
 ## Run the corpus
+
+The [macOS catalog replay](evidence/hem/macos-catalog.md) documents the ZIP,
+JPEG, arithmetic and Base64 checks. The local runner verifies both Mach-O
+slices and records the hashes of the editor and its adjacent helper. Run the
+Python interpreter for the target architecture. An excluded variant requires
+no download for the execution step.
 
 `scripts/hem_corpus_run.py` runs every supported variant in hiewbie and writes
 one result file per backend under `docs/evidence/hem/corpus-results/`;

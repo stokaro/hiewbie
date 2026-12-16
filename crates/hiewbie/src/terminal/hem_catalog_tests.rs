@@ -62,6 +62,14 @@ fn run(ui: &mut Ui<MemorySource>, title: &str) {
     assert!(text.contains(title), "{text}");
 }
 
+fn reject_missing_block(ui: &mut Ui<MemorySource>, data: &[u8]) {
+    run(ui, "needs a marked block");
+    assert!(hem_dialog(ui).is_none());
+    key(ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    clean(ui, data);
+}
+
 fn answer_mask(ui: &mut Ui<MemorySource>) {
     assert!(screen(ui, 120, 30).contains("Tab: text"));
     key(ui, KeyCode::Tab);
@@ -74,6 +82,7 @@ fn answer_mask(ui: &mut Ui<MemorySource>) {
 fn exercise_block(module: QualifiedModule, title: &str, change: fn(u8) -> u8) {
     let Some(root) = prepared() else { return };
     let (_directory, mut ui, data) = open(&root, module, "data.bin", false);
+    reject_missing_block(&mut ui, &data);
     mark(&mut ui, 0x10, 0x10);
     run(&mut ui, title);
     key(&mut ui, KeyCode::Esc);
@@ -145,6 +154,18 @@ fn file_walker() {
         ("camera.jpg", "00000014: COM", 2, 0x14),
     ] {
         let (_directory, mut ui, data) = open(&root, QualifiedModule::FileWalker112, input, false);
+        ui.editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(1)))
+            .unwrap();
+        run(&mut ui, "Nothing found at current offset");
+        key(&mut ui, KeyCode::Esc);
+        run_until_settled(&mut ui);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), 1);
+        clean(&mut ui, &data);
+        ui.editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(0)))
+            .unwrap();
         run(&mut ui, label);
         key(&mut ui, KeyCode::Esc);
         run_until_settled(&mut ui);
@@ -180,6 +201,7 @@ fn base64() {
     let sink = root.join("clipboard.txt");
     let (_directory, mut ui, data) =
         open(&root, QualifiedModule::DosprogBase64100, "data.bin", false);
+    reject_missing_block(&mut ui, &data);
     mark(&mut ui, 0x82, 17);
 
     consent(&mut ui);
