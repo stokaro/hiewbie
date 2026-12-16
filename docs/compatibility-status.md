@@ -14,6 +14,11 @@ alone. A [versioned Hiew 8.63 comparison][Reference] and selected Windows runtim
 Later `$`, calculator, paste, and reference follow-up work is tracked in the
 [post-8.63 inventory](post-8.63-inventory.md) without promoting any broad row.
 
+The [per-requirement replay](evidence/requirement-replay.md) pairs every
+ID with a fixture and named local check at a recorded revision. It links
+the 49 UX scenarios to the reference inventory and lists the evidence
+still needed for each Partial row in that snapshot.
+
 Current fixtures are generated in the linked tests: byte vectors, PE/ELF/Mach-O/TE
 images, instruction encodings, temporary files, Unicode paths, sparse sources,
 and PTY input. Workspace tests, native builds, real PTY scenarios, PTY-harness
