@@ -295,8 +295,28 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
         shown = json.dumps(report.get("exchanges", [])).upper()
         if expected not in shown:
             raise ValueError(f"{profile.name}: expected digest {expected} was not shown")
-    if profile.name == "dosprog-mbytes2-c" and not report.get("clipboard"):
-        raise ValueError(f"{profile.name}: no clipboard result was returned")
+    if profile.name == "dosprog-mbytes2-c":
+        oracle = json.loads((ROOT / "docs/evidence/hem/mbytes2-live-hiew-863.json").read_text())
+        scenario = oracle["scenario"]
+        source = bytes(range(256))
+        exchanges = report.get("exchanges") or []
+        menus = scenario["menus"]
+        if not (report.get("result") == 0
+                and len(exchanges) == len(menus)
+                and all(exchange["service"] == "Menu"
+                        and exchange["text"] == menu["items"]
+                        and exchange["answer"] == str(menu["selected"])
+                        for exchange, menu in zip(exchanges, menus))
+                and report.get("clipboard") == scenario["clipboard_text"]
+                and sha256(report["clipboard"].encode()) == scenario["clipboard_utf8_sha256"]
+                and scenario["input_sha256"] == sha256(source)
+                and scenario["input_after_sha256"] == sha256(source)
+                and (report.get("module") or {}).get("sha256") == oracle["artifact"]["sha256"]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == source):
+            raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from HIEW")
     if profile.name == "dosprog-crack":
         output = work / "orig.bin.CRK"
         text = output.read_text(encoding="latin-1") if output.is_file() else ""

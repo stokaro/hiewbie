@@ -393,9 +393,10 @@ silicon. At that checkpoint, eleven digest-bound qualification profiles
 [replayed without trace drift](../evidence/hem/macos-x86_64-qualification.json)
 with x86-64 editor and child binaries. This is target-binary evidence,
 not an Intel Mac hardware result.
-HIEW publishes MBYTES2 through private clipboard formats, so its portable
-result is checked against an independent output model rather than claimed as a
-direct clipboard match. PE_TAIL's separate document-snapshot scenario still
+The [MBYTES2 live clipboard replay](../evidence/hem/mbytes2-live-clipboard.md)
+reads the complete text while HIEW is running and matches the portable
+Byte-to-C result exactly on the same generated block. The earlier post-exit
+snapshot had missed this text. PE_TAIL's separate document-snapshot scenario still
 uses an independent model. The [PE_HINTS paired replay](../evidence/hem/pe-hints-portable.md)
 checks that only the two import-hint words change and records the different
 export indices used by native Windows and the pinned builtin `KERNEL32.dll`. The

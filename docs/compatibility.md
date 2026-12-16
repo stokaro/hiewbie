@@ -567,8 +567,8 @@ Twenty corpus variants pass end to end on macOS arm64 and under Rosetta 2
 with x86-64 binaries.
 PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
-direct licensed-HIEW replays; the MBYTES2 result uses an independent output
-model because HIEW publishes it only in private clipboard formats. Kiewtai and
+direct licensed-HIEW replays; the [MBYTES2 live clipboard replay](evidence/hem/mbytes2-live-clipboard.md)
+matches HIEW's exact Byte-to-C text on the same generated block. Kiewtai and
 the SDK provider scenario match native-helper records that independently match
 licensed HIEW 8.63. The generated fixture exercises additional deterministic
 compiler-runtime services without gaining a distinct production authority set.
