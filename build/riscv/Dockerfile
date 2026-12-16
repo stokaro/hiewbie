@@ -1,7 +1,7 @@
 # The tag keeps digest updates on this release. The image and the package
 # snapshot that it installs from change together.
 ARG BUILDER_IMAGE=ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
-FROM docker.io/library/alpine:3.25.0@sha256:9a02d613f3a6d99870f9a9dd74a8cd2fe7cd1e61ff8d0b44381464e26b8b8d0d AS bootstrap-roots
+FROM docker.io/library/alpine:3.25.1@sha256:4982316723c1242097cdb63f1362899011d8f95168da8a619a774453b7d9e1c1 AS bootstrap-roots
 
 FROM ${BUILDER_IMAGE}
 
