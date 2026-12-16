@@ -4550,7 +4550,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.finish()
     with PtySession(binary, program, "Names of a Wasm module after a restart") as session:
         session.send(b"\x1b[24~", "Open Names")
-        on_screen(session, "FO 210  Name  [nm-names] run_once", "Names did not list the kept name")
+        on_screen(session, "FO 210  Name [nm-names] run_once", "Names did not list the kept name")
         session.send(ESC, "Close Names")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()

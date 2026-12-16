@@ -212,7 +212,15 @@ impl<S: ByteSource> Editor<S> {
     pub(super) fn set_annotation_color(&mut self, color: MarkColor) -> Result<(), Error> {
         let anchor = self.annotation_anchor(AnnotationDomain::File, true)?;
         self.annotations
-            .put(None, anchor, AnnotationValue::Color(color))
+            .put(None, anchor, AnnotationValue::Color(color))?;
+        // Release only the completed selection that supplied the range.
+        if self
+            .block_selection()
+            .is_some_and(|block| !block.is_marking)
+        {
+            self.block = None;
+        }
+        Ok(())
     }
 
     pub(super) fn retarget_annotation(&mut self, id: u64) -> Result<(), Error> {
@@ -268,6 +276,40 @@ mod tests {
                 id: None,
             })
             .unwrap();
+    }
+
+    #[test]
+    fn refusing_a_color_keeps_the_completed_block_and_previous_marks() {
+        use crate::annotations::MAX_COLOR_MARKS;
+        let mut editor = Editor::new(
+            Document::new(MemorySource::new(vec![b'A'; MAX_COLOR_MARKS + 2])),
+            false,
+        );
+        for offset in 0..MAX_COLOR_MARKS as u64 {
+            editor
+                .dispatch(Command::Goto(FileOffset::new(offset)))
+                .unwrap();
+            editor
+                .dispatch(Command::SetAnnotationColor(MarkColor::Green))
+                .unwrap();
+        }
+        let before = editor.annotations().clone();
+        editor
+            .dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(MAX_COLOR_MARKS as u64),
+                len: 2,
+            }))
+            .unwrap();
+        let selection = editor.block_selection().unwrap();
+        let cursor = editor.cursor();
+        assert!(
+            editor
+                .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+                .is_err()
+        );
+        assert_eq!(editor.block_selection(), Some(selection));
+        assert_eq!(editor.annotations(), &before);
+        assert_eq!(editor.cursor(), cursor);
     }
 
     #[test]
