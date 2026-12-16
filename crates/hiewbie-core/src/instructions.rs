@@ -11,10 +11,12 @@ use std::str::FromStr;
 use crate::formats::{Endian, VirtualAddress};
 
 mod arm;
+mod cpu;
 pub(crate) use arm::{
     ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
     thumb_encoded_width,
 };
+pub use cpu::{CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
 
 pub(crate) use x86::{
@@ -174,6 +176,7 @@ pub enum DecodeStatus {
 pub(crate) struct InstructionProfile {
     pub mode: DecodeMode,
     pub hiew_x86: bool,
+    pub cpu: Option<CpuProfile>,
     pub arm_revision: Option<ArmRevision>,
 }
 
@@ -226,6 +229,7 @@ pub struct DecodedInstruction {
     pub length: usize,
     pub bytes: [u8; MAX_INSTRUCTION_BYTES],
     pub text: String,
+    pub cpu_note: Option<CpuNote>,
     pub status: DecodeStatus,
     /// Branch targets computed from the instruction and its address.
     pub direct_branch: Option<BranchTarget>,
@@ -242,6 +246,15 @@ pub struct DecodedInstruction {
 }
 
 impl DecodedInstruction {
+    /// Plain text for reports and unstyled rows. Assembly uses `text` alone.
+    #[must_use]
+    pub fn display_text(&self) -> std::borrow::Cow<'_, str> {
+        match self.cpu_note {
+            Some(note) => format!("{} ; {}", self.text, note.comment).into(),
+            None => self.text.as_str().into(),
+        }
+    }
+
     pub fn bytes(&self) -> &[u8] {
         &self.bytes[..self.length.min(MAX_INSTRUCTION_BYTES)]
     }
@@ -264,6 +277,7 @@ pub fn decode_one(
         InstructionProfile {
             mode,
             hiew_x86: false,
+            cpu: None,
             arm_revision: None,
         },
         endian,
@@ -330,6 +344,7 @@ fn instruction(
         length,
         bytes: backing,
         text,
+        cpu_note: None,
         status,
         direct_branch,
         x86_far_branch: None,

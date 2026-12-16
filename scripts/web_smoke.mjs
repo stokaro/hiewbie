@@ -1014,6 +1014,42 @@ try {
     await cdpKey("Escape", "Escape");
     assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
 
+    const cpuFixture = join(directory, "x87.bin");
+    const cpuBytes = Buffer.from("DFC3DDC9D930EB00C3DF", "hex");
+    await writeFile(cpuFixture, cpuBytes);
+    await selectFile("#file", cpuFixture);
+    await runNamed("analysis.set-architecture", '{"mode":"x86-16"}');
+    await mode("Decode");
+    await click("#shell-analysis");
+    await poll("x86 CPU profile picker", async () =>
+        (await text(".analysis-summary")).includes("x86-16"));
+    await evaluate(`(() => {
+        const profile = document.querySelector('select[aria-label="x86 CPU profile"]');
+        profile.value = "intel-x87";
+        profile.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("selected CPU profile", async () =>
+        (await text(".analysis-summary")).includes("x86-16 intel-x87"));
+    await dismissPanels();
+    await poll("qualified x87 aliases", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("ffreep st(3) ; Intel free + pop")
+            && viewport.includes("fxch st(1) ; Intel reserved alias");
+    });
+    await runNamed("analysis.set-cpu-profile", '{"profile":"intel-90672"}');
+    await poll("model-specific x87 store", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("db 0xdf, 0xc3 ; reserved x87")
+            && viewport.includes(" ; real/v86 FDP risk") && !viewport.includes("ffreep");
+    });
+    await runNamed("analysis.set-cpu-profile", '{"profile":null}');
+    await poll("default x87 profile", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("ffreep") && !viewport.includes("FDP risk");
+    });
+    assert.deepEqual(await readFile(cpuFixture), cpuBytes);
+    console.log("PASS: Chromium selected CPU profiles and rendered x87 aliases, reserved bytes and the conditional FDP note.");
+
     const keyboardFixture = join(directory, "keyboard.bin");
     const keyboardOriginal = Buffer.from("ABCDEF");
     await writeFile(keyboardFixture, keyboardOriginal);

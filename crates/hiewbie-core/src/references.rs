@@ -7,10 +7,10 @@ use crate::formats::{
     VirtualAddress, u32_at, u64_at,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
-    scan_dos_references, scan_linear_references, scan_ne_references, scan_netware_references,
-    scan_pe_import_slot_references, scan_references, thumb_encoded_width,
+    AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
+    InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands,
+    decode_reference_candidate, scan_dos_references, scan_linear_references, scan_ne_references,
+    scan_netware_references, scan_pe_import_slot_references, scan_references, thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::{ArmMapping, ArmMappingKind};
@@ -72,6 +72,7 @@ pub struct ReferenceQuery {
     pub domain: ReferenceDomain,
     /// The fallback profile outside annotated instruction ranges.
     pub mode: DecodeMode,
+    pub cpu: Option<CpuProfile>,
     pub arm_revision: Option<ArmRevision>,
     pub hiew_x86: bool,
     pub endian: Endian,
@@ -820,6 +821,7 @@ impl ReferenceScan {
             destination: self.target,
             domain,
             mode: self.profile.mode,
+            cpu: self.profile.cpu,
             arm_revision: self.profile.arm_revision,
             hiew_x86: self.profile.hiew_x86,
             endian: self.endian,

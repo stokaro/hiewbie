@@ -3227,6 +3227,15 @@ function showAnalysis(request = true) {
     ]) profile.append(new Option(label, value));
     const profileLabel = document.createElement("label");
     profileLabel.append("Profile", profile);
+    const cpu = document.createElement("select");
+    cpu.dataset.dialogImmediate = "";
+    cpu.setAttribute("aria-label", "x86 CPU profile");
+    for (const [value, label] of [
+        ["", "Backend default"], ["intel-x87", "Intel x87 compatibility"],
+        ["intel-90672", "Intel 90672"], ["x86-strict", "Strict reserved encodings"],
+    ]) cpu.append(new Option(label, value));
+    const cpuLabel = document.createElement("label");
+    cpuLabel.append("x86 CPU", cpu);
     const revision = document.createElement("select");
     revision.dataset.dialogImmediate = "";
     for (const [value, label] of [["", "Unrestricted ARM"], ["armv6", "Armv6"], ["armv6t2", "Armv6T2"]]) {
@@ -3265,12 +3274,16 @@ function showAnalysis(request = true) {
     const logicalTarget = button("Open logical destination", () => showLogical("target", true, panel));
     panel = {
         summary, problem, fields, records, recordDetail, recordPage, previousRecords, nextRecords,
-        slices, profile, revision, endian, goRecord, goTarget,
+        slices, profile, cpu, revision, endian, goRecord, goTarget,
         logical, logicalSource, logicalTarget,
     };
     analysisPanel = panel;
     profile.addEventListener("change", () => {
         send("named", { id: "analysis.set-architecture", arguments: { mode: profile.value || null } });
+        send("inspect", { visible: true });
+    });
+    cpu.addEventListener("change", () => {
+        send("named", { id: "analysis.set-cpu-profile", arguments: { profile: cpu.value || null } });
         send("inspect", { visible: true });
     });
     revision.addEventListener("change", () => {
@@ -3322,7 +3335,7 @@ function showAnalysis(request = true) {
     });
     const resources = button("PE resource strings", () => showResourceStrings());
     resources.disabled = true;
-    openPanel("Executable inspection", [summary, problem, profileLabel, revisionLabel, endianLabel,
+    openPanel("Executable inspection", [summary, problem, profileLabel, cpuLabel, revisionLabel, endianLabel,
         slices, fields, records, recordDetail,
         previousRecords, recordPage, nextRecords,
         goRecord, goTarget, logical, logicalSource, logicalTarget,
@@ -3364,6 +3377,7 @@ function renderAnalysis(analysis) {
             false, slice.selected)));
     panel.slices.hidden = analysis.slices.length === 0;
     panel.profile.value = analysis.profile_mode ?? "";
+    panel.cpu.value = analysis.cpu_profile ?? "";
     panel.revision.value = analysis.arm_revision ?? "";
     panel.endian.value = analysis.instruction_order ?? "";
     panel.recordPage.textContent = analysis.record_pages

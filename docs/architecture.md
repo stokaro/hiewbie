@@ -759,6 +759,15 @@ classification may inspect a bounded scratch copy while the resulting row
 contains only bytes read from the document. The portable disassembly path
 uses the backend's instruction interpretation directly.
 
+An optional [CPU profile](cpu-encodings.md) qualifies complete rows after
+either decoder has determined their bounds. The shared instruction carries
+a catalog entry ID and comment separately from assembly input. Reserved
+register forms can lose their mnemonic and metadata without changing
+length. A model-specific store note preserves the existing checked operands.
+The CPU setting participates in the interpretation revision, recorded setup
+and browser inspection token. Changing it retires stale reference results.
+Its scope is independent of host hardware, file metadata and HIEW spelling.
+
 In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction
 retains its encoded slot address. The source bytes, complete pointer span, and

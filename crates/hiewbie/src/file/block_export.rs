@@ -301,7 +301,7 @@ impl BlockExport {
                 write!(text.output, "{byte:02X} ")?;
             }
             if complete {
-                writeln!(text.output, " {}\r", instruction.text)?;
+                writeln!(text.output, " {}\r", instruction.display_text())?;
             } else {
                 text.output.extend_from_slice(b" [partial instruction]\r\n");
             }

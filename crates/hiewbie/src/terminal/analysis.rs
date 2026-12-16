@@ -5,8 +5,8 @@ use hiewbie_core::formats::{
     BinaryFormat, DosHeader, Endian, Executable, FileRange, NeHeader, NeSelfLoader, NetWareHeader,
     StructureKind, StructureRecord, StructureRef,
 };
-use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
+use hiewbie_core::instructions::{ArmRevision, CpuProfile};
 use hiewbie_core::symbols::{PeImportKind, SymbolKind, SymbolTarget};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -2704,6 +2704,15 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char(number @ '0'..='7') if dialog.page == AnalysisPage::Profiles => {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
+            KeyCode::Char('c' | 'C') if dialog.page == AnalysisPage::Profiles => {
+                let profile = match self.editor.cpu_profile_override() {
+                    None => Some(CpuProfile::IntelX87),
+                    Some(CpuProfile::IntelX87) => Some(CpuProfile::Intel90672),
+                    Some(CpuProfile::Intel90672) => Some(CpuProfile::X86Strict),
+                    Some(CpuProfile::X86Strict) => None,
+                };
+                self.analysis_dispatch(Command::SetCpuProfile(profile), "x86 CPU profile updated");
+            }
             KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
                 let revision = match self.editor.arm_revision_override() {
                     None => Some(ArmRevision::V6),
@@ -3551,8 +3560,12 @@ impl<S: ByteSource> Ui<S> {
                 || "unrestricted".to_owned(),
                 |revision| format!("{revision} integer"),
             );
+            let cpu = self
+                .editor
+                .cpu_profile_override()
+                .map_or_else(|| "off".to_owned(), |cpu| cpu.to_string());
             lines.push(Line::raw(format!(
-                "V raw virtual base / A ARM revision: {revision}"
+                "V raw base / A ARM revision: {revision} / C x86 CPU: {cpu}"
             )));
         } else {
             lines.push(Line::raw(

@@ -324,7 +324,10 @@ one panel is opened over another; Escape closes one layer.
 F8 **Header** opens bounded executable inspection for PE, ELF, thin Mach-O, and
 universal Mach-O. It lists header fields and paged structure records separately,
 can follow either a record or its checked file-backed target, and returns to the
-same row. The profile controls select x86 width, ARM/Thumb revision, AArch64,
+same row. The x86 CPU selector cycles between the backend default, Intel x87
+compatibility notes, Intel signature 90672 and strict reserved encodings.
+CPU notes appear after the instruction and stay out of assembly input.
+The profile controls select x86 width, ARM/Thumb revision, AArch64,
 instruction byte order, or a universal member without coupling host and target
 architectures. A generation/profile/member token rejects navigation from a
 stale inspection after an edit or analysis change.

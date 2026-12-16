@@ -6,7 +6,7 @@ use crate::assembly::{SelectedInstructionEncoding, X86BranchTemplate};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
-    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES,
+    ArmRevision, CpuProfile, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES,
     decode_in_profile,
 };
 use crate::symbols::ArmMappingKind;
@@ -264,6 +264,7 @@ pub(crate) struct InstructionPatternPlan {
     pub revision: InstructionSearchRevision,
     pub mode: DecodeMode,
     pub endian: Endian,
+    pub cpu: Option<CpuProfile>,
     pub arm_revision: Option<ArmRevision>,
     pub mappings: Vec<InstructionSearchMapping>,
     pub data: InstructionSearchData,
@@ -551,6 +552,7 @@ impl SearchRequest {
                 profile: InstructionProfile {
                     mode: plan.mode,
                     hiew_x86: plan.revision.context.hiew_x86,
+                    cpu: plan.cpu,
                     arm_revision: plan.arm_revision,
                 },
                 revision: plan.revision,

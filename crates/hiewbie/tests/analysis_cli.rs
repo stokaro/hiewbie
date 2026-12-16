@@ -449,6 +449,43 @@ fn cli_disassembly_distinguishes_arm_literal_pc_slot_and_thumb_destination() {
 }
 
 #[test]
+fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("x87.bin");
+    let bytes = [0xdc, 0xd1, 0xd9, 0x30, 0xdf, 0xc7, 0xdf];
+    fs::write(&path, bytes).unwrap();
+    for mode in ["x86-16", "x86-32", "x86-64"] {
+        let report = text(&invoke(
+            &path,
+            &["--disassemble", "--arch", mode, "--cpu=intel-x87"],
+        ));
+        assert!(report.contains("CPU: intel-x87 (catalog v1)"), "{report}");
+        assert!(report.contains("DCD1  fcom st(1) ; Intel reserved alias"));
+        assert!(report.contains("DFC7  ffreep st(7) ; Intel free + pop"));
+        assert!(report.contains("0000000000000006  DF  db 0xdf ; truncated instruction"));
+        let strict = text(&invoke(
+            &path,
+            &["--disassemble", "--arch", mode, "--cpu", "x86-strict"],
+        ));
+        assert!(strict.contains("DFC7  db 0xdf, 0xc7 ; reserved x87"));
+        let model = text(&invoke(
+            &path,
+            &["--disassemble", "--arch", mode, "--cpu=intel-90672"],
+        ));
+        assert_eq!(model.contains(" ; real/v86 FDP risk"), mode == "x86-16");
+        assert!(!model.contains("ffreep"));
+    }
+    for bad in [
+        &["--disassemble", "--cpu=intel-90673"][..],
+        &["--disassemble", "--arch=arm", "--cpu=intel-x87"],
+        &["--disassemble", "--cpu=intel-x87", "--cpu=x86-strict"],
+    ] {
+        assert!(!invoke(&path, bad).status.success());
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("thumb.bin");

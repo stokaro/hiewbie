@@ -5,6 +5,7 @@ fn aarch64_system_hints_and_debug_returns_do_not_publish_static_targets() {
     let profile = InstructionProfile {
         mode: DecodeMode::Aarch64,
         hiew_x86: false,
+        cpu: None,
         arm_revision: None,
     };
     let address = VirtualAddress::new(0x1000);
@@ -32,6 +33,7 @@ fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
     let profile = InstructionProfile {
         mode: DecodeMode::Aarch64,
         hiew_x86: false,
+        cpu: None,
         arm_revision: None,
     };
     let address = VirtualAddress::new(0x1ffc);
@@ -68,6 +70,7 @@ fn aarch64_memory_has_the_same_status_during_reference_scans() {
     let profile = InstructionProfile {
         mode: DecodeMode::Aarch64,
         hiew_x86: false,
+        cpu: None,
         arm_revision: None,
     };
     let address = VirtualAddress::new(0x1ffc);

@@ -62,6 +62,8 @@ struct ReferenceReport<'a> {
     source_profiles: Vec<String>,
     decoder_backend: &'static str,
     endian: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cpu: Option<String>,
     arm_revision: Option<String>,
     hiew_x86: bool,
     bytewise: bool,
@@ -124,6 +126,7 @@ impl<'a> ReferenceReport<'a> {
                 Endian::Little => "little",
                 Endian::Big => "big",
             },
+            cpu: query.cpu.map(|cpu| cpu.to_string()),
             arm_revision: query.arm_revision.map(|revision| revision.to_string()),
             hiew_x86: query.hiew_x86,
             bytewise: query.bytewise,

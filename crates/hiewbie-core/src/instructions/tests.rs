@@ -100,6 +100,7 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_16,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     for row in include_str!("../../../../tests/fixtures/x86-16-hiew-8.63.tsv").lines() {
@@ -154,6 +155,7 @@ fn hiew_16_modrm_rejection_keeps_prefixes_and_requires_the_modrm_byte() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_16,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let decode = |bytes: &[u8]| {
@@ -193,6 +195,7 @@ fn hiew_lock_rejection_stops_at_the_opcode_and_keeps_real_truncation() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            cpu: None,
             arm_revision: None,
         };
         let decode = |bytes| decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
@@ -245,6 +248,7 @@ fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let bytes = [0xf0, 0xe8, 0, 0, 0, 0, 0x90];
@@ -283,6 +287,7 @@ fn hiew_uses_the_last_lock_or_repeat_prefix_and_omits_hle_spelling() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let address = VirtualAddress::new(0);
@@ -318,6 +323,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            cpu: None,
             arm_revision: None,
         };
         for (pair, mnemonic) in [
@@ -348,6 +354,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
     let profile = InstructionProfile {
         mode,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let bytes = [0xf0, 0x03, 0x1d, 0x10, 0x20, 0x30, 0x40];
@@ -406,6 +413,7 @@ fn hiew_wide_extension_corpus_preserves_distinct_portable_and_interactive_bounda
             InstructionProfile {
                 mode,
                 hiew_x86: true,
+                cpu: None,
                 arm_revision: None,
             },
             Endian::Little,
@@ -441,6 +449,7 @@ fn hiew_wide_rejections_end_before_arguments_and_keep_legacy_neighbors() {
                 InstructionProfile {
                     mode,
                     hiew_x86: true,
+                    cpu: None,
                     arm_revision: None,
                 },
                 Endian::Little,
@@ -507,6 +516,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            cpu: None,
             arm_revision: None,
         };
         let address = VirtualAddress::new(0x1000);
@@ -574,6 +584,7 @@ fn hiew_64_legacy_mode_rejections_stop_at_the_opcode() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_64,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let address = VirtualAddress::new(0);
@@ -810,6 +821,7 @@ fn thumb_it_condition_and_mask_are_validated_with_or_without_context() {
                     };
                     let profile = InstructionProfile {
                         mode: DecodeMode::Thumb,
+                        cpu: None,
                         arm_revision: revision,
                         hiew_x86: false,
                     };
@@ -1080,6 +1092,7 @@ fn arm_revision_profiles_distinguish_integer_and_later_instruction_forms() {
                     InstructionProfile {
                         mode,
                         hiew_x86: false,
+                        cpu: None,
                         arm_revision: Some(arm_revision),
                     },
                     endian,
@@ -1210,6 +1223,7 @@ fn armv6_a32_media_and_system_match_the_assembled_fixture() {
                 let profile = InstructionProfile {
                     mode: DecodeMode::Arm,
                     hiew_x86: false,
+                    cpu: None,
                     arm_revision,
                 };
                 let row = decode_in_profile(&bytes, address, profile, endian).unwrap();
@@ -1259,6 +1273,7 @@ fn armv6_a32_media_and_system_reject_invalid_operands() {
             let profile = InstructionProfile {
                 mode: DecodeMode::Arm,
                 hiew_x86: false,
+                cpu: None,
                 arm_revision: Some(arm_revision),
             };
             let row =
@@ -1279,6 +1294,7 @@ fn armv6_a32_later_preloads_and_unconditional_media_remain_distinct() {
             let profile = InstructionProfile {
                 mode: DecodeMode::Arm,
                 hiew_x86: false,
+                cpu: None,
                 arm_revision: Some(arm_revision),
             };
             let row =
@@ -1473,6 +1489,7 @@ fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            cpu: None,
             arm_revision: None,
         };
         let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
@@ -1497,6 +1514,7 @@ fn hiew_fp_predicate_keeps_the_rip_relative_reference() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_64,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
@@ -1521,6 +1539,7 @@ fn hiew_system_group_rejection_leaves_displacement_available_to_aligned_referenc
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            cpu: None,
             arm_revision: None,
         };
         let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
@@ -1550,6 +1569,7 @@ fn hiew_3dnow_reserved_selectors_keep_operands_and_reference_boundaries() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            cpu: None,
             arm_revision: None,
         };
         let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
@@ -1595,6 +1615,7 @@ fn x87_wait_keeps_the_complete_reference_span_in_the_hiew_profile() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_64,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let address = VirtualAddress::new(0x1000);
@@ -1638,6 +1659,7 @@ fn x87_rejection_leaves_displacement_bytes_for_aligned_reference_scan() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let address = VirtualAddress::new(0x1000);
@@ -1674,6 +1696,7 @@ fn aligned_reference_scan_uses_the_group_rejection_boundary() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let bytes = [0xfe, 0xf3, 0xeb, 0x02, 0x90, 0x90, 0xc3];
@@ -1699,6 +1722,7 @@ fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_64,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let branch = [0x0f, 0xc7, 0xeb, 0x02, 0x90, 0x90, 0xc3];
@@ -1762,6 +1786,7 @@ fn mapped_hiew_avx_store_keeps_the_rip_relative_reference() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_64,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     let (next, found) = scan_references(
@@ -1789,6 +1814,7 @@ fn aligned_reference_scan_uses_the_sha_rejection_boundary_in_each_x86_mode() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            cpu: None,
             arm_revision: None,
         };
         for opcode in [[0x0f, 0x38, 0xc9], [0x0f, 0x3a, 0xcc]] {
@@ -1829,6 +1855,7 @@ fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        cpu: None,
         arm_revision: None,
     };
     for bytes in [
@@ -1863,5 +1890,197 @@ fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
             false,
         );
         assert!(portable.is_none());
+    }
+}
+
+#[test]
+fn cpu_catalog_x87_register_fields_and_reserved_profiles() {
+    // All nine reserved ranges in 253669-087 section 24.18.9.
+    for (escape, base, entry, mnemonic, comment) in [
+        (0xdc, 0xd0, "X87-COM", "fcom", "Intel reserved alias"),
+        (0xdc, 0xd8, "X87-COMP", "fcomp", "Intel reserved alias"),
+        (0xdd, 0xc8, "X87-XCH", "fxch", "Intel reserved alias"),
+        (0xde, 0xd0, "X87-COMP", "fcomp", "Intel reserved alias"),
+        (0xdf, 0xd0, "X87-STP", "fstp", "Intel reserved alias"),
+        (0xdf, 0xc8, "X87-XCH", "fxch", "Intel reserved alias"),
+        (0xdf, 0xd8, "X87-STP", "fstp", "Intel reserved alias"),
+        (0xd9, 0xd8, "X87-NCE", "fstpnce", "no stack underflow"),
+        (0xdf, 0xc0, "X87-FREE", "ffreep", "Intel free + pop"),
+    ] {
+        for i in 0..8 {
+            let bytes = [escape, base + i, 0xeb, 0x00, 0xc3];
+            for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+                for hiew_x86 in [false, true] {
+                    let profile = InstructionProfile {
+                        mode,
+                        hiew_x86,
+                        cpu: None,
+                        arm_revision: None,
+                    };
+                    let address = VirtualAddress::new(0x1000);
+                    let baseline =
+                        decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+                    assert!(baseline.cpu_note.is_none());
+                    assert_eq!(baseline.bytes(), &bytes[..2]);
+                    for cpu in [
+                        CpuProfile::IntelX87,
+                        CpuProfile::Intel90672,
+                        CpuProfile::X86Strict,
+                    ] {
+                        let profile = InstructionProfile {
+                            cpu: Some(cpu),
+                            ..profile
+                        };
+                        let row =
+                            decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+                        assert_eq!(row.bytes(), baseline.bytes());
+                        assert_eq!(row.length, 2);
+                        assert_eq!(row.address, address);
+                        assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+                        assert!(row.x86_far_branch.is_none() && !row.indirect_branch);
+                        let note = row.cpu_note.unwrap();
+                        assert_eq!(note.entry, entry);
+                        if cpu == CpuProfile::IntelX87 {
+                            assert_eq!(row.status, DecodeStatus::Decoded);
+                            assert_eq!(row.text, format!("{mnemonic} st({i})"));
+                            assert_eq!(note.comment, comment);
+                        } else {
+                            assert_eq!(row.status, DecodeStatus::Unknown);
+                            assert_eq!(row.text, format!("db 0x{escape:02x}, 0x{:02x}", base + i));
+                            assert_eq!(note.comment, "reserved x87");
+                        }
+                        let (next, hit) = scan_references(
+                            &bytes,
+                            bytes.len(),
+                            address,
+                            profile,
+                            VirtualAddress::new(0x1004),
+                            MAPPED,
+                            false,
+                        );
+                        let hit = hit.unwrap();
+                        assert_eq!((next, hit.start, hit.len), (4, 2, 2));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn cpu_catalog_preserves_recovery_and_never_matches_an_immediate_suffix() {
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for hiew_x86 in [false, true] {
+            let profile = InstructionProfile {
+                mode,
+                hiew_x86,
+                cpu: None,
+                arm_revision: None,
+            };
+            let address = VirtualAddress::new(0);
+            let cpu = InstructionProfile {
+                cpu: Some(CpuProfile::IntelX87),
+                ..profile
+            };
+            for bytes in [
+                &[0xdf][..],
+                &[0x66, 0xdf],
+                &[0xd9, 0xd7],
+                &[0xd9, 0xe0],
+                &[0xdd, 0xc7],
+                &[0xdf, 0xe0],
+                &[0xd8, 0xd0],
+                &[0xd9, 0xc9],
+                &[0xdd, 0xdf],
+                &[0xf0, 0xdf, 0xc1],
+                &[0xc2, 0xdf, 0xc1],
+                &[0xd0, 0xc8],
+            ] {
+                let plain = decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
+                let qualified = decode_in_profile(bytes, address, cpu, Endian::Little).unwrap();
+                assert_eq!(qualified, plain, "{mode} {bytes:x?}");
+            }
+            let prefixed = [0x66, 0xdf, 0xc1, 0x90];
+            let row = decode_in_profile(&prefixed, address, cpu, Endian::Little).unwrap();
+            assert_eq!(row.bytes(), &prefixed[..3]);
+            assert_eq!(row.status, DecodeStatus::Unknown);
+            assert_eq!(row.cpu_note.unwrap().comment, "unverified prefix");
+            assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+            // 48 is a REX prefix only in long mode, otherwise a separate DEC.
+            let rex = [0x48, 0xdf, 0xc3];
+            let row = decode_in_profile(&rex, address, cpu, Endian::Little).unwrap();
+            if mode == DecodeMode::X86_64 {
+                assert_eq!(row.bytes(), &rex);
+                assert_eq!(row.status, DecodeStatus::Unknown);
+                assert_eq!(row.cpu_note.unwrap().comment, "unverified prefix");
+            } else {
+                assert_eq!(row.bytes(), &rex[..1]);
+                assert!(row.cpu_note.is_none());
+            }
+            let big = decode_in_profile(&prefixed, address, cpu, Endian::Big).unwrap();
+            assert_eq!(big.status, DecodeStatus::Unsupported);
+            assert_eq!(big.bytes(), &[0x66]);
+            assert!(big.cpu_note.is_none());
+        }
+    }
+}
+
+#[test]
+fn cpu_catalog_adl001_needs_a_complete_environment_store_and_16_bit_context() {
+    let address = VirtualAddress::new(0x100);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for hiew_x86 in [false, true] {
+            let profile = InstructionProfile {
+                mode,
+                hiew_x86,
+                cpu: None,
+                arm_revision: None,
+            };
+            for (bytes, applies) in [
+                (&[0xd9, 0x30][..], true),
+                (&[0xdd, 0x30], true),
+                (&[0x9b, 0xd9, 0x30], hiew_x86),
+                (&[0x9b, 0xdd, 0x30], hiew_x86),
+                (&[0x66, 0xdd, 0x76, 0x10], true),
+                (&[0x67, 0xdd, 0x34, 0x8b], true),
+                (&[0x67, 0xdd, 0x34], false),
+                (&[0x67, 0xd9, 0x35, 0x78, 0x56, 0x34], false),
+                (&[0x2e, 0xd9, 0x36, 0x34, 0x12], true),
+                (&[0xd9, 0x36, 0x34], false),
+                (&[0xdd], false),
+                (&[0xd9, 0x38], false),
+                (&[0xdd, 0x20], false),
+                (&[0xd9, 0xf0], false),
+                (&[0xc2, 0xdd, 0x30], false),
+                (&[0x9b, 0xd9], false),
+                (&[0xf3, 0xd9, 0x30], false),
+            ] {
+                let plain = decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
+                for cpu in [
+                    CpuProfile::Intel90672,
+                    CpuProfile::IntelX87,
+                    CpuProfile::X86Strict,
+                ] {
+                    let mut row = decode_in_profile(
+                        bytes,
+                        address,
+                        InstructionProfile {
+                            cpu: Some(cpu),
+                            ..profile
+                        },
+                        Endian::Little,
+                    )
+                    .unwrap();
+                    let expected =
+                        (applies && mode == DecodeMode::X86_16 && cpu == CpuProfile::Intel90672)
+                            .then_some(CpuNote {
+                                entry: "ADL001",
+                                comment: "real/v86 FDP risk",
+                            });
+                    assert_eq!(row.cpu_note.take(), expected, "{mode} {cpu} {bytes:x?}");
+                    assert_eq!(row, plain);
+                }
+            }
+        }
     }
 }

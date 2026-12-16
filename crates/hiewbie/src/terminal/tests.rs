@@ -8287,6 +8287,50 @@ fn decode_x87_wait_rows_match_observed_instruction_cells() {
 }
 
 #[test]
+fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
+    let original = [0xdf, 0xc3, 0xdd, 0xc9, 0xeb, 0x00, 0xc3];
+    let mut app = ui(&original);
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Enter);
+    let before = screen(&mut app, 80, 25);
+    assert!(before.contains("fxch4"));
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('c'));
+    assert!(screen(&mut app, 80, 25).contains("C x86 CPU: intel-x87"));
+    key(&mut app, KeyCode::Enter);
+    let wide = screen(&mut app, 80, 25);
+    assert!(wide.contains("CPU intel-x87"), "{wide}");
+    assert!(wide.contains("ffreep st(3) ; Intel free + pop"), "{wide}");
+    assert!(wide.contains("fxch st(1) ; Intel reserved alias"), "{wide}");
+    assert!(screen(&mut app, 100, 35).contains("ffreep st(3) ; Intel free + pop"));
+    let small = screen(&mut app, 42, 10);
+    assert!(
+        small.contains("DFC3") && small.contains("ffreep st(3)"),
+        "{small}"
+    );
+    assert!(!small.contains(" ; Intel"));
+    assert_eq!(screen(&mut app, 80, 25), wide);
+    key(&mut app, KeyCode::Down);
+    assert_eq!(app.editor.cursor().get(), 2);
+    key(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.editor.cursor().get(), 6);
+    key(&mut app, KeyCode::Char('0'));
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('c'));
+    key(&mut app, KeyCode::Char('c'));
+    key(&mut app, KeyCode::Enter);
+    app.dispatch(Command::Goto(FileOffset::new(0)));
+    let strict = screen(&mut app, 80, 25);
+    assert!(strict.contains("db 0xdf, 0xc3 ; reserved x87"), "{strict}");
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('c'));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(screen(&mut app, 80, 25), before);
+    assert_eq!(bytes(&mut app), original);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
 fn decode_x87_opcode_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x87-opcodes-hiew-8.63.tsv"

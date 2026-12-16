@@ -528,6 +528,12 @@ runtime evidence remain distinct.
 
 ## ISA
 
+[CPU encoding catalog v1](cpu-encodings.md) adds opt-in x86-16/32/64 notes
+under ISA-010. Generated cases cover nine reserved register ranges, the
+conditional ADL001 store diagnostic, unknown recovery and F6 boundaries.
+These static interpretations leave the whole-ISA and reference parity
+requirements open.
+
 The [#217 ARMv6 acceptance inventory](arm-revision-coverage.md#armv6-baseline-inventory)
 has no remaining mandatory baseline case. Optional extension families retain
 their explicit dispositions while the broader whole-ISA requirement remains
