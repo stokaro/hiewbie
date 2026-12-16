@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_seventeen_qualified_artifacts(self):
+    def test_profiles_cover_all_eighteen_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 16)
+        self.assertEqual(len(profiles), 17)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -40,6 +40,7 @@ class ReplayContractTests(unittest.TestCase):
                 "CopyAs.hem",
                 "PE_TAIL.hem",
                 "PE_TIME.HEM",
+                "PE_RWE.HEM",
             },
         )
 
@@ -78,6 +79,39 @@ class ReplayContractTests(unittest.TestCase):
             report["exchanges"][0]["text"] = list(report["exchanges"][0]["text"])
             report["exchanges"][0]["text"][2] = "?" * 20
             with self.assertRaisesRegex(ValueError, "dialog"):
+                replay.validate(profile, report, folder)
+
+    def test_pe_rwe_requires_only_the_four_reviewed_section_flag_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "dosprog-pe-rwe")
+            source = replay.reference.pe_input()
+            (folder / "pe.exe").write_bytes(source)
+            expected = bytearray(source)
+            for section in range(4):
+                expected[0x19F + 40 * section] = 0xFF
+            output = folder / "pe-rwe-copy.exe"
+            output.write_bytes(expected)
+            report = {
+                "result": 0,
+                "module": {"portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+                "exchanges": [
+                    {"title": " PE_RWE.HEM v.1.0 (c).SVD.", "answer": "Enter",
+                     "text": ["  <Enter> =  set all PE sections for r/w/e  "]},
+                    {"title": " All Ok ", "answer": "Esc",
+                     "text": [" All PE sections corrected for r/w/e "]},
+                ],
+                "proposed_edit": {
+                    "summary": "-4 +4 bytes in 4 ranges, 0000019F-00000217",
+                    "ranges": 4, "changed_bytes": "4", "copied": True,
+                },
+            }
+            replay.validate(profile, report, folder)
+            expected[0x1C7] = 0xFE
+            output.write_bytes(expected)
+            with self.assertRaisesRegex(ValueError, "reviewed flags"):
                 replay.validate(profile, report, folder)
 
     def test_bl_file_requires_the_exact_hiew_output(self):

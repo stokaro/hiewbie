@@ -531,9 +531,9 @@ native/browser transaction and UI integration remain separately owned by
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. The runtime offers every validated PE32 x86 HEM under one generic,
-bounded admission policy. Seventeen exact public artifacts separately carry
+bounded admission policy. Eighteen exact public artifacts separately carry
 SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
-eleven dosprog modules, Kiewtai 0.5, the SDK Sample1 1.20/Sample2 1.01 pair,
+twelve dosprog modules, Kiewtai 0.5, the SDK Sample1 1.20/Sample2 1.01 pair,
 and Merces CopyAs 2.00.
 A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
@@ -592,7 +592,7 @@ stage-and-time dialog; Escape stops and waits for the child before returning to
 the catalog. Automatic parent execution remains open. The generated fixture
 qualifies two sequential dialogs in one portable child invocation and one
 nested HiewGate entry from a registered guest callback; a third gateway depth
-and a second nested callback are rejected. CI replays all seventeen immutable
+and a second nested callback are rejected. CI replays all eighteen immutable
 artifacts after an engine-pin change and compares deterministic reached-operation
 traces. Trace drift changes qualification evidence; it does not stop a safe
 operation in a user run.

@@ -594,6 +594,27 @@
         "win32\tkernel32/memory\tVirtualFree",
         "win32\tkernel32/misc\tCloseHandle"
       ]
+    },
+    "dosprog-pe-rwe": {
+      "artifacts": [
+        {
+          "name": "PE_RWE.HEM",
+          "sha256": "9e1acad78120c1b7837ccdb77133b113f97e6011af6d3cda47322be0e2501e25"
+        }
+      ],
+      "scenario": "set all four PE32 section flags for read, write, and execute",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_RWE.HEM\texecution\tFileOpenForWrite",
+        "hem\tPE_RWE.HEM\texecution\tFileRead",
+        "hem\tPE_RWE.HEM\texecution\tFileWrite",
+        "hem\tPE_RWE.HEM\texecution\tGetData",
+        "hem\tPE_RWE.HEM\texecution\tGetString",
+        "hem\tPE_RWE.HEM\texecution\tMessageWaitClose",
+        "hem\tPE_RWE.HEM\texecution\tSetErrorMsg",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree"
+      ]
     }
   }
 }
