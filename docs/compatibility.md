@@ -500,8 +500,12 @@ runtime bank state, and code/data inference remain outside this scope.
   an unavailable reason and the owning qualification issue. Headless
   `--run-hem` may attempt them under the same bounded best effort policy;
   qualification never grants extra runtime authority.
+  Where a versioned later HIEW recording shows a newer module screen, use its
+  observed UI and workflow for that scenario, and keep the HIEW 8.63
+  functional comparison distinct. Do not infer unseen actions from a recording.
   Preserve module-provided menu width and choice navigation, including the
-  [Kiewtai parser workflow](evidence/hem/kiewtai-public-ui.md). Treat the
+  [Kiewtai 8.69 parser workflow](evidence/hem/kiewtai-public-ui.md) and the
+  [Hashes 8.83 result view](evidence/hem/hashes-public-ui.md). Treat the
   complete SDK 0.50 file mask as accepting later TE executables, following
   the versioned [HIEW 8.81 rule](evidence/hem/all-executable-mask-881.md),
   without widening partial masks or bypassing mode and block requirements.
