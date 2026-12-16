@@ -32,3 +32,68 @@ moves some click boundaries. The paired bars were shown privately.
 Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
+
+## H21 header comparisons
+
+The following observations remain **Pending** under
+[#667](https://github.com/stokaro/hiewbie/issues/667).
+The [generated workflows](evidence/legacy-header-workflows.md)
+identify the reference probes and regressions. These entries preserve
+existing byte and navigation contracts while awaiting individual review.
+
+### H21-01
+
+**Pending.** In Hex on a compact LINK 4 NE with a 34h or 36h segment
+table, F8 in HIEW reads an OS byte of 20h from the descriptor. Keep the
+candidate's missing-field display so the adjacent segment bytes cannot
+be mistaken for OS metadata. See the [compact field cases](format-records.md#ne).
+
+### H21-02
+
+**Pending.** In Hex, F8 then F5 on a short LINK 3 NE with no alignment
+word leads to 5h or 6h in HIEW. Keep the documented 512-byte default
+and 204h entry in the candidate. A different choice also moves the data
+segment. The regression is `early_ne_replay_keeps_flag_cells_and_loader_records_independent`.
+
+### H21-03
+
+**Pending.** On an allocation-only NE segment, F8, F6 and Enter in HIEW
+select file offset zero. Keep the candidate's selection and explanation
+so an unbacked segment cannot appear to start at the DOS signature.
+See `ne_header_keys_browse_exact_segments_and_skip_unbacked_targets`.
+
+### H21-04
+
+**Pending.** On the reordered LE image, follow Run from F8 Export.
+HIEW shows 90h from file offset 410h. Keep the mapped C3h at 1410h
+to inspect the actual export. See the [paired export replay](evidence/hiew-8.63-windows-linear-headers.json).
+
+### H21-05
+
+**Pending.** From F8 on the [LE and LX page controls](format-records.md#linear-executables-le-and-lx),
+Entry and object navigation in HIEW can land on nominal physical bytes or
+offset zero for unresolved pages. Keep raw descriptors accessible and
+require a checked mapping or a separate read-only logical view. Affected
+users can inspect packed storage without editing expanded bytes.
+See `linear_entry_refusal_keeps_mapped_origin_and_navigation_history_in_hex_and_code`.
+
+### H21-06
+
+**Pending.** From a mapped Hex position, follow an NE export or Mach-O
+header target and press Backspace. HIEW can remain at the destination.
+The candidate uses KEY-004 to recover the origin, including its mode.
+This also affects the next table selection. See the [H21 observations](reference/hiew-8.63.md)
+and `macho_header_keys_reach_the_header_load_commands_and_segments`.
+
+### H21-07
+
+**Pending.** In Hex, press F8 then F5 on the generated NLM with a packed
+marker or an unsupported version. HIEW displays EXE controls and selects
+EOF. Keep the candidate's raw diagnostic with no invented entry.
+See `truncated_and_unsupported_netware_headers_remain_raw`.
+
+### H21-08
+
+**Pending.** Repeat F8 then F5 on a 129-byte v4 NLM prefix. HIEW displays
+the NetWare header and reaches EOF. Keep raw access without following a
+truncated header. See `h21_netware_entry_exit_autoload_and_shared_payloads`.
