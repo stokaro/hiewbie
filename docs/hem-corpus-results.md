@@ -52,13 +52,13 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `b07be62a`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `36c706f2`.
 
 26 of 26 supported variants passed.
 
 ## macOS x86-64
 
-hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `b07be62a`.
+hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `36c706f2`.
 
 26 of 26 supported variants passed.
 

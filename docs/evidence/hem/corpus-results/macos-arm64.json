@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "b07be62a",
+  "source_commit": "36c706f2",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "071b5d3a64c7276214b3e284e200ea520fc3468a7dff3e940813cc32d19b7ede"
+      "hiewbie": "47a6c8ad25ba137df64b9e1a1f3734a378d0054fa0cbbf2e3691e460a450973f"
     },
     "capabilities": {
       "clipboard_without_window": true
