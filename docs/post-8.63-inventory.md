@@ -1,10 +1,12 @@
 # Post-8.63 compatibility inventory
 
-HIEW 8.63 is hiewbie's permanent compatibility baseline. Later releases are
-best effort parity targets based on published announcements. Where those
-announcements leave behavior unspecified, hiewbie defines a consistent UX;
-differences from later HIEW versions are acceptable. This inventory does not
-change the 8.63 acceptance state. The entries belong to
+HIEW 8.63 is hiewbie's permanent compatibility baseline. Later licensed
+observations and public recordings are versioned parity targets for the
+specific behavior they show. When a later observation supersedes an older UI
+detail, use the later behavior for that screen while retaining the 8.63
+functional evidence as a separate record. Where the source leaves behavior
+unspecified, hiewbie defines a consistent UX without claiming original parity.
+This inventory does not change the 8.63 acceptance state. The entries belong to
 [#187](https://github.com/stokaro/hiewbie/issues/187) and
 the parent [#183](https://github.com/stokaro/hiewbie/issues/183).
 
@@ -17,6 +19,7 @@ the parent [#183](https://github.com/stokaro/hiewbie/issues/183).
 | [8.82](https://eugenys.blogspot.com/2024/07/882.html), [8.83](https://eugenys.blogspot.com/2024/10/883.html) | Complete numeric clipboard values lose a leading `0x`/`0X` in native value and numeric prompts and browser Goto/value entry. Dotted Goto input retains its dot. | Native field and Goto paste regressions. Other text fields retain their bytes. The browser applies the same normalization only to numeric fields. |
 | [8.87](https://eugenys.blogspot.com/2025/06/887.html) | Strings F5 opens an empty Goto prompt for any checked address and leaves the list available on Backspace. Esc returns to the list; invalid input preserves the prompt and cursor. | Native and browser regressions cover successful navigation, failure and return. The empty field avoids treating a raw string offset as a mapped or Base-adjusted address; Enter on the list already follows the selection. The announcement names Goto but does not specify the flow; this is hiewbie's chosen UX. |
 | [8.73](https://eugenys.blogspot.com/2021/04/873-30.html), [8.74](https://eugenys.blogspot.com/2021/07/874.html), [8.87](https://eugenys.blogspot.com/2025/06/887.html) | Hex F6 Refer, Code F6 Refer and Shift+F10 GoCurs use the existing checked reference and pointer-navigation paths. The 8.87 announcement explicitly adds Hex Refer for arbitrary files. | The completed [#75](https://github.com/stokaro/hiewbie/issues/75) supplies bounded raw-file reference scans. The 8.73/8.74 announcements do not establish an exact menu layout here, so no later menu or key equivalence is claimed. Hex Shift+F11 remains the 8.63 Jump binding, also available through Commands as `navigate.offset-relative`. The [#185 binding plan](https://github.com/stokaro/hiewbie/issues/185#issuecomment-7737053683) keeps Jump reachable when an opt-in later width switch is added. |
+| [8.69 Kiewtai recording](evidence/hem/kiewtai-public-ui.md) | The HEM `Select Parser` menu uses the module's requested width, a cyan surface, a dark selected row, and a viewport that leaves the status and function-key rows visible. | The pinned public EXE and JPEG recordings establish these visible UI details. A [public CopyAs image](evidence/hem/copyas-public-ui.md) corroborates the shared menu palette and shadow without showing a HIEW version. The licensed 8.63 HEM runs separately establish gateway and output behavior. Neither source establishes full F11 catalog or Names-panel cell parity. |
 
 ## Reference and navigation comparison
 
