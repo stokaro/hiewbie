@@ -562,6 +562,22 @@ fn read_file_at(file: &mut File, offset: FileOffset, out: &mut [u8]) -> io::Resu
     }
 }
 
+/// A namespace that the current account cannot inspect before replacement.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnverifiedMetadata {
+    WindowsAudit,
+    FreeBsdSystemAttributes,
+}
+
+impl UnverifiedMetadata {
+    pub fn warning(self) -> &'static str {
+        match self {
+            Self::WindowsAudit => "Replacement may lose hidden audit policy.",
+            Self::FreeBsdSystemAttributes => "Replacement may lose hidden system xattrs.",
+        }
+    }
+}
+
 /// A save failure. The special post-replacement variant makes the commit point
 /// visible instead of incorrectly claiming that a completed write was rolled back.
 #[derive(Debug)]
@@ -570,6 +586,7 @@ pub enum SaveError {
     Io(io::Error),
     Document(hiewbie_core::Error),
     Unsupported(&'static str),
+    MetadataApprovalRequired(UnverifiedMetadata),
     SparseUnavailable {
         dense_bytes: u64,
     },
@@ -590,6 +607,7 @@ impl fmt::Display for SaveError {
             Self::Io(error) => error.fmt(formatter),
             Self::Document(error) => error.fmt(formatter),
             Self::Unsupported(reason) => write!(formatter, "save refused: {reason}"),
+            Self::MetadataApprovalRequired(risk) => formatter.write_str(risk.warning()),
             Self::SparseUnavailable { dense_bytes } => write!(
                 formatter,
                 "sparse staging is unavailable. A dense copy would require up to {dense_bytes} bytes"
@@ -628,7 +646,10 @@ impl std::error::Error for SaveError {
             Self::Document(error) => Some(error),
             Self::DeviceWrite { error, .. } => Some(error),
             Self::RecoveryRetained(error) => Some(error.as_ref()),
-            Self::Canceled | Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
+            Self::Canceled
+            | Self::Unsupported(_)
+            | Self::MetadataApprovalRequired(_)
+            | Self::SparseUnavailable { .. } => None,
         }
     }
 }
@@ -685,6 +706,8 @@ fn save_io<T>(operation: &'static str, result: io::Result<T>) -> Result<T, SaveE
 
 /// Stage and commit synchronously for headless callers. Native terminals drive
 /// the same save job incrementally. The caller adopts only a verified source.
+/// Like [`SaveJob::begin`], this accepts loss of unobservable metadata.
+/// Use [`SaveJob::begin_with_metadata_check`] for an interactive decision.
 pub fn save_document(document: &mut Document<FileSource>) -> Result<FileSource, SaveError> {
     let mut job = match SaveJob::begin(document, false)? {
         SaveStart::Unchanged(source) => return Ok(source),

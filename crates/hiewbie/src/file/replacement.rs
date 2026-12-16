@@ -12,6 +12,7 @@ use hiewbie_core::{ByteSource, Document, FileOffset};
 
 use super::{
     FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
+    UnverifiedMetadata,
     multi_search::{FileSetScan, ScanState, SourceStamp, open_candidate},
 };
 
@@ -48,6 +49,7 @@ pub struct Target {
     pub hits: Vec<MatchEdit>,
     pub outcome: Outcome,
     pub blocked: Option<String>,
+    metadata_risk: Option<UnverifiedMetadata>,
     stamp: SourceStamp,
     backup_path: PathBuf,
     backed_up: bool,
@@ -146,6 +148,7 @@ impl ReplacementBatch {
                 }
             }
             let backup_path = recovery_path(path)?;
+            let mut metadata_risk = None;
             let blocked = if read_only {
                 Some("The editor was opened read-only".into())
             } else if active_edit.is_some_and(|active| active.same_file(stamp)) {
@@ -154,7 +157,10 @@ impl ReplacementBatch {
                 Some("This file exceeds 256 eligible replacement ranges".into())
             } else {
                 check_target(path, stamp)
-                    .and_then(|_| require_unused_backup(&backup_path))
+                    .and_then(|(_, risk)| {
+                        metadata_risk = risk;
+                        require_unused_backup(&backup_path)
+                    })
                     .err()
                     .map(|error| error.to_string())
             };
@@ -163,12 +169,21 @@ impl ReplacementBatch {
                 hits,
                 outcome: Outcome::Pending,
                 blocked,
+                metadata_risk,
                 stamp: stamp.clone(),
                 backup_path,
                 backed_up: false,
             });
         }
         Ok(Self { files, replacement })
+    }
+
+    /// Only included, writable targets participate in the final confirmation.
+    pub fn metadata_risk(&self) -> Option<UnverifiedMetadata> {
+        self.files
+            .iter()
+            .filter(|target| target.eligible())
+            .find_map(|target| target.metadata_risk)
     }
 
     pub fn next_file(&self, start: usize) -> Option<usize> {
@@ -231,12 +246,15 @@ fn require_unused_backup(path: &Path) -> Result<(), SaveError> {
     }
 }
 
-fn check_target(path: &Path, stamp: &SourceStamp) -> Result<FileSource, SaveError> {
+fn check_target(
+    path: &Path,
+    stamp: &SourceStamp,
+) -> Result<(FileSource, Option<UnverifiedMetadata>), SaveError> {
     let source = open_candidate(path)?;
     stamp.check(&source)?;
     let metadata = source.check_save_policy()?;
-    super::save_metadata::ReplacementMetadata::capture(&source, &metadata)?;
-    Ok(source)
+    let snapshot = super::save_metadata::ReplacementMetadata::capture(&source, &metadata)?;
+    Ok((source, snapshot.unverified()))
 }
 
 fn apply(
@@ -245,7 +263,7 @@ fn apply(
     publication: &Publication,
 ) -> Result<Option<Applied>, SaveError> {
     publication.check_canceled()?;
-    let mut source = check_target(&file.path, &file.stamp)?;
+    let (mut source, _) = check_target(&file.path, &file.stamp)?;
     let mut observed = Vec::new();
     for hit in file.hits.iter().filter(|hit| hit.included) {
         publication.check_canceled()?;
@@ -268,7 +286,11 @@ fn apply(
     if !staged.is_dirty() {
         return Ok(None);
     }
-    let mut job = match SaveJob::begin(&staged, false)? {
+    // Loss of visibility since review requires a new review, even if a
+    // different target in this batch already carried a warning.
+    let mut job = match SaveJob::begin_with_metadata_check(&staged, false, |risk| {
+        file.metadata_risk == Some(risk)
+    })? {
         SaveStart::Staging(job) => job,
         SaveStart::Unchanged(_) => return Ok(None),
     };
@@ -286,7 +308,7 @@ fn apply(
 }
 
 fn make_backup(file: &mut Target, publication: &Publication) -> Result<(), SaveError> {
-    let source = check_target(&file.path, &file.stamp)?;
+    let (source, _) = check_target(&file.path, &file.stamp)?;
     if file.backed_up {
         check_backup(source, &file.backup_path, publication)?;
     } else {
@@ -380,6 +402,21 @@ mod tests {
         }
         assert_eq!(scan.state(), ScanState::Complete);
         (dir, paths, scan)
+    }
+
+    #[test]
+    fn metadata_risk_tracks_only_included_writable_targets() {
+        let (_dir, _, scan) = setup(&[b"abc", b"abc"], b"a", false);
+        let mut batch = ReplacementBatch::review(&scan, b"x".to_vec(), None, false).unwrap();
+        let risk = UnverifiedMetadata::WindowsAudit;
+        batch.files[0].metadata_risk = Some(risk);
+        batch.files[1].metadata_risk = None;
+        assert_eq!(batch.metadata_risk(), Some(risk));
+        batch.files[0].toggle_file();
+        assert_eq!(batch.metadata_risk(), None);
+        batch.files[0].toggle_file();
+        batch.files[0].blocked = Some("unavailable".into());
+        assert_eq!(batch.metadata_risk(), None);
     }
 
     #[test]

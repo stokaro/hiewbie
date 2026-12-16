@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
+    UnverifiedMetadata,
 };
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
@@ -19,6 +20,7 @@ use super::{
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum SaveDestination {
     Original,
+    Acknowledged(UnverifiedMetadata),
     Copy(PathBuf),
 }
 
@@ -29,7 +31,11 @@ impl SaveDestination {
         allow_dense: bool,
     ) -> Result<SaveStart, SaveError> {
         match self {
-            Self::Original => SaveJob::begin(document, allow_dense),
+            Self::Original | Self::Acknowledged(_) => {
+                SaveJob::begin_with_metadata_check(document, allow_dense, |risk| {
+                    *self == Self::Acknowledged(risk)
+                })
+            }
             Self::Copy(path) => {
                 SaveJob::begin_copy(document, path, allow_dense).map(SaveStart::Staging)
             }
@@ -90,6 +96,10 @@ pub(super) enum SaveDisplay {
         report: Box<hiewbie_core::device::DeviceRecovery>,
         range: usize,
     },
+    MetadataChoice {
+        risk: UnverifiedMetadata,
+        revision: DocumentRevision,
+    },
     DenseChoice {
         bytes: u64,
         revision: DocumentRevision,
@@ -105,6 +115,12 @@ pub(super) enum SaveDisplay {
     },
     SyncingCheckpoint,
     Finishing(FileWrite),
+}
+
+pub(super) fn confirms_with_y(key: KeyEvent) -> bool {
+    key.kind == KeyEventKind::Press
+        && matches!(key.code, KeyCode::Char('y' | 'Y'))
+        && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
 }
 
 const DEVICE_RECOVERY_KEYS: &[Binding<()>] = &[Binding::new(9, "Retry", ())];
@@ -154,6 +170,33 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match self.save_display.as_ref() {
+            Some(SaveDisplay::MetadataChoice { .. }) if cancel => {
+                self.save_display = None;
+                self.notice("Save canceled. Pending edits retained.");
+                UiAction::Continue
+            }
+            Some(SaveDisplay::MetadataChoice { revision, risk }) => {
+                let copy = key.kind == KeyEventKind::Press
+                    && matches!(key.code, KeyCode::Char('s' | 'S'))
+                    && key.modifiers == KeyModifiers::ALT;
+                if !copy && !confirms_with_y(key) {
+                    return UiAction::Continue;
+                }
+                let current = revision.matches(self.editor.document());
+                let risk = *risk;
+                self.save_display = None;
+                if !current {
+                    self.notice("The document changed. Review the save again.");
+                    return UiAction::Continue;
+                }
+                if copy {
+                    return self.dispatch(Command::SaveCopy);
+                }
+                match self.dispatch(Command::Save) {
+                    UiAction::Save => UiAction::ApproveMetadata(risk),
+                    action => action,
+                }
+            }
             Some(SaveDisplay::DeviceChoice { .. }) if cancel => {
                 self.save_display = None;
                 self.notice("Device write canceled. Pending edits retained.");
@@ -213,10 +256,7 @@ impl<S: ByteSource> Ui<S> {
                 self.notice("Save canceled. Pending edits retained.");
                 UiAction::Continue
             }
-            Some(SaveDisplay::DenseChoice { .. })
-                if matches!(key.code, KeyCode::Char('y' | 'Y'))
-                    && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) =>
-            {
+            Some(SaveDisplay::DenseChoice { .. }) if confirms_with_y(key) => {
                 let Some(SaveDisplay::DenseChoice {
                     revision,
                     destination,
@@ -229,7 +269,7 @@ impl<S: ByteSource> Ui<S> {
                     self.report_copy_error("The document changed. Review the save again.");
                     return UiAction::Continue;
                 }
-                if destination == SaveDestination::Original {
+                if !matches!(destination, SaveDestination::Copy(_)) {
                     match self.dispatch(hiewbie_core::Command::Save) {
                         UiAction::Save => UiAction::SaveDense(destination),
                         action => action,
@@ -265,6 +305,14 @@ impl Ui<FileSource> {
             Ok(SaveStart::Staging(job)) => {
                 self.show_save_progress(&job);
                 return Some(job);
+            }
+            Err(SaveError::MetadataApprovalRequired(risk)) => {
+                match self.editor.document().revision() {
+                    Ok(revision) => {
+                        self.save_display = Some(SaveDisplay::MetadataChoice { risk, revision });
+                    }
+                    Err(error) => self.save_failed(error.into()),
+                }
             }
             Err(SaveError::SparseUnavailable { dense_bytes }) => {
                 match self.editor.document().revision() {

@@ -171,7 +171,22 @@ def qualify(machine, shutdown_timeout):
     machine.send(F3)
     machine.expect(rb"EDITMODE")
     machine.send(b"7F" + F9)
-    machine.expect(rb"Edit")
+    # This PTY runs as nobody. Even an ordinary file is indistinguishable
+    # from one with a hidden system attribute.
+    risk = "Replacement may lose hidden system xattrs."
+    machine.expect_screen(risk)
+    machine.send(ESC)
+    machine.expect_screen("Save canceled")
+    machine.send(F9)
+    machine.expect_screen(risk)
+    machine.send(b"\x1bs")
+    machine.expect_screen("Save Copy As")
+    machine.send(b"edit-copy.bin\r")
+    machine.expect_screen("copy saved")
+    machine.send(F9)
+    machine.expect_screen(risk)
+    machine.send(b"y")
+    machine.expect_screen("3Edit")
     machine.send(ESC)
     expect_restoration(machine)
 

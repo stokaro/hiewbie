@@ -5,9 +5,9 @@ use std::io::{self, Write};
 use hiewbie_core::capabilities::{self, Backend, Capability, Category, Registry, Status};
 
 const SAVE_METADATA: &str = if cfg!(windows) {
-    "Windows saves check the owner, primary group, DACL, integrity label, and bounded named streams. Sparse allocation is probed on the destination. With SeSecurityPrivilege, audit SACL entries are copied and verified; without it, replacement can lose per-file audit entries and SACL protection. Alt+S (Save Copy As) leaves the source intact."
+    "Windows saves check the owner, primary group, DACL, integrity label, and bounded named streams. Sparse allocation is probed on the destination. With SeSecurityPrivilege, audit SACL entries are copied and verified; without it, replacement can lose per-file audit entries and SACL protection. When unverifiable, F9 requires Y to replace. Esc cancels. Alt+S (Save Copy As) leaves the source intact."
 } else if cfg!(target_os = "freebsd") {
-    "FreeBSD saves check ownership, modes, user xattrs, and POSIX.1e or NFSv4 access ACLs. Without permission to list system xattrs, replacement can lose hidden attributes. Alt+S (Save Copy As) leaves the source intact."
+    "FreeBSD saves check ownership, modes, user xattrs, and POSIX.1e or NFSv4 access ACLs. Without permission to list system xattrs, replacement can lose hidden attributes. When unverifiable, F9 requires Y to replace. Esc cancels. Alt+S (Save Copy As) leaves the source intact."
 } else if cfg!(target_os = "macos") {
     "macOS saves check ownership, modes, extended ACLs, and supported visible xattrs."
 } else if cfg!(target_os = "linux") {

@@ -755,7 +755,10 @@ fn run_session(
                 if matches!(
                     action,
                     UiAction::Save
-                        | UiAction::SaveDense(SaveDestination::Original)
+                        | UiAction::ApproveMetadata(_)
+                        | UiAction::SaveDense(
+                            SaveDestination::Original | SaveDestination::Acknowledged(_)
+                        )
                         | UiAction::SaveDevice { .. }
                 ) {
                     save_feedback = Some(SaveFeedback {
@@ -1026,7 +1029,7 @@ fn run_session(
                     files.advance(&mut ui, navigation);
                 }
             }
-            UiAction::Save => {
+            UiAction::Save | UiAction::ApproveMetadata(_) => {
                 ui.clear_held_modifiers();
                 let document = ui.editor.document();
                 if let Some(device) = document.source().device_capabilities() {
@@ -1046,7 +1049,10 @@ fn run_session(
                         &mut ui,
                         &mut terminal,
                         &mut guard,
-                        SaveDestination::Original,
+                        match action {
+                            UiAction::ApproveMetadata(risk) => SaveDestination::Acknowledged(risk),
+                            _ => SaveDestination::Original,
+                        },
                         false,
                         save_feedback.as_ref(),
                     )?;
@@ -1745,6 +1751,7 @@ enum UiAction {
         retry: bool,
     },
     SaveCopy(std::path::PathBuf),
+    ApproveMetadata(hiewbie::file::UnverifiedMetadata),
     SaveDense(SaveDestination),
     CancelSave,
     BrowseBlockOutput,

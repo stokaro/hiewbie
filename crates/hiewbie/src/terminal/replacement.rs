@@ -163,7 +163,15 @@ impl Panel {
         if let Some(shortcut) = self.with_bindings(|bindings| modal_keys::action(bindings, key)) {
             match shortcut {
                 Ok(Shortcut::Help) => {
-                    let topic = if self.confirm {
+                    let topic = if self.confirm
+                        && self
+                            .batch
+                            .as_ref()
+                            .and_then(ReplacementBatch::metadata_risk)
+                            .is_some()
+                    {
+                        HelpTopic::ReplacementMetadata
+                    } else if self.confirm {
                         HelpTopic::ReplacementConfirm
                     } else if self.batch.is_some() {
                         HelpTopic::ReplacementReview
@@ -187,8 +195,8 @@ impl Panel {
         }
         let plain = key.modifiers == KeyModifiers::NONE;
         if let Some(batch) = &mut self.batch {
-            if self.confirm && plain {
-                if key.code == KeyCode::Enter {
+            if self.confirm {
+                if confirms_replacement(key, batch.metadata_risk()) {
                     self.confirm = false;
                     self.working = batch.next_file(0);
                     self.message.clear();
@@ -229,6 +237,12 @@ impl Panel {
         let mut lines = Vec::new();
         if let Some(batch) = &self.batch {
             let file = &batch.files[self.file];
+            let risk = self.confirm.then(|| batch.metadata_risk()).flatten();
+            if let Some(risk) = risk {
+                lines.push(Line::raw(risk.warning()));
+                lines.push(Line::raw("Y applies with backups | Esc cancels"));
+                lines.push(Line::raw("For Alt+S, edit each file separately."));
+            }
             lines.push(Line::raw(format!(
                 "File {}/{} · {}",
                 self.file + 1,
@@ -275,6 +289,8 @@ impl Panel {
             );
             lines.push(Line::raw(if let Some(index) = self.working {
                 format!("{progress} · working on file {} · Esc stops", index + 1)
+            } else if risk.is_some() {
+                progress
             } else if self.confirm {
                 "Enter applies the selected ranges and saves recovery copies · Esc cancels".into()
             } else {
@@ -302,6 +318,29 @@ impl Panel {
                 true,
             );
         }
+    }
+}
+
+fn confirms_replacement(key: KeyEvent, risk: Option<hiewbie::file::UnverifiedMetadata>) -> bool {
+    match risk {
+        Some(_) => super::save::confirms_with_y(key),
+        None => key.modifiers == KeyModifiers::NONE && key.code == KeyCode::Enter,
+    }
+}
+
+#[test]
+fn replacing_a_file_set_requires_a_fresh_y_only_for_unverified_metadata() {
+    use hiewbie::file::UnverifiedMetadata::{FreeBsdSystemAttributes, WindowsAudit};
+    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    let yes = KeyEvent::new(KeyCode::Char('Y'), KeyModifiers::SHIFT);
+    let repeat =
+        KeyEvent::new_with_kind(KeyCode::Char('y'), KeyModifiers::NONE, KeyEventKind::Repeat);
+    assert!(confirms_replacement(enter, None));
+    assert!(!confirms_replacement(yes, None));
+    for risk in [Some(FreeBsdSystemAttributes), Some(WindowsAudit)] {
+        assert!(!confirms_replacement(enter, risk));
+        assert!(!confirms_replacement(repeat, risk));
+        assert!(confirms_replacement(yes, risk));
     }
 }
 
