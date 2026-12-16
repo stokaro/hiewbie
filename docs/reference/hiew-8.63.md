@@ -754,9 +754,11 @@ marked range captured on search confirmation and asks for an additional
 confirmation before updating an existing export file. Its export offers raw
 bytes, user XLT output maps, UTF-16LE converted to OEM, and the active Text
 profile converted to UTF-8.
-Hiewbie warns before confirming an XLT map that can merge byte values. Exact
-XLT map execution in original HIEW and original UTF-8 table semantics in
-other input profiles remain open. The previous-file import replay below
+Hiewbie warns before confirming an XLT map that can merge byte values.
+The [binary output comparison](../evidence/block-output-rows.md) verifies
+the highlighted Utf-8 row in registered Hex and Decode. Both preserved the
+marked bytes on the measured inputs. The registered comparison with a
+generated XLT remains open. The previous-file import replay below
 records one cross-file block history case.
 
 In the [paired Windows picker replay](../evidence/hiew-8.63-windows-block-output-picker.json),
@@ -2128,8 +2130,8 @@ inventory after their tested scope ships.
 | Question | Scenario | Procedure and result to record | Open owners | Evidence boundary |
 | --- | --- | --- | --- | --- |
 | document-modifier-transport | UX-FRM-05 | Recheck the documented ConPTY chords through physical input in Windows Terminal and the required macOS terminals. Record terminal interception, focus loss while held, and the remaining edit and modal chords separately. | [#665](https://github.com/stokaro/hiewbie/issues/665) | [Windows: document modifier layers](../evidence/hiew-8.63-windows-document-modifiers.json), [Candidate: Kitty modifier transport](../evidence/kitty-native-terminal-modes.json), [Candidate: keys in each terminal](../evidence/terminal-acceptance.md) |
-| block-xlt-output | H13 | Supply an independently generated translation table with distinct input and output maps, including a non-bijective output pair. Mark known source bytes, select the XLT output row, and compare the emitted bytes, source revision, and selection after confirmation or refusal. | [#675](https://github.com/stokaro/hiewbie/issues/675) | [Open oracle: translated block output](#block-marking-scoped-search-and-export), [Windows: XLT viewing and input](../evidence/hiew-8.63-windows-binary-tables.json) |
-| block-utf8-output | H13 | Mark the same eight bytes under As Is, Unicode OEM/Even, and one generated XLT profile. Confirm the selected Utf-8 output row from its highlighted cells before publishing. Compare exact output and source bytes, including an odd-offset mark, with the mark and viewport recorded before and after the write. | [#675](https://github.com/stokaro/hiewbie/issues/675) | [Open oracle: UTF-8 output conversion](#block-marking-scoped-search-and-export), [Windows: distinct OEM output conversion](../evidence/hiew-8.63-windows-block-oem-export.json) |
+| block-xlt-output | H13 | Repeat the generated PairedXLT test with registered 8.63. Compare exact output, source revision, mark and viewport after confirmation and refusal at even and odd offsets. | [#675](https://github.com/stokaro/hiewbie/issues/675) | [Open oracle: generated output map](../evidence/block-output-rows.md), [Windows: XLT viewing and input](../evidence/hiew-8.63-windows-binary-tables.json) |
+| block-utf8-output | H13 | Repeat the highlighted Utf-8 export with PairedXLT active in registered 8.63. Recheck both eight-byte ranges and record the actual selection, viewport and output alongside As Is and Unicode OEM/Even. | [#675](https://github.com/stokaro/hiewbie/issues/675) | [Windows: highlighted binary rows and alignment controls](../evidence/block-output-rows.md), [Windows: distinct OEM output conversion](../evidence/hiew-8.63-windows-block-oem-export.json) |
 | text-host-pages-and-malformed-edits | UX-TEXT-02 | Compare OEM and ANSI conversion outside the measured 437/1252 and 866/1251 pairs. In Text, place the caret on a malformed UTF-16 word and across an incomplete UTF-8 sequence. Record displayed cells, exact raw spans, the edit gate, and bytes before and after cancel or explicit save. | [#674](https://github.com/stokaro/hiewbie/issues/674) | [Windows: measured CodePg aliases](../evidence/hiew-8.63-windows-unicode-codepg-aliases.json), [Windows: malformed Text edit](../evidence/hiew-8.63-windows-malformed-text-edit.json) |
 | platform-caret-appearance | UX-FRM-09 | Use each required native terminal with matched font, window size, and palette. Record the visible caret shape in Hex, Decode edit, Search, and Goto before and after opening Help. Compare actual glyphs and caret visibility in the terminal and record the restored viewport. | [#667](https://github.com/stokaro/hiewbie/issues/667) | [Windows: console caret and dialog bounds](../evidence/hiew-8.63-windows-dialogs.json) |
 
