@@ -47,6 +47,7 @@ VARIANTS = (
     "dosprog-bl-md5",
     "dosprog-mbytes2",
     "dosprog-kbd-cyr",
+    "dosprog-cursor",
     "dosprog-pe-split",
     "dosprog-pe-win9x",
     "taviso-kiewtai",
@@ -186,6 +187,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("dosprog-kbd-cyr-switch", "replace ReadConsoleInputA and turn F into the Cyrillic byte",
                 (("KBD_CYR.HEM", variants / "dosprog-kbd-cyr/KBD_CYR.HEM/KBD_CYR.HEM"),),
                 ("--mode", "hex", "--hem-answer", "1"), "data.bin"),
+        Profile("dosprog-cursor-enable", "replace WriteConsoleOutputW and recolor the cursor row",
+                (("cursor.HEM", variants / "dosprog-cursor/cursor.HEM"),),
+                ("--mode", "hex", "--hem-answer", "1"), "data.bin"),
         Profile("dosprog-crack", "compare two files and write the three-byte difference report",
                 (("CRACK.HEM", variants / "dosprog-crack/crack.hem"),),
                 ("--mode", "hex", "--hem-answer", "text:orig.bin", "--hem-answer",
@@ -295,8 +299,34 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
         require_clean_teardown(profile.name, report)
     if profile.name.startswith("svd-hashes-") or profile.name in (
             "svd-copyas-block", "svd-keyhelp-file-history", "taviso-hiewkey-file-history",
-            "dosprog-kbd-cyr-switch"):
+            "dosprog-kbd-cyr-switch", "dosprog-cursor-enable"):
         require_clean_teardown(profile.name, report)
+    if profile.name == "dosprog-cursor-enable":
+        oracle = json.loads((ROOT / "docs/evidence/hem/console-hooks.json").read_text())
+        native = next(item for item in oracle["run_hem"] if item["module"] == "cursor.HEM")
+        hiew = next(item for item in oracle["interactive"] if item["program"] == "HIEW 8.63")
+        source = bytes(range(256))
+        exchanges = report.get("exchanges") or []
+        changed = native["screen_changes"]
+        if not (report.get("result") == native["result"] == 0
+                and len(exchanges) == 1 and exchanges[0]["service"] == "Menu"
+                and exchanges[0]["title"] == " CURSOR "
+                and exchanges[0]["text"] == [" Enable ", " Disable", " Mask"]
+                and exchanges[0]["answer"] == native["answer"] == "1"
+                and exchanges[0]["result"] == 1
+                and report.get("hooks") == native["hooks"] == ["WriteConsoleOutputW"]
+                and report.get("screen_changes") == changed
+                and [item["attribute"] for item in changed] == ["3F", "79", "3F"]
+                and any(frame["after"] == "Down" and frame["row"] == 3
+                        and any(part["attribute"] == "79" for part in frame["attributes"])
+                        for frame in hiew["frames"])
+                and (report.get("module") or {}).get("sha256") == oracle["modules"]["cursor.HEM"]["sha256"]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and oracle["input"]["sha256"] == sha256(source)
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == source):
+            raise ValueError(f"{profile.name}: screen, hook, artifact, or source differs from HIEW and helper")
     if profile.name == "dosprog-kbd-cyr-switch":
         oracle = json.loads((ROOT / "docs/evidence/hem/console-hooks.json").read_text())
         native = next(item for item in oracle["run_hem"] if item["module"] == "KBD_CYR.HEM")

@@ -774,7 +774,29 @@ fn run() -> ExitCode {
                     return ExitCode::from(MODULE_FAILURE);
                 }
             },
-            Some(ToHelper::Reply(_) | ToHelper::Screen { .. }) => {
+            Some(ToHelper::Screen {
+                columns,
+                rows,
+                hidden,
+                cells,
+            }) => match execution.active(|| loaded.pass_screen(columns, rows, hidden, &cells)) {
+                Ok(cells) => {
+                    if channel
+                        .borrow_mut()
+                        .send(&FromHelper::Screen { cells })
+                        .is_err()
+                    {
+                        return ExitCode::from(PROTOCOL_FAILURE);
+                    }
+                }
+                Err(error) => {
+                    let _ = channel
+                        .borrow_mut()
+                        .send(&FromHelper::Note(error.to_string()));
+                    return ExitCode::from(MODULE_FAILURE);
+                }
+            },
+            Some(ToHelper::Reply(_)) => {
                 return ExitCode::from(PROTOCOL_FAILURE);
             }
             None => {

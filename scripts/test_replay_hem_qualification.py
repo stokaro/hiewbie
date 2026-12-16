@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_eight_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_nine_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 33)
+        self.assertEqual(len(profiles), 34)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -30,6 +30,7 @@ class ReplayContractTests(unittest.TestCase):
                 "BL_MD5.HEM",
                 "MBYTES2.HEM",
                 "KBD_CYR.HEM",
+                "cursor.HEM",
                 "CRACK.HEM",
                 "PE_SPLIT.HEM",
                 "PE_WIN9X.HEM",
@@ -137,6 +138,33 @@ class ReplayContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "differs from HIEW and helper"):
                 replay.validate(profile, {**report, "module": {"sha256": "0" * 64,
                                                    "portable_status": {"status": "Qualified"}}}, work)
+
+    def test_cursor_replay_checks_exact_screen_transformation(self):
+        oracle = json.loads((replay.ROOT / "docs/evidence/hem/console-hooks.json").read_text())
+        native = next(item for item in oracle["run_hem"] if item["module"] == "cursor.HEM")
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            profile = next(profile for profile in replay.profiles(work)
+                           if profile.name == "dosprog-cursor-enable")
+            (work / profile.input_name).write_bytes(bytes(range(256)))
+            report = {
+                "result": 0,
+                "exchanges": [{"service": "Menu", "title": " CURSOR ",
+                               "text": [" Enable ", " Disable", " Mask"],
+                               "answer": "1", "result": 1}],
+                "hooks": native["hooks"],
+                "screen_changes": native["screen_changes"],
+                "module": {"sha256": oracle["modules"]["cursor.HEM"]["sha256"],
+                           "portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+            }
+            replay.validate(profile, report, work)
+            for change in ({"screen_changes": []}, {"hooks": []},
+                           {"module": {"sha256": "0" * 64,
+                                       "portable_status": {"status": "Qualified"}}}):
+                with self.subTest(change=change):
+                    with self.assertRaisesRegex(ValueError, "differs from HIEW and helper"):
+                        replay.validate(profile, {**report, **change}, work)
 
     def test_mbytes2_requires_the_exact_live_hiew_clipboard_text(self):
         oracle = json.loads((replay.ROOT / "docs/evidence/hem/mbytes2-live-hiew-863.json").read_text())
