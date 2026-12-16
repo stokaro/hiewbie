@@ -17,12 +17,14 @@ import zipfile
 from pathlib import Path
 
 import hem_windows_reference as reference
-from replay_hem_qualification import HELPER_RECORD, ROOT, fetch, sha256
+from hem_windows_reference import sha256
 
 TARGET = "aarch64-pc-windows-msvc"
 EDITOR = "hiewbie.exe"
 HOST = "hiewbie-hem-host.exe"
 FIXTURE = "hiewbie_hem_fixture.dll"
+ROOT = Path(__file__).resolve().parents[1]
+HELPER_RECORD = ROOT / "docs/evidence/hem/windows-helper-reference.json"
 HIEW_RECORD = ROOT / "docs/evidence/hem/windows-hiew-comparison.json"
 SCENARIOS = ("xor-cancel", "xor", "pe-entry-declined", "pe-entry")
 SHELL = ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
@@ -98,10 +100,7 @@ def package_files(directory: Path, commit: str) -> tuple[dict[str, bytes], dict]
 
 
 def original(name: str, cache: Path, record: dict) -> bytes:
-    archive, member, _ = reference.MODULES[name]
-    url, digest = reference.ARCHIVES[archive]
-    fetch(url, digest, cache / archive)
-    content = reference.extract(cache, archive, member)
+    content = reference.fetch_module(cache, name)
     require(sha256(content) == record["modules"][name]["sha256"], f"unrecognized {name} module")
     check_machine(content, 0x14C, name)
     return content

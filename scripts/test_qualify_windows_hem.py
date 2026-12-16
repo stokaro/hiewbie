@@ -2,6 +2,7 @@
 """Offline regressions for the packaged Windows ARM64 HEM replay."""
 
 import copy
+import io
 import json
 import struct
 import tempfile
@@ -58,6 +59,27 @@ class WindowsHemQualification(unittest.TestCase):
                 replay.run(self.work, self.work, "test")
             fetch.assert_not_called()
             run.assert_not_called()
+
+    def test_public_module_fetch_checks_download_cache_and_member_identity(self):
+        blob = io.BytesIO()
+        module = image(0x14C)
+        with zipfile.ZipFile(blob, "w") as archive:
+            archive.writestr("XorBlock.hem", module)
+        data = blob.getvalue()
+        record = {"modules": {"XorBlock": {"sha256": replay.sha256(module)}}}
+        url = "https://example.invalid/XorBlock.zip"
+        pins = {"XorBlock.zip": (url, replay.sha256(data))}
+        with (mock.patch.dict(replay.reference.ARCHIVES, pins),
+              mock.patch.object(replay.reference.urllib.request, "urlopen",
+                                side_effect=[io.BytesIO(b"wrong"), io.BytesIO(data)]) as fetch):
+            with self.assertRaisesRegex(SystemExit, "pinned archive"):
+                replay.original("XorBlock", self.work, record)
+            self.assertFalse((self.work / "XorBlock.zip").exists())
+            self.assertEqual(replay.original("XorBlock", self.work, record), module)
+            record["modules"]["XorBlock"]["sha256"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "unrecognized XorBlock"):
+                replay.original("XorBlock", self.work, record)
+            self.assertEqual(fetch.call_count, 2)
 
     def test_archive_checksum_commit_and_both_machine_codes_are_required(self):
         make_package(self.work)

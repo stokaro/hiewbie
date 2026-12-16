@@ -29,6 +29,7 @@ import json
 import re
 import shutil
 import struct
+import urllib.request
 import zlib
 import zipfile
 from pathlib import Path
@@ -982,6 +983,22 @@ Set-Content -Path "out\$Name.exit" -Value $editor.ExitCode
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def fetch_module(archives: Path, name: str) -> bytes:
+    """Fetch a pinned public module for the portable and Windows replays."""
+    archive, member, _ = MODULES[name]
+    url, expected = ARCHIVES[archive]
+    path = archives / archive
+    limit = 16 << 20
+    if not (path.is_file() and path.stat().st_size <= limit and sha256(path.read_bytes()) == expected):
+        with urllib.request.urlopen(url, timeout=120) as response:
+            data = response.read(limit + 1)
+        if len(data) > limit or sha256(data) != expected:
+            raise SystemExit(f"{url}: download exceeds the limit or differs from the pinned archive")
+        archives.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return extract(archives, archive, member)
 
 
 def extract(archives: Path, archive: str, member: str) -> bytes:

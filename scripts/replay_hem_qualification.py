@@ -18,8 +18,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import urllib.request
-import zipfile
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,18 +66,6 @@ VARIANTS = (
     "dosprog-pe-ovl",
     "dosprog-pe-aslr",
 )
-ARCHIVES = {
-    "PeEntryPointHere.hem": (
-        "https://www.hiew.ru/files/PeEntryPointHere105.zip",
-        "d823be6a639e3149def16354e371e91f8645d7e2d8e5a495c77fa9f416d097b9",
-        "PeEntryPointHere.hem",
-    ),
-    "XorBlock.hem": (
-        "https://www.hiew.ru/files/XorBlock.zip",
-        "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced",
-        "XorBlock.hem",
-    ),
-}
 
 
 def sha256(data: bytes) -> str:
@@ -121,26 +107,12 @@ def kiewtai_pe() -> bytes:
     return bytes(image)
 
 
-def fetch(url: str, expected: str, path: Path) -> None:
-    if path.is_file() and sha256(path.read_bytes()) == expected:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(url, timeout=120) as response:
-        data = response.read()
-    if sha256(data) != expected:
-        raise SystemExit(f"{url}: downloaded SHA-256 does not match the pinned archive")
-    path.write_bytes(data)
-
-
 def prepare(cache: Path, arcforge: Path | None) -> None:
     modules = cache / "qualification-modules"
     modules.mkdir(parents=True, exist_ok=True)
-    for output, (url, digest, member) in ARCHIVES.items():
-        archive = cache / "qualification-archives" / Path(url).name
-        fetch(url, digest, archive)
-        with zipfile.ZipFile(archive) as bundle:
-            data = bundle.read(member)
-        (modules / output).write_bytes(data)
+    for name in ("PeEntryPointHere", "XorBlock"):
+        data = reference.fetch_module(cache / "qualification-archives", name)
+        (modules / f"{name}.hem").write_bytes(data)
     base = ["python3", str(ROOT / "scripts/hem_corpus.py")]
     selected = [item for variant in VARIANTS for item in ("--variant", variant)]
     subprocess.run([*base, "fetch", "--cache", str(cache), *selected], check=True)
