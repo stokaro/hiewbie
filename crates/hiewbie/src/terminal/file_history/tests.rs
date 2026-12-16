@@ -20,6 +20,50 @@ fn open(path: &Path, read_only: bool) -> Ui<FileSource> {
 }
 
 #[test]
+fn switching_files_discards_a_ready_reference_before_acceptance() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = [0x90; 64];
+    let mut b = a;
+    a[5..7].copy_from_slice(&[0xeb, 0xf9]);
+    b[9..11].copy_from_slice(&[0xeb, 0xf5]);
+    let first = fixture(root.path(), "first.bin", &a);
+    let second = fixture(root.path(), "second.bin", &b);
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        ui.editor.scan_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(5)))
+    );
+    for (action, path, hit) in [
+        (FileNavigation::NextArgument, &second, 9),
+        (FileNavigation::NextRecent, &first, 5),
+    ] {
+        files.advance(&mut ui, action);
+        assert_eq!(active_path(&ui), *path);
+        assert!(!ui.editor.is_searching());
+        assert_eq!(ui.editor.accept_search_result().unwrap(), None);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(ui.editor.reference_hit().is_none());
+        ui.dispatch(Command::SetMode(ViewMode::Hex));
+        ui.editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            ui.editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(hit)))
+        );
+    }
+    assert_eq!(fs::read(first).unwrap(), a);
+    assert_eq!(fs::read(second).unwrap(), b);
+}
+
+#[test]
 fn recent_visits_resume_their_own_search_and_bookmarks() {
     let root = tempfile::tempdir().unwrap();
     let first = fixture(root.path(), "first.bin", b"-A--A--A");

@@ -2617,6 +2617,44 @@ fn repeat_f6_preserves_an_instruction_starting_inside_the_relocation_hit() {
 }
 
 #[test]
+fn ready_reference_results_expire_on_edit_and_profile_changes() {
+    enum Change {
+        Edit,
+        Mode,
+    }
+    for change in [Change::Edit, Change::Mode] {
+        let mut data = vec![0x90; 64];
+        data[5..7].copy_from_slice(&[0xeb, 0xf9]);
+        let mut editor = raw(data, DecodeMode::X86_32);
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.scan_search(MAX_READ_BYTES).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(5)))
+        );
+        let retry = match change {
+            Change::Edit => {
+                editor
+                    .document_mut()
+                    .overwrite(FileOffset::new(5), &[0x90, 0x90])
+                    .unwrap();
+                SearchProgress::NotFound
+            }
+            Change::Mode => {
+                editor
+                    .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+                    .unwrap();
+                SearchProgress::Found(FileOffset::new(5))
+            }
+        };
+        assert!(matches!(editor.accept_search_result(), Err(_) | Ok(None)));
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert!(editor.reference_hit().is_none());
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(editor.step_search(MAX_READ_BYTES).unwrap(), Some(retry));
+    }
+}
+
+#[test]
 fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
     use crate::pe_directory_fixture::{dword, sample, word};
     let mut image = sample(0x14c);

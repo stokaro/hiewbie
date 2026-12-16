@@ -497,6 +497,8 @@ mod tests {
         let mut pending = VecDeque::new();
         let mut sent_resize = false;
         let mut sent_escape = false;
+        let queued = Event::Key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        let mut after_escape = Some(queued.clone());
         let mut redrew = false;
         let mut acknowledged = false;
         let result = scan
@@ -513,6 +515,8 @@ mod tests {
                     } else if !sent_escape {
                         sent_escape = true;
                         return Ok(Some(escape.clone()));
+                    } else {
+                        return Ok(after_escape.take());
                     }
                     Ok(None)
                 },
@@ -530,6 +534,7 @@ mod tests {
             .unwrap();
         assert!(redrew && acknowledged);
         assert_eq!(pending.pop_front(), Some(escape));
+        assert_eq!(pending.pop_front(), Some(queued));
         assert!(pending.is_empty());
         result
     }
@@ -691,6 +696,76 @@ mod tests {
             assert!(editor.strings().is_none());
             assert!(!editor.document().is_dirty());
         }
+    }
+
+    #[test]
+    fn stalled_reference_scan_keeps_the_mark_and_history_for_an_exact_retry() {
+        let (started, in_read) = mpsc::channel();
+        let (resume, resume_read) = mpsc::channel();
+        let mut original = vec![0x90; MAX_READ_BYTES * 2];
+        original[5..7].copy_from_slice(&[0xeb, 0xf9]);
+        let gate = Arc::new(AtomicBool::new(false));
+        let mut editor = Editor::new(
+            Document::new(SlowRead {
+                source: MemorySource::new(original.clone()),
+                wait_at: Some(FileOffset::new(0)),
+                gate: Some(Arc::clone(&gate)),
+                started,
+                resume: resume_read,
+            }),
+            false,
+        );
+        let offset = FileOffset::new(32);
+        editor.document_mut().overwrite(offset, &[0xcc]).unwrap();
+        editor.document_mut().overwrite(offset, &[0x41]).unwrap();
+        assert!(editor.document_mut().undo().unwrap());
+        editor.dispatch(Command::SelectWholeBlock).unwrap();
+        let mark = editor.block_selection().unwrap();
+        let generation = editor.document().generation();
+        editor.dispatch(Command::FindReferences).unwrap();
+        gate.store(true, Ordering::Release);
+        let scan = Scan::Search {
+            references: true,
+            different_byte: false,
+            mode: ViewMode::Hex,
+        };
+        let result = read_until_escape(scan, &mut editor, None, &in_read, &resume);
+        let hit = SearchProgress::Found(FileOffset::new(5));
+        assert!(matches!(result, ReadResult::Search(found) if found == hit));
+        editor.cancel_search();
+        assert_eq!(editor.accept_search_result().unwrap(), None);
+        assert!(editor.reference_hit().is_none());
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.block_selection(), Some(mark));
+        assert_eq!(editor.document().generation(), generation);
+        assert!(editor.document().is_dirty());
+        let mut pending = original.clone();
+        pending[32] = 0xcc;
+        let mut actual = vec![0; MAX_READ_BYTES];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, &pending[..MAX_READ_BYTES]);
+
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(editor.step_search(MAX_READ_BYTES).unwrap(), Some(hit));
+        assert_eq!(editor.cursor(), FileOffset::new(5));
+        assert!(editor.document_mut().redo().unwrap());
+        editor
+            .document_mut()
+            .read_at(offset, &mut actual[..1])
+            .unwrap();
+        assert_eq!(actual[0], 0x41);
+        assert!(!editor.document_mut().redo().unwrap());
+        assert!(editor.document_mut().undo().unwrap());
+        assert!(editor.document_mut().undo().unwrap());
+        assert!(!editor.document_mut().undo().unwrap());
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, &original[..MAX_READ_BYTES]);
     }
 
     #[test]
