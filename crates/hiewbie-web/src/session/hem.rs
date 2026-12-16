@@ -528,7 +528,10 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn close_hem(&mut self, ticket: u32) -> Result<(), String> {
-        if self.hem.as_ref().is_some_and(|run| run.ticket == ticket) {
+        if let Some(run) = self.hem.as_ref().filter(|run| run.ticket == ticket) {
+            if matches!(run.state, "loading" | "running" | "asking") {
+                self.status = "Portable HEM run stopped; the document is unchanged".into();
+            }
             self.hem = None;
             Ok(())
         } else {

@@ -100,8 +100,10 @@ try {
     const xorOriginal = await readFile(resolve(xorInput));
     const peFixture = join(directory, "portable-pe.exe");
     const xorFixture = join(directory, "portable-xor.bin");
+    const overLimitFixture = join(directory, "over-limit.bin");
     await writeFile(peFixture, peOriginal);
     await writeFile(xorFixture, xorOriginal);
+    await writeFile(overLimitFixture, Buffer.alloc(4 * 1024 * 1024 + 1, 0x41));
 
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -304,6 +306,23 @@ try {
             .observe(status, { childList: true, characterData: true, subtree: true });
     })()`);
 
+    // A grant failure after the browser creates a run must close that run.
+    // The next module selection should start a fresh guest and reach review.
+    await selectFile(overLimitFixture);
+    await loadHem(peEntry);
+    await poll("the over-limit HEM run to stop", () => evaluate(`
+        globalThis.__hemStatusHistory.some((status) => status.includes("Portable HEM run stopped")) &&
+        document.querySelector("#status").textContent.includes("cannot be copied")
+    `)).catch(async (error) => {
+        const state = await evaluate(`({
+            status: document.querySelector("#status").textContent,
+            popup: document.querySelector("#popup").hidden ? null : document.querySelector("#dialog-form").textContent,
+            statusHistory: globalThis.__hemStatusHistory,
+            browserErrors: ${JSON.stringify(browserErrors)},
+        })`);
+        throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+    });
+
     await selectFile(peFixture);
     await mode("Decode");
     await goTo("500");
@@ -408,7 +427,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort module in the dedicated portable worker, applied exact reference bytes through review, and preserved Undo/Redo transactions and all source files.");
+    console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort module in the dedicated portable worker, recovered from an oversized grant, applied exact reference bytes through review, and preserved Undo/Redo transactions and all source files.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;

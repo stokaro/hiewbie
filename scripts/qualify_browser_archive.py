@@ -41,8 +41,8 @@ REPLAY_MARKERS = {
     ),
     "legacy_hem": (
         "PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort "
-        "module in the dedicated portable worker, applied exact reference bytes through review, "
-        "and preserved Undo/Redo transactions and all source files."
+        "module in the dedicated portable worker, recovered from an oversized grant, applied "
+        "exact reference bytes through review, and preserved Undo/Redo transactions and all source files."
     ),
 }
 

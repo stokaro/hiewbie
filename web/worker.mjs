@@ -163,7 +163,8 @@ function resumeHem(bytes) {
     Atomics.notify(hemControl, 0, 1);
 }
 
-function stopHem() {
+function stopHem(closeSession = true) {
+    const ticket = hemTicket;
     hemGeneration = (hemGeneration + 1) >>> 0;
     if (hemControl && Atomics.load(hemControl, 0) === 1) {
         Atomics.store(hemControl, 0, -1);
@@ -177,6 +178,7 @@ function stopHem() {
     hemPending = undefined;
     hemTicket = undefined;
     hemClosing = undefined;
+    if (closeSession && ticket && wasm) wasm.hx_hem_close(ticket);
 }
 
 function unloadHem(ticket) {
@@ -269,23 +271,24 @@ function startHem(file) {
                     if (!wasm.hx_hem_close(ticket)) {
                         throw new Error("The portable HEM run changed while it was unloading.");
                     }
-                    stopHem();
+                    stopHem(false);
                     publish();
                 }
             } else if (data.kind === "error") {
                 throw new Error(data.text || "The portable HEM worker failed.");
             }
         } catch (error) {
-            if (hemControl && Atomics.load(hemControl, 0) === 1) {
-                Atomics.store(hemControl, 0, -1);
-                Atomics.notify(hemControl, 0, 1);
-            }
+            stopHem();
             postMessage({ kind: "error", text: String(error.message ?? error) });
             publish();
         }
     });
     worker.addEventListener("error", () => {
-        if (worker === hemWorker) postMessage({ kind: "error", text: "The portable HEM worker stopped." });
+        if (worker === hemWorker) {
+            stopHem();
+            postMessage({ kind: "error", text: "The portable HEM worker stopped." });
+            publish();
+        }
     });
     publish();
 }
@@ -920,9 +923,19 @@ self.onmessage = async ({ data: message }) => {
             publish();
             break;
         }
-        case "hem_load":
-            startHem(message.file);
+        case "hem_load": {
+            const previousTicket = hemTicket;
+            try {
+                startHem(message.file);
+            } catch (error) {
+                if (hemTicket && hemTicket !== previousTicket) {
+                    stopHem();
+                    publish();
+                }
+                throw error;
+            }
             break;
+        }
         case "hem_answer": {
             if (!hemPending || message.ticket !== hemTicket) {
                 throw new Error("The portable HEM request changed.");
