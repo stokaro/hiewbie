@@ -29,6 +29,14 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(inventory.check_replay(self.report, self.contract, self.log),
                          (self.revision, 1, 1))
 
+    def test_rust_discovery_requires_one_exact_name_even_for_shared_checks(self) -> None:
+        listing = "terminal::keys: test\nother: test\n"
+        self.assertEqual(inventory.check_rust_list(self.report, self.contract, listing), 1)
+        for bad in ("", listing * 2, listing.replace("keys", "keys_new"),
+                    listing.replace(": test", ": benchmark"), self.log):
+            with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, "UI-002 needs exactly one"):
+                inventory.check_rust_list(self.report, self.contract, bad)
+
     def test_incomplete_duplicate_and_extra_requirements_fail(self) -> None:
         for report in (self.report.replace("UI-001", "UI-003"),
                        self.report.replace("UI-001", "UI-004"),

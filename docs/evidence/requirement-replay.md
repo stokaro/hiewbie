@@ -7,16 +7,24 @@ the full requirement and its other evidence. **Pass** covers the named
 probe only. The final column records the scope still open for Partial
 requirements at this revision.
 
-The [product revision](https://github.com/stokaro/hiewbie/commit/3a644db67e37cf6611ba2aab4ce05732823a89e3)
-has 138 Implemented, one Verified and 18 Partial requirements. The starting
+The [measured revision](https://github.com/stokaro/hiewbie/commit/5388947ddeb8da6577b681bbdebd41610d8b5ab7)
+has 145 Implemented, one Verified and 11 Partial requirements. The starting
 ledger for #664 had 96 Implemented, one Verified and 60 Partial.
-The share Implemented or Verified rose from 97/157 (61.8%) to 139/157 (88.5%).
-The [replay revision](https://github.com/stokaro/hiewbie/commit/e36d0a8682b5a4ba29011deb817b01043977eae9)
-adds the harness and validator only. No status changed because of this run.
+The share Implemented or Verified rose from 97/157 (61.8%) to 146/157 (93.0%).
+
+The [previous report](https://github.com/stokaro/hiewbie/blob/cb5e2bff6c647a9cb713a24f4f574db864afbe1c/docs/evidence/requirement-replay.md)
+records the earlier 139/157 result and its original F11 behavior. After
+[#824](https://github.com/stokaro/hiewbie/pull/824), the EXT-005 probe
+checks that an unknown validated module reaches the Best effort consent
+prompt and that declining creates no grant. The
+[portable qualification job](../../.github/workflows/rust.yml) separately
+checks actual Kiewtai execution with the host and fixture present.
+See [#830](https://github.com/stokaro/hiewbie/issues/830) for the selector
+change. The replay itself changes no requirement status.
 
 ## Reading the results
 
-- The workspace gate ran 2,849 Rust tests and 695,499 deterministic cases.
+- The workspace gate ran 2,870 Rust tests and 695,499 deterministic cases.
   Seven tests were ignored there. The two large sparse tests below ran
   separately in release mode. The other five need external HEM fixtures
   or a generated cross-target fixture and have no result from this run.
@@ -101,7 +109,7 @@ adds the harness and validator only. No status changed because of this run.
 | EDIT-015 | **Native UI** · Read-only session across the key map | `terminal::tests::contract_bindings::no_key_edits_or_saves_in_a_read_only_session` | Pass | — |
 | EDIT-016 | **Native storage** · Same-length external write with restored time | `save_refuses_a_same_length_external_write_with_saved_mtime` | Pass | — |
 | EDIT-017 | **PTY** · Recovery into a separate file | `pty_smoke::recovery_copy` | Pass | [#678](https://github.com/stokaro/hiewbie/issues/678) Interrupted recovery on non-ext4 filesystems |
-| EDIT-018 | **Native storage** · Symbolic and hard link aliases | `unix::symlink_and_hardlink_saves_leave_all_aliases_unchanged` | Pass | [#677](https://github.com/stokaro/hiewbie/issues/677) Undetectable system attributes and audit ACL policy |
+| EDIT-018 | **Native storage** · Symbolic and hard link aliases | `unix::symlink_and_hardlink_saves_leave_all_aliases_unchanged` | Pass | — |
 | EDIT-019 | **Native storage** · Executable mode after replacement | `unix::executable_mode_is_preserved` | Pass | — |
 | EDIT-020 | **Native storage** · Portable patch bytes and pending edits | `native_patch_contains_exact_portable_bytes_and_keeps_pending_edits` | Pass | — |
 | EDIT-021 | **PTY** · Byte insertion, truncation and block deletion | `pty_smoke::structural_edit` | Pass | — |
@@ -136,8 +144,8 @@ adds the harness and validator only. No status changed because of this run.
 
 | ID | Surface and input | Automated check | Result | Remaining evidence |
 | --- | --- | --- | --- | --- |
-| ISA-001 | **Core** · Three x86 widths on the compiled decoder | `capabilities::tests::decoder_descriptions_match_actual_compiled_backends_and_orders` | Pass | [#681](https://github.com/stokaro/hiewbie/issues/681) 16-bit VEX address-size prefix |
-| ISA-002 | **Native UI** · Registered AVX arithmetic rows | `terminal::tests::decode_avx_arithmetic_rows_match_observed_instruction_cells` | Pass | [#681](https://github.com/stokaro/hiewbie/issues/681) Explicit 32-bit effective address in 16-bit VEX input |
+| ISA-001 | **Core** · Three x86 widths on the compiled decoder | `capabilities::tests::decoder_descriptions_match_actual_compiled_backends_and_orders` | Pass | — |
+| ISA-002 | **Native UI** · Registered AVX arithmetic rows | `terminal::tests::decode_avx_arithmetic_rows_match_observed_instruction_cells` | Pass | — |
 | ISA-003 | **PTY** · ARM and Thumb mode exchange | `pty_smoke::arm_thumb_mode_exchange` | Pass | — |
 | ISA-004 | **Core** · Independent LLVM A64 assembly words | `aarch64_assembly_reproduces_independent_llvm_words` | Pass | — |
 | ISA-005 | **Core** · MIPS32/64 capability refusal | `capabilities::tests::optional_backends_and_research_assembly_remain_explicitly_unavailable` | Pass | — |
@@ -156,13 +164,13 @@ adds the harness and validator only. No status changed because of this run.
 
 | ID | Surface and input | Automated check | Result | Remaining evidence |
 | --- | --- | --- | --- | --- |
-| ASM-001 | **Native UI** · x86 aliases and VEX text over one selected span | `terminal::tests::assembly_tests::h20_x86_aliases_and_vex_patch_exactly_one_selected_span` | Pass | [#681](https://github.com/stokaro/hiewbie/issues/681) F4 ordering of short and long alternatives |
+| ASM-001 | **Native UI** · x86 aliases and VEX text over one selected span | `terminal::tests::assembly_tests::h20_x86_aliases_and_vex_patch_exactly_one_selected_span` | Pass | — |
 | ASM-002 | **Native UI** · A64 assembly at the selected address | `terminal::tests::assembly_tests::assembler_uses_aarch64_actual_address_and_alt_f2_preserves_marked_block` | Pass | — |
 | ASM-003 | **Native UI** · Explicit padding preview | `terminal::tests::assembly_tests::explicit_padding_reviews_the_same_patch_with_or_without_a_mark` | Pass | — |
 | ASM-004 | **Core** · Explicit x86 span enlargement and adjacent bytes | `command::assembly_patch::tests::x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes` | Pass | — |
 | ASM-005 | **Native UI** · Padding with and without a mark | `terminal::tests::assembly_tests::explicit_padding_reviews_the_same_patch_with_or_without_a_mark` | Pass | — |
 | ASM-006 | **Native UI** · Invalid x86 source retaining the transaction | `terminal::tests::assembly_tests::h20_x86_source_errors_and_quoted_patches_preserve_the_transaction` | Pass | — |
-| ASM-007 | **Native UI** · Quoted x86 values and syntax errors | `terminal::tests::assembly_tests::h20_x86_source_errors_and_quoted_patches_preserve_the_transaction` | Pass | [#681](https://github.com/stokaro/hiewbie/issues/681) Ordering and address-size policy in the syntax table |
+| ASM-007 | **Native UI** · Quoted x86 values and syntax errors | `terminal::tests::assembly_tests::h20_x86_source_errors_and_quoted_patches_preserve_the_transaction` | Pass | — |
 | ASM-008 | **Core** · Relative branch distances at the reviewed PC | `command::assembly_patch::tests::relative_patch_boundaries_use_the_reviewed_pc` | Pass | — |
 
 ## [FMT](../compatibility-status.md#fmt)
@@ -193,7 +201,7 @@ adds the harness and validator only. No status changed because of this run.
 | ID | Surface and input | Automated check | Result | Remaining evidence |
 | --- | --- | --- | --- | --- |
 | SEARCH-001 | **Browser worker** · Selected Text profile and masked Hex across pages | `session::tests::browser_search_crosses_pages_with_selected_text_and_masked_hex_profiles` | Pass | — |
-| SEARCH-002 | **Core** · Direction and budget over a scoped literal | `tests::scoped_literal_search_matches_reference_windows_at_each_budget_and_direction` | Pass | [#671](https://github.com/stokaro/hiewbie/issues/671) Direction and Text header after canceling F7 |
+| SEARCH-002 | **Core** · Direction and budget over a scoped literal | `tests::scoped_literal_search_matches_reference_windows_at_each_budget_and_direction` | Pass | — |
 | SEARCH-003 | **PTY** · Filtered strings and result navigation | `pty_smoke::string_browser` | Pass | — |
 | SEARCH-004 | **PTY** · Reviewed replacement of matching files | `pty_smoke::native_replacement` | Pass | — |
 
@@ -240,7 +248,7 @@ adds the harness and validator only. No status changed because of this run.
 | TERM-007 | **PTY** · Report of delivered keys | `pty_smoke::terminal_key_report` | Pass | — |
 | TERM-008 | **PTY** · Command menu instead of intercepted chords | `pty_smoke::named_command_index` | Pass | — |
 | TERM-009 | **PTY** · Bracketed paste and ordinary byte entry | `pty_smoke::edit_save` | Pass | — |
-| TERM-010 | **PTY** · Wide text, mixed delimiters and resize | `pty_smoke::unicode_text_lines` | Pass | [#674](https://github.com/stokaro/hiewbie/issues/674) Third system OEM and ANSI pair in both editors |
+| TERM-010 | **PTY** · Wide text, mixed delimiters and resize | `pty_smoke::unicode_text_lines` | Pass | — |
 | TERM-011 | **PTY** · Small viewport and canceled edit | `pty_smoke::discard_resize` | Pass | — |
 | TERM-012 | **PTY** · Cursor restoration after exit | `pty_smoke::inherited_cursor` | Pass | — |
 | TERM-013 | **PTY** · Reproducible diagnostic key reports | `pty_smoke::terminal_key_report` | Pass | — |
@@ -264,7 +272,7 @@ adds the harness and validator only. No status changed because of this run.
 | EXT-002 | **Core** · Denied and over-limit edit proposals | `extensions::tests::denied_and_over_limit_extension_edits_preserve_generation_and_edit_state` | Pass | — |
 | EXT-003 | **Core** · Checked row commands before navigation | `extensions::tests::row_commands_are_checked_before_anything_moves` | Pass | — |
 | EXT-004 | **Native UI** · Header module discovery, unload and restart | `terminal::tests::extensions_tests::zip_header_discovery_unload_and_restart_preserve_raw_access` | Pass | — |
-| EXT-005 | **Native UI** · Unqualified HEM module in F11 | `terminal::tests::hem_tests::unqualified_module_is_unavailable_in_f11_before_any_grant` | Pass | — |
+| EXT-005 | **Native UI** · Best effort F11 prompt without a grant | `terminal::tests::hem_tests::unqualified_module_is_offered_as_best_effort_before_any_grant` | Pass | — |
 | EXT-006 | **Native CLI** · Binary artifacts and supported ABIs | `capability_output::tests::the_portable_entry_describes_binary_artifacts_and_supported_abis` | Pass | — |
 | EXT-007 | **Native HEM host** · Block bounds in the HEM gateway | `hem_run::tests::get_data_reports_the_block_as_first_and_last_offset` | Pass | — |
 | EXT-008 | **Native UI** · ZIP discovery and restart independent of HEM | `terminal::tests::extensions_tests::zip_header_discovery_unload_and_restart_preserve_raw_access` | Pass | — |
