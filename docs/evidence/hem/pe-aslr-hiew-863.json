@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "purpose": "Selected portable HEM profiles replayed in licensed HIEW 8.63",
+  "reproduction": "scripts/hem_portable_hiew_reference.py",
+  "reference": {
+    "product": "HIEW 8.63, registered",
+    "host": "Windows Server 2022, Hyper-V isolated container",
+    "terminal": "ConPTY, 80x25",
+    "privacy": "the HIEW executable, license and their fingerprints are not retained"
+  },
+  "modules": {
+    "dosprog-pe-aslr": {
+      "file": "PE_ASLR.HEM",
+      "sha256": "58d638e1d49f47e452d2c4953790e546ba1af05a4950881c4b43c5542285916d"
+    }
+  },
+  "inputs": {
+    "data.bin": {
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+    },
+    "pe.exe": {
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    },
+    "pe-ovl.exe": {
+      "size": 3648,
+      "sha256": "e96016ce1115af828d088a54ff11f607a72d331a582a46f21751aea13135c8c2"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "pe-aslr",
+      "variant": "dosprog-pe-aslr",
+      "actions": [
+        "F11",
+        "Enter",
+        "Enter",
+        "Escape"
+      ],
+      "status": "ok",
+      "input_before": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "input_after": "e65b2af60ebadffc00a2122b705e74447e1af316e78e4b58ce9e0e3598423042",
+      "changed": [
+        {
+          "offset": "96",
+          "before": "02",
+          "after": "03"
+        }
+      ],
+      "expected_after": "e65b2af60ebadffc00a2122b705e74447e1af316e78e4b58ce9e0e3598423042",
+      "dialogs": {
+        "confirmation": true,
+        "success": true
+      },
+      "matches": true
+    }
+  ]
+}

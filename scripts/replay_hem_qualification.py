@@ -58,6 +58,7 @@ VARIANTS = (
     "dosprog-pe-tails",
     "dosprog-pe-hints",
     "dosprog-pe-ovl",
+    "dosprog-pe-aslr",
 )
 ARCHIVES = {
     "PeEntryPointHere.hem": (
@@ -223,6 +224,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("dosprog-pe-ovl-strip", "stage removal of the 64-byte PE32 overlay",
                 (("PE_OVL.HEM", variants / "dosprog-pe-ovl/PE_OVL.HEM"),),
                 ("--mode", "hex", "--hem-answer", "1"), "pe-ovl.exe"),
+        Profile("dosprog-pe-aslr", "set the PE32 Relocations Stripped flag",
+                (("PE_ASLR.HEM", variants / "dosprog-pe-aslr/PE_ASLR.HEM"),),
+                ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
     )
 
 
@@ -235,7 +239,7 @@ def require_clean_teardown(profile_name: str, report: dict) -> None:
 def validate(profile: Profile, report: dict, work: Path) -> None:
     if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
         raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
-    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints",
+    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints", "dosprog-pe-aslr",
                         "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip"):
         require_clean_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
@@ -479,6 +483,43 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and (work / profile.input_name).read_bytes() == source
                 and output.is_file() and output.read_bytes() == portable):
             raise ValueError(f"{profile.name}: export indices, dialog, identity, or source differ from the paired reference")
+    if profile.name == "dosprog-pe-aslr":
+        source = reference.pe_input()
+        at = int.from_bytes(source[0x3C:0x40], "little") + 22
+        expected = bytearray(source)
+        flags = int.from_bytes(expected[at:at + 2], "little") | 1
+        expected[at:at + 2] = flags.to_bytes(2, "little")
+        changed = [{"offset": f"{offset:X}", "before": f"{source[offset]:02X}",
+                    "after": f"{expected[offset]:02X}"}
+                   for offset in range(len(source)) if source[offset] != expected[offset]]
+        hiew = next(item for item in json.loads(
+            (ROOT / "docs/evidence/hem/pe-aslr-hiew-863.json").read_text())["scenarios"]
+                    if item["name"] == "pe-aslr")
+        exchanges = report.get("exchanges") or []
+        output = work / "pe-aslr-copy.exe"
+        if not (hiew["matches"] and hiew["status"] == "ok"
+                and all(hiew["dialogs"].values())
+                and hiew["input_before"] == sha256(source)
+                and hiew["input_after"] == sha256(expected)
+                and hiew["changed"] == changed
+                and report.get("result") == 0
+                and len(exchanges) == 2
+                and [item.get("title", "").strip() for item in exchanges]
+                == ["PE_ASLR.HEM v.1.0 (c).SVD.", "All Ok"]
+                and [item.get("answer") for item in exchanges] == ["Enter", "Esc"]
+                and [item.get("text") for item in exchanges] == [
+                    [' <Enter> = set "Relocations Stripped" flag (no ASLR) '],
+                    [' PE-file "Relocations Stripped" flag is set.'],
+                ]
+                and report.get("proposed_edit") == {
+                    "summary": "-1 +1 bytes in 1 range, 00000096-00000096",
+                    "ranges": 1, "changed_bytes": "1", "copied": True,
+                }
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and (work / profile.input_name).read_bytes() == source
+                and output.is_file() and output.read_bytes() == expected):
+            raise ValueError(f"{profile.name}: reviewed flag, dialogs, identity, or source differ from HIEW")
     if profile.name.startswith("dosprog-pe-ovl-"):
         source = hiew_reference.INPUTS["pe-ovl.exe"]
         scenario_name = profile.name.removeprefix("dosprog-")
@@ -543,13 +584,17 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     target = work / profile.input_name
     target.write_bytes(inputs[profile.input_name])
     negative_traces: list[str] = []
-    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints"):
+    if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints", "dosprog-pe-aslr"):
         environment = os.environ.copy()
         environment["HIEWBIE_HEM_HOST"] = str(host)
         for case, options in (
             ("cancel", ("--mode", "code", "--hem-answer", "Esc")),
             ("read-only", ("--mode", "code", "--read-only", "--hem-answer", "Enter")),
         ):
+            if profile.name == "dosprog-pe-aslr" and case == "read-only":
+                # This module asks for input only after opening the file for
+                # writing; the read-only denial therefore consumes no answer.
+                options = ("--mode", "code", "--read-only")
             trace_path = work / f"{profile.name}-{case}.trace"
             environment["HIEWBIE_HEM_QUALIFICATION_TRACE"] = str(trace_path)
             rejected = subprocess.run(
@@ -703,6 +748,9 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     if profile.name == "dosprog-pe-hints":
         command.insert(-1, "--extension-copy")
         command.insert(-1, str(work / "pe-hints-copy.exe"))
+    if profile.name == "dosprog-pe-aslr":
+        command.insert(-1, "--extension-copy")
+        command.insert(-1, str(work / "pe-aslr-copy.exe"))
     if profile.name == "dosprog-pe-ovl-strip":
         command.insert(-1, "--extension-copy")
         command.insert(-1, str(work / "pe-ovl-copy.exe"))

@@ -359,6 +359,16 @@ const DOSPROG_PE_OVL_SERVICES: &[Service] = &[
     Service::SetError,
 ];
 #[cfg(test)]
+const DOSPROG_PE_ASLR_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::GetString,
+    Service::WaitClose,
+    Service::SetError,
+];
+#[cfg(test)]
 const KIEWTAI_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -421,11 +431,12 @@ pub enum OriginalModule {
     DosprogPeTails100,
     DosprogPeHints100,
     DosprogPeOvl100,
+    DosprogPeAslr100,
 }
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 22] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -447,6 +458,7 @@ impl OriginalModule {
         Self::DosprogPeTails100,
         Self::DosprogPeHints100,
         Self::DosprogPeOvl100,
+        Self::DosprogPeAslr100,
     ];
 
     /// Returns the qualified profile for these exact public module bytes.
@@ -495,6 +507,7 @@ impl OriginalModule {
             Self::DosprogPeTails100 => QualifiedModule::DosprogPeTails100,
             Self::DosprogPeHints100 => QualifiedModule::DosprogPeHints100,
             Self::DosprogPeOvl100 => QualifiedModule::DosprogPeOvl100,
+            Self::DosprogPeAslr100 => QualifiedModule::DosprogPeAslr100,
         }
     }
 
@@ -521,6 +534,7 @@ impl OriginalModule {
             QualifiedModule::DosprogPeTails100 => Self::DosprogPeTails100,
             QualifiedModule::DosprogPeHints100 => Self::DosprogPeHints100,
             QualifiedModule::DosprogPeOvl100 => Self::DosprogPeOvl100,
+            QualifiedModule::DosprogPeAslr100 => Self::DosprogPeAslr100,
         }
     }
 
@@ -548,6 +562,7 @@ impl OriginalModule {
             Self::DosprogPeTails100 => DOSPROG_PE_TAILS_SERVICES,
             Self::DosprogPeHints100 => DOSPROG_PE_HINTS_SERVICES,
             Self::DosprogPeOvl100 => DOSPROG_PE_OVL_SERVICES,
+            Self::DosprogPeAslr100 => DOSPROG_PE_ASLR_SERVICES,
         }
     }
 
@@ -569,7 +584,8 @@ impl OriginalModule {
             | Self::DosprogPeRwe100
             | Self::DosprogPeTails100
             | Self::DosprogPeHints100
-            | Self::DosprogPeOvl100 => Win32Profile::DosprogRuntime,
+            | Self::DosprogPeOvl100
+            | Self::DosprogPeAslr100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,
