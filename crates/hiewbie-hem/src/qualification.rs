@@ -16,6 +16,7 @@ pub enum QualifiedModule {
     DosprogCrack004a,
     DosprogPeSplit100,
     DosprogPeWin9x100,
+    DosprogKbdCyr001a,
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
@@ -37,7 +38,7 @@ pub enum QualifiedModule {
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -47,6 +48,7 @@ impl QualifiedModule {
         Self::DosprogCrack004a,
         Self::DosprogPeSplit100,
         Self::DosprogPeWin9x100,
+        Self::DosprogKbdCyr001a,
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
@@ -87,6 +89,7 @@ impl QualifiedModule {
             Self::DosprogCrack004a => "dosprog CRACK 0.004a",
             Self::DosprogPeSplit100 => "dosprog PE_SPLIT 1.00",
             Self::DosprogPeWin9x100 => "dosprog PE_WIN9X 1.00",
+            Self::DosprogKbdCyr001a => "dosprog KBD_CYR 0.001a",
             Self::Kiewtai050 => "Kiewtai 0.5",
             Self::SdkSample1120 => "HEM SDK Sample1 1.20",
             Self::SdkSample201 => "HEM SDK Sample2 1.01",
@@ -120,6 +123,7 @@ impl QualifiedModule {
             Self::DosprogCrack004a => "CRACK.HEM",
             Self::DosprogPeSplit100 => "PE_SPLIT.HEM",
             Self::DosprogPeWin9x100 => "PE_WIN9X.HEM",
+            Self::DosprogKbdCyr001a => "KBD_CYR.HEM",
             Self::Kiewtai050 => "kiewtai.hem",
             Self::SdkSample1120 => "Sample1.hem",
             Self::SdkSample201 => "Sample2.hem",
@@ -243,6 +247,11 @@ impl QualifiedModule {
                 0xAF, 0xB8, 0x4A, 0x43, 0xDA, 0x6A, 0x49, 0x9E, 0x9C, 0x65, 0x71, 0xEB, 0x8F, 0xDD,
                 0xCD, 0x0F, 0x1B, 0x05, 0xD4, 0x71, 0x53, 0x42, 0x0E, 0x2A, 0x23, 0x07, 0x16, 0xD7,
                 0xCE, 0x2D, 0x69, 0x01,
+            ],
+            Self::DosprogKbdCyr001a => &[
+                0xA7, 0x3B, 0x7D, 0xA2, 0x17, 0xAD, 0x5B, 0x18, 0x56, 0x4F, 0x24, 0x0E, 0x09, 0x7A,
+                0x8E, 0x25, 0xFA, 0x43, 0x44, 0x7C, 0x4F, 0xCB, 0x55, 0xEC, 0x73, 0x5F, 0x4D, 0xE0,
+                0x1D, 0xD2, 0x7E, 0x33,
             ],
             Self::DosprogPeTail100 => &[
                 0x33, 0xC7, 0x60, 0xB7, 0x1D, 0x25, 0x38, 0xCB, 0xF3, 0x94, 0x24, 0xA6, 0x9B, 0x85,

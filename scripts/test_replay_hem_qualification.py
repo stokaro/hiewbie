@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_seven_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_eight_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 32)
+        self.assertEqual(len(profiles), 33)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -29,6 +29,7 @@ class ReplayContractTests(unittest.TestCase):
                 "BLOCK.HEM",
                 "BL_MD5.HEM",
                 "MBYTES2.HEM",
+                "KBD_CYR.HEM",
                 "CRACK.HEM",
                 "PE_SPLIT.HEM",
                 "PE_WIN9X.HEM",
@@ -107,6 +108,35 @@ class ReplayContractTests(unittest.TestCase):
                                  "file history opened after the module returned")
                 self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
                                  oracle["artifact"]["sha256"])
+
+    def test_kbd_cyr_replay_checks_hook_and_key_transformation(self):
+        oracle = json.loads((replay.ROOT / "docs/evidence/hem/console-hooks.json").read_text())
+        native = next(item for item in oracle["run_hem"] if item["module"] == "KBD_CYR.HEM")
+        source = bytes(range(256))
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            profile = next(profile for profile in replay.profiles(work)
+                           if profile.name == "dosprog-kbd-cyr-switch")
+            (work / profile.input_name).write_bytes(source)
+            report = {
+                "result": 0,
+                "exchanges": [{"service": "Menu", "title": " Use CYR <-> LAT switch ",
+                               "text": ["    Ctrl + Shift ", "     Alt + Shift ",
+                                        "     Disable all "], "answer": "1", "result": 1}],
+                "hooks": native["hooks"],
+                "key_changes": native["key_changes"],
+                "module": {"sha256": oracle["modules"]["KBD_CYR.HEM"]["sha256"],
+                           "portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+            }
+            replay.validate(profile, report, work)
+            with self.assertRaisesRegex(ValueError, "differs from HIEW and helper"):
+                replay.validate(profile, {**report, "hooks": []}, work)
+            with self.assertRaisesRegex(ValueError, "differs from HIEW and helper"):
+                replay.validate(profile, {**report, "key_changes": []}, work)
+            with self.assertRaisesRegex(ValueError, "differs from HIEW and helper"):
+                replay.validate(profile, {**report, "module": {"sha256": "0" * 64,
+                                                   "portable_status": {"status": "Qualified"}}}, work)
 
     def test_mbytes2_requires_the_exact_live_hiew_clipboard_text(self):
         oracle = json.loads((replay.ROOT / "docs/evidence/hem/mbytes2-live-hiew-863.json").read_text())

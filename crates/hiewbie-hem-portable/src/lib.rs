@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+mod program;
+
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Seek, Write};
@@ -23,6 +25,8 @@ use retrowin32::{GuestCall, Machine, MachineLimits, Status};
 use sha2::{Digest, Sha256};
 
 const MODULE_HANDLE: i32 = 1;
+/// retrowin32's standard input handle in its embedded Win32 process.
+const GUEST_STDIN_HANDLE: u32 = 0xF11E_0100;
 const STDOUT_LIMIT: usize = 64 * 1024;
 /// A guest worker gets a bounded chance to publish console input after the
 /// entry point returns. The machine's cumulative instruction budget also
@@ -76,6 +80,7 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "TlsAlloc",
     "TlsFree",
     "TlsSetValue",
+    "VirtualQuery",
     "WideCharToMultiByte",
     "WriteConsoleInputA",
 ];
@@ -128,6 +133,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "ExitProcess",
     "GetEnvironmentStrings",
     "GetFileSize",
+    "GetModuleHandleA",
     "GetProcAddress",
     "GlobalAlloc",
     "GlobalFree",
@@ -136,6 +142,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "LoadLibraryA",
     "LoadLibraryExA",
     "OpenClipboard",
+    "ReadConsoleInputA",
     "ReadFile",
     "SetClipboardData",
     "SetEndOfFile",
@@ -455,6 +462,8 @@ const SDK_SAMPLE2_SERVICES: &[Service] = &[Service::Message];
 const DOSPROG_PE_SPLIT_SERVICES: &[Service] =
     &[Service::GetData, Service::GetString, Service::Menu];
 #[cfg(test)]
+const DOSPROG_KBD_CYR_SERVICES: &[Service] = &[Service::GetData, Service::Menu, Service::WaitClose];
+#[cfg(test)]
 const DOSPROG_PE_WIN9X_SERVICES: &[Service] = &[
     Service::GetData,
     Service::OpenForWrite,
@@ -478,6 +487,7 @@ pub enum OriginalModule {
     DosprogCrack004a,
     DosprogPeSplit100,
     DosprogPeWin9x100,
+    DosprogKbdCyr001a,
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
@@ -500,7 +510,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 27] = [
+    const ALL: [Self; 28] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -510,6 +520,7 @@ impl OriginalModule {
         Self::DosprogCrack004a,
         Self::DosprogPeSplit100,
         Self::DosprogPeWin9x100,
+        Self::DosprogKbdCyr001a,
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
@@ -564,6 +575,7 @@ impl OriginalModule {
             Self::DosprogCrack004a => QualifiedModule::DosprogCrack004a,
             Self::DosprogPeSplit100 => QualifiedModule::DosprogPeSplit100,
             Self::DosprogPeWin9x100 => QualifiedModule::DosprogPeWin9x100,
+            Self::DosprogKbdCyr001a => QualifiedModule::DosprogKbdCyr001a,
             Self::Kiewtai050 => QualifiedModule::Kiewtai050,
             Self::SdkSample1120 => QualifiedModule::SdkSample1120,
             Self::SdkSample201 => QualifiedModule::SdkSample201,
@@ -596,6 +608,7 @@ impl OriginalModule {
             QualifiedModule::DosprogCrack004a => Self::DosprogCrack004a,
             QualifiedModule::DosprogPeSplit100 => Self::DosprogPeSplit100,
             QualifiedModule::DosprogPeWin9x100 => Self::DosprogPeWin9x100,
+            QualifiedModule::DosprogKbdCyr001a => Self::DosprogKbdCyr001a,
             QualifiedModule::Kiewtai050 => Self::Kiewtai050,
             QualifiedModule::SdkSample1120 => Self::SdkSample1120,
             QualifiedModule::SdkSample201 => Self::SdkSample201,
@@ -629,6 +642,7 @@ impl OriginalModule {
             Self::DosprogCrack004a => DOSPROG_CRACK_SERVICES,
             Self::DosprogPeSplit100 => DOSPROG_PE_SPLIT_SERVICES,
             Self::DosprogPeWin9x100 => DOSPROG_PE_WIN9X_SERVICES,
+            Self::DosprogKbdCyr001a => DOSPROG_KBD_CYR_SERVICES,
             Self::Kiewtai050 => KIEWTAI_SERVICES,
             Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
@@ -659,6 +673,7 @@ impl OriginalModule {
             | Self::DosprogMbytes2100
             | Self::DosprogCrack004a
             | Self::DosprogPeSplit100
+            | Self::DosprogKbdCyr001a
             | Self::DosprogBlFile100
             | Self::DosprogLocate001a
             | Self::DosprogPeTail100
@@ -1208,6 +1223,8 @@ struct HostState {
     denied: RefCell<Option<String>>,
     stdout: RefCell<Vec<u8>>,
     console_input: RefCell<Vec<KeyRecord>>,
+    fed_input: RefCell<Option<[u8; 20]>>,
+    fed_input_taken: Cell<bool>,
 }
 
 impl HostState {
@@ -1797,6 +1814,14 @@ impl host::Audio for DeniedAudio {
 }
 
 impl host::Host for RestrictedHost {
+    fn read_console_input_a(&self, _max_records: u32) -> Result<Vec<[u8; 20]>, host::ERROR> {
+        let Some(record) = self.state.fed_input.borrow_mut().take() else {
+            return Err(host::ERROR::NOT_SUPPORTED);
+        };
+        self.state.fed_input_taken.set(true);
+        Ok(vec![record])
+    }
+
     fn write_console_input(&self, records: &[[u8; 20]]) -> Result<u32, host::ERROR> {
         let mut queued = self.state.console_input.borrow_mut();
         if records.len() > MAX_CONSOLE_KEYS.saturating_sub(queued.len()) {
@@ -1895,6 +1920,7 @@ pub struct Runtime {
     module_name: String,
     peer_names: Vec<String>,
     machine: Machine,
+    program: Option<program::Program>,
     host: Rc<HostState>,
     files: FileAuthority,
     initialization_steps: usize,
@@ -2443,6 +2469,7 @@ impl Runtime {
             module_name,
             peer_names,
             machine,
+            program: None,
             host,
             files,
             initialization_steps: limits.initialization_steps,
@@ -2454,6 +2481,10 @@ impl Runtime {
     }
 
     pub fn initialize(mut self) -> Result<Loaded, Error> {
+        // The guest program's import slots hold actual kernel32 export
+        // addresses, so load the built-in DLL before publishing its image.
+        self.load_image("kernel32.dll")?;
+        self.program = Some(program::Program::install(&mut self.machine)?);
         let gateway = Rc::clone(&self.gateway);
         let gate = self
             .machine
@@ -2480,11 +2511,17 @@ impl Runtime {
             .machine
             .allocate_guest_bytes(&abi::Invocation::default().bytes())
             .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let key_address = self
+            .machine
+            .allocate_guest_bytes(&[0; 24])
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
         Ok(Loaded {
             runtime: self,
             registration,
             peers,
             call_address,
+            key_address,
+            stdin_handle: GUEST_STDIN_HANDLE,
             state: LoadedState::Active,
         })
     }
@@ -2938,6 +2975,8 @@ pub struct Loaded {
     pub registration: Registration,
     pub peers: Vec<Registration>,
     call_address: u32,
+    key_address: u32,
+    stdin_handle: u32,
     state: LoadedState,
 }
 
@@ -2984,6 +3023,103 @@ pub struct RuntimeMetrics {
 }
 
 impl Loaded {
+    pub fn hooks(&self) -> Result<u32, Error> {
+        self.runtime
+            .program
+            .as_ref()
+            .ok_or_else(|| Error::Lifecycle("guest program image is unavailable".into()))?
+            .hooks(&self.runtime.machine)
+    }
+
+    /// Pass a console record through a resident module's ReadConsoleInputA
+    /// replacement. The guest sees one fed ANSI record through its own import.
+    pub fn pass_key(&mut self, key: KeyRecord) -> Result<(Option<KeyRecord>, u8), Error> {
+        if self.state != LoadedState::Active {
+            return Err(Error::Retired);
+        }
+        let hook = self
+            .runtime
+            .program
+            .as_ref()
+            .ok_or_else(|| Error::Lifecycle("guest program image is unavailable".into()))?
+            .read_input_hook(&self.runtime.machine)?
+            .ok_or_else(|| Error::Lifecycle("no module hooked ReadConsoleInputA".into()))?;
+        let byte = u8::try_from(key.unit)
+            .ok()
+            .filter(|byte| byte.is_ascii())
+            .ok_or_else(|| Error::Lifecycle("portable console hook supports ASCII keys".into()))?;
+        let mut input = [0u8; 20];
+        input[..2].copy_from_slice(&1u16.to_le_bytes());
+        input[4..8].copy_from_slice(&u32::from(key.pressed).to_le_bytes());
+        input[8..10].copy_from_slice(&key.repeat.to_le_bytes());
+        input[10..12].copy_from_slice(&key.virtual_key.to_le_bytes());
+        input[12..14].copy_from_slice(&key.scan_code.to_le_bytes());
+        input[14] = byte;
+        input[16..20].copy_from_slice(&key.control.to_le_bytes());
+        self.runtime.host.fed_input.replace(Some(input));
+        self.runtime.host.fed_input_taken.set(false);
+        self.runtime
+            .machine
+            .write_guest_bytes(self.key_address, &[0; 24])
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let outcome = (|| {
+            self.runtime
+                .machine
+                .start_guest_stdcall(
+                    hook,
+                    vec![
+                        self.stdin_handle,
+                        self.key_address,
+                        1,
+                        self.key_address + 20,
+                    ],
+                )
+                .map_err(|error| Error::Lifecycle(error.to_string()))?;
+            let result = self.runtime.drive()?;
+            if !self.runtime.host.fed_input_taken.get() {
+                return Err(Error::Lifecycle(
+                    "console hook did not read the fed input through ReadConsoleInputA".into(),
+                ));
+            }
+            let bytes = self
+                .runtime
+                .machine
+                .read_guest_bytes(self.key_address, 24)
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+            let count = u32::from_le_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+            if result == 0 || count == 0 {
+                return Ok((None, 0));
+            }
+            if count != 1 || bytes[0..2] != [1, 0] {
+                return Err(Error::Lifecycle(
+                    "console hook returned an invalid key record".into(),
+                ));
+            }
+            let word = |at| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+            let left = bytes[14];
+            Ok((
+                Some(KeyRecord {
+                    pressed: u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) != 0,
+                    repeat: word(8),
+                    virtual_key: word(10),
+                    scan_code: word(12),
+                    unit: if left == byte {
+                        key.unit
+                    } else {
+                        u16::from(left)
+                    },
+                    control: u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]),
+                }),
+                left,
+            ))
+        })();
+        self.runtime.host.fed_input.replace(None);
+        if outcome.is_err() {
+            self.state = LoadedState::Retired;
+        }
+        outcome
+    }
+
     #[must_use]
     pub fn metrics(&self) -> RuntimeMetrics {
         let gateway = self.runtime.gateway.borrow();
@@ -3982,6 +4118,7 @@ mod tests {
         )
         .unwrap();
         runtime.load_image("kernel32.dll").unwrap();
+        runtime.program = Some(program::Program::install(&mut runtime.machine).unwrap());
         let entry = runtime
             .machine
             .export_address("kernel32.dll", entry)
@@ -3990,6 +4127,7 @@ mod tests {
             .machine
             .allocate_guest_bytes(&abi::Invocation::default().bytes())
             .unwrap();
+        let key_address = runtime.machine.allocate_guest_bytes(&[0; 24]).unwrap();
         Loaded {
             runtime,
             registration: Registration {
@@ -4005,6 +4143,8 @@ mod tests {
             },
             peers: Vec::new(),
             call_address,
+            key_address,
+            stdin_handle: GUEST_STDIN_HANDLE,
             state: LoadedState::Active,
         }
     }

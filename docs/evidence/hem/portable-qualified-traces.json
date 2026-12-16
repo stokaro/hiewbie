@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "4dc4bae8ebda56836ed057daeb115958260e1e3f"
+    "revision": "b99181506d06d33c0907b0ed7a900ca24f6ed5a3"
   },
   "resource_profiles": {
     "portable-default-v1": {
@@ -222,6 +222,35 @@
         "win32\tuser32/clipboard\tEmptyClipboard",
         "win32\tuser32/clipboard\tOpenClipboard",
         "win32\tuser32/clipboard\tSetClipboardData"
+      ]
+    },
+    "dosprog-kbd-cyr-switch": {
+      "artifacts": [
+        {
+          "name": "KBD_CYR.HEM",
+          "sha256": "a73b7da217ad5b18564f240e097a8e25fa43447c4fcb55ec735f4de01dd27e33"
+        }
+      ],
+      "scenario": "replace ReadConsoleInputA and turn F into the Cyrillic byte",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tKBD_CYR.HEM\texecution\tGetData",
+        "hem\tKBD_CYR.HEM\texecution\tMenu",
+        "hem\tKBD_CYR.HEM\texecution\tMessageWaitClose",
+        "win32\tkernel32/console\tReadConsoleInputA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetModuleHandleA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/file\tWriteFile",
+        "win32\tkernel32/file/metadata\tGetFileSize",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualQuery",
+        "win32\tkernel32/misc\tCloseHandle"
       ]
     },
     "dosprog-crack": {
