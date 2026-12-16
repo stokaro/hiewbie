@@ -127,9 +127,13 @@ try {
     let nextId = 1;
     let pending;
     const browserActions = [];
+    const browserErrors = [];
     socket.addEventListener("message", ({ data }) => {
         const message = JSON.parse(data);
         if (message.method === "Network.requestWillBeSent") browserActions.push(message.params.request);
+        if (message.method === "Runtime.exceptionThrown") {
+            browserErrors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+        }
         if (!pending || message.id !== pending.id) return;
         const command = pending;
         pending = undefined;
@@ -279,7 +283,19 @@ try {
         !document.querySelector("#popup").hidden &&
         [...document.querySelectorAll("#dialog-form button")]
             .some((button) => button.textContent === "Enter")
-    `));
+    `)).catch(async (error) => {
+        const state = await evaluate(`({
+            popup: document.querySelector("#popup").hidden ? null : {
+                title: document.querySelector("#dialog-title").textContent,
+                body: document.querySelector("#dialog-form").textContent,
+            },
+            status: document.querySelector("#status").textContent,
+            position: document.querySelector("#position").textContent,
+            requests: ${JSON.stringify(requests)},
+            browserErrors: ${JSON.stringify(browserErrors)},
+        })`);
+        throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+    });
     await cdpKey("y", "KeyY", 0);
     await applyProposal("PeEntryPointHere");
 
