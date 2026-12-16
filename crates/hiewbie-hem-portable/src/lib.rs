@@ -3210,7 +3210,9 @@ impl Loaded {
                 .read_guest_bytes(address, bytes.len())
                 .map_err(|error| Error::GuestMemory(error.to_string()))?;
             Ok(edited
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|part| u32::from_le_bytes([part[0], part[1], part[2], part[3]]))
                 .collect())
         })();
