@@ -8747,7 +8747,9 @@ def strings_store(binary: Path, directory: Path) -> None:
         if output.read_bytes() != expected:
             session.fail("Strings Store bytes differ from the H22 fixture")
         session.send(F2, "Hide offsets in the list")
-        session.send(F10 + b"hidden.txt\r", "Store with the offset display off",
+        session.send(F10, "Reopen Store after publishing the mixed list")
+        session.expect_current_frame(b"strings.txt", "the last published destination")
+        session.send(b"hidden.txt\r", "Replace the default and store with offsets off",
                      commit_path=directory / "hidden.txt")
         if (directory / "hidden.txt").read_bytes() != expected:
             session.fail("The display toggle changed the Store output")

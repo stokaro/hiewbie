@@ -50,6 +50,48 @@ the highlight in the reference probe. The candidate uses Alt+N to follow
 the next range and F12 Delete to remove it. The follow operation preserves
 the range and records the origin for Backspace.
 
+## H22 Strings
+
+The [paired runs](evidence/strings-boundaries.md) use the generated H22
+fixture in Hex. These decisions are independent.
+
+### H22-06
+
+**Pending** in [#672](https://github.com/stokaro/hiewbie/issues/672).
+Follow the `AL*` match with Enter and press Backspace. HIEW uses the
+earlier Hex location if available. Hiewbie returns to the selected row of
+the filtered list, keeping the previous Goto behind it.
+
+### H22-07
+
+**Pending** in [#667](https://github.com/stokaro/hiewbie/issues/667).
+Open Alt+F6 at 80×25 or 100×35. HIEW insets the list six columns.
+Hiewbie uses three and adds a summary, length, offset and encoding to
+support multiple profiles and paged results. This moves the first text
+one row down and 22 cells to the right.
+
+### H22-08
+
+**Pending** in [#672](https://github.com/stokaro/hiewbie/issues/672).
+Store a run crossing or starting at 10000h. HIEW inserts 07h at the
+boundary in the tested rows. Hiewbie keeps the payload contiguous and
+places the marker only after a terminated run.
+
+### H22-09
+
+**Pending** in [#667](https://github.com/stokaro/hiewbie/issues/667).
+After Store, Page Down in the original referred to history without
+showing the completed path in the sampled result. Hiewbie lists successful
+paths for recall without submitting them.
+
+### H22-10
+
+**Pending** in [#667](https://github.com/stokaro/hiewbie/issues/667).
+In Store, submit a path with a missing parent directory. Hiewbie keeps the
+failed submission editable under
+[#376](https://github.com/stokaro/hiewbie/issues/376). The original
+dismissed the sampled missing-parent draft.
+
 ## NES-01
 
 **Declined by the owner on 2026-12-16.** Enter the header in Hex and press F5 Entry.

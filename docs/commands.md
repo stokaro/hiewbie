@@ -761,6 +761,9 @@ The HIEW types write OEM 437 with physical offsets, CRLF line endings, and
 a `07h` marker after a NUL-terminated run when it fits in the 1,024-byte row
 payload. Explicit encodings write their collected text in UTF-8. Existing
 outputs require confirmation. Esc cancels the export and restores the list.
+The first path is empty. After a successful Store, F10 suggests the last
+published destination. Start typing to replace the suggestion, or move the
+caret to edit it. A failed or canceled write keeps the previous default.
 
 Enter follows the file bytes from Text or Hex. In Decode, Enter starts the
 reference scan within the current image or raw file, using the selected

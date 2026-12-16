@@ -358,7 +358,12 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Ok(ListCommand::Store) => {
                     browser.error = None;
-                    browser.pane = Pane::Store(TextField::path(), None);
+                    let path = self
+                        .strings_store_history
+                        .latest()
+                        .and_then(|path| TextField::prefilled_path(path).ok())
+                        .unwrap_or_else(TextField::path);
+                    browser.pane = Pane::Store(path, None);
                 }
                 Err(reason) => browser.error = Some(reason.into()),
             }

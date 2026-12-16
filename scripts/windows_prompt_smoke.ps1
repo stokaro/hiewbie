@@ -2052,7 +2052,9 @@ try {
         if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($output)) -cne
             [Convert]::ToBase64String($expected)) { throw 'Strings Store retry wrote unexpected bytes.' }
         $outputStamp = [IO.File]::GetLastWriteTimeUtc($output)
-        Send-Key F10; Send-Key PageDown
+        Send-Key F10
+        Expect-Screen 'strings-store-output.txt' 'Y replaces'
+        Send-Key PageDown
         Expect-Screen 'History'
         Expect-Screen 'strings-store-output.txt'
         Send-Key Enter 13
