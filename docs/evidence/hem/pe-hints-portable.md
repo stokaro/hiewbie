@@ -28,10 +28,10 @@ functional parity for computing valid hints for each host's export table;
 the resulting PE bytes differ between the native and emulated hosts. The
 profile makes no claim that the two export tables have identical ordinals.
 
-The pinned portable child returns promptly after the completed edit but may
-report a specific out-of-bounds guest error during `DLL_PROCESS_DETACH`.
-The [teardown record](portable-unload-711.md) measures this separately from
-the checked output; [#714](https://github.com/stokaro/hiewbie/issues/714)
-tracks the remaining lifecycle error. Physical Intel Mac hardware,
+The earlier portable child returned promptly after the completed edit but
+reported an out-of-bounds error during `DLL_PROCESS_DETACH`. The
+[teardown record](portable-unload-711.md) measures that earlier pin; the
+[self-modifying-code follow-up](portable-self-modifying-714.md) checks clean
+unload for the three paths on the corrected interpreter. Physical Intel Mac hardware,
 GNU/Linux, FreeBSD, and Windows ARM64 remain untested for this portable
 scenario.

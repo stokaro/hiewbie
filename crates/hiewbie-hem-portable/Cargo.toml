@@ -20,7 +20,7 @@ required-features = ["research-fixtures"]
 hiewbie-hem.workspace = true
 hiewbie-core.workspace = true
 chrono = "=0.4.46"
-retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31", default-features = false, features = ["x86-emu"] }
+retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "24c759f14e7c25ffb24bc3e6a78824d69d8ff795", default-features = false, features = ["x86-emu"] }
 sha2 = "=0.11.3"
 
 [dev-dependencies]

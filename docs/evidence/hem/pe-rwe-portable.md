@@ -22,8 +22,11 @@ child then completes the successful invocation. Those paths contribute to the
 
 The portable confirmation and success dialog text matches the observed HIEW
 dialogs. HIEW writes the original file directly; the portable editor returns
-a revision-bound copy for review. All seventeen profiles passed on macOS arm64
-and with x86-64 editor and child-host binaries under Rosetta 2 on Apple
-silicon, with no reached-operation drift. Physical Intel Mac hardware,
+a revision-bound copy for review. The earlier seventeen-profile replay passed
+on macOS arm64 and with x86-64 editor and child-host binaries under Rosetta 2
+on Apple silicon, with no reached-operation drift. The later
+[self-modifying-code follow-up](portable-self-modifying-714.md) checks clean
+unload for the three paths and repeats the nineteen-profile replay on macOS
+arm64. Physical Intel Mac hardware,
 GNU/Linux, FreeBSD, and Windows ARM64 remain untested for this portable
 scenario.

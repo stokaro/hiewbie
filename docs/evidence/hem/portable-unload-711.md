@@ -35,3 +35,8 @@ out-of-bounds teardown errors are **not** clean unloads and are tracked by
 [#714](https://github.com/stokaro/hiewbie/issues/714). This record verifies
 that the generic five-second timeout is gone and the specific failing stage
 is visible; it does not establish a performance guarantee on other hosts.
+
+The later [self-modifying-code investigation](portable-self-modifying-714.md)
+identified why the out-of-bounds error appeared. This table remains the
+measured state of the earlier `c3fc0c3b` pin, not the current clean-unload
+qualification.
