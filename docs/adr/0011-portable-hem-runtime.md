@@ -298,8 +298,9 @@ redistributed here. [LOCATE](../evidence/hem/locate-portable-hiew-863.md)
 checks the saved offset and comment against the licensed HIEW 8.63 and native
 helper records while normalizing only the open document's absolute path.
 The [PE_TIME replay](../evidence/hem/pe-time-portable-hiew-863.md) matches the
-recorded dialogs and derives the resulting file time from the generated PE
-timestamp. The licensed HIEW comparison lacks file-time metadata.
+recorded dialogs. A [paired HIEW 8.63 metadata replay](../evidence/hem/pe-time-mtime-hiew-863.json)
+also confirms that the unchanged generated input receives the PE link time as
+its file modification time.
 The [PE_RWE replay](../evidence/hem/pe-rwe-portable.md) checks all four section
 flags on a reviewed copy against the generated PE model, the native Windows
 helper's corpus result, and a paired licensed HIEW 8.63 run on the same input.

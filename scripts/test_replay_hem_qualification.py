@@ -169,17 +169,21 @@ class ReplayContractTests(unittest.TestCase):
     def test_pe_time_requires_the_paired_dialog_and_file_time(self):
         native = json.loads(replay.HELPER_RECORD.read_text())
         source = next(item for item in native["scenarios"] if item["name"] == "pe-time")
+        oracle = json.loads((replay.ROOT / "docs/evidence/hem/pe-time-mtime-hiew-863.json")
+                            .read_text())
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             profile = next(profile for profile in replay.profiles(folder)
                            if profile.name == "dosprog-pe-time")
             target = folder / "pe.exe"
             target.write_bytes(replay.reference.pe_input())
-            expected_time = replay.reference.PE_TIME * 1_000_000_000
+            expected_time = oracle["scenario"]["after_last_write_time_unix_ns"]
+            self.assertEqual(expected_time, replay.reference.PE_TIME * 1_000_000_000)
             os.utime(target, ns=(expected_time, expected_time))
             report = dict(source["report"])
             report["portable_resources"] = replay.RESOURCE_PROFILES[profile.resource_profile]
-            report["module"] = {"portable_status": {"status": "Qualified"}}
+            report["module"] = {**source["report"]["module"],
+                                "portable_status": {"status": "Qualified"}}
             replay.validate(profile, report, folder)
             os.utime(target, ns=(expected_time + 1_000_000_000,
                                  expected_time + 1_000_000_000))
@@ -190,6 +194,10 @@ class ReplayContractTests(unittest.TestCase):
             report["exchanges"][0]["text"] = list(report["exchanges"][0]["text"])
             report["exchanges"][0]["text"][2] = "?" * 20
             with self.assertRaisesRegex(ValueError, "dialog"):
+                replay.validate(profile, report, folder)
+            report["exchanges"] = source["report"]["exchanges"]
+            report["module"]["sha256"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "identity"):
                 replay.validate(profile, report, folder)
 
     def test_pe_rwe_requires_only_the_four_reviewed_section_flag_bytes(self):
