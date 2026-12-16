@@ -43,7 +43,9 @@ uppercase hexadecimal offset digits, a colon and a space, and ends with CRLF.
 | 00010001 | 54 41 49 4C 07 | 54 41 49 4C 07 |
 
 The first two rows demonstrate an extra control byte at the boundary, even
-inside the word. The shared writer uses the captured NUL. The
+inside the word. The owner accepted the retained list and the single trailing marker
+independently in [H22-06 and H22-08](../ux-deviations.md#h22-strings).
+The shared writer uses the captured NUL. The
 [core regression](../../crates/hiewbie-core/src/strings_tests.rs) checks the
 entire export at two read budgets and a clipped range without the terminator.
 

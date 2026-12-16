@@ -57,7 +57,7 @@ fixture in Hex. These decisions are independent.
 
 ### H22-06
 
-**Pending** in [#672](https://github.com/stokaro/hiewbie/issues/672).
+**Accepted by the owner on 2026-12-16** in [#672](https://github.com/stokaro/hiewbie/issues/672).
 Follow the `AL*` match with Enter and press Backspace. HIEW uses the
 earlier Hex location if available. Hiewbie returns to the selected row of
 the filtered list, keeping the previous Goto behind it.
@@ -72,7 +72,7 @@ one row down and 22 cells to the right.
 
 ### H22-08
 
-**Pending** in [#672](https://github.com/stokaro/hiewbie/issues/672).
+**Accepted by the owner on 2026-12-16** in [#672](https://github.com/stokaro/hiewbie/issues/672).
 Store a run crossing or starting at 10000h. HIEW inserts 07h at the
 boundary in the tested rows. Hiewbie keeps the payload contiguous and
 places the marker only after a terminated run.
