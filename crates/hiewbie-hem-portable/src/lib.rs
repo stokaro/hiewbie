@@ -26,7 +26,7 @@ const STDOUT_LIMIT: usize = 64 * 1024;
 pub const DEFAULT_MODULE_BYTES: usize = portable::DEFAULT_MODULE_BYTES as usize;
 /// Implementation ceiling for one user-supplied HEM image.
 pub const MAX_SUPPORTED_MODULE_BYTES: usize = portable::MAX_MODULE_BYTES as usize;
-const MAX_GATEWAY_HEAP_BYTES: usize = 256 * 1024;
+const MAX_GATEWAY_HEAP_BYTES: usize = 8 << 20;
 const MAX_GATEWAY_IO_BYTES: u64 = 256 << 20;
 const MAX_GATEWAY_CALLS: usize = 65_536;
 /// One host callback may call HiewGate once while its outer service is active.
@@ -682,7 +682,7 @@ impl Default for Limits {
         Self {
             module_bytes: DEFAULT_MODULE_BYTES,
             memory_bytes: DEFAULT_GUEST_MEMORY_BYTES,
-            gateway_heap_bytes: 64 << 10,
+            gateway_heap_bytes: 8 << 20,
             gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
             gateway_calls: 16_384,
             guest_callback_calls: 16_384,
@@ -2322,9 +2322,8 @@ impl Runtime {
         machine
             .prepare_process(format!("C:\\hiewbie\\{module_name}"))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
-        let heap_bytes = vec![0; limits.gateway_heap_bytes];
         let heap_address = machine
-            .allocate_guest_bytes(&heap_bytes)
+            .allocate_guest_mapping(limits.gateway_heap_bytes)
             .map_err(|error| Error::GuestMemory(error.to_string()))?;
         let heap_length = u32::try_from(limits.gateway_heap_bytes)
             .map_err(|_| Error::Create("gateway heap size does not fit the guest ABI".into()))?;
@@ -4201,6 +4200,32 @@ mod tests {
                 .expect("an invalid gateway heap must fail");
             assert!(error.to_string().contains("gateway heap is"), "{error}");
         }
+    }
+
+    #[test]
+    fn default_gateway_heap_accepts_four_megabyte_hash_chunk() {
+        // Hashes 1.02 asks GetMemory for a 4 MiB file-processing chunk.
+        // The gateway storage must live outside retrowin32's 1 MiB process heap.
+        let runtime = Runtime::new("probe.hem", Vec::new(), Limits::default()).unwrap();
+        let (address, length) = runtime
+            .gateway
+            .borrow_mut()
+            .heap
+            .allocate(4 << 20)
+            .expect("the default gateway heap must fit the hash chunk");
+        assert_eq!(length, 4 << 20);
+        assert_eq!(
+            runtime.machine.read_guest_bytes(address, 16).unwrap(),
+            [0; 16]
+        );
+        assert!(
+            runtime
+                .gateway
+                .borrow_mut()
+                .heap
+                .allocate(5 << 20)
+                .is_none()
+        );
     }
 
     #[test]
