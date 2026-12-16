@@ -498,18 +498,27 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
         hiew = next(item for item in json.loads(
             (ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())["scenarios"]
                     if item["name"] == "pe-time")
+        mtime_oracle = json.loads((ROOT / "docs/evidence/hem/pe-time-mtime-hiew-863.json")
+                                  .read_text())
+        observed = mtime_oracle["scenario"]
         native = next(item for item in json.loads(HELPER_RECORD.read_text())["scenarios"]
                       if item["name"] == "pe-time")
         target = work / profile.input_name
         if not (hiew["agrees"] and hiew["hiew_status"] == "ok"
+                and observed["result"] == "ok"
+                and mtime_oracle["artifact"]["sha256"] == (report.get("module") or {}).get("sha256")
+                and observed["input_sha256"] == sha256(reference.pe_input())
+                and observed["input_after_sha256"] == hiew["input_after"]["sha256"]
+                and observed["pe_link_time_unix_seconds"] == reference.PE_TIME
+                and observed["after_last_write_time_unix_ns"] == reference.PE_TIME * 1_000_000_000
                 and report["result"] == native["report"]["result"]
                 and report.get("exchanges") == native["report"]["exchanges"]
                 and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
                 and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
                 and report.get("proposed_edit") is None
-                and target.read_bytes() == reference.pe_input()
-                and target.stat().st_mtime_ns == reference.PE_TIME * 1_000_000_000):
-            raise ValueError(f"{profile.name}: dialog, file time, identity, or source differs from the reference")
+                and sha256(target.read_bytes()) == observed["input_after_sha256"]
+                and target.stat().st_mtime_ns == observed["after_last_write_time_unix_ns"]):
+            raise ValueError(f"{profile.name}: dialog, file time, identity, or source differs from HIEW")
     if profile.name == "dosprog-pe-rwe":
         output = work / "pe-rwe-copy.exe"
         expected = bytearray(reference.pe_input())

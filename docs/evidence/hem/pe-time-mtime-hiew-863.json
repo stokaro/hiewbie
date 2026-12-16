@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "purpose": "Sanitized same-artifact PE_TIME file modification-time comparison with licensed HIEW 8.63",
+  "reference": {
+    "program": "HIEW 8.63",
+    "platform": "Windows 10 IoT Enterprise LTSC 10.0.19044 x64",
+    "console": "80x25 ConPTY",
+    "private_media_committed": false
+  },
+  "artifact": {
+    "variant": "dosprog-pe-time",
+    "file_name": "PE_TIME.HEM",
+    "size": 6656,
+    "sha256": "a41908dcf7f30833bf352d650d535b37860297fdb9aa129065efd964289c848f",
+    "source": "docs/evidence/hem/corpus.json"
+  },
+  "scenario": {
+    "name": "dosprog-pe-time",
+    "input": "generated PE32 from scripts/hem_windows_reference.py",
+    "input_sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+    "mode": "Code",
+    "actions": ["F5", "0", "Enter", "F11", "Enter", "Home", "Enter", "Enter", "Escape"],
+    "selected_operation": "FileTime as LinkTime",
+    "pe_link_time_unix_seconds": 1600000000,
+    "before_last_write_time_utc": "2001-01-01T00:00:00Z",
+    "after_last_write_time_utc": "2020-09-13T12:26:40Z",
+    "after_last_write_time_unix_ns": 1600000000000000000,
+    "input_after_sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+    "result": "ok"
+  },
+  "portable": {
+    "platforms": ["macOS arm64", "macOS x86-64 under Rosetta 2"],
+    "result": 0,
+    "after_last_write_time_unix_ns": 1600000000000000000,
+    "input_unchanged": true,
+    "matches_hiew_file_time_exactly": true
+  },
+  "limits": [
+    "This compares one FileTime as LinkTime operation on one generated PE32 file; the reverse direction and other inputs were not compared.",
+    "The existing HIEW 8.63 dialog comparison covers text and answers; this record adds file metadata and byte identity.",
+    "The licensed executable, INI, raw console frames, module bytes, and private run logs remain outside the repository."
+  ]
+}
