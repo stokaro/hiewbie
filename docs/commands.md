@@ -458,12 +458,18 @@ to work from its saved bytes. This is an additive hiewbie command.
 
 On FreeBSD an ordinary account may be unable to see system extended
 attributes. On Windows an account without audit access cannot check per-file
-audit entries or their protection flag. **F9 can lose this hidden metadata**
-when it replaces the file, even if the command succeeds. If the original
-must keep these settings, use Alt+S with a new name before F9. The copy
-contains the edited bytes. The original keeps its metadata. Neither a clean
-control file nor the lack of an edit warning proves the metadata was visible.
-Edit Help and `--capabilities` describe this limitation on the affected hosts.
+audit entries or their protection flag. When these checks are unavailable,
+**F9 asks before replacing the file**, even on an ordinary file. The editor
+cannot tell whether hidden entries exist. Choose Alt+S and a new name to
+keep the original and its metadata. Esc keeps your edits pending. Y replaces
+the original and may lose the hidden entries. A later save asks again.
+See [H05-02](ux-deviations.md#h05-02) for the scope of this safeguard.
+
+When atomic exchange is unavailable, the editor temporarily sets the
+original aside and refuses to overwrite a competing file. The path can
+briefly be missing. If interrupted, inspect the reserved original before
+retrying. See [H05-01](ux-deviations.md#h05-01) and the
+[recovery steps](adr/0001-document-storage.md#initial-policy-and-limits).
 
 A path conflict can be recovered when the open source object still matches its
 original fingerprint. The command refuses an existing output and an unverifiable
@@ -1668,8 +1674,12 @@ in review and results. F9 and F10 select the decoder and stepping only for
 an instruction query in setup. F9 in completed results opens replacement
 review if there are hits. In the replacement workflow, Help offers the input
 encoding, file inclusion, and the final confirmation from their respective
-panels. Opening that confirmation through Help keeps the same explicit Enter
-step before writing. Esc closes Help and preserves the draft or selection.
+panels. Opening that confirmation through Help still requires Enter to
+write. If any included target has [unverifiable metadata](#recovery-copy),
+the warning requires Y instead. Esc returns to review. Backups contain
+logical bytes and cannot restore hidden entries. To save a separate copy,
+edit the file individually and use Alt+S. Esc in Help preserves the draft
+or selection.
 
 Ctrl+F7 (Other) searches the file for the first byte different from the byte
 under the cursor, following the current direction. The saved pattern keeps
