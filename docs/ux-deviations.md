@@ -33,6 +33,48 @@ Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
 
+## F11 catalog comparisons
+
+These [paired observations](evidence/extension-discovery.md#f11-comparison)
+start in Hex at byte 4 at 80×25 and 100×35. Each remains **Pending** under
+[#667](https://github.com/stokaro/hiewbie/issues/667).
+
+### F11-01
+
+F11 opens a dedicated list of HEM modules in 8.63. The candidate combines
+bundled operations, HXE entries and HEM rows. The number of rows before a
+module and the initial selection can differ.
+
+### F11-02
+
+F11 then Down changes two highlighted rows in 8.63. The candidate also
+updates an inline description below a divider. It uses a different window
+size and leaves different portions of the file visible.
+
+### F11-03
+
+F6 shows Info in the original catalog. The candidate uses F6 for Forget
+on applicable extensions. Help is on F1. Reading a description and managing
+stored choices require different keys.
+
+### F11-04
+
+The original catalog shows F9 Unload. The candidate uses F8 to unload a
+local extension. A user following the original key sequence cannot unload
+the same way.
+
+### F11-05
+
+The original catalog shows F10 Load. The candidate uses F2 for a local
+HXE file and F5 to rescan its directory. Loading and rescanning have
+different targets.
+
+### F11-06
+
+F11 then Esc restores the editor grid. The last reported console position
+at 80 columns differs by one column from the candidate's opening position.
+Visible caret impact needs a physical check.
+
 ## H21 header comparisons
 
 The following observations remain **Pending** under

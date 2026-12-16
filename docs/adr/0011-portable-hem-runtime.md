@@ -394,10 +394,11 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record now has twenty passing macOS arm64 variants:
+The [earlier corpus at `7c68dbaa`](https://github.com/stokaro/hiewbie/blob/b0e828fb/docs/hem-corpus-results.md)
+had twenty passing macOS arm64 variants, including
 dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_SPLIT, PE_WIN9X,
-PE_ASLR, PE_TIME, BLOCK, BL_MD5, MBYTES2, CRACK, BL_FILE, and LOCATE; both CopyAs
-artifacts; Kiewtai 0.5; and the SDK Sample1/Sample2 provider pair. GOTO,
+PE_ASLR, PE_TIME, BLOCK, BL_MD5, MBYTES2, CRACK, BL_FILE, LOCATE, both CopyAs
+artifacts, Kiewtai 0.5, and the SDK Sample1/Sample2 provider pair. GOTO,
 BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
 on the same generated input while leaving the source unchanged.
@@ -407,9 +408,9 @@ change to 1 and 4. Separate declined and read-only invocations leave the source 
 the following successful invocation publishes a reviewable copy. LOCATE now
 passes its generated-input corpus checks, including the saved offset and comment;
 its original run is also in the linked HIEW comparison record.
-The separate [macOS x86-64 record](../evidence/hem/corpus-results/macos-x86_64.json)
-has the same 20 passing and six failing variants under Rosetta 2 on Apple
-silicon. At that checkpoint, eleven digest-bound qualification profiles
+The x86-64 corpus at `7c68dbaa` had the same 20 passing and six failing
+variants under Rosetta 2 on Apple silicon. In a separate x86-64 trace run
+at `699c55eb`, eleven digest-bound qualification profiles
 [replayed without trace drift](../evidence/hem/macos-x86_64-qualification.json)
 with x86-64 editor and child binaries. This is target-binary evidence,
 not an Intel Mac hardware result.
@@ -429,8 +430,7 @@ the SDK pair match
 native-helper records that independently match licensed HIEW 8.63. CRACK writes
 the same three byte-difference rows as its native-helper and licensed-HIEW
 scenario through a bounded input copy and create-only output grant. The other
-corpus rows remain blocked or excluded with an explicit reason rather than
-inheriting support from a neighboring profile. A passed best-effort variant is
+corpus rows have their own results in the [generated report](../hem-corpus-results.md). A passed best-effort variant is
 still not called **Qualified** until its exact reached-operation trace is
 reviewed and recorded.
 
@@ -557,13 +557,21 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 
 ### Host matrix
 
+The table records the research and adapter checkpoints. The separate
+[per-variant matrix](../hem-corpus-results.md) at `98068305` has 25 of 26
+passes for each macOS architecture. The cursor row check failed on both.
+The earlier [corpus at `9a7dfef0`](https://github.com/stokaro/hiewbie/blob/710cd90f/docs/hem-corpus-results.md)
+had 22 of 26 passes on each. A trace profile can cover a different operation
+or input from a corpus check. See [F11 evidence](../evidence/extension-discovery.md)
+for the current split by frontend and helper.
+
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
 | macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, repeatedly invoked, and unloaded the generated Rust fixture and locally supplied original modules through the shared typed gateway in production Rust code, then started a clean fixture successor | Unicorn native passed PeEntryPointHere; licensed HIEW 8.63 accept-case output matched both original-module runs | Research executed; production loader/lifecycle/gateway checkpoint executed locally |
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child passed all thirty qualification scenarios without trace drift; 22 of 26 public-corpus variants pass under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
+| macOS x86-64 | The x86-64 editor and child passed the 30 trace scenarios in [#748](https://github.com/stokaro/hiewbie/pull/748) under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
@@ -718,17 +726,20 @@ hashes, and retain only metadata and independently generated expected results.
 
 ## Production follow-up ownership
 
-- #253 currently owns the native Windows host and shared request/reply protocol.
-  It does not own a portable interpreter backend or a browser worker.
+- [ADR 0012](0012-windows-hem-helper.md) covers the shipped Windows x64
+  adapter. [#253](https://github.com/stokaro/hiewbie/issues/253) schedules
+  the native SDK, source-compatible rebuilds and broader original-module
+  support after the required #1 outcomes and evidenced #98 acceptance.
 - [#516](https://github.com/stokaro/hiewbie/issues/516) delivered the restricted
   portable x86/PE runtime, HEM gateway, optional packaging/provenance, bounded
   lifecycle, and visible native-host evidence matrix.
 - [#517](https://github.com/stokaro/hiewbie/issues/517) owns the shared native
   terminal and browser transaction/UI bridge, asynchronous dialogs, F11
   diagnostics, browser worker/packaging, and frontend runtime qualification.
-- #83, #97, #250, #82, #96, and #98 are already closed and therefore cannot be
-  cited as open implementation owners. Their completed contracts remain inputs
-  that any future runtime must preserve.
+- [#250](https://github.com/stokaro/hiewbie/issues/250) tracks the HEM
+  inventory and source availability. [#98](https://github.com/stokaro/hiewbie/issues/98)
+  owns final acceptance across shipped artifacts. Both remain open.
+  The completed #83, #97, #82 and #96 contracts remain inputs for future work.
 
 The implementation stories have explicit production outcomes and automated
 acceptance criteria; they are not research placeholders. #159 owns this
