@@ -7893,13 +7893,13 @@ fn pe32_summary_includes_the_data_base_and_32_bit_values() {
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
-    let name = (0..80)
-        .map(|x| buffer[(x, 12)].symbol())
+    let name = (16..21)
+        .map(|x| buffer[(x, 7)].symbol())
         .collect::<String>();
-    assert!(name.contains(".text"), "{name}");
+    assert_eq!(name, ".text");
     use ratatui::style::Color;
-    assert_eq!(buffer[(13, 12)].fg, Color::White);
-    assert_eq!(buffer[(13, 12)].bg, Color::Black);
+    assert_eq!(buffer[(16, 7)].fg, Color::White);
+    assert_eq!(buffer[(16, 7)].bg, Color::Black);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x200);
 }
