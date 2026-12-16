@@ -1890,6 +1890,7 @@ function search() {
                 input,
                 by_byte: byByte.field.checked,
                 backward: backward.field.checked,
+                block: block.field.checked,
             });
         } else {
             response = send("search", {
