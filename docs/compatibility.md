@@ -567,9 +567,10 @@ native/browser transaction and UI integration remain separately owned by
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. The runtime offers every validated PE32 x86 HEM under one generic,
-bounded admission policy. Twenty-seven exact public artifacts separately carry
+bounded admission policy. Twenty-eight exact public artifacts separately carry
 SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
-sixteen dosprog modules, Kiewtai 0.5, the SDK Sample1 1.20/Sample2 1.01 pair,
+seventeen dosprog modules, including KBD_CYR 0.001a, Kiewtai 0.5, the SDK
+Sample1 1.20/Sample2 1.01 pair,
 Merces CopyAs 2.00 plus Hashes 2.00, the SVD CopyAs 1.00, Hashes 1.02,
 and Keyhelp 1.02 rebuilds, and the Taviso hiewkey 0.1 author release.
 A matching file name grants nothing. A matching digest reports **Qualified**;

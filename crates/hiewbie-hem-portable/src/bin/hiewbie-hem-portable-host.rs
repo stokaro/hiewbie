@@ -708,12 +708,21 @@ fn run() -> ExitCode {
                                 "cannot write portable HEM qualification trace: {error}"
                             )));
                         }
+                        let hooks = match loaded.hooks() {
+                            Ok(hooks) => hooks,
+                            Err(error) => {
+                                let _ = channel
+                                    .borrow_mut()
+                                    .send(&FromHelper::Note(error.to_string()));
+                                return ExitCode::from(MODULE_FAILURE);
+                            }
+                        };
                         let returned = FromHelper::Returned {
                             result,
                             actions,
                             offset,
                             mode,
-                            hooks: 0,
+                            hooks,
                         };
                         if channel.borrow_mut().send(&returned).is_err() {
                             return ExitCode::from(PROTOCOL_FAILURE);
@@ -748,7 +757,24 @@ fn run() -> ExitCode {
                 let _ = channel.borrow_mut().send(&FromHelper::Unloaded { result });
                 return ExitCode::SUCCESS;
             }
-            Some(ToHelper::Reply(_) | ToHelper::Screen { .. } | ToHelper::Key(_)) => {
+            Some(ToHelper::Key(key)) => match execution.active(|| loaded.pass_key(key)) {
+                Ok((record, byte)) => {
+                    if channel
+                        .borrow_mut()
+                        .send(&FromHelper::Key { record, byte })
+                        .is_err()
+                    {
+                        return ExitCode::from(PROTOCOL_FAILURE);
+                    }
+                }
+                Err(error) => {
+                    let _ = channel
+                        .borrow_mut()
+                        .send(&FromHelper::Note(error.to_string()));
+                    return ExitCode::from(MODULE_FAILURE);
+                }
+            },
+            Some(ToHelper::Reply(_) | ToHelper::Screen { .. }) => {
                 return ExitCode::from(PROTOCOL_FAILURE);
             }
             None => {

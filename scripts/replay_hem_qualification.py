@@ -46,6 +46,7 @@ VARIANTS = (
     "dosprog-block",
     "dosprog-bl-md5",
     "dosprog-mbytes2",
+    "dosprog-kbd-cyr",
     "dosprog-pe-split",
     "dosprog-pe-win9x",
     "taviso-kiewtai",
@@ -182,6 +183,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                 (("MBYTES2.HEM", variants / "dosprog-mbytes2/MBYTES2.HEM"),),
                 ("--mode", "hex", "--extension-block", "0:40", "--hem-answer", "1",
                  "--hem-answer", "1"), "data.bin"),
+        Profile("dosprog-kbd-cyr-switch", "replace ReadConsoleInputA and turn F into the Cyrillic byte",
+                (("KBD_CYR.HEM", variants / "dosprog-kbd-cyr/KBD_CYR.HEM/KBD_CYR.HEM"),),
+                ("--mode", "hex", "--hem-answer", "1"), "data.bin"),
         Profile("dosprog-crack", "compare two files and write the three-byte difference report",
                 (("CRACK.HEM", variants / "dosprog-crack/crack.hem"),),
                 ("--mode", "hex", "--hem-answer", "text:orig.bin", "--hem-answer",
@@ -290,8 +294,33 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                         "merces-hashes-copy-all", "merces-hashes-file"):
         require_clean_teardown(profile.name, report)
     if profile.name.startswith("svd-hashes-") or profile.name in (
-            "svd-copyas-block", "svd-keyhelp-file-history", "taviso-hiewkey-file-history"):
+            "svd-copyas-block", "svd-keyhelp-file-history", "taviso-hiewkey-file-history",
+            "dosprog-kbd-cyr-switch"):
         require_clean_teardown(profile.name, report)
+    if profile.name == "dosprog-kbd-cyr-switch":
+        oracle = json.loads((ROOT / "docs/evidence/hem/console-hooks.json").read_text())
+        native = next(item for item in oracle["run_hem"] if item["module"] == "KBD_CYR.HEM")
+        hiew = next(item for item in oracle["typing"] if item["program"] == "HIEW 8.63")
+        source = bytes(range(256))
+        exchanges = report.get("exchanges") or []
+        if not (report.get("result") == native["result"] == 0
+                and len(exchanges) == 1 and exchanges[0]["service"] == "Menu"
+                and exchanges[0]["title"] == " Use CYR <-> LAT switch "
+                and exchanges[0]["text"] == ["    Ctrl + Shift ", "     Alt + Shift ",
+                                                "     Disable all "]
+                and exchanges[0]["answer"] == native["answer"] == "1"
+                and exchanges[0]["result"] == 1
+                and report.get("hooks") == native["hooks"] == ["ReadConsoleInputA"]
+                and report.get("key_changes") == native["key_changes"]
+                and hiew["bytes"] == "A0"
+                and hiew["keys"][-4:] == ["F3", "Tab", "f", "F9"]
+                and (report.get("module") or {}).get("sha256") == oracle["modules"]["KBD_CYR.HEM"]["sha256"]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and oracle["input"]["sha256"] == sha256(source)
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == source):
+            raise ValueError(f"{profile.name}: hook, key transformation, identity, or source differs from HIEW and helper")
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
     if profile.name in {"hiew-xor-block", "dosprog-block-xor"}:
