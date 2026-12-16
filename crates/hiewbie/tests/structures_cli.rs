@@ -1015,31 +1015,7 @@ fn universal_member_selection_survives_native_structural_edits_and_save() {
 
 #[test]
 fn next_page_commands_keep_the_selected_macho_member() {
-    let segments = 70_usize;
-    let mut thin = macho::unknown_commands(0);
-    thin.resize(0x1600, 0);
-    let mut word = |at, value: u32| thin[at..at + 4].copy_from_slice(&value.to_le_bytes());
-    word(16, segments as u32);
-    word(20, (segments * 56) as u32);
-    for index in 0..segments {
-        let at = 28 + index * 56;
-        for (relative, value) in [
-            (0, 1),
-            (4, 56),
-            (24, 0x1000 + index as u32 * 0x100),
-            (28, 4),
-            (32, 0x1200 + index as u32 * 8),
-            (36, 4),
-            (40, 5),
-            (44, 5),
-        ] {
-            word(at + relative, value);
-        }
-    }
-    let mut fat = macho::fat_records();
-    fat[40..44].copy_from_slice(&(thin.len() as u32).to_be_bytes());
-    fat.truncate(0x200);
-    fat.extend_from_slice(&thin);
+    let fat = range_cases::paged_fat();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("paged-fat.o");
     fs::write(&path, &fat).unwrap();
@@ -1059,6 +1035,19 @@ fn next_page_commands_keep_the_selected_macho_member() {
         let second = text(invoke(&path, &args));
         assert!(second.contains(selection), "{second}");
         assert!(second.contains("page 1 of"), "{second}");
+        if mode == "--ranges" {
+            // Header and gap occupy rows 0 and 1. Segment 31 starts page 1.
+            let previous = "FO 00000000000014F4+4  Outside load map";
+            let current = "FO 00000000000014F8+4  Load-backed bytes";
+            assert_eq!(range_row(&first, previous).parse::<usize>().unwrap(), 63);
+            assert!(!first.contains(current));
+            assert!(!second.contains(previous));
+            assert_eq!(range_row(&second, current).parse::<usize>().unwrap(), 64);
+            assert_eq!(
+                range_bytes(&path, "64", &["--slice=1"]),
+                fat[0x14f8..0x14fc]
+            );
+        }
         if mode == "--headers" {
             assert!(second.contains("--structures --structure-page 0 --slice 1"));
             assert!(first.contains("MachO.Magic = 0xFEEDFACE; FO 0000000000000200+4"));
@@ -1608,6 +1597,64 @@ fn netware_auxiliary_cli_and_save_keep_the_actual_day_and_raw_offsets() {
 
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_directories;
+use pe_directories as pe;
+
+#[path = "../../../tests/fixtures/image_range_cases.rs"]
+mod range_cases;
+
+#[test]
+fn range_inventory_matches_generated_file_and_memory_intervals() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("image");
+    for case in range_cases::cases() {
+        fs::write(&path, &case.bytes).unwrap();
+        let selection = case.member.map(|index| format!("--slice={index}"));
+        let options: Vec<_> = selection.iter().map(String::as_str).collect();
+        let mut args = vec!["--ranges"];
+        args.extend_from_slice(&options);
+        let output = text(invoke(&path, &args));
+        assert_eq!(
+            output.contains("File range inventory incomplete."),
+            case.incomplete,
+            "{}: {output}",
+            case.name
+        );
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        let image = formats::inspect(&mut document, case.member)
+            .unwrap()
+            .unwrap();
+        for row in case.rows {
+            row.check_edges(&image);
+            assert!(
+                output.contains(&row.label),
+                "{} missing {} in {output}",
+                case.name,
+                row.label
+            );
+            let index = range_row(&output, &row.label);
+            if let Some(span) = row.stored {
+                assert_eq!(
+                    range_bytes(&path, index, &options),
+                    case.bytes[span],
+                    "{}",
+                    case.name
+                );
+            } else {
+                let mut args = vec!["--range-bytes", index];
+                args.extend_from_slice(&options);
+                let rejected = invoke(&path, &args);
+                assert!(!rejected.status.success());
+                assert!(rejected.stdout.is_empty());
+                let message = String::from_utf8_lossy(&rejected.stderr);
+                assert!(
+                    message.contains("no file bytes") || message.contains("zero-fill"),
+                    "{message}"
+                );
+            }
+        }
+        assert_eq!(fs::read(&path).unwrap(), case.bytes);
+    }
+}
 
 #[test]
 fn pe_structural_edits_relocate_checked_records_without_remapping_overlay_bytes() {
