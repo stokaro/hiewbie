@@ -559,6 +559,19 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 
 ### Host matrix
 
+The table includes research and production checkpoints. Per-variant
+corpus results on both macOS targets advanced from
+[20 of 26 at `7c68dbaa`](https://github.com/stokaro/hiewbie/blob/b0e828fb/docs/hem-corpus-results.md)
+to [22 at `9a7dfef0`](https://github.com/stokaro/hiewbie/blob/710cd90f/docs/hem-corpus-results.md)
+and [25 at `98068305`](https://github.com/stokaro/hiewbie/blob/2786d041/docs/hem-corpus-results.md).
+The [CURSOR replay](../evidence/hem/cursor-portable.md) resolved the last
+failed row. The [generated matrix](../hem-corpus-results.md) at `5e01a543`
+reports 26 passes on each target. Count trace profiles separately. The
+x86-64 [11-profile record](../evidence/hem/macos-x86_64-qualification.json)
+at `699c55eb` and the [30-profile replay](https://github.com/stokaro/hiewbie/pull/748)
+are earlier checkpoints of the trace suite. See the [F11 comparison](../evidence/extension-discovery.md)
+for the scope of each frontend and helper.
+
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
 | macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, repeatedly invoked, and unloaded the generated Rust fixture and locally supplied original modules through the shared typed gateway in production Rust code, then started a clean fixture successor | Unicorn native passed PeEntryPointHere; licensed HIEW 8.63 accept-case output matched both original-module runs | Research executed; production loader/lifecycle/gateway checkpoint executed locally |
@@ -720,17 +733,20 @@ hashes, and retain only metadata and independently generated expected results.
 
 ## Production follow-up ownership
 
-- #253 currently owns the native Windows host and shared request/reply protocol.
-  It does not own a portable interpreter backend or a browser worker.
+- [ADR 0012](0012-windows-hem-helper.md) covers the shipped Windows x64
+  adapter. [#253](https://github.com/stokaro/hiewbie/issues/253) schedules
+  the native SDK, source-compatible rebuilds and broader original-module
+  support after the required #1 outcomes and evidenced #98 acceptance.
 - [#516](https://github.com/stokaro/hiewbie/issues/516) delivered the restricted
   portable x86/PE runtime, HEM gateway, optional packaging/provenance, bounded
   lifecycle, and visible native-host evidence matrix.
 - [#517](https://github.com/stokaro/hiewbie/issues/517) owns the shared native
   terminal and browser transaction/UI bridge, asynchronous dialogs, F11
   diagnostics, browser worker/packaging, and frontend runtime qualification.
-- #83, #97, #250, #82, #96, and #98 are already closed and therefore cannot be
-  cited as open implementation owners. Their completed contracts remain inputs
-  that any future runtime must preserve.
+- [#250](https://github.com/stokaro/hiewbie/issues/250) tracks the HEM
+  inventory and source availability. [#98](https://github.com/stokaro/hiewbie/issues/98)
+  owns final acceptance across shipped artifacts. Both remain open.
+  The completed #83, #97, #82 and #96 contracts remain inputs for future work.
 
 The implementation stories have explicit production outcomes and automated
 acceptance criteria; they are not research placeholders. #159 owns this

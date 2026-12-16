@@ -50,7 +50,9 @@ particular HEM modules is in [extension coverage](../extension-coverage.md).
 
 ## Not covered
 
-- The geometry of the original HEM dialogs was not observed.
+- This HXE run did not measure HEM dialog geometry. The separate
+  [F11 comparison](extension-discovery.md) records the catalog and Info
+  measurements and identifies each helper's actual execution coverage.
 - The native jobs on Windows run the unit tests and the module files. The terminal
   scenarios run on macOS and Linux.
 - Lists in a view are complete reports of up to 4,096 rows. A module that has more pages

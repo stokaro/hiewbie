@@ -4032,7 +4032,29 @@ try {
     await waitPosition("0000000000000007");
     await key("*");
     await waitStatus("Block marked");
+    const catalogRows = () => evaluate(`Array.from(
+        document.querySelectorAll("#dialog-form button[data-extension]"),
+        row => [row.textContent, row.title, row.disabled],
+    )`);
+    const cancelCatalog = async () => {
+        assert.equal(await text("#dialog-title"), "Extensions");
+        await key("Escape");
+        await poll("closed extension catalog", () => evaluate('document.querySelector("#popup").hidden'));
+        await waitPosition("0000000000000007");
+        assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
+    };
     await click("#extension-menu");
+    const listed = await catalogRows();
+    assert.deepEqual(listed.slice(0, 2), [
+        ["First block byte", "Go to the first byte of the marked block", false],
+        ["Invert block bits", "Stage a bitwise complement of the marked block", false],
+    ]);
+    await cancelCatalog();
+    assert.equal(await runNamed("extensions.open"), "completed");
+    assert.deepEqual(await catalogRows(), listed);
+    await cancelCatalog();
+    await key("F11");
+    assert.deepEqual(await catalogRows(), listed);
     assert((await text("#dialog-form")).includes("Original Windows HEM loader unavailable"));
     const manifest = join(directory, "extension.hxe");
     const manifestText = "hiewbie-extension 4\nkind=operation\nid=smoke\nname=Local complement\noperation=invert-block\n";
