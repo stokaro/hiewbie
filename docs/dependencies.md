@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`66186ba771f9cf8c3f505281d2dfb85fd3abf078`, derived from the upstream revision
+`c21a6300c478eca269e6143c2cbf7bfffc8d71d5`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
@@ -109,6 +109,8 @@ return bounded Win32 failure values; `HeapReAlloc` keeps the source allocation
 when it cannot reserve a replacement. A shared bulk-memory counter charges each
 byte touched by x86 string instructions and stops `REP` before the next
 over-limit iteration, even when another guest thread consumed the earlier work.
+The current pin returns `false` for unknown processor-feature identifiers
+instead of panicking when a guest asks about a newer host feature.
 The current pin additionally treats `FILE_ATTRIBUTE_ARCHIVE` as an ordinary
 file attribute and converts unsupported `CreateFile` argument combinations
 into `ERROR_INVALID_PARAMETER` rather than an interpreter panic. The portable
