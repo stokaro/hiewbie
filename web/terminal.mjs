@@ -647,6 +647,9 @@ function renderViewport(lines, previousLines) {
             if (cell.hit) pointerHits.set(span, cell.hit);
             else pointerHits.delete(span);
             if (cell.style !== before?.style) span.className = cell.style;
+            if (cell.columns !== before?.columns) {
+                span.style.width = cell.columns === undefined ? "" : `${cell.columns}ch`;
+            }
             if (cell.text !== before?.text) span.textContent = cell.text;
         }
         while (row.children.length > cells.length) row.lastElementChild.remove();
@@ -5039,9 +5042,11 @@ function saveScreen() {
             version: documentVersion,
             body: {
                 columns: frame.columns - 1,
-                // Text units occupy one cell. Hex and Decode also use runs spanning multiple cells.
+                // Screen export takes one scalar per terminal column.
                 rows: frame.lines.map((row) => row.slice(1)
-                    .map(({ text }) => textView ? String.fromCodePoint(text.codePointAt(0) ?? 0x20) : text)
+                    .map(({ text, columns }) => textView
+                        ? String.fromCodePoint(text.codePointAt(0) ?? 0x20) + " ".repeat((columns ?? 1) - 1)
+                        : text)
                     .join("")),
             },
         });

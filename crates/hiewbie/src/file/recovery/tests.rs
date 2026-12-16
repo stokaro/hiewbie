@@ -51,7 +51,16 @@ fn interruptible_save_child() {
         return;
     };
     let boundary = std::env::var("HIEWBIE_TEST_RECOVERY_PAUSE").unwrap();
-    pause_save(&PathBuf::from(directory), &boundary);
+    let directory = PathBuf::from(directory);
+    if boundary == "after-recovery-copy" {
+        let recovery = Recovery::open(&directory.join("source.bin")).unwrap();
+        recovery.copy(&directory.join("first.bin")).unwrap();
+        // Keep the record locked until the parent interrupts us before Clear.
+        fs::write(directory.join("ready"), []).unwrap();
+        thread::sleep(Duration::from_secs(30));
+        panic!("supervisor did not terminate the recovery fixture");
+    }
+    pause_save(&directory, &boundary);
 }
 
 /// Save `source.bin` in `directory` and stop at `boundary` until terminated.
@@ -308,6 +317,11 @@ fn interrupt(directory: &Path, boundary: &str) {
         SOURCE.to_vec()
     };
     fs::write(&source, bytes).unwrap();
+    interrupt_process(directory, boundary);
+}
+
+fn interrupt_process(directory: &Path, boundary: &str) {
+    let source = directory.join("source.bin");
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", "file::recovery::tests::interruptible_save_child"])
@@ -339,6 +353,41 @@ fn interrupt(directory: &Path, boundary: &str) {
     }
     child.0.kill().unwrap();
     assert!(!child.0.wait().unwrap().success());
+}
+
+#[test]
+fn a_second_interruption_after_recovery_copy_keeps_the_record_and_never_reapplies_the_edit() {
+    for (boundary, state, on_disk) in [
+        ("after-checkpoint", RecoveryState::CheckpointReady, SOURCE),
+        ("before-replace", RecoveryState::Prepared, SOURCE),
+        ("before-reopen", RecoveryState::Committed, STAGED),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        interrupt(root, boundary);
+        let source = root.join("source.bin");
+        let first = root.join("first.bin");
+        let second = root.join("second.bin");
+        assert_eq!(fs::read(&source).unwrap(), on_disk);
+        fs::remove_file(root.join("ready")).unwrap();
+        interrupt_process(root, "after-recovery-copy");
+        assert_eq!(fs::read(&first).unwrap(), STAGED);
+        assert!(recovery_pending(&source).unwrap());
+        let recovery = Recovery::open(&source).unwrap();
+        assert_eq!(recovery.state().unwrap(), state);
+        assert_eq!(recovery.lengths(), (8, 10));
+        assert!(matches!(
+            recovery.copy(&first),
+            Err(SaveError::Unsupported("the recovery output already exists"))
+        ));
+        assert_eq!(recovery.copy(&second).unwrap(), state);
+        assert_eq!(recovery.clear().unwrap(), state);
+        assert!(!recovery_pending(&source).unwrap());
+        assert_eq!(fs::read(&source).unwrap(), on_disk);
+        assert_eq!(fs::read(first).unwrap(), STAGED);
+        assert_eq!(fs::read(second).unwrap(), STAGED);
+        assert_eq!(fs::read_dir(root).unwrap().count(), 4);
+    }
 }
 
 #[test]

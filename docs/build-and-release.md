@@ -293,8 +293,11 @@ integration tests. Their logs report the size of the
 Each guest decodes AArch64 code and opens real FreeBSD PTYs for Code
 navigation, save, reopen, discard, and sparse-file navigation. It uses
 FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
-mode, and stable inode/mtime after cancel. The single system-attribute
-regression runs during privileged fixture setup. Both guests also use a
+mode, and stable inode/mtime after cancel. The privileged fixture checks
+refusal for visible system attributes. It also prepares a plain control,
+a file with both user and hidden system attributes, and a system attribute
+on a source for Save Copy As. An ordinary guest user runs the saves and the
+privileged observer checks the resulting bytes and attributes. Both guests use a
 disposable vnode-backed GEOM memory disk for read access, advisory access,
 competing-writer refusal, Files device selection, canceled edits, and exact
 save and reopen. A read-only memory disk verifies write denial as an ordinary

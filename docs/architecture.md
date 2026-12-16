@@ -1166,7 +1166,10 @@ claimed only by activation of the prepared link. Reload reopens the retained
 original `File`; a page refresh deliberately discards the in-memory session set.
 
 Browser F9 materializes the current `PatchPlan` as a Blob assembled from checked
-source slices and bounded replacement chunks. The worker promotes that Blob to
+source slices and bounded replacement chunks. The worker checks both the Blob
+length against the plan and the new File length against that Blob before
+changing the source. Cancellation or failure leaves the prior source and the
+transaction available for retry. The worker promotes the checked File to
 its new source and calls the core save-completion boundary, which rebases the
 document, clears the edit transaction, and preserves the current view. This does
 not mutate or download the user-selected `File`. The worker therefore retains a
@@ -1206,6 +1209,16 @@ address. Wide file offsets and mapped addresses reduce the available data
 width instead of clipping the character column. Resize changes viewport
 geometry without changing cursor, selection, or the document transaction.
 These browser layout choices do not change the native terminal's layout.
+
+Browser Text decodes up to 64 KiB per page. For Unicode input the worker
+maps extended grapheme boundaries back to source units before wrapping.
+Malformed units, control characters and delimiters interrupt joins.
+The worker sends each visible glyph's column count and original hit offset
+to the browser. Search and fixed blocks intersect its full byte span.
+A clipped glyph uses a blank hit target and expanded tabs repeat the same
+source span. Screen export uses one scalar per column with spaces for
+continuation columns. Navigation uses the same row boundaries without
+materializing cells or estimating the row count from the viewport width.
 
 The browser workspace exposes File, Edit, View, Navigate, Analyze, and Tools
 menus, named toolbar actions, a contextual pointer menu, and an optional

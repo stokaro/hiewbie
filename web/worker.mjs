@@ -663,6 +663,11 @@ async function commitEdits() {
             type: previous.type || "application/octet-stream",
             lastModified: Date.now(),
         });
+        // The Blob has already been checked against the copy plan. Validate
+        // the final File before changing either the reader or the edit session.
+        if (next.size !== materialized.blob.size) {
+            throw new Error("The materialized length differs from the edited document length.");
+        }
         source = next;
         cache.clear();
         if (!wasm.hx_complete_save(BigInt(next.size))) {
