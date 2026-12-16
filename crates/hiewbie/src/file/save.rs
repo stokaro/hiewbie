@@ -432,14 +432,28 @@ impl SaveJob {
                     .and_then(|()| metadata.verify_source(document.source()))
                     .and_then(|()| {
                         pending.replace(document.source(), |file, from, to, source, watch| {
+                            // Windows restores the private staging DACL on refusal.
+                            // After publication that would change the user's file.
+                            let mut published_error = None;
                             metadata.rename(file, || {
                                 #[cfg(test)]
                                 if fail_at(Fault::CancelBeforeRename).is_err() {
                                     assert!(publication.cancel());
                                 }
                                 publication.begin_write()?;
-                                checked_rename::replace(from, to, file, source, watch)
-                            })
+                                match checked_rename::replace(from, to, file, source, watch) {
+                                    Err(error)
+                                        if error.get_ref().is_some_and(|e| {
+                                            e.is::<checked_rename::PublishedOverChange>()
+                                        }) =>
+                                    {
+                                        published_error = Some(error);
+                                        Ok(())
+                                    }
+                                    result => result,
+                                }
+                            })?;
+                            published_error.map_or(Ok(()), Err)
                         })
                     });
                 match result {
@@ -449,8 +463,7 @@ impl SaveJob {
                         return Err(SaveError::Canceled);
                     }
                     Err(error @ SaveError::ReplacedButRefreshFailed(_)) => {
-                        // The exchange published the replacement and could
-                        // not be undone; the error names the displaced file.
+                        // The destination was published and needs inspection.
                         publication.mark_published();
                         published();
                         return Err(error);

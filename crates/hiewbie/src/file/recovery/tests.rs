@@ -77,6 +77,13 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
         "before-metadata" => Fault::MetadataApply,
         "before-metadata-sync" => Fault::MetadataSync,
         "before-replace" => Fault::Replace,
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        ))]
+        "before-link" => Fault::BeforeLink,
         "before-replaced-sync" => Fault::ReplacedSync,
         "before-reopen" => Fault::Reopen,
         "after-save" | "after-copy" => {
@@ -101,6 +108,16 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
         document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
     }
     pause_at(fault, directory.join("ready"));
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "freebsd",
+        windows
+    ))]
+    if boundary == "before-link" {
+        crate::file::save_faults::without_exchange(|| save_document(&mut document)).unwrap();
+        panic!("save fixture did not pause before linking");
+    }
     save_document(&mut document).unwrap();
     panic!("save fixture did not pause");
 }
@@ -476,6 +493,49 @@ fn a_delta_record_refuses_an_in_place_source_write_with_restored_mtime() {
     );
     assert_eq!(fs::read(&source).unwrap(), b"ORIGINAL");
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), modified);
+}
+
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
+#[test]
+fn interrupting_the_fallback_gap_keeps_the_original_and_a_verified_edit() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    interrupt(root, "before-link");
+    let source = root.join("source.bin");
+    assert!(!source.try_exists().unwrap());
+    let reserve = fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(".hiewbie-reserve-")
+        })
+        .unwrap();
+    let original = reserve.join("original");
+    assert_eq!(fs::read(&original).unwrap(), SOURCE);
+    let recovery = Recovery::open(&source).unwrap();
+    assert_eq!(recovery.state().unwrap(), RecoveryState::SourceChanged);
+    let output = root.join("verified.bin");
+    assert_eq!(
+        recovery.copy(&output).unwrap(),
+        RecoveryState::SourceChanged
+    );
+    assert!(recovery.copy(&output).is_err());
+    assert_eq!(recovery.clear().unwrap(), RecoveryState::SourceChanged);
+    assert!(!recovery_pending(&source).unwrap());
+    assert!(!source.try_exists().unwrap());
+    assert_eq!(fs::read(output).unwrap(), STAGED);
+    assert_eq!(fs::read(reserve.join("ready")).unwrap(), STAGED);
+    fs::hard_link(&original, &source).unwrap();
+    assert_eq!(fs::read(source).unwrap(), SOURCE);
+    assert_eq!(fs::read_dir(root).unwrap().count(), 4);
 }
 
 #[test]

@@ -249,7 +249,7 @@ pub(super) fn sync_directory(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn check_entry(path: &Path, handle: &File) -> io::Result<()> {
+pub(super) fn check_entry(path: &Path, handle: &File) -> io::Result<()> {
     if !fs::symlink_metadata(path)?.is_file() {
         return Err(invalid("recovery requires a regular file entry"));
     }

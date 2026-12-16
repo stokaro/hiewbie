@@ -16,6 +16,16 @@ const SAVE_METADATA: &str = if cfg!(windows) {
     "Metadata checks depend on the host platform and filesystem."
 };
 
+const SAVE_PUBLICATION: &str = if cfg!(windows) {
+    "NTFS saves lock the original and check its identity and length. Existing writable mappings can bypass the lock."
+} else if cfg!(target_os = "freebsd") {
+    "FreeBSD requires a vnode watch for local changes. Remote writes may escape the watch."
+} else if cfg!(any(target_os = "linux", target_os = "macos")) {
+    "F9 uses atomic exchange when supported. Without exchange it requires a local source watch."
+} else {
+    "F9 refuses replacement without a supported source check."
+};
+
 const NATIVE_SAVE: Capability<'static> = Capability {
     id: "raw.native-save",
     category: Category::Raw,
@@ -30,6 +40,8 @@ const NATIVE_SAVE: Capability<'static> = Capability {
         "Replacement requires a writable, single-link regular file. Save Copy As can export logical bytes to a new path.",
         "View Esc restores the opening modification time after a verified save. F10 keeps the saved time.",
         SAVE_METADATA,
+        SAVE_PUBLICATION,
+        "Without atomic exchange F9 requires hard links and briefly leaves the path absent. Publication and restoration refuse occupied paths. Check .hiewbie-reserve-*/original after interruption or use Save Copy As.",
         "Filesystem capabilities, access rights, and concurrent changes can prevent replacement. Power-loss qualification is pending.",
     ],
     evidence: &[

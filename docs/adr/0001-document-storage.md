@@ -84,11 +84,12 @@ The frontend scans one bounded step per event-loop iteration.
    On Windows, clear the temporary file attribute before publication. This
    record makes recovery independent of the source bytes.
 7. Apply and sync supported metadata and recheck the source and stage identities.
-   Immediately before calling `fs::rename`, the worker claims the publication
-   phase. Cancellation and publication compete for this transition. A successful
+   The worker claims publication before attempting exchange or reserving
+   the original entry. Cancellation and publication compete for this transition. A successful
    cancellation leaves the source unchanged and removes the record and stage.
    Once the worker claims publication, Esc and Ctrl+C leave the worker to
-   complete the operation. The rename itself commits the replacement.
+   complete the operation. The commit point is the exchange (subject to
+   verification and rollback) or creation of the new destination link.
 8. Notify the terminal after the destination entry is published. If checking
    it is still in progress, show the published phase while sync and verification
    run. Sync the replacement and its directory. Reopen the replacement read-only,
@@ -132,16 +133,11 @@ distinct error and persistent UI state: the file was replaced, further editing
 is blocked, and Esc exits so the user can reopen it. The application never
 reports that an already completed replacement was rolled back.
 
-The Windows distinction is required while readers retain open handles.
-`tempfile` 3.27.0's Windows `persist` calls `MoveFileExW` alone;
-[Rust 1.90.0's implementation](https://github.com/rust-lang/rust/blob/1.90.0/library/std/src/sys/fs/windows.rs)
-can retry an access-denied replacement with `FileRenameInfoEx` and POSIX
-replacement semantics. [Microsoft documents](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)
-that existing handles then retain access to the old file while new opens use
-the replacement. Native CI exposed this difference: ordinary `fs::rename`
-replacement passed, but the original tempfile-based save failed. The regression
-now asserts both readers' byte sequences. Source/link/conflict checks remain in
-place, and operation-specific I/O errors identify the failed save stage.
+An earlier Windows implementation used direct replacement. Native tests
+showed that readers could keep old handles across Rust's replacement but
+prevented the original tempfile-based save. The current NTFS path moves the
+old entry to a reserved name and creates a new link without replacement.
+The regression still checks both readers' byte sequences.
 
 ## Initial policy and limits
 
@@ -254,49 +250,56 @@ place, and operation-specific I/O errors identify the failed save stage.
   the previous file, and the terminal requires a reopen. An interruption
   between a successful check and removing the displaced original can leave
   the previous file under the stage name.
-- A filesystem without exchange (`EINVAL`, `ENOSYS`, `ENOTSUP`), Windows,
-  and FreeBSD use an ordinary rename, so the final validation and rename are
-  not a cross-process compare-and-swap. Temporary-path substitution is checked
-  before rename.
-- On Linux and macOS without exchange, and always on FreeBSD, the armed
-  watch still reports a write or truncation that reaches the displaced
-  original after the final check. An ordinary rename over the source reports
-  only `IN_ATTRIB` for the link count on Linux and only `NOTE_DELETE` on APFS
-  and UFS, so neither counts. The late bytes then survive only in the
-  editor's open handle: the editor copies them to the vacated stage path with
-  mode 0600, keeps the published replacement, and reports both paths. A chmod
-  during that interval also triggers the copy on macOS and FreeBSD.
-  If another process moves the source away and puts a file at its path in
-  that interval, the watch reports the move (`IN_MOVE_SELF`, `NOTE_RENAME`),
-  which a rename over the source never causes. The save is then published at
-  the path, has replaced the file put there, and reports that the original
-  moved; the original keeps its bytes under its new name. A substitution
-  that deletes the source instead of moving it looks like the editor's own
-  rename and remains undetected; a test records that limit. Moving the source
-  aside before publishing would detect it, but a crash could then leave the
-  path empty, so the editor does not do that. FreeBSD arms the same `EVFILT_VNODE` watch as macOS. The kernel posts these events
-  for local writes on every filesystem; a write from another NFS client is
-  not seen.
-- On Windows the editor takes an exclusive lock on the whole source before the
-  final check and holds it until the rename returns. Byte-range locks are
-  mandatory on Windows, so any other handle's read or write fails with
-  `ERROR_LOCK_VIOLATION` during that interval, including a same-length write
-  with a restored modification time. A lock held by another handle refuses
-  publication and keeps the recovery record. The lock does not stop a size
-  change through `SetEndOfFile`; the editor compares the locked handle's length
-  after the rename and reports the published replacement. The lock does not stop
-  a move of the source either. The final check requires one link, and on NTFS
-  the rename leaves the displaced source with none, so a remaining link means
-  that another process moved the source first. The editor then reports the move
-  as on the other hosts. A source deleted and replaced in that interval stays
-  undetected, and writes through a memory mapping that existed before the lock
-  are not prevented.
-- FreeBSD has neither exchange nor mandatory locks, so a late write cannot be
-  refused there, only preserved and reported as above. The FreeBSD guest
-  qualification runs the publication watch tests and the `file::` fault tests
-  on UFS, including an ordinary rename over a watched file, a same-length
-  write with a restored modification time, and a truncation during
-  publication.
+- When Linux or macOS lacks exchange support, and on FreeBSD and Windows,
+  the editor first pins the staged file as `ready` in a new sibling directory
+  named `.hiewbie-reserve-*` (mode 0700 on Unix). This tests hard link support
+  before moving the source. It moves the entry at the original path to
+  `original` inside that directory, checks what it actually moved against the
+  open handle, and checks for writes. Only a verified source and stage allow
+  a hard link from `ready` to the vacant path. Creating this link commits the
+  save. A competing entry makes link creation fail without replacing it.
+  After verifying the published identity, the editor removes its staging name,
+  rechecks the displaced file, then removes the backup and pin.
+- This fallback **briefly leaves the original path absent**. This tradeoff was
+  accepted for [#676](https://github.com/stokaro/hiewbie/issues/676) to keep
+  ordinary F9 available. Readers opening the path in that interval can see a
+  missing file. Existing handles continue to refer to the prior file. A
+  precommit failure restores the entry actually displaced by linking it back
+  without replacement. If restoration fails, the error names the retained
+  backup. A failure after publication reports a published save that needs
+  inspection and keeps the backup on verification failure. The editor never
+  retries by renaming over an occupied destination. A filesystem without
+  same-volume hard links, write access to the directory, or the required
+  source checks can refuse F9. Use Alt+S (Save Copy As) with a new path.
+- A process stop during the gap can leave the path missing. Inspect
+  `.hiewbie-reserve-*/original` for the displaced file. The `ready` entry
+  can still link to the edit. Run `hiewbie --recovery FILE` using the original
+  pathname and `hiewbie --recover-copy OUTPUT FILE` with an unused output name
+  to verify and save the recorded bytes. Compare the files before restoring
+  the displaced entry to a vacant path. Clearing the verified record never
+  restores the path or deletes the reservation directory. Interrupted
+  cleanup can leave additional links that must be inspected separately.
+  The process termination test covers this interval without claiming
+  power-loss durability.
+- The fallback requires an active inotify watch on Linux or a kqueue vnode
+  watch on macOS and FreeBSD. It checks local writes and truncations before
+  and after linking. Moving the source into the reservation is expected.
+  An identity mismatch detects both move-away with substitution and deletion
+  with substitution. Remote changes such as another NFS client's writes may
+  escape local notifications. The FreeBSD guest runs the file tests on UFS.
+- On NTFS an exclusive byte-range lock spans the final check and publication.
+  Another handle's ordinary reads and writes fail while the lock is held.
+  A conflicting lock refuses publication. Before linking the stage, the
+  editor also holds delete access on that file through cleanup. This detects
+  an existing reader that [denies delete sharing](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
+  while the source and stage still have their original names. A refusal
+  restores the private stage DACL. The source lock permits moves and size
+  changes through `SetEndOfFile`, so the editor checks identity and the
+  locked handle's length. An existing writable mapping can bypass the lock.
+  Size changes reversed between checks can escape detection.
+- The source directory and private staging and reservation names must remain
+  under the user's control. The editor verifies file identities, but a
+  process able to modify those private entries can race their cleanup.
 - No host protects against a writer that keeps the original open and writes
   after publication; those writes reach the displaced file. No cross-process
   locking is claimed. Concurrent truncation is an I/O/conflict error, not a
@@ -305,8 +308,8 @@ place, and operation-specific I/O errors identify the failed save stage.
   directory is synced before and after replacement, after the record of a
   completed save is removed, after Clear recovery, and after Save Copy As or a
   recovery copy is published. The [restart qualification](#restart-qualification)
-  measures this on Linux ext4. Atomic path replacement depends on the
-  filesystem's rename semantics.
+  measures this on Linux ext4. Continuous path availability requires
+  exchange support.
 - Save reads the full logical file. For a sparse source, it checks the staging
   filesystem, leaves all-zero 64 KiB blocks unallocated, and sets the logical
   length even when the file ends in a hole. On Windows it uses

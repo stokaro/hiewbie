@@ -103,6 +103,19 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
             .iter()
             .any(|row| row.as_str().unwrap().contains("F10"))
     );
+    for warning in [
+        "hard links",
+        "path absent",
+        "Save Copy As",
+        ".hiewbie-reserve-",
+    ] {
+        assert!(
+            details
+                .iter()
+                .any(|row| row.as_str().unwrap().contains(warning)),
+            "{warning}"
+        );
+    }
     #[cfg(windows)]
     assert!(
         details

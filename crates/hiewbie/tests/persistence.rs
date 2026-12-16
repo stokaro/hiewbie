@@ -689,10 +689,23 @@ mod windows {
             .open(&stage)
             .unwrap();
 
-        let error = match job.commit(&document) {
-            Err(error) => error,
-            Ok(_) => panic!("replacement bypassed the stage's deny-delete sharing mode"),
+        let publication = hiewbie::file::Publication::default();
+        let Err(error) = job.commit_with_publication(&document, &publication, || {
+            panic!("a stage sharing conflict must not announce publication");
+        }) else {
+            panic!("replacement bypassed the stage's deny-delete sharing mode");
         };
+        assert_eq!(
+            publication.phase(),
+            hiewbie::file::PublicationPhase::Publishing
+        );
+        assert!(fs::read_dir(directory.path()).unwrap().all(|entry| {
+            !entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".hiewbie-reserve-")
+        }));
         assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
         assert!(
             error.to_string().contains("replacing the original file"),
