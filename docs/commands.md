@@ -392,7 +392,9 @@ failure and F10 can still quit. See the [F10 terminal recording](evidence/native
 
 The native title uses `FRO` for a fresh file view and `FRI` when insertion
 is selected. The first edit uses `FWO`. Discard keeps that visit's `FWO`
-while clearing edit mode and restoring the original bytes. A verified save
+while clearing edit mode and restoring the original bytes. In Hex and Decode,
+Esc also restores the byte and viewport from the start of the edit, even
+if you only moved the cursor. A verified save
 sets `FUO`. Reopening starts a new visit at `FRO`. These tokens describe the
 editor state and insertion preference. An explicit read-only session keeps
 `FRO` when it refuses an edit. A file that allows in-memory editing but
