@@ -1801,6 +1801,26 @@ mod tests {
     }
 
     #[test]
+    fn h25_central_european_aliases_and_explicit_pages_render_the_same_rows() {
+        let aliases = CodePageAliases::system(1250, 852);
+        for (number, expected) in [
+            (OEM_PAGE, "ROW|Č|ř|Ž|é|?|?|?|Z"),
+            (852, "ROW|Č|ř|Ž|é|?|?|?|Z"),
+            (ANSI_PAGE, "ROW|╚|°|Ä|Ú|Ç|?|?|Z"),
+            (1250, "ROW|╚|°|Ä|Ú|Ç|?|?|Z"),
+        ] {
+            let page = aliases.conversion(number).unwrap();
+            let mut row = String::new();
+            for character in "ROW|Č|ř|Ž|é|€|Ж|引|Z".chars() {
+                for &byte in page.encode(character, &mut [0; 4]) {
+                    row.push(page.glyph(byte));
+                }
+            }
+            assert_eq!(row, expected, "CodePg {number}");
+        }
+    }
+
+    #[test]
     fn unicode_code_page_aliases_separate_conversion_and_system_oem_glyphs() {
         for (aliases, number, character, byte, glyph) in [
             (CodePageAliases::system(1251, 866), OEM_PAGE, 'Ж', 0x86, 'Ж'),
