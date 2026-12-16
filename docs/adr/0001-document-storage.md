@@ -289,7 +289,11 @@ The regression still checks both readers' byte sequences.
   escape local notifications. The FreeBSD guest runs the file tests on UFS.
 - On NTFS an exclusive byte-range lock spans the final check and publication.
   Another handle's ordinary reads and writes fail while the lock is held.
-  A conflicting lock refuses publication. The lock permits moves and size
+  A conflicting lock refuses publication. Before linking the stage, the
+  editor also holds delete access on that file through cleanup. This detects
+  an existing reader that [denies delete sharing](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
+  while the source and stage still have their original names. A refusal
+  restores the private stage DACL. The source lock permits moves and size
   changes through `SetEndOfFile`, so the editor checks identity and the
   locked handle's length. An existing writable mapping can bypass the lock.
   Size changes reversed between checks can escape detection.

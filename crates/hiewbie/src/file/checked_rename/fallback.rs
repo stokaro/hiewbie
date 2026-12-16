@@ -61,6 +61,23 @@ pub(super) fn replace(
     source: &File,
     watch: &SourceWatch<'_>,
 ) -> io::Result<()> {
+    // NTFS can create a hard link even when another handle denies deletion.
+    // Hold DELETE access before pinning the stage so we can unlink its names
+    // and no new deny-delete reader can intervene before cleanup.
+    #[cfg(windows)]
+    let _stage_delete_access = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const DELETE_ACCESS: u32 = 0x0001_0000;
+        const FILE_READ_ATTRIBUTES: u32 = 0x80;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let guard = fs::OpenOptions::new()
+            .access_mode(DELETE_ACCESS | FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(from)?;
+        check_entry(from, &guard)?;
+        check_entry(from, staged)?;
+        guard
+    };
     let parent = to
         .parent()
         .ok_or_else(|| io::Error::other("missing save directory"))?;
