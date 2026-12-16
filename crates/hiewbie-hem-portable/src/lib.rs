@@ -15,13 +15,19 @@ use hiewbie_hem::abi::{self, REGISTRATION_SIZE, Registration, Service, status};
 use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
 use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::qualification::QualifiedModule;
-use hiewbie_hem::wire::{MAX_CLIPBOARD_BYTES, MAX_EXTERNAL_FILE_BYTES, Reply, Request};
+use hiewbie_hem::wire::{
+    KeyRecord, MAX_CLIPBOARD_BYTES, MAX_CONSOLE_KEYS, MAX_EXTERNAL_FILE_BYTES, Reply, Request,
+};
 use retrowin32::host;
 use retrowin32::{GuestCall, Machine, MachineLimits, Status};
 use sha2::{Digest, Sha256};
 
 const MODULE_HANDLE: i32 = 1;
 const STDOUT_LIMIT: usize = 64 * 1024;
+/// A guest worker gets a bounded chance to publish console input after the
+/// entry point returns. The machine's cumulative instruction budget also
+/// applies to these steps.
+const BACKGROUND_STEPS: usize = 10_000;
 /// Default bytes accepted from one user-supplied HEM image.
 pub const DEFAULT_MODULE_BYTES: usize = portable::DEFAULT_MODULE_BYTES as usize;
 /// Implementation ceiling for one user-supplied HEM image.
@@ -53,7 +59,9 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "GetCurrentThreadId",
     "GetEnvironmentStringsW",
     "GetFileType",
+    "GetKeyNameTextA",
     "GetModuleFileNameA",
+    "MapVirtualKeyA",
     "GetStartupInfoA",
     "GetStdHandle",
     "GetVersion",
@@ -69,6 +77,7 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "TlsFree",
     "TlsSetValue",
     "WideCharToMultiByte",
+    "WriteConsoleInputA",
 ];
 const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "FlsAlloc",
@@ -256,6 +265,21 @@ const SVD_HASHES_SERVICES: &[Service] = &[
     Service::Menu,
     Service::WaitOpen,
     Service::WaitClose,
+];
+#[cfg(test)]
+const SVD_KEYHELP_SERVICES: &[Service] = &[Service::GetMemory, Service::FreeMemory, Service::Menu];
+const KEYHELP_WIN32_SERVICES: &[&str] = &[
+    "CloseHandle",
+    "CreateThread",
+    "GetEnvironmentStrings",
+    "GetProcAddress",
+    "LoadLibraryA",
+    "MultiByteToWideChar",
+    "Sleep",
+    "VirtualAlloc",
+    "VirtualFree",
+    "VirtualProtect",
+    "retrowin32_thread_main",
 ];
 #[cfg(test)]
 const PE_ENTRY_POINT_HERE_SERVICES: &[Service] = &[
@@ -462,6 +486,7 @@ pub enum OriginalModule {
     MercesHashes200,
     SvdCopyAs100,
     SvdHashes102,
+    SvdKeyhelp102,
     DosprogPeTail100,
     DosprogPeTime100,
     DosprogPeRwe100,
@@ -473,7 +498,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 26] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -492,6 +517,7 @@ impl OriginalModule {
         Self::MercesHashes200,
         Self::SvdCopyAs100,
         Self::SvdHashes102,
+        Self::SvdKeyhelp102,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
         Self::DosprogPeRwe100,
@@ -544,6 +570,7 @@ impl OriginalModule {
             Self::MercesHashes200 => QualifiedModule::MercesHashes200,
             Self::SvdCopyAs100 => QualifiedModule::SvdCopyAs100,
             Self::SvdHashes102 => QualifiedModule::SvdHashes102,
+            Self::SvdKeyhelp102 => QualifiedModule::SvdKeyhelp102,
             Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
             Self::DosprogPeTime100 => QualifiedModule::DosprogPeTime100,
             Self::DosprogPeRwe100 => QualifiedModule::DosprogPeRwe100,
@@ -574,6 +601,7 @@ impl OriginalModule {
             QualifiedModule::MercesHashes200 => Self::MercesHashes200,
             QualifiedModule::SvdCopyAs100 => Self::SvdCopyAs100,
             QualifiedModule::SvdHashes102 => Self::SvdHashes102,
+            QualifiedModule::SvdKeyhelp102 => Self::SvdKeyhelp102,
             QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
             QualifiedModule::DosprogPeTime100 => Self::DosprogPeTime100,
             QualifiedModule::DosprogPeRwe100 => Self::DosprogPeRwe100,
@@ -604,6 +632,7 @@ impl OriginalModule {
             Self::MercesCopyAs200 | Self::SvdCopyAs100 => COPYAS_SERVICES,
             Self::MercesHashes200 => HASHES_SERVICES,
             Self::SvdHashes102 => SVD_HASHES_SERVICES,
+            Self::SvdKeyhelp102 => SVD_KEYHELP_SERVICES,
             Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
             Self::DosprogPeTime100 => DOSPROG_PE_TIME_SERVICES,
             Self::DosprogPeRwe100 => DOSPROG_PE_RWE_SERVICES,
@@ -638,6 +667,7 @@ impl OriginalModule {
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 | Self::SvdCopyAs100 => Win32Profile::CopyAsRuntime,
             Self::MercesHashes200 | Self::SvdHashes102 => Win32Profile::HashRuntime,
+            Self::SvdKeyhelp102 => Win32Profile::KeyhelpRuntime,
         }
     }
 }
@@ -658,6 +688,8 @@ pub enum Win32Profile {
     CopyAsRuntime,
     /// Deterministic CNG hashes, CRC-32, and worker waits used by hash modules.
     HashRuntime,
+    /// Guest worker and bounded console input used by SVD Keyhelp.
+    KeyhelpRuntime,
     /// Additional deterministic runtime initialization used by our generated fixture.
     GeneratedFixture,
 }
@@ -671,6 +703,7 @@ impl Win32Profile {
             Self::SdkSampleRuntime => SDK_SAMPLE_WIN32_SERVICES,
             Self::CopyAsRuntime => COPYAS_WIN32_SERVICES,
             Self::HashRuntime => HASH_WIN32_SERVICES,
+            Self::KeyhelpRuntime => KEYHELP_WIN32_SERVICES,
             Self::GeneratedFixture => GENERATED_FIXTURE_WIN32_SERVICES,
         }
     }
@@ -1164,8 +1197,12 @@ impl std::error::Error for Error {}
 #[derive(Default)]
 struct HostState {
     exit: Cell<Option<u32>>,
+    /// Deterministic guest milliseconds. A finite wait advances this clock to
+    /// its deadline without holding the editor's child process asleep.
+    ticks: Cell<u32>,
     denied: RefCell<Option<String>>,
     stdout: RefCell<Vec<u8>>,
+    console_input: RefCell<Vec<KeyRecord>>,
 }
 
 impl HostState {
@@ -1755,12 +1792,28 @@ impl host::Audio for DeniedAudio {
 }
 
 impl host::Host for RestrictedHost {
+    fn write_console_input(&self, records: &[[u8; 20]]) -> Result<u32, host::ERROR> {
+        let mut queued = self.state.console_input.borrow_mut();
+        if records.len() > MAX_CONSOLE_KEYS.saturating_sub(queued.len()) {
+            return Err(host::ERROR::NOT_ENOUGH_MEMORY);
+        }
+        let parsed = records
+            .iter()
+            .map(parse_console_input_key)
+            .collect::<Result<Vec<_>, _>>()?;
+        queued
+            .try_reserve(parsed.len())
+            .map_err(|_| host::ERROR::NOT_ENOUGH_MEMORY)?;
+        queued.extend(parsed);
+        Ok(records.len() as u32)
+    }
+
     fn exit(&self, status: u32) {
         self.state.exit.set(Some(status));
     }
 
     fn ticks(&self) -> u32 {
-        0
+        self.state.ticks.get()
     }
 
     fn system_time(&self) -> chrono::DateTime<chrono::FixedOffset> {
@@ -1774,8 +1827,12 @@ impl host::Host for RestrictedHost {
         None
     }
 
-    fn block(&self, _wait: Option<u32>) -> bool {
-        false
+    fn block(&self, wait: Option<u32>) -> bool {
+        let Some(deadline) = wait else {
+            return false;
+        };
+        self.state.ticks.set(deadline);
+        true
     }
 
     fn stdout(&self, bytes: &[u8]) {
@@ -1809,6 +1866,24 @@ impl host::Host for RestrictedHost {
         self.deny("audio");
         Box::new(DeniedAudio(Rc::clone(&self.state)))
     }
+}
+
+/// An ANSI `INPUT_RECORD` has EventType at 0 and its 16-byte key payload at
+/// 4. The portable editor currently admits ASCII key events; other console
+/// event kinds and code-page-dependent characters remain explicit failures.
+fn parse_console_input_key(record: &[u8; 20]) -> Result<KeyRecord, host::ERROR> {
+    if u16::from_le_bytes([record[0], record[1]]) != 1 || record[14] > 0x7F {
+        return Err(host::ERROR::NOT_SUPPORTED);
+    }
+    let word = |at| u16::from_le_bytes([record[at], record[at + 1]]);
+    Ok(KeyRecord {
+        pressed: u32::from_le_bytes([record[4], record[5], record[6], record[7]]) != 0,
+        repeat: word(8),
+        virtual_key: word(10),
+        scan_code: word(12),
+        unit: u16::from(record[14]),
+        control: u32::from_le_bytes([record[16], record[17], record[18], record[19]]),
+    })
 }
 
 pub struct Runtime {
@@ -2143,6 +2218,7 @@ impl Runtime {
             Win32Profile::SdkSampleRuntime,
             Win32Profile::CopyAsRuntime,
             Win32Profile::HashRuntime,
+            Win32Profile::KeyhelpRuntime,
             Win32Profile::GeneratedFixture,
         ];
         Self::with_policy(
@@ -2884,6 +2960,8 @@ pub struct InvocationResult {
     pub result: i32,
     pub returned: abi::Return,
     pub clipboard: Vec<ClipboardData>,
+    /// Keys the guest posted to its console after the entry point returned.
+    pub console_input: Vec<KeyRecord>,
 }
 
 /// Cumulative work performed by one initialized portable runtime.
@@ -2946,6 +3024,36 @@ impl Loaded {
                 .start_guest_call(self.registration.entry, vec![self.call_address])
                 .map_err(|error| Error::Lifecycle(error.to_string()))?;
             let result = self.runtime.drive()? as i32;
+            self.runtime
+                .machine
+                .run_background(BACKGROUND_STEPS)
+                .map_err(|detail| Error::Engine {
+                    module: self.runtime.module_name.clone(),
+                    phase: "background execution",
+                    detail,
+                })?;
+            if let Some(operation) = self.runtime.host.denied.borrow().clone() {
+                return Err(Error::DeniedHostOperation {
+                    module: self.runtime.module_name.clone(),
+                    phase: "background execution",
+                    operation,
+                });
+            }
+            if let Some(failure) = self.runtime.gateway.borrow().call_failure {
+                return Err(match failure {
+                    GatewayCallFailure::Count { used, limit } => {
+                        Error::GatewayCallLimit { used, limit }
+                    }
+                    GatewayCallFailure::Reentrant => Error::GatewayReentry,
+                });
+            }
+            if let Some(failure) = self.runtime.gateway.borrow().io_failure {
+                return Err(Error::GatewayIoLimit {
+                    used: failure.used,
+                    requested: failure.requested,
+                    limit: failure.limit,
+                });
+            }
             let bytes = self
                 .runtime
                 .machine
@@ -2958,6 +3066,7 @@ impl Loaded {
                 result,
                 returned: abi::Return::parse(&bytes),
                 clipboard: self.runtime.clipboard_data()?,
+                console_input: std::mem::take(&mut *self.runtime.host.console_input.borrow_mut()),
             })
         })();
         if result.is_err() {
@@ -3043,6 +3152,56 @@ impl Drop for Loaded {
 mod tests {
     use super::*;
     use retrowin32::host::FileSystem;
+
+    #[test]
+    fn console_input_is_bounded_and_finite_wait_advances_guest_time() {
+        let state = Rc::new(HostState::default());
+        let host = RestrictedHost::new(
+            "probe.hem",
+            Vec::new(),
+            Vec::new(),
+            FileAuthority::default(),
+            Rc::clone(&state),
+        );
+        let key = [
+            1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 0, 14, 0, 127, 0, 8, 0, 0, 0,
+        ];
+        assert_eq!(host::Host::write_console_input(&host, &[key]).unwrap(), 1);
+        assert_eq!(
+            state.console_input.borrow().as_slice(),
+            &[KeyRecord {
+                pressed: true,
+                repeat: 1,
+                virtual_key: 8,
+                scan_code: 14,
+                unit: 127,
+                control: 8,
+            }]
+        );
+        let mut mouse = key;
+        mouse[0] = 2;
+        assert_eq!(
+            u32::from(host::Host::write_console_input(&host, &[key, mouse]).unwrap_err()),
+            u32::from(host::ERROR::NOT_SUPPORTED)
+        );
+        assert_eq!(state.console_input.borrow().len(), 1);
+        let mut non_ascii = key;
+        non_ascii[14] = 0x80;
+        assert_eq!(
+            u32::from(host::Host::write_console_input(&host, &[non_ascii]).unwrap_err()),
+            u32::from(host::ERROR::NOT_SUPPORTED)
+        );
+        assert_eq!(
+            u32::from(
+                host::Host::write_console_input(&host, &vec![key; MAX_CONSOLE_KEYS]).unwrap_err()
+            ),
+            u32::from(host::ERROR::NOT_ENOUGH_MEMORY)
+        );
+        assert!(!host::Host::block(&host, None));
+        assert_eq!(host::Host::ticks(&host), 0);
+        assert!(host::Host::block(&host, Some(64)));
+        assert_eq!(host::Host::ticks(&host), 64);
+    }
 
     fn assert_engine_failure(error: &Error, phase: &str, reason: &str) {
         let text = error.to_string();

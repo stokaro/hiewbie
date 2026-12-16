@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "66186ba771f9cf8c3f505281d2dfb85fd3abf078"
+    "revision": "c936acc15024ecfec96d58ca15a5f89416b5f1c9"
   },
   "resource_profiles": {
     "portable-default-v1": {
@@ -1180,6 +1180,52 @@
         "win32\tuser32/clipboard\tEmptyClipboard",
         "win32\tuser32/clipboard\tOpenClipboard",
         "win32\tuser32/clipboard\tSetClipboardData"
+      ]
+    },
+    "svd-keyhelp-file-history": {
+      "artifacts": [
+        {
+          "name": "keyhelp.hem",
+          "sha256": "6e2262e3281e4f9612ffdd70f8a69b8f78ed4db37eb2cd2b835e4fdde2783f96"
+        }
+      ],
+      "scenario": "inject Ctrl+Backspace to open file history",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tkeyhelp.hem\texecution\tFreeMemory",
+        "hem\tkeyhelp.hem\texecution\tGetMemory",
+        "hem\tkeyhelp.hem\texecution\tMenu",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/console\tWriteConsoleInputA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/init\tretrowin32_thread_main",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tCloseHandle",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/nls\tMultiByteToWideChar",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tCreateThread",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsGetValue",
+        "win32\tkernel32/thread\tTlsSetValue",
+        "win32\tkernel32/time\tSleep",
+        "win32\tuser32/keyboard\tGetKeyNameTextA",
+        "win32\tuser32/keyboard\tMapVirtualKeyA"
       ]
     }
   }

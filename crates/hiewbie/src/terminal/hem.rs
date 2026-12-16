@@ -7,6 +7,7 @@
 //! become dialogs here, and what it proposes is reviewed when it returns: the
 //! edit as one undo step, its names and comments with Keep.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ use hiewbie_hem::imports;
 use hiewbie_hem::portable::{self, EffectivePolicy, ResourcePolicy};
 #[cfg(not(windows))]
 use hiewbie_hem::qualification::{Qualification, QualifiedModule};
-use hiewbie_hem::wire::{self, FromHelper, Keys, Reply, Request};
+use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Keys, Reply, Request};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
@@ -148,6 +149,9 @@ pub(super) struct HemModules {
     /// Modules that hooked a console function of the helper's program and
     /// stay loaded, as every module stays loaded in HIEW.
     pub(super) resident: Vec<Resident>,
+    /// Keys a portable module wrote to the guest console. Deliver them only
+    /// after its dialogs have closed, in the order the module wrote them.
+    console_input: VecDeque<KeyRecord>,
 }
 
 /// A module that stays loaded after its run, because the editor calls a
@@ -613,6 +617,7 @@ pub(super) struct HemRun {
     /// Highest-fidelity text the emulated module published on its guest
     /// clipboard during this invocation.
     clipboard: Option<(u8, String)>,
+    console_input: Vec<KeyRecord>,
 }
 
 /// A question of the module that waits for the user.
@@ -1009,6 +1014,7 @@ impl HemRun {
             hooks,
             failed_hooks: 0,
             clipboard: None,
+            console_input: Vec::new(),
         })
     }
 }
@@ -1198,6 +1204,15 @@ impl<S: ByteSource> Ui<S> {
             Some(HemDialog::Running(run)) => std::mem::take(&mut run.escape_taken),
             _ => false,
         }
+    }
+
+    /// Return a key written by a portable module once every HEM dialog has
+    /// closed. Keys are never replayed into the catalog or review itself.
+    pub(super) fn take_hem_console_key(&mut self) -> Option<KeyRecord> {
+        self.dialog
+            .is_none()
+            .then(|| self.hem.console_input.pop_front())
+            .flatten()
     }
 
     pub(super) fn hem_pending(&mut self) -> bool {
@@ -1469,6 +1484,9 @@ impl<S: ByteSource> Ui<S> {
             });
         }
         let completed = failure.is_none() && returned.is_some_and(|returned| returned.result >= 0);
+        if completed {
+            self.hem.console_input.extend(run.console_input.drain(..));
+        }
         let copied = if completed {
             run.clipboard
                 .take()
@@ -1996,6 +2014,12 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
                     }
                     Err(note) => run.gateway.notes.push(note),
                 }
+            }
+            Event::Message(FromHelper::ConsoleInput { records }) => {
+                if run.console_input.len().saturating_add(records.len()) > wire::MAX_CONSOLE_KEYS {
+                    return Stepped::Failed("the module sent too many console keys".into());
+                }
+                run.console_input.extend(records);
             }
             Event::Message(FromHelper::Hooked { hooks }) => run.hooks |= hooks,
             Event::Message(FromHelper::GateRequested { short_name, result }) => {

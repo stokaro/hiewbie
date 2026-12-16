@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 9;
+pub const PROTOCOL: u32 = 10;
 
 /// The variable in which the editor gives the helper its own path. A module
 /// that asks for the path of its program gets the editor's, as a module in
@@ -40,6 +40,9 @@ pub const MAX_TEXT: usize = 4096;
 /// copied out of a guest allocation; a handle or pointer never crosses the
 /// helper boundary.
 pub const MAX_CLIPBOARD_BYTES: usize = 4 << 20;
+
+/// The most console key records one portable invocation may return.
+pub const MAX_CONSOLE_KEYS: usize = 256;
 
 /// The most bytes one explicitly granted external file may carry across the
 /// helper boundary. The portable child never opens the host filesystem: the
@@ -177,6 +180,12 @@ pub enum FromHelper {
     Key {
         record: Option<KeyRecord>,
         byte: u8,
+    },
+    /// Keys an emulated module queued with `WriteConsoleInputA` while the
+    /// portable child was running. Only key events with ASCII characters are
+    /// currently admitted; the parent decides when to deliver them.
+    ConsoleInput {
+        records: Vec<KeyRecord>,
     },
     /// The console functions that the module has replaced so far, sent
     /// before a request when they changed since the last report. While the
@@ -958,6 +967,12 @@ impl FromHelper {
                 }
                 writer.u8(*byte);
             }
+            Self::ConsoleInput { records } => {
+                writer.u8(17).u32(records.len() as u32);
+                for record in records {
+                    record.write(&mut writer);
+                }
+            }
             Self::Hooked { hooks } => {
                 writer.u8(13).u32(*hooks);
             }
@@ -1026,6 +1041,17 @@ impl FromHelper {
                 Self::Key {
                     record,
                     byte: reader.u8()?,
+                }
+            }
+            17 => {
+                let count = reader.u32()? as usize;
+                if count > MAX_CONSOLE_KEYS || count.saturating_mul(21) > reader.0.len() {
+                    return Err(Malformed("console input records"));
+                }
+                Self::ConsoleInput {
+                    records: (0..count)
+                        .map(|_| KeyRecord::read(&mut reader))
+                        .collect::<Result<_, _>>()?,
                 }
             }
             13 => Self::Hooked {
@@ -1307,6 +1333,16 @@ mod tests {
                 record: None,
                 byte: 0,
             },
+            FromHelper::ConsoleInput {
+                records: vec![KeyRecord {
+                    pressed: true,
+                    repeat: 1,
+                    virtual_key: 0x08,
+                    scan_code: 0x0E,
+                    unit: 0x7F,
+                    control: 0x08,
+                }],
+            },
             FromHelper::Clipboard {
                 format: 7,
                 bytes: b"unsigned char data[] = { 0x00 };\0".to_vec(),
@@ -1412,6 +1448,12 @@ mod tests {
         assert_eq!(
             FromHelper::decode(&trailing),
             Err(Malformed("trailing bytes"))
+        );
+        let mut too_many_keys = vec![17];
+        too_many_keys.extend(((MAX_CONSOLE_KEYS + 1) as u32).to_le_bytes());
+        assert_eq!(
+            FromHelper::decode(&too_many_keys),
+            Err(Malformed("console input records"))
         );
         // A write longer than a chunk is refused before it is allocated.
         let mut long = vec![4, 7];
