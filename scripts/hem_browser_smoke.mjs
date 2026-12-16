@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 import online from "../online-worker.mjs";
 
@@ -40,8 +41,10 @@ const site = join(directory, "site");
 const profile = join(directory, "profile");
 const downloads = join(directory, "downloads");
 const requests = [];
+let failNextRuntimeLoad = false;
 const assets = new Map([
     ["/", ["index.html", "text/html"]],
+    ["/without-isolation", ["index.html", "text/html"]],
     ["/terminal.css", ["terminal.css", "text/css"]],
     ["/terminal.mjs", ["terminal.mjs", "text/javascript"]],
     ["/shell.mjs", ["shell.mjs", "text/javascript"]],
@@ -65,6 +68,11 @@ const server = createServer(async (request, response) => {
         response.writeHead(404).end();
         return;
     }
+    if (failNextRuntimeLoad && request.url === "/hiewbie_hem_browser.wasm") {
+        failNextRuntimeLoad = false;
+        response.writeHead(503, { "Cache-Control": "no-store" }).end();
+        return;
+    }
     try {
         const [path, mime] = asset;
         const { headers } = await online.fetch(new Request(`https://online.hiewbie.com${request.url}`),
@@ -72,7 +80,8 @@ const server = createServer(async (request, response) => {
         response.writeHead(200, {
             "Content-Type": mime,
             "Content-Security-Policy": headers.get("Content-Security-Policy"),
-            "Cross-Origin-Opener-Policy": headers.get("Cross-Origin-Opener-Policy"),
+            "Cross-Origin-Opener-Policy": request.url === "/without-isolation"
+                ? "unsafe-none" : headers.get("Cross-Origin-Opener-Policy"),
             "Cross-Origin-Embedder-Policy": headers.get("Cross-Origin-Embedder-Policy"),
             "Cross-Origin-Resource-Policy": headers.get("Cross-Origin-Resource-Policy"),
         }).end(await readFile(join(site, path)));
@@ -244,9 +253,15 @@ try {
         await poll(`offset ${offset}`, async () => (await text("#position"))
             .includes(offset.toUpperCase().padStart(16, "0")));
     }
+    async function openExtensions() {
+        await key("F11");
+        await poll("the Extensions panel", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            document.querySelector("#dialog-title").textContent === "Extensions"
+        `));
+    }
     async function loadHem(path) {
-        await click("#extension-menu");
-        await poll("the Extensions panel", async () => (await text("#dialog-title")) === "Extensions");
+        await openExtensions();
         assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hem"]').disabled`), false);
         await setFileInput('#dialog-form input[accept=".hem"]', [resolve(path)]);
     }
@@ -291,9 +306,71 @@ try {
         `));
     }
 
+    // Keep the same document and editor worker throughout each failure and recovery.
+    async function replayWasmPlugin(name, isolated) {
+        const fixture = join(directory, name);
+        const original = Buffer.from("00cccccccc00cccccc00", "hex");
+        await writeFile(fixture, original);
+        await selectFile(fixture);
+        await mode("Hex");
+        await key("*");
+        await goTo("9");
+        await key("*");
+        await poll("the Wasm plugin block", async () => (await text("#status")).includes("Block marked"));
+        const originalRow = await text("#viewport .row");
+        if (isolated) {
+            await evaluate("globalThis.__hemStatusHistory.length = 0");
+            failNextRuntimeLoad = true;
+            await loadHem(xorBlock);
+            await poll("the failed runtime load", () => evaluate(`
+                globalThis.__hemStatusHistory.some((status) => status.includes("Portable HEM run stopped")) &&
+                globalThis.__hemStatusHistory.some((status) => status.includes("HEM runtime (503)"))
+            `));
+            assert.equal(failNextRuntimeLoad, false);
+            assert.match(await text("#status"), /Could not load the portable HEM runtime \(503\)/);
+        }
+        await openExtensions();
+        if (!isolated) {
+            assert.match(await text("#dialog-form"), /cross-origin isolation/);
+            assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+                .find((button) => button.textContent === "Load original HEM (.hem)").disabled`), true);
+            assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hem"]').disabled`), true);
+        }
+        const plugin = fileURLToPath(new URL("../examples/plugins/int3-to-nop/int3-to-nop.hxe", import.meta.url));
+        await setFileInput('#dialog-form input[accept=".hxe"]', [plugin]);
+        await poll("Wasm registration", async () => (await text("#status")).includes("Extension registered"));
+        await openExtensions();
+        await clickFormButton("Int3 padding to NOP");
+        await poll("Wasm edit review", async () => (await text("#dialog-form")).includes("proposes changes"));
+        assert.match(await text("#dialog-form"), /00000001: CC CC CC CC → 90 90 90 90/);
+        await applyProposal("Int3 padding to NOP");
+        const patched = Buffer.from(original);
+        patched.fill(0x90, 1, 5);
+        assert.deepEqual(await savePatchedCopy(name, original.length), patched);
+        await cdpKey("z", "KeyZ", 2);
+        // The editor disables Download copy on a clean transaction. All ten
+        // bytes of this generated input fit on a single row.
+        await poll("the restored Wasm input", async () => (await text("#viewport .row")) === originalRow);
+        assert.equal(await text("#edit-state"), "EDITING");
+        assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+        await cdpKey("y", "KeyY", 2);
+        await poll("the redone Wasm edit", async () => (await text("#edit-state")) === "PENDING EDITS");
+        assert.deepEqual(await savePatchedCopy(name, original.length), patched);
+        await key("Escape");
+        await poll("discarded Wasm edit", async () => !(await text("#position")).includes("EDITMODE"));
+        assert.deepEqual(await readFile(fixture), original);
+    }
+
     await cdp("Page.enable");
     await cdp("Network.enable");
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+    await cdp("Page.navigate", { url: `${base}/without-isolation` });
+    await poll("the non-isolated editor", () => evaluate(`
+        globalThis.crossOriginIsolated === false &&
+        document.querySelector("#status")?.textContent.includes("Choose a local binary")
+    `));
+    await replayWasmPlugin("no-isolation.bin", false);
+    assert(!requests.some(([, path]) => ["/hem-worker.mjs", "/hiewbie_hem_browser.wasm"].includes(path)));
     await cdp("Page.navigate", { url: base });
     await poll("the isolated legacy editor", () => evaluate(`
         globalThis.crossOriginIsolated === true &&
@@ -322,6 +399,9 @@ try {
         })`);
         throw new Error(`${error.message}: ${JSON.stringify(state)}`);
     });
+
+    await replayWasmPlugin("worker-failed.bin", true);
+    console.log("PASS: Chromium reviewed exact Wasm edits without cross-origin isolation and after an original HEM worker failed on the same document.");
 
     await selectFile(peFixture);
     await mode("Decode");

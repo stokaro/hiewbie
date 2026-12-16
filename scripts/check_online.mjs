@@ -59,6 +59,7 @@ const catalogBytes = new Uint8Array(instance.exports.memory.buffer, instance.exp
 const catalog = JSON.parse(new TextDecoder().decode(catalogBytes));
 assert.ok(catalog && typeof catalog === "object" && Object.keys(catalog).length > 0);
 const hemWasm = await readFile(join(site, "hiewbie_hem_browser.wasm"));
+assert.equal(metadata.legacy_hem, true, "F11 must see the opt-in flag in the hosted build");
 assert.equal(createHash("sha256").update(hemWasm).digest("hex"), metadata.hem_wasm_sha256);
 assert.deepEqual([...hemWasm.subarray(0, 8)], [0, 97, 115, 109, 1, 0, 0, 0]);
 

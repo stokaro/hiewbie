@@ -400,7 +400,11 @@ one undoable edit. This browser route has been exercised with PeEntryPointHere
 1.05 and XorBlock 1.00; other validated modules can be attempted as best effort
 under the same limits, with no parity claim. Desktop services, file-time
 changes, and broader browser versions remain unqualified. An archive built
-without `--legacy-hem` does not include this worker.
+without `--legacy-hem` does not include this worker. F11 also disables original
+HEM loading when the server does not provide cross-origin isolation. Its
+explanation and **Browser and native capabilities** show the same reason.
+Portable `.hxe` extensions remain available in either case and after a failed
+HEM load.
 
 ## Names and annotations
 

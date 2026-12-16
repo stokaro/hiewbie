@@ -181,6 +181,14 @@ function stopHem(closeSession = true) {
     if (closeSession && ticket && wasm) wasm.hx_hem_close(ticket);
 }
 
+function failHem(text) {
+    stopHem();
+    // The closed session publishes a generic "run stopped" status. Send the
+    // actionable error last so the next frame does not immediately hide it.
+    publish();
+    postMessage({ kind: "error", text });
+}
+
 function unloadHem(ticket) {
     if (!hemWorker || ticket !== hemTicket || hemClosing !== undefined) {
         throw new Error("The portable HEM run changed.");
@@ -278,17 +286,11 @@ function startHem(file) {
                 throw new Error(data.text || "The portable HEM worker failed.");
             }
         } catch (error) {
-            stopHem();
-            postMessage({ kind: "error", text: String(error.message ?? error) });
-            publish();
+            failHem(String(error.message ?? error));
         }
     });
     worker.addEventListener("error", () => {
-        if (worker === hemWorker) {
-            stopHem();
-            postMessage({ kind: "error", text: "The portable HEM worker stopped." });
-            publish();
-        }
+        if (worker === hemWorker) failHem("The portable HEM worker stopped.");
     });
     publish();
 }

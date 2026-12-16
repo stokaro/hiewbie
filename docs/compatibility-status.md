@@ -887,9 +887,12 @@ worker. Its packaged Chrome replay checks the exact PeEntryPointHere 1.05 and
 XorBlock 1.00 artifacts against generated inputs, reviewed Undo/Redo edits,
 and unchanged source files. A valid artifact outside those browser replays may
 run as best effort under the same policy; a changed DOS-stub byte in the
-PeEntryPointHere module exercises that path. A package built without
-`--legacy-hem` still reports original HEM loading as unavailable. Broader browser-version,
-module, and callback qualification remains in #517.
+PeEntryPointHere module exercises that path. The standard package excludes the
+original HEM worker. F11 and the capability report distinguish a missing worker
+from missing cross-origin isolation. The compiled `int3-to-nop.hxe` example
+stages reviewed edits in both cases and after a worker load failure on the
+same document. Broader browser-version, module, and callback qualification
+remains in #517.
 
 Native Unix F11 uses the same qualification distinction as the headless and
 browser routes: a validated artifact with an unknown digest is selectable as
