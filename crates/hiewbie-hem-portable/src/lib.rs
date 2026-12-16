@@ -2322,10 +2322,13 @@ impl Runtime {
         machine
             .prepare_process(format!("C:\\hiewbie\\{module_name}"))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
+        // Keep the gateway's dedicated mapping below a quarter of the selected
+        // guest-memory budget, so a valid small policy can still start a module.
+        let gateway_heap_bytes = limits.gateway_heap_bytes.min(limits.memory_bytes / 4);
         let heap_address = machine
-            .allocate_guest_mapping(limits.gateway_heap_bytes)
+            .allocate_guest_mapping(gateway_heap_bytes)
             .map_err(|error| Error::GuestMemory(error.to_string()))?;
-        let heap_length = u32::try_from(limits.gateway_heap_bytes)
+        let heap_length = u32::try_from(gateway_heap_bytes)
             .map_err(|_| Error::Create("gateway heap size does not fit the guest ABI".into()))?;
         let gateway = Rc::new(RefCell::new(GatewayState::new(
             Box::new(exchange),
@@ -4226,6 +4229,24 @@ mod tests {
                 .allocate(5 << 20)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn small_guest_budget_scales_gateway_mapping_down() {
+        let limits = Limits {
+            memory_bytes: 2 << 20,
+            ..Limits::default()
+        };
+        let runtime = Runtime::new("probe.hem", Vec::new(), limits).unwrap();
+        assert!(
+            runtime
+                .gateway
+                .borrow_mut()
+                .heap
+                .allocate(512 << 10)
+                .is_some()
+        );
+        assert!(runtime.gateway.borrow_mut().heap.allocate(1).is_none());
     }
 
     #[test]

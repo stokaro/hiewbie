@@ -194,15 +194,16 @@ qualification does not select a larger budget. Initialization shares one
 cumulative phase budget between DLL loading and `Hem_Load`; each command gets
 one execution budget, and explicit unload gets a separate teardown budget.
 Limit diagnostics name the phase that stopped. The gateway heap is
-configurable only from one byte through 8 MiB, cumulative I/O only from one
+configurable only from one byte through 8 MiB and uses at most one quarter of
+the selected guest-memory budget; cumulative I/O ranges from one
 byte through 256 MiB, and both gateway and guest callback calls from one through
 65,536. Gateway callback depth is one: a recursive entry is rejected before its
 packet pointer is read. Guest line callback depth is also one, and an entry
 address outside every registered module image is rejected before execution.
 The gateway heap uses a separate guest mapping because retrowin32's process
 heap is 1 MiB. The larger bounded mapping accommodates the 4 MiB GetMemory
-chunk used by Hashes 1.02 when hashing a complete file. It remains within
-the selected guest-memory budget. The heap zeroes new and grown storage,
+chunk used by Hashes 1.02 when hashing a complete file. Smaller guest-memory
+policies scale the mapping down. The heap zeroes new and grown storage,
 tracks exact allocation ownership, preserves a block when reallocation fails,
 and coalesces released space. Guest memory access and callback invocation use
 checked safe interfaces, and the crate forbids unsafe code.
