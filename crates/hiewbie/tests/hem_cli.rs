@@ -10,6 +10,10 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
+#[path = "../../../tests/fixtures/te_images.rs"]
+#[allow(dead_code)]
+mod te;
+
 fn hiewbie() -> Command {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
 }
@@ -357,6 +361,75 @@ fn replace_import(bytes: &mut [u8], old: &[u8], new: &[u8]) {
     let mut padded = vec![0; old.len()];
     padded[..new.len()].copy_from_slice(new);
     replace_once(bytes, old, &padded);
+}
+
+#[test]
+fn a_complete_sdk_050_file_mask_runs_on_newer_te_formats() {
+    let Some((host, fixture)) = portable_fixture().or_else(fixture) else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let te32 = directory.path().join("te32.bin");
+    let te64 = directory.path().join("te64.bin");
+    std::fs::write(&te32, te::te32()).unwrap();
+    std::fs::write(&te64, te::te64()).unwrap();
+    let pe32 = two_section_pe(directory.path());
+
+    // Rewrite only the generated fixture's registration, without giving a
+    // changed module a qualified artifact identity or broader host authority.
+    let original = std::fs::read(fixture).unwrap();
+    let original_flags = (0x0003_ffd8_u32 | 7).to_le_bytes();
+    for (name, flags, accepted) in [
+        ("complete", 0x0000_ffd8_u32 | 2, true),
+        ("incomplete", (0x0000_ffd8_u32 & !0x8000) | 2, false),
+        ("pe-only", 0x0200 | 2, false),
+    ] {
+        let mut bytes = original.clone();
+        replace_once(&mut bytes, &original_flags, &flags.to_le_bytes());
+        let module = directory.path().join(format!("{name}.hem"));
+        std::fs::write(&module, bytes).unwrap();
+        let files = if accepted {
+            vec![&te32, &te64, &pe32]
+        } else {
+            vec![&te64]
+        };
+        for file in files {
+            let source = std::fs::read(file).unwrap();
+            let output = run(
+                &host,
+                module.to_str().unwrap(),
+                &[
+                    "--mode",
+                    "hex",
+                    "--extension-block",
+                    "10:20",
+                    "--hem-answer",
+                    "1",
+                    "--hem-answer",
+                    "hex:A5",
+                ],
+                file,
+            );
+            if accepted {
+                let shown = report(&output);
+                assert_eq!(shown["result"], 0, "{name}: {shown}");
+                assert_eq!(
+                    shown["proposed_edit"]["changed_bytes"], "16",
+                    "{name}: {shown}"
+                );
+                assert_eq!(std::fs::read(file).unwrap(), source);
+            } else {
+                assert!(!output.status.success(), "{name} on {}", file.display());
+                assert!(
+                    String::from_utf8_lossy(&output.stderr)
+                        .contains("the module does not support this kind of file"),
+                    "{name}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert_eq!(std::fs::read(file).unwrap(), source);
+            }
+        }
+    }
 }
 
 #[test]

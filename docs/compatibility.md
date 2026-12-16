@@ -490,7 +490,10 @@ each capability requires independent fixtures and acceptance evidence.
   `--run-hem` may attempt them under the same bounded best effort policy;
   qualification never grants extra runtime authority.
   Preserve module-provided menu width and choice navigation, including the
-  [Kiewtai parser workflow](evidence/hem/kiewtai-public-ui.md).
+  [Kiewtai parser workflow](evidence/hem/kiewtai-public-ui.md). Treat the
+  complete SDK 0.50 file mask as accepting later TE executables, following
+  the versioned [HIEW 8.81 rule](evidence/hem/all-executable-mask-881.md),
+  without widening partial masks or bypassing mode and block requirements.
 - **EXT-006**: Specify and track HEM source/API compatibility and Windows DLL binary compatibility independently.
 - **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
 - **EXT-008**: An unavailable adapter must not block native hiewbie extensions.
