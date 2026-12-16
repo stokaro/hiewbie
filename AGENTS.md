@@ -26,6 +26,50 @@ releases as available or verified.
   and retain required source and distribution notices. Do not copy proprietary
   HIEW code, binaries, graphics, or manual text.
 
+## Parity and intentional improvements
+
+HIEW defines the functional compatibility baseline, not the ceiling of Hiewbie.
+Preserve its proven workflows and give it due credit, but do not knowingly
+reproduce historical defects, unsafe behavior, or unnecessary limitations solely
+to obtain byte-for-byte or visual parity. Prefer independently verified
+correctness, data integrity, and predictable behavior. Keep improvements
+additive by default and make any change to familiar behavior explicit; obtain
+the owner's explicit decision on the individual deviation and its scope.
+
+During all parity work, including non-UI changes, document every intentional
+improvement relative to HIEW in the same PR that introduces or confirms it:
+
+- Give the difference a stable ID and record the exact HIEW version, mode,
+  platform/configuration, reproducible reference observation, Hiewbie behavior,
+  rationale, user benefit, trade-offs, applicable scope, and decision status.
+  Record UX differences in [docs/ux-deviations.md](docs/ux-deviations.md);
+  for technical, data-safety, or other improvements use the relevant domain
+  contract/evidence document and cross-link it from the decision register.
+- Keep proposed improvements Pending until explicitly accepted by the owner.
+  An accepted difference is not a blanket exception for other behaviors.
+  Distinguish an independently established defect from a subjective UX
+  preference, an unverified observation, a new capability, and a remaining
+  compatibility gap. Do not copy or retain proprietary comparison materials.
+- Link the relevant requirement IDs, issue/PR, implementation, and reproducible
+  regression evidence. Report intentional differences in the PR and update
+  [docs/compatibility-status.md](docs/compatibility-status.md) where applicable.
+  An accepted and verified improvement may satisfy its functional parity
+  requirement if it preserves the intended outcome and all acceptance gates
+  pass. Never inflate parity counts or hide incomplete requirements.
+- Document accepted, implemented, verified user-facing improvements as
+  advantages in the public migration / Beyond HIEW documentation
+  ([#758](https://github.com/stokaro/hiewbie/issues/758)), with contextual links
+  from affected workflows. Until the portal exists, retain the necessary
+  details in the repository's existing documentation so they can be published
+  without reconstructing the evidence. Qualify all comparative claims by
+  version and platform; do not advertise pending, declined, or unverified
+  improvements as shipped functionality.
+
+No parity task or PR introducing an intentional improvement is complete until
+its decision, evidence, and documentation are accounted for. A difference
+discovered during a comparison must not be silently lost, even when it is
+deferred or declined.
+
 ## Read the affected contract
 
 The specifications remain authoritative. Read relevant sections before changing
