@@ -31,6 +31,8 @@ mod arm_neon_conformance;
 mod arm_pc_write_conformance;
 #[path = "../../../tests/fixtures/arm_system_conformance.rs"]
 mod arm_system_conformance;
+#[path = "../../../tests/fixtures/assembly_review_conformance.rs"]
+mod assembly_review_conformance;
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_fixture;
 #[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
@@ -248,6 +250,7 @@ pub fn replay(target: Target) -> usize {
             + thumb_integer_conformance::check_thumb_fetch_address_limit()
             + thumb_integer_conformance::check_thumb_link_and_pc_move()
             + thumb_integer_conformance::check_a32_fetch_address_limit()
+            + assembly_review_conformance::check()
     } else if target == Target::FormatsSymbols {
         pe_export_recovery::check()
             + formats::check_pe_ordinary_import_recovery()

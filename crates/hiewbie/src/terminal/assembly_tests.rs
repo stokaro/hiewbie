@@ -388,3 +388,69 @@ fn assembler_keeps_pasted_source_caret_and_history_inside_the_prompt() {
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), original);
 }
+
+#[test]
+fn explicit_padding_reviews_the_same_patch_with_or_without_a_mark() {
+    for (mode, instruction, command, expected) in [
+        (DecodeMode::X86_32, &[0xcc][..], "clc", &[0xf8, 0x90][..]),
+        (
+            DecodeMode::Aarch64,
+            &[0xc0, 3, 0x5f, 0xd6],
+            "b 1010",
+            &[4, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5],
+        ),
+    ] {
+        for marked in [false, true] {
+            let original = instruction.repeat(4);
+            let mut app = code_editor(&original, mode);
+            app.editor
+                .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+                .unwrap();
+            if marked {
+                app.editor.dispatch(Command::SelectWholeBlock).unwrap();
+            }
+            key(&mut app, KeyCode::F(3));
+            let mark = app.editor.block_selection();
+            assert_eq!(mark.is_some(), marked);
+            key(&mut app, KeyCode::F(2));
+            source(&mut app, command);
+            for cancel in [true, false] {
+                control(&mut app, KeyCode::Char('p'));
+                key(&mut app, KeyCode::Char('+'));
+                key(&mut app, KeyCode::Char('p'));
+                let frame = screen(&mut app, 100, 30);
+                assert!(
+                    frame.contains(&format!("{mode}  1000  {} byte(s)  NOP", expected.len())),
+                    "{frame}"
+                );
+                let after = expected
+                    .iter()
+                    .map(|b| format!("{b:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                assert!(frame.contains(&format!("After   {after}")), "{frame}");
+                assert_eq!(bytes(&mut app), original);
+                if cancel {
+                    key(&mut app, KeyCode::Esc);
+                    assert!(screen(&mut app, 100, 30).contains(command));
+                    assert_eq!(app.editor.block_selection(), mark);
+                    assert_eq!(app.editor.cursor(), FileOffset::new(0));
+                    assert_eq!(app.editor.document().generation(), 0);
+                    assert!(!app.editor.document().is_dirty());
+                }
+            }
+            key(&mut app, KeyCode::Enter);
+            key(&mut app, KeyCode::Esc);
+            let mut changed = original.clone();
+            changed[..expected.len()].copy_from_slice(expected);
+            assert_eq!(bytes(&mut app), changed);
+            assert_eq!(app.editor.cursor().get(), expected.len() as u64);
+            control(&mut app, KeyCode::Char('z'));
+            assert_eq!(bytes(&mut app), original);
+            assert!(!app.editor.document_mut().undo().unwrap());
+            control(&mut app, KeyCode::Char('y'));
+            assert_eq!(bytes(&mut app), changed);
+            assert!(!app.editor.document_mut().redo().unwrap());
+        }
+    }
+}

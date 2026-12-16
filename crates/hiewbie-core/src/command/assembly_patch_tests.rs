@@ -934,3 +934,139 @@ fn selected_span_cannot_hide_an_overlapping_mapping() {
         assert!(!editor.document_mut().undo().unwrap());
     }
 }
+
+#[test]
+fn refused_previews_preserve_a_marked_transaction_and_both_history_directions() {
+    for (mode, sources) in [
+        (
+            DecodeMode::X86_32,
+            &[
+                "mov eax,",
+                "add [eax],1",
+                "jmp @missing",
+                "mov rax,rbx",
+                "jmps 1082",
+            ][..],
+        ),
+        (
+            DecodeMode::Aarch64,
+            &[
+                "add x0,",
+                "b @missing",
+                "b 1001",
+                "b 8001000",
+                "movk w0, #1, lsl #20",
+            ],
+        ),
+    ] {
+        let mut original = vec![0xcc; 16];
+        if mode == DecodeMode::Aarch64 {
+            original = [0xc0, 0x03, 0x5f, 0xd6].repeat(4);
+        }
+        let mut editor = raw(&original, mode, false);
+        editor.dispatch(Command::SelectWholeBlock).unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let selection = editor.block_selection().unwrap();
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(12), &[0x41])
+            .unwrap();
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(13), &[0x42])
+            .unwrap();
+        assert!(editor.document_mut().undo().unwrap());
+        let mut pending = original.clone();
+        pending[12] = 0x41;
+        let generation = editor.document().generation();
+        let mut reject = |source, index, span| {
+            assert!(
+                editor
+                    .preview_assembly_patch(source, index, span, AssemblyPadding::Preserve)
+                    .is_err(),
+                "{mode}: {source} candidate {index}"
+            );
+            assert_eq!(logical(&mut editor), pending);
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            assert_eq!(editor.block_selection(), Some(selection));
+            assert_eq!(editor.document().generation(), generation);
+            assert!(editor.document().is_dirty());
+            assert!(editor.is_editing());
+        };
+        for source in sources {
+            reject(*source, 0, AssemblySpan::CurrentInstruction);
+        }
+        reject("nop", usize::MAX, AssemblySpan::CurrentInstruction);
+        reject("nop", 0, AssemblySpan::Explicit(0));
+        assert!(editor.document_mut().redo().unwrap());
+        pending[13] = 0x42;
+        assert_eq!(logical(&mut editor), pending);
+        assert!(!editor.document_mut().redo().unwrap());
+        assert!(editor.document_mut().undo().unwrap());
+        assert!(editor.document_mut().undo().unwrap());
+        assert_eq!(logical(&mut editor), original);
+        assert!(!editor.document_mut().undo().unwrap());
+    }
+}
+
+#[test]
+fn relative_patch_boundaries_use_the_reviewed_pc() {
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let mut editor = raw(&[0x66, 0x90, 0xcc], mode, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        for (source, expected) in [("jmps f82", 0x80), ("jmps 1081", 0x7f)] {
+            let patch = editor
+                .preview_assembly_patch(
+                    source,
+                    0,
+                    AssemblySpan::CurrentInstruction,
+                    AssemblyPadding::Preserve,
+                )
+                .unwrap();
+            assert_eq!(patch.replacement(), [0xeb, expected]);
+        }
+        for source in ["jmps f81", "jmps 1082"] {
+            assert!(
+                editor
+                    .preview_assembly_patch(
+                        source,
+                        0,
+                        AssemblySpan::CurrentInstruction,
+                        AssemblyPadding::Preserve
+                    )
+                    .is_err()
+            );
+        }
+        assert_eq!(editor.document().generation(), 0);
+    }
+    let mut editor = raw(&[0xc0, 3, 0x5f, 0xd6], DecodeMode::Aarch64, false);
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0x9001000)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    // Signed imm26 in words, relative to the current instruction.
+    for (source, expected) in [("b 1001000", 0x1600_0000u32), ("b 11000ffc", 0x15ff_ffff)] {
+        let patch = editor
+            .preview_assembly_patch(
+                source,
+                0,
+                AssemblySpan::CurrentInstruction,
+                AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        assert_eq!(patch.replacement(), expected.to_le_bytes());
+    }
+    for source in ["b 1000ffc", "b 11001000", "b 9001002"] {
+        assert!(
+            editor
+                .preview_assembly_patch(
+                    source,
+                    0,
+                    AssemblySpan::CurrentInstruction,
+                    AssemblyPadding::Preserve
+                )
+                .is_err()
+        );
+    }
+    assert_eq!(editor.document().generation(), 0);
+}
