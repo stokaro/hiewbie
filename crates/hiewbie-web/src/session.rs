@@ -5746,7 +5746,8 @@ impl<S: ByteSource> Session<S> {
                         {
                             Style::Changed
                         } else {
-                            Style::Plain
+                            self.annotation_style(FileOffset::new(source.offset))
+                                .unwrap_or(Style::Plain)
                         };
                         cell(source.text, style).at(source.offset, PointerColumn::Byte)
                     })

@@ -13,7 +13,7 @@ WebAssembly extensions. It says nothing about running original HEM files; see
 
 The modules named as evidence are the [examples](../examples/plugins/README.md) or
 small test modules. The same example files run on macOS, Linux, Windows, FreeBSD and
-in the browser; see the [release guests](build-and-release.md). No HEM module was ported, so a row says that the interface is
+in the browser. See the [packaged host and browser results](evidence/portable-extension-runs.md). No HEM module was ported, so a row says that the interface is
 there, not that a particular module has a replacement.
 
 ## Services of the editor

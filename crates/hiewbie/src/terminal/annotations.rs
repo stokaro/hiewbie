@@ -9,13 +9,17 @@ use hiewbie_core::{ByteSource, Command, Editor, FileOffset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::Line;
 use ratatui::{Frame, widgets::Paragraph};
 
 use super::field::{Field, check_paste};
 use super::help::{Help, HelpTopic};
 use super::modal_keys::{self, Bar, Binding, HELP_KEYS};
 use super::name_transfer::{self, Direction};
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
+use super::render::{
+    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, centered_table, dialog_surface_layout,
+    render_edit_field, row,
+};
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
 
 #[derive(Debug, Default)]
@@ -361,17 +365,25 @@ impl<S: ByteSource> Ui<S> {
                         error.clear();
                     }
                     (KeyCode::Enter, KeyModifiers::NONE) => {
-                        let text = AnnotationText::new(&input.text()).expect("bounded field");
-                        match self.dispatch_checked(Command::SetAnnotationText {
-                            kind: *kind,
-                            domain: *domain,
-                            text,
-                            id: *id,
-                        }) {
+                        let command = match *id {
+                            Some(saved) if input.values().is_empty() => {
+                                Command::RemoveAnnotation(saved)
+                            }
+                            _ => Command::SetAnnotationText {
+                                kind: *kind,
+                                domain: *domain,
+                                text: AnnotationText::new(&input.text()).expect("bounded field"),
+                                id: *id,
+                            },
+                        };
+                        match self.dispatch_checked(command) {
                             Ok(_) => {
                                 self.hint("Annotation staged. Ctrl-F10 saves.");
-                                self.dialog =
-                                    list.map(|index| Dialog::Annotations(Panel::list(index, "")));
+                                let last =
+                                    self.editor.annotations().entries().len().saturating_sub(1);
+                                self.dialog = list.map(|index| {
+                                    Dialog::Annotations(Panel::list(index.min(last), ""))
+                                });
                                 return UiAction::Continue;
                             }
                             Err(problem) => *error = problem.to_string(),
@@ -455,21 +467,43 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         panel: &Panel,
     ) -> Rect {
-        let (title, height) = match panel {
-            Panel::List { .. } => ("Names and comments", 14),
+        let surface = match panel {
+            Panel::List { .. } => centered_table(
+                frame,
+                area,
+                area.width.saturating_sub(8).max(36),
+                area.height.saturating_sub(4).max(10),
+                Line::from(" Names and comments ").centered(),
+                Line::from(" F1 Help   Esc Close ").centered(),
+            ),
             Panel::Text {
-                kind: TextAnnotation::Name,
+                kind,
+                domain,
+                error,
                 ..
-            } => ("Name", 7),
-            Panel::Text {
-                kind: TextAnnotation::Comment,
-                ..
-            } => ("Comment", 7),
-            Panel::Color => ("Color mark", 6),
-            Panel::Reconcile { .. } => ("Reconcile annotation revision", 7),
-            Panel::Leave(_) => ("Unsaved annotations", 6),
+            } => {
+                let label = match domain {
+                    AnnotationDomain::File => "File offset",
+                    AnnotationDomain::Virtual => "Virtual address",
+                    AnnotationDomain::Slice => "Slice offset",
+                };
+                centered_table(
+                    frame,
+                    area,
+                    area.width.saturating_sub(10).max(36),
+                    if error.is_empty() { 5 } else { 6 },
+                    Line::from(format!(" {kind:?}   {label} ")).centered(),
+                    Line::from(" Enter Apply   F1 Help   Esc Cancel ").centered(),
+                )
+            }
+            Panel::Color => dialog_surface_layout(frame, area, 72, 6, "Color mark", PANEL),
+            Panel::Reconcile { .. } => {
+                dialog_surface_layout(frame, area, 72, 7, "Reconcile annotation revision", PANEL)
+            }
+            Panel::Leave(_) => {
+                dialog_surface_layout(frame, area, 72, 6, "Unsaved annotations", PANEL)
+            }
         };
-        let surface = dialog_surface_layout(frame, area, 72, height, title, PANEL);
         let body = surface.content;
         let line = |frame: &mut Frame<'_>, index, text: &str, style| {
             if index < body.height {
@@ -492,12 +526,12 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     "transient"
                 };
-                line(frame, 0, &format!("Bookmarks {policy}    {state}"), PANEL);
-                let visible = usize::from(body.height).saturating_sub(4);
+                let visible = usize::from(body.height.saturating_sub(3).max(1));
+                let normal = HEADER.fg(Color::Blue);
                 let start = (*selected + 1).saturating_sub(visible);
                 let entries = self.editor.annotations().entries();
                 if entries.is_empty() {
-                    line(frame, 1, "No annotations", PANEL);
+                    line(frame, 0, "No annotations", normal);
                 }
                 for (i, entry) in entries.iter().enumerate().skip(start).take(visible) {
                     let anchor = entry.anchor;
@@ -509,15 +543,17 @@ impl<S: ByteSource> Ui<S> {
                     let member = anchor
                         .slice
                         .map_or_else(String::new, |slice| format!(" [#{slice}]"));
-                    let value = match &entry.value {
-                        AnnotationValue::Name(text) => {
-                            format!("Name  {}{}", owner_prefix(entry), escaped_text(text))
-                        }
-                        AnnotationValue::Comment(text) => {
-                            format!("; {}{}", owner_prefix(entry), escaped_text(text))
-                        }
+                    let (kind, value) = match &entry.value {
+                        AnnotationValue::Name(text) => (
+                            "Name",
+                            format!("{}{}", owner_prefix(entry), escaped_text(text)),
+                        ),
+                        AnnotationValue::Comment(text) => (
+                            ";",
+                            format!("{}{}", owner_prefix(entry), escaped_text(text)),
+                        ),
                         AnnotationValue::Color(color) => {
-                            format!("{color:?}  length {:X}", anchor.length)
+                            ("", format!("{color:?}  length {:X}", anchor.length))
                         }
                     };
                     let stale = if self.editor.annotation_range(entry.id).is_none() {
@@ -525,49 +561,49 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         ""
                     };
-                    let style = if i == *selected { FOCUSED_ROW } else { PANEL };
+                    let style = if i == *selected { FOCUSED_ROW } else { normal };
+                    let label = format!("{prefix} {:X}{member}{stale}  {kind}", anchor.address);
                     line(
                         frame,
-                        (i - start + 1) as u16,
-                        &format!("{prefix} {:X}{member}{stale}  {value}", anchor.address),
+                        (i - start) as u16,
+                        &format!("{label:>10} {value}"),
                         style,
                     );
                 }
-                let last = body.height.saturating_sub(3);
-                line(frame, last, &escaped_text(message), PANEL);
+                let last = visible as u16;
+                line(
+                    frame,
+                    last,
+                    &format!("Bookmarks {policy}    {state}"),
+                    HEADER,
+                );
                 line(
                     frame,
                     last.saturating_add(1),
-                    "Enter Go   Del Remove   R Reattach",
-                    PANEL,
+                    &escaped_text(message),
+                    HEADER,
                 );
-                line(frame, last.saturating_add(2), "F1 Help   Esc Close", PANEL);
+                line(
+                    frame,
+                    last.saturating_add(2),
+                    "Enter Go   Del Remove   R Reattach",
+                    HEADER,
+                );
             }
             Panel::Text {
-                domain,
-                input,
-                error,
-                help,
-                ..
+                input, error, help, ..
             } => {
-                let label = match domain {
-                    AnnotationDomain::File => "File offset",
-                    AnnotationDomain::Virtual => "Virtual address",
-                    AnnotationDomain::Slice => "Slice offset",
-                };
-                line(frame, 0, label, PANEL);
-                if body.height > 1 {
+                if body.height > 0 {
                     render_edit_field(
                         frame,
-                        row(body, 1),
+                        row(body, 0),
                         &input.text(),
                         help.is_none().then(|| input.caret()),
-                        FOCUSED_ROW,
+                        ACTIVE_SEARCH_FIELD,
                         false,
                     );
                 }
-                line(frame, 2, &escaped_text(error), PANEL);
-                line(frame, 3, "Enter Apply   F1 Help   Esc Cancel", PANEL);
+                line(frame, 1, &escaped_text(error), HEADER);
             }
             Panel::Color => {
                 line(
@@ -688,6 +724,8 @@ pub(super) fn byte_mark_style<S: ByteSource>(
     position: FileOffset,
 ) -> Style {
     match editor.annotation_color(position) {
+        // Light cyan is also the normal byte foreground in all three views.
+        Some(MarkColor::Cyan) => HEADER,
         Some(color) => mark_style(style, color),
         None if editor.extension_mark(position) => {
             let color = editor.extension_color(position);

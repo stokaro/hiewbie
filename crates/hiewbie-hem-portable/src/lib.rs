@@ -18,7 +18,7 @@ use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
 use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::qualification::QualifiedModule;
 use hiewbie_hem::wire::{
-    KeyRecord, MAX_CLIPBOARD_BYTES, MAX_CONSOLE_KEYS, MAX_EXTERNAL_FILE_BYTES, Reply, Request,
+    self, KeyRecord, MAX_CLIPBOARD_BYTES, MAX_CONSOLE_KEYS, MAX_EXTERNAL_FILE_BYTES, Reply, Request,
 };
 use retrowin32::host;
 use retrowin32::{GuestCall, Machine, MachineLimits, Status};
@@ -152,6 +152,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "VirtualAlloc",
     "VirtualFree",
     "VirtualProtect",
+    "WriteConsoleOutputW",
     "WriteFile",
 ];
 const KIEWTAI_WIN32_SERVICES: &[&str] = &[
@@ -464,6 +465,8 @@ const DOSPROG_PE_SPLIT_SERVICES: &[Service] =
 #[cfg(test)]
 const DOSPROG_KBD_CYR_SERVICES: &[Service] = &[Service::GetData, Service::Menu, Service::WaitClose];
 #[cfg(test)]
+const DOSPROG_CURSOR_SERVICES: &[Service] = &[Service::GetData, Service::Menu, Service::WaitClose];
+#[cfg(test)]
 const DOSPROG_PE_WIN9X_SERVICES: &[Service] = &[
     Service::GetData,
     Service::OpenForWrite,
@@ -488,6 +491,7 @@ pub enum OriginalModule {
     DosprogPeSplit100,
     DosprogPeWin9x100,
     DosprogKbdCyr001a,
+    DosprogCursor001a,
     Kiewtai050,
     SdkSample1120,
     SdkSample201,
@@ -510,7 +514,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 28] = [
+    const ALL: [Self; 29] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -521,6 +525,7 @@ impl OriginalModule {
         Self::DosprogPeSplit100,
         Self::DosprogPeWin9x100,
         Self::DosprogKbdCyr001a,
+        Self::DosprogCursor001a,
         Self::Kiewtai050,
         Self::SdkSample1120,
         Self::SdkSample201,
@@ -576,6 +581,7 @@ impl OriginalModule {
             Self::DosprogPeSplit100 => QualifiedModule::DosprogPeSplit100,
             Self::DosprogPeWin9x100 => QualifiedModule::DosprogPeWin9x100,
             Self::DosprogKbdCyr001a => QualifiedModule::DosprogKbdCyr001a,
+            Self::DosprogCursor001a => QualifiedModule::DosprogCursor001a,
             Self::Kiewtai050 => QualifiedModule::Kiewtai050,
             Self::SdkSample1120 => QualifiedModule::SdkSample1120,
             Self::SdkSample201 => QualifiedModule::SdkSample201,
@@ -609,6 +615,7 @@ impl OriginalModule {
             QualifiedModule::DosprogPeSplit100 => Self::DosprogPeSplit100,
             QualifiedModule::DosprogPeWin9x100 => Self::DosprogPeWin9x100,
             QualifiedModule::DosprogKbdCyr001a => Self::DosprogKbdCyr001a,
+            QualifiedModule::DosprogCursor001a => Self::DosprogCursor001a,
             QualifiedModule::Kiewtai050 => Self::Kiewtai050,
             QualifiedModule::SdkSample1120 => Self::SdkSample1120,
             QualifiedModule::SdkSample201 => Self::SdkSample201,
@@ -643,6 +650,7 @@ impl OriginalModule {
             Self::DosprogPeSplit100 => DOSPROG_PE_SPLIT_SERVICES,
             Self::DosprogPeWin9x100 => DOSPROG_PE_WIN9X_SERVICES,
             Self::DosprogKbdCyr001a => DOSPROG_KBD_CYR_SERVICES,
+            Self::DosprogCursor001a => DOSPROG_CURSOR_SERVICES,
             Self::Kiewtai050 => KIEWTAI_SERVICES,
             Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
@@ -674,6 +682,7 @@ impl OriginalModule {
             | Self::DosprogCrack004a
             | Self::DosprogPeSplit100
             | Self::DosprogKbdCyr001a
+            | Self::DosprogCursor001a
             | Self::DosprogBlFile100
             | Self::DosprogLocate001a
             | Self::DosprogPeTail100
@@ -2521,6 +2530,7 @@ impl Runtime {
             peers,
             call_address,
             key_address,
+            screen_address: None,
             stdin_handle: GUEST_STDIN_HANDLE,
             state: LoadedState::Active,
         })
@@ -2976,6 +2986,7 @@ pub struct Loaded {
     pub peers: Vec<Registration>,
     call_address: u32,
     key_address: u32,
+    screen_address: Option<u32>,
     stdin_handle: u32,
     state: LoadedState,
 }
@@ -3114,6 +3125,97 @@ impl Loaded {
             ))
         })();
         self.runtime.host.fed_input.replace(None);
+        if outcome.is_err() {
+            self.state = LoadedState::Retired;
+        }
+        outcome
+    }
+
+    /// Pass a bounded CHAR_INFO frame through a resident module's
+    /// WriteConsoleOutputW replacement and read the module's edited cells.
+    pub fn pass_screen(
+        &mut self,
+        columns: u16,
+        rows: u16,
+        _hidden: bool,
+        cells: &[u32],
+    ) -> Result<Vec<u32>, Error> {
+        if self.state != LoadedState::Active {
+            return Err(Error::Retired);
+        }
+        let count = usize::from(columns) * usize::from(rows);
+        if columns == 0
+            || rows == 0
+            || columns > i16::MAX as u16
+            || rows > i16::MAX as u16
+            || count != cells.len()
+            || count > wire::MAX_CELLS
+        {
+            return Err(Error::Lifecycle(
+                "invalid portable console screen size".into(),
+            ));
+        }
+        let hook = self
+            .runtime
+            .program
+            .as_ref()
+            .ok_or_else(|| Error::Lifecycle("guest program image is unavailable".into()))?
+            .write_output_hook(&self.runtime.machine)?
+            .ok_or_else(|| Error::Lifecycle("no module hooked WriteConsoleOutputW".into()))?;
+        let address = match self.screen_address {
+            Some(address) => address,
+            None => {
+                let address = self
+                    .runtime
+                    .machine
+                    .allocate_guest_mapping(wire::MAX_CELLS * 4 + 8)
+                    .map_err(|error| Error::GuestMemory(error.to_string()))?;
+                self.screen_address = Some(address);
+                address
+            }
+        };
+        let mut bytes = Vec::with_capacity(count * 4);
+        for cell in cells {
+            bytes.extend_from_slice(&cell.to_le_bytes());
+        }
+        let rect_address = address + (wire::MAX_CELLS * 4) as u32;
+        let mut rect = [0; 8];
+        rect[4..6].copy_from_slice(&(columns - 1).to_le_bytes());
+        rect[6..8].copy_from_slice(&(rows - 1).to_le_bytes());
+        self.runtime
+            .machine
+            .write_guest_bytes(address, &bytes)
+            .and_then(|()| self.runtime.machine.write_guest_bytes(rect_address, &rect))
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let outcome = (|| {
+            self.runtime
+                .machine
+                .start_guest_stdcall(
+                    hook,
+                    vec![
+                        0xF11E_0101, // retrowin32's standard output handle
+                        address,
+                        u32::from(columns) | (u32::from(rows) << 16),
+                        0,
+                        rect_address,
+                    ],
+                )
+                .map_err(|error| Error::Lifecycle(error.to_string()))?;
+            if self.runtime.drive()? == 0 {
+                return Ok(Vec::new());
+            }
+            let edited = self
+                .runtime
+                .machine
+                .read_guest_bytes(address, bytes.len())
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+            Ok(edited
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|part| u32::from_le_bytes([part[0], part[1], part[2], part[3]]))
+                .collect())
+        })();
         if outcome.is_err() {
             self.state = LoadedState::Retired;
         }
@@ -4144,6 +4246,7 @@ mod tests {
             peers: Vec::new(),
             call_address,
             key_address,
+            screen_address: None,
             stdin_handle: GUEST_STDIN_HANDLE,
             state: LoadedState::Active,
         }

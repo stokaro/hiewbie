@@ -253,6 +253,34 @@
         "win32\tkernel32/misc\tCloseHandle"
       ]
     },
+    "dosprog-cursor-enable": {
+      "artifacts": [
+        {
+          "name": "cursor.HEM",
+          "sha256": "0f8af2da9c27e123da16fbde5df9a219d6fc2257e94d116636d1d2749d28a01f"
+        }
+      ],
+      "scenario": "replace WriteConsoleOutputW and recolor the cursor row",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tcursor.HEM\texecution\tGetData",
+        "hem\tcursor.HEM\texecution\tMenu",
+        "hem\tcursor.HEM\texecution\tMessageWaitClose",
+        "win32\tkernel32/console\tWriteConsoleOutputW",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetModuleHandleA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/file\tWriteFile",
+        "win32\tkernel32/file/metadata\tGetFileSize",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/memory\tVirtualQuery",
+        "win32\tkernel32/misc\tCloseHandle"
+      ]
+    },
     "dosprog-crack": {
       "artifacts": [
         {

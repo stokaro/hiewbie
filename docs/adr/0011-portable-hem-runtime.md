@@ -71,13 +71,13 @@ may be deleted in the guest without granting deletion of a host file.
 A qualification record is evidence for an immutable SHA-256 artifact and one
 bounded scenario. Pairing with HIEW or the native helper is stated per
 workflow; missing original outputs use an explicit independent model.
-Twenty-eight public artifacts currently have such records. F11
+Twenty-nine public artifacts currently have such records. F11
 offers exact matches as **Qualified** and keeps other artifacts visible as
 **Unavailable** with a reason and #609. The headless report still calls an
 unknown validated artifact **Best effort**, with no parity or support claim.
 That artifact may run under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
-twenty-eight artifacts when the retrowin32 pin changes and compares
+twenty-nine artifacts when the retrowin32 pin changes and compares
 deterministic HEM and Win32 reached-operation traces. A newly reached operation
 that is already safe is qualification drift for developers to replay against the applicable
 versioned licensed-HIEW reference; it is
@@ -269,10 +269,10 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Twenty-eight exact public artifact identities now cover
-PeEntryPointHere 1.05, XorBlock 1.00, seventeen dosprog modules (GOTO 0.001a,
+authority. Twenty-nine exact public artifact identities now cover
+PeEntryPointHere 1.05, XorBlock 1.00, eighteen dosprog modules (GOTO 0.001a,
 BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00,
-PE_WIN9X 1.00, KBD_CYR 0.001a, BL_FILE 1.00, LOCATE 0.001a,
+PE_WIN9X 1.00, KBD_CYR 0.001a, CURSOR 0.001a, BL_FILE 1.00, LOCATE 0.001a,
 PE_TAIL 1.00, PE_TIME 1.00, PE_RWE 1.00,
 PE_TAILS 1.00, PE_HINTS 1.00, PE_OVL 1.00, and PE_ASLR 1.00), Kiewtai 0.5,
 HEM SDK Sample1 1.20 plus Sample2 1.01, Merces CopyAs 2.00 plus Hashes 2.00,
@@ -292,7 +292,11 @@ the general fork implementation, without a module-specific emulator shortcut.
 The [KBD_CYR hook replay](../evidence/hem/kbd-cyr-portable.md) uses an
 independently generated PE32 program image and the general fork's console
 input API. Its modified key records match the native helper; the licensed
-HIEW 8.63 Hex-edit run separately confirms the visible `A0` byte. The helper
+HIEW 8.63 Hex-edit run separately confirms the visible `A0` byte. The
+[CURSOR screen-hook replay](../evidence/hem/cursor-portable.md) passes bounded
+`CHAR_INFO` cells through the resident guest and matches three exact attribute
+spans reported by the native helper; licensed HIEW 8.63 separately shows the
+recolored row. The helper
 captures bounded text clipboard data as an owned protocol value instead of
 exposing the host clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
 Sample1 obtains Sample2's gate by short name and invokes it through the checked
@@ -301,8 +305,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. Apple
-Silicon CI downloads every digest-pinned artifact, runs all thirty-three scenarios
-covering the twenty-eight artifacts, and compares their HEM/Win32 traces. BL_FILE
+Silicon CI downloads every digest-pinned artifact, runs all thirty-four scenarios
+covering the twenty-nine artifacts, and compares their HEM/Win32 traces. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. PE_TAIL identifies
@@ -394,11 +398,11 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The [earlier corpus at `7c68dbaa`](https://github.com/stokaro/hiewbie/blob/b0e828fb/docs/hem-corpus-results.md)
-had twenty passing macOS arm64 variants, including
-dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_SPLIT, PE_WIN9X,
-PE_ASLR, PE_TIME, BLOCK, BL_MD5, MBYTES2, CRACK, BL_FILE, LOCATE, both CopyAs
-artifacts, Kiewtai 0.5, and the SDK Sample1/Sample2 provider pair. GOTO,
+The production [corpus records](../hem-corpus-results.md) have all 26 included
+variants passing on macOS arm64 and with x86-64 binaries under Rosetta 2 on
+Apple silicon; SECTOR is excluded. The [qualification record](../evidence/hem/portable-qualified-traces.json)
+binds 29 exact public artifacts and 34 behavioral scenarios to their digests,
+reached services, and resource profiles. GOTO,
 BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
 on the same generated input while leaving the source unchanged.
@@ -408,12 +412,9 @@ change to 1 and 4. Separate declined and read-only invocations leave the source 
 the following successful invocation publishes a reviewable copy. LOCATE now
 passes its generated-input corpus checks, including the saved offset and comment;
 its original run is also in the linked HIEW comparison record.
-The x86-64 corpus at `7c68dbaa` had the same 20 passing and six failing
-variants under Rosetta 2 on Apple silicon. In a separate x86-64 trace run
-at `699c55eb`, eleven digest-bound qualification profiles
-[replayed without trace drift](../evidence/hem/macos-x86_64-qualification.json)
-with x86-64 editor and child binaries. This is target-binary evidence,
-not an Intel Mac hardware result.
+The separate [macOS x86-64 record](../evidence/hem/corpus-results/macos-x86_64.json)
+uses x86-64 editor and child binaries under Rosetta 2. This is target-binary
+evidence, not an Intel Mac hardware result.
 The [MBYTES2 live clipboard replay](../evidence/hem/mbytes2-live-clipboard.md)
 reads the complete text while HIEW is running and matches the portable
 Byte-to-C result exactly on the same generated block. The earlier post-exit
@@ -429,8 +430,9 @@ output agreement for three operations, not a claim of full dialog parity. Kiewta
 the SDK pair match
 native-helper records that independently match licensed HIEW 8.63. CRACK writes
 the same three byte-difference rows as its native-helper and licensed-HIEW
-scenario through a bounded input copy and create-only output grant. The other
-corpus rows have their own results in the [generated report](../hem-corpus-results.md). A passed best-effort variant is
+scenario through a bounded input copy and create-only output grant. For other
+platforms, corpus rows remain untested or blocked with an explicit reason;
+SECTOR remains excluded. A passed best-effort variant is
 still not called **Qualified** until its exact reached-operation trace is
 reviewed and recorded.
 
@@ -557,13 +559,18 @@ generated fixture's `HeapReAlloc` path to the configured guest memory.
 
 ### Host matrix
 
-The table records the research and adapter checkpoints. The separate
-[per-variant matrix](../hem-corpus-results.md) at `98068305` has 25 of 26
-passes for each macOS architecture. The cursor row check failed on both.
-The earlier [corpus at `9a7dfef0`](https://github.com/stokaro/hiewbie/blob/710cd90f/docs/hem-corpus-results.md)
-had 22 of 26 passes on each. A trace profile can cover a different operation
-or input from a corpus check. See [F11 evidence](../evidence/extension-discovery.md)
-for the current split by frontend and helper.
+The table includes research and production checkpoints. Per-variant
+corpus results on both macOS targets advanced from
+[20 of 26 at `7c68dbaa`](https://github.com/stokaro/hiewbie/blob/b0e828fb/docs/hem-corpus-results.md)
+to [22 at `9a7dfef0`](https://github.com/stokaro/hiewbie/blob/710cd90f/docs/hem-corpus-results.md)
+and [25 at `98068305`](https://github.com/stokaro/hiewbie/blob/2786d041/docs/hem-corpus-results.md).
+The [CURSOR replay](../evidence/hem/cursor-portable.md) resolved the last
+failed row. The [generated matrix](../hem-corpus-results.md) at `5e01a543`
+reports 26 passes on each target. Count trace profiles separately. The
+x86-64 [11-profile record](../evidence/hem/macos-x86_64-qualification.json)
+at `699c55eb` and the [30-profile replay](https://github.com/stokaro/hiewbie/pull/748)
+are earlier checkpoints of the trace suite. See the [F11 comparison](../evidence/extension-discovery.md)
+for the scope of each frontend and helper.
 
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
@@ -571,7 +578,7 @@ for the current split by frontend and helper.
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child passed the 30 trace scenarios in [#748](https://github.com/stokaro/hiewbie/pull/748) under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
+| macOS x86-64 | The x86-64 editor and child passed all thirty-four qualification scenarios without trace drift; all 26 included public-corpus variants pass under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |

@@ -97,4 +97,16 @@ impl Program {
         let address = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
         Ok((address != 0 && address != self.original[0]).then_some(address))
     }
+
+    pub(crate) fn write_output_hook(&self, machine: &Machine) -> Result<Option<u32>, Error> {
+        let index = wire::HOOKABLE
+            .iter()
+            .position(|name| *name == "WriteConsoleOutputW")
+            .ok_or_else(|| Error::Lifecycle("WriteConsoleOutputW import is unavailable".into()))?;
+        let bytes = machine
+            .read_guest_bytes(self.base + SLOTS as u32 + (index as u32) * 4, 4)
+            .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        let address = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        Ok((address != 0 && address != self.original[index]).then_some(address))
+    }
 }
