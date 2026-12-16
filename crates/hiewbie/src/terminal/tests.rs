@@ -19,6 +19,8 @@ mod macho_signature;
 #[path = "../../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 
+#[path = "address_presentation_tests.rs"]
+mod address_presentation;
 #[path = "header_reference_tests.rs"]
 mod header_reference;
 #[path = "logical_section_tests.rs"]
