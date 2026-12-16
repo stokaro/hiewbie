@@ -53,7 +53,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31`, derived from the upstream revision
+`24c759f14e7c25ffb24bc3e6a78824d69d8ff795`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
@@ -66,6 +66,9 @@ output. These are generic interpreter changes in the reusable fork.
 It caps each decoded x86 basic block at 256 instructions so the machine's
 instruction and time limits can be checked between chunks, including when a
 guest enters zero-filled executable memory during teardown.
+It also validates cached decoded x86 blocks against current guest bytes before
+reuse, so an unpacker that changes its entry point is not reexecuted during
+`DLL_PROCESS_DETACH`.
 Its first changes add checked guest access and execution
 budgets, safe DLL callback lifecycle and reusable guest-packet operations,
 host-to-guest `_cdecl` calls while a checked host shim is suspended,

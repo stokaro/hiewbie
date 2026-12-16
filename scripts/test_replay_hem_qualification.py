@@ -57,6 +57,15 @@ class ReplayContractTests(unittest.TestCase):
             self.assertTrue(profile["artifacts"])
             self.assertIn(profile["resource_profile"], record["resource_profiles"])
 
+    def test_packed_pe_profiles_require_clean_teardown(self):
+        for profile in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints"):
+            for note in ("unload: the module did not unload in 5 seconds",
+                         "portable HEM module stopped during teardown: oob at 004270B4"):
+                with self.subTest(profile=profile, note=note):
+                    with self.assertRaisesRegex(ValueError, "did not unload cleanly"):
+                        replay.require_clean_teardown(profile, {"notes": [note]})
+            replay.require_clean_teardown(profile, {"notes": []})
+
     def test_pe_time_requires_the_paired_dialog_and_file_time(self):
         native = json.loads(replay.HELPER_RECORD.read_text())
         source = next(item for item in native["scenarios"] if item["name"] == "pe-time")
@@ -112,7 +121,7 @@ class ReplayContractTests(unittest.TestCase):
             }
             replay.validate(profile, report, folder)
             report["notes"] = ["unload: the module did not unload in 5 seconds"]
-            with self.assertRaisesRegex(ValueError, "generic unload timeout"):
+            with self.assertRaisesRegex(ValueError, "did not unload cleanly"):
                 replay.validate(profile, report, folder)
             report.pop("notes")
             expected[0x1C7] = 0xFE
@@ -179,7 +188,7 @@ class ReplayContractTests(unittest.TestCase):
             }
             replay.validate(profile, report, folder)
             report["notes"] = ["unload: the module did not unload in 5 seconds"]
-            with self.assertRaisesRegex(ValueError, "generic unload timeout"):
+            with self.assertRaisesRegex(ValueError, "did not unload cleanly"):
                 replay.validate(profile, report, folder)
             report.pop("notes")
             expected[0x86E] = 88

@@ -22,11 +22,13 @@ a revision-bound copy for review. An initial Escape and a read-only attempt
 leave the source unchanged and create no output. A fresh child then completes
 the successful invocation. Those paths contribute to the
 [reviewed reached-operation trace](portable-qualified-traces.json).
-The portable child currently reports a five-second unload timeout after these
-operations; [#711](https://github.com/stokaro/hiewbie/issues/711) tracks its
-cause and the user-visible delay separately from the checked edit result.
+The earlier portable child hit a five-second unload timeout after these
+operations; the bounded decoder made an underlying detach error visible.
+The [self-modifying-code follow-up](portable-self-modifying-714.md) checks
+clean unload after Escape, read-only denial, and the accepted edit.
 
-All eighteen profiles passed on macOS arm64 and with x86-64 editor and
-child-host binaries under Rosetta 2 on Apple silicon, with no reached-operation
-drift. Physical Intel Mac hardware, GNU/Linux, FreeBSD, and Windows ARM64
-remain untested for this portable scenario.
+The earlier eighteen-profile replay passed on macOS arm64 and with x86-64
+editor and child-host binaries under Rosetta 2 on Apple silicon, with no
+reached-operation drift. The later nineteen-profile replay passed on macOS
+arm64 with clean unload. Physical Intel Mac hardware, GNU/Linux, FreeBSD, and
+Windows ARM64 remain untested for this portable scenario.
