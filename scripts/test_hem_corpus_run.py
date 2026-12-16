@@ -34,6 +34,16 @@ def outcome(report=None, copy=None, meta=None, environment=None, files=None) -> 
 
 
 class InputSnapshotTests(unittest.TestCase):
+    def test_excluded_modules_are_not_required_for_portable_qualification(self):
+        excluded = {"id": "dosprog-sector", "support": "excluded", "files": [{"path": "SECTOR.HEM"}]}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            run, "manifest", return_value={"variants": [excluded]}
+        ):
+            self.assertEqual(run.prepared_variants(Path(folder)), {})
+            excluded["support"] = "included"
+            with self.assertRaisesRegex(SystemExit, "has no SECTOR.HEM"):
+                run.prepared_variants(Path(folder))
+
     def test_local_snapshot_records_modified_time_for_pe_time(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pe.exe"

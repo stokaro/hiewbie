@@ -750,9 +750,11 @@ def module_of(variant: dict) -> dict:
 
 
 def prepared_variants(cache: Path) -> dict[str, Path]:
-    """The folder of each prepared variant, after checking every file of it."""
+    """Verify every file of each included variant before any module runs."""
     folders = {}
     for variant in manifest()["variants"]:
+        if variant["support"] == "excluded":
+            continue
         folder = cache / "variants" / variant["id"]
         for entry in variant["files"]:
             path = folder / entry["path"]
