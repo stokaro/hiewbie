@@ -341,7 +341,16 @@ impl<S: ByteSource> Ui<S> {
             if context.mode.is_some_and(DecodeMode::is_x86) && ends_procedure(&row.instruction) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
-            let end = mnemonic_column + instruction.iter().map(Span::width).sum::<usize>();
+            // Keep operand labels, immediate comments and navigation ahead of
+            // optional CPU notes. Never leave a partial qualification on screen.
+            let mut end = mnemonic_column + instruction.iter().map(Span::width).sum::<usize>();
+            if let Some(note) = row.instruction.cpu_note
+                && end + 3 + note.comment.len() <= usize::from(body.width)
+            {
+                instruction.push(Span::raw(" ; "));
+                instruction.push(Span::styled(note.comment, BYTE_BODY.fg(Color::White)));
+                end += 3 + note.comment.len();
+            }
             self.mouse_map
                 .add(row_index, mnemonic_column..end, row.offset, None);
             spans.extend(instruction);
@@ -451,6 +460,7 @@ fn instruction_spans(
             return vec![Span::raw("#UD(64)")];
         }
         let state = match instruction.status {
+            DecodeStatus::Unknown if instruction.cpu_note.is_some() => "",
             DecodeStatus::Decoded => unreachable!(),
             DecodeStatus::Data => "",
             DecodeStatus::Unknown => "unknown: ",
@@ -620,7 +630,13 @@ fn instruction_spans(
             })
         })
     });
-    let (name, operands) = x87_stack_spelling(name, bytes).unwrap_or_else(|| match name {
+    let stack = if instruction.cpu_note.is_some() {
+        // The selected profile already supplies the exact stack operand.
+        None
+    } else {
+        x87_stack_spelling(name, bytes)
+    };
+    let (name, operands) = stack.unwrap_or_else(|| match name {
         "int3" => ("int", "3"),
         "int1" => ("#ICE1", ""),
         "ret" => operands
@@ -647,7 +663,7 @@ fn instruction_spans(
     let mut spans = vec![Span::styled(
         if operands.is_empty() {
             format!("{lock}{name}")
-        } else if layout.compact {
+        } else if layout.compact || instruction.cpu_note.is_some() {
             format!("{lock}{name} ")
         } else if mapped && instruction.direct_branch.is_some() {
             format!("{name:<12}")

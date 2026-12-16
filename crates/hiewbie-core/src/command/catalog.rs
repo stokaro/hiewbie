@@ -30,7 +30,7 @@ impl Argument for AnnotationText {
     }
 }
 use crate::ReferenceScope;
-use crate::instructions::ArmRevision;
+use crate::instructions::{ArmRevision, CpuProfile};
 
 /// The contract version of the machine-readable command catalog.
 pub const COMMAND_SCHEMA_VERSION: u32 = 1;
@@ -446,6 +446,10 @@ choices!(MarkColor, "mark-color", {
 choices!(ViewMode, "view-mode", {
     "text" => ViewMode::Text, "hex" => ViewMode::Hex, "code" => ViewMode::Code,
 });
+choices!(CpuProfile, "cpu-profile", {
+    "intel-x87" => CpuProfile::IntelX87, "intel-90672" => CpuProfile::Intel90672,
+    "x86-strict" => CpuProfile::X86Strict,
+});
 choices!(ArmRevision, "arm-revision", {
     "armv6" => ArmRevision::V6, "armv6t2" => ArmRevision::V6T2,
 });
@@ -729,6 +733,8 @@ command_catalog! {
         [index: usize => index] => Command::SelectSlice(index);
     Command::SetDecodeMode(mode) => "analysis.set-architecture", "Select an instruction architecture or restore automatic inference", Editor,
         [mode: Option<DecodeMode> => mode] => Command::SetDecodeMode(mode);
+    Command::SetCpuProfile(profile) => "analysis.set-cpu-profile", "Qualify Decode rows with a CPU profile or restore backend defaults", Editor,
+        [profile: Option<CpuProfile> => profile] => Command::SetCpuProfile(profile);
     Command::SetArmRevision(revision) => "analysis.set-arm-revision", "Select a qualified ARM integer profile or restore unrestricted decoding", Editor,
         [revision: Option<ArmRevision> => revision] => Command::SetArmRevision(revision);
     Command::SetEndian(order) => "analysis.set-endian", "Override instruction byte order or restore the declared order", Editor,

@@ -522,7 +522,17 @@ impl<S: ByteSource> Ui<S> {
             const STATUS_WIDTH: u16 = 58;
             let start = area.right() - STATUS_WIDTH;
             let version = concat!("hiewbie ", env!("CARGO_PKG_VERSION"));
-            let caption = self.device_label.unwrap_or(version);
+            let cpu_label;
+            let caption = if let Some(device) = self.device_label {
+                device
+            } else if self.editor.mode() == hiewbie_core::ViewMode::Code
+                && let Some(cpu) = self.editor.decode_context().cpu
+            {
+                cpu_label = format!("CPU {cpu}");
+                &cpu_label
+            } else {
+                version
+            };
             let direction = match self.editor.search_direction() {
                 hiewbie_core::SearchDirection::Forward => '↓',
                 hiewbie_core::SearchDirection::Backward => '↑',

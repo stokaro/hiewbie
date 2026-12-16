@@ -9,9 +9,10 @@ use crate::formats::{
     RelocatedValue, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch, arm32_span_fits,
-    decode_in_profile, decode_thumb_with_it, mapped_data, thumb_encoded_width, x86_flat_span_fits,
+    AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
+    DecodedInstruction, InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch,
+    arm32_span_fits, decode_in_profile, decode_thumb_with_it, mapped_data, thumb_encoded_width,
+    x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
@@ -41,6 +42,7 @@ pub struct DecodeContext {
     pub mode: Option<DecodeMode>,
     /// Instruction byte order. The executable retains its own data byte order.
     pub endian: Endian,
+    pub cpu: Option<CpuProfile>,
     pub arm_revision: Option<ArmRevision>,
     pub base: VirtualAddress,
     pub overridden: bool,
@@ -153,6 +155,7 @@ impl<T: Copy> BranchSlot<T> {
 pub(crate) struct Interpretation {
     pub mode: Option<DecodeMode>,
     pub endian: Option<Endian>,
+    pub cpu: Option<CpuProfile>,
     pub arm_revision: Option<ArmRevision>,
     pub base: Option<VirtualAddress>,
     pub raw: bool,
@@ -334,8 +337,13 @@ impl Analysis {
         InstructionProfile {
             mode,
             hiew_x86: self.hiew_x86,
+            cpu: self.cpu_for(mode),
             arm_revision: self.arm_revision_for(mode),
         }
+    }
+
+    fn cpu_for(&self, mode: DecodeMode) -> Option<CpuProfile> {
+        self.interpretation.cpu.filter(|_| mode.is_x86())
     }
 
     fn arm_revision_for(&self, mode: DecodeMode) -> Option<ArmRevision> {
@@ -1123,6 +1131,7 @@ impl Analysis {
         DecodeContext {
             mode,
             endian,
+            cpu: mode.and_then(|mode| self.cpu_for(mode)),
             arm_revision: mode.and_then(|mode| self.arm_revision_for(mode)),
             base: self
                 .interpretation
@@ -1131,6 +1140,7 @@ impl Analysis {
                 .unwrap_or_default(),
             overridden: self.interpretation.mode.is_some()
                 || self.interpretation.endian.is_some()
+                || mode.and_then(|mode| self.cpu_for(mode)).is_some()
                 || mode.and_then(|mode| self.arm_revision_for(mode)).is_some()
                 || self.interpretation.base.is_some()
                 || self.interpretation.dos_com

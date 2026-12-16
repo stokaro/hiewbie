@@ -28,7 +28,7 @@ use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     StructureRef, VirtualAddress,
 };
-use crate::instructions::{AddressOperand, ArmRevision, DecodeMode};
+use crate::instructions::{AddressOperand, ArmRevision, CpuProfile, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
@@ -338,6 +338,7 @@ pub enum Command {
     GotoStructureRecord(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
+    SetCpuProfile(Option<CpuProfile>),
     SetArmRevision(Option<ArmRevision>),
     SetEndian(Option<Endian>),
     SetRawBase(VirtualAddress),
@@ -909,6 +910,12 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub const fn decode_mode_override(&self) -> Option<DecodeMode> {
         self.analysis.interpretation.mode
+    }
+
+    /// Retained while another ISA is selected. DecodeContext reports only active profiles.
+    #[must_use]
+    pub const fn cpu_profile_override(&self) -> Option<CpuProfile> {
+        self.analysis.interpretation.cpu
     }
 
     /// Explicit ARM revision profile, kept across ARM/Thumb state exchanges.
@@ -1483,6 +1490,7 @@ impl<S: ByteSource> Editor<S> {
                 },
                 mode,
                 endian: context.endian,
+                cpu: context.cpu,
                 arm_revision: context.arm_revision,
                 mappings,
                 data,
@@ -2575,6 +2583,7 @@ impl<S: ByteSource> Editor<S> {
             && matches!(
                 command,
                 Command::SetDecodeMode(_)
+                    | Command::SetCpuProfile(_)
                     | Command::SetArmRevision(_)
                     | Command::SetEndian(_)
                     | Command::SetRawBase(_)
@@ -3242,6 +3251,12 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.symbol_mode = None;
                 self.analysis.reset_code_window();
+            }
+            Command::SetCpuProfile(cpu) => {
+                if self.analysis.interpretation.cpu != cpu {
+                    self.analysis.interpretation.cpu = cpu;
+                    self.analysis.reset_code_window();
+                }
             }
             Command::SetArmRevision(revision) => {
                 if self.analysis.interpretation.arm_revision != revision {

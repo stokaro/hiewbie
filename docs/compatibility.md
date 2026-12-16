@@ -281,6 +281,9 @@ table does not imply that a selected backend implements every extension.
   For HIEW x86 LOCK rows, preserve the observed byte boundary for Decode and
   aligned reference search. Display spellings for invalid encodings carry no
   branch or operand reference metadata.
+  An optional [CPU profile](cpu-encodings.md) qualifies complete x86 rows
+  with source-backed comments. Reserved forms without a qualified interpretation
+  keep their full row as unknown and carry no branch or reference metadata.
   The HIEW profile also shares the observed x87 WAIT and rejected-selector
   boundaries between Decode and aligned reference search.
   AVX vector-zeroing and MXCSR rejection rows use the same observed

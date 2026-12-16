@@ -1,7 +1,7 @@
 //! Checked interpretation, view, and position for explicit command-line files.
 
 use hiewbie_core::formats::{Endian, VirtualAddress};
-use hiewbie_core::instructions::{ArmRevision, DecodeMode};
+use hiewbie_core::instructions::{ArmRevision, CpuProfile, DecodeMode};
 use hiewbie_core::{ByteSource, Command, Editor, FileOffset, ViewMode};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -14,6 +14,7 @@ pub(crate) struct FileStartup {
     pub(crate) raw_decode_default: Option<DecodeMode>,
     pub(crate) restore_from_state: bool,
     pub(crate) repeat_defaults: bool,
+    pub(crate) cpu: Option<CpuProfile>,
     pub(crate) arm_revision: Option<ArmRevision>,
     pub(crate) endian: Option<Endian>,
     pub(crate) base: Option<VirtualAddress>,
@@ -101,6 +102,7 @@ impl FileStartup {
             self.dos_com.then_some(Command::SetDosCom(true)),
             self.architecture
                 .map(|mode| Command::SetDecodeMode(Some(mode))),
+            self.cpu.map(|cpu| Command::SetCpuProfile(Some(cpu))),
             self.arm_revision
                 .map(|revision| Command::SetArmRevision(Some(revision))),
             self.endian.map(|endian| Command::SetEndian(Some(endian))),

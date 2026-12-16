@@ -13,6 +13,7 @@ use super::{
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 use crate::{Error, FileOffset};
 
+mod catalog;
 mod hiew;
 
 impl FormatterOutput for TextBuffer {
@@ -343,6 +344,9 @@ pub(super) fn decode(
     }
     result.x86_displacement_bytes = constants.displacement_size();
     result.x86_immediate_bytes = constants.immediate_size();
+    if let Some(cpu) = profile.cpu {
+        catalog::qualify(&mut result, mode, cpu);
+    }
     result
 }
 

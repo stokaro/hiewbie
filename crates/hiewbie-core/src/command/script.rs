@@ -95,6 +95,9 @@ impl InitialState {
         if let Some(revision) = interpretation.arm_revision {
             push(Command::SetArmRevision(Some(revision)))?;
         }
+        if let Some(cpu) = interpretation.cpu {
+            push(Command::SetCpuProfile(Some(cpu)))?;
+        }
         if let Some(endian) = interpretation.endian {
             push(Command::SetEndian(Some(endian)))?;
         }
@@ -160,9 +163,10 @@ impl InitialState {
                 Command::SetRawBase(_) | Command::SetDosCom(true) | Command::SetRaw(true) => 1,
                 Command::SetDecodeMode(Some(_)) => 2,
                 Command::SetArmRevision(Some(_)) => 3,
-                Command::SetEndian(Some(_)) => 4,
-                Command::SetDisplayBase(_) => 5,
-                Command::ToggleFileOffsets => 6,
+                Command::SetCpuProfile(Some(_)) => 4,
+                Command::SetEndian(Some(_)) => 5,
+                Command::SetDisplayBase(_) => 6,
+                Command::ToggleFileOffsets => 7,
                 _ => {
                     return Err(format!(
                         "initial context command {} ({}) is not a setup command",
@@ -567,6 +571,7 @@ mod tests {
             Command::SetRawBase(VirtualAddress::new(0x1000)),
             Command::SetDecodeMode(Some(DecodeMode::Arm)),
             Command::SetArmRevision(Some(ArmRevision::V6T2)),
+            Command::SetCpuProfile(Some(crate::instructions::CpuProfile::IntelX87)),
             Command::SetEndian(Some(Endian::Big)),
             Command::SetDisplayBase(DisplayBaseRequest::Subtract(0x10)),
             Command::SetMode(ViewMode::Code),
@@ -593,6 +598,7 @@ mod tests {
                 "analysis.set-raw-base",
                 "analysis.set-architecture",
                 "analysis.set-arm-revision",
+                "analysis.set-cpu-profile",
                 "analysis.set-endian",
                 "view.set-display-base",
                 "view.set-mode",
@@ -607,6 +613,11 @@ mod tests {
         assert_eq!(replay.cursor(), FileOffset::new(2));
         assert_eq!(replay.decode_mode_override(), Some(DecodeMode::Arm));
         assert_eq!(replay.arm_revision_override(), Some(ArmRevision::V6T2));
+        assert_eq!(
+            replay.cpu_profile_override(),
+            Some(crate::instructions::CpuProfile::IntelX87)
+        );
+        assert_eq!(replay.decode_context().cpu, None);
         assert_eq!(replay.endian_override(), Some(Endian::Big));
         assert_eq!(replay.decode_context().base, VirtualAddress::new(0x1000));
         assert!(replay.decode_context().raw);

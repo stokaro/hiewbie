@@ -33,7 +33,7 @@ use std::process::ExitCode;
 use hiewbie::file::{DeviceOpenMode, FileSource, Recovery, RecoveryState};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::instructions::{AddressOperand, ArmRevision};
+use hiewbie_core::instructions::{AddressOperand, ArmRevision, CPU_CATALOG_VERSION, CpuProfile};
 use hiewbie_core::symbols::SymbolKind;
 use hiewbie_core::{ByteSource, Document, Editor, FileOffset, ViewMode, parse_virtual_address};
 
@@ -116,6 +116,7 @@ Options:
       --mode MODE     Start in text, hex, or decode (also code) when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
       --arch MODE     auto, 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64
+      --cpu PROFILE   Qualify x86 Decode: intel-x87, intel-90672, or x86-strict
       --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
@@ -311,6 +312,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut mode = None;
     let mut legacy_start = None;
     let mut architecture = None;
+    let mut cpu = None;
     let mut arm_revision = None;
     let mut endian = None;
     let mut base = None;
@@ -810,6 +812,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--mode"
                         | "--arch"
                         | "--endian"
+                        | "--cpu"
                         | "--arm-revision"
                         | "--base"
                         | "--slice"
@@ -855,6 +858,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 )
                             };
                             set_once(&mut architecture, mode, flag)?;
+                        }
+                        "--cpu" => {
+                            let profile = value
+                                .parse::<CpuProfile>()
+                                .map_err(|error| format!("--cpu: {error}"))?;
+                            set_once(&mut cpu, profile, flag)?;
                         }
                         "--arm-revision" => {
                             let revision = value
@@ -997,6 +1006,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || position_requested
             || architecture.is_some()
             || endian.is_some()
+            || cpu.is_some()
             || arm_revision.is_some()
             || base.is_some()
             || raw
@@ -1027,6 +1037,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || position_requested
             || architecture.is_some()
             || endian.is_some()
+            || cpu.is_some()
             || arm_revision.is_some()
             || base.is_some()
             || raw
@@ -1129,6 +1140,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || output.is_some()
             || architecture.is_some()
             || endian.is_some()
+            || cpu.is_some()
             || arm_revision.is_some()
             || raw
             || dos_com
@@ -1226,6 +1238,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if mode_requested && output.is_some() && !matches!(output, Some(OutputMode::Hem(_))) {
         return Err("--mode and /O startup options apply to interactive viewing".into());
     }
+    if cpu.is_some()
+        && (arm_revision.is_some() || architecture.flatten().is_some_and(|mode| !mode.is_x86()))
+    {
+        return Err("--cpu applies to x86 Decode".into());
+    }
     if arm_revision.is_some()
         && architecture
             .flatten()
@@ -1246,6 +1263,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || position_requested
             || architecture.is_some()
             || endian.is_some()
+            || cpu.is_some()
             || arm_revision.is_some()
             || base.is_some()
             || raw
@@ -1295,6 +1313,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             raw_decode_default: None,
             restore_from_state: false,
             repeat_defaults: false,
+            cpu,
             arm_revision,
             endian,
             base,
@@ -1908,6 +1927,9 @@ fn write_disassembly<S: ByteSource>(
         .code_rows(MAX_DISASSEMBLY_ROWS)
         .map_err(io::Error::other)?;
     let context = editor.decode_context();
+    if editor.cpu_profile_override().is_some() && context.cpu.is_none() {
+        return Err(io::Error::other("--cpu applies to x86 Decode"));
+    }
     if editor.arm_revision_override().is_some() && context.arm_revision.is_none() {
         return Err(io::Error::other("--arm-revision applies to ARM and Thumb"));
     }
@@ -1926,6 +1948,9 @@ fn write_disassembly<S: ByteSource>(
             ""
         }
     )?;
+    if let Some(cpu) = context.cpu {
+        writeln!(output, "CPU: {cpu} (catalog v{CPU_CATALOG_VERSION})")?;
+    }
     if let Some(revision) = context.arm_revision {
         writeln!(output, "ARM revision: {revision} (qualified integer forms)")?;
     }
@@ -1982,7 +2007,7 @@ fn write_disassembly<S: ByteSource>(
         write!(
             output,
             "  {}",
-            terminal::escaped_text(&row.instruction.text)
+            terminal::escaped_text(&row.instruction.display_text())
         )?;
         if let Some(row_mode) = row.mode.filter(|&row_mode| row_mode != mode) {
             write!(output, " ; {row_mode}")?;

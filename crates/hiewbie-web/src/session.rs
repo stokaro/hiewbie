@@ -719,6 +719,9 @@ impl ReferencePage {
             "BE"
         };
         let mut profile = query.source_profile_label();
+        if let Some(cpu) = query.cpu {
+            profile.push_str(&format!(" {cpu}"));
+        }
         if let Some(revision) = query
             .arm_revision
             .filter(|_| !query.source_modes().is_empty())
@@ -1183,6 +1186,7 @@ struct AnalysisFrame {
     profile: String,
     profile_overridden: bool,
     profile_mode: Option<String>,
+    cpu_profile: Option<String>,
     arm_revision: Option<String>,
     instruction_order: Option<String>,
     raw: bool,
@@ -4574,12 +4578,20 @@ impl<S: ByteSource> Session<S> {
 
         let token = self.analysis_token();
         let context = self.editor.decode_context();
-        let profile = context.mode.map_or_else(String::new, |mode| {
+        let mut profile = context.mode.map_or_else(String::new, |mode| {
             context
                 .arm_revision
                 .map_or_else(|| mode.to_string(), |revision| format!("{mode} {revision}"))
         });
+        let cpu_profile = self
+            .editor
+            .cpu_profile_override()
+            .map(|cpu| cpu.to_string());
+        if let Some(cpu) = context.cpu {
+            profile.push_str(&format!(" {cpu}"));
+        }
         let profile_overridden = self.editor.decode_mode_override().is_some()
+            || context.cpu.is_some()
             || self.editor.arm_revision_override().is_some()
             || self.editor.endian_override().is_some();
         let profile_mode = self
@@ -4610,6 +4622,7 @@ impl<S: ByteSource> Session<S> {
                 profile,
                 profile_overridden,
                 profile_mode,
+                cpu_profile,
                 arm_revision,
                 instruction_order,
                 raw: true,
@@ -4744,6 +4757,7 @@ impl<S: ByteSource> Session<S> {
             profile,
             profile_overridden,
             profile_mode,
+            cpu_profile,
             arm_revision,
             instruction_order,
             raw: false,
@@ -4775,6 +4789,11 @@ impl<S: ByteSource> Session<S> {
             .decode_mode_override()
             .map(|value| value.to_string())
             .unwrap_or_default();
+        let cpu = self
+            .editor
+            .cpu_profile_override()
+            .map(|cpu| cpu.to_string())
+            .unwrap_or_default();
         let revision = self
             .editor
             .arm_revision_override()
@@ -4786,10 +4805,10 @@ impl<S: ByteSource> Session<S> {
             .map(|value| value.to_string())
             .unwrap_or_default();
         self.editor.executable().map_or_else(
-            || format!("{generation}|raw|{mode}|{revision}|{order}"),
+            || format!("{generation}|raw|{mode}|{revision}|{cpu}|{order}"),
             |image| {
                 format!(
-                    "{generation}|{}|{}|{}|{:?}|{mode}|{revision}|{order}|{}",
+                    "{generation}|{}|{}|{}|{:?}|{mode}|{revision}|{cpu}|{order}|{}",
                     image.format,
                     image.slice.offset.get(),
                     image.slice.len,
@@ -5319,6 +5338,7 @@ impl<S: ByteSource> Session<S> {
                 self.analysis_resource_return = false;
             }
             Command::SetDecodeMode(_)
+            | Command::SetCpuProfile(_)
             | Command::SetArmRevision(_)
             | Command::SetEndian(_)
             | Command::SelectSlice(_) => {
@@ -5417,11 +5437,14 @@ impl<S: ByteSource> Session<S> {
             }
         };
         let context = self.editor.decode_context();
-        let profile = match (context.mode, context.arm_revision) {
+        let mut profile = match (context.mode, context.arm_revision) {
             (Some(mode), Some(revision)) => format!("{mode} {revision}"),
             (Some(mode), None) => mode.to_string(),
             (None, _) => String::new(),
         };
+        if let Some(cpu) = context.cpu {
+            profile.push_str(&format!(" {cpu}"));
+        }
         let strings = self.strings_frame();
         let logical = self.logical_frame();
         let text = self.text_frame();
@@ -5904,16 +5927,11 @@ impl<S: ByteSource> Session<S> {
                     self.annotation_style(row.offset).unwrap_or(Style::Plain)
                 };
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
-                vec![
-                    cell(
-                        format!(
-                            " {address}: {bytes:<16} {label}  {context}{}",
-                            instruction.text
-                        ),
-                        style,
-                    )
-                    .at(row.offset.get(), PointerColumn::Byte),
-                ]
+                let line = format!(
+                    " {address}: {bytes:<16} {label}  {context}{}",
+                    instruction.display_text()
+                );
+                vec![cell(line, style).at(row.offset.get(), PointerColumn::Byte)]
             })
             .collect();
         Ok((lines, branches))
@@ -10336,6 +10354,57 @@ mod tests {
         );
         assert!(!known.lines[1].iter().any(|cell| cell.text.contains("IT?")));
         assert!(!known.dirty);
+    }
+
+    #[test]
+    fn cpu_catalog_keeps_browser_rows_and_profile_controls_in_sync() {
+        let mut session = Session::new(MemorySource::new(vec![0xdc, 0xd1, 0xd9, 0x30, 0xdf]));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-16"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"inspect","visible":true}"#);
+        let token = session.frame().analysis.unwrap().token;
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"intel-x87"}}"#,
+        );
+        let frame = session.frame();
+        let panel = frame.analysis.unwrap();
+        assert_ne!(panel.token, token);
+        assert_eq!(frame.profile, "x86-16 intel-x87");
+        assert_eq!(panel.cpu_profile.as_deref(), Some("intel-x87"));
+        assert!(
+            frame.lines[0][1]
+                .text
+                .contains("fcom st(1) ; Intel reserved alias")
+        );
+        assert!(
+            frame.lines[2][1]
+                .text
+                .contains("db 0xdf ; truncated instruction")
+        );
+        assert!(frame.branches.is_empty());
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"intel-90672"}}"#,
+        );
+        let frame = session.frame();
+        assert!(
+            frame.lines[0][1]
+                .text
+                .contains("db 0xdc, 0xd1 ; reserved x87")
+        );
+        assert!(frame.lines[1][1].text.contains(" ; real/v86 FDP risk"));
+        assert!(!frame.dirty);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":null}}"#,
+        );
+        let frame = session.frame();
+        assert_eq!(frame.profile, "x86-16");
+        assert!(!frame.lines[0][1].text.contains(" ; "));
     }
 
     #[test]

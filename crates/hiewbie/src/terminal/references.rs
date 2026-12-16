@@ -167,6 +167,9 @@ impl ReferenceBrowser {
             hiewbie_core::formats::Endian::Big => "BE",
         };
         let mut profile = query.source_profile_label();
+        if let Some(cpu) = query.cpu {
+            profile.push_str(&format!(" {cpu}"));
+        }
         if let Some(revision) = query
             .arm_revision
             .filter(|_| !query.source_modes().is_empty())

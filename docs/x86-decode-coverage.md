@@ -140,8 +140,9 @@ retains the historical `fnsetpm` interpretation.
 HIEW uses short `w`, `d`, `q`, and `t` width labels for the applicable memory
 operands, omits implicit stack operands where observed, and shows both
 registers for the sampled stack-pop arithmetic. Names such as `fstp1` and
-`fcomp5` describe the observed HIEW spelling of alternate encodings. CPU
-model applicability and quirks are tracked in [#181](https://github.com/stokaro/hiewbie/issues/181).
+`fcomp5` describe the observed HIEW spelling of alternate encodings. The
+[opt-in CPU catalog](cpu-encodings.md) independently qualifies reserved
+interpretations and errata for [#181](https://github.com/stokaro/hiewbie/issues/181).
 
 The [WAIT corpus](../tests/fixtures/x87-wait-hiew-8.63.tsv) captures 54 rows
 in the three x86 views of licensed HIEW 8.63 at 100×58 on the Windows console.

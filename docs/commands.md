@@ -64,6 +64,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
+| `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672` or `x86-strict` for x86 Decode. Use `null` to restore the backend default. |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
 | `view.open-display-base` | None | Request the Base prompt in Hex or Code view |
 | `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
@@ -328,7 +329,7 @@ same schema as `--replay-commands`.
 A recording carries the starting mode, file offset, file length, and a SHA-256
 sample of the first 64 bytes and up to 64 bytes around the starting offset.
 It also carries an allowlisted setup sequence for an explicit universal image,
-raw or DOS COM interpretation, raw base, architecture and ARM revision
+raw or DOS COM interpretation, raw base, architecture, CPU profile and ARM revision
 overrides, instruction endian, display base, and file-offset presentation.
 Playback resolves the complete sequence and checks the target before applying
 any setup command. A recording cannot start from a transient symbol-selected
@@ -541,7 +542,7 @@ opened at an explicit offset, its entry point, or its end begins with empty
 return history. Duplicate positions are coalesced. Ordinary movement and
 failed or canceled jumps leave the cycle intact. Byte changes, saving or
 replacing the document, and selecting a container member invalidate earlier
-positions. Explicit changes to the architecture, ARM revision, instruction byte
+positions. Explicit changes to the architecture, CPU profile, ARM revision, instruction byte
 order, raw mode, or raw base retire recorded branch, operand, and F6
 reference positions. Goto and byte search retain their own return positions.
 Numbered bookmarks and byte search continuation stay independent.
@@ -2318,14 +2319,20 @@ the Thumb state bit.
 [PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types) ·
 [Windows on ARM calling conventions](https://learn.microsoft.com/en-us/cpp/build/overview-of-arm-abi-conventions#instruction-set).
 
-Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
-architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and
+Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–7 choose automatic
+architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or 2A03. Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
 unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
 interpretation, and V opens the raw base field. Enter applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
 can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code.
+C immediately cycles the [x86 CPU profile](cpu-encodings.md) through
+Intel x87 compatibility, Intel signature 90672, strict reserved encodings
+and off. Esc closes the picker without applying the highlighted architecture.
+Use `--cpu intel-x87`, `--cpu intel-90672` or `--cpu x86-strict` at startup.
+CPU comments follow operands, immediate comments, symbols and navigation.
+The native viewport omits a note that would only fit in part.
 F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
 An explicit big-endian override is supported for ARM and Thumb. For x86 and
 AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses

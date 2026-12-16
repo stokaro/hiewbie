@@ -10217,6 +10217,30 @@ def arm_thumb_mode_exchange(binary: Path, directory: Path) -> None:
         session.expect_file(data, mtime_ns=mtime)
 
 
+def x87_cpu_profile(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "cpu.bin"
+    data = bytes.fromhex("DFC3 D930 EB00 C3 DF")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode CPU profiles",
+                    editor_options=("--mode", "code", "--arch", "x86-16")) as session:
+        session.send(b"\x01", "Open the decoder choices")
+        session.send(b"c1\r", "Enable Intel x87 with x86-16")
+        session.wait_for_screen("ffreep st(3) ; Intel free + pop", "Missing reserved x87 note")
+        session.send(b"1", "Follow the next jump")
+        target = session.wait_for_screen("00000006", "The target byte was lost")
+        if "00000006" not in target.lines()[0]:
+            session.fail("The jump did not move the cursor to byte 6")
+        session.send(b"0", "Return to the annotated instruction")
+        session.send(b"\x01c1\r", "Select Alder Lake with x86-16")
+        session.wait_for_screen(" ; real/v86 FDP risk", "Missing conditional store note")
+        session.wait_for_screen("db 0xdf, 0xc3 ; reserved x87", "Unverified meaning leaked")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
 def arm_revision_profile(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "thumb-revision.bin"
@@ -11106,6 +11130,8 @@ def main() -> int:
             print("PASS: Thumb IT conditions, mixed instruction widths, and unknown-context reporting")
             arm_thumb_mode_exchange(binary, root / "arm-thumb-exchange")
             print("PASS: ARM to Thumb exchange anchors the destination viewport and restores the origin")
+            x87_cpu_profile(binary, root / "x87-cpu")
+            print("PASS: x87 CPU notes, reserved fallback, navigation and unchanged bytes")
             arm_revision_profile(binary, root / "arm-revision")
             print("PASS: Decode selects ARMv6 or ARMv6T2 and displays its active revision")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
