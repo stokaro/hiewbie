@@ -1249,7 +1249,16 @@ const XOR_AT_CURSOR: Entry = function(
 );
 const EDIT_XOR_PATTERN: Entry = function("Ctrl-F8", "XorStr", "Enter or replace the XOR pattern");
 const UPDATE: Entry = function("F9", "Update", "Commit pending bytes (also Ctrl-S)");
-const SAVE_COPY: Entry = key("Alt-S", "Save a recovery copy to a new path");
+const SAVE_COPY: Entry = key(
+    "Alt-S",
+    if cfg!(windows) {
+        "New copy. F9 can lose hidden audit entries"
+    } else if cfg!(target_os = "freebsd") {
+        "New copy. F9 can lose hidden system xattrs"
+    } else {
+        "Save a recovery copy to a new path"
+    },
+);
 const TRUNCATE: Entry = function("F10", "Trunc", "Stage shortening the file at the cursor");
 const CRYPT_SETTINGS: Entry = function(
     "Ctrl-F7",

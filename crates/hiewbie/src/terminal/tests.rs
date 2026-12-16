@@ -3117,6 +3117,41 @@ fn paste_in_document_help_panels_preserves_the_pending_hex_digit() {
 }
 
 #[test]
+fn edit_help_explains_the_copy_alternative_without_touching_the_draft() {
+    let hint = if cfg!(windows) {
+        "F9 can lose hidden audit entries"
+    } else if cfg!(target_os = "freebsd") {
+        "F9 can lose hidden system xattrs"
+    } else {
+        "Save a recovery copy to a new path"
+    };
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(&[0x90; 32]);
+        ui.dispatch(Command::SetMode(mode));
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "41");
+        let before = bytes(&mut ui);
+        assert_eq!(before[0], 0x41);
+        assert!(ui.editor.document().is_dirty());
+        let generation = ui.editor.document().generation();
+        key(&mut ui, KeyCode::F(1));
+        for (width, height) in [(80, 25), (100, 35)] {
+            let frame = screen(&mut ui, width, height);
+            assert!(
+                frame
+                    .lines()
+                    .any(|line| line.contains("Alt-S") && line.contains(hint)),
+                "{frame}"
+            );
+        }
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.document().generation(), generation);
+        assert_eq!(bytes(&mut ui), before);
+        assert!(ui.editor.is_editing() && ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn code_help_keeps_distinct_view_and_edit_entries_on_wide_consoles() {
     let mut ui = ui(&[0x90; 64]);
     ui.dispatch(Command::SetMode(ViewMode::Code));
