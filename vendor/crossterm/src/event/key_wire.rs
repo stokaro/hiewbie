@@ -30,8 +30,10 @@ pub fn track_key_wire<T>(read: impl FnOnce() -> T) -> T {
 /// Only mark rejected CSI or SS3 key sequences. Do not copy their payload
 /// or treat private terminal status replies as shortcuts.
 pub fn unsupported_vt_key(bytes: &[u8]) -> bool {
-    matches!(bytes, [0x1b, b'[' | b'O', b'0'..=b'9' | b';' | b'@'..=b'~', ..])
-        && matches!(bytes.last(), Some(b'@'..=b'~'))
+    matches!(
+        bytes,
+        [0x1b, b'[' | b'O', b'0'..=b'9' | b';' | b'@'..=b'~', ..]
+    ) && matches!(bytes.last(), Some(b'@'..=b'~'))
 }
 
 #[cfg(unix)]

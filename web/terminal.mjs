@@ -4863,34 +4863,21 @@ function saveScreen() {
 
 const browserCommandActions = new Map([
     ["open-file", chooseFile],
-    ["download-copy", startExport],
     ["download-screen", saveScreen],
     ["assembler", assemble],
     ["integer", chooseInteger],
     ["character", showTextCharacter],
     ["structural", showStructural],
     ["block-transfer", showBlockOperations],
-    ["block-import", showBlockImport],
-    ["block-export", startRawBlockExport],
     ["patches", showPatches],
     ["checksum", showChecksum],
     ["strings", showStrings],
     ["extensions", showExtensions],
     ["help", showHelp],
-    ["search", search],
     ["file-set-search", () => showFileSetSearch(false)],
     ["file-set-replace", () => showFileSetSearch(true)],
-    ["repeat-search", repeatSearch],
-    ["reverse-search", reverseSearch],
-    ["different-byte-search", findDifferentByte],
     ["calculator", showCalculator],
-    ["text-options", showTextOptions],
-    ["analysis", showAnalysis],
-    ["offset-table", showOffsetTable],
-    ["display-base", showDisplayBase],
     ["goto", goto],
-    ["copy-address", copyAddress],
-    ["macro", showMacro],
     ["file-sessions", showFileSessions],
     ["next-session", () => cycleSession(1)],
     ["previous-session", () => cycleSession(-1)],
@@ -4969,7 +4956,7 @@ function getBrowserActions() {
         action("block.import", "Import block", "Edit", showBlockImport,
             viewing && binary, binaryReason, "Review a local file range before staging it.", "Ctrl+F2"),
         action("block.export", "Download raw block", "File", startRawBlockExport,
-            viewing && selected, blockReason, "Prepare a separate download of the selected bytes.", "F2"),
+            viewing && selected, !viewing ? viewReason : blockReason, "Prepare a separate download of the selected bytes.", "F2"),
         action("block.copy", "Copy selected block", "Edit", () => showBlockTransfer("copy"),
             selected, blockReason, "Choose a destination and Insert or Overwrite placement."),
         action("block.move", "Move selected block", "Edit", () => showBlockTransfer("move"),
@@ -5014,7 +5001,7 @@ function getBrowserActions() {
         action("navigate.open-goto", "Go to offset", "Navigate", goto,
             available, waiting, "Enter a file offset, relative offset, or mapped address.", "", ["goto", "jump", "address"]),
         action("navigate.copy-address", "Copy current address", "Navigate", copyAddress,
-            viewing && Boolean(frame.address_copy), viewReason,
+            viewing && Boolean(frame.address_copy), !viewing ? viewReason : "No address is available to copy.",
             "Copy the displayed file, mapped, or Base address without leading whitespace.", "$", ["clipboard", "address"]),
         action("navigate.first-byte", "Go to first byte", "Navigate", () => navigateBoundary(false),
             available, waiting, "Move to the beginning of the document.", "⌘↑ / Ctrl+Home"),
@@ -5145,10 +5132,32 @@ function showActionPalette(group = "All") {
     dialogForm.onsubmit = (event) => event.preventDefault();
 }
 
+// These catalog entries open the same local actions as the palette. Some
+// native commands share a single browser chooser for the entire family.
+const catalogActions = new Map([
+    ["macro", "macro.play"],
+    ["search", "search.open"],
+    ["repeat-search", "search.repeat"],
+    ["reverse-search", "search.reverse-direction"],
+    ["different-byte-search", "search.different-byte"],
+    ["analysis", "analysis.open-header"],
+    ["text-options", "text.options"],
+    ["copy-address", "navigate.copy-address"],
+    ["offset-table", "navigate.offset-table"],
+    ["display-base", "view.open-display-base"],
+    ["block-import", "block.import"],
+    ["block-export", "block.export"],
+    ["download-copy", "file.save-copy"],
+]);
+
 function commandRestriction(command) {
     if (command.browser === "unsupported") return command.reason;
     if (command.browser === "extension") return command.unavailable ?? "";
-    if (command.browser === "download-copy" && !frame.editing) return "Enter edit mode first.";
+    const actionId = catalogActions.get(command.browser);
+    if (actionId) {
+        const action = getBrowserActions().find((item) => item.id === actionId);
+        return action?.reason ?? "This action is no longer available.";
+    }
     if (command.browser === "assembler" && (!frame.editing || frame.mode !== "Decode")) {
         return "The assembler requires Decode edit mode.";
     }
@@ -5364,6 +5373,14 @@ function showCommands() {
                 if (command.id === "annotations.open") showAnnotationList(next.annotations);
                 else showAnnotationEditor(command.id === "annotations.open-color" ? "color" : args.kind);
             }
+        } else if (selected.browser === "analysis" && selected.id !== "analysis.open-header") {
+            // Profile choices must stay accessible even with an active format reader.
+            closePanelStack();
+            showAnalysis();
+        } else if (catalogActions.has(selected.browser)) {
+            const id = catalogActions.get(selected.browser);
+            closePanelStack();
+            executeBrowserAction(id);
         } else {
             const action = browserCommandActions.get(selected.browser);
             if (action) {
