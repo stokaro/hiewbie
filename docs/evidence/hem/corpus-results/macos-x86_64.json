@@ -2,17 +2,17 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "7c68dbaa69b30948df0b09bf1427f69f9f6a3ce6",
+  "source_commit": "ed82709500f1349526094fe95ff42f43ba786e24",
   "backend": {
     "id": "macos-x86_64",
     "title": "macOS x86-64",
     "description": "hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime"
   },
   "environment": {
-    "os": "Darwin 27.2.0, x86_64",
+    "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "47bd0bfc42009094ba4cccad2a43107741b253e7c96cc6c4c6513f258e3183b0"
+      "hiewbie": "f548b87bf83daccef7fe88fd25bf18c230742c7b1c867f4c0febea9976e5f781"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -20,8 +20,7 @@
     "import_hints": {
       "ExitProcess": 28,
       "GetModuleHandleA": 87
-    },
-    "execution": "Rosetta 2 on Apple silicon"
+    }
   },
   "manifest_sha256": "94fd0c9884104cbaf25477876fc36664e8ee5c5696284bb9432954dd0346ddb6",
   "inputs": {
@@ -1847,7 +1846,7 @@
     {
       "id": "dosprog-cursor",
       "plugin": "cursor",
-      "status": "failed",
+      "status": "blocked",
       "stages": [
         {
           "stage": 1,
@@ -1864,26 +1863,26 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "failed",
-          "detail": "hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "CURSOR 2.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "blocked",
+          "detail": "Unsupported version of HIEW32.EXE ..."
         },
         {
           "stage": 7,
@@ -1902,14 +1901,30 @@
             "1"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: cannot load HEM module: cursor.HEM during initialization: DLL process-attach entry point returned false",
+          "exit_code": 0,
+          "result": -1,
+          "error": "Unsupported version of HIEW32.EXE ...",
           "exchanges": [],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": false,
+              "detail": "result -1, error 'Unsupported version of HIEW32.EXE ...'"
+            },
+            {
+              "name": "the module hooks WriteConsoleOutputW",
+              "passed": false,
+              "detail": "hooks []"
+            },
+            {
+              "name": "the cursor row of the probe screen gets the mask 28h",
+              "passed": false,
+              "detail": "changes None"
+            }
+          ]
         }
       ]
     },
@@ -2026,32 +2041,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "failed",
-          "detail": "hiewbie: the helper exited with status 101"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Hashes: CRC-32, MD5, SHA-1, SHA-256 1.02"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "failed",
+          "detail": "CRC-32, MD5, SHA-1 and SHA-256 match: shown ['memory allocation error']"
         }
       ],
       "scenarios": [
@@ -2066,14 +2081,31 @@
             "Esc"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the helper exited with status 101",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Hashes: CRC-32, MD5, SHA-1, SHA-256",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": true,
+              "detail": "shown ['f4a7fd67', '1bf42e241816ba29ff5f307bb1bc1d16', 'ca148d05e875bcb8cce4fd2c2c720bfd2e64753b', 'fc2e2c73072bfa2bda03ff9307472debd3cc8105028a8a9e235e35ba8d2e37f4']"
+            }
+          ]
         },
         {
           "name": "svd-hashes-file",
@@ -2084,14 +2116,31 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: the helper exited with status 101",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Message",
+              "title": "Error",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": false,
+              "detail": "shown ['memory allocation error']"
+            }
+          ]
         }
       ]
     },
@@ -2260,7 +2309,7 @@
     {
       "id": "merces-hashes",
       "plugin": "hashes",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -2295,14 +2344,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "failed",
-          "detail": "the helper exited with status 1"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; CRC-32, MD5, SHA-1 and SHA-256 match"
         }
       ],
       "scenarios": [
@@ -2317,14 +2366,31 @@
             "Esc"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper exited with status 1",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": true,
+              "detail": "shown ['f4a7fd67', '1bf42e241816ba29ff5f307bb1bc1d16', 'ca148d05e875bcb8cce4fd2c2c720bfd2e64753b', 'fc2e2c73072bfa2bda03ff9307472debd3cc8105028a8a9e235e35ba8d2e37f4']"
+            }
+          ]
         },
         {
           "name": "merces-hashes-file",
@@ -2335,21 +2401,38 @@
             "Esc"
           ],
           "input": "pe.exe",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper exited with status 1",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Hashes 2.00: CRC-32|MD5|SHA-1|SHA-256",
+              "answer": "Esc"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "CRC-32, MD5, SHA-1 and SHA-256 match",
+              "passed": true,
+              "detail": "shown ['c63f8c5d', 'dd60d06709fe64174ba3db4fe2e254c7', 'e26eeb670e041e638a430b0fe8f519db673d7a56', 'e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829']"
+            }
+          ]
         }
       ]
     },
     {
       "id": "taviso-hiewkey",
       "plugin": "keyhelp",
-      "status": "failed",
+      "status": "blocked",
       "stages": [
         {
           "stage": 1,
@@ -2384,14 +2467,14 @@
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "failed",
-          "detail": "the helper exited with status 1"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "blocked",
+          "detail": "Ctrl+Backspace reaches the editor's console: not observable: this backend has no console input to read back"
         }
       ],
       "scenarios": [
@@ -2404,9 +2487,9 @@
             "2"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "the helper exited with status 1",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
           "exchanges": [
             {
               "service": "Menu",
@@ -2417,7 +2500,18 @@
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "Ctrl+Backspace reaches the editor's console",
+              "passed": null,
+              "detail": "not observable: this backend has no console input to read back"
+            }
+          ]
         }
       ]
     },

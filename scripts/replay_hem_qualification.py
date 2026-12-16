@@ -20,6 +20,7 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -52,6 +53,7 @@ VARIANTS = (
     "dosprog-bl-file",
     "dosprog-locate",
     "merces-copyas",
+    "merces-hashes",
     "dosprog-pe-tail",
     "dosprog-pe-time",
     "dosprog-pe-rwe",
@@ -199,6 +201,21 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                 (("CopyAs.hem", variants / "merces-copyas/hem-copyas/CopyAs.hem"),),
                 ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "2"),
                 "data.bin"),
+        Profile("merces-hashes-block", "show four hashes of bytes 10 through 1F",
+                (("Hashes_200.hem", variants / "merces-hashes/hem-hashes/Hashes_200.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "Esc"),
+                "data.bin"),
+        Profile("merces-hashes-copy-row", "copy the selected CRC-32 value",
+                (("Hashes_200.hem", variants / "merces-hashes/hem-hashes/Hashes_200.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "F5"),
+                "data.bin"),
+        Profile("merces-hashes-copy-all", "copy all four hash values",
+                (("Hashes_200.hem", variants / "merces-hashes/hem-hashes/Hashes_200.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "F6"),
+                "data.bin"),
+        Profile("merces-hashes-file", "show four hashes of the complete generated PE32 file",
+                (("Hashes_200.hem", variants / "merces-hashes/hem-hashes/Hashes_200.hem"),),
+                ("--mode", "code", "--hem-answer", "Esc"), "pe.exe"),
         Profile("dosprog-pe-tail", "identify the first PE32 section tail at file offset 704",
                 (("PE_TAIL.hem", variants / "dosprog-pe-tail/PE_TAIL!.HEM"),),
                 ("--mode", "code", "--offset", "704", "--hem-answer", "Esc"), "pe.exe"),
@@ -240,7 +257,9 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
     if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
         raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
     if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints", "dosprog-pe-aslr",
-                        "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip"):
+                        "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip",
+                        "merces-hashes-block", "merces-hashes-copy-row",
+                        "merces-hashes-copy-all", "merces-hashes-file"):
         require_clean_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
@@ -345,6 +364,37 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and (work / profile.input_name).read_bytes() == bytes(range(256))):
             raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from the paired reference")
+    if profile.name.startswith("merces-hashes-"):
+        source = reference.pe_input() if profile.name.endswith("file") else bytes(range(256))
+        target = work / profile.input_name
+        hashed = source if profile.name.endswith("file") else source[0x10:0x20]
+        expected = [
+            f"{zlib.crc32(hashed):08X}",
+            hashlib.md5(hashed).hexdigest(),
+            hashlib.sha1(hashed).hexdigest(),
+            hashlib.sha256(hashed).hexdigest(),
+        ]
+        oracle = json.loads((ROOT / "docs/evidence/hem/paired-hiew-863.json").read_text())
+        hiew = next(item for item in oracle["scenarios"] if item["name"] == "hashes")
+        exchanges = report.get("exchanges") or []
+        if not profile.name.endswith("file") and expected != hiew["public_exchange_reference"][0]["text"]:
+            raise ValueError(f"{profile.name}: generated input differs from licensed HIEW 8.63")
+        copied = {"merces-hashes-copy-row": expected[0],
+                  "merces-hashes-copy-all": "\n".join(expected)}.get(profile.name)
+        answer = {"merces-hashes-copy-row": "F5", "merces-hashes-copy-all": "F6"}.get(profile.name, "Esc")
+        if not (report.get("result") == 0 and not report.get("error")
+                and len(exchanges) == (2 if copied else 1)
+                and all(item["service"] == "Menu" for item in exchanges)
+                and exchanges[0]["title"] == hiew["registered_module"]["name"]
+                and exchanges[0]["text"] == expected and exchanges[0]["answer"] == answer
+                and (copied is None or (exchanges[1]["text"] == expected
+                                        and exchanges[1]["answer"] == ""))
+                and report.get("clipboard") == copied
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and target.read_bytes() == source):
+            raise ValueError(f"{profile.name}: hash values, menu, identity, or source differ")
     if profile.name == "dosprog-pe-tail":
         oracle = json.loads((ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())
         hiew = next(item for item in oracle["scenarios"] if item["name"] == "pe-tail")

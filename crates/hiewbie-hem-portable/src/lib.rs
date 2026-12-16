@@ -97,6 +97,19 @@ const GENERATED_FIXTURE_WIN32_SERVICES: &[&str] = &[
     "TlsGetValue",
     "VirtualProtect",
 ];
+const HASH_WIN32_SERVICES: &[&str] = &[
+    "BCryptCloseAlgorithmProvider",
+    "BCryptCreateHash",
+    "BCryptDestroyHash",
+    "BCryptFinishHash",
+    "BCryptHashData",
+    "BCryptOpenAlgorithmProvider",
+    "CreateThread",
+    "LoadLibraryW",
+    "RtlComputeCrc32",
+    "WaitForMultipleObjects",
+    "retrowin32_thread_main",
+];
 const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "CloseHandle",
     "CloseClipboard",
@@ -222,6 +235,17 @@ const COPYAS_SERVICES: &[Service] = &[
     Service::FreeMemory,
     Service::Read,
     Service::Menu,
+];
+#[cfg(test)]
+const HASHES_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::Read,
+    Service::KeyBreak,
+    Service::Menu,
+    Service::WaitOpen,
+    Service::WaitClose,
 ];
 #[cfg(test)]
 const PE_ENTRY_POINT_HERE_SERVICES: &[Service] = &[
@@ -425,6 +449,7 @@ pub enum OriginalModule {
     DosprogBlFile100,
     DosprogLocate001a,
     MercesCopyAs200,
+    MercesHashes200,
     DosprogPeTail100,
     DosprogPeTime100,
     DosprogPeRwe100,
@@ -436,7 +461,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 23] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -452,6 +477,7 @@ impl OriginalModule {
         Self::DosprogBlFile100,
         Self::DosprogLocate001a,
         Self::MercesCopyAs200,
+        Self::MercesHashes200,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
         Self::DosprogPeRwe100,
@@ -501,6 +527,7 @@ impl OriginalModule {
             Self::DosprogBlFile100 => QualifiedModule::DosprogBlFile100,
             Self::DosprogLocate001a => QualifiedModule::DosprogLocate001a,
             Self::MercesCopyAs200 => QualifiedModule::MercesCopyAs200,
+            Self::MercesHashes200 => QualifiedModule::MercesHashes200,
             Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
             Self::DosprogPeTime100 => QualifiedModule::DosprogPeTime100,
             Self::DosprogPeRwe100 => QualifiedModule::DosprogPeRwe100,
@@ -528,6 +555,7 @@ impl OriginalModule {
             QualifiedModule::DosprogBlFile100 => Self::DosprogBlFile100,
             QualifiedModule::DosprogLocate001a => Self::DosprogLocate001a,
             QualifiedModule::MercesCopyAs200 => Self::MercesCopyAs200,
+            QualifiedModule::MercesHashes200 => Self::MercesHashes200,
             QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
             QualifiedModule::DosprogPeTime100 => Self::DosprogPeTime100,
             QualifiedModule::DosprogPeRwe100 => Self::DosprogPeRwe100,
@@ -556,6 +584,7 @@ impl OriginalModule {
             Self::DosprogBlFile100 => DOSPROG_BL_FILE_SERVICES,
             Self::DosprogLocate001a => DOSPROG_LOCATE_SERVICES,
             Self::MercesCopyAs200 => COPYAS_SERVICES,
+            Self::MercesHashes200 => HASHES_SERVICES,
             Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
             Self::DosprogPeTime100 => DOSPROG_PE_TIME_SERVICES,
             Self::DosprogPeRwe100 => DOSPROG_PE_RWE_SERVICES,
@@ -589,6 +618,7 @@ impl OriginalModule {
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,
+            Self::MercesHashes200 => Win32Profile::HashRuntime,
         }
     }
 }
@@ -607,6 +637,8 @@ pub enum Win32Profile {
     SdkSampleRuntime,
     /// Calls reached by the exact Merces CopyAs clipboard workflow.
     CopyAsRuntime,
+    /// Deterministic CNG hashes, CRC-32, and worker waits used by hash modules.
+    HashRuntime,
     /// Additional deterministic runtime initialization used by our generated fixture.
     GeneratedFixture,
 }
@@ -619,6 +651,7 @@ impl Win32Profile {
             Self::KiewtaiRuntime => KIEWTAI_WIN32_SERVICES,
             Self::SdkSampleRuntime => SDK_SAMPLE_WIN32_SERVICES,
             Self::CopyAsRuntime => COPYAS_WIN32_SERVICES,
+            Self::HashRuntime => HASH_WIN32_SERVICES,
             Self::GeneratedFixture => GENERATED_FIXTURE_WIN32_SERVICES,
         }
     }
@@ -2090,6 +2123,7 @@ impl Runtime {
             Win32Profile::KiewtaiRuntime,
             Win32Profile::SdkSampleRuntime,
             Win32Profile::CopyAsRuntime,
+            Win32Profile::HashRuntime,
             Win32Profile::GeneratedFixture,
         ];
         Self::with_policy(

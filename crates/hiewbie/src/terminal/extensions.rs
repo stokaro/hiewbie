@@ -772,11 +772,15 @@ impl ExtensionPicker {
     pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, held: KeyModifiers) {
         let named = if self.help.is_some() {
             Vec::new()
+        } else if let Some(dialog) = self.hem.as_deref() {
+            super::hem::named_keys(dialog)
         } else {
             self.named_keys()
         };
         let functions = self.functions();
-        let bar = if self.results.as_ref().is_some_and(|r| r.image_index) {
+        let bar = if self.hem.is_some() {
+            modal_keys::Bar::TwelveSlots
+        } else if self.results.as_ref().is_some_and(|r| r.image_index) {
             modal_keys::Bar::WideWithGrayInactive
         } else {
             modal_keys::Bar::Compact

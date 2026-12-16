@@ -32,6 +32,7 @@ use ratatui::{
 use sha2::{Digest, Sha256};
 
 use super::field::TextField;
+use super::modal_keys::NamedKey;
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Ui, UiAction, escaped_text};
 use crate::clipboard;
@@ -2046,6 +2047,49 @@ fn key_labels(keys: &Keys) -> String {
     labels.join("  ")
 }
 
+/// Show the module's actual function keys while its menu or window owns input.
+/// The generic extension catalog has different actions and must not cover
+/// these labels.
+pub(super) fn named_keys(dialog: &HemDialog) -> Vec<NamedKey> {
+    let HemDialog::Running(run) = dialog else {
+        return Vec::new();
+    };
+    let Some(Asking::Menu { keys, .. } | Asking::Window { keys, .. }) = &run.asking else {
+        return Vec::new();
+    };
+    named_module_keys(keys)
+}
+
+fn named_module_keys(keys: &Keys) -> Vec<NamedKey> {
+    let modifiers = [
+        KeyModifiers::NONE,
+        KeyModifiers::ALT,
+        KeyModifiers::CONTROL,
+        KeyModifiers::SHIFT,
+    ];
+    keys.iter()
+        .zip(modifiers)
+        .flat_map(|(row, modifiers)| {
+            row.iter().flat_map(move |row| {
+                row.keys
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(index, (pressable, label))| {
+                        if !*pressable || label.trim().is_empty() {
+                            return None;
+                        }
+                        Some(NamedKey {
+                            key: KeyEvent::new(KeyCode::F((index + 1) as u8), modifiers),
+                            label: label.trim().to_owned(),
+                            description: "Module action".into(),
+                            available: true,
+                        })
+                    })
+            })
+        })
+        .collect()
+}
+
 fn lines_window(lines: &[String], selected: usize) -> (usize, &[String]) {
     let first = selected.saturating_sub(DIALOG_LINES - 1);
     let last = (first + DIALOG_LINES).min(lines.len());
@@ -2424,7 +2468,49 @@ mod tests {
     use super::*;
     use hiewbie_core::annotations::{AnnotationValue, MarkColor};
     use hiewbie_core::{Document, Editor, FileOffset, MemorySource};
+    use hiewbie_hem::abi::KeyRow;
     use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn module_function_bar_shows_hashes_copy_actions() {
+        let mut row = KeyRow::default();
+        row.keys[4] = (true, "Copy".into());
+        row.keys[5] = (true, "CpyAll".into());
+        let keys = [Some(row), None, None, None];
+        let named = named_module_keys(&keys);
+        assert_eq!(named.len(), 2);
+        assert_eq!(
+            named[0].key,
+            KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE)
+        );
+        assert_eq!(
+            named[1].key,
+            KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE)
+        );
+
+        let mut terminal = Terminal::new(TestBackend::new(120, 25)).unwrap();
+        terminal
+            .draw(|frame| {
+                super::super::modal_keys::render_named(
+                    frame,
+                    Rect::new(0, 24, 120, 1),
+                    &[] as &[super::super::modal_keys::Binding<()>],
+                    &named,
+                    super::super::modal_keys::Bar::TwelveSlots,
+                    KeyModifiers::NONE,
+                );
+            })
+            .unwrap();
+        let footer = (0..120)
+            .map(|column| {
+                terminal.backend().buffer()[(column, 24)]
+                    .symbol()
+                    .to_owned()
+            })
+            .collect::<String>();
+        assert!(footer.contains("5Copy"), "{footer}");
+        assert!(footer.contains("6CpyAll"), "{footer}");
+    }
 
     #[test]
     fn menu_keeps_the_module_width_and_centers_the_selected_choice() {
