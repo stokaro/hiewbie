@@ -7,8 +7,7 @@ use hiewbie_core::{
     instructions::{AddressOperand, BranchTarget, DecodeMode, DecodeStatus, decode_one},
 };
 
-#[path = "aarch64_images.rs"]
-mod aarch64_images;
+use super::aarch64_images;
 
 #[path = "aarch64_elf_mapping_conformance.rs"]
 mod elf_mappings;

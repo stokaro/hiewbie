@@ -1,3 +1,5 @@
+#[path = "../../../tests/fixtures/aarch64_images.rs"]
+mod aarch64_images;
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod conformance;
 

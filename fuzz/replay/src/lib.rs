@@ -19,6 +19,8 @@ mod a32_data_processing_conformance;
 mod a32_multiply_conformance;
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
+#[path = "../../../tests/fixtures/aarch64_images.rs"]
+mod aarch64_images;
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
 mod arm_literal_conformance;
 #[path = "../../../tests/fixtures/arm_media_conformance.rs"]

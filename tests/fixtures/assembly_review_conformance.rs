@@ -6,8 +6,7 @@ use hiewbie_core::{
     formats::VirtualAddress, instructions::DecodeMode,
 };
 
-#[path = "aarch64_images.rs"]
-mod aarch64_images;
+use super::aarch64_images;
 
 fn image(mode: DecodeMode, big: bool) -> Vec<u8> {
     let mut image = aarch64_images::arm64_elf(big);
