@@ -891,6 +891,12 @@ PeEntryPointHere module exercises that path. A package built without
 `--legacy-hem` still reports original HEM loading as unavailable. Broader browser-version,
 module, and callback qualification remains in #517.
 
+Native Unix F11 uses the same qualification distinction as the headless and
+browser routes: a validated artifact with an unknown digest is selectable as
+**Best effort** after its SHA-256-bound consent, under the same restricted
+policy. A qualified digest changes the evidence label, not the available
+authority. Invalid files and unavailable helpers remain unavailable.
+
 The EXT-005 portable terminal evidence also covers nonblocking registration:
 `portable_loading_is_visible_and_escape_stops_the_helper`
 checks the visible stage, elapsed-time dialog, Escape, unchanged document and
