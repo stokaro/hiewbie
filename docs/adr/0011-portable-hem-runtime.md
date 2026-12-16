@@ -65,13 +65,13 @@ may be deleted in the guest without granting deletion of a host file.
 A qualification record is evidence for an immutable SHA-256 artifact and one
 bounded scenario. Pairing with HIEW or the native helper is stated per
 workflow; missing original outputs use an explicit independent model.
-Twenty public artifacts currently have such records. F11
+Twenty-one public artifacts currently have such records. F11
 offers exact matches as **Qualified** and keeps other artifacts visible as
 **Unavailable** with a reason and #609. The headless report still calls an
 unknown validated artifact **Best effort**, with no parity or support claim.
 That artifact may run under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
-twenty artifacts when the retrowin32 pin changes and compares deterministic HEM
+twenty-one artifacts when the retrowin32 pin changes and compares deterministic HEM
 and Win32 reached-operation traces. A newly reached operation that is already
 safe is qualification drift for developers to replay against HIEW 8.63; it is
 not a reason to interrupt the user's command. Adding authority remains a
@@ -258,11 +258,11 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Twenty exact public artifact identities now cover PeEntryPointHere
-1.05, XorBlock 1.00, fourteen dosprog modules (GOTO 0.001a, BLOCK 1.00,
+authority. Twenty-one exact public artifact identities now cover PeEntryPointHere
+1.05, XorBlock 1.00, fifteen dosprog modules (GOTO 0.001a, BLOCK 1.00,
 BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00, PE_WIN9X 1.00,
-BL_FILE 1.00, LOCATE 0.001a, PE_TAIL 1.00, PE_TIME 1.00, PE_RWE 1.00, and
-PE_TAILS 1.00, and PE_HINTS 1.00), Kiewtai 0.5,
+BL_FILE 1.00, LOCATE 0.001a, PE_TAIL 1.00, PE_TIME 1.00, PE_RWE 1.00,
+PE_TAILS 1.00, PE_HINTS 1.00, and PE_OVL 1.00), Kiewtai 0.5,
 HEM SDK Sample1 1.20 plus Sample2 1.01, and Merces CopyAs 2.00. The helper captures bounded
 text clipboard data as an owned protocol value instead of exposing the host
 clipboard. Sample1 and Sample2 remain loaded in one interpreter instance;
@@ -272,8 +272,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. Apple
-Silicon CI downloads every digest-pinned artifact, runs all nineteen scenarios
-covering the twenty artifacts, and compares their HEM/Win32 traces. BL_FILE
+Silicon CI downloads every digest-pinned artifact, runs all twenty-two scenarios
+covering the twenty-one artifacts, and compares their HEM/Win32 traces. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. PE_TAIL identifies
@@ -300,6 +300,9 @@ The [PE_HINTS replay](../evidence/hem/pe-hints-portable.md) confirms the same
 two dialogs and writes import hints from the active host's `kernel32` export
 table. The native Windows and portable emulated tables have different export
 indices, so their output PE bytes are recorded separately.
+The [PE_OVL replay](../evidence/hem/pe-ovl-portable.md) checks Goto, Save,
+and Strip against the paired licensed HIEW 8.63 run on one generated PE32 file
+with a 64-byte overlay. The portable editor stages Strip as a reviewed copy.
 The [bounded-decoder follow-up](../evidence/hem/portable-unload-711.md) removes
 the five-second portable-child unload timeout observed after PE_RWE,
 PE_TAILS, and PE_HINTS and reports the specific failing teardown stage.

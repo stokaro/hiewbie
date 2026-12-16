@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_one_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 19)
+        self.assertEqual(len(profiles), 22)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -43,6 +43,7 @@ class ReplayContractTests(unittest.TestCase):
                 "PE_RWE.HEM",
                 "PE_TAILS.HEM",
                 "PE_HINTS.HEM",
+                "PE_OVL.HEM",
             },
         )
 
@@ -58,13 +59,43 @@ class ReplayContractTests(unittest.TestCase):
             self.assertIn(profile["resource_profile"], record["resource_profiles"])
 
     def test_packed_pe_profiles_require_clean_teardown(self):
-        for profile in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints"):
+        for profile in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints",
+                        "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip"):
             for note in ("unload: the module did not unload in 5 seconds",
                          "portable HEM module stopped during teardown: oob at 004270B4"):
                 with self.subTest(profile=profile, note=note):
                     with self.assertRaisesRegex(ValueError, "did not unload cleanly"):
                         replay.require_clean_teardown(profile, {"notes": [note]})
             replay.require_clean_teardown(profile, {"notes": []})
+
+    def test_pe_ovl_strip_requires_exact_reviewed_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "dosprog-pe-ovl-strip")
+            source = replay.hiew_reference.INPUTS["pe-ovl.exe"]
+            (folder / "pe-ovl.exe").write_bytes(source)
+            output = folder / "pe-ovl-copy.exe"
+            output.write_bytes(replay.reference.pe_input())
+            report = {
+                "result": 0,
+                "notes": [],
+                "module": {"portable_status": {"status": "Qualified"}},
+                "portable_resources": replay.RESOURCE_PROFILES[profile.resource_profile],
+                "exchanges": [{
+                    "service": "Menu", "title": "Overlay: 0x40 bytes",
+                    "text": ["Strip", "Add", "Save", "Goto"],
+                    "answer": "1", "result": 1,
+                }],
+                "proposed_edit": {
+                    "summary": "-64 +0 bytes in 1 range, 00000E00-00000E3F",
+                    "ranges": 1, "changed_bytes": "64", "copied": True,
+                },
+            }
+            replay.validate(profile, report, folder)
+            output.write_bytes(replay.reference.pe_input()[:-1] + b"\x01")
+            with self.assertRaisesRegex(ValueError, "reviewed strip"):
+                replay.validate(profile, report, folder)
 
     def test_pe_time_requires_the_paired_dialog_and_file_time(self):
         native = json.loads(replay.HELPER_RECORD.read_text())

@@ -349,6 +349,16 @@ const DOSPROG_PE_HINTS_SERVICES: &[Service] = &[
     Service::SetError,
 ];
 #[cfg(test)]
+const DOSPROG_PE_OVL_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Menu,
+    Service::GetFilename,
+    Service::WaitClose,
+    Service::SetError,
+];
+#[cfg(test)]
 const KIEWTAI_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -410,11 +420,12 @@ pub enum OriginalModule {
     DosprogPeRwe100,
     DosprogPeTails100,
     DosprogPeHints100,
+    DosprogPeOvl100,
 }
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 20] = [
+    const ALL: [Self; 21] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -435,6 +446,7 @@ impl OriginalModule {
         Self::DosprogPeRwe100,
         Self::DosprogPeTails100,
         Self::DosprogPeHints100,
+        Self::DosprogPeOvl100,
     ];
 
     /// Returns the qualified profile for these exact public module bytes.
@@ -482,6 +494,7 @@ impl OriginalModule {
             Self::DosprogPeRwe100 => QualifiedModule::DosprogPeRwe100,
             Self::DosprogPeTails100 => QualifiedModule::DosprogPeTails100,
             Self::DosprogPeHints100 => QualifiedModule::DosprogPeHints100,
+            Self::DosprogPeOvl100 => QualifiedModule::DosprogPeOvl100,
         }
     }
 
@@ -507,6 +520,7 @@ impl OriginalModule {
             QualifiedModule::DosprogPeRwe100 => Self::DosprogPeRwe100,
             QualifiedModule::DosprogPeTails100 => Self::DosprogPeTails100,
             QualifiedModule::DosprogPeHints100 => Self::DosprogPeHints100,
+            QualifiedModule::DosprogPeOvl100 => Self::DosprogPeOvl100,
         }
     }
 
@@ -533,6 +547,7 @@ impl OriginalModule {
             Self::DosprogPeRwe100 => DOSPROG_PE_RWE_SERVICES,
             Self::DosprogPeTails100 => DOSPROG_PE_TAILS_SERVICES,
             Self::DosprogPeHints100 => DOSPROG_PE_HINTS_SERVICES,
+            Self::DosprogPeOvl100 => DOSPROG_PE_OVL_SERVICES,
         }
     }
 
@@ -553,7 +568,8 @@ impl OriginalModule {
             | Self::DosprogPeTime100
             | Self::DosprogPeRwe100
             | Self::DosprogPeTails100
-            | Self::DosprogPeHints100 => Win32Profile::DosprogRuntime,
+            | Self::DosprogPeHints100
+            | Self::DosprogPeOvl100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 => Win32Profile::CopyAsRuntime,
