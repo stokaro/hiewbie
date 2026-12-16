@@ -37,6 +37,12 @@ def pe_image(base: int, sections: list[tuple[int, int, int]]) -> bytes:
 
 
 class PlanTests(unittest.TestCase):
+    def test_driver_passes_the_ini_switch_without_literal_quotes(self) -> None:
+        # ConPTY preserves the argv boundary. Literal quotes made HIEW try to
+        # open the INI as a document instead of loading the selected fixture.
+        self.assertIn("'-Arguments', ('/INI=' + $ini)", reference.DRIVE_SCRIPT)
+        self.assertNotIn("'\"/INI=' + $ini + '\"'", reference.DRIVE_SCRIPT)
+
     def test_the_cursor_returns_to_the_start_of_the_marked_block(self) -> None:
         mode, keys = reference.plan(scenario(
             ["--mode", "hex", "--extension-block", "10:20", "--hem-answer", "hex:ff"],
