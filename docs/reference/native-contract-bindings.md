@@ -39,7 +39,7 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | Hex edit | Alt+F3 / Alt+F4 | HexEdit |  | Alt+F4 | opens integer editor |
 | Bit edit | F2 / F3 / F9 / Backspace | HexEdit | F4 | F2 | updates the screen |
 | Bit edit | F2 / F3 / F9 / Backspace | HexEdit | F4 F2 | F3 | updates the screen |
-| Bit edit | F2 / F3 / F9 / Backspace | HexEdit | F4 F2 | F9 | closes integer editor, bytes changed |
+| Bit edit | F2 / F3 / F9 / Backspace | HexEdit | F4 F2 | F9 | closes integer editor, offset 200h → 201h, bytes changed |
 | Bit edit | F2 / F3 / F9 / Backspace | HexEdit | F4 1 | Backspace | updates the screen |
 | View | F5 | Hex |  | F5 | opens prompt |
 | Hex / Code view | Ctrl+F5 | Hex |  | Ctrl+F5 | opens display base |

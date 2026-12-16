@@ -2314,6 +2314,10 @@ def structural_confirmation_matrix(binary: Path, directory: Path) -> None:
                     session.send(b"\r", "Confirm the no-op truncation at EOF")
                     session.expect_file(bytes.fromhex("A5 91"))
                     session.send(ESC, "Leave the empty edit transaction")
+                session.send(F5 + b"0\r" + F3 + b"B6", "Overwrite after saving the shorter file")
+                session.expect_file(bytes.fromhex("A5 91"))
+                session.send(F9, "Save the subsequent edit", commit_path=path)
+                session.expect_file(bytes.fromhex("B6 91"))
                 session.send(F10, "Exit the view", expect_exit=True)
                 session.finish()
 
@@ -2324,7 +2328,7 @@ def structural_confirmation_matrix(binary: Path, directory: Path) -> None:
                 session.send(F3, "Refuse edit mode for the read-only input", expect_output=b"read-only")
                 session.send(F10, "Quit from the read-only view", expect_exit=True)
                 session.finish()
-                session.expect_file(bytes.fromhex("A5 91"))
+                session.expect_file(bytes.fromhex("B6 91"))
 
 
 def structural_restore(binary: Path, directory: Path) -> None:
@@ -2624,6 +2628,96 @@ def linked_save_copy(binary: Path, directory: Path) -> None:
     print("PASS: symbolic and hard link save restrictions with exact recovery copies")
 
 
+def integer_cursor_replay(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    original = bytes(range(0x40, 0x80))
+    for slot, x, size in ((F4, 44, 1), (F5, 35, 2), (F6, 17, 4)):
+        path = directory / f"bits-{size}.bin"
+        path.write_bytes(original)
+        mtime = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"Bit cursor and apply for {size} bytes",
+                        editor_options=("/Oh=0",)) as session:
+            session.send(F3 + slot, "Open on the high bit")
+            session.wait_until(lambda _, caret: caret == (12, x), "wrong high bit")
+            session.send(F2 + F3 + b"2", "Invert, restore the next bit and ignore a non-bit")
+            session.wait_until(
+                lambda rows, caret: caret == (12, x + 2) and rows[12][x:x + 8] == f"{original[size - 1] ^ 128:08b}",
+                "the selected bit or value was lost",
+            )
+            session.send(F9, "Accept the field and resume Hex at the following byte")
+            session.wait_until(lambda _, caret: caret == (1, 13 + 3 * size), "wrong Hex position")
+            session.expect_file(original, mtime_ns=mtime)
+            session.send(F9, "Publish the staged field", commit_path=path)
+            expected = bytearray(original)
+            expected[size - 1] ^= 128
+            session.expect_file(bytes(expected))
+            session.send(F10, "Exit after the save", expect_exit=True)
+            session.finish()
+
+    for slot, x, size in ((b"\x1b[1;3R", 34, 4), (b"\x1b[1;3S", 29, 8)):
+        path = directory / f"values-{size}.bin"
+        path.write_bytes(original)
+        with PtySession(binary, path, f"Integer overwrite for {size} bytes",
+                        editor_options=("/Oh=0",)) as session:
+            session.send(F3 + slot + b"12" + LEFT + b"3G", "Overwrite a digit and ignore G")
+            session.wait_until(
+                lambda rows, caret: caret == (12, x + 2) and rows[12][x:x + 3] == "13░",
+                "integer overwrite inserted an extra digit",
+            )
+            session.send(ESC + slot + b"81\r", "Cancel, reopen and stage 81h")
+            session.wait_until(lambda _, caret: caret == (1, 13 + 3 * size), "wrong next byte")
+            session.expect_file(original)
+            session.send(F9, "Save the accepted value", commit_path=path)
+            session.expect_file((0x81).to_bytes(size, "little") + original[size:])
+            session.send(F10, "Exit after the save", expect_exit=True)
+            session.finish()
+
+    path = directory / "pending.bin"
+    path.write_bytes(original)
+    with PtySession(binary, path, "The bit field sees an incomplete byte",
+                    editor_options=("/Oh=0",)) as session:
+        session.send(F3 + b"A" + F4 + F2 + F9, "Invert the high bit of the visible A0h")
+        session.wait_until(
+            lambda rows, caret: caret == (1, 17) and rows[1][13:15] == "20",
+            "the bit field lost the pending high digit or low caret",
+        )
+        session.send(ESC + F10, "Discard the byte and exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original)
+
+
+def decode_digit_boundaries(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "short.bin"
+    original = b"\x93" * 3
+    path.write_bytes(original)
+    with PtySession(binary, path, "Decode high digit and EOF append",
+                    editor_options=("/Oc=1",)) as session:
+        session.send(F3 + b"F" + BACKSPACE, "Restore byte zero and keep F3h at byte one")
+        session.wait_until(
+            lambda rows, caret: "00000000" in rows[0] and caret == (1, 13) and "F3" in rows[2],
+            "Decode lost the adjacent digit on Backspace",
+        )
+        session.send(F9, "Save the retained digit", commit_path=path)
+        session.expect_file(b"\x93\xf3\x93")
+        session.send(F10, "Finish the first edit", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, path, "Decode reopen and append",
+                    editor_options=("/Oc=2",)) as session:
+        session.send(F3 + b"F" + F3, "Restore the last byte")
+        session.wait_until(
+            lambda rows, caret: "00000003" in rows[0] and caret[1] == 13,
+            "Decode did not reach the blank low digit at EOF",
+        )
+        session.send(LEFT + b"57", "Append at the high digit")
+        session.expect_file(b"\x93\xf3\x93")
+        session.send(F9, "Publish the appended byte", commit_path=path)
+        session.expect_file(b"\x93\xf3\x93\x57")
+        session.send(F10, "Exit the second visit", expect_exit=True)
+        session.finish()
+
+
 def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "integers.bin"
@@ -2638,7 +2732,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
         session.send(F4 + F2 + F5 + b"1\r" + F3, "Enter Hex edit at unaligned offset 1")
         expect_input(F5, "Open the Word bit editor", b"16 bits LE")
-        session.send(F2, "Toggle bit 15 in the draft")
+        session.send(F2 + LEFT, "Toggle bit 15 and reselect it in the draft")
         expect_input(b"\x1bOP", "Open nested bit-edit Help", b"[BitsEdit]")
         session.send(DOWN * 3 + b" ", "Restore bit 15 through Help", expect_output=b"0302h")
         session.send(ESC, "Cancel the bit draft")
@@ -2646,7 +2740,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
         expect_input(F4, "Open the Byte bit editor", b"8 bits LE")
         session.send(F2 + F9, "Toggle bit 7 and stage one byte")
-        session.send(RIGHT * 2 + b"\x144", "Use Ctrl+T to choose the Dword value editor at offset 2")
+        session.send(b"\x144", "Use Ctrl+T at the byte after the applied field")
         expect_input(b"100000000\r", "Reject a 33-bit value", b"selected")
         session.send(CTRL_U + bracketed_paste(b"0x11223344"), "Paste the Dword draft")
         session.send(bracketed_paste(b"\x1b[20~\r"), "Reject a control sequence in the value",
@@ -2662,7 +2756,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expected = bytes([0xA5, 0x82, 0x44, 0x33, 0x22, 0x11, 7, 8, 9, 0xAC])
         session.expect_file(expected)
 
-        session.send(F3, "Start a separate edit transaction")
+        session.send(F5 + b"2\r" + F3, "Start a separate edit transaction at offset two")
         expect_input(b"\x1b[1;3S", "Open the Qword value editor with Alt+F4", b"64 bits LE")
         session.send(b"-1\r", "Stage signed minus one across eight bytes")
         session.expect_file(expected)
@@ -5875,7 +5969,7 @@ def named_command_index(binary: Path, directory: Path) -> None:
         session.send(
             F1 + b'/edit.open-integer\r\x15\x1b[200~{"editor":"byte-bits"}\x1b[201~\r',
             "Open the bit editor from the catalog with a pending Hex digit",
-            expect_output=b"\x1b[12;17H",
+            expect_output=b"\x1b[13;45H",
         )
         session.send(ESC, "Cancel the bit editor", expect_output=b"\x1b[2;15H")
         session.send(b"5", "Complete the same Hex byte")
@@ -10953,6 +11047,8 @@ def main() -> int:
             recover_interrupted_save(binary, root / "interrupted-save")
             recovery_copy(binary, root / "save-copy")
             linked_save_copy(binary, root / "save-links")
+            integer_cursor_replay(binary, root / "integer-cursors")
+            decode_digit_boundaries(binary, root / "decode-digits")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             multi_file_search(binary, root / "multi-file-search")

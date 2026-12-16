@@ -2711,7 +2711,7 @@ impl<S: ByteSource> Editor<S> {
                     self.document.overwrite(self.cursor, &[byte])?;
                 }
                 let next = self.cursor.get().saturating_add(1);
-                self.cursor = if self.mode == ViewMode::Hex {
+                self.cursor = if matches!(self.mode, ViewMode::Hex | ViewMode::Code) {
                     FileOffset::new(next.min(self.document.len()))
                 } else {
                     self.clamp(next)
@@ -2820,8 +2820,10 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::RestorePreviousByteWithHighDigit(digit) => {
                 self.require_editing()?;
-                if self.mode != ViewMode::Hex || self.insert_mode || digit > 0x0f {
-                    return Err(analysis_error("a high hex digit requires Hex overwrite"));
+                if self.mode == ViewMode::Text || self.insert_mode || digit > 0x0f {
+                    return Err(analysis_error(
+                        "a high hex digit requires Hex or Decode overwrite",
+                    ));
                 }
                 self.document
                     .retain_high_digit_and_restore_previous(self.cursor, digit)?;
@@ -2990,9 +2992,10 @@ impl<S: ByteSource> Editor<S> {
                 self.cursor = self.clamp(offset.get());
             }
             Command::GotoHexEof => {
-                if self.mode != ViewMode::Hex {
+                if self.mode != ViewMode::Hex && !(self.mode == ViewMode::Code && self.is_editing())
+                {
                     return Err(analysis_error(
-                        "End-of-file cursor is available in Hex mode",
+                        "End-of-file cursor is available in Hex and Decode edit",
                     ));
                 }
                 self.analysis.symbol_mode = None;

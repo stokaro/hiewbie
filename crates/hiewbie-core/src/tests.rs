@@ -841,13 +841,17 @@ fn shared_commands_enforce_edit_state_read_only_and_cursor_rules() {
     ));
     assert_eq!(editor.cursor(), offset(2));
     editor.dispatch(Command::WriteByte(b'Y')).unwrap();
-    assert_eq!(editor.cursor(), offset(2));
+    assert_eq!(editor.cursor(), offset(3));
+    assert!(editor.dispatch(Command::WriteByte(b'Z')).is_err());
+    assert_eq!(editor.cursor(), offset(3));
     editor.dispatch(Command::BeginEdit).unwrap();
     assert_eq!(logical(editor.document_mut()), b"aXY");
     assert_eq!(editor.dispatch(Command::Save).unwrap(), Effect::Save);
     assert!(editor.is_editing());
     assert!(editor.document().is_dirty());
     editor.complete_save(MemorySource::new(b"aXY".to_vec()));
+    assert_eq!(editor.cursor(), offset(2));
+    assert!(editor.dispatch(Command::GotoHexEof).is_err());
     assert!(!editor.is_editing());
     assert!(!editor.document().is_dirty());
     editor.dispatch(Command::BeginEdit).unwrap();

@@ -1314,8 +1314,8 @@ const HEX_EDIT: &[Entry] = &[
 const BITS_EDIT: &[Entry] = &[
     key("Escape", "Cancel this edit"),
     FUNCTIONS,
-    function("F2", "Not", "Invert the selected bit"),
-    function("F3", "Undo", "Restore the selected bit"),
+    function("F2", "Not", "Invert the selected bit and advance"),
+    function("F3", "Undo", "Restore the selected bit and advance"),
     function("F9", "Update", "Apply the bits to the pending edit"),
     key("Backspace", "Restore and select the previous bit"),
     key("0 or 1", "Set the selected bit and advance"),
@@ -1361,7 +1361,10 @@ const CODE_EDIT: &[Entry] = &[
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
-    RESTORE_PREVIOUS,
+    key(
+        "Backspace",
+        "Restore the prior byte and keep the typed high digit",
+    ),
     key("Shift-F3", "Stage a run of bytes at the cursor"),
     PATCHES,
 ];
