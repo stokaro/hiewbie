@@ -8779,14 +8779,19 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
 
         session.send(F8, "Open PE summary", expect_output=b"Count of sections")
         session.send(F1, "Open PE summary Help", expect_output=b"Toggle UTC timestamp display")
-        session.send(DOWN * 4 + b" ", "Open sections from Help", expect_output=b"Object table")
+        session.send(DOWN * 4 + b" ", "Open sections from Help", expect_output=b"VirtSize")
+        session.wait_until(
+            lambda lines, _: lines[6][8:71] == "╔═Number  Name   VirtSize   RVA    PhysSize  Offset    Flag═══╗"
+            and lines[19][8:22] == "╚═ Offset out ",
+            "the PE section header and outside indicator moved",
+        )
         session.send(F1, "Open section Help", expect_output=b"[PE Object]")
-        session.send(ESC, "Return from section Help", expect_output=b"Object table")
+        session.send(ESC, "Return from section Help", expect_output=b"VirtSize")
         session.send(ESC, "Return to the PE summary")
         session.send(b"n", "Open the COFF symbol list", expect_output=b".file")
         session.send(CTRL_G, "Open PE metadata Help without F1", expect_output=b"[PE metadata]")
         session.send(DOWN * 2 + b" ", "Open the section table through metadata Help",
-                     expect_output=b"Object table")
+                     expect_output=b"VirtSize")
         session.send(ESC, "Leave the section table")
         session.send(b"n", "Return to COFF symbols")
         session.send(b"a" + END, "Select the last COFF auxiliary record")

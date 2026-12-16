@@ -7629,11 +7629,11 @@ fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     assert!(!sections.contains("headers FO"));
     key(&mut ui, KeyCode::F(5));
     assert!(ui.message.contains("unavailable"));
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("[PE Object]"));
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("Count of sections"));
     key(&mut ui, KeyCode::F(6));
@@ -7674,11 +7674,11 @@ fn pe_help_executes_header_actions_and_keeps_unavailable_rows_inert() {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("Changing the section RVA is unavailable"));
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::Esc);
 
     key(&mut ui, KeyCode::F(1));

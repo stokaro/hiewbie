@@ -94,7 +94,7 @@ try {
             Tap 78 110
             Expect '.file' | Out-Null
             Tap 117
-            $physical = Expect 'Object table'
+            $physical = Expect 'VirtSize'
             Tap 27 27
             Tap 78 110
             Tap 71 7 8

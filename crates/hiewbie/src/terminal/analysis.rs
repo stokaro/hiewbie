@@ -1894,8 +1894,10 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::MachOSegments => {
                     portable_header::current_macho_segment(image, cursor)
                 }
-                // HIEW opens the ELF and TE section tables on the cursor's section.
-                AnalysisPage::Regions if !pe_header::is_pe(image) => image
+                AnalysisPage::Regions if pe_header::is_pe(image) => {
+                    pe_header::current_section(image, cursor)
+                }
+                AnalysisPage::Regions => image
                     .regions
                     .iter()
                     .position(|region| region.file.contains(cursor)),
@@ -3341,7 +3343,13 @@ impl<S: ByteSource> Ui<S> {
                     return;
                 }
                 AnalysisPage::Regions => {
-                    pe_header::render_sections(frame, area, image, dialog.selected);
+                    pe_header::render_sections(
+                        frame,
+                        area,
+                        image,
+                        dialog.selected,
+                        self.editor.cursor(),
+                    );
                     return;
                 }
                 _ => {}

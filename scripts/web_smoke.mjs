@@ -7733,6 +7733,31 @@ try {
     assert.deepEqual(await readFile(bitManipulationFixture), bitManipulationBytes);
     console.log("PASS: Chromium decoded BMI rejection and scalar count instructions and followed aligned F6.");
 
+    // Start from an open inspection. The record and payload are physical
+    // file spans even for a non-first member whose offsets are slice-local.
+    const checkInspectionReturn = async (label, record, size, target) => {
+        const hex = (value) => value.toString(16).toUpperCase().padStart(16, "0");
+        const prefix = hex(record) + "+" + size.toString(16).toUpperCase() + "  ";
+        const selector = 'select[aria-label="Executable records"]';
+        const origin = await text("#position");
+        const row = await evaluate(`(() => {
+            const rows = document.querySelector(${JSON.stringify(selector)});
+            rows.selectedIndex = [...rows.options].findIndex((option) =>
+                option.textContent.startsWith(${JSON.stringify(prefix)}));
+            rows.dispatchEvent(new Event("change"));
+            return rows.selectedOptions[0]?.textContent;
+        })()`);
+        assert(row, `${label} is missing the record at ${prefix}`);
+        for (const [action, offset] of [["Go to record", record], ["Go to target", target]]) {
+            await clickFormButton(action);
+            await waitPosition(hex(offset));
+            await key("Backspace");
+            await poll(`${label} after ${action}`, async () =>
+                (await text("#dialog-title")) === "Executable inspection" &&
+                (await evaluate(`document.querySelector(${JSON.stringify(selector)})?.selectedOptions[0]?.textContent`)) === row);
+            assert.equal(await text("#position"), origin);
+        }
+    };
     const authRebaseFixture = join(directory, "arm64e-auth-rebase.macho");
     const authRebaseBytes = Buffer.alloc(0x500);
     for (const [at, value] of [
@@ -7768,6 +7793,7 @@ try {
     }))()`);
     assert(thinMachInspection.fields.some((field) => /cpu|command|flags/i.test(field)));
     assert(thinMachInspection.records.some((record) => /segment|rebase/i.test(record)));
+    await checkInspectionReturn("thin Mach-O fixups", 0x70, 8, 0x300);
     await key("Escape");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":256}');
@@ -7814,6 +7840,7 @@ try {
         await evaluate('document.querySelector(\'select[aria-label="Universal binary member"] option:checked\').textContent'),
         /0000000000000800\+500/,
     );
+    await checkInspectionReturn("second Mach-O member fixups", 0x870, 8, 0xb00);
     await key("Escape");
     await runNamed("analysis.select-slice", '{"index":1}');
     await waitPosition("0000000000000800");
@@ -8983,41 +9010,7 @@ try {
     })()`);
     await poll("the automatic PE profile", async () =>
         (await text(".analysis-summary")).includes("x86-32"));
-    const peRecord = await evaluate(`(() => {
-        const records = document.querySelector('select[aria-label="Executable records"]');
-        const target = [...document.querySelectorAll("#dialog-form button")]
-            .find((button) => button.textContent === "Go to target");
-        for (let index = 0; index < records.options.length; index++) {
-            records.selectedIndex = index;
-            records.dispatchEvent(new Event("change"));
-            if (!target.disabled) {
-                return { index, value: records.value, text: records.options[index].textContent };
-            }
-        }
-        return null;
-    })()`);
-    assert(peRecord, JSON.stringify(peInspection));
-    const peRecordOffset = peRecord.text.slice(0, 16);
-    await clickFormButton("Go to record");
-    await waitPosition(peRecordOffset);
-    await key("Backspace");
-    await poll("the returned PE inspection row", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
-    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'), peRecord.value);
-    await poll("the restored PE target action", () => evaluate(`(() => {
-        const records = document.querySelector('select[aria-label="Executable records"]');
-        const target = [...document.querySelectorAll("#dialog-form button")]
-            .find((button) => button.textContent === "Go to target");
-        return records.value === ${JSON.stringify(peRecord.value)} && !target.disabled;
-    })()`));
-    await clickFormButton("Go to target");
-    await poll("the distinct PE record target", async () =>
-        !(await text("#position")).includes(peRecordOffset) &&
-        await evaluate('document.querySelector("#popup").hidden'), 30_000);
-    await key("Backspace");
-    await poll("the PE inspection after target return", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
-    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'), peRecord.value);
+    await checkInspectionReturn("PE32 IAT", iatDirectory, 8, 0x240);
     await key("Escape");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":512}');
@@ -9396,6 +9389,7 @@ try {
     }))()`);
     assert(elfInspection.fields.some((field) => /entry|program|section/i.test(field)));
     assert(elfInspection.records.some((record) => /section|symbol/i.test(record)));
+    await checkInspectionReturn("ELF32 code section", 0x228, 40, 0x100);
     await key("Escape");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":268}');
