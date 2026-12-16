@@ -37,7 +37,7 @@ MiB. The counting source checks actual read work even for short reads.
 Symbol-name limits apply to source bytes: lossy UTF-8 output can be three times
 larger, while the retained-text budget still applies to its actual output size.
 
-These handlers supplement the existing unit and integration tests. They do not
+The mutation handlers supplement the existing unit and integration tests. They do not
 exercise terminal input, filesystem save failures, every history-capacity limit,
 all legacy executable formats, production text assembly, or a browser frontend.
 The extension target covers the runtime, which cannot change a document. Consent
@@ -232,6 +232,13 @@ The replay also checks the HIEW-profile x87 instruction spans and rejection
 diagnostics against the Windows observations.
 Thumb-2 replay verifies integer operands, instruction width on errors, and
 IT-state and reference-stride behavior in little-endian and BE32 storage.
+The deterministic decoder replay also switches between automatic, A32 and
+Thumb modes at a single mapped offset in LE, BE32 and BE8. It checks the
+first two row boundaries and rejects assembly in the two deferred profiles.
+For A64 it compares each [assembly vector](../tests/fixtures/aarch64-assembly.tsv)
+with its independent LLVM word, checks mapped and raw source addresses in both
+ELF data orders, and rejects invalid operands without changing the document.
+See the [ARM profile acceptance report](evidence/arm-profile-acceptance.md).
 It also checks the AArch64 baseline, extension text, contiguous SVE memory
 families, structure, replicate, gather and scatter forms, prefetch, whole-register
 transfers, SVE2 non-temporal transfers, pointer authentication, and PC-relative
