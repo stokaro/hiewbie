@@ -12,6 +12,7 @@ on:
       - crates/hiewbie-windows-input/**
       - scripts/kitty_terminal_smoke.py
       - scripts/macos_terminal_smoke.py
+      - scripts/test_macos_terminal_smoke.py
       - scripts/terminal_screen.py
       - scripts/windows_prompt_console.ps1
       - scripts/windows_prompt_smoke.ps1
@@ -65,6 +66,8 @@ jobs:
           cargo build --locked --package hiewbie
           test "$(uname -m)" = "${{ matrix.machine }}"
           file target/debug/hiewbie | grep -w "${{ matrix.machine }}"
+      - name: Check focus recovery before dispatching real keys
+        run: python3 -m unittest discover -s scripts -p 'test_macos_terminal_smoke.py' -v
       - name: Install iTerm2
         run: |
           brew install --cask iterm2

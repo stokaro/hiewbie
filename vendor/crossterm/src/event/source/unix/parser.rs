@@ -83,7 +83,12 @@ impl Parser {
                 self.buffer.clear();
             }
             Ok(None) => {}
-            Err(_) => self.buffer.clear(),
+            Err(_) => {
+                if key_wire::rejected(&self.buffer) {
+                    self.events.push_back(InternalEvent::UnknownKeySequence);
+                }
+                self.buffer.clear();
+            }
         }
     }
 

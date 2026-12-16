@@ -28,7 +28,7 @@ the same action.
 | F11 | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | — | — | — |
 | F12 | — | `Names` `annotations.open` | `Names` `annotations.open` | — | — | — |
 | Shift+F1 | `Profil` `analysis.choose-profile` | `Profil` `analysis.choose-profile` | `Profil` `analysis.choose-profile` | — | — | — |
-| Shift+F2 | — | `DelBlk` (unavailable: Finish marking a block first) | `DelBlk` (unavailable: Finish marking a block first) | — | — | — |
+| Shift+F2 | — | `DelBlk` `block.delete` (unavailable: Finish marking a block first) | `DelBlk` `block.delete` (unavailable: Finish marking a block first) | — | — | — |
 | Shift+F3 | — | `Insert` `edit.open-insert` | `Insert` `edit.open-insert` | — | `Insert` `edit.open-insert` | `Insert` `edit.open-insert` |
 | Shift+F4 | — | `PrtBlk` `block.print` (unavailable: Finish marking a block first) | `PrtBlk` `block.print` (unavailable: Finish marking a block first) | — | — | — |
 | Shift+F5 | — | `CpyBlk` (unavailable: Finish marking a block first) | `CpyBlk` (unavailable: Finish marking a block first) | — | — | — |
@@ -74,14 +74,14 @@ Hex and Code.
 | --- | --- | --- |
 | Read-only, Text | — | Same bindings |
 | Read-only, Hex | F3 | `Edit` `edit.begin` (unavailable: the document is open read-only) |
-| Read-only, Hex | Shift+F2 | `DelBlk` (unavailable: The document is read-only) |
+| Read-only, Hex | Shift+F2 | `DelBlk` `block.delete` (unavailable: The document is read-only) |
 | Read-only, Hex | Shift+F3 | `Insert` `edit.open-insert` (unavailable: The document is read-only) |
 | Read-only, Hex | Shift+F5 | `CpyBlk` (unavailable: The document is read-only) |
 | Read-only, Hex | Shift+F6 | `MovBlk` (unavailable: The document is read-only) |
 | Read-only, Hex | Ctrl+F2 | `GetBlk` `block.import` (unavailable: The document is read-only) |
 | Read-only, Hex | Alt+F2 | `FilBlk` (unavailable: The document is read-only) |
 | Read-only, Code | F3 | `Edit` `edit.begin` (unavailable: the document is open read-only) |
-| Read-only, Code | Shift+F2 | `DelBlk` (unavailable: The document is read-only) |
+| Read-only, Code | Shift+F2 | `DelBlk` `block.delete` (unavailable: The document is read-only) |
 | Read-only, Code | Shift+F3 | `Insert` `edit.open-insert` (unavailable: The document is read-only) |
 | Read-only, Code | Shift+F5 | `CpyBlk` (unavailable: The document is read-only) |
 | Read-only, Code | Shift+F6 | `MovBlk` (unavailable: The document is read-only) |
@@ -90,14 +90,14 @@ Hex and Code.
 | Mark in progress, Hex | — | Same bindings |
 | Mark in progress, Code | — | Same bindings |
 | Completed block, Hex | F2 | `PutBlk` `block.export` |
-| Completed block, Hex | Shift+F2 | `DelBlk` Delete the marked block |
+| Completed block, Hex | Shift+F2 | `DelBlk` `block.delete` |
 | Completed block, Hex | Shift+F4 | `PrtBlk` `block.print` |
 | Completed block, Hex | Shift+F5 | `CpyBlk` Copy the marked block |
 | Completed block, Hex | Shift+F6 | `MovBlk` Move the marked block |
 | Completed block, Hex | Alt+F2 | `FilBlk` Fill the marked block |
 | Completed block, Hex | Alt+F3 | `CryBlk` `crypt.block` |
 | Completed block, Code | F2 | `PutBlk` `block.export` |
-| Completed block, Code | Shift+F2 | `DelBlk` Delete the marked block |
+| Completed block, Code | Shift+F2 | `DelBlk` `block.delete` |
 | Completed block, Code | Shift+F4 | `PrtBlk` `block.print` |
 | Completed block, Code | Shift+F5 | `CpyBlk` Copy the marked block |
 | Completed block, Code | Shift+F6 | `MovBlk` Move the marked block |
@@ -105,7 +105,7 @@ Hex and Code.
 | Completed block, Code | Alt+F3 | `CryBlk` `crypt.block` |
 | Completed read-only block, Hex | F2 | `PutBlk` `block.export` |
 | Completed read-only block, Hex | F3 | `Edit` `edit.begin` (unavailable: the document is open read-only) |
-| Completed read-only block, Hex | Shift+F2 | `DelBlk` (unavailable: The document is read-only) |
+| Completed read-only block, Hex | Shift+F2 | `DelBlk` `block.delete` (unavailable: The document is read-only) |
 | Completed read-only block, Hex | Shift+F3 | `Insert` `edit.open-insert` (unavailable: The document is read-only) |
 | Completed read-only block, Hex | Shift+F4 | `PrtBlk` `block.print` |
 | Completed read-only block, Hex | Shift+F5 | `CpyBlk` (unavailable: The document is read-only) |
@@ -115,7 +115,7 @@ Hex and Code.
 | Completed read-only block, Hex | Alt+F3 | `CryBlk` `crypt.block` |
 | Completed read-only block, Code | F2 | `PutBlk` `block.export` |
 | Completed read-only block, Code | F3 | `Edit` `edit.begin` (unavailable: the document is open read-only) |
-| Completed read-only block, Code | Shift+F2 | `DelBlk` (unavailable: The document is read-only) |
+| Completed read-only block, Code | Shift+F2 | `DelBlk` `block.delete` (unavailable: The document is read-only) |
 | Completed read-only block, Code | Shift+F3 | `Insert` `edit.open-insert` (unavailable: The document is read-only) |
 | Completed read-only block, Code | Shift+F4 | `PrtBlk` `block.print` |
 | Completed read-only block, Code | Shift+F5 | `CpyBlk` (unavailable: The document is read-only) |

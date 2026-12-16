@@ -121,24 +121,73 @@ fn overlay_open(app: &Ui<MemorySource>) -> bool {
         || app.editor.is_searching()
 }
 
+#[derive(Debug, PartialEq)]
+struct Snapshot {
+    buffer: ratatui::buffer::Buffer,
+    caret: ratatui::layout::Position,
+    input: bool,
+    cursor: hiewbie_core::FileOffset,
+    block: Option<hiewbie_core::BlockSelection>,
+    generation: u64,
+    dirty: bool,
+    bytes: Vec<u8>,
+}
+
+fn snapshot(app: &mut Ui<MemorySource>) -> Snapshot {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    Snapshot {
+        buffer: terminal.backend().buffer().clone(),
+        caret: terminal.get_cursor_position().unwrap(),
+        input: app.has_input_caret(),
+        cursor: app.editor.cursor(),
+        block: app.editor.block_selection(),
+        generation: app.editor.document().generation(),
+        dirty: app.editor.document().is_dirty(),
+        bytes: bytes(app),
+    }
+}
+
+#[test]
+fn direct_chooser_keys_match_arrow_selection() {
+    for (open, next, count) in [(4, 4, 3), (6, 6, 4)] {
+        for slot in (1..=count).chain([next]) {
+            let start = || {
+                let mut app = ui(b"a\r\nb\nc\rd\0");
+                app.dispatch(Command::SetMode(ViewMode::Text));
+                key(&mut app, KeyCode::F(open));
+                app
+            };
+            let mut direct = start();
+            key(&mut direct, KeyCode::F(slot));
+            let mut arrows = start();
+            let index = if slot == next { 1 } else { slot - 1 };
+            for _ in 0..index {
+                key(&mut arrows, KeyCode::Down);
+            }
+            key(&mut arrows, KeyCode::Enter);
+            assert!(direct.dialog.is_none() && arrows.dialog.is_none());
+            assert_eq!(direct.editor.mode(), arrows.editor.mode());
+            assert_eq!(direct.editor.cursor(), arrows.editor.cursor());
+            assert_eq!(bytes(&mut direct), bytes(&mut arrows));
+            if open == 6 {
+                // Reopen to check which of the four line endings actually took effect.
+                key(&mut direct, KeyCode::F(open));
+                key(&mut arrows, KeyCode::F(open));
+                assert_eq!(
+                    snapshot(&mut direct),
+                    snapshot(&mut arrows),
+                    "LineFeed F{slot}"
+                );
+            }
+        }
+    }
+}
+
 /// These five dialogs have no modified F9 action. A held key must never
 /// start a document save or disturb the field when the layer changes.
 fn check_modifier_reset(app: &mut Ui<MemorySource>, context: &str) {
     let held = app.held_modifiers;
-    let snapshot = |app: &mut Ui<MemorySource>| {
-        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
-        terminal.draw(|frame| app.render(frame)).unwrap();
-        (
-            terminal.backend().buffer().clone(),
-            terminal.get_cursor_position().unwrap(),
-            app.has_input_caret(),
-            app.editor.cursor(),
-            app.editor.block_selection(),
-            app.editor.document().generation(),
-            app.editor.document().is_dirty(),
-            bytes(app),
-        )
-    };
     let active = snapshot(app);
     app.update_held_modifiers(KeyModifiers::NONE, false);
     let ordinary = snapshot(app);
@@ -404,6 +453,7 @@ fn check_help_fallback(app: &mut Ui<MemorySource>, context: &str) {
     {
         return;
     }
+    let before = snapshot(app);
     let help_key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
     let mut gaps = Vec::new();
     let help = if let Some(prompt) = &mut app.screen_export {
@@ -450,6 +500,22 @@ fn check_help_fallback(app: &mut Ui<MemorySource>, context: &str) {
     } else {
         key(app, KeyCode::Esc);
     }
+    let mut after = snapshot(app);
+    if context == "PE resource strings on entry" {
+        // The first list action reveals F9 Filter, including Help (#379).
+        let footer = &after.buffer.content[29 * 100..];
+        let text: String = footer.iter().map(|cell| cell.symbol()).collect();
+        let start = text.find("9Filter").expect("first action reveals Filter") + 1;
+        for x in start..start + "Filter".len() {
+            let index = 29 * 100 + x;
+            assert_eq!(before.buffer.content[index].symbol(), " ");
+            after.buffer.content[index].set_symbol(" ");
+        }
+    }
+    assert!(
+        after == before,
+        "{context}: Ctrl+G then Esc changed the frame, caret or document"
+    );
 }
 
 pub(in crate::terminal) fn observe_frame(
@@ -477,6 +543,20 @@ pub(in crate::terminal) fn observe_frame(
     assert_eq!(tables.len(), expected_tables, "{context}:\n{screen}");
     write!(output, "| {context} | {reference} | ").unwrap();
     if let Some(table) = tables.first() {
+        if !table.bindings.is_empty() && !table.bindings.iter().any(|binding| binding.help_fallback)
+        {
+            assert!(
+                matches!(
+                    context,
+                    "Mode chooser" | "LineFeed chooser" // Arrows and Enter
+                | "Device write recovery" // Ctrl+S
+                | "Display Base list with Ctrl held"
+                | "Display Base value with Ctrl held"
+                | "Names with Shift held" // Release the modifier, Ctrl+G, Space
+                ),
+                "{context}: missing keyboard fallback"
+            );
+        }
         let prefix = match table.modifiers {
             KeyModifiers::NONE => "",
             KeyModifiers::CONTROL => "Ctrl+",

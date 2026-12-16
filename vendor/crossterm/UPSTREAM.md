@@ -21,6 +21,11 @@ characters reported with Option or Alt. Paste data stays outside key capture.
 The native editor and the Ratatui backend share this single package through the
 workspace patch.
 
+During synchronous reporting the Unix parser queues a payload-free marker
+for a rejected CSI or SS3 key sequence. Only the diagnostic poll and read
+filter accepts that marker. Windows uses the same recognition rule after VT
+framing. The local reader returns no key and no wire bytes for this case.
+
 The Unix descriptor helper also removes redundant parentheses from an
 otherwise identical closure to keep path-dependency builds warning-free.
 

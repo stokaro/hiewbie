@@ -244,7 +244,8 @@ function Check-KeyReport {
         $esc = [string][char]27
         $privateText = [string][char]0xE9
         $privatePaste = 'private-paste-fixture'
-        Send-VtFixture 6 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
+        Send-VtFixture 6 ($privateText + $esc + '[99~' + $esc + '[200~' + $privatePaste +
+            $esc + '[99~' + $esc + '[201~' +
             $esc + '[1;3R' + $esc + 'p')
         Expect-Screen "modifiers=KeyModifiers(ALT)"
         Send-Key Escape 27
@@ -253,11 +254,12 @@ function Check-KeyReport {
         if ($editor.ExitCode -ne 0) { throw "Key report exited with $($editor.ExitCode)." }
         $report = [PromptConsole]::Screen().Replace($newline, '')
         foreach ($entry in @('VT bytes 1B 5B 31 3B 33 52', 'VT bytes 1B 70',
+                'unknown VT sequence (content omitted)',
                 'text key (content omitted)', 'bracketed paste (content omitted)')) {
             if (!$report.Contains($entry)) { throw "Key report lacks '$entry'. $report" }
         }
         if ($report.Contains($privateText) -or $report.Contains($privatePaste) -or
-                $report.Contains('VT bytes C3 A9')) {
+                $report.Contains('VT bytes C3 A9') -or $report.Contains('VT bytes 1B 5B 39 39 7E')) {
             throw 'Key report exposed private input.'
         }
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {

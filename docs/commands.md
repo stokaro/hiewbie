@@ -157,6 +157,20 @@ successful jump uses the general navigation history.
 The [README key table](../README.md#current-controls) lists physical bindings.
 The [native document inventory](reference/native-document-functions.md) records
 the current slots, actions, and availability across Text, Hex, and Code.
+The [command routes](reference/command-routes.md) connect keys to the native
+ID catalog and the browser's Tools → Advanced commands. A browser action that
+requires view mode or a completed selection explains the restriction before
+Run. Local downloads require changes in the session.
+
+In a [dialog](reference/native-dialog-functions.md), use Ctrl+G, select a row,
+and press Space. The Mode and LineFeed choosers accept arrows and Enter,
+including selection of the next item. Release Ctrl in Display Base or Shift
+in Names before using Ctrl+G for This or Export. In device write recovery,
+Ctrl+S retries the pending operation. The editor keeps these controls local.
+Run [`hiewbie --key-report`](adr/0002-terminal-input.md#terminal-key-report)
+to check negotiated input, including a rejected VT shortcut. The report
+omits the unknown sequence and the contents of bracketed paste.
+
 F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views
 while viewing.

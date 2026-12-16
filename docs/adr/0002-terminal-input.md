@@ -372,8 +372,12 @@ the character as data.
 On Unix, the vendored Crossterm reader attaches up to 64 original bytes to
 each reportable shortcut when the parser completes it. Split reads therefore
 produce one sequence paired with its decoded event. Plain text, paste data,
-and Kitty associated-text fields are excluded. Unrecognized sequences and
-terminal negotiation replies are handled by the existing input decoder.
+and Kitty associated-text fields are excluded. The diagnostic reader identifies
+a rejected CSI or SS3 key sequence with `unknown VT sequence (content omitted)`.
+It retains no payload. Windows uses the same check after VT packet assembly.
+The report distinguishes a split unknown function key from the same data in
+bracketed paste. The regular editor input path ignores the rejected sequence.
+Incomplete packets and private negotiation replies do not count as unknown keys.
 The [Option and Alt privacy replay](../evidence/native-key-report-text-privacy.json)
 checks the displayed report and captured bytes over legacy VT and Kitty CSI-u.
 The real Kitty session also checks inherited mode restoration after the report.

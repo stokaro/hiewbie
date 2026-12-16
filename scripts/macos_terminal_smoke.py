@@ -47,6 +47,7 @@ class ScriptedWindow:
     name: str
     application: str
     process: str
+    active_window: str
     reports_modes: bool
     protocol: str
     export_key: str
@@ -121,10 +122,22 @@ class ScriptedWindow:
                 press = f"key code {KEY_CODES[name]}" if name in KEY_CODES else f'keystroke "{name}"'
                 lines.append(press + using)
             lines.append(f"delay {KEY_DELAY}")
-        # A key must never go to another application.
-        front = f'if (name of first application process whose frontmost is true) is not "{self.process}" then'
-        osascript('tell application "System Events"', front,
-                  f'error "{self.name} is not in front"', "end if", *lines, "end tell")
+        # Only a guard before the first event can report "unfocused". Never
+        # replay a batch after a script error or a possibly delivered key.
+        script = (
+            f'tell application id "{self.application}"',
+            f'if (id of {self.active_window}) is not (id of {self.window}) then return "unfocused"',
+            "end tell",
+            'tell application "System Events"',
+            f'if (name of first application process whose frontmost is true) is not "{self.process}" then return "unfocused"',
+            *lines, "end tell", 'return ""',
+        )
+        if osascript(*script) == "unfocused":
+            if os.environ.get("HIEWBIE_DISPOSABLE_DESKTOP") == "1":
+                scenario.wait_for(self.takes_keys, f"keyboard focus in {self.name}", 5)
+                if osascript(*script) != "unfocused":
+                    return
+            raise RuntimeError(f"{self.name} is not in front")
 
     def paste(self, text: str) -> None:
         subprocess.run(["pbcopy"], input=text.encode(), check=True, env={**os.environ, "LC_CTYPE": "UTF-8"})
@@ -170,6 +183,7 @@ class TerminalApp(ScriptedWindow):
     name = "Terminal.app"
     application = "com.apple.Terminal"
     process = "Terminal"
+    active_window = "front window"
     reports_modes = False
     protocol = "legacy VT"
     # Option+P types a character here.
@@ -210,6 +224,7 @@ class ITerm2(ScriptedWindow):
     name = "iTerm2"
     application = "com.googlecode.iterm2"
     process = "iTerm2"
+    active_window = "current window"
     # It asks about a command that ends within three seconds.
     shortest_run = 4
     rows = 25

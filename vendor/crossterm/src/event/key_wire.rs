@@ -4,7 +4,7 @@
 use std::{cell::Cell, io};
 
 #[cfg(unix)]
-use super::{read_internal, Event, EventFilter, InternalEvent};
+use super::{poll_internal, read_internal, Event, EventFilter, Filter, InternalEvent};
 use super::{KeyCode, KeyEvent, KeyModifiers};
 
 #[cfg(unix)]
@@ -27,13 +27,44 @@ pub fn track_key_wire<T>(read: impl FnOnce() -> T) -> T {
     read()
 }
 
-/// Read one event and the sequence captured by the same decoder when tracking
-/// was active. Unsupported sequences, replies, and text do not have a capture.
+/// Only mark rejected CSI or SS3 key sequences. Do not copy their payload
+/// or treat private terminal status replies as shortcuts.
+pub fn unsupported_vt_key(bytes: &[u8]) -> bool {
+    matches!(
+        bytes,
+        [0x1b, b'[' | b'O', b'0'..=b'9' | b';' | b'@'..=b'~', ..]
+    ) && matches!(bytes.last(), Some(b'@'..=b'~'))
+}
+
 #[cfg(unix)]
-pub fn read_with_key_wire() -> io::Result<(Event, Option<Box<[u8]>>)> {
-    match read_internal(&EventFilter)? {
-        InternalEvent::Event(event) => Ok((event, None)),
-        InternalEvent::KeyWithWire(key, bytes) => Ok((Event::Key(key), Some(bytes))),
+pub(super) fn rejected(bytes: &[u8]) -> bool {
+    TRACKING.with(Cell::get) && unsupported_vt_key(bytes)
+}
+
+#[cfg(unix)]
+struct ReportFilter;
+
+#[cfg(unix)]
+impl Filter for ReportFilter {
+    fn eval(&self, event: &InternalEvent) -> bool {
+        EventFilter.eval(event) || matches!(event, InternalEvent::UnknownKeySequence)
+    }
+}
+
+/// Poll for the next diagnostic entry, including rejected key sequences.
+#[cfg(unix)]
+pub fn poll_with_key_wire(timeout: std::time::Duration) -> io::Result<bool> {
+    poll_internal(Some(timeout), &ReportFilter)
+}
+
+/// Read the next diagnostic entry in input order. A rejected sequence has
+/// neither an event nor bytes. Replies, ordinary text and paste have no capture.
+#[cfg(unix)]
+pub fn read_with_key_wire() -> io::Result<(Option<Event>, Option<Box<[u8]>>)> {
+    match read_internal(&ReportFilter)? {
+        InternalEvent::Event(event) => Ok((Some(event), None)),
+        InternalEvent::KeyWithWire(key, bytes) => Ok((Some(Event::Key(key)), Some(bytes))),
+        InternalEvent::UnknownKeySequence => Ok((None, None)),
         _ => unreachable!(),
     }
 }
