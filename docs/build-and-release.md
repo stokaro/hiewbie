@@ -131,7 +131,7 @@ native code-page notices are required in every package.
 
 Packages carry one executable or WebAssembly module, the bundled fonts in the
 browser archive, and text. A manifest row may also name helpers in
-`build.helpers`. The Windows x64 archive carries `hiewbie-hem-host.exe`, the
+`build.helpers`. Both Windows x64 and ARM64 archives carry `hiewbie-hem-host.exe`, the
 32-bit process that runs original HEM modules
 ([ADR 0012](adr/0012-windows-hem-helper.md)). Packaging requires it as
 `--helper`, checks that it is a 32-bit x86 executable that imports no Visual C++
@@ -973,8 +973,11 @@ The x64 executable of Windows runs the console scenarios again in a Hyper-V isol
 Windows Server 2019 container. The hosted ARM64 runner has the selected build already, so
 its first replay counts. Both Windows archives are then packaged again from the same
 executables, because their `package.json` records the inputs of the promoted evidence.
-The x64 archive takes the HEM helper that the Rust run packaged and exercised. The
-minimum replay on build 17763 does not run the helper yet.
+Both Windows archives take the HEM helper that the Rust run packaged and
+exercised. The x64 minimum replay on build 17763 does not run the helper yet;
+the native ARM64 runner exercises its packaged helper with the generated HEM
+fixture. Public third-party modules on ARM64 remain unqualified under
+[#572](https://github.com/stokaro/hiewbie/issues/572).
 
 The verified candidate is the `hiewbie-release-candidate` artifact with the assets, the
 evidence and the report of the gate. The workflow does not create a GitHub release.
