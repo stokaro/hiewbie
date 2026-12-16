@@ -53,12 +53,25 @@ class WindowsHemQualification(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay.verify_guest(env, system | override)
         with (mock.patch.dict(replay.os.environ, env | {"RUNNER_ENVIRONMENT": "self-hosted"}),
-              mock.patch.object(replay.subprocess, "check_output", return_value=json.dumps(system)),
+              mock.patch.dict(replay.os.environ, {"HIEWBIE_HEM_GUEST": json.dumps(system)}),
               mock.patch.object(replay, "original") as fetch, mock.patch.object(replay, "cli") as run):
             with self.assertRaisesRegex(ValueError, "hosted"):
                 replay.run(self.work, self.work, "test")
             fetch.assert_not_called()
             run.assert_not_called()
+
+    def test_teardown_checks_the_running_process_and_helper_without_a_shell(self):
+        ours = f'"python.exe","{replay.os.getpid()}","Console","1","1,200 K"\r\n'.encode()
+        with (mock.patch.dict(replay.os.environ, {"SystemRoot": "Windows"}),
+              mock.patch.object(replay.subprocess, "check_output", return_value=ours) as listing):
+            replay.no_helper()
+            self.assertTrue(listing.call_args.args[0][0].endswith("tasklist.exe"))
+            listing.return_value = ours + b'"HIEWBIE-HEM-HOST.EXE","843","Console","1","5,300 K"\r\n'
+            with self.assertRaisesRegex(ValueError, "outlived"):
+                replay.no_helper()
+            listing.return_value = b"no processes"
+            with self.assertRaisesRegex(ValueError, "replay process"):
+                replay.no_helper()
 
     def test_public_module_fetch_checks_download_cache_and_member_identity(self):
         blob = io.BytesIO()

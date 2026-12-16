@@ -707,6 +707,17 @@ jobs:
       - name: Exercise the packaged editor and helper in an isolated Windows VM
         shell: powershell
         run: |
+          # Collect both CIM records in the existing shell. Starting another
+          # Windows PowerShell for each process check dominated the ARM64 run.
+          $system = Get-CimInstance Win32_ComputerSystem -Property Manufacturer,Model,HypervisorPresent
+          $cpu = @(Get-CimInstance Win32_Processor -Property Architecture | Select-Object -ExpandProperty Architecture -Unique)
+          $env:HIEWBIE_HEM_GUEST = [ordered]@{
+            manufacturer = $system.Manufacturer
+            model = $system.Model
+            hypervisor = $system.HypervisorPresent
+            cpu = $cpu
+            build = [Environment]::OSVersion.Version.Build
+          } | ConvertTo-Json -Compress
           python scripts/qualify_windows_hem.py --package target/hem-arm64/package `
             --fixture target/hem-arm64/fixture/hiewbie_hem_fixture.dll `
             --commit $env:GITHUB_SHA --output target/hem-arm64/report.json
