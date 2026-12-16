@@ -70,6 +70,31 @@ class PortableHiewReferenceTests(unittest.TestCase):
             self.assertTrue(oracle.result(strip, root)["matches"])
             self.assertFalse(oracle.result({**strip, "input_after": base["input_before"]}, root)["matches"])
 
+    def test_pe_rwe_reference_requires_the_four_expected_flag_bytes(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "frames.json").write_text(json.dumps({"frames": [
+                {"screen": "PE_RWE.HEM v.1.0 (c).SVD.\nset all PE sections for r/w/e"},
+                {"screen": "All Ok\nAll PE sections corrected for r/w/e"},
+            ]}))
+            expected = bytearray(oracle.PE)
+            changes = []
+            for section in range(4):
+                at = 0x19F + 40 * section
+                changes.append({"offset": f"{at:X}", "before": f"{expected[at]:02X}",
+                                "after": "FF"})
+                expected[at] = 0xFF
+            entry = {
+                "name": "pe-rwe", "status": "ok", "input": "pe.exe",
+                "input_before": oracle.sha256(oracle.PE),
+                "input_after": oracle.sha256(expected),
+                "changed": changes, "frames": "frames.json",
+            }
+            self.assertTrue(oracle.result(entry, root)["matches"])
+            self.assertFalse(oracle.result({**entry, "changed": changes[:-1]}, root)["matches"])
+            (root / "frames.json").write_text(json.dumps({"frames": []}))
+            self.assertFalse(oracle.result(entry, root)["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()
