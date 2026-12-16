@@ -208,6 +208,7 @@ The labels remain visible in those measured states.
 | Empty rerun with kept entries | H24 | `F1` / `Ctrl+G` Help<br>`F4` Remove |
 | Extension summary only | H24 | `F1` / `Ctrl+G` Help |
 | Save Copy As path history | H05, H10 | Empty binding table |
+| Metadata replacement confirmation | H05 | Empty binding table |
 | Dense save confirmation | H05 | Empty binding table |
 | Device write confirmation | H05 | Empty binding table |
 | Device write recovery | H05 | `F9` Retry |

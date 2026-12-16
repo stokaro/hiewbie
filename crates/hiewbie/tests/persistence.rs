@@ -1963,6 +1963,25 @@ mod freebsd_metadata {
             drop(file);
             let mut document = Document::new(FileSource::open(path).unwrap());
             document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let entries = fs::read_dir(path.parent().unwrap()).unwrap().count();
+            let revision = document.revision().unwrap();
+            assert!(matches!(
+                SaveJob::begin_with_metadata_check(&document, false, |_| false),
+                Err(hiewbie::file::SaveError::MetadataApprovalRequired(
+                    hiewbie::file::UnverifiedMetadata::FreeBsdSystemAttributes
+                ))
+            ));
+            assert!(revision.matches(&document) && document.is_dirty());
+            assert_eq!(fs::read(path).unwrap(), b"original");
+            assert_eq!(fs::metadata(path).unwrap().ino(), original.ino());
+            assert_eq!(
+                fs::metadata(path).unwrap().modified().unwrap(),
+                original.modified().unwrap()
+            );
+            assert_eq!(
+                fs::read_dir(path.parent().unwrap()).unwrap().count(),
+                entries
+            );
             if path == keep {
                 let output = path.with_file_name("separate.bin");
                 let job = stage_copy(&mut document, &output);
@@ -1978,7 +1997,20 @@ mod freebsd_metadata {
                 assert!(document.is_dirty());
                 assert!(document.undo().unwrap());
             } else {
-                let replacement = save_document(&mut document).unwrap();
+                let hiewbie::file::SaveStart::Staging(mut job) =
+                    SaveJob::begin_with_metadata_check(&document, false, |risk| {
+                        risk == hiewbie::file::UnverifiedMetadata::FreeBsdSystemAttributes
+                    })
+                    .unwrap()
+                else {
+                    panic!("expected a pending edit")
+                };
+                while !job.is_staged() {
+                    job.step(&mut document).unwrap();
+                }
+                let SaveCommit::Replacement(replacement) = job.commit(&document).unwrap() else {
+                    panic!("expected a replacement")
+                };
                 document.rebase(replacement);
                 assert_eq!(fs::read(path).unwrap(), b"Original");
                 assert_ne!(fs::metadata(path).unwrap().ino(), original.ino());

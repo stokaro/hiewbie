@@ -370,6 +370,94 @@ fn screen<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> String {
 }
 
 #[test]
+fn metadata_choice_keeps_the_draft_until_a_fresh_explicit_decision() {
+    use hiewbie::file::UnverifiedMetadata::{FreeBsdSystemAttributes, WindowsAudit};
+    for risk in [WindowsAudit, FreeBsdSystemAttributes] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("metadata.bin");
+        std::fs::write(&path, b"AB").unwrap();
+        let document = Document::new(FileSource::open(&path).unwrap());
+        let mut ui = Ui::new(Editor::new(document, false), "metadata.bin".into());
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "58");
+        let revision = ui.editor.document().revision().unwrap();
+        let prompt = |ui: &mut Ui<FileSource>| {
+            assert_eq!(key(ui, KeyCode::F(9)), UiAction::Save);
+            assert!(
+                ui.complete_save_preparation(
+                    SaveDestination::Original,
+                    Err(SaveError::MetadataApprovalRequired(risk))
+                )
+                .is_none()
+            );
+        };
+        prompt(&mut ui);
+        for (width, height) in [(80, 25), (100, 35)] {
+            let frame = screen(&mut ui, width, height);
+            assert!(frame.contains(risk.warning()), "{frame}");
+            assert!(frame.contains("Alt+S saves a copy to a new path"));
+            assert!(frame.contains("Esc cancels | Y replaces the original"));
+        }
+        for event in [
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('y'), KeyModifiers::ALT),
+            KeyEvent::new_with_kind(KeyCode::Char('y'), KeyModifiers::NONE, KeyEventKind::Repeat),
+            KeyEvent::new_with_kind(
+                KeyCode::Char('y'),
+                KeyModifiers::NONE,
+                KeyEventKind::Release,
+            ),
+        ] {
+            assert_eq!(ui.key(event), UiAction::Continue);
+            assert!(matches!(
+                ui.save_display,
+                Some(SaveDisplay::MetadataChoice { .. })
+            ));
+        }
+        assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
+        assert!(ui.save_display.is_none());
+        assert!(revision.matches(ui.editor.document()));
+        prompt(&mut ui);
+        assert_eq!(
+            ui.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT)),
+            UiAction::Continue
+        );
+        assert!(screen(&mut ui, 80, 25).contains("Save Copy As"));
+        type_text(&mut ui, "backup.bin");
+        assert_eq!(
+            key(&mut ui, KeyCode::Enter),
+            UiAction::SaveCopy("backup.bin".into())
+        );
+        let copy = directory.path().join("backup.bin");
+        let mut job =
+            hiewbie::file::SaveJob::begin_copy(ui.editor.document(), &copy, false).unwrap();
+        while !job.is_staged() {
+            job.step(ui.editor.document_mut()).unwrap();
+        }
+        ui.finish_save(job.commit(ui.editor.document()));
+        assert_eq!(std::fs::read(copy).unwrap(), b"XB");
+        assert!(revision.matches(ui.editor.document()));
+        assert!(ui.editor.is_editing() && ui.editor.document().is_dirty());
+        prompt(&mut ui);
+        ui.editor
+            .document_mut()
+            .overwrite(FileOffset::new(1), b"Y")
+            .unwrap();
+        assert_eq!(key(&mut ui, KeyCode::Char('y')), UiAction::Continue);
+        assert!(ui.save_display.is_none());
+        assert_eq!(bytes(&mut ui), b"XY");
+        prompt(&mut ui);
+        assert_eq!(
+            key(&mut ui, KeyCode::Char('y')),
+            UiAction::ApproveMetadata(risk)
+        );
+        assert_eq!(std::fs::read(path).unwrap(), b"AB");
+        assert!(ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn dense_save_requires_confirmation_and_checks_the_pending_revision() {
     let mut ui = ui(b"AB");
     key(&mut ui, KeyCode::F(3));
@@ -981,7 +1069,16 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
 fn begin_test_save(ui: &mut Ui<FileSource>) -> Option<hiewbie::file::SaveJob> {
     let destination = SaveDestination::Original;
     let started = destination.prepare(ui.editor.document(), false);
-    ui.complete_save_preparation(destination, started)
+    let first = ui.complete_save_preparation(destination, started);
+    if !matches!(ui.save_display, Some(SaveDisplay::MetadataChoice { .. })) {
+        return first;
+    }
+    let UiAction::ApproveMetadata(risk) = key(ui, KeyCode::Char('y')) else {
+        panic!("missing approval");
+    };
+    let acknowledged = SaveDestination::Acknowledged(risk);
+    let started = acknowledged.prepare(ui.editor.document(), false);
+    ui.complete_save_preparation(acknowledged, started)
 }
 
 fn stage_save(ui: &mut Ui<FileSource>, save: &mut Option<hiewbie::file::SaveJob>) {

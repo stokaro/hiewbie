@@ -185,6 +185,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Empty rerun with kept entries | changes the panel | no effect |
 | Extension summary only | changes the panel | no effect |
 | Save Copy As path history | changes the panel | no effect |
+| Metadata replacement confirmation | closes | no effect |
 | Dense save confirmation | closes | no effect |
 | Device write confirmation | closes | no effect |
 | Device write recovery | no effect | no effect |

@@ -1,6 +1,6 @@
 //! Metadata captured from the original handle and verified on its replacement.
 
-use super::{FileSource, SaveError, save_io};
+use super::{FileSource, SaveError, UnverifiedMetadata, save_io};
 #[cfg(target_os = "freebsd")]
 use hiewbie_freebsd_metadata::AclSnapshot as ExtendedAcl;
 #[cfg(target_os = "macos")]
@@ -28,7 +28,7 @@ mod windows_streams;
 pub(super) const WINDOWS_SPARSE_FILE: u32 = 0x200;
 
 #[cfg(target_os = "freebsd")]
-fn check_freebsd_system_attributes(file: &File) -> Result<(), SaveError> {
+fn check_freebsd_system_attributes(file: &File) -> Result<Option<UnverifiedMetadata>, SaveError> {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
     let fd = file.as_fd();
@@ -37,10 +37,10 @@ fn check_freebsd_system_attributes(file: &File) -> Result<(), SaveError> {
         hiewbie_freebsd_metadata::xattr::system_names(fd, xattrs::MAX_NAMES_BYTES),
     )?
     else {
-        return Ok(());
+        return Ok(Some(UnverifiedMetadata::FreeBsdSystemAttributes));
     };
     if names.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let acl_name = save_io(
         "identifying the FreeBSD ACL backing attribute",
@@ -55,7 +55,7 @@ fn check_freebsd_system_attributes(file: &File) -> Result<(), SaveError> {
             )).into());
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
@@ -92,6 +92,8 @@ pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
 }
 
 pub(super) struct ReplacementMetadata {
+    #[cfg(target_os = "freebsd")]
+    system_attributes: Option<UnverifiedMetadata>,
     permissions: Permissions,
     #[cfg(unix)]
     ownership: (u32, u32),
@@ -108,9 +110,23 @@ pub(super) struct ReplacementMetadata {
 }
 
 impl ReplacementMetadata {
+    pub(super) fn unverified(&self) -> Option<UnverifiedMetadata> {
+        #[cfg(windows)]
+        if self.security.audit_unavailable() {
+            return Some(UnverifiedMetadata::WindowsAudit);
+        }
+        #[cfg(target_os = "freebsd")]
+        {
+            self.system_attributes
+        }
+        #[cfg(not(target_os = "freebsd"))]
+        None
+    }
+
     pub(super) fn capture(source: &FileSource, metadata: &Metadata) -> Result<Self, SaveError> {
         #[cfg(target_os = "freebsd")]
-        check_freebsd_system_attributes(source.regular()?.handle.as_file())?;
+        let system_attributes =
+            check_freebsd_system_attributes(source.regular()?.handle.as_file())?;
         #[cfg(target_os = "macos")]
         {
             let status = save_io(
@@ -144,6 +160,8 @@ impl ReplacementMetadata {
         // enumeration. Subsequent replacement checks protect the same revision.
         save_io("checking the metadata source", source.check_unchanged())?;
         Ok(Self {
+            #[cfg(target_os = "freebsd")]
+            system_attributes,
             permissions: metadata.permissions(),
             #[cfg(unix)]
             ownership: (metadata.uid(), metadata.gid()),
@@ -199,7 +217,13 @@ impl ReplacementMetadata {
 
     pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
         #[cfg(target_os = "freebsd")]
-        check_freebsd_system_attributes(source.regular()?.handle.as_file())?;
+        if check_freebsd_system_attributes(source.regular()?.handle.as_file())?
+            != self.system_attributes
+        {
+            return Err(SaveError::Unsupported(
+                "visibility of FreeBSD system attributes changed during staging",
+            ));
+        }
         #[cfg(windows)]
         save_io(
             "rechecking the source named streams",

@@ -26,8 +26,9 @@ before publishing the record, partial staging writes, generation changes,
 late conflicts, verification after linking and an exact retry. The
 [replacement tests](../../crates/hiewbie/src/file/replacement.rs) cover
 independent per-file outcomes. [Metadata tests](../../crates/hiewbie/tests/persistence.rs)
-cover visible metadata and a Windows sharing failure. The separate hidden
-metadata policy remains in [#677](https://github.com/stokaro/hiewbie/issues/677).
+cover visible metadata and a Windows sharing failure. The
+[hidden metadata policy](../adr/0001-document-storage.md#hidden-metadata-and-separate-output)
+requires a separate decision before the terminal stages an unverifiable replacement.
 
 ## Two interruptions
 

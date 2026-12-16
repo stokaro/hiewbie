@@ -284,3 +284,41 @@ See `truncated_and_unsupported_netware_headers_remain_raw`.
 **Pending.** Repeat F8 then F5 on a 129-byte v4 NLM prefix. HIEW displays
 the NetWare header and reaches EOF. Keep raw access without following a
 truncated header. See `h21_netware_entry_exit_autoload_and_shared_payloads`.
+
+## H05 native file replacement
+
+The [Hex edit replay](reference/hiew-8.63.md#incomplete-hex-bytes) on
+registered HIEW 8.63 for Windows x64 establishes the ordinary F9 outcome.
+On a generated file, enter Hex edit with F3, type F over 00 and press F9.
+The saved byte is F0. This observation establishes neither HIEW's handling
+of a competing path nor its treatment of hidden metadata. These safeguards
+are hiewbie storage decisions for EDIT-018. Neither is a finding about a
+defect in HIEW.
+
+### H05-01
+
+**Accepted** by the owner on December 16, 2026 for
+[#676](https://github.com/stokaro/hiewbie/issues/676) in
+[#793](https://github.com/stokaro/hiewbie/pull/793). On native filesystems
+without atomic exchange, F9 retains the displaced entry and publishes
+without overwriting a competing file. If publication fails, it attempts
+restoration to a vacant path. This preserves a competing writer's bytes
+at the cost of a brief interval when the path is absent. Interruption can
+require manual recovery. See the [storage policy](adr/0001-document-storage.md#initial-policy-and-limits),
+[implementation](../crates/hiewbie/src/file/checked_rename/fallback.rs)
+and [publication fault tests](../crates/hiewbie/src/file/save_faults.rs).
+
+### H05-02
+
+**Accepted** by the owner on December 16, 2026 for
+[#677](https://github.com/stokaro/hiewbie/issues/677). In native file edit,
+when FreeBSD system attributes or Windows audit policy are unreadable,
+F9 warns of possible loss before replacement. Alt+S writes the edits
+separately, Esc keeps them pending and Y permits replacement. This gives
+the user a way to preserve the original. Even plain files require a choice
+under those permissions. For a reviewed set, Esc returns to review and Y
+confirms the disclosed risk. Use individual edits to save separate copies.
+See the [decision and host fixtures](adr/0001-document-storage.md#hidden-metadata-and-separate-output),
+[save commands](../crates/hiewbie/src/terminal/save.rs),
+[batch confirmation](../crates/hiewbie/src/terminal/replacement.rs) and
+[terminal regressions](../crates/hiewbie/src/terminal/tests.rs).

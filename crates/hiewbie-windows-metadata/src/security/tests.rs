@@ -137,6 +137,7 @@ fn audited_directory() -> Scratch {
 /// and privatize a stage beside it, prepare it, and publish it by rename.
 fn replace(source: &Path) -> io::Result<bool> {
     let snapshot = SecuritySnapshot::read(open(source, READ_CONTROL)?.as_handle())?;
+    assert_eq!(snapshot.audit_unavailable(), !snapshot.audit_visible());
     let stage_path = source.with_extension("stage");
     let mut stage = File::create(&stage_path)?;
     SecuritySnapshot::make_private(stage.as_handle())?;
@@ -144,6 +145,11 @@ fn replace(source: &Path) -> io::Result<bool> {
     stage.write_all(b"Original")?;
     snapshot.publish(stage.as_handle(), || fs::rename(&stage_path, source))?;
     Ok(snapshot.audit_visible())
+}
+
+#[test]
+fn a_volume_without_persistent_acls_needs_no_audit_confirmation() {
+    assert!(!SecuritySnapshot(None).audit_unavailable());
 }
 
 #[test]

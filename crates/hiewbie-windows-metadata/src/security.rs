@@ -102,6 +102,13 @@ impl SecuritySnapshot {
             .is_some_and(|source| source.audit != Audit::Unavailable)
     }
 
+    /// A volume without persistent ACLs has no per-file audit policy to lose.
+    pub fn audit_unavailable(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|source| source.audit == Audit::Unavailable)
+    }
+
     /// Remove inherited access before staging any payload. Grant the process
     /// account full access so it can finish or clean up its own temporary file.
     pub fn make_private(handle: BorrowedHandle<'_>) -> io::Result<()> {

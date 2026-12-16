@@ -188,6 +188,7 @@ printf '\000\001\002\003\020\021\022\023' >edit.bin
 printf '\177\001\002\003\020\021\022\023' >expected.bin
 chmod 640 edit.bin
 run_in_pty EDIT edit.bin
+cmp edit-copy.bin expected.bin
 cmp edit.bin expected.bin
 test "$(stat -f '%Lp:%u' edit.bin)" = "640:$(id -u)"
 "$binary" --dump -- edit.bin | grep -q '7F 01 02 03'
