@@ -4435,6 +4435,81 @@ fn reference_browser_pages_shows_source_bytes_and_reopens_on_backspace() {
 }
 
 #[test]
+fn reference_browser_distinguishes_cancellation_empty_and_incomplete_results() {
+    use hiewbie_core::ReferenceListProgress;
+
+    let mut malformed = pe_checksum_fixture::sample(0x14c);
+    pe_checksum_fixture::dword(&mut malformed, 0x404, 7);
+    for (image, offset, progress, message) in [
+        (
+            vec![0x90; 256],
+            0x80,
+            ReferenceListProgress::Complete,
+            "No references",
+        ),
+        (
+            malformed,
+            0x2a0,
+            ReferenceListProgress::Incomplete,
+            "Incomplete relocation metadata",
+        ),
+    ] {
+        let mut ui = ui(&image);
+        let target = FileOffset::new(offset);
+        ui.dispatch(Command::Goto(target));
+        let open = || Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        };
+        ui.dispatch(open());
+        assert_eq!(
+            ui.editor.step_reference_list(1).unwrap(),
+            ReferenceListProgress::Scanning
+        );
+        let pending = screen(&mut ui, 100, 25);
+        assert!(
+            pending.contains("Scanning") || pending.contains("Preparing metadata"),
+            "{pending}"
+        );
+        assert!(!pending.contains("No references"));
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_none());
+        assert!(ui.editor.reference_list().is_none());
+        assert!(ui.editor.step_reference_list(64).is_err());
+        assert_eq!(
+            (ui.editor.cursor(), ui.editor.mode()),
+            (target, ViewMode::Hex)
+        );
+
+        ui.dispatch(open());
+        for _ in 0..1024 {
+            if ui.editor.step_reference_list(64).unwrap() != ReferenceListProgress::Scanning {
+                break;
+            }
+        }
+        let list = ui.editor.reference_list().unwrap();
+        assert_eq!(list.progress(), progress);
+        assert!(list.hits().is_empty());
+        let frame = screen(&mut ui, 100, 25);
+        assert!(frame.contains(message), "{frame}");
+        assert_eq!(
+            frame.contains("No references"),
+            progress == ReferenceListProgress::Complete
+        );
+        key(&mut ui, KeyCode::Enter);
+        assert!(matches!(ui.dialog, Some(Dialog::References(_))));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(
+            (ui.editor.cursor(), ui.editor.mode()),
+            (target, ViewMode::Hex)
+        );
+        assert_eq!(ui.editor.document().generation(), 0);
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(bytes(&mut ui), image);
+    }
+}
+
+#[test]
 fn reference_browser_preserves_the_relocation_overlapping_the_last_instruction() {
     use hiewbie_core::ReferenceListProgress;
 

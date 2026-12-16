@@ -862,6 +862,69 @@ fn fat_selection_discards_navigation_and_branch_returns_from_other_members() {
 }
 
 #[test]
+fn fat_reference_lists_belong_to_one_member_even_at_the_same_virtual_address() {
+    use crate::instructions::DecodeMode;
+    use crate::{Command, Editor, ReferenceKind, ReferenceListProgress, ReferenceScope, ViewMode};
+
+    for (fat64, endian) in [(false, Endian::Big), (true, Endian::Little)] {
+        let mut bytes = fat_fixture(fat64, endian);
+        // Both members map the same VA. Only the selected member owns its file bytes.
+        bytes[0x300..0x302].copy_from_slice(&[0xeb, 6]);
+        bytes[0x500..0x504].copy_from_slice(&[2, 0, 0, 0x14]);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for (index, base, mode, width) in [
+            (0, 0x200, DecodeMode::X86_64, 2),
+            (1, 0x400, DecodeMode::Aarch64, 4),
+            (0, 0x200, DecodeMode::X86_64, 2),
+        ] {
+            editor.dispatch(Command::SelectSlice(index)).unwrap();
+            assert!(editor.reference_list().is_none());
+            assert!(editor.dispatch(Command::FollowReferenceHit(0)).is_err());
+            assert!(editor.step_reference_list(64).is_err());
+            assert_eq!(editor.cursor(), FileOffset::new(base));
+            let source = FileOffset::new(base + 0x100);
+            let target = FileOffset::new(base + 0x108);
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: Some(ReferenceScope::Image),
+                    raw_pointers: None,
+                })
+                .unwrap();
+            for _ in 0..1024 {
+                if editor.step_reference_list(32).unwrap() != ReferenceListProgress::Scanning {
+                    break;
+                }
+            }
+            let list = editor.reference_list().unwrap();
+            assert_eq!(list.progress(), ReferenceListProgress::Complete);
+            assert_eq!(list.query().mode, mode);
+            assert_eq!(list.query().destination, VirtualAddress::new(0x1_0000_0108));
+            assert_eq!(list.query().range.offset, FileOffset::new(base));
+            assert_eq!(list.query().range.len, 0x200);
+            assert_eq!(list.hits().len(), 1);
+            let hit = &list.hits()[0];
+            assert_eq!(hit.source.offset, source);
+            assert_eq!(hit.instruction_mode, Some(mode));
+            assert_eq!(hit.kind, ReferenceKind::Branch);
+            let start = source.get() as usize;
+            assert_eq!(hit.bytes(), &bytes[start..start + width]);
+            assert_eq!(editor.cursor(), target);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+            assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), target);
+            assert_eq!(editor.executable().unwrap().selected_slice, Some(index));
+            assert!(editor.reference_list().is_some());
+        }
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+        assert_eq!(editor.document().generation(), 0);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn fat_selection_is_explicit_host_independent_and_uses_global_offsets() {
     for fat64 in [false, true] {
         for endian in [Endian::Little, Endian::Big] {

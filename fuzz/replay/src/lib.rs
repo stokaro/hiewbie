@@ -198,6 +198,7 @@ pub fn replay(target: Target) -> usize {
             + ne_far_slot_conformance::check_near()
             + reference_mapping_conformance::check()
             + reference_mapping_conformance::check_hiew_hint_references()
+            + reference_mapping_conformance::check_selection_scope()
             + reference_mapping_conformance::check_branch_navigation()
             + elf_load_conformance::check()
             + macho_segment_conformance::check()

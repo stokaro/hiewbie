@@ -265,6 +265,94 @@ pub fn check_hiew_hint_references() -> usize {
     8
 }
 
+/// Only the branch at 0x20 lies in the marked range. Both branches reach 0x30.
+pub fn check_selection_scope() -> usize {
+    use hiewbie_core::{ReferenceDomain, ReferenceScope};
+
+    let mut cases = 0;
+    for (mode, outside, inside) in [
+        (DecodeMode::X86_16, &[0xeb, 0x1e][..], &[0xeb, 0x0e][..]),
+        (DecodeMode::X86_32, &[0xeb, 0x1e], &[0xeb, 0x0e]),
+        (DecodeMode::X86_64, &[0xeb, 0x1e], &[0xeb, 0x0e]),
+        // A32 uses PC + 8, Thumb uses PC + 4, A64 uses the instruction address.
+        (DecodeMode::Arm, &[6, 0, 0, 0xea], &[2, 0, 0, 0xea]),
+        (DecodeMode::Thumb, &[14, 0xe0], &[6, 0xe0]),
+        (DecodeMode::Aarch64, &[8, 0, 0, 0x14], &[4, 0, 0, 0x14]),
+    ] {
+        let mut bytes = vec![0; 0x40];
+        bytes[0x10..0x10 + outside.len()].copy_from_slice(outside);
+        bytes[0x20..0x20 + inside.len()].copy_from_slice(inside);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let start = FileOffset::new(0x20);
+        let target = FileOffset::new(0x30);
+        for at in [start, FileOffset::new(0x27)] {
+            editor.dispatch(Command::Goto(at)).unwrap();
+            editor.dispatch(Command::ToggleBlock).unwrap();
+        }
+        let selection = editor.block_selection().unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        for bytewise in [false, true] {
+            if bytewise {
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                assert!(editor.reference_list().is_none());
+            }
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: Some(ReferenceScope::Selection),
+                    raw_pointers: Some(false),
+                })
+                .unwrap();
+            for _ in 0..64 {
+                if editor.step_reference_list(1).unwrap() != ReferenceListProgress::Scanning {
+                    break;
+                }
+            }
+            let list = editor.reference_list().unwrap();
+            assert_eq!(list.progress(), ReferenceListProgress::Complete, "{mode}");
+            let query = list.query();
+            assert_eq!(query.domain, ReferenceDomain::Raw);
+            assert_eq!(query.scope, ReferenceScope::Selection);
+            assert_eq!((query.range.offset, query.range.len), (start, 8));
+            assert_eq!(query.destination.get(), 0x30);
+            assert_eq!(query.bytewise, bytewise);
+            assert_eq!(query.source_modes(), &[mode]);
+            let starts = if bytewise {
+                "Every addressable byte is a candidate"
+            } else if mode.is_x86() {
+                "Decode forward from scope start"
+            } else {
+                "ISA-aligned starts from scope start"
+            };
+            assert_eq!(query.instruction_starts(), starts);
+            assert_eq!(
+                query.classes(),
+                if mode.is_x86() {
+                    "Branch"
+                } else {
+                    "Branch, PC-relative"
+                }
+            );
+            assert_eq!(list.hits().len(), 1, "{mode}, bytewise {bytewise}");
+            let hit = &list.hits()[0];
+            assert_eq!(hit.source.offset, start);
+            assert_eq!(hit.bytes(), inside);
+            assert_eq!(hit.kind, ReferenceKind::Branch);
+            assert_eq!(hit.instruction_mode, Some(mode));
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+            assert_eq!((editor.cursor(), editor.mode()), (start, ViewMode::Code));
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!((editor.cursor(), editor.mode()), (target, ViewMode::Code));
+            assert_eq!(editor.block_selection(), Some(selection));
+            assert_eq!(editor.document().source().as_slice(), &bytes);
+            assert_eq!(editor.document().generation(), 0);
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_branch_navigation() -> usize {
     use hiewbie_core::{BookmarkViewport, Effect};
 
