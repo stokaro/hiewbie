@@ -34,7 +34,7 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `dosprog-pe-time` | pe-time | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-pe-win9x` | pe-win9x | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-locate` | locate | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `dosprog-cursor` | cursor | `passed` | `failed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `dosprog-cursor` | cursor | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `svd-copyas` | copyas | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `svd-hashes` | hashes | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `svd-keyhelp` | keyhelp | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
@@ -52,23 +52,15 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `980683058646`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `b07be62a`.
 
-25 of 26 supported variants passed.
-
-| Variants | Status | Stage | Diagnostics | Cause |
-| --- | --- | --- | --- | --- |
-| `dosprog-cursor` | `failed` | 7. its result was verified | the cursor row of the probe screen gets the mask 28h: changes [] | not established |
+26 of 26 supported variants passed.
 
 ## macOS x86-64
 
-hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `980683058646`.
+hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `b07be62a`.
 
-25 of 26 supported variants passed.
-
-| Variants | Status | Stage | Diagnostics | Cause |
-| --- | --- | --- | --- | --- |
-| `dosprog-cursor` | `failed` | 7. its result was verified | the cursor row of the probe screen gets the mask 28h: changes [] | not established |
+26 of 26 supported variants passed.
 
 ## Linux x86-64
 

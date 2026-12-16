@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "9806830586462091b84d1b95f7a32e1ab691eec4",
+  "source_commit": "b07be62a",
   "backend": {
     "id": "macos-x86_64",
     "title": "macOS x86-64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "b8fe1e435dce7580ac651f312e193727ffeebec5053c1bf2f51324d94d11b9dd"
+      "hiewbie": "afe95aa68591bef6929a4c87603267dade59e1f18f4c1aa2cdfe83e0092e17c6"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -1875,7 +1875,7 @@
     {
       "id": "dosprog-cursor",
       "plugin": "cursor",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -1916,8 +1916,8 @@
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "failed",
-          "detail": "the cursor row of the probe screen gets the mask 28h: changes []"
+          "status": "passed",
+          "detail": "module returned without an error; the module hooks WriteConsoleOutputW; the cursor row of the probe screen gets the mask 28h"
         }
       ],
       "scenarios": [
@@ -1958,8 +1958,8 @@
             },
             {
               "name": "the cursor row of the probe screen gets the mask 28h",
-              "passed": false,
-              "detail": "changes []"
+              "passed": true,
+              "detail": "changes [{'row': 3, 'first': 1, 'last': 9, 'attribute': '3F'}, {'row': 3, 'first': 10, 'last': 11, 'attribute': '79'}, {'row': 3, 'first': 12, 'last': 78, 'attribute': '3F'}]"
             }
           ]
         }
