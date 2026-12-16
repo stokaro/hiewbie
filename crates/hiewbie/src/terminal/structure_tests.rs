@@ -514,6 +514,143 @@ fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+#[path = "../../../../tests/fixtures/image_range_cases.rs"]
+mod range_cases;
+
+#[test]
+fn range_browser_navigates_only_the_stored_intervals() {
+    for case in range_cases::cases() {
+        for row in case.rows {
+            let mut app = ui(&case.bytes);
+            if let Some(index) = case.member {
+                app.editor.dispatch(Command::SelectSlice(index)).unwrap();
+            }
+            let origin = app.editor.cursor();
+            let history = app.editor.navigation_order();
+            key(&mut app, KeyCode::F(8));
+            key(&mut app, KeyCode::Char('g'));
+            let image = app.editor.executable().unwrap();
+            row.check_edges(image);
+            let layout = image.file_layout().unwrap();
+            let index = layout
+                .ranges()
+                .iter()
+                .position(|range| range.to_string() == row.label)
+                .unwrap_or_else(|| panic!("{} missing {} in {layout:?}", case.name, row.label));
+            for _ in 0..index {
+                key(&mut app, KeyCode::Down);
+            }
+            let frame = screen(&mut app, 100, 25);
+            assert!(frame.contains(&row.label), "{}: {frame}", case.name);
+            assert_eq!(
+                frame.contains("File range inventory incomplete."),
+                case.incomplete,
+                "{frame}"
+            );
+            key(&mut app, KeyCode::Enter);
+            if let Some(span) = row.stored {
+                assert!(app.dialog.is_none(), "{}", case.name);
+                assert_eq!(app.editor.cursor().get(), span.start as u64);
+            } else {
+                assert!(app.dialog.is_some());
+                key(&mut app, KeyCode::Char('b'));
+                assert!(app.editor.block_selection().is_none());
+                assert_eq!(app.editor.cursor(), origin);
+                assert_eq!(app.editor.navigation_order(), history);
+            }
+            assert_eq!(app.editor.executable().unwrap().selected_slice, case.member);
+            assert_eq!(bytes(&mut app), case.bytes);
+            assert!(!app.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn range_browser_refreshes_a_paged_member_after_insert_undo_and_switch() {
+    let source = range_cases::paged_fat();
+    let mut app = ui(&source);
+    app.editor.dispatch(Command::SelectSlice(1)).unwrap();
+    key(&mut app, KeyCode::F(8));
+    let select_segment = |app: &mut Ui<MemorySource>| {
+        key(app, KeyCode::Char('g'));
+        for _ in 0..5 {
+            key(app, KeyCode::PageDown);
+        }
+        for _ in 0..4 {
+            key(app, KeyCode::Down);
+        }
+        assert!(screen(app, 100, 25).contains("FO 00000000000014F8+4  Load-backed bytes"));
+    };
+    select_segment(&mut app);
+    let at = FileOffset::new(source.len() as u64);
+    app.editor.document_mut().insert(at, b"suffix").unwrap();
+    assert!(screen(&mut app, 100, 25).contains("File ranges are stale"));
+    key(&mut app, KeyCode::Char('g'));
+    key(&mut app, KeyCode::End);
+    assert!(
+        screen(&mut app, 100, 25)
+            .contains("FO 0000000000001800+6  Unclaimed universal Mach-O tail")
+    );
+    assert!(app.editor.document_mut().undo().unwrap());
+    assert!(screen(&mut app, 100, 25).contains("File ranges are stale"));
+    key(&mut app, KeyCode::Char('g'));
+    key(&mut app, KeyCode::End);
+    assert!(!screen(&mut app, 100, 25).contains("Unclaimed universal Mach-O tail"));
+    select_segment(&mut app);
+    app.editor.dispatch(Command::SelectSlice(0)).unwrap();
+    let cursor = app.editor.cursor();
+    let history = app.editor.navigation_order();
+    key(&mut app, KeyCode::Enter);
+    assert!(app.message.contains("stale"), "{}", app.message);
+    assert_eq!(app.editor.cursor(), cursor);
+    assert_eq!(app.editor.navigation_order(), history);
+    app.editor.dispatch(Command::SelectSlice(1)).unwrap();
+    select_segment(&mut app);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x14f8));
+    assert_eq!(bytes(&mut app), source);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn virtual_range_boundaries_refuse_navigation_without_consuming_history() {
+    use formats::{AddressError, VirtualAddress};
+    // The positions immediately outside each span may have real backing.
+    for (data, span, before, after) in [
+        (
+            elf::file_tail_sample(64, false),
+            0x400300..0x401000,
+            Some(0x2ff),
+            None,
+        ),
+        (range_cases::high_vm(), 0x1000..0x1200, None, Some(0x400)),
+        (te::te64(), 0x1_4000_2200..0x1_4000_2240, Some(0x2107), None),
+    ] {
+        let mut app = ui(&data);
+        app.editor.refresh_analysis();
+        let image = app.editor.executable().unwrap();
+        for (va, expected) in [(span.start - 1, before), (span.end, after)] {
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(va)),
+                expected.map(FileOffset::new).ok_or(AddressError::Unmapped)
+            );
+        }
+        let cursor = app.editor.cursor();
+        let history = app.editor.navigation_order();
+        for va in [span.start, span.end - 1] {
+            let at = VirtualAddress::new(va);
+            assert_eq!(
+                app.editor.executable().unwrap().va_to_file(at),
+                Err(AddressError::ZeroFill)
+            );
+            assert!(app.editor.dispatch(Command::GotoVirtual(at)).is_err());
+            assert_eq!(app.editor.cursor(), cursor);
+            assert_eq!(app.editor.navigation_order(), history);
+        }
+        assert_eq!(bytes(&mut app), data);
+    }
+}
+
 #[test]
 fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
     let original = dos::mz();
