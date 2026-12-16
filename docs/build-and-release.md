@@ -979,8 +979,13 @@ executables, because their `package.json` records the inputs of the promoted evi
 Both Windows archives take the HEM helper that the Rust run packaged and
 exercised. The x64 minimum replay on build 17763 does not run the helper yet;
 the native ARM64 runner exercises its packaged helper with the generated HEM
-fixture. Public third-party modules on ARM64 remain unqualified under
-[#572](https://github.com/stokaro/hiewbie/issues/572).
+fixture. A separate `windows-11-arm` job takes the same run's ARM64 ZIP and
+the test DLL as distinct artifacts. The
+[packaged HEM replay](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay)
+checks the fixture and the original XorBlock and PeEntryPointHere modules,
+then retains `hem-originals-aarch64-pc-windows-msvc` with only `report.json`.
+This job runs outside signing and publication. A missing package, a different
+commit, an unrecognized VM or a failed replay blocks qualification.
 
 The verified candidate is the `hiewbie-release-candidate` artifact with the assets, the
 evidence and the report of the gate. The workflow does not create a GitHub release.

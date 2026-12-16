@@ -3522,9 +3522,10 @@ their reason in the catalog.
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. The editor looks next to itself
 for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
-x64 and ARM64 archives carry the native 32-bit `hiewbie-hem-host.exe`. ARM64
-execution has passed the generated fixture in CI; original public modules on
-ARM64 remain unqualified under [#572](https://github.com/stokaro/hiewbie/issues/572).
+x64 and ARM64 archives carry the 32-bit `hiewbie-hem-host.exe`. The
+[ARM64 package replay](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay)
+checks the generated fixture, XorBlock 1.00 and PeEntryPointHere 1.05 in F11
+and the CLI. Other Windows ARM64 modules have no result from that replay.
 Qualified macOS, GNU/Linux, and FreeBSD packages carry
 `hiewbie-hem-portable-host`, which
 interprets validated PE32 x86 HEM images under one generic restricted policy.

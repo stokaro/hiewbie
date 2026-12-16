@@ -715,15 +715,15 @@ fn a_module_in_the_folder_serves_hem2hem_after_the_user_allows_it() {
 #[test]
 fn calcluator_from_f11_loads_sciview_and_hiewlua_from_the_folder() {
     let (Some(calcluator), Some(sciview), Some(hiewlua)) = (
-        user_module(
+        reference_input(
             "HIEWBIE_HEM_CALCLUATOR",
             "fac60d8d8272d083bc11d4a03e7c0ee5a08c1e4e8170e109107b8579de716008",
         ),
-        user_module(
+        reference_input(
             "HIEWBIE_HEM_SCIVIEW",
             "ddf33745ecae73e7b1c4ceb0db2421b44e84cea3bb2e3f4c97536d59c1285d1d",
         ),
-        user_module(
+        reference_input(
             "HIEWBIE_HEM_HIEWLUA",
             "a9b738737c8a6a57ffe89718a0c4fcc92cbd0acb1e8f380e77a4241fa892a4f6",
         ),
@@ -875,19 +875,17 @@ fn a_module_that_writes_a_large_file_through_a_view_ends_with_a_reload() {
     assert!(!text.contains("Closing this reads"), "{text}");
 }
 
-/// A module the user supplied for a reference run, checked against the hash
-/// in `docs/evidence/hem/windows-helper-reference.json`. The repository does
-/// not carry third-party modules, so these tests run only when a variable
-/// names one.
-fn user_module(variable: &str, sha256: &str) -> Option<Vec<u8>> {
+/// A supplied reference module or generated input pinned by SHA-256.
+/// Qualification jobs require all named files before selecting the tests.
+fn reference_input(variable: &str, sha256: &str) -> Option<Vec<u8>> {
     std::env::var_os("HIEWBIE_HEM_HOST")?;
-    let module = std::fs::read(std::env::var_os(variable)?).unwrap();
-    let digest: String = sha2::Sha256::digest(&module)
+    let input = std::fs::read(std::env::var_os(variable)?).unwrap();
+    let digest: String = sha2::Sha256::digest(&input)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
     assert_eq!(digest, sha256, "{variable} names another file");
-    Some(module)
+    Some(input)
 }
 
 /// A PE32 executable with one section of code, as small as a parser accepts.
@@ -978,7 +976,7 @@ fn parse_with_kiewtai<S: ByteSource>(ui: &mut Ui<S>, _portable_status: &str) -> 
 fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
     use hiewbie_core::annotations::MarkColor;
     use ratatui::style::Color;
-    let Some(module) = user_module(
+    let Some(module) = reference_input(
         "HIEWBIE_HEM_KIEWTAI",
         "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
     ) else {
@@ -1040,7 +1038,7 @@ fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
 #[cfg(not(windows))]
 #[test]
 fn a_byte_distinct_kiewtai_copy_runs_as_best_effort_in_f11() {
-    let Some(mut module) = user_module(
+    let Some(mut module) = reference_input(
         "HIEWBIE_HEM_KIEWTAI",
         "defa2cb1acd2cc71ff94483f3f6587a2277a4caac594fa118c13522acdb63ab3",
     ) else {
@@ -1066,7 +1064,7 @@ fn a_byte_distinct_kiewtai_copy_runs_as_best_effort_in_f11() {
 
 #[test]
 fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
-    let Some(module) = user_module(
+    let Some(module) = reference_input(
         "HIEWBIE_HEM_XORBLOCK",
         "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
     ) else {
@@ -1086,9 +1084,9 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
     run_until_settled(&mut ui);
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("Xor mask"), "{text}");
-    if !text.contains("Tab: hex") {
-        key(&mut ui, KeyCode::Tab);
-    }
+    assert!(text.contains("Tab: text"), "{text}");
+    key(&mut ui, KeyCode::Tab);
+    assert!(screen(&mut ui, 100, 30).contains("Tab: hex"));
     type_text(&mut ui, "FF");
     key(&mut ui, KeyCode::Enter);
     run_until_settled(&mut ui);
@@ -1097,19 +1095,31 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
         text.contains("-16 +16 bytes in 1 range, 00000010-0000001F"),
         "{text}"
     );
-    key(&mut ui, KeyCode::F(5));
     let mut expected = original.clone();
     for byte in &mut expected[0x10..0x20] {
         *byte ^= 0xFF;
     }
-    assert_eq!(bytes(&mut ui), expected);
+    check_reviewed_edit(&mut ui, &original, &expected);
+}
+
+fn check_reviewed_edit(ui: &mut Ui<MemorySource>, original: &[u8], expected: &[u8]) {
+    assert_eq!(bytes(ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    key(ui, KeyCode::F(5));
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(ui), expected);
+    assert!(ui.editor.document().is_dirty());
     ui.editor.dispatch(Command::Undo).unwrap();
-    assert_eq!(bytes(&mut ui), original);
+    assert_eq!(bytes(ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    ui.editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(ui), expected);
+    assert!(ui.editor.document().is_dirty());
 }
 
 #[test]
 fn a_canceled_xorblock_asks_for_a_reload_but_the_unchanged_file_is_kept() {
-    let Some(module) = user_module(
+    let Some(module) = reference_input(
         "HIEWBIE_HEM_XORBLOCK",
         "b11f2422f3f326afb1274615aa7da22e889f38505510cfa87cb3122b8eafc54c",
     ) else {
@@ -1130,28 +1140,47 @@ fn a_canceled_xorblock_asks_for_a_reload_but_the_unchanged_file_is_kept() {
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::F(5));
     run_until_settled(&mut ui);
-    // Canceled, XorBlock still returns the reload flag. The file did not
-    // change, so closing the review keeps the document instead of reading
-    // the file again.
+    // XorBlock returns the reload flag even on cancel. An unchanged file
+    // should take us straight back to the editor without a review.
+    assert!(screen(&mut ui, 100, 30).contains("Xor mask"));
     key(&mut ui, KeyCode::Esc);
     run_until_settled(&mut ui);
     let text = screen(&mut ui, 100, 30);
-    assert!(text.contains("Xor block: Completed"), "{text}");
+    assert!(
+        text.contains("Xor block: completed; the document is unchanged"),
+        "{text}"
+    );
     assert!(!text.contains("reads the file again"), "{text}");
-    assert!(matches!(key(&mut ui, KeyCode::Esc), UiAction::Continue));
-    assert!(hem_dialog(&mut ui).is_none());
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(std::fs::read(&ui.source_path).unwrap(), original);
 }
 
 #[test]
 fn pe_entry_point_here_from_f11_moves_the_entry_point_after_its_question() {
-    let Some(module) = user_module(
+    check_pe_entry_point('y');
+}
+
+#[test]
+fn declining_pe_entry_point_here_keeps_the_file_clean() {
+    check_pe_entry_point('n');
+}
+
+fn check_pe_entry_point(answer: char) {
+    let Some(module) = reference_input(
         "HIEWBIE_HEM_PEENTRY",
         "8b8c67b8f59d6b814ce1b4b5838f7dc6a064f08186e3a18508e2196bd77f7b47",
     ) else {
         return;
     };
-    // The helper is a PE32 file the run already has.
-    let program = std::fs::read(std::env::var_os("HIEWBIE_HEM_HOST").unwrap()).unwrap();
+    // Use the same generated input as the CLI, browser and licensed reference.
+    // A copy of the helper varies by toolchain and may not even be a PE file.
+    let program = reference_input(
+        "HIEWBIE_HEM_PE_INPUT",
+        "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+    )
+    .expect("set HIEWBIE_HEM_PE_INPUT to hem_windows_reference.pe_input()");
     let (_directory, mut ui) = with_modules(&program, &[("PeEntryPointHere.hem", &module)]);
     ui.dispatch(Command::SetMode(ViewMode::Code));
     ui.dispatch(Command::Goto(FileOffset::new(0x500)));
@@ -1160,21 +1189,23 @@ fn pe_entry_point_here_from_f11_moves_the_entry_point_after_its_question() {
     key(&mut ui, KeyCode::F(5));
     run_until_settled(&mut ui);
     let text = screen(&mut ui, 100, 30);
-    assert!(text.contains("Enter | Esc"), "{text}");
-    key(&mut ui, KeyCode::Char('y'));
+    assert!(text.contains("PE EP Here"), "{text}");
+    assert!(text.contains("Do set entrypoint here ? [y/n]"), "{text}");
+    key(&mut ui, KeyCode::Char(answer));
     run_until_settled(&mut ui);
     let text = screen(&mut ui, 100, 30);
+    if answer == 'n' {
+        assert!(text.contains("the document is unchanged"), "{text}");
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), program);
+        assert!(!ui.editor.document().is_dirty());
+        return;
+    }
     assert!(
-        text.contains("-3 +3 bytes in 1 range, 000000A0-000000A2"),
+        text.contains("-1 +1 bytes in 1 range, 000000A9-000000A9"),
         "{text}"
     );
-    key(&mut ui, KeyCode::F(5));
-    let changed: Vec<usize> = bytes(&mut ui)
-        .iter()
-        .zip(&program)
-        .enumerate()
-        .filter(|(_, (now, before))| now != before)
-        .map(|(index, _)| index)
-        .collect();
-    assert_eq!(changed, [0xA0, 0xA1, 0xA2]);
+    let mut expected = program.clone();
+    expected[0xA8..0xAC].copy_from_slice(&0x1100u32.to_le_bytes());
+    check_reviewed_edit(&mut ui, &program, &expected);
 }

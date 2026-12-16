@@ -43,7 +43,10 @@ fn the_hem_entry_follows_the_helper_that_this_installation_would_start() {
             "--run-hem",
             "grant for its SHA-256",
             "outside any sandbox",
-            "not verified",
+            "Windows x64 and ARM64",
+            "XorBlock 1.00",
+            "PeEntryPointHere 1.05",
+            "interactive desktop",
         ] {
             assert!(limits.contains(part), "{part}: {limits}");
         }
@@ -70,6 +73,11 @@ fn the_hem_entry_follows_the_helper_that_this_installation_would_start() {
     }
     assert_eq!(without["status"], "unavailable", "{without}");
     assert_eq!(without["backend"], serde_json::Value::Null);
+    if cfg!(windows) {
+        let limits = without["limitations"].to_string();
+        assert!(limits.contains("Windows x64 and ARM64"), "{limits}");
+        assert!(!limits.contains("Only the Windows x64 archive"), "{limits}");
+    }
     assert!(
         without["limitations"][0]
             .as_str()

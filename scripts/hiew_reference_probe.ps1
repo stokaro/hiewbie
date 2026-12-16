@@ -351,7 +351,20 @@ try {
             $frames.Add([ordered]@{ action = $action; exited = $process.ExitCode })
             break
         }
-        Send-ReferenceKey $action
+        # A helper prompt may arrive after an otherwise stable frame. Only
+        # explicit checkpoints wait for one, without sending an extra key.
+        if ($action.StartsWith('WaitFor=')) {
+            $marker = $action.Substring(8)
+            $deadline.Restart()
+            while (!$screen.Contains($marker) -and $deadline.Elapsed.TotalSeconds -lt $StartupTimeoutSeconds) {
+                if ($process.HasExited) { break }
+                Start-Sleep -Milliseconds 50
+                $screen = [HiewReferenceConsole]::Screen()
+            }
+            if (!$marker -or !$screen.Contains($marker)) { throw "Missing console checkpoint '$marker'." }
+        } else {
+            Send-ReferenceKey $action
+        }
         $screen = Wait-SettledScreen $screen
         $frames.Add((Snapshot $action $screen))
     }
