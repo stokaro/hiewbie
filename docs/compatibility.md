@@ -509,6 +509,8 @@ runtime bank state, and code/data inference remain outside this scope.
   complete SDK 0.50 file mask as accepting later TE executables, following
   the versioned [HIEW 8.81 rule](evidence/hem/all-executable-mask-881.md),
   without widening partial masks or bypassing mode and block requirements.
+  Keep the [licensed HIEW 8.63 HEM Message appearance and answer choices](evidence/hem/pe-entry-message-ui-863.md)
+  distinct from later versioned module views.
 - **EXT-006**: Specify and track HEM source/API compatibility and Windows DLL binary compatibility independently.
 - **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
 - **EXT-008**: An unavailable adapter must not block native hiewbie extensions.
