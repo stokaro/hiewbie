@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "purpose": "Selected portable HEM profiles replayed in licensed HIEW 8.63",
+  "reproduction": "scripts/hem_portable_hiew_reference.py",
+  "reference": {
+    "product": "HIEW 8.63, registered",
+    "host": "Windows Server 2022, Hyper-V isolated container",
+    "terminal": "ConPTY, 80x25",
+    "privacy": "the HIEW executable, license and their fingerprints are not retained"
+  },
+  "modules": {
+    "dosprog-pe-hints": {
+      "file": "PE_HINTS.HEM",
+      "sha256": "99262b4641aed1202aa6aaaa0eb0d06c9fcfe9891f94e4bdb5e8f8354dd5f6d8"
+    }
+  },
+  "inputs": {
+    "data.bin": {
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+    },
+    "pe.exe": {
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    },
+    "pe-ovl.exe": {
+      "size": 3648,
+      "sha256": "e96016ce1115af828d088a54ff11f607a72d331a582a46f21751aea13135c8c2"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "pe-hints",
+      "variant": "dosprog-pe-hints",
+      "actions": [
+        "F11",
+        "Enter",
+        "Enter",
+        "Escape"
+      ],
+      "status": "ok",
+      "input_before": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "input_after": "1b739a82b31a6a3cb58d35f8ca13f46261a45e844f502754c0fb1a738f9718ac",
+      "changed": [
+        {
+          "offset": "860",
+          "before": "00",
+          "after": "62"
+        },
+        {
+          "offset": "861",
+          "before": "00",
+          "after": "01"
+        },
+        {
+          "offset": "86E",
+          "before": "00",
+          "after": "79"
+        },
+        {
+          "offset": "86F",
+          "before": "00",
+          "after": "02"
+        }
+      ],
+      "expected_after": "1b739a82b31a6a3cb58d35f8ca13f46261a45e844f502754c0fb1a738f9718ac",
+      "import_hints": {
+        "ExitProcess": 354,
+        "GetModuleHandleA": 633
+      },
+      "dialogs": {
+        "confirmation": true,
+        "success": true
+      },
+      "matches": true
+    }
+  ]
+}

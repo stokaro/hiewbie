@@ -120,6 +120,30 @@ class PortableHiewReferenceTests(unittest.TestCase):
             (root / "frames.json").write_text(json.dumps({"frames": []}))
             self.assertFalse(oracle.result(entry, root)["matches"])
 
+    def test_pe_hints_reference_requires_native_export_indices_and_dialogs(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "frames.json").write_text(json.dumps({"frames": [
+                {"screen": "PE_HINTS.HEM v.1.0 (c).SVD.\nCorrect all import hints"},
+                {"screen": "All Ok\nImport hints corrected"},
+            ]}))
+            expected = bytearray(oracle.PE)
+            expected[0x860:0x862] = (354).to_bytes(2, "little")
+            expected[0x86E:0x870] = (633).to_bytes(2, "little")
+            changes = [{"offset": f"{at:X}", "before": f"{oracle.PE[at]:02X}",
+                        "after": f"{expected[at]:02X}"}
+                       for at in range(len(expected)) if oracle.PE[at] != expected[at]]
+            entry = {
+                "name": "pe-hints", "status": "ok", "input": "pe.exe",
+                "input_before": oracle.sha256(oracle.PE),
+                "input_after": oracle.sha256(expected),
+                "changed": changes, "frames": "frames.json",
+            }
+            self.assertTrue(oracle.result(entry, root)["matches"])
+            self.assertFalse(oracle.result({**entry, "changed": changes[:-1]}, root)["matches"])
+            (root / "frames.json").write_text(json.dumps({"frames": []}))
+            self.assertFalse(oracle.result(entry, root)["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()
