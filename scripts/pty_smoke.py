@@ -6877,6 +6877,51 @@ def unix_legacy_escape(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def kitty_modal_modifiers(binary: Path, directory: Path) -> None:
+    """Replay the five held layers in the dialog inventory through the PTY."""
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "Held modifiers in dialogs", kitty_keyboard=True,
+                    editor_options=("--mode", "hex")) as session:
+        def check(name: str, opening: bytes, marker: str, *, ctrl: bool = False,
+                  caret: bool = False) -> None:
+            session.send(opening, f"Open {name}")
+            before, position = session.wait_until(
+                lambda rows, _: any(marker in row for row in rows) and "1Help" in rows[-1],
+                f"{name} did not open")
+            press = b"\x1b[57442u" if ctrl else b"\x1b[57441u"
+            release = b"\x1b[57442;5:3u" if ctrl else b"\x1b[57441;2:3u"
+            modifier = b"5" if ctrl else b"2"
+            for reset, label in ((release, "release"), (b"\x1b[O\x1b[I", "focus change")):
+                session.send(press, f"Hold the modifier in {name}", require_output=False)
+                # The patch bar keeps Export in both layers. At 80 columns
+                # Names has no room for its Shift+F12 slot.
+                if name != "patch review":
+                    session.wait_until(lambda rows, _: "1Help" not in rows[-1],
+                                       f"{name} did not show the held layer")
+                session.send(b"\x1b[20;" + modifier + b"~\x1b[27;" + modifier + b"u",
+                             f"Modified F9 and Escape leave {name} open", require_output=False)
+                session.send(reset, f"Reset {name} by {label}", require_output=False)
+                session.send(F1, f"Open ordinary Help after {label} in {name}")
+                session.wait_until(lambda rows, _: rows[:-1] != before[:-1],
+                                   f"No contextual Help after {label} in {name}")
+                session.send(KITTY_ESC, f"Return from {name} Help")
+                session.wait_until(lambda rows, cursor: rows == before and (not caret or cursor == position),
+                                   f"{label} changed the {name} selection, footer or caret")
+
+        check("Base list", b"\x18", "+00000000", ctrl=True)
+        check("Base value", b"1", "║ 1░", ctrl=True, caret=True)
+        check("Search Files", KITTY_ESC * 2 + F7 + F10 + b"abc" + LEFT,
+              "Query: abc", caret=True)
+        check("Names", KITTY_ESC + b"\x1b[24~", "Names and comments")
+        check("patch review", KITTY_ESC + F3 + b"44A" + CTRL_U, "Pending patches")
+        session.send(KITTY_ESC, "Return to the pending high nibble")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(F9, "Save once from the document", commit_path=path)
+        session.expect_file(b"\x44\xa1" + FIXTURE_BYTES[2:])
+        session.send(F10, "Exit after the save", expect_exit=True)
+        session.finish(check_shell=True)
+
+
 def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
@@ -10856,6 +10901,8 @@ def main() -> int:
             print("PASS: native command catalog validates arguments and saves exact editor bytes")
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")
+            kitty_modal_modifiers(binary, root / "kitty-modal-modifiers")
+            print("PASS: Ctrl and Shift in five dialogs, release, focus, Help, one save and next shell command")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
             overwrite_nibbles(binary, root / "overwrite-nibbles")
             xor_edit_patterns(binary, root / "xor-edit-patterns")

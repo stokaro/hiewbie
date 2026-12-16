@@ -12,12 +12,15 @@ caret. **Changes the panel** covers any other state of the dialog. **Moves to**
 gives the new cursor offset. **Runs** names the action that the event loop then
 performs, such as canceling a save.
 
-In every state, Escape changes the state or runs a cancellation, and neither key
+In every state, plain Escape changes the state or runs a cancellation, and neither key
 exits the editor or changes bytes (KEY-007). The exception is Device write
 recovery, which waits for F9 or Ctrl+S to retry or Q to quit. During the
 checkpoint sync and the final replacement, the save worker reads keys itself.
-States captured while a modifier is held are not probed, because a key pressed
-then carries that modifier.
+In held layers, Escape and Backspace carry the indicated modifier. Modified
+Escape preserves the dialog. The test then releases the modifier and presses
+plain Escape in that same dialog. A separate probe checks that modified F9
+is inert, release and focus loss restore the ordinary bar, and F1 followed
+by Escape restores the prompt and caret.
 
 Files and History render standalone panels and keep their own regressions.
 Enter is not probed: accepting a file-name prompt would write into the test's
@@ -28,9 +31,9 @@ working directory. Each dialog's regressions cover its Enter action.
 | Mode chooser | closes | no effect |
 | Goto address | closes | no effect |
 | Display Base list | closes | no effect |
-| Display Base list with Ctrl held | not probed: modifier held | not probed: modifier held |
+| Display Base list with Ctrl held | no effect, after release closes | no effect |
 | Display Base value | returns to Display Base list | edits the field |
-| Display Base value with Ctrl held | not probed: modifier held | not probed: modifier held |
+| Display Base value with Ctrl held | no effect, after release returns to Display Base list | no effect |
 | Offset table | closes | closes |
 | Absolute offsets | closes | no effect |
 | Relative displacements | closes | no effect |
@@ -40,7 +43,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Search history | changes the panel | no effect |
 | Text Search | closes | no effect |
 | Search Files | closes | no effect |
-| Search Files with Shift held | not probed: modifier held | not probed: modifier held |
+| Search Files with Shift held | no effect, after release closes | no effect |
 | Replace Files input | returns to Search Files | no effect |
 | Read block | runs CancelBlockImport, closes | no effect |
 | Insert byte count | closes | no effect |
@@ -194,7 +197,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Names with no entries | closes | no effect |
 | New name | closes | no effect |
 | Names with a selected name | closes | no effect |
-| Names with Shift held | not probed: modifier held | not probed: modifier held |
+| Names with Shift held | no effect, after release closes | no effect |
 | Edit existing name | returns to Names with a selected name | edits the field |
 | Names import path | returns to Names with a selected name | no effect |
 | Names import review | returns to Names with a selected name | no effect |
@@ -210,7 +213,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Screen export path history | returns to Screen export in UTF-8 | no effect |
 | Screen export replace confirmation | closes | no effect |
 | Pending patch review | closes | no effect |
-| Pending patch review with Shift held | not probed: modifier held | not probed: modifier held |
+| Pending patch review with Shift held | no effect, after release closes | no effect |
 | Patch export path | returns to Pending patch review with Shift held | no effect |
 | Patch export replace confirmation | returns to Pending patch review with Shift held | no effect |
 | Reference list while scanning | closes | no effect |

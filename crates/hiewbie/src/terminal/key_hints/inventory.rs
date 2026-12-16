@@ -206,13 +206,13 @@ fn ordinary_key_effect(
         &mut document_ui(mode, editing, read_only, block),
         super::UiAction::Continue,
     )
-    .2;
+    .bytes;
     let mut ui = prepared_document(mode, editing, read_only, block);
     let cursor = ui.editor.cursor().get();
     let marking = ui.editor.block_selection().map(|block| block.is_marking);
-    let before = observed(&mut ui, super::UiAction::Continue).2;
+    let before = observed(&mut ui, super::UiAction::Continue).bytes;
     let action = ui.key(KeyEvent::new(code, KeyModifiers::NONE));
-    let (_, _, bytes, _) = observed(&mut ui, super::UiAction::Continue);
+    let bytes = observed(&mut ui, super::UiAction::Continue).bytes;
     let mut effect = Vec::new();
     match action {
         super::UiAction::Continue => {}
@@ -426,7 +426,19 @@ fn document_ui(mode: ViewMode, editing: bool, read_only: bool, block: Block) -> 
     ui
 }
 
-fn observed(ui: &mut Ui<MemorySource>, action: super::UiAction) -> (String, String, Vec<u8>, bool) {
+#[derive(Debug, PartialEq, Eq)]
+struct Observed {
+    action: String,
+    screen: String,
+    bytes: Vec<u8>,
+    dirty: bool,
+    editing: bool,
+    generation: u64,
+    cursor: hiewbie_core::FileOffset,
+    block: Option<hiewbie_core::BlockSelection>,
+}
+
+fn observed(ui: &mut Ui<MemorySource>, action: super::UiAction) -> Observed {
     use ratatui::{Terminal, backend::TestBackend};
 
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
@@ -444,12 +456,16 @@ fn observed(ui: &mut Ui<MemorySource>, action: super::UiAction) -> (String, Stri
         .read_at(hiewbie_core::FileOffset::new(0), &mut bytes)
         .unwrap();
     assert_eq!(read, bytes.len());
-    (
-        format!("{action:?}"),
+    Observed {
+        action: format!("{action:?}"),
         screen,
         bytes,
-        ui.editor.document().is_dirty(),
-    )
+        dirty: ui.editor.document().is_dirty(),
+        editing: ui.editor.is_editing(),
+        generation: ui.editor.document().generation(),
+        cursor: ui.editor.cursor(),
+        block: ui.editor.block_selection(),
+    }
 }
 
 /// Every document function key, in each layer and document state of the
@@ -540,7 +556,7 @@ fn document_editor_commands_match_headless_replay() {
     let script = directory.path().join("script.json");
     let fixture = {
         let mut ui = document_ui(ViewMode::Hex, false, false, Block::None);
-        observed(&mut ui, super::UiAction::Continue).2
+        observed(&mut ui, super::UiAction::Continue).bytes
     };
     std::fs::write(&source, &fixture).unwrap();
     let mut compared = 0;
@@ -594,10 +610,14 @@ fn document_editor_commands_match_headless_replay() {
                         let replayed = crate::command_output::replay(&script, &source, &mut output);
 
                         let mut ui = document_ui(mode, editing, read_only, block);
-                        let before = observed(&mut ui, super::UiAction::Continue).2;
+                        let before = observed(&mut ui, super::UiAction::Continue).bytes;
                         ui.key(event);
-                        let (_, screen, bytes, dirty) =
-                            observed(&mut ui, super::UiAction::Continue);
+                        let Observed {
+                            screen,
+                            bytes,
+                            dirty,
+                            ..
+                        } = observed(&mut ui, super::UiAction::Continue);
                         if let Err(error) = replayed {
                             // Live validation can reject a selected command; both routes
                             // must then report the same reason and leave the bytes alone.
