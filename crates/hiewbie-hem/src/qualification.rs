@@ -26,6 +26,7 @@ pub enum QualifiedModule {
     SvdCopyAs100,
     SvdHashes102,
     SvdKeyhelp102,
+    TavisoHiewkey01,
     DosprogPeTail100,
     DosprogPeTime100,
     DosprogPeRwe100,
@@ -36,7 +37,7 @@ pub enum QualifiedModule {
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -56,6 +57,7 @@ impl QualifiedModule {
         Self::SvdCopyAs100,
         Self::SvdHashes102,
         Self::SvdKeyhelp102,
+        Self::TavisoHiewkey01,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
         Self::DosprogPeRwe100,
@@ -95,6 +97,7 @@ impl QualifiedModule {
             Self::SvdCopyAs100 => "SVD CopyAs 1.00",
             Self::SvdHashes102 => "SVD Hashes 1.02",
             Self::SvdKeyhelp102 => "SVD Keyhelp 1.02 fixed",
+            Self::TavisoHiewkey01 => "Taviso hiewkey 0.1",
             Self::DosprogPeTail100 => "dosprog PE_TAIL 1.00",
             Self::DosprogPeTime100 => "dosprog PE_TIME 1.00",
             Self::DosprogPeRwe100 => "dosprog PE_RWE 1.00",
@@ -127,6 +130,7 @@ impl QualifiedModule {
             Self::SvdCopyAs100 => "copyas.hem",
             Self::SvdHashes102 => "hashes.hem",
             Self::SvdKeyhelp102 => "keyhelp.hem",
+            Self::TavisoHiewkey01 => "keyhelp.hem",
             Self::DosprogPeTail100 => "PE_TAIL.hem",
             Self::DosprogPeTime100 => "PE_TIME.HEM",
             Self::DosprogPeRwe100 => "PE_RWE.HEM",
@@ -234,6 +238,11 @@ impl QualifiedModule {
                 0x6E, 0x22, 0x62, 0xE3, 0x28, 0x1E, 0x4F, 0x96, 0x12, 0xFF, 0xDD, 0x70, 0xF8, 0xA6,
                 0x9B, 0x8F, 0x78, 0xED, 0x4D, 0xB3, 0x7E, 0xB2, 0xCD, 0x2B, 0x83, 0x5E, 0x4F, 0xDD,
                 0xE2, 0x78, 0x3F, 0x96,
+            ],
+            Self::TavisoHiewkey01 => &[
+                0xAF, 0xB8, 0x4A, 0x43, 0xDA, 0x6A, 0x49, 0x9E, 0x9C, 0x65, 0x71, 0xEB, 0x8F, 0xDD,
+                0xCD, 0x0F, 0x1B, 0x05, 0xD4, 0x71, 0x53, 0x42, 0x0E, 0x2A, 0x23, 0x07, 0x16, 0xD7,
+                0xCE, 0x2D, 0x69, 0x01,
             ],
             Self::DosprogPeTail100 => &[
                 0x33, 0xC7, 0x60, 0xB7, 0x1D, 0x25, 0x38, 0xCB, 0xF3, 0x94, 0x24, 0xA6, 0x9B, 0x85,
@@ -348,6 +357,11 @@ mod tests {
         assert_eq!(
             Qualification::from_digest(svd_keyhelp.digest()),
             Qualification::Qualified(svd_keyhelp)
+        );
+        let taviso_keyhelp = QualifiedModule::TavisoHiewkey01;
+        assert_eq!(
+            Qualification::from_digest(taviso_keyhelp.digest()),
+            Qualification::Qualified(taviso_keyhelp)
         );
         let pe_ovl = QualifiedModule::DosprogPeOvl100;
         assert_eq!(

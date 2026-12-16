@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "c936acc15024ecfec96d58ca15a5f89416b5f1c9"
+    "revision": "4dc4bae8ebda56836ed057daeb115958260e1e3f"
   },
   "resource_profiles": {
     "portable-default-v1": {
@@ -1223,6 +1223,64 @@
         "win32\tkernel32/thread\tTlsFree",
         "win32\tkernel32/thread\tTlsGetValue",
         "win32\tkernel32/thread\tTlsSetValue",
+        "win32\tkernel32/time\tSleep",
+        "win32\tuser32/keyboard\tGetKeyNameTextA",
+        "win32\tuser32/keyboard\tMapVirtualKeyA"
+      ]
+    },
+    "taviso-hiewkey-file-history": {
+      "artifacts": [
+        {
+          "name": "keyhelp.hem",
+          "sha256": "afb84a43da6a499e9c6571eb8fddcd0f1b05d47153420e2a230716d7ce2d6901"
+        }
+      ],
+      "scenario": "inject Ctrl+Backspace to open file history",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tkeyhelp.hem\texecution\tFreeMemory",
+        "hem\tkeyhelp.hem\texecution\tGetMemory",
+        "hem\tkeyhelp.hem\texecution\tMenu",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/command_line\tGetCommandLineW",
+        "win32\tkernel32/console\tWriteConsoleInputA",
+        "win32\tkernel32/dll\tFreeLibrary",
+        "win32\tkernel32/dll\tGetModuleFileNameW",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoW",
+        "win32\tkernel32/dll\tLoadLibraryExW",
+        "win32\tkernel32/env\tFreeEnvironmentStringsW",
+        "win32\tkernel32/env\tGetEnvironmentStringsW",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/init\tretrowin32_thread_main",
+        "win32\tkernel32/memory\tGetProcessHeap",
+        "win32\tkernel32/memory\tHeapAlloc",
+        "win32\tkernel32/memory\tHeapFree",
+        "win32\tkernel32/misc\tCloseHandle",
+        "win32\tkernel32/misc\tGetCurrentProcessId",
+        "win32\tkernel32/misc\tGetLastError",
+        "win32\tkernel32/misc\tInitializeSListHead",
+        "win32\tkernel32/misc\tInterlockedFlushSList",
+        "win32\tkernel32/misc\tIsProcessorFeaturePresent",
+        "win32\tkernel32/misc\tSetLastError",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/nls\tIsValidCodePage",
+        "win32\tkernel32/nls\tWideCharToMultiByte",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSectionEx",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/sync/once\tInitOnceExecuteOnce",
+        "win32\tkernel32/thread\tCreateThread",
+        "win32\tkernel32/thread\tFlsAlloc",
+        "win32\tkernel32/thread\tFlsFree",
+        "win32\tkernel32/thread\tFlsGetValue",
+        "win32\tkernel32/thread\tFlsSetValue",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/time\tGetSystemTimeAsFileTime",
+        "win32\tkernel32/time\tQueryPerformanceCounter",
         "win32\tkernel32/time\tSleep",
         "win32\tuser32/keyboard\tGetKeyNameTextA",
         "win32\tuser32/keyboard\tMapVirtualKeyA"

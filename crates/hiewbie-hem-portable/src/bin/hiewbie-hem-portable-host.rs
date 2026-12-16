@@ -648,16 +648,16 @@ fn run() -> ExitCode {
                         let actions = returned.returned.actions;
                         let offset = returned.returned.offset;
                         let mode = returned.returned.mode;
-                        if result >= 0 && !returned.console_input.is_empty() {
-                            if channel
+                        if result >= 0
+                            && !returned.console_input.is_empty()
+                            && channel
                                 .borrow_mut()
                                 .send(&FromHelper::ConsoleInput {
                                     records: returned.console_input,
                                 })
                                 .is_err()
-                            {
-                                return ExitCode::from(PROTOCOL_FAILURE);
-                            }
+                        {
+                            return ExitCode::from(PROTOCOL_FAILURE);
                         }
                         for clipboard in returned.clipboard {
                             if channel

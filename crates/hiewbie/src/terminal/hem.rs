@@ -2555,6 +2555,29 @@ mod tests {
     use ratatui::{Terminal, backend::TestBackend};
 
     #[test]
+    fn portable_console_keys_wait_for_dialog_and_keep_order() {
+        let document = Document::new(MemorySource::new(vec![0]));
+        let mut ui = Ui::new(Editor::new(document, false), "fixture.bin".into());
+        let first = KeyRecord {
+            pressed: true,
+            virtual_key: 0x08,
+            ..KeyRecord::default()
+        };
+        let second = KeyRecord {
+            pressed: false,
+            virtual_key: 0x08,
+            ..KeyRecord::default()
+        };
+        ui.hem.console_input.extend([first, second]);
+        ui.dialog = Some(super::super::Dialog::Calculator);
+        assert_eq!(ui.take_hem_console_key(), None);
+        ui.dialog = None;
+        assert_eq!(ui.take_hem_console_key(), Some(first));
+        assert_eq!(ui.take_hem_console_key(), Some(second));
+        assert_eq!(ui.take_hem_console_key(), None);
+    }
+
+    #[test]
     fn module_message_shows_original_choices_on_a_red_surface() {
         let mut message = Asking::new(Request::Message {
             title: String::new(),

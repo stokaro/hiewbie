@@ -57,6 +57,7 @@ VARIANTS = (
     "svd-copyas",
     "svd-hashes",
     "svd-keyhelp",
+    "taviso-hiewkey",
     "dosprog-pe-tail",
     "dosprog-pe-time",
     "dosprog-pe-rwe",
@@ -268,6 +269,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("svd-keyhelp-file-history", "inject Ctrl+Backspace to open file history",
                 (("keyhelp.hem", variants / "svd-keyhelp/keyhelp.hem"),),
                 ("--mode", "hex", "--hem-answer", "2"), "data.bin"),
+        Profile("taviso-hiewkey-file-history", "inject Ctrl+Backspace to open file history",
+                (("keyhelp.hem", variants / "taviso-hiewkey/keyhelp.hem"),),
+                ("--mode", "hex", "--hem-answer", "2"), "data.bin"),
     )
 
 
@@ -286,7 +290,7 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                         "merces-hashes-copy-all", "merces-hashes-file"):
         require_clean_teardown(profile.name, report)
     if profile.name.startswith("svd-hashes-") or profile.name in (
-            "svd-copyas-block", "svd-keyhelp-file-history"):
+            "svd-copyas-block", "svd-keyhelp-file-history", "taviso-hiewkey-file-history"):
         require_clean_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
@@ -434,8 +438,10 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and (work / profile.input_name).read_bytes() == source):
             raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from HIEW")
-    if profile.name == "svd-keyhelp-file-history":
-        oracle = json.loads((ROOT / "docs/evidence/hem/svd-keyhelp-hiew-863.json").read_text())
+    if profile.name in ("svd-keyhelp-file-history", "taviso-hiewkey-file-history"):
+        oracle_name = ("svd-keyhelp-hiew-863.json" if profile.name.startswith("svd-")
+                       else "taviso-hiewkey-hiew-863.json")
+        oracle = json.loads((ROOT / "docs/evidence/hem" / oracle_name).read_text())
         observed = oracle["scenario"]
         source = bytes(range(256))
         exchanges = report.get("exchanges") or []

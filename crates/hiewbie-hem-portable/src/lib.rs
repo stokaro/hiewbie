@@ -273,6 +273,7 @@ const KEYHELP_WIN32_SERVICES: &[&str] = &[
     "CreateThread",
     "GetEnvironmentStrings",
     "GetProcAddress",
+    "InitOnceExecuteOnce",
     "LoadLibraryA",
     "MultiByteToWideChar",
     "Sleep",
@@ -487,6 +488,7 @@ pub enum OriginalModule {
     SvdCopyAs100,
     SvdHashes102,
     SvdKeyhelp102,
+    TavisoHiewkey01,
     DosprogPeTail100,
     DosprogPeTime100,
     DosprogPeRwe100,
@@ -498,7 +500,7 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 27] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -518,6 +520,7 @@ impl OriginalModule {
         Self::SvdCopyAs100,
         Self::SvdHashes102,
         Self::SvdKeyhelp102,
+        Self::TavisoHiewkey01,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
         Self::DosprogPeRwe100,
@@ -571,6 +574,7 @@ impl OriginalModule {
             Self::SvdCopyAs100 => QualifiedModule::SvdCopyAs100,
             Self::SvdHashes102 => QualifiedModule::SvdHashes102,
             Self::SvdKeyhelp102 => QualifiedModule::SvdKeyhelp102,
+            Self::TavisoHiewkey01 => QualifiedModule::TavisoHiewkey01,
             Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
             Self::DosprogPeTime100 => QualifiedModule::DosprogPeTime100,
             Self::DosprogPeRwe100 => QualifiedModule::DosprogPeRwe100,
@@ -602,6 +606,7 @@ impl OriginalModule {
             QualifiedModule::SvdCopyAs100 => Self::SvdCopyAs100,
             QualifiedModule::SvdHashes102 => Self::SvdHashes102,
             QualifiedModule::SvdKeyhelp102 => Self::SvdKeyhelp102,
+            QualifiedModule::TavisoHiewkey01 => Self::TavisoHiewkey01,
             QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
             QualifiedModule::DosprogPeTime100 => Self::DosprogPeTime100,
             QualifiedModule::DosprogPeRwe100 => Self::DosprogPeRwe100,
@@ -632,7 +637,7 @@ impl OriginalModule {
             Self::MercesCopyAs200 | Self::SvdCopyAs100 => COPYAS_SERVICES,
             Self::MercesHashes200 => HASHES_SERVICES,
             Self::SvdHashes102 => SVD_HASHES_SERVICES,
-            Self::SvdKeyhelp102 => SVD_KEYHELP_SERVICES,
+            Self::SvdKeyhelp102 | Self::TavisoHiewkey01 => SVD_KEYHELP_SERVICES,
             Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
             Self::DosprogPeTime100 => DOSPROG_PE_TIME_SERVICES,
             Self::DosprogPeRwe100 => DOSPROG_PE_RWE_SERVICES,
@@ -667,7 +672,7 @@ impl OriginalModule {
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
             Self::MercesCopyAs200 | Self::SvdCopyAs100 => Win32Profile::CopyAsRuntime,
             Self::MercesHashes200 | Self::SvdHashes102 => Win32Profile::HashRuntime,
-            Self::SvdKeyhelp102 => Win32Profile::KeyhelpRuntime,
+            Self::SvdKeyhelp102 | Self::TavisoHiewkey01 => Win32Profile::KeyhelpRuntime,
         }
     }
 }
@@ -688,7 +693,7 @@ pub enum Win32Profile {
     CopyAsRuntime,
     /// Deterministic CNG hashes, CRC-32, and worker waits used by hash modules.
     HashRuntime,
-    /// Guest worker and bounded console input used by SVD Keyhelp.
+    /// Guest worker and bounded console input used by Keyhelp variants.
     KeyhelpRuntime,
     /// Additional deterministic runtime initialization used by our generated fixture.
     GeneratedFixture,
