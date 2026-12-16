@@ -30,7 +30,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `44f2adad`](https://github.com/stokaro/retrowin32/tree/44f2adad42b2e6eb9a89d4850b3bf33e3e04248b):
+- [hiewbie-owned retrowin32 fork at `c3fc0c3b`](https://github.com/stokaro/retrowin32/tree/c3fc0c3bd59a2c701c36bb13516fcd77eb85ab31):
   selected source foundation for the isolated `hiewbie-hem-portable` crate and
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
@@ -49,15 +49,17 @@ implementation choices; they are not evidence that hiewbie already implements it
   restricted policy before entering a handler. Artifact identity does not
   select an allowlist: every validated PE32 x86 HEM image gets the same checked
   HEM gateway, safe Win32 shim union, resource ceilings, and host-authority
-  denials. Twelve exact identities separately carry qualification evidence for
-  PeEntryPointHere, XorBlock, seven dosprog modules, Kiewtai, and the SDK
-  Sample1/Sample2 pair; other validated images are explicitly best effort.
+  denials. Exact identities separately carry qualification evidence as listed
+  in [ADR 0011](adr/0011-portable-hem-runtime.md); other validated images are
+  explicitly best effort.
   The fork also exposes bounded guest clipboard allocations to the
   child host without granting the guest access to the native clipboard, and
   records live guest-heap allocations so exhaustion and invalid frees return
   Win32 failure values without panicking or trusting guest header bytes. Its
   runtime-wide bulk-memory counter also bounds every byte touched by x86 string
   operations across guest threads.
+  The interpreter also limits decoded x86 basic blocks to 256 instructions,
+  allowing machine budgets to interrupt a long run of zero-filled code.
   The selected fork also accepts checked unaligned output pointers for
   `GetFileSize`, `ReadFile`, and `WriteFile`, enabling the LOCATE saved-address
   workflow without module-specific shims. Guest stdcall callbacks and
