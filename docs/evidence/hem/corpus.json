@@ -1917,6 +1917,353 @@
         "hem_en.txt"
       ],
       "license": "none found"
+    },
+    {
+      "id": "hiew-sub-block",
+      "plugin": "sub-block",
+      "name": "SubBlock.hem",
+      "collection": "official-catalog",
+      "author": "SEN",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.00",
+      "declared_version_source": "the version reported by the module in the Windows helper reference",
+      "url": "https://www.hiew.ru/files/AddBlock.zip",
+      "support": "included",
+      "entry_module": "SubBlock.hem",
+      "archive": {
+        "name": "AddBlock.zip",
+        "format": "zip",
+        "size": 30174,
+        "sha256": "e53381d777b6a835c5c302ee1dfebf44db47ae974cfea2cb1796e7e064ee7e8d"
+      },
+      "files": [
+        {
+          "path": "AddBlock.hem",
+          "size": 45056,
+          "sha256": "1e4eb4d3bd9894ed5f6899e0cd40e2bd8dbbc2a2a5e4a4d8b8cecc40ee3253eb",
+          "kind": "module"
+        },
+        {
+          "path": "SubBlock.hem",
+          "size": 45056,
+          "sha256": "782dfef53b29871944d726fc2c0baf7334b69cf61323b688015c87f64ec53495",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "AddBlock.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Add block",
+            "version": "1.00",
+            "sdk": "0.35",
+            "about": [
+              "Add block (c)SEN"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        },
+        {
+          "path": "SubBlock.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Sub block",
+            "version": "1.00",
+            "sdk": "0.35",
+            "about": [
+              "Sub block (c)SEN"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "hiew-add-block",
+      "plugin": "add-block",
+      "name": "AddBlock.hem",
+      "collection": "official-catalog",
+      "author": "SEN",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.00",
+      "declared_version_source": "the version reported by the module in the Windows helper reference",
+      "url": "https://www.hiew.ru/files/AddBlock.zip",
+      "support": "included",
+      "entry_module": "AddBlock.hem",
+      "archive": {
+        "name": "AddBlock.zip",
+        "format": "zip",
+        "size": 30174,
+        "sha256": "e53381d777b6a835c5c302ee1dfebf44db47ae974cfea2cb1796e7e064ee7e8d"
+      },
+      "files": [
+        {
+          "path": "AddBlock.hem",
+          "size": 45056,
+          "sha256": "1e4eb4d3bd9894ed5f6899e0cd40e2bd8dbbc2a2a5e4a4d8b8cecc40ee3253eb",
+          "kind": "module"
+        },
+        {
+          "path": "SubBlock.hem",
+          "size": 45056,
+          "sha256": "782dfef53b29871944d726fc2c0baf7334b69cf61323b688015c87f64ec53495",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "AddBlock.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Add block",
+            "version": "1.00",
+            "sdk": "0.35",
+            "about": [
+              "Add block (c)SEN"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        },
+        {
+          "path": "SubBlock.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Sub block",
+            "version": "1.00",
+            "sdk": "0.35",
+            "about": [
+              "Sub block (c)SEN"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
+    },
+    {
+      "id": "hiew-filewalker",
+      "plugin": "filewalker",
+      "name": "FileWalker.hem",
+      "collection": "official-catalog",
+      "author": "SEN",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.12",
+      "declared_version_source": "the version reported by the module in the Windows helper reference",
+      "url": "https://www.hiew.ru/files/FileWalker112.zip",
+      "support": "included",
+      "archive": {
+        "name": "FileWalker112.zip",
+        "format": "zip",
+        "size": 21719,
+        "sha256": "01d60abd35d925bc2bf73ef8ffe9f65acdc37007f3e266a6ec217d5665775e5c"
+      },
+      "files": [
+        {
+          "path": "FileWalker.asc",
+          "size": 470,
+          "sha256": "a8b358d8a107a2eaaba3cb4bb31f3ec126001ef8f98e5866c7a981467556a4a8",
+          "kind": "file"
+        },
+        {
+          "path": "FileWalker.hem",
+          "size": 53248,
+          "sha256": "0850763db03154ec5930d9fcdf9ff9b4cadc458349850924c582e1093f056d42",
+          "kind": "module"
+        },
+        {
+          "path": "FileWalker.txt",
+          "size": 577,
+          "sha256": "d2d091b261e7601d42bdd60bd0daccf2a63dbd80af4eb2f795a197a8b95d8a51",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "FileWalker.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "FileWalker 1.12",
+            "version": "1.12",
+            "sdk": "0.32",
+            "about": [
+              "FileWalker 1.12 (c)SEN",
+              "Supports: jpg, zip"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "FileWalker.txt"
+      ],
+      "license": "none found"
+    },
+    {
+      "id": "dosprog-base64",
+      "plugin": "base64",
+      "name": "BASE64.HEM",
+      "collection": "dosprog",
+      "author": ".SVD.",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "0.00a",
+      "declared_version_source": "the served archive name (the module reports 1.00)",
+      "url": "https://old-dos.ru/dl.php?id=21237",
+      "support": "included",
+      "archive": {
+        "name": "HEM_block_BASE64.ver.0.00a.English.rar",
+        "format": "rar",
+        "size": 8369,
+        "sha256": "e2d72a4f7df71fc34309b2b8c7cf04fdf96bf8189218654463d94c1f078c2a7f"
+      },
+      "files": [
+        {
+          "path": "BASE64.HEM",
+          "size": 7680,
+          "sha256": "74641e6423162be80c9342c9db9018f7bb5617a43e3febd916b8788f41dd1453",
+          "kind": "module"
+        }
+      ],
+      "modules": [
+        {
+          "path": "BASE64.HEM",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.DLL",
+            "USER32.dll"
+          ],
+          "sections": [
+            "UPX0",
+            "UPX1",
+            "UPX2"
+          ],
+          "packer": "UPX",
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "Marked bytes to BASE64 string",
+            "version": "1.00",
+            "sdk": "0.50",
+            "about": [
+              "BASE64 (c).SVD.,2020",
+              "Copies result of BASE64 encoding",
+              "of selected bytes into clipboard"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [],
+      "license": "none found"
     }
   ]
 }

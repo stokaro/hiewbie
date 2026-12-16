@@ -43,6 +43,7 @@ from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hem_corpus as corpus  # noqa: E402
+import hem_catalog_cases as catalog  # noqa: E402
 import hem_windows_reference as reference  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,17 +122,18 @@ BACKENDS = {
     },
 }
 
-DATA = bytes(range(256))
+DATA = catalog.DATA
 OVERLAY = b"hiewbie overlay!" * 4
 PE = reference.pe_input()
 CRACK_ORIGINAL = reference.original_for_crack()
 INPUTS = {
-    "data.bin": DATA,
+    **catalog.INPUTS,
     "pe.exe": PE,
     "pe-ovl.exe": PE + OVERLAY,
     "orig.bin": CRACK_ORIGINAL,
 }
 INPUT_NOTES = {
+    **catalog.INPUT_NOTES,
     "data.bin": "bytes 00..FF",
     "pe.exe": "the generated PE32 program of the HEM reference kit",
     "pe-ovl.exe": "pe.exe followed by a 64-byte overlay",
@@ -611,7 +613,21 @@ def check_sdk_hem2hem(outcome: Outcome) -> list[Check]:
     ]
 
 
+def catalog_checks(case: catalog.Case) -> Callable[[Outcome], list[Check]]:
+    def run(outcome: Outcome) -> list[Check]:
+        observable = outcome.environment.get("capabilities", {}).get("clipboard_without_window", False)
+        checks = catalog.observations(case, outcome.report or {}, outcome.copy,
+                                      (outcome.meta.get("input_after") or {}).get("sha256"),
+                                      outcome.meta.get("clipboard"), observable)
+        checks.append(("no extra files", not outcome.files, f"{len(outcome.files)} files"))
+        return checks
+
+    return run
+
+
 SCENARIOS = [
+    *(Scenario(case.name, case.variant, list(case.arguments), case.input_name, catalog_checks(case),
+               copy=case.copy) for case in catalog.CASES.values()),
     Scenario("crack", "dosprog-crack", ["--mode", "hex", *answers(
         "text:{work}orig.bin", "text:orig.bin.CRK", "text:Differences between orig.bin and data.bin", "Esc")],
         "data.bin", check_crack, extras=["orig.bin"]),
@@ -1035,10 +1051,30 @@ def windows(arguments: argparse.Namespace) -> None:
         reduce(Path(scratch) / "out", "windows-x64-hyperv", arguments.commit)
 
 
+def local_programs(backend: str, editor: Path, helper: Path) -> dict[str, str]:
+    """Keep the editor, actual helper, and macOS execution environment together."""
+    programs = {}
+    for binary in (editor, helper):
+        if not binary.is_file():
+            raise SystemExit(f"missing executable for {backend}: {binary.name}")
+        if backend.startswith("macos-"):
+            expected = backend.removeprefix("macos-")
+            if sys.platform != "darwin" or os.uname().machine != expected:
+                raise SystemExit(f"{backend} requires a matching native or translated Python process")
+            archs = subprocess.check_output(["lipo", "-archs", str(binary)], text=True).split()
+            if expected not in archs:
+                raise SystemExit(f"{binary.name} has no {expected} slice for {backend}")
+        programs[binary.name] = corpus.sha256(binary.read_bytes())
+    return programs
+
+
 def local(arguments: argparse.Namespace) -> None:
     folders = prepared_variants(arguments.cache)
     variants = {variant["id"]: variant for variant in manifest()["variants"]}
     hiewbie = arguments.hiewbie.resolve()
+    helper = hiewbie.with_name("hiewbie-hem-portable-host")
+    programs = local_programs(arguments.backend, hiewbie, helper)
+    child_env = {**os.environ, "HIEWBIE_HEM_HOST": str(helper)}
     with tempfile.TemporaryDirectory(prefix="hem-corpus-") as scratch:
         root = Path(scratch)
         write_inputs(root / "inputs")
@@ -1048,7 +1084,7 @@ def local(arguments: argparse.Namespace) -> None:
             "root": str(root),
             "os": f"{os.uname().sysname} {os.uname().release}, {os.uname().machine}",
             "desktop": False,
-            "programs": {hiewbie.name: corpus.sha256(hiewbie.read_bytes())},
+            "programs": programs,
             # The portable helper copies guest clipboard text into the
             # headless report instead of mutating the desktop clipboard.
             "capabilities": {"clipboard_without_window": True},
@@ -1076,7 +1112,7 @@ def local(arguments: argparse.Namespace) -> None:
             if record["copy"]:
                 command += ["--extension-copy", str(directory / "copy.bin")]
             command.append(str(work / record["input"]))
-            done = subprocess.run(command, cwd=work, capture_output=True, timeout=300)
+            done = subprocess.run(command, cwd=work, env=child_env, capture_output=True, timeout=300)
             (directory / "report.json").write_bytes(done.stdout)
             (directory / "stderr.txt").write_bytes(done.stderr)
             after = input_after(work / record["input"])
