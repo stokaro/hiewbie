@@ -23,10 +23,11 @@ pub enum QualifiedModule {
     DosprogLocate001a,
     MercesCopyAs200,
     DosprogPeTail100,
+    DosprogPeTime100,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -43,6 +44,7 @@ impl QualifiedModule {
         Self::DosprogLocate001a,
         Self::MercesCopyAs200,
         Self::DosprogPeTail100,
+        Self::DosprogPeTime100,
     ];
 
     /// Returns the qualification record for an exact SHA-256 digest.
@@ -72,6 +74,7 @@ impl QualifiedModule {
             Self::DosprogLocate001a => "dosprog LOCATE 0.001a",
             Self::MercesCopyAs200 => "Merces CopyAs 2.00",
             Self::DosprogPeTail100 => "dosprog PE_TAIL 1.00",
+            Self::DosprogPeTime100 => "dosprog PE_TIME 1.00",
         }
     }
 
@@ -94,6 +97,7 @@ impl QualifiedModule {
             Self::DosprogLocate001a => "locate.HEM",
             Self::MercesCopyAs200 => "CopyAs.hem",
             Self::DosprogPeTail100 => "PE_TAIL.hem",
+            Self::DosprogPeTime100 => "PE_TIME.HEM",
         }
     }
 
@@ -179,6 +183,11 @@ impl QualifiedModule {
                 0x33, 0xC7, 0x60, 0xB7, 0x1D, 0x25, 0x38, 0xCB, 0xF3, 0x94, 0x24, 0xA6, 0x9B, 0x85,
                 0x3C, 0x06, 0xA5, 0xC6, 0x96, 0x8B, 0x6B, 0xC7, 0xB3, 0xD4, 0x19, 0x8F, 0xF5, 0xA7,
                 0x56, 0xF4, 0x40, 0x12,
+            ],
+            Self::DosprogPeTime100 => &[
+                0xA4, 0x19, 0x08, 0xDC, 0xF7, 0xF3, 0x08, 0x33, 0xBF, 0x35, 0x2D, 0x65, 0x0D, 0x53,
+                0x5B, 0x37, 0x86, 0x02, 0x97, 0xFD, 0xB9, 0xAA, 0x12, 0x90, 0x65, 0xEF, 0xD9, 0x64,
+                0x28, 0x9C, 0x84, 0x8F,
             ],
         }
     }

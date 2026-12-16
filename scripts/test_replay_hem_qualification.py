@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import struct
 import sys
 import tempfile
@@ -15,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_sixteen_qualified_artifacts(self):
+    def test_profiles_cover_all_seventeen_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 15)
+        self.assertEqual(len(profiles), 16)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -38,6 +39,7 @@ class ReplayContractTests(unittest.TestCase):
                 "locate.HEM",
                 "CopyAs.hem",
                 "PE_TAIL.hem",
+                "PE_TIME.HEM",
             },
         )
 
@@ -51,6 +53,32 @@ class ReplayContractTests(unittest.TestCase):
             self.assertEqual(profile["trace"], sorted(set(profile["trace"])))
             self.assertTrue(profile["artifacts"])
             self.assertIn(profile["resource_profile"], record["resource_profiles"])
+
+    def test_pe_time_requires_the_paired_dialog_and_file_time(self):
+        native = json.loads(replay.HELPER_RECORD.read_text())
+        source = next(item for item in native["scenarios"] if item["name"] == "pe-time")
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = next(profile for profile in replay.profiles(folder)
+                           if profile.name == "dosprog-pe-time")
+            target = folder / "pe.exe"
+            target.write_bytes(replay.reference.pe_input())
+            expected_time = replay.reference.PE_TIME * 1_000_000_000
+            os.utime(target, ns=(expected_time, expected_time))
+            report = dict(source["report"])
+            report["portable_resources"] = replay.RESOURCE_PROFILES[profile.resource_profile]
+            report["module"] = {"portable_status": {"status": "Qualified"}}
+            replay.validate(profile, report, folder)
+            os.utime(target, ns=(expected_time + 1_000_000_000,
+                                 expected_time + 1_000_000_000))
+            with self.assertRaisesRegex(ValueError, "file time"):
+                replay.validate(profile, report, folder)
+            os.utime(target, ns=(expected_time, expected_time))
+            report["exchanges"] = [dict(exchange) for exchange in report["exchanges"]]
+            report["exchanges"][0]["text"] = list(report["exchanges"][0]["text"])
+            report["exchanges"][0]["text"][2] = "?" * 20
+            with self.assertRaisesRegex(ValueError, "dialog"):
+                replay.validate(profile, report, folder)
 
     def test_bl_file_requires_the_exact_hiew_output(self):
         native = json.loads(replay.HELPER_RECORD.read_text())

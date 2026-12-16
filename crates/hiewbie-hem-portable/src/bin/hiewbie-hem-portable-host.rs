@@ -337,15 +337,27 @@ impl GatewayExchange for ProtocolExchange {
         }
     }
 
-    fn decode(&mut self, bytes: &[u8], _encoding: TextEncoding) -> String {
-        // The two qualified initial profiles use ASCII for every dynamically
-        // reached string. Expanding the profile requires an exact OEM/ANSI
-        // codec and its own oracle evidence.
-        String::from_utf8_lossy(bytes).into_owned()
+    fn decode(&mut self, bytes: &[u8], encoding: TextEncoding) -> String {
+        match encoding {
+            // Qualified portable dialogs use the editor's fixed PC OEM table.
+            // Other Windows OEM pages need separate evidence and configuration.
+            TextEncoding::Oem => bytes
+                .iter()
+                .copied()
+                .map(hiewbie_core::codepage::cp437)
+                .collect(),
+            TextEncoding::Ansi => String::from_utf8_lossy(bytes).into_owned(),
+        }
     }
 
-    fn encode(&mut self, text: &str, _encoding: TextEncoding) -> Vec<u8> {
-        text.as_bytes().to_vec()
+    fn encode(&mut self, text: &str, encoding: TextEncoding) -> Vec<u8> {
+        match encoding {
+            TextEncoding::Oem => text
+                .chars()
+                .map(|character| hiewbie_core::codepage::encode_cp437(character).unwrap_or(b'?'))
+                .collect(),
+            TextEncoding::Ansi => text.as_bytes().to_vec(),
+        }
     }
 
     fn gate_requested(&mut self, short_name: &[u8], result: i32) {

@@ -3,7 +3,7 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "44f2adad42b2e6eb9a89d4850b3bf33e3e04248b"
+    "revision": "2c44a67218f58f7151f0b9501598d3806338f014"
   },
   "resource_profiles": {
     "portable-default-v1": {
@@ -566,6 +566,32 @@
         "win32\tkernel32/file/file\tReadFile",
         "win32\tkernel32/file/metadata\tSetFilePointer",
         "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tCloseHandle"
+      ]
+    },
+    "dosprog-pe-time": {
+      "artifacts": [
+        {
+          "name": "PE_TIME.HEM",
+          "sha256": "a41908dcf7f30833bf352d650d535b37860297fdb9aa129065efd964289c848f"
+        }
+      ],
+      "scenario": "set PE32 file time from its link timestamp",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tPE_TIME.HEM\texecution\tGetData",
+        "hem\tPE_TIME.HEM\texecution\tGetString",
+        "hem\tPE_TIME.HEM\texecution\tMenu",
+        "hem\tPE_TIME.HEM\texecution\tMessageWaitClose",
+        "hem\tPE_TIME.HEM\texecution\tSetErrorMsg",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/file/file\tCreateFileA",
+        "win32\tkernel32/file/file\tReadFile",
+        "win32\tkernel32/file/metadata\tSetFilePointer",
+        "win32\tkernel32/file/metadata\tSetFileTime",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
         "win32\tkernel32/misc\tCloseHandle"
       ]
     }
