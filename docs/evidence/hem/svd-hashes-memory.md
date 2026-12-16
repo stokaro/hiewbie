@@ -17,12 +17,22 @@ smallest valid guest-memory budget. The restricted Win32 and HEM admission sets
 are unchanged.
 
 The [macOS arm64](corpus-results/macos-arm64.json) and
-[x86-64 Rosetta 2](corpus-results/macos-x86_64.json) runs now pass both corpus
+[x86-64 Rosetta 2](corpus-results/macos-x86_64.json) runs pass both corpus
 scenarios: CRC-32, MD5, SHA-1, and SHA-256 match values independently computed
 from the inputs, the module shows its result menu, and the source stays
 unchanged. The native helper and portable results use the same public module
-and generated inputs. A paired licensed HIEW 8.63 run for this exact 1.02
-rebuild is still absent, so the module remains **best effort** in F11 and
-`--run-hem`. The public HIEW 8.83 [Hashes 2.00 screencast](hashes-public-ui.md)
-is a UI reference for that later module and does not establish a 1.02
-comparison.
+and generated inputs.
+
+A [licensed HIEW 8.63 replay](svd-hashes-hiew-863.json) on an interactive
+Windows 10 desktop used that exact public artifact and both generated inputs.
+It displayed all four expected digests for the complete 3,584-byte PE32 file
+and the marked 16-byte block at offsets `0x10..0x1F`. Neither input changed.
+The versioned record retains the action sequence, input identity, and digest
+values; raw console frames, licensed HIEW media, and private configuration
+remain outside the repository. The exact artifact now has a qualified
+portable replay and a reached-operation baseline. This qualification does not
+expand the restricted runtime's permissions.
+
+The public HIEW 8.83 [Hashes 2.00 screencast](hashes-public-ui.md) remains the
+UI target for that later module. It does not replace the 8.63 observation of
+this distinct 1.02 rebuild or establish clipboard behavior for it.

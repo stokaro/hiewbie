@@ -1039,6 +1039,102 @@
         "win32\tkernel32/memory\tVirtualAlloc",
         "win32\tkernel32/memory\tVirtualFree"
       ]
+    },
+    "svd-hashes-block": {
+      "artifacts": [
+        {
+          "name": "hashes.hem",
+          "sha256": "14a819389d0e9d7486ecdb6bc48ccd5b395dc6310914850a7d6d19817eafe3da"
+        }
+      ],
+      "scenario": "show four hashes of bytes 10 through 1F",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\thashes.hem\texecution\tFileRead",
+        "hem\thashes.hem\texecution\tFreeMemory",
+        "hem\thashes.hem\texecution\tGetData",
+        "hem\thashes.hem\texecution\tGetMemory",
+        "hem\thashes.hem\texecution\tMenu",
+        "hem\thashes.hem\texecution\tMessageWaitClose",
+        "hem\thashes.hem\texecution\tMessageWaitOpen",
+        "win32\tbcrypt\tBCryptCloseAlgorithmProvider",
+        "win32\tbcrypt\tBCryptCreateHash",
+        "win32\tbcrypt\tBCryptDestroyHash",
+        "win32\tbcrypt\tBCryptFinishHash",
+        "win32\tbcrypt\tBCryptHashData",
+        "win32\tbcrypt\tBCryptOpenAlgorithmProvider",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue",
+        "win32\tntdll/misc\tRtlComputeCrc32"
+      ]
+    },
+    "svd-hashes-file": {
+      "artifacts": [
+        {
+          "name": "hashes.hem",
+          "sha256": "14a819389d0e9d7486ecdb6bc48ccd5b395dc6310914850a7d6d19817eafe3da"
+        }
+      ],
+      "scenario": "show four hashes of the complete generated PE32 file",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\thashes.hem\texecution\tFileRead",
+        "hem\thashes.hem\texecution\tFreeMemory",
+        "hem\thashes.hem\texecution\tGetData",
+        "hem\thashes.hem\texecution\tGetMemory",
+        "hem\thashes.hem\texecution\tMenu",
+        "hem\thashes.hem\texecution\tMessageWaitClose",
+        "hem\thashes.hem\texecution\tMessageWaitOpen",
+        "win32\tbcrypt\tBCryptCloseAlgorithmProvider",
+        "win32\tbcrypt\tBCryptCreateHash",
+        "win32\tbcrypt\tBCryptDestroyHash",
+        "win32\tbcrypt\tBCryptFinishHash",
+        "win32\tbcrypt\tBCryptHashData",
+        "win32\tbcrypt\tBCryptOpenAlgorithmProvider",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue",
+        "win32\tntdll/misc\tRtlComputeCrc32"
+      ]
     }
   }
 }

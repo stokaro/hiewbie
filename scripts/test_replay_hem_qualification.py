@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_three_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_four_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 27)
+        self.assertEqual(len(profiles), 29)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -39,6 +39,7 @@ class ReplayContractTests(unittest.TestCase):
                 "locate.HEM",
                 "CopyAs.hem",
                 "Hashes_200.hem",
+                "hashes.hem",
                 "PE_TAIL.hem",
                 "PE_TIME.HEM",
                 "PE_RWE.HEM",
@@ -59,6 +60,22 @@ class ReplayContractTests(unittest.TestCase):
             self.assertEqual(profile["trace"], sorted(set(profile["trace"])))
             self.assertTrue(profile["artifacts"])
             self.assertIn(profile["resource_profile"], record["resource_profiles"])
+
+    def test_svd_hashes_hiew_record_matches_generated_inputs(self):
+        oracle = json.loads((replay.ROOT / "docs/evidence/hem/svd-hashes-hiew-863.json").read_text())
+        traces = json.loads(replay.RECORD.read_text())["profiles"]
+        for scenario in oracle["scenarios"]:
+            source = (replay.reference.pe_input() if scenario["name"].endswith("file")
+                      else bytes(range(256)))
+            hashed = source if scenario["name"].endswith("file") else source[0x10:0x20]
+            with self.subTest(scenario=scenario["name"]):
+                self.assertEqual(scenario["input_size"], len(source))
+                self.assertEqual(scenario["input_sha256"], replay.sha256(source))
+                self.assertEqual(scenario["input_after_sha256"], replay.sha256(source))
+                self.assertEqual(scenario["changed_bytes"], [])
+                self.assertEqual(scenario["result_values"], replay.svd_hashes_values(hashed))
+                self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
+                                 oracle["module"]["sha256"])
 
     def test_packed_pe_profiles_require_clean_teardown(self):
         for profile in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints",

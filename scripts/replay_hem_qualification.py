@@ -54,6 +54,7 @@ VARIANTS = (
     "dosprog-locate",
     "merces-copyas",
     "merces-hashes",
+    "svd-hashes",
     "dosprog-pe-tail",
     "dosprog-pe-time",
     "dosprog-pe-rwe",
@@ -78,6 +79,15 @@ ARCHIVES = {
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def svd_hashes_values(data: bytes) -> dict[str, str]:
+    return {
+        "crc32": f"{zlib.crc32(data):08X}",
+        "md5": hashlib.md5(data).hexdigest(),
+        "sha1": hashlib.sha1(data).hexdigest(),
+        "sha256": sha256(data),
+    }
 
 
 def kiewtai_pe() -> bytes:
@@ -216,6 +226,12 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("merces-hashes-file", "show four hashes of the complete generated PE32 file",
                 (("Hashes_200.hem", variants / "merces-hashes/hem-hashes/Hashes_200.hem"),),
                 ("--mode", "code", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("svd-hashes-block", "show four hashes of bytes 10 through 1F",
+                (("hashes.hem", variants / "svd-hashes/hashes.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "Esc"), "data.bin"),
+        Profile("svd-hashes-file", "show four hashes of the complete generated PE32 file",
+                (("hashes.hem", variants / "svd-hashes/hashes.hem"),),
+                ("--mode", "code", "--hem-answer", "Esc"), "pe.exe"),
         Profile("dosprog-pe-tail", "identify the first PE32 section tail at file offset 704",
                 (("PE_TAIL.hem", variants / "dosprog-pe-tail/PE_TAIL!.HEM"),),
                 ("--mode", "code", "--offset", "704", "--hem-answer", "Esc"), "pe.exe"),
@@ -260,6 +276,8 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                         "dosprog-pe-ovl-goto", "dosprog-pe-ovl-save", "dosprog-pe-ovl-strip",
                         "merces-hashes-block", "merces-hashes-copy-row",
                         "merces-hashes-copy-all", "merces-hashes-file"):
+        require_clean_teardown(profile.name, report)
+    if profile.name.startswith("svd-hashes-"):
         require_clean_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
@@ -395,6 +413,26 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and target.read_bytes() == source):
             raise ValueError(f"{profile.name}: hash values, menu, identity, or source differ")
+    if profile.name.startswith("svd-hashes-"):
+        oracle = json.loads((ROOT / "docs/evidence/hem/svd-hashes-hiew-863.json").read_text())
+        scenario = next(item for item in oracle["scenarios"] if item["name"] == profile.name)
+        source = reference.pe_input() if profile.name.endswith("file") else bytes(range(256))
+        hashed = source if profile.name.endswith("file") else source[0x10:0x20]
+        values = list(scenario["result_values"].values())
+        exchanges = report.get("exchanges") or []
+        if not (report.get("result") == 0 and not report.get("error")
+                and len(exchanges) == 1 and exchanges[0]["service"] == "Menu"
+                and exchanges[0]["title"] == scenario["result_dialog_title"]
+                and exchanges[0]["text"] == values and exchanges[0]["answer"] == "Esc"
+                and scenario["matches_independent_digest_model"]
+                and scenario["result_values"] == svd_hashes_values(hashed)
+                and scenario["input_sha256"] == sha256(source)
+                and scenario["input_after_sha256"] == sha256(source)
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == source):
+            raise ValueError(f"{profile.name}: hash values, menu, identity, or source differ from HIEW")
     if profile.name == "dosprog-pe-tail":
         oracle = json.loads((ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())
         hiew = next(item for item in oracle["scenarios"] if item["name"] == "pe-tail")
