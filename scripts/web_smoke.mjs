@@ -505,8 +505,14 @@ try {
     let nextId = 1;
     let pending;
     const browserActions = [];
+    const editorWorkers = new Set();
     socket.addEventListener("message", ({ data }) => {
         const message = JSON.parse(data);
+        if (message.method === "Target.attachedToTarget" && message.params.targetInfo.type === "worker") {
+            editorWorkers.add(message.params.sessionId);
+        } else if (message.method === "Target.detachedFromTarget") {
+            editorWorkers.delete(message.params.sessionId);
+        }
         if (message.method === "Network.requestWillBeSent") {
             browserActions.push(message.params.request);
         }
@@ -518,17 +524,17 @@ try {
         else command.fulfill(message.result);
     });
 
-    function cdp(method, params = {}) {
+    function cdp(method, params = {}, sessionId) {
         assert.equal(pending, undefined, "The smoke test sends one DevTools command at a time");
         const id = nextId++;
         return new Promise((fulfill, reject) => {
             const timer = setTimeout(() => {
                 pending = undefined;
-                reject(new Error(`Chromium did not respond to ${method}`));
+                reject(new Error(`Chromium did not respond to ${method} in the ${sessionId ? "worker" : "page"}`));
             }, 20_000);
             pending = { id, method, timer, fulfill, reject };
             try {
-                socket.send(JSON.stringify({ id, method, params }));
+                socket.send(JSON.stringify({ id, method, params, sessionId }));
             } catch (error) {
                 clearTimeout(timer);
                 pending = undefined;
@@ -537,10 +543,10 @@ try {
         });
     }
     closeBrowser = () => cdp("Browser.close");
-    async function evaluate(expression) {
+    async function evaluate(expression, sessionId) {
         const result = await cdp("Runtime.evaluate", {
             expression, awaitPromise: true, returnByValue: true, userGesture: true,
-        });
+        }, sessionId);
         if (result.exceptionDetails) {
             throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
         }
@@ -1438,6 +1444,85 @@ try {
     await click("#download");
     assert.deepEqual(await downloadBytes("keyboard.bin.patched", 6), Buffer.from("ZBCDEF"));
     assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
+    // Start from ZBCDEF in the worker and ABCDEF on disk. A failed
+    // second F9 must retain both sources and the independent Y edit.
+    await goto("2");
+    await key("F3");
+    await poll("the second edit", () => evaluate("keyboardFrameForTest.frame.editing"));
+    await key("5");
+    await key("9");
+    await waitPosition("0000000000000003");
+    const expectedRetry = Buffer.from("ZBYDEF");
+    const dirtyRetry = await editExitSnapshot();
+    assert(dirtyRetry.editing && dirtyRetry.dirty);
+    assert.match(dirtyRetry.rows[0], /5A[ -]42[ -]59[ -]44[ -]45[ -]46/);
+    const attachWorkers = (autoAttach) => cdp("Target.setAutoAttach", {
+        autoAttach, waitForDebuggerOnStart: false, flatten: true,
+    });
+    await attachWorkers(true);
+    try {
+        const sessionId = await poll("the editor worker", () => editorWorkers.size === 1 && [...editorWorkers][0]);
+        assert.equal(await evaluate("self.location.href", sessionId), base + "/worker.mjs");
+        for (const [failure, expected] of [
+            ["cancel", "Browser-session save canceled"],
+            ["quota", "Injected F9 quota limit"],
+            ["short-blob", "materialized length differs"],
+            ["short-file", "materialized length differs"],
+        ]) {
+            // Faults live in this disposable worker for one constructor call.
+            // Neither the packaged worker nor the site's policy is rewritten.
+            if (failure === "cancel") {
+                await evaluate(`for (const key of ["F9", "Escape"]) {
+                    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+                }`);
+            } else {
+                await evaluate(`(() => {
+                    const failure = ${JSON.stringify(failure)};
+                    const name = failure === "short-blob" ? "Blob" : "File";
+                    const original = globalThis[name];
+                    globalThis[name] = class extends original {
+                        constructor(parts, ...args) {
+                            globalThis[name] = original;
+                            if (failure === "quota") throw new DOMException("Injected F9 quota limit", "QuotaExceededError");
+                            super([], ...args);
+                        }
+                    };
+                })()`, sessionId);
+                await key("F9");
+            }
+            const result = await poll(failure + " before F9 adoption", async () => {
+                const status = await text("#status");
+                return status.includes(expected) || status.includes("Modified in this browser session") ? status : null;
+            });
+            assert(result.includes(expected), failure + " returned " + result);
+            assert.deepEqual(await editExitSnapshot(), dirtyRetry, failure);
+            assert(await evaluate('keyboardFrameForTest.frame.session_modified && document.querySelector("#download").hidden'));
+            assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
+        }
+    } finally {
+        await attachWorkers(false);
+    }
+    await cdpKey("z", "KeyZ", 4);
+    await cdpKey("z", "KeyZ", 4);
+    await poll("undo to the prior browser source", async () => (await text("#viewport .row")) === keyboardEditedRow);
+    await cdpKey("Z", "KeyZ", 12);
+    await cdpKey("Z", "KeyZ", 12);
+    await poll("the same pending edit after redo", async () => (await text("#viewport .row")) === dirtyRetry.rows[0]);
+    for (const commit of [false, true]) {
+        await rm(join(downloads, "keyboard.bin.patched"));
+        if (commit) {
+            await key("F9");
+            await waitStatus("Modified in this browser session");
+            assert(!(await text("#position")).includes("EDITMODE"));
+            assert(await evaluate('document.querySelector("#download").hidden'));
+        }
+        await runMenuAction("File", "file.save-copy");
+        await waitStatus("Patched copy ready");
+        await click("#download");
+        assert.deepEqual(await downloadBytes("keyboard.bin.patched", expectedRetry.length), expectedRetry);
+        assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
+    }
+    console.log("PASS: Chromium preserved both sources and the dirty transaction across canceled, over-quota and incomplete F9 attempts, then downloaded identical pending and committed bytes.");
     await runMenuAction("File", "file.reload");
     await poll("reload protects the fast Hex save", async () => (await text("#dialog-title")).includes("reload file"));
     await clickFormButton("Discard edits");
