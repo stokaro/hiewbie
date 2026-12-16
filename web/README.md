@@ -399,8 +399,11 @@ and native HEM DLLs require native integrations.
 **Navigate → Names and annotations** opens the annotation list. In Hex and
 Decode, **F12 Names** opens it too. Add names, comments, or color marks at
 the selected byte or range. Choose **Go to** to follow a resolved entry.
-Bookmark slots are available through **Navigate → Bookmarks**. Use
-**Include view bookmarks in sidecar** to include them in the downloaded
+Use **Navigate → Bookmarks** to see the eight slots for the current view.
+Text, Hex and Decode each have their own slots. **Delete selected** visits
+and removes the selected bookmark. Selecting an empty slot for deletion
+leaves the current position and all bookmarks unchanged. **Clear all views**
+empties all three sets. Use **Include view bookmarks in sidecar** to include them in the downloaded
 metadata.
 
 **Export sidecar** creates a separate JSON download. On reopening the same

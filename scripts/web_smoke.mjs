@@ -1018,6 +1018,52 @@ try {
     const cpuBytes = Buffer.from("DFC3DDC9D930EB00C3DF", "hex");
     await writeFile(cpuFixture, cpuBytes);
     await selectFile("#file", cpuFixture);
+    const bookmarkPanel = async () => {
+        await runMenuAction("Navigate", "bookmark.open");
+        await poll("the bookmark slots", async () =>
+            (await text("#dialog-title")) === "Bookmarks");
+        return evaluate(`Array.from(document.querySelector('select[aria-label="Bookmarks in the current view"]')
+            .options, option => option.textContent)`);
+    };
+    const bookmarkAction = async (label, slot) => {
+        if (slot !== undefined) {
+            await evaluate(`document.querySelector('select[aria-label="Bookmarks in the current view"]').value = "${slot}"`);
+        }
+        await clickFormButton(label);
+        await poll("closed bookmark selector", () => evaluate('document.querySelector("#popup").hidden'));
+    };
+    await mode("Hex");
+    await goto("2");
+    await bookmarkPanel();
+    await bookmarkAction("Store in next slot");
+    await goto("7");
+    const savedSlots = await bookmarkPanel();
+    assert.equal(savedSlots[0], "1 current");
+    assert.equal(savedSlots[1], "2 empty");
+    await bookmarkAction("Delete selected", 2);
+    await waitPosition("0000000000000007");
+    assert.deepEqual(await bookmarkPanel(), savedSlots, "deleting an empty slot must keep the current bookmark");
+    await bookmarkAction("Store in next slot");
+    await mode("Decode");
+    await goto("4");
+    assert.equal((await bookmarkPanel())[0], "1 empty");
+    await bookmarkAction("Store in next slot");
+    await mode("Hex");
+    assert.deepEqual((await bookmarkPanel()).slice(0, 2), ["1 stored", "2 current"]);
+    await bookmarkAction("Delete selected", 2);
+    assert.deepEqual((await bookmarkPanel()).slice(0, 2), ["1 stored", "2 empty"]);
+    await bookmarkAction("Go", 1);
+    await waitPosition("0000000000000002");
+    await mode("Decode");
+    assert.equal((await bookmarkPanel())[0], "1 current");
+    await bookmarkAction("Go", 1);
+    await waitPosition("0000000000000004");
+    await bookmarkPanel();
+    await bookmarkAction("Clear all views");
+    await goto("0");
+    assert.deepEqual(await readFile(cpuFixture), cpuBytes);
+    console.log("PASS: Chromium preserved the active bookmark when deleting an empty slot.");
+
     await runNamed("analysis.set-architecture", '{"mode":"x86-16"}');
     await mode("Decode");
     await click("#shell-analysis");
