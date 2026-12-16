@@ -2,6 +2,16 @@
 mod conformance;
 
 #[test]
+fn aarch64_assembly_reproduces_independent_llvm_words() {
+    assert_eq!(conformance::check_assembly_words(), 2951);
+}
+
+#[test]
+fn aarch64_assembly_tracks_the_source_pc_in_both_elf_data_orders() {
+    assert_eq!(conformance::check_assembly_addresses(), 8);
+}
+
+#[test]
 fn aarch64_versioned_baseline_and_extension_vectors() {
     assert!(conformance::check_versioned_corpus() > 0);
 }

@@ -285,9 +285,11 @@ To reproduce the expected bytes, feed that column to LLVM MC 23.1.6 with
 in the fixture header. LLVM is a validation tool. The production encoder uses
 in-tree Rust compiled with the same core on native and WASM targets.
 
-The [corpus test](../crates/hiewbie-core/src/assembly/aarch64_tests.rs) checks
-exact bytes, explicit rejections, and resolving the same symbol from distinct
-instruction addresses. The [LSE corpus](../tests/fixtures/aarch64-ordered-memory.tsv)
+The [shared corpus test](../tests/fixtures/aarch64_decode_conformance.rs)
+checks each four-byte result, mapped and raw PCs, and explicit rejections in
+[native and WASM replay](evidence/arm-profile-acceptance.md#isa-004).
+[Encoder tests](../crates/hiewbie-core/src/assembly/aarch64_tests.rs) also
+check operand diagnostics and the same symbol at distinct instruction addresses. The [LSE corpus](../tests/fixtures/aarch64-ordered-memory.tsv)
 and [LSUI corpus](../tests/fixtures/aarch64-lsui-atomics.tsv) supply additional
 LLVM-assembled atomic operands and their expected Decode spellings.
 The [editor tests](../crates/hiewbie-core/src/analysis_tests.rs)

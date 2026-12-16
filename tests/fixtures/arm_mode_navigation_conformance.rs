@@ -12,6 +12,62 @@ const ARM_TAIL: usize = 0x108;
 const DESTINATION: usize = 0x110;
 const IMAGE_ADDRESS: u32 = 0x1000;
 
+/// Override a mapped Thumb entry, then return to automatic mode without
+/// moving the cursor. The first row must use the new width immediately.
+pub fn check_mode_switches() -> usize {
+    use hiewbie_core::assembly::{AssemblyError, assemble};
+
+    let mut cases = 0;
+    for (data, order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        let bytes = fixture(data, order, IMAGE_ADDRESS, 0xe1a0_0000, [0x2007, 0x46c0]);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::SetArmRevision(Some(ArmRevision::V6)))
+            .unwrap();
+        let cursor = FileOffset::new(THUMB_START as u64);
+        editor.dispatch(Command::Goto(cursor)).unwrap();
+        for profile in [
+            None,
+            Some(DecodeMode::Arm),
+            Some(DecodeMode::Thumb),
+            Some(DecodeMode::Arm),
+            None,
+        ] {
+            editor.dispatch(Command::SetDecodeMode(profile)).unwrap();
+            let mode = profile.unwrap_or(DecodeMode::Thumb);
+            let width = if mode == DecodeMode::Arm { 4 } else { 2 };
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(editor.decode_mode_override(), profile);
+            assert_eq!(editor.decode_context().endian, order);
+            assert_eq!(editor.cursor(), cursor);
+            assert_eq!(rows[0].mode, Some(mode));
+            assert_eq!(rows[0].offset, cursor);
+            assert_eq!(
+                rows[0].instruction.bytes(),
+                &bytes[THUMB_START..THUMB_START + width]
+            );
+            assert_eq!(rows[1].offset.get() as usize, THUMB_START + width);
+            if mode == DecodeMode::Thumb {
+                assert_eq!(rows[0].instruction.text, "movs r0, 0x7");
+            }
+            // #81 evaluated these optional assemblers without enabling either.
+            assert_eq!(
+                assemble("nop", mode, order, VirtualAddress::new(0x1004), |_| None),
+                Err(AssemblyError::UnsupportedProfile)
+            );
+            assert_eq!(editor.document().generation(), 0);
+            assert!(!editor.document().is_dirty());
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check() -> usize {
     let mut cases = 0;
     for (data_order, instruction_order) in [

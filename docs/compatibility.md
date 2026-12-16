@@ -276,6 +276,19 @@ table does not imply that a selected backend implements every extension.
 | ISA-007 | RISC-V 32/64 | Tracked extension | Evaluate independently | Proposed |
 | ISA-008 | Additional backend architectures | Explicit roadmap entries | No implied support | Proposed |
 
+For [#680](https://github.com/stokaro/hiewbie/issues/680) the project owner
+confirmed these acceptance boundaries on 2026-12-16.
+
+- **ISA-003** requires the [ARMv6 A32 and classic Thumb Decode inventory](arm-revision-coverage.md#armv6-baseline-inventory),
+  automatic and explicit instruction states, exchange and instruction boundaries
+  in LE, BE32 and BE8. Preserve IT context on supported Thumb extensions.
+  [A32 and Thumb text assembly](capabilities.md) remain separate improvements.
+- **ISA-004** requires the [Armv8.0-A A64 Decode inventory](aarch64-decode-coverage.md#armv80-a-baseline-inventory)
+  and the [published A64 text assembly profile](aarch64-text-assembly.md),
+  including address-dependent encodings and little-endian instructions under
+  either ELF data order. Later features have individual coverage. Complete
+  SVE, SVE2 and SME support remains outside this baseline.
+
 - **ISA-009**: Report architecture, instruction width, mode, endianness, and backend version.
 - **ISA-010**: Report decoded, explicitly unsupported, or undecodable/unknown results; do not label unknown extensions definitively invalid without backend evidence.
   For HIEW x86 LOCK rows, preserve the observed byte boundary for Decode and

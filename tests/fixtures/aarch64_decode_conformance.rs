@@ -29,6 +29,83 @@ fn word_bytes(text: &str) -> [u8; 4] {
     u32::from_str_radix(text, 16).unwrap().to_be_bytes()
 }
 
+/// Independent single-word encodings assembled with LLVM MC. The first
+/// column is the actual PC, and the second is already in file byte order.
+pub fn check_assembly_words() -> usize {
+    let mut cases = 0;
+    for row in include_str!("aarch64-assembly.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let [pc, bytes, source, _]: [&str; 4] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let pc = VirtualAddress::new(u64::from_str_radix(pc, 16).unwrap());
+        let words = assemble(source, DecodeMode::Aarch64, Endian::Little, pc, |_| None)
+            .unwrap_or_else(|error| panic!("{row}: {error}"));
+        assert_eq!(words, [word_bytes(bytes)], "{row}");
+        cases += 1;
+    }
+    cases
+}
+
+/// Use the same physical bytes as a mapped instruction and as raw input.
+/// At entry and entry + 4, the target is respectively 6 and 5 words ahead.
+/// Raw mode adds the 0x100-byte ELF file offset to both source PCs.
+pub fn check_assembly_addresses() -> usize {
+    use aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
+
+    let mut cases = 0;
+    for big in [false, true] {
+        let bytes = arm64_elf(big);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::GotoEntry).unwrap();
+        let target = format!("b {:x}", ARM64_BASE + 0x18);
+        for (raw, expected) in [
+            (false, [[6, 0, 0, 0x14], [5, 0, 0, 0x14]]),
+            (true, [[0xc6, 0xff, 0xff, 0x17], [0xc5, 0xff, 0xff, 0x17]]),
+        ] {
+            if raw {
+                editor.dispatch(Command::SetRaw(true)).unwrap();
+                editor
+                    .dispatch(Command::SetRawBase(VirtualAddress::new(ARM64_BASE)))
+                    .unwrap();
+                editor
+                    .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
+                    .unwrap();
+            }
+            for (index, word) in expected.into_iter().enumerate() {
+                let at = ARM64_CODE_OFFSET as usize + index * 4;
+                let cursor = FileOffset::new(at as u64);
+                editor.dispatch(Command::Goto(cursor)).unwrap();
+                assert_eq!(editor.decode_context().endian, Endian::Little);
+                assert_eq!(
+                    editor.code_rows(1).unwrap()[0].instruction.bytes(),
+                    &bytes[at..at + 4]
+                );
+                assert_eq!(editor.assemble_at_cursor(&target).unwrap(), [word]);
+                for bad in [
+                    "b 0",
+                    "b 140002001",
+                    "adrp x0, @missing",
+                    "movk w0, #1, lsl #20",
+                ] {
+                    assert!(editor.assemble_at_cursor(bad).is_err(), "{bad}");
+                }
+                assert_eq!(editor.cursor(), cursor);
+                assert_eq!(editor.document().generation(), 0);
+                assert!(!editor.document().is_dirty());
+                assert_eq!(
+                    editor.code_rows(1).unwrap()[0].instruction.bytes(),
+                    &bytes[at..at + 4]
+                );
+                cases += 1;
+            }
+        }
+    }
+    cases
+}
+
 pub fn check_advsimd_copy_fields() -> usize {
     let mode = DecodeMode::Aarch64;
     let address = VirtualAddress::new(0);
