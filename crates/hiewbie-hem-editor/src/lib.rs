@@ -112,6 +112,7 @@ pub struct Gateway {
     writable: bool,
     staged: Vec<Staged>,
     staged_bytes: u64,
+    document_output: Option<Vec<u8>>,
     /// What the module set with SetErrorMsg.
     pub error: Option<String>,
     /// Problems the helper or this gateway found in the module's calls.
@@ -136,6 +137,7 @@ impl Gateway {
             writable: false,
             staged: Vec::new(),
             staged_bytes: 0,
+            document_output: None,
             error: None,
             notes: Notes::default(),
             last_find: None,
@@ -445,7 +447,26 @@ impl Gateway {
 
     /// Whether the module wrote anything in this invocation.
     pub fn wrote(&self) -> bool {
-        !self.staged.is_empty()
+        !self.staged.is_empty() || self.document_output.is_some()
+    }
+
+    /// Holds a completed write to the child's in-memory copy until review.
+    pub fn stage_document_output<S: ByteSource>(
+        &mut self,
+        editor: &Editor<S>,
+        bytes: Vec<u8>,
+    ) -> Result<(), String> {
+        if editor.is_read_only() {
+            return Err("the module tried to change a read-only document".into());
+        }
+        if bytes.len() > wire::MAX_EXTERNAL_FILE_BYTES {
+            return Err("the portable document output exceeds the grant limit".into());
+        }
+        if !self.staged.is_empty() || self.document_output.is_some() {
+            return Err("the module mixed direct file changes with gateway writes".into());
+        }
+        self.document_output = Some(bytes);
+        Ok(())
     }
 
     /// The writes as one proposed edit of the document the invocation read.
@@ -453,6 +474,49 @@ impl Gateway {
         &mut self,
         editor: &mut Editor<S>,
     ) -> Result<Option<ProposedEdit>, String> {
+        if let Some(after) = self.document_output.take() {
+            let revision = self
+                .revision
+                .clone()
+                .ok_or("the document changed while the module ran")?;
+            let length = usize::try_from(editor.document().len())
+                .map_err(|_| "the document length does not fit memory".to_owned())?;
+            if length > wire::MAX_EXTERNAL_FILE_BYTES {
+                return Err("the document now exceeds the portable grant limit".into());
+            }
+            let before = read_document(editor, 0, length).map_err(|error| error.to_string())?;
+            if before.len() != length {
+                return Err("cannot read the full document for direct-write review".into());
+            }
+            let prefix = before
+                .iter()
+                .zip(&after)
+                .take_while(|(a, b)| a == b)
+                .count();
+            if prefix == before.len() && prefix == after.len() {
+                self.notes
+                    .push("the module wrote the bytes that were already there");
+                return Ok(None);
+            }
+            let suffix = before[prefix..]
+                .iter()
+                .rev()
+                .zip(after[prefix..].iter().rev())
+                .take_while(|(a, b)| a == b)
+                .count();
+            return ProposedEdit::new(
+                editor.document_mut(),
+                FileOffset::new(0),
+                revision,
+                Vec::new(),
+                Edited::Ranges(vec![LiteralReplacement {
+                    offset: FileOffset::new(prefix as u64),
+                    removed: (before.len() - prefix - suffix) as u64,
+                    bytes: after[prefix..after.len() - suffix].to_vec(),
+                }]),
+            )
+            .map_err(|error| error.to_string());
+        }
         if self.staged.is_empty() {
             return Ok(None);
         }
@@ -512,7 +576,7 @@ impl Gateway {
 
 /// Reads the document without the module's writes, in the pieces the
 /// document allows.
-fn read_document<S: ByteSource>(
+pub fn read_document<S: ByteSource>(
     editor: &mut Editor<S>,
     offset: u64,
     length: usize,

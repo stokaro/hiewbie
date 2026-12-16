@@ -9,7 +9,6 @@ mod extension_output;
 mod extension_program;
 mod extension_run;
 mod hem_output;
-mod hem_labels;
 mod hem_run;
 mod hem_screen;
 mod hiew_ini;
