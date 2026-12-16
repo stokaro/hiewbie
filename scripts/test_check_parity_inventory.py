@@ -15,6 +15,46 @@ EVIDENCE = "[Windows: generated capture](../evidence/example.json)"
 HEADING = "[Open oracle: example](#open-observation)"
 
 
+class ReplayTests(unittest.TestCase):
+    revision = "a" * 40
+    report = (
+        "| UI-001 | Open file | `pty_smoke::edit_save` | Pass | Local PTY |\n"
+        "| UI-002 | F keys | `terminal::keys` | Pass | #665 |\n"
+        "| UI-003 | Modifier keys | `terminal::keys` | Pass | #665 |\n"
+    )
+    contract = {"UI-001", "UI-002", "UI-003"}
+    log = f"{revision}\ntest terminal::keys ... ok\nPASS: pty_smoke::edit_save\n{revision}\n"
+
+    def test_one_run_can_exercise_multiple_requirements(self) -> None:
+        self.assertEqual(inventory.check_replay(self.report, self.contract, self.log),
+                         (self.revision, 1, 1))
+
+    def test_incomplete_duplicate_and_extra_requirements_fail(self) -> None:
+        for report in (self.report.replace("UI-001", "UI-003"),
+                       self.report.replace("UI-001", "UI-004"),
+                       self.report.replace("Pass", "Pending", 1),
+                       self.report.replace("Open file", ""),
+                       self.report + "| UI-001 | Missing fields |\n"):
+            with self.subTest(report=report), self.assertRaises(SystemExit):
+                inventory.check_replay(report, self.contract, self.log)
+
+    def test_only_exact_test_names_and_passes_count(self) -> None:
+        for log in (self.log.replace("::keys", "::keys_more"),
+                    self.log.replace(" ... ok", " ... ignored"),
+                    self.log.replace("PASS:", "SKIP:"),
+                    self.log.replace("PASS:", "test terminal::keys ... ok\nPASS:"),
+                    self.log.replace("PASS:", "test other ... FAILED\nPASS:")):
+            with self.subTest(log=log), self.assertRaises(SystemExit):
+                inventory.check_replay(self.report, self.contract, log)
+
+    def test_incomplete_and_mixed_revisions_fail(self) -> None:
+        for log in ("", self.log[:45], self.log + self.log,
+                    self.log.replace("a" * 40, "b" * 40, 1),
+                    self.log.replace("PASS:", "b" * 40 + "\nPASS:")):
+            with self.subTest(log=log), self.assertRaises(SystemExit):
+                inventory.check_replay(self.report, self.contract, log)
+
+
 class ReferenceInventoryTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = TemporaryDirectory()

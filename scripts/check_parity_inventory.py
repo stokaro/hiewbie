@@ -390,7 +390,42 @@ def load_issue_index(path: Path) -> set[int]:
     return {int(number) for number in unique("issue index", [str(row["number"]) for row in data])}
 
 
-def check(issue_index: set[int] | None = None, open_issues: set[int] | None = None) -> None:
+def check_replay(report: str, contract: set[str], log: str) -> tuple[str, int, int]:
+    """Cross-check a local rerun, leaving the published snapshot unchanged."""
+    lines = log.splitlines()
+    if (len(lines) < 3 or not re.fullmatch(r"[0-9a-f]{40}", lines[0])
+            or lines[-1] != lines[0] or any(re.fullmatch(r"[0-9a-f]{40}", line) for line in lines[1:-1])):
+        raise SystemExit("Expected one replay bounded by the same full Git revision.")
+    if any(line.startswith("test result: FAILED") or line.endswith(" ... FAILED") for line in lines):
+        raise SystemExit("Replay contains failing tests.")
+    results = Counter(re.findall(r"^test ([\w:]+) \.\.\. ok$", log, re.M))
+    results.update(re.findall(r"^PASS: (pty_smoke::\w+)$", log, re.M))
+    rows = re.findall(
+        rf"^\| ({REQUIREMENT}) \| ([^|\n]+) \| `([\w:]+)` \| Pass \| ([^|\n]+) \|$",
+        report, re.M,
+    )
+    covered = unique("replay", re.findall(rf"^\| ({REQUIREMENT}) \|", report, re.M))
+    if len(covered) != len(rows):
+        raise SystemExit("Expected a complete passing replay row for every listed requirement.")
+    if covered != contract:
+        raise SystemExit(f"Replay coverage differs. Missing: {sorted(contract - covered)}. "
+                         f"Extra: {sorted(covered - contract)}.")
+    checks = set()
+    for name, fixture, check_name, boundary in rows:
+        if not fixture.strip() or not boundary.strip():
+            raise SystemExit(f"Missing fixture or scope for {name}.")
+        if results[check_name] != 1:
+            raise SystemExit(f"{name} needs exactly one passing result for {check_name}.")
+        checks.add(check_name)
+    pty_count = sum(name.startswith("pty_smoke::") for name in checks)
+    return lines[0], len(checks) - pty_count, pty_count
+
+
+def check(
+    issue_index: set[int] | None = None,
+    open_issues: set[int] | None = None,
+    replay_log: Path | None = None,
+) -> None:
     definitions = re.findall(
         rf"^- \*\*({REQUIREMENT})\*\*:|^\| ({REQUIREMENT}) \|",
         read("docs/compatibility.md"),
@@ -436,14 +471,22 @@ def check(issue_index: set[int] | None = None, open_issues: set[int] | None = No
           f"and {captures} HIEW captures with {len(gaps)} metadata gaps.")
     for gap in gaps:
         print(f"Capture metadata gap: {gap}")
+    if replay_log is not None:
+        revision, rust, pty = check_replay(
+            read("docs/evidence/requirement-replay.md"), contract, replay_log.read_text(encoding="utf-8")
+        )
+        print(f"Matched {len(contract)} requirements to {rust} Rust and {pty} PTY "
+              f"checks at {revision}.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--issue-index", type=Path, help="GitHub issue list JSON with a number field")
     parser.add_argument("--open-issue-index", type=Path, help="GitHub open issue list JSON with a number field")
+    parser.add_argument("--replay-log", type=Path, help="combined workspace and PTY log for the requirement report")
     options = parser.parse_args()
     check(
         load_issue_index(options.issue_index) if options.issue_index is not None else None,
         load_issue_index(options.open_issue_index) if options.open_issue_index is not None else None,
+        options.replay_log,
     )
