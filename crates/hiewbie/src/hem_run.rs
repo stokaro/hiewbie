@@ -863,7 +863,7 @@ pub(crate) fn inactive_reason(wanted: u32, current: u32) -> Option<String> {
         .collect::<Vec<_>>();
     Some(if wanted & abi::flag::MODE_MASK & current == 0 {
         format!("the module runs only in {} mode", mode.join(" or "))
-    } else if wanted & abi::flag::FILE_MASK & current == 0 {
+    } else if !abi::supports_file_kind(wanted, current) {
         "the module does not support this kind of file".into()
     } else {
         "the module needs a marked block".into()
@@ -2487,6 +2487,12 @@ mod tests {
         assert_eq!(
             inactive_reason(HEX | CODE | PE, HEX | FILE).as_deref(),
             Some("the module does not support this kind of file")
+        );
+        let all_sdk_050 = HEX | 0x0000_ffd8;
+        assert_eq!(inactive_reason(all_sdk_050, HEX | abi::flag::TE64), None);
+        assert_eq!(
+            inactive_reason(all_sdk_050 | MARKED_BLOCK, HEX | abi::flag::TE64).as_deref(),
+            Some("the module needs a marked block")
         );
     }
 

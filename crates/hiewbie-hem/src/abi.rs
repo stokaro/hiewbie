@@ -111,13 +111,27 @@ pub mod flag {
     pub const TEXT: u32 = 0x0001;
 }
 
+/// Whether a module's file mask includes the editor's current file kind.
+///
+/// HIEW 8.81 also treats the complete SDK 0.50 file mask as covering later
+/// executable kinds. Match that complete mask exactly; a partial mask must
+/// retain its literal meaning.
+#[must_use]
+pub const fn supports_file_kind(wanted: u32, current: u32) -> bool {
+    const ALL_SDK_050_FILES: u32 = flag::FILE_MASK & !(flag::TE | flag::TE64);
+    let kind = current & flag::FILE_MASK;
+    wanted & kind != 0
+        || ((kind == flag::TE || kind == flag::TE64)
+            && wanted & ALL_SDK_050_FILES == ALL_SDK_050_FILES)
+}
+
 /// Whether a module that registered `wanted` runs in the state `current`
 /// describes: the view mode, the kind of file and, when it asks for one, a
 /// marked block.
 #[must_use]
 pub const fn active(wanted: u32, current: u32) -> bool {
     let mode = wanted & flag::MODE_MASK & current != 0;
-    let file = wanted & flag::FILE_MASK & current != 0;
+    let file = supports_file_kind(wanted, current);
     let block = wanted & flag::MARKED_BLOCK == 0 || current & flag::MARKED_BLOCK != 0;
     mode && file && block
 }
@@ -1159,5 +1173,32 @@ mod tests {
         assert!(!active(xor, flag::TEXT | flag::PE | flag::MARKED_BLOCK));
         assert!(active(flag::HEX | flag::FILE, flag::HEX | flag::FILE));
         assert!(!active(flag::HEX | flag::PE, flag::HEX | flag::FILE));
+    }
+
+    #[test]
+    fn sdk_050_complete_file_mask_covers_newer_te_executables() {
+        const ALL_050: u32 = 0x0000_ffd8;
+        assert_eq!(ALL_050, flag::FILE_MASK & !(flag::TE | flag::TE64));
+        for mask in [ALL_050, ALL_050 | flag::TE, ALL_050 | flag::TE | flag::TE64] {
+            let wanted = flag::HEX | mask;
+            for kind in [flag::TE, flag::TE64, flag::PE] {
+                assert!(
+                    active(wanted, flag::HEX | kind),
+                    "mask {mask:08X}, kind {kind:08X}"
+                );
+            }
+            assert!(!active(wanted, flag::TEXT | flag::TE64));
+            assert!(!active(wanted | flag::MARKED_BLOCK, flag::HEX | flag::TE64));
+            assert!(active(
+                wanted | flag::MARKED_BLOCK,
+                flag::HEX | flag::TE64 | flag::MARKED_BLOCK
+            ));
+        }
+        let incomplete = ALL_050 & !flag::MACHO64;
+        assert!(!active(flag::HEX | incomplete, flag::HEX | flag::TE));
+        assert!(!active(flag::HEX | incomplete, flag::HEX | flag::TE64));
+        assert!(!active(flag::HEX | flag::PE, flag::HEX | flag::TE64));
+        assert!(!active(flag::HEX | flag::PE, flag::HEX | flag::FILE));
+        assert!(!active(flag::HEX | flag::PE, flag::HEX | flag::DISK));
     }
 }
