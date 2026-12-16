@@ -65,6 +65,15 @@ copies strings with a length limit, converts the OEM and ANSI code pages, and
 sends typed requests. A request carries values, not addresses. The editor
 never reads the helper's memory.
 
+The shared gateway also implements the SDK 0.54 `GetData` reply rule: a valid
+request returns `HEM_OK` and reports the actual copied layout size in `cbSize`.
+It copies at most 832 bytes even if a newer module provides a larger packet,
+and leaves the extra bytes untouched. Its UTF-16 filename field ends with a
+zero code unit and never splits a surrogate pair at the 260-unit field limit.
+This behavior follows the [SDK 0.54 source contract](https://github.com/0xeb/hiew-sdk-cpp/blob/f7d11ccea798cdd8f1fba4aa2a674aa8e8e9473d/src/hiewsdk/hem_en.txt#L338-L341);
+the helper still reports SDK 0.52 and HIEW 8.63, and a licensed HIEW 8.86
+comparison has not been recorded.
+
 | Gateway service | Where it is answered |
 | --- | --- |
 | GetData, FileRead, FileWrite, FileOpenForWrite | Editor: the logical document, with the module's own writes |
