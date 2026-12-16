@@ -1067,8 +1067,18 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
-            Some(Dialog::Analysis(dialog)) => self.render_analysis_dialog(frame, area, dialog),
-            Some(Dialog::Nes(panel)) => panel.render(frame, area),
+            Some(Dialog::Analysis(dialog)) => self
+                .render_analysis_dialog(frame, area, dialog)
+                .bind(&mut self.shortcut_pointer),
+            Some(Dialog::Nes(panel)) => panel
+                .render(
+                    frame,
+                    area,
+                    self.editor
+                        .executable()
+                        .map_or(&[], |image| image.notes.as_slice()),
+                )
+                .bind(&mut self.shortcut_pointer),
             Some(Dialog::LogicalSection(section)) => {
                 self.render_logical_section(frame, area, section)
             }
@@ -1808,6 +1818,17 @@ pub(super) fn dialog_surface_with_dimmed_shadow<'a>(
     title: impl Into<Line<'a>>,
     style: Style,
 ) -> Rect {
+    dimmed_dialog_layout(frame, area, width, height, title, style).content
+}
+
+pub(super) fn dimmed_dialog_layout<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> DialogSurface {
     draw_dialog(
         frame,
         area,
@@ -1817,7 +1838,6 @@ pub(super) fn dialog_surface_with_dimmed_shadow<'a>(
         style,
         DialogFrame::LowerCenterDimShadow,
     )
-    .content
 }
 
 pub(super) fn dialog_surface_with_bottom_title<'a>(
@@ -1917,6 +1937,29 @@ fn render_header_column(frame: &mut Frame<'_>, area: Rect, label: &str, value: &
         Paragraph::new(value).right_aligned().style(PANEL),
         Rect::new(area.right() - value_width, area.y, value_width, 1),
     );
+}
+
+/// Center an inset HIEW list on the middle screen row. Leave one cell
+/// between the selectable stripe and each vertical border.
+pub(super) fn centered_table<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: Line<'a>,
+    footer: Line<'a>,
+) -> DialogSurface {
+    let mut surface = draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title,
+        HEADER,
+        DialogFrame::CenteredTable(footer),
+    );
+    surface.content = surface.content.inner(Margin::new(1, 0));
+    surface
 }
 
 pub(super) fn nested_table_surface<'a>(
@@ -2019,6 +2062,7 @@ enum DialogFrame<'a> {
     TintedShadow,
     TextTable,
     TwoTitles(Line<'a>),
+    CenteredTable(Line<'a>),
 }
 
 pub(super) fn centered_offset_menu(
@@ -2068,6 +2112,7 @@ fn draw_dialog<'a>(
         DialogFrame::LowerCenter
             | DialogFrame::LowerCenterCyanShadow
             | DialogFrame::LowerCenterDimShadow
+            | DialogFrame::CenteredTable(_)
     ) && !(area.height - surface.height).is_multiple_of(2)
         && surface.bottom() < available.bottom()
     {
@@ -2099,6 +2144,7 @@ fn draw_dialog_at<'a>(
             | DialogFrame::FilePrompt
             | DialogFrame::LowerCenterCyanShadow
             | DialogFrame::LowerCenterDimShadow
+            | DialogFrame::CenteredTable(_)
     ) {
         frame.render_widget(Clear, shadow);
     }
@@ -2112,7 +2158,10 @@ fn draw_dialog_at<'a>(
         shadow_style
     };
     frame.render_widget(Block::default().style(shadow_style), shadow);
-    if matches!(frame_style, DialogFrame::LowerCenterDimShadow) {
+    if matches!(
+        frame_style,
+        DialogFrame::LowerCenterDimShadow | DialogFrame::CenteredTable(_)
+    ) {
         let buffer = frame.buffer_mut();
         for y in shadow.y..shadow.bottom() {
             for x in shadow.x..shadow.right() {
@@ -2157,6 +2206,7 @@ fn draw_dialog_at<'a>(
                         | DialogFrame::LowerCenter
                         | DialogFrame::LowerCenterCyanShadow
                         | DialogFrame::LowerCenterDimShadow
+                        | DialogFrame::CenteredTable(_)
                         | DialogFrame::TwoTitles(_)
                 ))
         {
@@ -2172,7 +2222,9 @@ fn draw_dialog_at<'a>(
         .style(style);
     let border = match frame_style {
         DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
-        DialogFrame::TwoTitles(bottom) => border.title(title).title_bottom(bottom),
+        DialogFrame::TwoTitles(bottom) | DialogFrame::CenteredTable(bottom) => {
+            border.title(title).title_bottom(bottom)
+        }
         _ => border.title(title),
     };
     let content = border.inner(inset);

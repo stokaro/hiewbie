@@ -533,8 +533,18 @@ try {
     Exercise 'nes-cartridge.nes' $nesBytes {
         Send-Key F8
         Expect-Screen 'NES 2.0 cartridge'
-        Expect-Screen '0000800C   $C100'
+        Expect-Screen '0000800C   $C100' 'F5  Reset'
+        Send-Key F2
+        Expect-Screen 'Flags 6'
+        Send-Key DownArrow
+        Expect-Screen '2Flags' 'Flags 6'
+        Send-Key F3
+        Expect-Screen '0000000F: Default expansion device'
+        Send-Key Escape 27
+        Expect-Screen '2Flags' 'Default expansion device'
         Send-Key F5
+        Expect-Screen '.0000C100:  20 10 C1' 'JSR $C110'
+        Send-Key Enter 13
         Expect-Screen '2A03'
         Expect-Screen 'JSR $C110'
         Send-Key D1 49
@@ -542,12 +552,15 @@ try {
         Send-Key D0 48
         Expect-Screen 'JSR $C110'
         Send-Key F8
-        Send-Key C 99
-        Send-Key T 116
+        Expect-Screen '2Flags'
+        Send-Key F6
+        Expect-Screen 'PRG bank  Offset'
+        Send-Key F7
         Expect-Screen 'NES CHR tiles'
         Send-Key D3 51
         Expect-Screen 'Review pixel (0,0): 1 -> 3'
         Send-Key Escape 27
+        Expect-Screen 'NES CHR tiles' 'Review pixel'
         Assert-Unchanged
         Send-Key D3 51
         Expect-Screen 'Review pixel (0,0): 1 -> 3'
@@ -561,16 +574,19 @@ try {
     Exercise 'nes-read-only.nes' $nesSaved {
         Send-Key F8
         Expect-Screen 'NES 2.0 cartridge'
-        Send-Key C 99
-        Expect-Screen 'NES cartridge / banks'
-        Send-Key Tab 9
+        Send-Key F7
         Expect-Screen 'NES CHR tiles'
         Send-Key D1 49
         Expect-Screen 'Review pixel'
         Send-Key Enter 13
-        Expect-Screen 'read-only'
+        Expect-Screen 'the document is open read-only'
         Assert-Unchanged
         Send-Key Escape 27
+        Expect-Screen 'NES CHR tiles' 'the document is open read-only'
+        Send-Key Escape 27
+        Expect-Screen '2Flags' 'NES CHR tiles'
+        Send-Key Escape 27
+        Expect-Screen 'Quit' '2Flags'
     } -HexOptions '--read-only' -FixtureDirectory $nesRoot
     $nesProfile = @'
 {"version":1,"name":"NES console test","identity":{
@@ -595,9 +611,8 @@ try {
         Send-Key V 22 $control
         Expect-Screen 'assets.json'
         Send-Key Enter 13
-        Expect-Screen 'Loaded 2 declared resources'
+        Expect-Screen 'Asset 1/2' 'JSON file name'
         Send-Key Enter 13
-        Expect-Screen 'Enter  Target'
         Expect-Screen '00004C30   $C500'
         Send-Key Enter 13
         Expect-Screen 'HELLO' 'NES assets'
@@ -607,10 +622,15 @@ try {
         Expect-Screen 'Asset 1/2'
         Send-Key DownArrow
         Expect-Screen 'Asset 2/2'
+        Send-Key Enter 13
+        Expect-Screen 'HELLO'
+        Send-Key RightArrow
+        Expect-Screen '00004511'
         Send-Key F3
-        Expect-Screen 'Decimal index=HH'
-        [PromptConsole]::Clipboard('1=41')
+        Expect-Screen 'Resource byte'
+        [PromptConsole]::Clipboard('41')
         Send-Key V 22 $control
+        Expect-Screen '00004511: 41'
         Send-Key Enter 13
         Expect-Screen '00004511: 45 -> 41'
         Assert-Unchanged
@@ -632,12 +652,15 @@ try {
         Send-Key F8
         Expect-Screen 'iNES cartridge'
         Send-Key F6
-        Expect-Screen 'unresolved'
+        Expect-Screen 'CPU $8000-BFFF'
+        Expect-Screen 'PRG    -    unresolved'
         Send-Key P 112
         Expect-Screen 'PRG    0    selected'
         Send-Key P 112
         Expect-Screen 'PRG    1    selected'
         Send-Key D1 49
+        Expect-Screen 'A9 42 00' 'LDA #$42'
+        Send-Key Enter 13
         Expect-Screen 'LDA #$42'
     } -FixtureDirectory $nesRoot
     $cnBytes = New-Object byte[] ($nesBytes.Length + 8192)

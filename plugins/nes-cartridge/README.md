@@ -13,9 +13,12 @@ why the destination is unavailable.
    to load [the VOID LANCER profile](profiles/void-lancer.json) on the matching build.
 3. Press **F1**, then **/**. Search for `NES cartridge index` and press Enter.
    The command ID is `extension.nes-cartridge.inspect`.
-4. Enter on a mapped destination opens Hex. Enter on a bank, resource or
+4. The list opens on the first linked row. Offset, size and description share
+   one row. The lower border shows the command for the selection.
+   Enter on a mapped destination opens Hex. Enter on a bank, resource or
    attribute table selects a block for Write Block. The editor keeps its
-   built-in header on F8. Press **F8 → F5** to follow RESET in Code.
+   built-in header on F8. **F8 → F5** follows RESET in the current mode.
+   Press **Enter** in Hex to decode the same byte in the main editor.
 
 To run the same package without installing it, use a matching ROM and
 invoke the extension on that file. Omit the profile for a plain cartridge.

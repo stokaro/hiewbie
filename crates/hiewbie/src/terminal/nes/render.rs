@@ -2,20 +2,26 @@
 
 use hiewbie_core::formats::nes::{MappingStatus, Version};
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::super::modal_keys::Bar;
+use super::super::mouse::ListFrame;
 use super::super::render::{
-    FOCUSED_ROW, HEADER, PANEL, dialog_surface, dialog_surface_with_dimmed_shadow,
-    render_header_columns_with_widths, row,
+    DialogSurface, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, centered_table, dimmed_dialog_layout,
+    render_compact_alert, render_header_columns_with_widths, row,
 };
 use super::{
     AddressDomain, AssetKind, AssetView, BackgroundPreview, BankContext, Cartridge, Input,
-    KeyModifiers, MapperProfile, Mapping, NametableCell, Page, Panel, Pending, Tile, modal_keys,
+    KeyModifiers, MapperProfile, Mapping, NametableCell, Page, Panel, Pending, Tile, header,
+    modal_keys,
 };
+
+const LIST_ROW: Style = HEADER.fg(Color::Blue);
+const EDIT_FRAME: Style = Style::new().fg(Color::Black).bg(Color::Magenta);
+const EDIT_ROW: Style = EDIT_FRAME.fg(Color::White);
 
 fn line<'a>(frame: &mut Frame<'_>, area: Rect, y: u16, text: impl Into<Line<'a>>, style: Style) {
     if y < area.height && area.width != 0 {
@@ -51,7 +57,7 @@ fn status(mapping: Mapping) -> &'static str {
 fn destination(mapping: Mapping) -> String {
     match mapping.file {
         Some(file) => format!(
-            "FO {:08X}   PRG {}  {}",
+            "FO {:08X}  PRG {} {}",
             file.get(),
             number(mapping.bank),
             status(mapping)
@@ -60,13 +66,25 @@ fn destination(mapping: Mapping) -> String {
     }
 }
 
-fn vectors(frame: &mut Frame<'_>, body: Rect, y: u16, cart: &Cartridge, context: BankContext) {
+fn vectors(
+    frame: &mut Frame<'_>,
+    body: Rect,
+    y: u16,
+    cart: &Cartridge,
+    context: BankContext,
+    style: Style,
+) {
+    // The bank table has nine fewer columns than the cartridge summary.
+    let width = if body.width < 68 { 7 } else { 13 };
     line(
         frame,
         body,
         y,
-        "   Vector          Source     CPU     Destination",
-        HEADER,
+        format!(
+            "   {:<width$} {:<8}    CPU    Destination",
+            "Vector", "Source"
+        ),
+        style,
     );
     for (i, vector) in cart.vector_entries(context).into_iter().enumerate() {
         let name = ["NMI", "Reset", "IRQ/BRK"][i];
@@ -85,8 +103,8 @@ fn vectors(frame: &mut Frame<'_>, body: Rect, y: u16, cart: &Cartridge, context:
             frame,
             body,
             y + 1 + i as u16,
-            format!(" {} {name:<8}      {details}", i + 1),
-            PANEL,
+            format!(" {} {name:<width$} {details}", i + 1),
+            style,
         );
     }
 }
@@ -98,8 +116,7 @@ pub(in crate::terminal) fn render_header(
     context: BankContext,
     notes: &[String],
     selected: usize,
-) {
-    let title = format!(" {} cartridge  {} ", cart.version.label(), board(cart));
+) -> ListFrame {
     let sections = [
         ("Trainer", cart.trainer),
         ("PRG-ROM", Some(cart.prg)),
@@ -114,13 +131,19 @@ pub(in crate::terminal) fn render_header(
         ),
     ];
     let count = sections.iter().filter(|(_, s)| s.is_some()).count() as u16;
-    let height = 16 + count + if notes.is_empty() { 0 } else { 2 };
-    let body = dialog_surface_with_dimmed_shadow(frame, area, 76, height, title, PANEL);
+    let height =
+        if area.width < 74 { 22 } else { 16 } + count + if notes.is_empty() { 0 } else { 3 };
+    let surface = dimmed_dialog_layout(frame, area, 74, height, "", PANEL);
+    let body = surface.content;
     let mut mapper = number(cart.mapper);
     if let Some(sub) = cart.submapper {
         mapper.push_str(&format!(" / {sub}"));
     }
     let columns = [
+        [
+            ("Format", format!("{} cartridge", cart.version.label())),
+            ("Board", board(cart).into()),
+        ],
         [
             ("Mapper / sub", mapper),
             ("Console", cart.console_label().to_owned()),
@@ -148,8 +171,7 @@ pub(in crate::terminal) fn render_header(
             ("CHR banks", format!("{} x 8K", cart.chr_bank_count())),
         ],
     ];
-    let wide = body.width >= 64;
-    let first = if wide { 5 } else { 10 };
+    let first = if body.width >= 68 { 6 } else { 12 };
     render_header_columns_with_widths(
         frame,
         Rect {
@@ -157,87 +179,113 @@ pub(in crate::terminal) fn render_header(
             ..body
         },
         columns,
-        29,
-        30,
+        32,
+        31,
     );
     line(
         frame,
         body,
         first,
-        " Section      File offset        Declared       Available  (bytes)",
-        HEADER,
+        format!(
+            " {:<10} {:>12} {:>20} {:>20}",
+            "Section", "File offset", "Declared", "Available"
+        ),
+        PANEL,
     );
     let mut y = first + 1;
-    for (name, span) in sections {
-        if let Some(span) = span {
-            line(
-                frame,
-                body,
-                y,
-                format!(
-                    " {name:<12} {:08X}  {:>16} {:>15}  {}",
-                    span.start,
-                    span.declared,
-                    span.available,
-                    if span.complete() { "" } else { "short" }
-                ),
-                PANEL,
-            );
-            y += 1;
-        }
+    let header = std::iter::once(("Header", 0, 16, 16));
+    let spans = sections
+        .into_iter()
+        .filter_map(|(name, span)| span.map(|s| (name, s.start, s.declared, s.available)));
+    for (name, offset, declared, available) in header.chain(spans) {
+        let marker = if available < declared { '!' } else { ' ' };
+        let offset = format!("{offset:08X}");
+        line(
+            frame,
+            body,
+            y,
+            format!("{marker}{name:<10} {offset:>12} {declared:>20} {available:>20}"),
+            PANEL,
+        );
+        y += 1;
     }
-    vectors(frame, body, y, cart, context);
-    y += 4;
-    if notes.is_empty() {
-        let hint = if cart.profile == MapperProfile::Unqualified {
-            " F6  Physical banks     F4  Header bytes"
-        } else {
-            " F5  Reset in Code     F6  Banks     F7  CHR tiles     F9  Assets"
-        };
-        line(frame, body, y + 1, hint, PANEL);
-    } else {
+    vectors(frame, body, y, cart, context, PANEL);
+    if !notes.is_empty() {
         let index = selected.min(notes.len() - 1);
-        let lines = Rect {
+        let y = y + 4;
+        // Put the diagnostic in the available rows even on a short terminal.
+        let top = y.min(body.height.saturating_sub(3));
+        let text = Rect {
             x: body.x.saturating_add(1),
-            y: body.y.saturating_add(y),
+            y: body.y.saturating_add(top),
             width: body.width.saturating_sub(2),
-            height: body.height.saturating_sub(y).min(2),
+            height: body.height.saturating_sub(top).min(3),
         };
-        if lines.height > 0 && lines.width > 0 {
+        if !text.is_empty() {
+            let note = format!("Note {}/{}  {}", index + 1, notes.len(), notes[index]);
             frame.render_widget(
-                Paragraph::new(notes[index].as_str())
-                    .style(FOCUSED_ROW)
+                Paragraph::new(note)
+                    .style(PANEL)
                     .wrap(ratatui::widgets::Wrap { trim: true }),
-                lines,
+                text,
             );
         }
-        let hint = if notes.len() > 1 {
-            format!(
-                " Up/Down  Note {}/{}     F2  Structures     F4  Header bytes",
-                index + 1,
-                notes.len()
-            )
-        } else {
-            " F2  Structure records     F4  Header bytes".into()
-        };
-        line(frame, body, y + 2, hint, PANEL);
     }
+    ListFrame::close(surface.close)
+}
+
+fn flags(frame: &mut Frame<'_>, area: Rect, cart: &Cartridge) -> ListFrame {
+    let height = if area.width < 65 { 10 } else { 7 };
+    let surface = dimmed_dialog_layout(frame, area, 65, height, "", PANEL);
+    let body = surface.content;
+    let [flags6, flags7] = [cart.header[6], cart.header[7]];
+    render_header_columns_with_widths(
+        frame,
+        body,
+        [
+            [
+                ("Flags 6", format!("{flags6:02X}/{flags6:08b}")),
+                ("Flags 7", format!("{flags7:02X}/{flags7:08b}")),
+            ],
+            [
+                ("Mirroring", cart.mirroring.label().into()),
+                ("Console", cart.console_label().into()),
+            ],
+            [
+                ("Battery", if cart.battery { "yes" } else { "no" }.into()),
+                (
+                    "Trainer",
+                    if cart.trainer.is_some() { "yes" } else { "no" }.into(),
+                ),
+            ],
+        ],
+        27,
+        27,
+    );
+    ListFrame::close(surface.close)
 }
 
 fn table_rows(body: Rect, selected: usize, count: usize) -> std::ops::Range<usize> {
-    let n = usize::from(body.height.saturating_sub(2));
+    let n = usize::from(body.height);
     let first = selected.saturating_sub(n / 2).min(count.saturating_sub(n));
     first..(first + n).min(count)
 }
 
-pub(in crate::terminal) fn render_fields(
+fn render_fields(
     frame: &mut Frame<'_>,
     area: Rect,
     cart: &Cartridge,
     selected: usize,
-) {
-    let title = format!(" {} header bytes ", cart.version.label());
-    let body = dialog_surface_with_dimmed_shadow(frame, area, 68, 22, title, PANEL);
+) -> ListFrame {
+    let surface = dimmed_dialog_layout(
+        frame,
+        area,
+        76,
+        area.height.saturating_sub(4),
+        "",
+        EDIT_FRAME,
+    );
+    let body = surface.content.inner(Margin::new(1, 0));
     let common = [
         "Signature / N",
         "Signature / E",
@@ -270,31 +318,31 @@ pub(in crate::terminal) fn render_fields(
             "Default expansion device",
         ],
     };
-    line(
-        frame,
-        body,
-        0,
-        " File offset   Hex   Bits       Field",
-        HEADER,
-    );
-    for (row, i) in table_rows(body, selected, cart.header.len()).enumerate() {
-        let value = cart.header[i];
-        let name = if i < 8 { common[i] } else { tail[i - 8] };
+    let rows = table_rows(body, selected, header::ROWS);
+    for (visible, row) in rows.clone().enumerate() {
+        let i = header::byte(row);
+        let byte = cart.header[i];
+        let (name, decoded) = match row {
+            header::MIRROR => ("Mirroring", cart.mirroring.label()),
+            header::BATTERY => ("Battery", if cart.battery { "yes" } else { "no" }),
+            header::TIMING if cart.version == Version::Nes2 => {
+                ("CPU / PPU timing", cart.timing_label())
+            }
+            _ => (if i < 8 { common[i] } else { tail[i - 8] }, ""),
+        };
         line(
             frame,
             body,
-            row as u16 + 1,
-            format!(" {i:08X}       {value:02X}   {value:08b}   {name}"),
-            if selected == i { FOCUSED_ROW } else { PANEL },
+            visible as u16,
+            format!("{i:08X}: {name:<35} {byte:02X}/{byte:08b} {decoded}"),
+            if row == selected {
+                FOCUSED_ROW
+            } else {
+                EDIT_ROW
+            },
         );
     }
-    line(
-        frame,
-        body,
-        body.height.saturating_sub(1),
-        " Enter  Open byte in Hex     F3  Review edit     Esc  Header",
-        HEADER,
-    );
+    ListFrame::list(surface.close, body, rows)
 }
 
 pub(in crate::terminal) fn render_structures(
@@ -304,18 +352,18 @@ pub(in crate::terminal) fn render_structures(
     context: BankContext,
     records: &[super::StructureRecord],
     selected: usize,
-) {
-    let height = 6 + records.len().min(17) as u16;
-    let body =
-        dialog_surface_with_dimmed_shadow(frame, area, 74, height, " NES structures ", PANEL);
-    line(
+) -> ListFrame {
+    let surface = centered_table(
         frame,
-        body,
-        0,
-        " Record                     Source       Target       Bytes",
-        HEADER,
+        area,
+        74,
+        area.height.saturating_sub(4),
+        " Record                     Source       Target       Bytes ".into(),
+        " NES structures ".into(),
     );
-    for (row, i) in table_rows(body, selected, records.len()).enumerate() {
+    let body = surface.content;
+    let rows = table_rows(body, selected, records.len());
+    for (row, i) in rows.clone().enumerate() {
         let record = &records[i];
         let target = super::structure_target(cart, context, record);
         let text = target.map_or_else(
@@ -325,22 +373,16 @@ pub(in crate::terminal) fn render_structures(
         line(
             frame,
             body,
-            row as u16 + 1,
+            row as u16,
             format!(
                 " {:<26} {:08X}     {text}",
                 record.name,
                 record.record.offset.get()
             ),
-            if i == selected { FOCUSED_ROW } else { PANEL },
+            if i == selected { FOCUSED_ROW } else { LIST_ROW },
         );
     }
-    line(
-        frame,
-        body,
-        body.height.saturating_sub(1),
-        " Enter  Follow target in Hex     R  Source bytes     Esc  Header",
-        HEADER,
-    );
+    ListFrame::list(surface.close, body, rows)
 }
 
 impl Panel {
@@ -350,53 +392,73 @@ impl Panel {
         area: Rect,
         modifiers: KeyModifiers,
     ) {
-        modal_keys::render_layer(frame, area, &self.functions(), Bar::TwelveSlots, modifiers);
+        modal_keys::render_layer(
+            frame,
+            area,
+            &self.functions(),
+            Bar::WideWithGrayInactive,
+            modifiers,
+        );
     }
 
-    pub(in crate::terminal) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
-        let (width, height, title) = match self.page {
-            Page::Banks => (
-                76,
-                15 + self.bank_count().clamp(1, 7) as u16,
-                " NES cartridge / banks ",
-            ),
-            Page::Tiles => (72, 21, " NES CHR tiles "),
-            Page::Resources => (76, 23, " NES assets "),
+    pub(in crate::terminal) fn render(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        notes: &[String],
+    ) -> ListFrame {
+        let header = render_header(
+            frame,
+            area,
+            &self.cartridge,
+            self.context,
+            notes,
+            self.header_note,
+        );
+        let targets = match self.page {
+            Page::Header => header,
+            Page::Flags => flags(frame, area, &self.cartridge),
+            Page::Fields => render_fields(frame, area, &self.cartridge, self.field_row),
+            Page::Banks => self.banks(frame, area),
+            Page::Tiles => {
+                let surface = centered_table(
+                    frame,
+                    area,
+                    74,
+                    if self.tile_cache.is_some() { 17 } else { 5 },
+                    " NES CHR tiles ".into(),
+                    Line::default(),
+                );
+                self.tiles(frame, surface.content);
+                ListFrame::close(surface.close)
+            }
+            Page::Resources => self.assets(frame, area),
         };
-        let body = dialog_surface(frame, area, width, height, title, PANEL);
-        let footer = if self.pending.is_some() || self.input.is_some() {
-            3
-        } else {
-            1
-        };
-        let content = Rect {
-            height: body.height.saturating_sub(footer),
-            ..body
-        };
-        match self.page {
-            Page::Banks => self.banks(frame, content),
-            Page::Tiles => self.tiles(frame, content),
-            Page::Resources => self.assets(frame, content),
-        }
-        self.footer(frame, body, content.height);
+        self.overlay(frame, area, targets)
     }
 
-    fn banks(&self, frame: &mut Frame<'_>, body: Rect) {
+    fn banks(&self, frame: &mut Frame<'_>, area: Rect) -> ListFrame {
         let cart = &self.cartridge;
         let prg = self.bank_domain == AddressDomain::PrgBank;
         let bank_type = if prg { "PRG" } else { "CHR" };
-        line(
+        let count = self.bank_count();
+        let surface = centered_table(
             frame,
-            body,
-            0,
+            area,
+            67,
+            16,
+            format!(" {bank_type} bank  Offset     Size      Inspection window ").into(),
             format!(
-                " {}   {}    Mapper {}    Left/Right  PRG or CHR",
+                " {}  {}    {bank_type} {}/{} ",
                 cart.version.label(),
                 board(cart),
-                number(cart.mapper)
-            ),
-            PANEL,
+                if count == 0 { 0 } else { self.bank + 1 },
+                count
+            )
+            .into(),
         );
+        let body = surface.content;
+        let visible = u64::from(body.height.min(4));
         for (i, (label, mapping)) in [
             ("CPU $8000-BFFF", cart.cpu(self.context, 0x8000)),
             ("CPU $C000-FFFF", cart.cpu(self.context, 0xc000)),
@@ -412,24 +474,15 @@ impl Panel {
             line(
                 frame,
                 body,
-                i as u16 + 1,
+                i as u16 + 5,
                 format!(
                     " {label}   {kind} {:>4}    {:<12}  {at}",
                     number(mapping.bank),
                     status(mapping)
                 ),
-                PANEL,
+                LIST_ROW,
             );
         }
-        line(
-            frame,
-            body,
-            4,
-            format!(" {bank_type} bank      File offset     Bytes       Inspection window"),
-            HEADER,
-        );
-        let count = self.bank_count();
-        let visible = u64::from(body.height.saturating_sub(10).min(7));
         let first = self
             .bank
             .saturating_sub(visible / 2)
@@ -438,9 +491,9 @@ impl Panel {
             line(
                 frame,
                 body,
-                5,
+                0,
                 format!(" No physical {bank_type}-ROM banks"),
-                PANEL,
+                LIST_ROW,
             );
         }
         for (i, bank) in (first..count).take(visible as usize).enumerate() {
@@ -462,7 +515,7 @@ impl Panel {
                     }
                 };
                 format!(
-                    " {bank:>7}      {:08X}    {:>7}       {windows}",
+                    "{bank:>8}  {:08X}  {:>6}     {windows}",
                     range.offset.get(),
                     range.len
                 )
@@ -472,35 +525,33 @@ impl Panel {
             line(
                 frame,
                 body,
-                5 + i as u16,
+                i as u16,
                 text,
                 if self.bank == bank {
                     FOCUSED_ROW
                 } else {
-                    PANEL
+                    LIST_ROW
                 },
             );
         }
-        let y = 6 + visible.min(count.max(1)) as u16;
-        vectors(frame, body, y, cart, self.context);
-        let hint = match cart.profile {
-            MapperProfile::Uxrom => " P  Next PRG bank     Enter  Select     G  Physical bytes",
-            MapperProfile::Cnrom => " C  Next CHR bank     Enter  Open       G  Physical bytes",
-            _ => " G  Physical bytes      1/2/3  Vector in Code      Tab  Next page",
-        };
-        line(frame, body, y + 4, hint, PANEL);
+        vectors(frame, body, 8, cart, self.context, LIST_ROW);
+        let end = first + visible.min(count - first);
+        match (usize::try_from(first), usize::try_from(end)) {
+            (Ok(first), Ok(end)) => ListFrame::list(surface.close, body, first..end),
+            _ => ListFrame::close(surface.close),
+        }
     }
 
     fn tiles(&self, frame: &mut Frame<'_>, body: Rect) {
         let Some((offset, original)) = self.tile_cache else {
             let reason = if self.chr_bank.is_none() {
-                " C  Select a CNROM CHR bank first"
+                " Select a CNROM CHR bank first"
             } else if self.cartridge.chr.declared == 0 {
                 " No CHR-ROM. RAM has no tile bytes in the file"
             } else {
                 " CHR-ROM bytes are incomplete"
             };
-            line(frame, body, 0, reason, PANEL);
+            line(frame, body, 0, reason, LIST_ROW);
             return;
         };
         let tile = match &self.pending {
@@ -520,7 +571,7 @@ impl Panel {
                 self.tile,
                 offset.get()
             ),
-            PANEL,
+            LIST_ROW,
         );
         line(
             frame,
@@ -539,7 +590,7 @@ impl Panel {
                 let value = tile.pixel(x, y).unwrap_or_default() as usize;
                 if let Some(palette) = palette {
                     let [r, g, b] = palette[value];
-                    cells.push(Span::styled("  ", PANEL.bg(Color::Rgb(r, g, b))));
+                    cells.push(Span::styled("  ", LIST_ROW.bg(Color::Rgb(r, g, b))));
                 } else {
                     cells.push(Span::raw(["  ", "░░", "▒▒", "██"][value]));
                 }
@@ -557,9 +608,9 @@ impl Panel {
             cells.push(Span::raw("       "));
             cells.push(Span::styled(
                 format!("{:02X}   {:02X}", tile.planes[r], tile.planes[r + 8]),
-                if y == self.y { HEADER } else { PANEL },
+                if y == self.y { HEADER } else { LIST_ROW },
             ));
-            line(frame, body, u16::from(y) + 2, Line::from(cells), PANEL);
+            line(frame, body, u16::from(y) + 2, Line::from(cells), LIST_ROW);
         }
         if let Some(pixel) = Tile::pixel_source(offset, self.x, self.y) {
             line(
@@ -574,7 +625,7 @@ impl Panel {
                     pixel.low.get(),
                     pixel.high.get()
                 ),
-                PANEL,
+                LIST_ROW,
             );
         }
         let provenance = if self.tile_palette.is_some()
@@ -593,94 +644,140 @@ impl Panel {
         } else {
             " Indices only. No palette selected".to_owned()
         };
-        line(frame, body, 12, provenance, PANEL);
-        line(
-            frame,
-            body,
-            13,
-            " [ ]  Tile     Arrows  Pixel     0..3  Paint     L/H  Plane",
-            PANEL,
-        );
+        line(frame, body, 12, provenance, LIST_ROW);
     }
 
-    fn assets(&self, frame: &mut Frame<'_>, body: Rect) {
+    fn assets(&self, frame: &mut Frame<'_>, area: Rect) -> ListFrame {
         let Some(profile) = &self.profile else {
-            line(frame, body, 0, " No asset profile selected", PANEL);
+            let surface = dimmed_dialog_layout(
+                frame,
+                area,
+                48,
+                5,
+                Line::from(" NES assets ").centered(),
+                PANEL,
+            );
             line(
                 frame,
-                body,
-                2,
-                " L  Load a JSON profile for this cartridge",
-                HEADER,
+                surface.content,
+                0,
+                " No asset profile selected",
+                PANEL,
             );
-            return;
+            return ListFrame::close(surface.close);
         };
-        line(
-            frame,
-            body,
-            0,
-            format!(
-                " {}   v{}   {} assets",
-                profile.name,
-                profile.version,
-                self.resources.len()
-            ),
-            PANEL,
-        );
         let Some(view) = self.resources.get(self.selected) else {
-            return;
+            let surface = dimmed_dialog_layout(
+                frame,
+                area,
+                48,
+                5,
+                Line::from(" NES assets ").centered(),
+                PANEL,
+            );
+            line(
+                frame,
+                surface.content,
+                0,
+                " No resources in this profile",
+                PANEL,
+            );
+            return ListFrame::close(surface.close);
         };
+        let title = if self.cursor.focused {
+            format!(" {}    {} ", view.name(), view.kind().label())
+        } else {
+            " Offset     Bytes    PRG  Type                 Name ".to_owned()
+        };
+        let footer = format!(
+            " Asset {}/{}   {}  v{} ",
+            self.selected + 1,
+            self.resources.len(),
+            profile.name,
+            profile.version
+        );
+        let surface = centered_table(
+            frame,
+            area,
+            76,
+            area.height.saturating_sub(4),
+            title.into(),
+            footer.into(),
+        );
+        let body = surface.content;
+        if !self.cursor.focused {
+            let rows = table_rows(body, self.selected, self.resources.len());
+            for (row, i) in rows.clone().enumerate() {
+                let resource = &self.resources[i];
+                let kind = match resource.kind() {
+                    AssetKind::Nametable => "Nametable + attrs",
+                    AssetKind::Palette => "Palette indices",
+                    AssetKind::Text { .. } => "Text bytes",
+                    AssetKind::PointerTable { .. } => "16-bit CPU pointers",
+                    AssetKind::RlePairs { .. } => "RLE pairs",
+                };
+                line(
+                    frame,
+                    body,
+                    row as u16,
+                    format!(
+                        "{:08X} {:>7}  {:>5}  {:<19}  {}",
+                        resource.source().offset.get(),
+                        resource.source().len,
+                        resource.bank(),
+                        kind,
+                        resource.name()
+                    ),
+                    if i == self.selected {
+                        FOCUSED_ROW
+                    } else {
+                        LIST_ROW
+                    },
+                );
+            }
+            return ListFrame::list(surface.close, body, rows);
+        }
+        self.asset_detail(frame, surface, view)
+    }
+
+    fn asset_detail(
+        &self,
+        frame: &mut Frame<'_>,
+        surface: DialogSurface,
+        view: &AssetView,
+    ) -> ListFrame {
+        let body = surface.content;
         if self.cursor.graphic
+            && body.width >= 8
+            && body.height >= 8
             && let Some(bg) = &self.background
         {
             self.background_preview(frame, body, bg);
-            return;
+            return ListFrame::close(surface.close);
         }
-        let visible = if self.cursor.focused {
-            1
-        } else {
-            self.resources.len().min(4)
-        };
-        let start = self
-            .selected
-            .saturating_sub(visible / 2)
-            .min(self.resources.len().saturating_sub(visible));
-        for (i, resource) in self.resources.iter().enumerate().skip(start).take(visible) {
-            line(
-                frame,
-                body,
-                1 + (i - start) as u16,
-                format!(
-                    " {:08X}   {:4}   {} | {}",
-                    resource.source().offset.get(),
-                    resource.source().len,
-                    resource.name(),
-                    resource.kind().label()
-                ),
-                if i == self.selected {
-                    FOCUSED_ROW
-                } else {
-                    PANEL
-                },
-            );
-        }
-        let y = visible as u16 + 1;
-        line(
-            frame,
-            body,
-            y,
-            format!(
-                " PRG bank {}   FO {:08X}   {} bytes    Asset {}/{}",
-                view.bank(),
-                view.source().offset.get(),
-                view.source().len,
-                self.selected + 1,
-                self.resources.len()
-            ),
-            HEADER,
+        let y = 0;
+        let mut summary = format!(
+            " PRG bank {}   FO {:08X}   {} bytes",
+            view.bank(),
+            view.source().offset.get(),
+            view.source().len
         );
+        if matches!(view.kind(), AssetKind::Text { .. } | AssetKind::Palette)
+            && let Some(byte) = self.preview.get(self.cursor.index)
+            && let Ok(offset) = self.source_byte(false)
+        {
+            let selected = format!("{:08X} = {byte:02X}", offset.get());
+            summary = match usize::from(body.width) {
+                width if width >= summary.len() + 9 + selected.len() => {
+                    format!("{summary}    Byte {selected}")
+                }
+                width if width >= 6 + selected.len() => format!(" Byte {selected}"),
+                _ => selected,
+            };
+        }
+        line(frame, body, y, summary, HEADER);
         if self.preview.is_empty() {
-            return;
+            return ListFrame::close(surface.close);
         }
         match view.kind() {
             AssetKind::Nametable => {
@@ -689,7 +786,7 @@ impl Panel {
                 let attr = 960 + (cy / 4) * 8 + cx / 4;
                 let Some(cell) = NametableCell::read(&self.preview, self.cursor.x, self.cursor.y)
                 else {
-                    return;
+                    return ListFrame::close(surface.close);
                 };
                 line(
                     frame,
@@ -702,7 +799,7 @@ impl Panel {
                         view.source().offset.get() + index as u64,
                         view.source().offset.get() + attr as u64
                     ),
-                    PANEL,
+                    LIST_ROW,
                 );
                 let width = usize::from(body.width.saturating_sub(4) / 4).clamp(1, 16);
                 let height = usize::from(body.height.saturating_sub(y + 2)).clamp(1, 12);
@@ -723,7 +820,7 @@ impl Panel {
                         body,
                         y + 2 + (r - top) as u16,
                         Line::from(spans),
-                        PANEL,
+                        LIST_ROW,
                     );
                 }
             }
@@ -733,15 +830,16 @@ impl Panel {
                     body,
                     y + 1,
                     "    #   Source     CPU     Destination",
-                    PANEL,
+                    LIST_ROW,
                 );
-                let rows = usize::from(body.height.saturating_sub(y + 2));
-                let first = self
-                    .cursor
-                    .index
-                    .saturating_sub(rows / 2)
-                    .min(self.pointers.len().saturating_sub(rows));
-                for (i, &mapping) in self.pointers.iter().enumerate().skip(first).take(rows) {
+                let list = Rect {
+                    y: body.y.saturating_add(y + 2),
+                    height: body.height.saturating_sub(y + 2),
+                    ..body
+                };
+                let rows = table_rows(list, self.cursor.index, self.pointers.len());
+                for (n, i) in rows.clone().enumerate() {
+                    let mapping = self.pointers[i];
                     let text = format!(
                         " {i:>4}   {:08X}   ${:04X}   {}",
                         view.source().offset.get() + i as u64 * 2,
@@ -750,39 +848,52 @@ impl Panel {
                     );
                     line(
                         frame,
-                        body,
-                        y + 2 + (i - first) as u16,
+                        list,
+                        n as u16,
                         text,
-                        if self.cursor.focused && self.cursor.index == i {
+                        if self.cursor.index == i {
                             FOCUSED_ROW
                         } else {
-                            PANEL
+                            LIST_ROW
                         },
                     );
                 }
+                return ListFrame::list(surface.close, list, rows);
             }
             AssetKind::Text { .. } => {
                 let rows = usize::from(body.height.saturating_sub(y + 1));
-                let first = self
-                    .cursor
-                    .index
+                let stride = super::resource_stride(view.kind(), body.width);
+                let first = (self.cursor.index / stride)
                     .saturating_sub(rows / 2)
-                    .min(self.preview.len().div_ceil(60).saturating_sub(rows));
-                for (n, chunk) in self.preview.chunks(60).enumerate().skip(first).take(rows) {
+                    .min(self.preview.len().div_ceil(stride).saturating_sub(rows));
+                for (n, chunk) in self
+                    .preview
+                    .chunks(stride)
+                    .enumerate()
+                    .skip(first)
+                    .take(rows)
+                {
+                    // One visible cell per source byte, even for control and non-UTF-8 data.
+                    let mut spans = vec![Span::raw(format!(" {:03X}  ", n * stride))];
+                    for (i, &byte) in chunk.iter().enumerate() {
+                        let glyph = if byte.is_ascii_graphic() || byte == b' ' {
+                            char::from(byte)
+                        } else {
+                            '.'
+                        };
+                        let style = if n * stride + i == self.cursor.index {
+                            FOCUSED_ROW
+                        } else {
+                            LIST_ROW
+                        };
+                        spans.push(Span::styled(glyph.to_string(), style));
+                    }
                     line(
                         frame,
                         body,
                         y + 1 + (n - first) as u16,
-                        format!(
-                            " {:03X}  {}",
-                            n * 60,
-                            super::super::escaped_text(&String::from_utf8_lossy(chunk))
-                        ),
-                        if self.cursor.focused && n == self.cursor.index {
-                            FOCUSED_ROW
-                        } else {
-                            PANEL
-                        },
+                        Line::from(spans),
+                        LIST_ROW,
                     );
                 }
             }
@@ -795,32 +906,46 @@ impl Panel {
                         self.preview.len()
                     )
                 };
-                line(frame, body, y + 1, label, PANEL);
+                line(frame, body, y + 1, label, LIST_ROW);
                 let rows = usize::from(body.height.saturating_sub(y + 2));
-                let first = self
-                    .cursor
-                    .index
+                let decoded = self.decoded_resource();
+                let stride = super::resource_stride(view.kind(), body.width);
+                let selected = self.cursor.index / stride;
+                let first = selected
                     .saturating_sub(rows / 2)
-                    .min(self.preview.len().div_ceil(16).saturating_sub(rows));
-                for (n, chunk) in self.preview.chunks(16).enumerate().skip(first).take(rows) {
-                    let hex = chunk
-                        .iter()
-                        .map(|b| format!("{b:02X}"))
-                        .collect::<Vec<_>>()
-                        .join(" ");
+                    .min(self.preview.len().div_ceil(stride).saturating_sub(rows));
+                for (n, chunk) in self
+                    .preview
+                    .chunks(stride)
+                    .enumerate()
+                    .skip(first)
+                    .take(rows)
+                {
+                    let mut spans = vec![Span::raw(format!(" {:03X} ", n * stride))];
+                    for (i, &byte) in chunk.iter().enumerate() {
+                        spans.push(Span::raw(" "));
+                        let hex = format!("{byte:02X}");
+                        spans.push(if !decoded && n * stride + i == self.cursor.index {
+                            Span::styled(hex, FOCUSED_ROW)
+                        } else {
+                            Span::raw(hex)
+                        });
+                    }
+                    let style = if decoded && n == selected {
+                        FOCUSED_ROW
+                    } else {
+                        LIST_ROW
+                    };
                     line(
                         frame,
                         body,
                         y + 2 + (n - first) as u16,
-                        format!(" {:03X}  {hex}", n * 16),
-                        if self.cursor.focused && n == self.cursor.index {
-                            FOCUSED_ROW
-                        } else {
-                            PANEL
-                        },
+                        Line::from(spans),
+                        style,
                     );
                 }
                 if view.kind() == &AssetKind::Palette
+                    && body.width >= 60
                     && let Some(profile) = &self.profile
                     && profile.preview_rgb.len() == 64
                 {
@@ -844,12 +969,13 @@ impl Panel {
                             blocks.push(Span::styled("   ", Style::new().bg(Color::Rgb(r, g, b))));
                             numbers.push_str(&format!("{index:02X} "));
                         }
-                        line(frame, body, top, Line::from(blocks), PANEL);
-                        line(frame, body, top + 1, numbers, PANEL);
+                        line(frame, body, top, Line::from(blocks), LIST_ROW);
+                        line(frame, body, top + 1, numbers, LIST_ROW);
                     }
                 }
             }
         }
+        ListFrame::close(surface.close)
     }
 
     fn background_preview(&self, frame: &mut Frame<'_>, body: Rect, bg: &BackgroundPreview) {
@@ -867,10 +993,7 @@ impl Panel {
             frame,
             body,
             0,
-            format!(
-                " {}     {}   (preview RGB)",
-                bg.spec.nametable, bg.spec.palette
-            ),
+            format!(" Palette    {}   (preview RGB)", bg.spec.palette),
             HEADER,
         );
         let rgb = |[r, g, b]: [u8; 3]| Color::Rgb(r, g, b);
@@ -903,7 +1026,7 @@ impl Panel {
                     body,
                     2 + u16::from(r) * 4 + i as u16,
                     Line::from(padded),
-                    PANEL,
+                    LIST_ROW,
                 );
             }
         }
@@ -913,7 +1036,7 @@ impl Panel {
             body,
             1,
             format!("{}╭──────╮", " ".repeat(usize::from(marker))),
-            PANEL,
+            LIST_ROW,
         );
         let end = 2 + u16::from(rows) * 4;
         line(
@@ -921,7 +1044,7 @@ impl Panel {
             body,
             end,
             format!("{}╰──────╯", " ".repeat(usize::from(marker))),
-            PANEL,
+            LIST_ROW,
         );
         if margin != 0 {
             let selected_y = 2 + u16::from(y - top) * 4;
@@ -948,37 +1071,87 @@ impl Panel {
                     bg.spec.chr_bank,
                     bg.pattern_source.get() + u64::from(cell.tile) * 16
                 ),
-                PANEL,
+                LIST_ROW,
             );
         }
     }
 
-    fn footer(&self, frame: &mut Frame<'_>, body: Rect, y: u16) {
-        if let Some((kind, input)) = &self.input {
-            let hint = match kind {
-                Input::Profile => " Asset profile   JSON file name",
-                Input::SaveDecoded => " New file for decoded bytes",
-                Input::Header if self.cartridge.version == Version::Nes2 => {
-                    " Mirroring M=0/1    Battery B=0/1    Timing T=0..3"
-                }
-                Input::Header => " Mirroring M=0/1    Battery B=0/1",
-                Input::AssetByte => " Resource byte    Decimal index=HH    Example  1=41",
-            };
-            line(frame, body, y, hint, PANEL);
-            if y + 1 < body.height {
-                input.render(frame, row(body, y + 1), true, false);
-            }
-            line(
+    fn overlay(&self, frame: &mut Frame<'_>, area: Rect, mut targets: ListFrame) -> ListFrame {
+        if let Some(choice) = self.choice {
+            let values = header::options(choice.field);
+            let surface = centered_table(
                 frame,
-                body,
-                y + 2,
-                if self.message.is_empty() {
-                    " Enter  Accept     Esc  Cancel"
-                } else {
-                    &self.message
-                },
-                PANEL,
+                area,
+                26,
+                values.len() as u16 + 4,
+                Line::from(format!(" {:?} ", choice.field)).centered(),
+                Line::default(),
             );
+            let body = surface.content;
+            let rows = table_rows(body, usize::from(choice.selected), values.len());
+            targets = ListFrame::list(surface.close, body, rows.clone());
+            for (row, i) in rows.enumerate() {
+                line(
+                    frame,
+                    body,
+                    row as u16,
+                    values[i],
+                    if i == usize::from(choice.selected) {
+                        FOCUSED_ROW
+                    } else {
+                        LIST_ROW
+                    },
+                );
+            }
+        } else if let Some((kind, input)) = &self.input {
+            let (title, label, width) = match kind {
+                Input::Profile => (
+                    " Asset profile ".to_owned(),
+                    "JSON file name".to_owned(),
+                    72,
+                ),
+                Input::Store => (
+                    if self.decoded_resource() {
+                        " Store decoded bytes "
+                    } else {
+                        " Store resource "
+                    }
+                    .into(),
+                    String::new(),
+                    70,
+                ),
+                Input::Header(field) => (format!(" {field:?} "), "Value".into(), 76),
+                Input::AssetByte => {
+                    let offset = self.source_byte(false).map_or(0, |f| f.get());
+                    (" Resource byte ".to_owned(), format!("{offset:08X}"), 36)
+                }
+            };
+            let surface =
+                dimmed_dialog_layout(frame, area, width, 5, Line::from(title).centered(), PANEL);
+            targets = ListFrame::close(surface.close);
+            let body = surface.content.inner(Margin::new(1, 0));
+            let skip = if label.is_empty() {
+                0
+            } else {
+                (label.len() as u16 + 2).min(body.width.saturating_sub(2))
+            };
+            if skip > 0 {
+                line(frame, body, 0, format!("{label}:"), PANEL);
+            }
+            let field = Rect::new(
+                body.x + skip,
+                body.y,
+                body.width.saturating_sub(skip),
+                body.height.min(1),
+            );
+            if !field.is_empty() {
+                input.render(
+                    frame,
+                    field,
+                    self.help.is_none() && self.alert.is_none(),
+                    true,
+                );
+            }
         } else if let Some(pending) = &self.pending {
             let (label, changes) = match pending {
                 Pending::Tile(e) => {
@@ -1027,45 +1200,46 @@ impl Panel {
                     ),
                 ),
             };
-            line(frame, body, y, label, HEADER);
-            line(frame, body, y + 1, changes, PANEL);
+            let surface = dimmed_dialog_layout(frame, area, 64, 6, "", PANEL);
+            targets = ListFrame::close(surface.close);
+            let body = surface.content;
+            line(frame, body, 0, label, PANEL);
+            line(frame, body, 1, changes, PANEL);
+        }
+        if let Some(error) = &self.alert {
+            if error.chars().count() <= 42 && area.width >= 48 {
+                return ListFrame::close(render_compact_alert(frame, area, error));
+            } else {
+                let surface = dimmed_dialog_layout(frame, area, 74, 7, "", ERROR_PANEL);
+                targets = ListFrame::close(surface.close);
+                let body = surface.content;
+                frame.render_widget(
+                    Paragraph::new(error.as_str())
+                        .centered()
+                        .style(ERROR_PANEL)
+                        .wrap(ratatui::widgets::Wrap { trim: true }),
+                    body,
+                );
+            }
+        } else if !self.message.is_empty() {
+            let bar = area.height.saturating_sub(2);
+            let width = (self.message.chars().count() as u16)
+                .saturating_add(2)
+                .min(area.width);
+            let prompt = Rect::new(
+                area.x + (area.width - width) / 2,
+                area.y,
+                width,
+                area.height.saturating_sub(1),
+            );
             line(
                 frame,
-                body,
-                y + 2,
-                " Enter  Stage change      Esc  Cancel",
-                PANEL,
+                prompt,
+                bar,
+                format!(" {} ", self.message),
+                FOCUSED_ROW,
             );
-        } else if !self.message.is_empty() {
-            line(frame, body, y, self.message.as_str(), FOCUSED_ROW);
-        } else {
-            let hint = match self.page {
-                Page::Banks => " F2  Mark bank     F4  Bytes     F8  Header     Esc  Close",
-                Page::Tiles => " F2  Mark tile     G  Bytes      PgUp/PgDn  Skip 8 tiles",
-                Page::Resources if self.decoded_resource() => {
-                    " Enter  Inspect     F2  Mark source     F3  Save decoded bytes"
-                }
-                Page::Resources
-                    if self.cursor.focused
-                        && self
-                            .resources
-                            .get(self.selected)
-                            .is_some_and(|v| matches!(v.kind(), AssetKind::Text { .. })) =>
-                {
-                    " Up/Down  Row     G  Source bytes     Esc  List"
-                }
-                Page::Resources if self.background.is_some() && self.cursor.focused => {
-                    " Space  Map/IDs     F7  Tile     A  Attribute     Esc  List"
-                }
-                Page::Resources if self.cursor.focused && self.pointers.is_empty() => {
-                    " Arrows  Cell     G  Tile ID     A  Attribute     Esc  List"
-                }
-                Page::Resources if self.cursor.focused => {
-                    " Up/Down  Pointer    Enter  Target    G  Source    Esc  List"
-                }
-                Page::Resources => " L  Load     Up/Down  Asset     Enter  Inspect     G  Bytes",
-            };
-            line(frame, body, y, hint, HEADER);
         }
+        targets
     }
 }

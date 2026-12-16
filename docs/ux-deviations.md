@@ -20,8 +20,8 @@ On a generated PE32, HIEW moves to the entry point in Hex. The NES implementatio
 `ae0cf41f` also selects Code when jumping to RESET. This saves a mode switch
 for disassembly and interrupts inspection of the original bytes. The paired
 80×25 views were shown privately. Keep the current mode when following Entry.
-In Hex, Enter then switches to the main Code view at the same byte. Code stays in Code. The regression
-is [`nes_entry_preserves_mode_and_hex_enter_decodes_the_same_byte`](../crates/hiewbie/src/terminal/tests.rs).
+In Hex, Enter then switches to the main Code view at the same byte. Code
+stays in Code. The regression is [`nes_entry_preserves_mode_and_hex_enter_decodes_the_same_byte`](../crates/hiewbie/src/terminal/nes_tests.rs).
 
 ## BAR-01
 

@@ -14,7 +14,7 @@ use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
     Action, ActionKey, AnalysisManifest, ArgumentKind, Artifact, Catalog, DOCUMENT_WORD, Decision,
     Descriptor, Entry, Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
-    ResidentView,
+    ResidentView, RowCommand,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionFindingActions, FileOffset};
@@ -393,6 +393,8 @@ struct Results {
     view: Vec<ViewRow>,
     viewing: bool,
     view_selected: usize,
+    /// Static format navigation lists share the native directory presentation.
+    image_index: bool,
     /// Characters of every view row scrolled off to the left.
     column: usize,
     /// The selected column of the view. In a row with linked parts it selects
@@ -413,6 +415,31 @@ struct Results {
     unavailable: Vec<(ActionKey, String)>,
     /// Generic finding actions shared with the browser presentation.
     finding_actions: ExtensionFindingActions,
+}
+
+fn first_index_link(manifest: &AnalysisManifest, report: &Report) -> Option<usize> {
+    if !manifest.image
+        || manifest.formats.is_empty()
+        || manifest.view
+        || !manifest.actions.is_empty()
+        || manifest.edits.is_some()
+        || report.interactive
+        || report.edited.is_some()
+        || report.derived.is_some()
+        || !report.findings.is_empty()
+        || report.view.iter().any(|row| {
+            row.effect.is_some()
+                || !row.parts.is_empty()
+                || !row.styles.is_empty()
+                || !matches!(
+                    row.command,
+                    None | Some(RowCommand::View(_) | RowCommand::MarkBlock)
+                )
+        })
+    {
+        return None;
+    }
+    report.view.iter().position(|row| row.link.is_some())
 }
 
 /// A module that failed or was canceled keeps its last view.
@@ -749,14 +776,12 @@ impl ExtensionPicker {
             self.named_keys()
         };
         let functions = self.functions();
-        modal_keys::render_named(
-            frame,
-            area,
-            &functions,
-            &named,
-            modal_keys::Bar::Compact,
-            held,
-        );
+        let bar = if self.results.as_ref().is_some_and(|r| r.image_index) {
+            modal_keys::Bar::WideWithGrayInactive
+        } else {
+            modal_keys::Bar::Compact
+        };
+        modal_keys::render_named(frame, area, &functions, &named, bar, held);
     }
 
     pub(super) fn functions(&self) -> Vec<Binding<ExtensionAction>> {
@@ -897,15 +922,44 @@ impl ExtensionPicker {
             None if self.results.is_some() => (66, (rows as u16 + 7).min(17)),
             None => (66, (rows as u16 + 4 + CATALOG_FOOTER_HEIGHT).min(18)),
         };
-        let surface = dialog_surface_layout(
-            frame,
-            area,
-            width,
-            height,
-            Line::from(" Extensions ").centered(),
-            PANEL,
-        );
-        let body = surface.content.inner(Margin::new(1, 0));
+        let index = self.results.as_ref().filter(|r| r.image_index && r.viewing);
+        let surface = if let Some(results) = index {
+            let item = &results.view[results.view_selected];
+            let footer = if let Some(error) = &self.error {
+                format!(" {} ", escaped_text(error))
+            } else {
+                let position = format!("{}/{}", results.view_selected + 1, results.view.len());
+                if item.link.is_some() {
+                    let action = item
+                        .command
+                        .map_or("goes to the address", RowCommand::description);
+                    format!(" {position}   Enter {action} ")
+                } else {
+                    format!(" {position} ")
+                }
+            };
+            let name = results.message.as_deref().unwrap_or(&results.manifest.name);
+            render::centered_table(
+                frame,
+                area,
+                76,
+                area.height.saturating_sub(4),
+                format!(" {} ", escaped_text(name)).into(),
+                footer.into(),
+            )
+        } else {
+            let mut surface = dialog_surface_layout(
+                frame,
+                area,
+                width,
+                height,
+                Line::from(" Extensions ").centered(),
+                PANEL,
+            );
+            surface.content = surface.content.inner(Margin::new(1, 0));
+            surface
+        };
+        let body = surface.content;
         if let Some(path) = &self.path {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             let saving = self.results.as_ref();
@@ -989,7 +1043,11 @@ impl ExtensionPicker {
             return;
         }
 
-        let height = usize::from(body.height.saturating_sub(3));
+        let height = usize::from(if index.is_some() {
+            body.height
+        } else {
+            body.height.saturating_sub(3)
+        });
         if let Some(results) = &self.results
             && let Some(proposal) = &results.proposal
         {
@@ -1035,6 +1093,8 @@ impl ExtensionPicker {
             for (index, view_row) in results.view.iter().enumerate().skip(first).take(height) {
                 let style = if index == results.view_selected {
                     FOCUSED_ROW
+                } else if results.image_index {
+                    render::HEADER.fg(Color::Blue)
                 } else {
                     PANEL
                 };
@@ -1048,6 +1108,9 @@ impl ExtensionPicker {
                     Paragraph::new(line).style(style),
                     row(body, (index - first) as u16),
                 );
+            }
+            if results.image_index {
+                return;
             }
             let summary = results
                 .message
@@ -2641,6 +2704,7 @@ impl<S: ByteSource> Ui<S> {
                     viewing: true,
                     view: report.view,
                     view_selected: 0,
+                    image_index: false,
                     column: 0,
                     view_column: 0,
                     size: source.view,
@@ -2736,6 +2800,9 @@ impl<S: ByteSource> Ui<S> {
                 if let Some(problem) = &report.problem {
                     error = Some(escaped_text(problem));
                 }
+                // Only plain, read-only address lists qualify. Rich views retain
+                // their own styles, prompts, actions, and viewport dimensions.
+                let first_link = first_index_link(&run.manifest, &report);
                 let mut proposal = match report.edited {
                     Some(_)
                         if let Some(reason) = self.editor.extension_edit_blocker(&run.manifest) =>
@@ -2801,7 +2868,8 @@ impl<S: ByteSource> Ui<S> {
                     selected: 0,
                     viewing: !report.view.is_empty(),
                     view: report.view,
-                    view_selected: 0,
+                    view_selected: first_link.unwrap_or(0),
+                    image_index: first_link.is_some(),
                     column: 0,
                     view_column: 0,
                     size: run.view,

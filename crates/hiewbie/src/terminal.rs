@@ -1308,7 +1308,7 @@ fn run_session(
             UiAction::SaveExtensionOutput { path, append } => {
                 ui.save_extension_output(&path, append);
             }
-            UiAction::SaveNesDecoded(path) => ui.save_nes_decoded(&path),
+            UiAction::SaveNesResource(path) => ui.save_nes_resource(&path),
             UiAction::CarryOutRow => ui.carry_out_row(),
             UiAction::SaveStrings => {
                 let Some(path) = ui.strings_store_path() else {
@@ -1701,7 +1701,7 @@ enum UiAction {
     SaveScreen,
     SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
-    SaveNesDecoded(PathBuf),
+    SaveNesResource(PathBuf),
     SaveExtensionOutput {
         path: PathBuf,
         append: bool,

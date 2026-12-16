@@ -1,4 +1,4 @@
-//! Native NES pages. Instructions always open in the editor's Code viewport.
+//! Native NES pages share the document, cursor and view mode with the editor.
 
 use hiewbie_core::formats::nes::{
     AddressDomain, AssetByteEdit, AssetKind, AssetProfile, AssetView, BackgroundPreview,
@@ -10,15 +10,20 @@ use hiewbie_core::{ByteSource, Editor, Error, FileOffset, ViewMode};
 
 use super::field::TextField;
 use super::modal_keys::{self, Binding};
+use super::mouse::ListGesture;
 use super::{
     AnalysisPage, Command, Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
 };
 
+mod header;
 mod render;
-pub(super) use render::{render_fields, render_header, render_structures};
+pub(super) use render::{render_header, render_structures};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Page {
+    Header,
+    Flags,
+    Fields,
     Banks,
     Tiles,
     Resources,
@@ -26,6 +31,10 @@ enum Page {
 
 #[derive(Clone, Copy)]
 pub(super) enum Action {
+    Flags,
+    Fields,
+    GoHeader,
+    DecodeReset,
     Banks,
     Tiles,
     Resources,
@@ -34,8 +43,10 @@ pub(super) enum Action {
     Header,
     Help,
     Edit,
+    EnterValue,
+    Field(usize),
     Load,
-    SaveDecoded,
+    Store,
     Mark,
     Source,
     SelectBank(AddressDomain),
@@ -50,9 +61,9 @@ pub(super) enum Action {
 #[derive(Clone, Copy)]
 enum Input {
     Profile,
-    SaveDecoded,
+    Store,
     AssetByte,
-    Header,
+    Header(HeaderEditField),
 }
 
 enum Pending {
@@ -70,10 +81,24 @@ struct ResourceCursor {
     index: usize,
 }
 
+/// Text and hex offsets and their following spaces occupy six and five
+/// cells respectively. The cursor always identifies a byte across resizes.
+fn resource_stride(kind: &AssetKind, content_width: u16) -> usize {
+    if matches!(kind, AssetKind::Text { .. }) {
+        usize::from(content_width.saturating_sub(6)).clamp(1, 60)
+    } else {
+        usize::from(content_width.saturating_sub(5) / 3).clamp(1, 16)
+    }
+}
+
 pub(super) struct Panel {
     cartridge: Cartridge,
     context: BankContext,
     page: Page,
+    tile_parent: Option<Page>,
+    header_note: usize,
+    field_row: usize,
+    choice: Option<header::Choice>,
     bank_domain: AddressDomain,
     bank: u64,
     chr_bank: Option<u64>,
@@ -92,26 +117,28 @@ pub(super) struct Panel {
     input: Option<(Input, TextField)>,
     pending: Option<Pending>,
     message: String,
+    alert: Option<String>,
     pub(super) help: Option<Help>,
 }
 
 impl Panel {
     pub(super) fn paste_limit(&self) -> Option<usize> {
-        if self.help.is_some() {
+        if self.help.is_some() || self.alert.is_some() {
             return None;
         }
         self.input.as_ref().map(|(_, input)| input.limit())
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        if let Some((_, field)) = &mut self.input
+        if self.alert.is_none()
+            && let Some((_, field)) = &mut self.input
             && let Err(error) = field.paste(data)
         {
-            self.message = error.into();
+            self.alert = Some(error.into());
         }
     }
 
-    fn new<S: ByteSource>(editor: &mut Editor<S>) -> Result<Self, Error> {
+    fn new<S: ByteSource>(editor: &mut Editor<S>, header_note: usize) -> Result<Self, Error> {
         editor.refresh_analysis();
         let context = editor.nes_bank_context();
         let cartridge = editor
@@ -143,7 +170,11 @@ impl Panel {
         let mut panel = Self {
             cartridge,
             context,
-            page: Page::Banks,
+            page: Page::Header,
+            tile_parent: None,
+            header_note,
+            field_row: 0,
+            choice: None,
             bank_domain,
             bank,
             chr_bank,
@@ -162,10 +193,11 @@ impl Panel {
             input: None,
             pending: None,
             message: String::new(),
+            alert: None,
             help: None,
         };
         if let Err(error) = panel.refresh_views(editor) {
-            panel.message = error.to_string();
+            panel.alert = Some(error.to_string());
         }
         Ok(panel)
     }
@@ -196,11 +228,14 @@ impl Panel {
 
     fn reload<S: ByteSource>(&mut self, editor: &mut Editor<S>) -> Result<(), Error> {
         match self.page {
-            Page::Banks => {}
+            Page::Header | Page::Flags | Page::Fields | Page::Banks => {}
             Page::Tiles => {
                 self.tile_cache = None;
                 if let Some(bank) = self.chr_bank
-                    && self.cartridge.chr.declared > 0
+                    && self
+                        .cartridge
+                        .bank_range(AddressDomain::ChrBank, bank)
+                        .is_some()
                 {
                     self.tile_cache = Some(Tile::read(
                         editor.document_mut(),
@@ -248,10 +283,63 @@ impl Panel {
                 .is_some_and(|view| matches!(view.kind(), AssetKind::RlePairs { .. }))
     }
 
+    fn select_row<S: ByteSource>(&mut self, editor: &mut Editor<S>, row: usize) -> bool {
+        if self.alert.is_some()
+            || self.input.is_some()
+            || self.pending.is_some()
+            || self.help.is_some()
+        {
+            return false;
+        }
+        if let Some(choice) = &mut self.choice {
+            if row >= header::options(choice.field).len() {
+                return false;
+            }
+            choice.selected = row as u8;
+            return true;
+        }
+        match self.page {
+            Page::Fields if row < header::ROWS => self.field_row = row,
+            Page::Banks if (row as u64) < self.bank_count() => self.bank = row as u64,
+            Page::Resources if self.cursor.focused && row < self.pointers.len() => {
+                self.cursor.index = row;
+            }
+            Page::Resources if !self.cursor.focused && row < self.resources.len() => {
+                if self.selected != row {
+                    self.selected = row;
+                    self.cursor = ResourceCursor::default();
+                    if let Err(error) = self.reload(editor) {
+                        self.alert = Some(error.to_string());
+                    }
+                }
+            }
+            _ => return false,
+        }
+        self.message.clear();
+        true
+    }
+
     fn functions(&self) -> Vec<Binding<Action>> {
         use Action::*;
+        if matches!(self.page, Page::Header | Page::Flags)
+            || self.alert.is_some()
+            || self.choice.is_some()
+            || self.input.is_some()
+            || self.pending.is_some()
+        {
+            return Vec::new();
+        }
         let mut keys = vec![Binding::help_key(Help).documented("Show NES cartridge keys")];
-        if self.pending.is_some() || self.input.is_some() {
+        if self.page == Page::Fields {
+            keys.push(
+                Binding::new(3, "Edit", Edit)
+                    .documented("Choose a value for the selected field")
+                    .disabled_if(
+                        header::field(self.field_row, &self.cartridge).is_none(),
+                        "This byte is for inspection only",
+                    ),
+            );
+            keys.push(Binding::new(4, "Bytes", Source).documented("Open the selected byte in Hex"));
             return keys;
         }
         let source = self.source().is_some();
@@ -260,18 +348,14 @@ impl Panel {
                 .documented("Mark the full source range in Hex for block export")
                 .disabled_if(!source, "No physical bytes to mark"),
         );
-        if self.decoded_resource() {
-            keys.push(
-                Binding::new(3, "Save", SaveDecoded)
-                    .documented("Export decoded bytes to a new file"),
-            );
-        } else if self.page != Page::Tiles {
+        if self.page == Page::Resources {
             keys.push(
                 Binding::new(3, "Edit", Edit)
-                    .documented("Review a header field or resource byte")
+                    .documented("Review the selected source byte")
+                    .disabled_if(!source, "Load a profile first")
                     .disabled_if(
-                        self.page == Page::Resources && self.resources.is_empty(),
-                        "Load an asset profile first",
+                        self.decoded_resource(),
+                        "No inverse for this transformation",
                     ),
             );
         }
@@ -280,13 +364,27 @@ impl Panel {
                 .documented("Go to the selected source in Hex")
                 .disabled_if(!source, "No physical source selected"),
         );
-        keys.push(Binding::new(5, "Entry", Reset).documented("Open the RESET target in Code"));
-        keys.push(Binding::new(6, "Banks", Banks).documented("Browse physical PRG and CHR banks"));
-        keys.push(Binding::new(7, "Tiles", Tiles).documented("Preview CHR tiles"));
+        keys.push(Binding::new(5, "Entry", Reset).documented("Go to RESET in the current mode"));
+        if self.page != Page::Banks {
+            keys.push(
+                Binding::new(6, "Banks", Banks).documented("Browse physical PRG and CHR banks"),
+            );
+        }
+        if self.page != Page::Tiles {
+            keys.push(Binding::new(7, "Tiles", Tiles).documented("Preview CHR tiles"));
+        }
         keys.push(Binding::new(8, "Header", Header).documented("Return to the cartridge header"));
-        keys.push(Binding::new(9, "Assets", Resources).documented("Inspect declared resources"));
         if self.page == Page::Resources {
+            keys.push(
+                Binding::new(9, "Store", Store)
+                    .documented("Write the resource or decoded output to a new file")
+                    .disabled_if(!source || self.preview.is_empty(), "No resource to export"),
+            );
             keys.push(Binding::new(10, "Load", Load).documented("Load an explicit asset profile"));
+        } else {
+            keys.push(
+                Binding::new(9, "Assets", Resources).documented("Inspect declared resources"),
+            );
         }
         keys
     }
@@ -297,19 +395,25 @@ impl Panel {
             return None;
         }
         Some(match key.code {
+            KeyCode::Char('m' | 'M') if self.page == Page::Fields => Field(header::MIRROR),
+            KeyCode::Char('b' | 'B') if self.page == Page::Fields => Field(header::BATTERY),
+            KeyCode::Char('t' | 'T') if self.page == Page::Fields => Field(header::TIMING),
+            KeyCode::Tab | KeyCode::Char('=') if self.page == Page::Fields => EnterValue,
             KeyCode::Tab => match self.page {
+                Page::Header | Page::Flags | Page::Fields => return None,
                 Page::Banks => Tiles,
                 Page::Tiles => Resources,
                 Page::Resources => Banks,
             },
-            KeyCode::Char('d' | 'D') => Reset,
+            KeyCode::Char('d' | 'D') => DecodeReset,
             KeyCode::Char('t' | 'T') => Tiles,
             KeyCode::Char('r' | 'R') => Resources,
             KeyCode::Char('p' | 'P') => SelectBank(AddressDomain::PrgBank),
             KeyCode::Char('c' | 'C') => SelectBank(AddressDomain::ChrBank),
             KeyCode::Char('l' | 'L') if self.page == Page::Resources => Load,
-            KeyCode::Char('e' | 'E') if self.page != Page::Tiles => Edit,
-            KeyCode::Char('s' | 'S') if self.decoded_resource() => SaveDecoded,
+            KeyCode::Char('e' | 'E') if self.page == Page::Banks => Fields,
+            KeyCode::Char('e' | 'E') if self.page == Page::Resources => Edit,
+            KeyCode::Char('s' | 'S') if self.decoded_resource() => Store,
             KeyCode::Char('g' | 'G') => Source,
             KeyCode::Char('l' | 'L') if self.page == Page::Tiles => Plane(false),
             KeyCode::Char('h' | 'H') if self.page == Page::Tiles => Plane(true),
@@ -337,6 +441,11 @@ impl Panel {
 
     fn source(&self) -> Option<FileRange> {
         match self.page {
+            Page::Header | Page::Flags => None,
+            Page::Fields => Some(FileRange {
+                offset: FileOffset::new(header::byte(self.field_row) as u64),
+                len: 1,
+            }),
             Page::Banks => self.cartridge.bank_range(self.bank_domain, self.bank),
             Page::Tiles => self
                 .tile_cache
@@ -345,21 +454,34 @@ impl Panel {
         }
     }
 
-    fn source_byte(&self, attribute: bool) -> Result<FileOffset, Error> {
-        if self.page == Page::Resources
-            && self.cursor.focused
+    fn asset_index(&self, attribute: bool) -> Result<u64, Error> {
+        if self.cursor.focused
             && let Some(view) = self.resources.get(self.selected)
         {
             let (x, y) = (u64::from(self.cursor.x), u64::from(self.cursor.y));
-            let index = match view.kind() {
-                AssetKind::Nametable if attribute => 960 + (y / 4) * 8 + x / 4,
-                AssetKind::Nametable => y * 32 + x,
-                AssetKind::PointerTable { .. } if !attribute => self.cursor.index as u64 * 2,
-                AssetKind::Text { .. } if !attribute => self.cursor.index as u64 * 60,
-                AssetKind::RlePairs { .. } if !attribute => 0,
-                _ => return Err(Error::Unavailable("Select a nametable cell first")),
-            };
-            return view.byte_offset(index);
+            match view.kind() {
+                AssetKind::Nametable if attribute => return Ok(960 + (y / 4) * 8 + x / 4),
+                AssetKind::Nametable => return Ok(y * 32 + x),
+                AssetKind::PointerTable { .. } if !attribute => {
+                    return Ok(self.cursor.index as u64 * 2);
+                }
+                AssetKind::Text { .. } | AssetKind::Palette if !attribute => {
+                    return Ok(self.cursor.index as u64);
+                }
+                _ => {}
+            }
+        }
+        if attribute {
+            return Err(Error::Unavailable("Select a nametable cell first"));
+        }
+        Ok(0)
+    }
+
+    fn source_byte(&self, attribute: bool) -> Result<FileOffset, Error> {
+        if self.page == Page::Resources
+            && let Some(view) = self.resources.get(self.selected)
+        {
+            return view.byte_offset(self.asset_index(attribute)?);
         }
         if attribute {
             return Err(Error::Unavailable("Select a nametable cell first"));
@@ -380,6 +502,7 @@ impl Panel {
         &mut self,
         editor: &mut Editor<S>,
         code: KeyCode,
+        area_width: u16,
     ) -> Result<(), Error> {
         use KeyCode::*;
         let advance = |value: u64, count: u64| {
@@ -395,6 +518,10 @@ impl Panel {
             }
         };
         match self.page {
+            Page::Header | Page::Flags => {}
+            Page::Fields => {
+                self.field_row = advance(self.field_row as u64, header::ROWS as u64) as usize
+            }
             Page::Banks => {
                 if matches!(code, Left | Right) {
                     self.bank_domain = if code == Left {
@@ -407,7 +534,8 @@ impl Panel {
                     } else {
                         self.chr_bank
                     }
-                    .unwrap_or(0);
+                    .unwrap_or(0)
+                    .min(self.bank_count().saturating_sub(1));
                 } else {
                     self.bank = advance(self.bank, self.bank_count());
                 }
@@ -432,17 +560,32 @@ impl Panel {
                     advance(self.cursor.index as u64, self.pointers.len() as u64) as usize;
             }
             Page::Resources
-                if self.decoded_resource()
-                    || self
-                        .resources
-                        .get(self.selected)
-                        .is_some_and(|v| matches!(v.kind(), AssetKind::Text { .. })) =>
+                if self.resources.get(self.selected).is_some_and(|v| {
+                    matches!(
+                        v.kind(),
+                        AssetKind::Text { .. } | AssetKind::Palette | AssetKind::RlePairs { .. }
+                    )
+                }) =>
             {
-                let width = if self.decoded_resource() { 16 } else { 60 };
-                self.cursor.index = advance(
-                    self.cursor.index as u64,
-                    self.preview.len().div_ceil(width) as u64,
-                ) as usize;
+                // Inset surface, border and inner margin take four cells on each side.
+                let kind = self.resources[self.selected].kind();
+                let width = resource_stride(kind, area_width.saturating_sub(8));
+                let idx = self.cursor.index;
+                let last = self.preview.len().saturating_sub(1);
+                self.cursor.index = match code {
+                    Left if !self.decoded_resource() => idx.saturating_sub(1),
+                    Right if !self.decoded_resource() => idx.saturating_add(1),
+                    Char('[') if self.decoded_resource() => idx.saturating_sub(width),
+                    Char(']') if self.decoded_resource() => idx.saturating_add(width),
+                    Up => idx.saturating_sub(width),
+                    Down => idx.saturating_add(width),
+                    PageUp => idx.saturating_sub(width * 8),
+                    PageDown => idx.saturating_add(width * 8),
+                    Home => 0,
+                    End => last,
+                    _ => idx,
+                }
+                .min(last);
             }
             Page::Resources => match code {
                 Left => self.cursor.x = self.cursor.x.saturating_sub(1),
@@ -479,7 +622,7 @@ impl Panel {
         text: &str,
     ) -> Result<(), Error> {
         match kind {
-            Input::SaveDecoded => {
+            Input::Store => {
                 return Err(Error::Unavailable("Use the native file export prompt"));
             }
             Input::Profile => {
@@ -489,16 +632,19 @@ impl Panel {
                 self.selected = 0;
                 self.cursor = ResourceCursor::default();
                 self.refresh_views(editor)?;
-                self.message = format!("Loaded {} declared resources", self.resources.len());
             }
             Input::AssetByte => {
-                let (index, value) = text
-                    .split_once('=')
-                    .ok_or(Error::Unavailable("Use decimal index=HH"))?;
-                let index = index
-                    .trim()
-                    .parse::<u64>()
-                    .map_err(|_| Error::Unavailable("Invalid byte index"))?;
+                let (index, value) = if let Some((index, value)) = text.split_once('=') {
+                    (
+                        index
+                            .trim()
+                            .parse::<u64>()
+                            .map_err(|_| Error::Unavailable("Invalid byte index"))?,
+                        value,
+                    )
+                } else {
+                    (self.asset_index(false)?, text)
+                };
                 let value = u8::from_str_radix(value.trim().trim_start_matches("0x"), 16)
                     .map_err(|_| Error::Unavailable("Invalid hexadecimal byte"))?;
                 let view = self
@@ -511,30 +657,12 @@ impl Panel {
                     value,
                 )?));
             }
-            Input::Header => {
-                let (field, value) = text
-                    .split_once('=')
-                    .ok_or(Error::Unavailable("Use M=0/1, B=0/1 or T=0..3"))?;
-                let field = match field.trim().to_ascii_uppercase().as_str() {
-                    "M" => HeaderEditField::Mirroring,
-                    "B" => HeaderEditField::Battery,
-                    "T" => HeaderEditField::Timing,
-                    _ => {
-                        return Err(Error::Unavailable(
-                            "Unsupported header field. Layout changes are unavailable",
-                        ));
-                    }
-                };
-                let value = value
+            Input::Header(field) => {
+                let selected = text
                     .trim()
                     .parse::<u8>()
                     .map_err(|_| Error::Unavailable("Invalid header value"))?;
-                self.pending = Some(Pending::Header(HeaderEdit::preview(
-                    editor.document_mut(),
-                    &self.cartridge,
-                    field,
-                    value,
-                )?));
+                self.review_field(editor, header::Choice { field, selected })?;
             }
         }
         Ok(())
@@ -580,19 +708,60 @@ pub(super) fn structure_target(
 }
 
 impl<S: ByteSource> Ui<S> {
-    pub(super) fn open_nes_action(&mut self, action: Action) {
-        match Panel::new(&mut self.editor) {
+    pub(super) fn open_nes_action(&mut self, action: Action, header_note: usize) {
+        match Panel::new(&mut self.editor, header_note) {
             Ok(panel) => self.run_nes_action(panel, action),
             Err(error) => self.notice(error.to_string()),
         }
     }
 
+    pub(super) fn nes_mouse(&mut self, gesture: ListGesture) -> Option<UiAction> {
+        let code = match gesture {
+            ListGesture::Select(row) | ListGesture::Activate(row) => {
+                match self.dialog.as_mut()? {
+                    Dialog::Analysis(dialog) if dialog.page == AnalysisPage::Structures => {
+                        let image = self.editor.executable()?;
+                        if image.nes.is_none()
+                            || dialog.rows_stale(Some(image))
+                            || row >= image.records.len()
+                        {
+                            return None;
+                        }
+                        dialog.selected = row;
+                    }
+                    Dialog::Nes(panel) if panel.is_current(&self.editor) => {
+                        if !panel.select_row(&mut self.editor, row) {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                if matches!(gesture, ListGesture::Select(_)) {
+                    return Some(UiAction::Continue);
+                }
+                KeyCode::Enter
+            }
+            ListGesture::Scroll(true) => KeyCode::Down,
+            ListGesture::Scroll(false) => KeyCode::Up,
+            ListGesture::Close => KeyCode::Esc,
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+
     pub(super) fn nes_key(&mut self, mut panel: Panel, key: KeyEvent) -> UiAction {
         if !panel.is_current(&self.editor) {
             if key.code != KeyCode::Esc {
-                panel.message = "NES view is stale. Press Esc and reopen the header".into();
+                panel.alert = Some("NES view is stale. Press Esc and reopen the header".into());
                 panel.pending = None;
                 panel.input = None;
+                self.dialog = Some(Dialog::Nes(Box::new(panel)));
+            }
+            return UiAction::Continue;
+        }
+        if panel.alert.take().is_some() {
+            if panel.page == Page::Header {
+                self.run_nes_action(panel, Action::Header);
+            } else {
                 self.dialog = Some(Dialog::Nes(Box::new(panel)));
             }
             return UiAction::Continue;
@@ -602,31 +771,55 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         };
         panel.message.clear();
-        if let Some(result) = modal_keys::action(&panel.functions(), key) {
+        if matches!(panel.page, Page::Header | Page::Flags) {
+            self.run_nes_action(panel, Action::Header);
+            return UiAction::Continue;
+        }
+        if let Some(mut choice) = panel.choice.take() {
+            let last = (header::options(choice.field).len() - 1) as u8;
+            match key.code {
+                KeyCode::Esc => {}
+                KeyCode::Enter => {
+                    if let Err(error) = panel.review_field(&mut self.editor, choice) {
+                        panel.alert = Some(error.to_string());
+                    }
+                }
+                code => {
+                    choice.selected = match code {
+                        KeyCode::Home => 0,
+                        KeyCode::End => last,
+                        KeyCode::Up => choice.selected.saturating_sub(1),
+                        KeyCode::Down => (choice.selected + 1).min(last),
+                        _ => choice.selected,
+                    };
+                    panel.choice = Some(choice);
+                }
+            }
+        } else if let Some(result) = modal_keys::action(&panel.functions(), key) {
             match result {
                 Ok(action) => {
                     self.run_nes_action(panel, action);
                     return UiAction::Continue;
                 }
-                Err(message) => panel.message = message.into(),
+                Err(message) => panel.alert = Some(message.into()),
             }
         } else if let Some((kind, mut field)) = panel.input.take() {
             match key.code {
                 KeyCode::Esc => {}
-                KeyCode::Enter if matches!(kind, Input::SaveDecoded) => {
+                KeyCode::Enter if matches!(kind, Input::Store) => {
                     let path = std::path::PathBuf::from(field.text());
                     panel.input = Some((kind, field));
                     self.dialog = Some(Dialog::Nes(Box::new(panel)));
-                    return UiAction::SaveNesDecoded(path);
+                    return UiAction::SaveNesResource(path);
                 }
                 KeyCode::Enter => {
                     if let Err(error) = panel.finish_input(&mut self.editor, kind, &field.text()) {
-                        panel.message = error.to_string();
+                        panel.alert = Some(error.to_string());
                     }
                 }
                 _ => {
                     if let Err(error) = field.edit(key) {
-                        panel.message = error.into();
+                        panel.alert = Some(error.into());
                     }
                     panel.input = Some((kind, field));
                 }
@@ -645,23 +838,31 @@ impl<S: ByteSource> Ui<S> {
                             if let Err(error) = self.nes_hex(target) {
                                 self.notice(format!("NES edit staged. {error}"));
                             } else {
-                                self.notice("NES edit staged. F9 saves the pending bytes");
+                                self.notice("NES edit staged");
                             }
                             return UiAction::Continue;
                         }
                         Ok(false) => panel.message = "No byte changed".into(),
-                        Err(error) => panel.message = error.to_string(),
+                        Err(error) => panel.alert = Some(error.to_string()),
                     }
                 }
-                KeyCode::Esc => panel.message = "Edit review canceled".into(),
+                KeyCode::Esc => {}
                 _ => panel.pending = Some(pending),
             }
         } else if key.code == KeyCode::Esc || super::is_control_char(key, 'c') {
-            if panel.page != Page::Resources || !panel.cursor.focused {
+            if panel.page == Page::Resources && panel.cursor.focused {
+                panel.cursor = ResourceCursor::default();
+            } else if panel.page == Page::Tiles
+                && let Some(parent) = panel.tile_parent.take()
+            {
+                panel.page = parent;
+                if let Err(error) = panel.reload(&mut self.editor) {
+                    panel.alert = Some(error.to_string());
+                }
+            } else {
+                self.run_nes_action(panel, Action::Header);
                 return UiAction::Continue;
             }
-            panel.cursor.focused = false;
-            panel.cursor.graphic = false;
         } else if let Some(action) = panel.shortcut(key) {
             self.run_nes_action(panel, action);
             return UiAction::Continue;
@@ -674,7 +875,7 @@ impl<S: ByteSource> Ui<S> {
         match self.apply_nes_action(&mut panel, action) {
             Ok(true) => return,
             Ok(false) => {}
-            Err(error) => panel.message = error.to_string(),
+            Err(error) => panel.alert = Some(error.to_string()),
         }
         self.dialog = Some(Dialog::Nes(Box::new(panel)));
     }
@@ -685,8 +886,18 @@ impl<S: ByteSource> Ui<S> {
             Action::Help => {
                 panel.help = Some(Help::new(HelpTopic::Nes).with_bindings(&panel.functions()))
             }
+            Action::GoHeader => {
+                self.dispatch_checked(Command::GotoFileTarget(FileOffset::new(0)))?;
+                self.hex_unaligned = false;
+                self.show_hex_message = false;
+                self.top = 0;
+                return Ok(true);
+            }
             Action::Header => {
                 self.open_analysis(AnalysisPage::Overview);
+                if let Some(Dialog::Analysis(parent)) = &mut self.dialog {
+                    parent.selected = panel.header_note;
+                }
                 return Ok(true);
             }
             Action::Background => {
@@ -720,9 +931,15 @@ impl<S: ByteSource> Ui<S> {
                 panel.tile = u64::from(bg.spec.pattern_table) * 256 + u64::from(cell.tile);
                 panel.chr_bank = Some(bg.spec.chr_bank);
                 panel.tile_palette = bg.swatches(cell);
+                panel.tile_parent = Some(Page::Resources);
                 panel.page = Page::Tiles;
                 panel.reload(&mut self.editor)?;
             }
+            Action::Flags => panel.page = Page::Flags,
+            Action::Fields => panel.page = Page::Fields,
+            Action::Field(row) => panel.field_row = row,
+            Action::EnterValue => panel.choose_field(true)?,
+            Action::Edit if panel.page == Page::Fields => panel.choose_field(false)?,
             Action::Banks | Action::Tiles | Action::Resources => {
                 if panel.page == Page::Banks
                     && panel.bank_domain == AddressDomain::ChrBank
@@ -731,6 +948,8 @@ impl<S: ByteSource> Ui<S> {
                 {
                     panel.chr_bank = Some(panel.bank);
                 }
+                panel.tile_parent = (matches!(action, Action::Tiles) && panel.page == Page::Banks)
+                    .then_some(Page::Banks);
                 panel.page = match action {
                     Action::Banks => Page::Banks,
                     Action::Tiles => Page::Tiles,
@@ -739,7 +958,7 @@ impl<S: ByteSource> Ui<S> {
                 panel.reload(&mut self.editor)?;
             }
             Action::Edit => {
-                let kind = if panel.page == Page::Resources {
+                if panel.page == Page::Resources {
                     let view = panel
                         .resources
                         .get(panel.selected)
@@ -749,15 +968,32 @@ impl<S: ByteSource> Ui<S> {
                             "RLE edit unavailable without a qualified inverse",
                         ));
                     }
-                    Input::AssetByte
+                    let index = panel.asset_index(false)? as usize;
+                    let old = panel
+                        .preview
+                        .get(index)
+                        .ok_or(Error::Unavailable("No byte selected"))?;
+                    panel.input = Some((
+                        Input::AssetByte,
+                        TextField::extension_argument(&format!("{old:02X}")),
+                    ));
                 } else {
-                    Input::Header
-                };
-                panel.input = Some((kind, TextField::filter("")));
+                    panel.page = Page::Fields;
+                }
             }
             Action::Load => panel.input = Some((Input::Profile, TextField::path())),
-            Action::SaveDecoded => panel.input = Some((Input::SaveDecoded, TextField::path())),
-            Action::Reset | Action::Vector(_) => {
+            Action::Store => {
+                let resource = panel
+                    .resources
+                    .get(panel.selected)
+                    .filter(|_| !panel.preview.is_empty())
+                    .ok_or(Error::Unavailable("No resource to export"))?;
+                // Never let an untrusted profile name select a directory.
+                let name = format!("NES_{:08X}.bin", resource.source().offset.get());
+                let field = TextField::prefilled_path(&name).map_err(Error::Unavailable)?;
+                panel.input = Some((Input::Store, field));
+            }
+            Action::Reset | Action::DecodeReset | Action::Vector(_) => {
                 let index = if let Action::Vector(n) = action { n } else { 1 };
                 let vector = panel
                     .cartridge
@@ -771,7 +1007,10 @@ impl<S: ByteSource> Ui<S> {
                 ))?;
                 self.dispatch_checked(Command::GotoFileTarget(target))?;
                 self.editor.set_nes_cpu_window(vector.address);
-                self.dispatch_checked(Command::SetMode(ViewMode::Code))?;
+                if matches!(action, Action::DecodeReset) {
+                    self.dispatch_checked(Command::SetMode(ViewMode::Code))?;
+                }
+                self.hex_unaligned = self.editor.mode() == ViewMode::Hex;
                 self.top = target.get();
                 return Ok(true);
             }
@@ -784,7 +1023,9 @@ impl<S: ByteSource> Ui<S> {
                 let next = current.map_or(0, |bank| (bank + 1) % count.max(1));
                 panel.select_bank(&mut self.editor, domain, next)?;
             }
-            Action::Move(code) => panel.move_cursor(&mut self.editor, code)?,
+            Action::Move(code) => {
+                panel.move_cursor(&mut self.editor, code, self.viewport_area.width)?
+            }
             Action::Mark => {
                 let range = panel
                     .source()
@@ -834,6 +1075,9 @@ impl<S: ByteSource> Ui<S> {
 
     fn nes_follow(&mut self, panel: &mut Panel) -> Result<bool, Error> {
         match panel.page {
+            Page::Fields if header::field(panel.field_row, &panel.cartridge).is_some() => {
+                panel.choose_field(false)?;
+            }
             Page::Banks
                 if panel.bank_domain == AddressDomain::PrgBank
                     && panel.cartridge.profile == MapperProfile::Uxrom =>
@@ -845,6 +1089,7 @@ impl<S: ByteSource> Ui<S> {
                     panel.select_bank(&mut self.editor, panel.bank_domain, panel.bank)?;
                 }
                 panel.chr_bank = Some(panel.bank);
+                panel.tile_parent = Some(Page::Banks);
                 panel.page = Page::Tiles;
                 panel.tile = 0;
                 panel.reload(&mut self.editor)?;
@@ -857,6 +1102,7 @@ impl<S: ByteSource> Ui<S> {
                             AssetKind::Nametable
                                 | AssetKind::PointerTable { .. }
                                 | AssetKind::RlePairs { .. }
+                                | AssetKind::Palette
                                 | AssetKind::Text { .. }
                         )
                     }) =>
@@ -879,24 +1125,31 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl Ui<hiewbie::file::FileSource> {
-    pub(super) fn save_nes_decoded(&mut self, path: &std::path::Path) {
+    pub(super) fn save_nes_resource(&mut self, path: &std::path::Path) {
         let Some(Dialog::Nes(panel)) = &mut self.dialog else {
             return;
         };
-        if !matches!(panel.input, Some((Input::SaveDecoded, _))) || !panel.decoded_resource() {
+        if !matches!(panel.input, Some((Input::Store, _)))
+            || panel.resources.get(panel.selected).is_none()
+        {
             return;
         }
         if !panel.is_current(&self.editor) {
-            panel.message = "NES view is stale. Reopen the profile".into();
+            panel.alert = Some("NES view is stale. Reopen the profile".into());
             return;
         }
         // Never reinterpret decoded bytes as a source patch, or overwrite the open ROM.
         match hiewbie::file::write_new_file(self.editor.document().source(), path, &panel.preview) {
             Ok(()) => {
                 panel.input = None;
-                panel.message = format!("Exported {} decoded bytes", panel.preview.len());
+                let kind = if panel.decoded_resource() {
+                    "decoded"
+                } else {
+                    "raw"
+                };
+                panel.message = format!("Exported {} {kind} bytes", panel.preview.len());
             }
-            Err(error) => panel.message = super::escaped_text(&error.to_string()),
+            Err(error) => panel.alert = Some(super::escaped_text(&error.to_string())),
         }
     }
 }

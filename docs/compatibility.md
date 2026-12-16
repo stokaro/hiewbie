@@ -375,7 +375,10 @@ each capability requires independent fixtures and acceptance evidence.
 | FMT-010 | Other formats | Extension-driven expansion; no automatic parity claim | Proposed |
 
 The [NES cartridge workflow](nes-cartridges.md) is a bounded additive
-implementation under FMT-010. It does not change the HIEW 8.63 format matrix
+implementation under FMT-010. F8 opens the native header and F5 Entry
+preserves the current mode. Enter in Hex decodes the selected byte in the
+ordinary editor, as recorded in [NES-01](ux-deviations.md#nes-01).
+This does not change the HIEW 8.63 format matrix
 or imply that arbitrary mapper and game-specific resources are supported. Its
 in-tree 2A03 decoder covers official NMOS opcodes through qualified CPU-to-PRG
 mappings in the ordinary Code view and headless report; unofficial opcodes,

@@ -1881,10 +1881,7 @@ const REFERENCE_RESULTS: &[Entry] = &[
 
 const NES_CARTRIDGE: &[Entry] = &[
     key("Up / Down", "Read each diagnostic on the cartridge header"),
-    key(
-        "1 / 2 / 3",
-        "Open NMI, RESET or IRQ in Code from the header or banks",
-    ),
+    key("1 / 2 / 3", "Follow NMI, RESET or IRQ in the current mode"),
     key(
         "P / C",
         "Select the next UxROM PRG or CNROM CHR inspection bank",
@@ -1914,8 +1911,17 @@ const NES_CARTRIDGE: &[Entry] = &[
         "F7 in a map",
         "Open the selected tile with its background palette",
     ),
-    key("F2", "Mark the bank, tile or encoded asset for Write Block"),
-    key("F3 on RLE", "Export decoded bytes to a new file"),
+    key(
+        "M / B / T",
+        "Select mirroring, battery or NES 2.0 timing in Edit",
+    ),
+    key(
+        "Tab in Edit",
+        "Enter a numeric value for the selected field",
+    ),
+    key("D", "Go directly to RESET in the main Code view"),
+    key("R in Dir", "Open the record's source bytes in Hex"),
+    key("F9 in Assets", "Store raw or decoded bytes in a new file"),
     key(
         "Escape",
         "Cancel a review, leave a table or close the dialog",

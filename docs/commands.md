@@ -3712,9 +3712,11 @@ compares the open file with another one and lists the differences.
 ### Opening a format
 
 For an [NES or Famicom cartridge](nes-cartridges.md), choose F4, F2 for
-Hex, then F8 for the native header. F5 there opens RESET in the ordinary
-Code view. F6 selects banks, F7 browses CHR tiles and F9 opens profile
-assets. The optional [NES index](../plugins/nes-cartridge/README.md)
+Hex, then F8 for the native header. F5 follows RESET in the current mode.
+In Hex, press Enter to decode the same bytes in the editor. Home places the
+selected instruction at the top. F2 shows flags, F3 opens the field editor,
+F4 goes to the header bytes and F6 selects banks. F7 browses CHR tiles,
+F9 or F12 opens profile assets and F10 lists the cartridge records. The optional [NES index](../plugins/nes-cartridge/README.md)
 appears under F1, / after installation. Commands with a format condition
 check the current document signature when you open the list and again
 when you invoke the command.

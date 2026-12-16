@@ -3995,6 +3995,30 @@ fn nes_index_matches_logical_bytes_at_open_and_dispatch_without_shadowing_f8() {
     assert!(result.contains("Mapper 0  NROM"), "{result}");
     assert!(result.contains("00000010 CPU $8000"));
     assert!(!result.contains("00000010 00000010"));
+    assert!(!result.contains("Esc returns"), "{result}");
+    for (width, height) in [(80, 25), (100, 35)] {
+        let grid = screen_cells(&mut cart, width, height);
+        let x = (width - 76) / 2 + 4;
+        assert_eq!(grid[(x - 2, 3)].symbol(), "╔");
+        assert_eq!(grid[(x - 2, 3)].bg, Color::Cyan);
+        assert_eq!(
+            (grid[(x, 6)].fg, grid[(x, 6)].bg),
+            (Color::White, Color::Black)
+        );
+        assert_eq!(
+            (grid[(x, 7)].fg, grid[(x, 7)].bg),
+            (Color::Blue, Color::Cyan)
+        );
+    }
+    key(&mut cart, KeyCode::Home);
+    let summary = screen(&mut cart, 80, 25);
+    assert!(!summary.contains("Enter goes to the address"), "{summary}");
+    key(&mut cart, KeyCode::Down);
+    key(&mut cart, KeyCode::Down);
+    key(&mut cart, KeyCode::Enter);
+    assert!(cart.dialog.is_none());
+    assert_eq!(cart.editor.mode(), ViewMode::Hex);
+    assert_eq!(cart.editor.cursor().get(), 0x10);
     let mut unrelated = installed(b"ordinary file");
     index_command(&mut unrelated, "extension.nes-cartridge.inspect");
     assert!(!unrelated.run_pending_extension());
