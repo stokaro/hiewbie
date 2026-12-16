@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "9a7dfef073e4c87ae770e81e70edc9f493a9514a",
+  "source_commit": "4e27867227021daee6998384e058b953f6c2cd6f",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,7 +12,7 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "67d7ffa2e2a470ea5e88926a23c5797e58c2e1ddffb9bb1f771061a9cd2687b1"
+      "hiewbie": "6838baa2c409a236619197e29e01ce88609944c7d49a0fefccd5114fc9bad354"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -2155,7 +2155,7 @@
     {
       "id": "svd-keyhelp",
       "plugin": "keyhelp",
-      "status": "failed",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -2172,32 +2172,32 @@
         {
           "stage": 3,
           "name": "loaded by the backend",
-          "status": "failed",
-          "detail": "hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false"
+          "status": "passed",
+          "detail": "loaded"
         },
         {
           "stage": 4,
           "name": "HEM initialization finished",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "Hiew Keyboard Helper 0.00"
         },
         {
           "stage": 5,
           "name": "offered where the interface offers it",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
         },
         {
           "stage": 6,
           "name": "an operation ran",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "result 0"
         },
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "not_run",
-          "detail": "an earlier stage stopped it"
+          "status": "passed",
+          "detail": "module returned without an error; Ctrl+Backspace reaches the editor's console"
         }
       ],
       "scenarios": [
@@ -2210,14 +2210,31 @@
             "2"
           ],
           "input": "data.bin",
-          "exit_code": 1,
-          "result": null,
-          "error": "hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false",
-          "exchanges": [],
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "Choose Key",
+              "answer": "2"
+            }
+          ],
           "set_offset": null,
           "file_changed": null,
           "files": [],
-          "checks": []
+          "checks": [
+            {
+              "name": "module returned without an error",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "Ctrl+Backspace reaches the editor's console",
+              "passed": true,
+              "detail": "keys ['08 down 0008']"
+            }
+          ]
         }
       ]
     },
@@ -2440,7 +2457,7 @@
     {
       "id": "taviso-hiewkey",
       "plugin": "keyhelp",
-      "status": "blocked",
+      "status": "passed",
       "stages": [
         {
           "stage": 1,
@@ -2481,8 +2498,8 @@
         {
           "stage": 7,
           "name": "its result was verified",
-          "status": "blocked",
-          "detail": "Ctrl+Backspace reaches the editor's console: not observable: this backend has no console input to read back"
+          "status": "passed",
+          "detail": "module returned without an error; Ctrl+Backspace reaches the editor's console"
         }
       ],
       "scenarios": [
@@ -2516,8 +2533,8 @@
             },
             {
               "name": "Ctrl+Backspace reaches the editor's console",
-              "passed": null,
-              "detail": "not observable: this backend has no console input to read back"
+              "passed": true,
+              "detail": "keys ['08 down 0008']"
             }
           ]
         }
