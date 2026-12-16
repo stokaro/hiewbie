@@ -154,7 +154,7 @@ pub(super) fn encode(
         let info = code.op_code();
         if !info.is_instruction()
             || !info.is_available_in_mode(bitness)
-            || !supported_family(code, info, bitness)
+            || !supported_family(code, info)
         {
             continue;
         }
@@ -321,7 +321,7 @@ fn nop_encodings(bitness: u32, ip: u64) -> Result<Vec<Vec<u8>>, AssemblyError> {
     Ok(choices)
 }
 
-fn supported_family(code: Code, info: &OpCodeInfo, bitness: u32) -> bool {
+fn supported_family(code: Code, info: &OpCodeInfo) -> bool {
     use CpuidFeature::*;
     let features = code.cpuid_features();
     match info.encoding() {
@@ -365,7 +365,9 @@ fn supported_family(code: Code, info: &OpCodeInfo, bitness: u32) -> bool {
             )
         }),
         EncodingKind::VEX => {
-            bitness != 16 && matches!(features, [AVX] | [FMA] | [AES, AVX] | [PCLMULQDQ, AVX])
+            // The 16-bit text assembler accepts VEX even though the listing
+            // decodes C4 and C5 as legacy opcodes. Keep the two policies separate.
+            matches!(features, [AVX] | [FMA] | [AES, AVX] | [PCLMULQDQ, AVX])
         }
         _ => false,
     }

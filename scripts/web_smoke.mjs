@@ -5707,6 +5707,79 @@ try {
     await poll("discarded reviewed patch", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
 
+    const literalFixture = join(directory, "asm-x86-literal.bin");
+    const literalOriginal = Buffer.from("B800000000CC", "hex");
+    await writeFile(literalFixture, literalOriginal);
+    await selectFile("#file", literalFixture);
+    await poll("the quoted immediate fixture", async () => (await text("#filename")) === "asm-x86-literal.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the quoted immediate transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await clickLabel("F2 Asm");
+    for (const [source, reason] of [
+        ['mov eax,"ABCDEFGHI"', "Quoted immediate exceeds eight bytes"],
+        ["mov eax,2*3", "Invalid numeric operand or symbol"],
+        ["mov [eax],1", "Specify the memory operand size"],
+        ["mov eax,@TEST", "Unresolved or ambiguous symbol: TEST"],
+    ]) {
+        await submit(source);
+        await poll("the diagnostic for " + source, async () =>
+            (await text('#dialog-form [role="alert"]')).includes(reason));
+        assert(!(await text("#position")).includes("EDITMODE *"));
+        await clickFormButton("Edit instruction");
+        await poll("the rejected x86 source", () => evaluate('document.querySelector("#dialog-form input")?.value === ' + JSON.stringify(source)));
+    }
+    await submit('mov eax,"sign"');
+    await poll("the reversed ASCII bytes in the little-endian operand", async () =>
+        (await text(".assembly-comparison")) === "Before\nB8 00 00 00 00\nAfter\nB8 6E 67 69 73");
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000005");
+    await key("z", true);
+    await poll("undo of the quoted immediate", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo of the quoted immediate", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("asm-x86-literal.bin.patched", literalOriginal.length), Buffer.from("B86E676973CC", "hex"));
+    assert.deepEqual(await readFile(literalFixture), literalOriginal);
+    await discardEdits();
+    await poll("discarded literal patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium checked x86 expression errors, quoted immediate bytes, undo, redo and the patched copy.");
+
+    for (const [modeName, before, source, after] of [
+        ["x86-16", "8B 86 00 00", "vaddps xmm1,xmm2,xmm3", "C5 E8 58 CB"],
+        ["x86-32", "B0 00", "jnae 10", "72 0E"],
+        ["x86-32", "B0 00", "loopnz 10", "E0 0E"],
+        ["x86-32", "B0 00", "sal eax,1", "D1 F0"],
+        ["x86-32", "83 C0 00", "setpo al", "0F 9B C0"],
+        ["x86-64", "83 C0 00", "cmovng eax,ebx", "0F 4E C3"],
+    ]) {
+        const name = "asm-" + source.split(" ")[0] + ".bin";
+        const path = join(directory, name);
+        const original = Buffer.from(before.replaceAll(" ", "") + "CC", "hex");
+        await writeFile(path, original);
+        await selectFile("#file", path);
+        await poll("the " + name + " fixture", async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", JSON.stringify({mode: modeName}));
+        await mode("Decode");
+        await key("F3");
+        await poll("start " + source, async () => (await text("#position")).includes("EDITMODE"));
+        await clickLabel("F2 Asm");
+        await submit(source);
+        await poll("the preview for " + source, async () =>
+            (await text(".assembly-comparison")) === "Before\n" + before + "\nAfter\n" + after);
+        await clickFormButton("Apply");
+        await waitPosition((original.length - 1).toString(16).padStart(16, "0"));
+        await key("z", true);
+        await poll("undo " + source, async () => !(await text("#position")).includes("EDITMODE *"));
+        await discardEdits();
+        await poll("leave " + source, async () => !(await text("#position")).includes("EDITMODE"));
+        assert.deepEqual(await readFile(path), original);
+    }
+    console.log("PASS: Chromium assembled x86 aliases and VEX at address zero in the selected mode.");
+
     const relativeFixture = join(directory, "asm-rip.bin");
     const relativeOriginal = Buffer.from("8B05FCFFFFFFC4E1E8580DF8FFFFFF8B8300000000CC", "hex");
     await writeFile(relativeFixture, relativeOriginal);

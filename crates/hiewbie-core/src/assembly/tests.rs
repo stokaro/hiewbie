@@ -51,14 +51,216 @@ fn bytes(text: &str) -> Vec<u8> {
 }
 
 #[test]
+fn h20_x86_quotes_pack_the_first_byte_as_the_most_significant_digit() {
+    for (mode, source, expected) in [
+        (X86_16, r#"mov ax,"AB""#, "B8 42 41"),
+        (X86_16, r#"mov ax,[bx+"AB"]"#, "8B 87 42 41"),
+        (X86_32, r#"mov eax,"sign""#, "B8 6E 67 69 73"),
+        (X86_32, r#"mov eax,"""#, "B8 00 00 00 00"),
+        (X86_32, r#"mov eax,"ABC""#, "B8 43 42 41 00"),
+        (X86_32, r#"mov eax,"AB"+1"#, "B8 43 41 00 00"),
+        (X86_32, r#"mov eax,"A,+;" ; note"#, "B8 3B 2B 2C 41"),
+        (X86_32, "mov eax,'sign'", "B8 73 69 67 6E"),
+        (
+            X86_64,
+            r#"mov rax,"ABCDEFGH""#,
+            "48 B8 48 47 46 45 44 43 42 41",
+        ),
+        (X86_64, r#"mov eax,"AB"-1"#, "B8 41 41 00 00"),
+    ] {
+        assert_eq!(at(source, mode, 0).unwrap()[0], bytes(expected), "{source}");
+    }
+    for source in [r#"mov eax,"A""B""#, r#"mov eax,"AB"#, "mov eax,''"] {
+        assert_eq!(
+            at(source, X86_32, 0),
+            Err(AssemblyError::Syntax("Invalid quoted immediate"))
+        );
+    }
+    for source in [
+        r#"mov al,"AB""#,
+        r#"mov eax,"ABCDE""#,
+        r#"mov rax,"ABCDEFGHI""#,
+    ] {
+        assert!(
+            matches!(at(source, X86_64, 0), Err(AssemblyError::OutOfRange(_))),
+            "{source}"
+        );
+    }
+
+    // A64 rejects quotes before calling the shared expression parser.
+    for source in [r#"movz x1,"AB""#, "movz x1,'AB'", r#"movz x1,"""#] {
+        assert_eq!(
+            assemble(
+                source,
+                DecodeMode::Aarch64,
+                Endian::Little,
+                VirtualAddress::new(0),
+                |_| None
+            ),
+            Err(AssemblyError::Syntax(
+                "Expected one ASCII AArch64 instruction"
+            ))
+        );
+    }
+}
+
+#[test]
+fn h20_x86_constant_expressions_and_width_inference() {
+    for (source, expected) in [
+        ("mov eax,010", "B8 10 00 00 00"),
+        ("mov eax,10b", "B8 0B 01 00 00"),
+        ("mov eax,10d", "B8 0D 01 00 00"),
+        ("mov eax,0x10+10h-10t", "B8 16 00 00 00"),
+        ("mov eax,1-2", "B8 FF FF FF FF"),
+        ("mov [eax],cl", "88 08"),
+        (r#"mov ecx,[ebx+"*"]"#, "8B 4B 2A"),
+        ("mov d,[eax],1", "C7 00 01 00 00 00"),
+        ("mov eax,[ebx][ecx]*2[4]", "8B 44 4B 04"),
+    ] {
+        assert_eq!(
+            at(source, X86_32, 0).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+    for expression in [
+        "2*3", "1+2*3", "8/2", "11%5", "1<<3", "8>>1", "3&1", "1|2", "3^1", "~1", "(1+2)",
+        "1 shl 2",
+    ] {
+        assert_eq!(
+            at(&format!("mov eax,{expression}"), X86_32, 0),
+            Err(AssemblyError::Syntax("Invalid numeric operand or symbol")),
+            "{expression}"
+        );
+    }
+    for source in ["mov [eax],1", "inc [eax]"] {
+        assert_eq!(
+            at(source, X86_32, 0),
+            Err(AssemblyError::AmbiguousMemorySize)
+        );
+    }
+    assert_eq!(
+        at("mov eax,@TEST", X86_32, 0),
+        Err(AssemblyError::UnresolvedSymbol("TEST".into()))
+    );
+}
+
+#[test]
+fn h20_x86_aliases_and_command_select() {
+    for (name, opcode) in [
+        ("jnae", 0x72),
+        ("jnb", 0x73),
+        ("jna", 0x76),
+        ("jnbe", 0x77),
+        ("jpe", 0x7a),
+        ("jpo", 0x7b),
+        ("jnge", 0x7c),
+        ("jnl", 0x7d),
+        ("jng", 0x7e),
+        ("jnle", 0x7f),
+        ("loopz", 0xe1),
+        ("loopnz", 0xe0),
+    ] {
+        for mode in [X86_16, X86_32, X86_64] {
+            assert_eq!(
+                at(&format!("{name} 10"), mode, 0).unwrap()[0],
+                [opcode, 14],
+                "{name} {mode}"
+            );
+        }
+    }
+    for (source, expected) in [
+        ("sal eax,1", &["D1 F0", "C1 F0 01"][..]),
+        ("shl eax,1", &["D1 E0", "C1 E0 01"]),
+        ("setz al", &["0F 94 C0"]),
+        ("setnz cl", &["0F 95 C1"]),
+        ("setc al", &["0F 92 C0"]),
+        ("setnae al", &["0F 92 C0"]),
+        ("setpo al", &["0F 9B C0"]),
+        ("cmovz eax,ebx", &["0F 44 C3"]),
+        ("cmovnc eax,ebx", &["0F 43 C3"]),
+        ("cmovpe eax,ebx", &["0F 4A C3"]),
+        ("cmovng eax,ebx", &["0F 4E C3"]),
+        ("sal eax,cl", &["D3 F0"]),
+        ("mov eax,ebx", &["89 D8", "8B C3"]),
+        ("xchg eax,ebx", &["87 D8"]),
+        ("xchg ebx,eax", &["93", "87 C3"]),
+        ("jz 10", &["74 0E", "0F 84 0A 00 00 00"]),
+        (
+            "add eax,1",
+            &["83 C0 01", "05 01 00 00 00", "81 C0 01 00 00 00"],
+        ),
+        ("add eax,100", &["05 00 01 00 00", "81 C0 00 01 00 00"]),
+        (
+            r#"mov eax,"sign""#,
+            &["B8 6E 67 69 73", "C7 C0 6E 67 69 73"],
+        ),
+    ] {
+        assert_eq!(
+            at(source, X86_32, 0).unwrap(),
+            expected.iter().map(|s| bytes(s)).collect::<Vec<_>>(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn h20_x86_family_text_examples() {
+    for (source, expected) in [
+        ("mov al,1", "B0 01"),
+        ("jmps 10", "EB 0E"),
+        ("rep movsb", "F3 A4"),
+        ("cpuid", "0F A2"),
+        ("fadd st(0),st(1)", "D8 C1"),
+        ("paddb mm1,mm2", "0F FC CA"),
+        ("addps xmm1,xmm2", "0F 58 CA"),
+        ("addpd xmm1,xmm2", "66 0F 58 CA"),
+        ("addsubps xmm1,xmm2", "F2 0F D0 CA"),
+        ("pabsb xmm1,xmm2", "66 0F 38 1C CA"),
+        ("ptest xmm1,xmm2", "66 0F 38 17 CA"),
+        ("pcmpgtq xmm1,xmm2", "66 0F 38 37 CA"),
+        ("aesenc xmm1,xmm2", "66 0F 38 DC CA"),
+        ("pclmulqdq xmm1,xmm2,0", "66 0F 3A 44 CA 00"),
+        ("vaddps xmm1,xmm2,xmm3", "C5 E8 58 CB"),
+        ("vaddps ymm1,ymm2,ymm3", "C5 EC 58 CB"),
+        ("vaesenc xmm1,xmm2,xmm3", "C4 E2 69 DC CB"),
+        ("vpclmulqdq xmm1,xmm2,xmm3,11", "C4 E3 69 44 CB 11"),
+        ("vfmadd132ps xmm1,xmm2,xmm3", "C4 E2 69 98 CB"),
+    ] {
+        for mode in [X86_16, X86_32, X86_64] {
+            let forms = at(source, mode, 0).unwrap_or_else(|e| panic!("{source} {mode}: {e}"));
+            assert_eq!(forms[0], bytes(expected), "{source} {mode}");
+        }
+    }
+    for (mode, source, expected) in [
+        (X86_16, "vaddps xmm1,xmm2,[bx]", "C5 E8 58 0F"),
+        (X86_16, "vaddps xmm1,xmm2,[eax]", "67 C5 E8 58 08"),
+        (X86_16, "popcnt ax,cx", "F3 0F B8 C1"),
+        (X86_16, "jmp 1234:5678", "EA 78 56 34 12"),
+        (X86_32, "jmp 1234:5678", "EA 78 56 00 00 34 12"),
+        (X86_16, "xchg ax,bx", "87 D8"),
+        (X86_16, "xchg bx,ax", "93"),
+        (X86_32, "retn", "C3"),
+        (X86_32, "popcnt eax,ecx", "F3 0F B8 C1"),
+        (X86_64, "popcnt eax,ecx", "F3 0F B8 C1"),
+    ] {
+        assert_eq!(
+            at(source, mode, 0).unwrap()[0],
+            bytes(expected),
+            "{source} {mode}"
+        );
+    }
+}
+
+#[test]
 fn textual_forms_encode_independently_known_bytes() {
     for (mode, source, expected) in [
         (X86_16, "mov ax,10t", "B8 0A 00"),
         (X86_16, "mov bx,[bp+si-8]", "8B 5A F8"),
         (X86_16, "mov cx,[123+23-46h]", "8B 0E 00 01"),
         (X86_32, "mov eax,12345678", "B8 78 56 34 12"),
-        (X86_32, "MOV eax,\"sign\"", "B8 73 69 67 6E"),
-        (X86_32, "mov eax,\"a,+;\" ; comment", "B8 61 2C 2B 3B"),
+        (X86_32, "MOV eax,\"sign\"", "B8 6E 67 69 73"),
+        (X86_32, "mov eax,\"a,+;\" ; comment", "B8 3B 2B 2C 61"),
         (X86_32, "cmp eax,80", "3D 80 00 00 00"),
         (X86_32, "cmp eax,0FFFFFFFFh", "83 F8 FF"),
         (X86_32, "jmpf f,[eax]", "FF 28"),
@@ -107,6 +309,7 @@ fn sse_and_avx_comparison_aliases_encode_their_predicates() {
         (X86_16, false, 8),
         (X86_32, false, 8),
         (X86_64, false, 8),
+        (X86_16, true, 32),
         (X86_32, true, 32),
         (X86_64, true, 32),
     ] {
@@ -173,7 +376,10 @@ fn comparison_aliases_support_checked_memory_and_reject_an_extra_predicate() {
         at("cmpge_oqps xmm1,xmm2", X86_64, 0),
         Err(AssemblyError::UnknownMnemonic(_))
     ));
-    assert!(at("vcmpge_oqps xmm1,xmm2,xmm3", X86_16, 0).is_err());
+    assert_eq!(
+        at("vcmpge_oqps xmm1,xmm2,xmm3", X86_16, 0).unwrap()[0],
+        bytes("C5 E8 C2 CB 1D")
+    );
     assert!(at("lock vcmpge_oqps xmm1,xmm2,xmm3", X86_64, 0).is_err());
 }
 
@@ -374,8 +580,6 @@ fn avx_aes_and_carryless_multiply_use_the_128_bit_vex_profile() {
         assert!(at("vaesenc ymm1,ymm2,ymm3", mode, 0).is_err());
         assert!(at("vpclmulqdq ymm1,ymm2,ymm3,11", mode, 0).is_err());
     }
-    assert!(at("vaesenc xmm1,xmm2,xmm3", X86_16, 0).is_err());
-    assert!(at("vpclmulqdq xmm1,xmm2,xmm3,11", X86_16, 0).is_err());
 }
 
 #[test]
@@ -438,7 +642,7 @@ fn avx_lane_sources_accept_reference_comments_without_relaxing_instruction_synta
     }
     assert_eq!(
         at("mov eax,\"a;+b\" ; é", X86_32, 0).unwrap()[0],
-        bytes("B8 61 3B 2B 62")
+        bytes("B8 62 2B 3B 61")
     );
 }
 
@@ -476,7 +680,6 @@ fn fma3_encodes_the_witnessed_register_and_memory_forms() {
     assert_eq!(cases, 402);
     assert_eq!(display_cases, 396);
     for (mode, source) in [
-        (X86_16, "vfmadd132ps xmm1,xmm2,xmm3"),
         (X86_64, "vfmadd132ps zmm1,zmm2,zmm3"),
         (X86_64, "vfmaddps ymm1,ymm2,ymm3,ymm4"),
     ] {
@@ -587,7 +790,7 @@ fn malformed_and_unsupported_sources_return_specific_errors() {
         Err(AssemblyError::UnsupportedForm(_))
     ));
     assert!(matches!(
-        at("vaddps xmm1,xmm2,xmm3", X86_16, 0),
+        at("vaddps xmm8,xmm2,xmm3", X86_16, 0),
         Err(AssemblyError::UnsupportedForm(_))
     ));
     assert!(matches!(

@@ -69,17 +69,15 @@ pub(super) fn parse(
         _ => (Prefix::None, word, rest),
     };
     let spelling = name.to_ascii_lowercase();
+    let condition = condition_alias(&spelling);
     let (canonical, branch_form) = match spelling.as_str() {
         "jmps" => ("jmp", BranchForm::Short),
         "jmpf" => ("jmp", BranchForm::FarMemory),
         "callf" => ("call", BranchForm::FarMemory),
-        "jz" => ("je", BranchForm::Any),
-        "jnz" => ("jne", BranchForm::Any),
-        "jc" => ("jb", BranchForm::Any),
-        "jnc" => ("jae", BranchForm::Any),
-        "sal" => ("shl", BranchForm::Any),
+        "loopz" => ("loope", BranchForm::Any),
+        "loopnz" => ("loopne", BranchForm::Any),
         "retn" => ("ret", BranchForm::Any),
-        _ => (name, BranchForm::Any),
+        _ => (condition.as_deref().unwrap_or(name), BranchForm::Any),
     };
     if name.is_empty() {
         return Err(AssemblyError::Syntax("Enter an instruction mnemonic"));
@@ -150,6 +148,28 @@ pub(super) fn parse(
         operands,
         comparison_predicate_mask: comparison.map(|alias| alias.predicate_mask),
     })
+}
+
+fn condition_alias(name: &str) -> Option<String> {
+    let prefix = ["j", "cmov", "set"]
+        .into_iter()
+        .find(|p| name.starts_with(p))?;
+    let condition = match &name[prefix.len()..] {
+        "c" | "nae" => "b",
+        "nc" | "nb" => "ae",
+        "z" => "e",
+        "nz" => "ne",
+        "na" => "be",
+        "nbe" => "a",
+        "pe" => "p",
+        "po" => "np",
+        "nge" => "l",
+        "nl" => "ge",
+        "ng" => "le",
+        "nle" => "g",
+        _ => return None,
+    };
+    Some(format!("{prefix}{condition}"))
 }
 
 fn comparison_alias(name: &str) -> Option<ComparisonAlias> {
@@ -298,7 +318,9 @@ fn parse_memory(
         segment,
     };
     for (subtract, term) in terms(body)? {
-        let scaled = term.split_once('*');
+        let scaled = outside_quotes(term, b"*")
+            .next()
+            .map(|pos| (&term[..pos], &term[pos + 1..]));
         if let Some((index, scale)) = scaled {
             if subtract || memory.index != Register::None {
                 return Err(AssemblyError::Syntax("Unexpected scaled index"));
@@ -420,9 +442,12 @@ fn atom(
     resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<i128, AssemblyError> {
     if let Some(quote) = term.chars().next().filter(|ch| matches!(ch, '\'' | '"')) {
+        // In HIEW the first double-quoted byte is the most significant.
+        // Single quotes retain source byte order. A64 rejects both before parsing.
+        let high_first = quote == '"';
         let body = term[1..]
             .strip_suffix(quote)
-            .filter(|body| !body.is_empty() && !body.contains(quote))
+            .filter(|body| (high_first || !body.is_empty()) && !body.contains(quote))
             .ok_or(AssemblyError::Syntax("Invalid quoted immediate"))?;
         let mut bytes = [0; 8];
         let dest = bytes
@@ -431,6 +456,9 @@ fn atom(
                 "Quoted immediate exceeds eight bytes",
             ))?;
         dest.copy_from_slice(body.as_bytes());
+        if high_first {
+            dest.reverse();
+        }
         return Ok(i128::from(u64::from_le_bytes(bytes)));
     }
     if let Some((high, low)) = term.split_once('`') {
