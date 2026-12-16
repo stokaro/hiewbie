@@ -40,9 +40,9 @@ REPLAY_MARKERS = {
         "use required no application network service."
     ),
     "legacy_hem": (
-        "PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock in the dedicated portable "
-        "worker, applied exact reference bytes through one review, and preserved one Undo/Redo "
-        "transaction and both source files."
+        "PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort "
+        "module in the dedicated portable worker, applied exact reference bytes through review, "
+        "and preserved Undo/Redo transactions and all source files."
     ),
 }
 
