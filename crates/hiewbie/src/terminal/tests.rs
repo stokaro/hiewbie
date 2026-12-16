@@ -19,8 +19,6 @@ mod macho_signature;
 #[path = "../../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 
-#[path = "edit_boundary_tests.rs"]
-mod edit_boundaries;
 #[path = "header_reference_tests.rs"]
 mod header_reference;
 #[path = "logical_section_tests.rs"]
@@ -41,6 +39,8 @@ mod dyld;
 #[allow(dead_code)]
 mod nes_images;
 
+#[path = "edit_boundary_tests.rs"]
+mod edit_boundaries;
 #[path = "nes_tests.rs"]
 mod nes_tests;
 
