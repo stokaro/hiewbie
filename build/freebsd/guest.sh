@@ -80,17 +80,29 @@ if [ "${1-}" = prepare ]; then
     # Record what replacement then does to one the user cannot see.
     hidden=$HIEWBIE_FREEBSD_POSIX_FIXTURE/hidden
     mkdir "$hidden"
-    printf original >"$hidden/source.bin"
+    for file in source keep control; do
+        printf original >"$hidden/$file.bin"
+    done
     setextattr system hiewbie.system-policy opaque "$hidden/source.bin"
+    setextattr user hiewbie.visible retained "$hidden/source.bin"
+    setextattr system hiewbie.system-policy opaque "$hidden/keep.bin"
     chown -R nobody "$hidden"
+    getextattr system hiewbie.system-policy "$hidden/source.bin" >/dev/null
+    protected=$(getextattr system hiewbie.system-policy "$hidden/keep.bin")
+    visible=$(getextattr user hiewbie.visible "$hidden/source.bin")
     HIEWBIE_FREEBSD_HIDDEN_ATTRIBUTE=$hidden/source.bin SHELL=/bin/sh su -m nobody -c \
         'exec /mnt/persistence-tests --ignored --exact freebsd_metadata::an_unprivileged_save_cannot_see_system_attributes'
+    test "$(cat "$hidden/keep.bin")" = original
+    test "$(cat "$hidden/separate.bin")" = Original
+    test "$(getextattr system hiewbie.system-policy "$hidden/keep.bin")" = "$protected"
+    test "$(cat "$hidden/control.bin")" = Original
     test "$(cat "$hidden/source.bin")" = Original
+    test "$(getextattr user hiewbie.visible "$hidden/source.bin")" = "$visible"
     if getextattr -q system hiewbie.system-policy "$hidden/source.bin" >/dev/null 2>&1; then
         echo "The unprivileged replacement kept a system attribute it cannot list" >&2
         exit 1
     fi
-    printf '%s\n' HIEWBIE_HIDDEN_SYSTEM_ATTRIBUTE=lost
+    printf '%s\n' HIEWBIE_HIDDEN_SYSTEM_ATTRIBUTE=lost HIEWBIE_HIDDEN_COPY=preserved HIEWBIE_VISIBLE_ATTRIBUTE=preserved
     rm -rf -- "$hidden"
     # `su -m` preserves the caller's environment. Give the unprivileged
     # qualification process writable, task-owned configuration roots instead

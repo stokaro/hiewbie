@@ -456,6 +456,15 @@ transaction open. Escape cancels the prompt or the save before publication
 starts. Open the resulting file
 to work from its saved bytes. This is an additive hiewbie command.
 
+On FreeBSD an ordinary account may be unable to see system extended
+attributes. On Windows an account without audit access cannot check per-file
+audit entries or their protection flag. **F9 can lose this hidden metadata**
+when it replaces the file, even if the command succeeds. If the original
+must keep these settings, use Alt+S with a new name before F9. The copy
+contains the edited bytes. The original keeps its metadata. Neither a clean
+control file nor the lack of an edit warning proves the metadata was visible.
+Edit Help and `--capabilities` describe this limitation on the affected hosts.
+
 A path conflict can be recovered when the open source object still matches its
 original fingerprint. The command refuses an existing output and an unverifiable
 original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the

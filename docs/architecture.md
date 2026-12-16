@@ -1157,7 +1157,10 @@ claimed only by activation of the prepared link. Reload reopens the retained
 original `File`; a page refresh deliberately discards the in-memory session set.
 
 Browser F9 materializes the current `PatchPlan` as a Blob assembled from checked
-source slices and bounded replacement chunks. The worker promotes that Blob to
+source slices and bounded replacement chunks. The worker checks both the Blob
+length against the plan and the new File length against that Blob before
+changing the source. Cancellation or failure leaves the prior source and the
+transaction available for retry. The worker promotes the checked File to
 its new source and calls the core save-completion boundary, which rebases the
 document, clears the edit transaction, and preserves the current view. This does
 not mutate or download the user-selected `File`. The worker therefore retains a

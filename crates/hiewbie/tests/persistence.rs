@@ -879,11 +879,24 @@ mod windows {
             assert!(expected.starts_with(if protected { "True\n1\n" } else { "False\n1\n" }));
             let mut document = Document::new(FileSource::open(&path).unwrap());
             document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let modified = fs::metadata(&path).unwrap().modified().unwrap();
+            let output = directory.path().join("separate.bin");
+            let copy = stage_copy(&mut document, &output);
+            assert!(matches!(
+                copy.commit(&document).unwrap(),
+                SaveCommit::Copy(_)
+            ));
+            assert_eq!(fs::read(&output).unwrap(), b"Original");
+            assert_eq!(fs::read(&path).unwrap(), b"original");
+            assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+            assert_eq!(audit_details(&path), expected);
+            assert!(document.is_dirty());
+
             let replacement = save_document(&mut document).unwrap();
             document.rebase(replacement);
             assert_eq!(fs::read(&path).unwrap(), b"Original");
             assert_eq!(audit_details(&path), expected);
-            assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+            assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
         }
     }
 
@@ -1936,22 +1949,42 @@ mod freebsd_metadata {
     #[test]
     #[ignore = "requires a root-prepared file with a system attribute and an unprivileged user"]
     fn an_unprivileged_save_cannot_see_system_attributes() {
-        // The guest script prepares this file as root and checks the system
-        // attribute after this unprivileged save.
+        // A privileged observer checks the hidden and visible attributes
+        // before and after the ordinary user's save and separate copy.
         let path = std::env::var_os("HIEWBIE_FREEBSD_HIDDEN_ATTRIBUTE")
             .expect("missing hidden system attribute fixture");
-        let path = Path::new(&path);
-        let file = fs::File::open(path).unwrap();
-        assert_eq!(xattr::system_names(file.as_fd(), 4096).unwrap(), None);
-        drop(file);
-        let original = fs::metadata(path).unwrap();
-        let mut document = Document::new(FileSource::open(path).unwrap());
-        document.overwrite(FileOffset::new(0), b"O").unwrap();
-        let replacement = save_document(&mut document).unwrap();
-        document.rebase(replacement);
-        assert_eq!(fs::read(path).unwrap(), b"Original");
-        assert_ne!(fs::metadata(path).unwrap().ino(), original.ino());
-        assert!(!document.is_dirty());
+        let source = Path::new(&path);
+        let control = source.with_file_name("control.bin");
+        let keep = source.with_file_name("keep.bin");
+        for path in [source, &control, &keep] {
+            let file = fs::File::open(path).unwrap();
+            assert_eq!(xattr::system_names(file.as_fd(), 4096).unwrap(), None);
+            let original = file.metadata().unwrap();
+            drop(file);
+            let mut document = Document::new(FileSource::open(path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            if path == keep {
+                let output = path.with_file_name("separate.bin");
+                let job = stage_copy(&mut document, &output);
+                assert!(matches!(
+                    job.commit(&document).unwrap(),
+                    SaveCommit::Copy(_)
+                ));
+                assert_eq!(fs::read(output).unwrap(), b"Original");
+                assert_eq!(fs::read(path).unwrap(), b"original");
+                let after = fs::metadata(path).unwrap();
+                assert_eq!(after.ino(), original.ino());
+                assert_eq!(after.modified().unwrap(), original.modified().unwrap());
+                assert!(document.is_dirty());
+                assert!(document.undo().unwrap());
+            } else {
+                let replacement = save_document(&mut document).unwrap();
+                document.rebase(replacement);
+                assert_eq!(fs::read(path).unwrap(), b"Original");
+                assert_ne!(fs::metadata(path).unwrap().ino(), original.ino());
+            }
+            assert!(!document.is_dirty());
+        }
     }
 
     fn exercise_acl(directory: &Path, entry: &[&str], inherit: &[&str]) {
