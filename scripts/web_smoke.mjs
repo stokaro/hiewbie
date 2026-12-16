@@ -2023,6 +2023,67 @@ try {
     await waitStatus("Match at 0000000000000003");
     assert.equal(await text("#viewport .search"), "🙂");
 
+    const widthFixture = join(directory, "ширина-界.bin");
+    const widthInput = Buffer.from("e\u0301界🙂\tZ\r\n" + "a\n".repeat(1500));
+    await writeFile(widthFixture, widthInput);
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message?.kind === "open" && message.file?.name === "ширина-界.bin") {
+                this.addEventListener("message", ({ data }) => {
+                    if (data.kind === "frame") globalThis.widthFrameForTest = data;
+                });
+                Worker.prototype.postMessage = post;
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
+    await selectFile("#file", widthFixture);
+    await mode("Text");
+    await configureText({ encoding: "utf8" });
+    await goto("2");
+    const widthRow = () => evaluate(`(() => {
+        const cells = [...document.querySelector("#viewport .row").children].slice(1);
+        const unit = cells[0].getBoundingClientRect().width;
+        return cells.map((cell) => [cell.textContent, Math.round(cell.getBoundingClientRect().width / unit)]);
+    })()`);
+    let widthFrame = await waitRenderedViewport("widthFrameForTest", null, "the Unicode row");
+    for (const [width, height] of [[680, 400], [1120, 720]]) {
+        await resizePage(width, height);
+        widthFrame = await waitRenderedViewport("widthFrameForTest", widthFrame, "the resized Unicode row");
+        assert.deepEqual(await widthRow(), [["e\u0301", 1], ["界", 2], ["🙂", 2], [" ", 1], [" ", 1], [" ", 1], ["Z", 1]]);
+        assert.equal(await text("#viewport .selected"), "e\u0301");
+        await waitPosition("0000000000000002");
+    }
+    const widePoint = await evaluate(`(() => {
+        const rect = document.querySelector("#viewport .row").children[2].getBoundingClientRect();
+        return { x: rect.left + rect.width * 0.75, y: rect.top + rect.height / 2 };
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+        await cdp("Input.dispatchMouseEvent", { type, ...widePoint, button: "left",
+            buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    }
+    await waitPosition("0000000000000003");
+    assert.equal(await text("#viewport .selected"), "界");
+    await restorePage();
+    await waitRenderedViewport("widthFrameForTest", widthFrame, "the restored Unicode row");
+    await goto("96e");
+    await key("ArrowUp");
+    await waitPosition("000000000000096C");
+    await selectFile("#file", utf8Fixture);
+    await selectFile("#file", widthFixture);
+    await configureText({ encoding: "utf8" });
+    await goto("0");
+    assert.equal(await text("#viewport .selected"), "e\u0301");
+    await mode("Hex");
+    assert.equal(await runNamed("block.select-file-range", '{"offset":4,"length":7}'), "completed");
+    await mode("Text");
+    await goto("0");
+    assert.deepEqual(await evaluate('[...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)'),
+        ["界", "🙂", " ", " ", " "]);
+    assert.deepEqual(await readFile(widthFixture), widthInput);
+    console.log("PASS: Chromium preserved grapheme widths, source offsets and the Unicode filename through resize, mouse input, Up, reopen and block highlighting.");
+
     const utf16LeFixture = join(directory, "utf16le-text.bin");
     const utf16Le = [0xff, 0xfe];
     for (let index = 0; index < "A\r\n🙂B".length; index++) {

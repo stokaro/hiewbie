@@ -644,6 +644,8 @@ struct Cell {
     style: Style,
     #[serde(skip_serializing_if = "Option::is_none")]
     hit: Option<PointerHit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    columns: Option<usize>,
 }
 
 impl Cell {
@@ -658,6 +660,7 @@ fn cell(text: impl Into<String>, style: Style) -> Cell {
         text: text.into(),
         style,
         hit: None,
+        columns: None,
     }
 }
 
@@ -1277,6 +1280,13 @@ fn encoded_search_request(
         map[usize::from(byte)] = byte.to_ascii_lowercase();
     }
     SearchRequest::mapped_bytes(bytes, Arc::new(map))
+}
+
+fn overlaps_bytes(range: FileRange, offset: u64, len: u64) -> bool {
+    len != 0
+        && range.len != 0
+        && offset < range.offset.get().saturating_add(range.len)
+        && range.offset.get() < offset.saturating_add(len)
 }
 
 fn format_address(value: i128, width: usize) -> String {
@@ -5745,6 +5755,8 @@ impl<S: ByteSource> Session<S> {
                             } else {
                                 Style::Selected
                             }
+                        } else if self.block_overlaps(source.offset, source.len) {
+                            Style::Marked
                         } else if editing
                             && (source.offset..source.offset.saturating_add(source.len)).any(
                                 |offset| {
@@ -5759,7 +5771,10 @@ impl<S: ByteSource> Session<S> {
                             self.annotation_style(FileOffset::new(source.offset))
                                 .unwrap_or(Style::Plain)
                         };
-                        cell(source.text, style).at(source.offset, PointerColumn::Byte)
+                        let mut result =
+                            cell(source.text, style).at(source.offset, PointerColumn::Byte);
+                        result.columns = Some(source.columns);
+                        result
                     })
                     .collect()
             })
@@ -5849,7 +5864,7 @@ impl<S: ByteSource> Session<S> {
                 return Style::Caret;
             }
         }
-        if self.is_marked(offset) {
+        if self.block_overlaps(offset, 1) {
             return Style::Marked;
         }
         if self
@@ -5864,21 +5879,18 @@ impl<S: ByteSource> Session<S> {
         }
     }
 
-    fn is_marked(&self, offset: u64) -> bool {
+    fn block_overlaps(&self, offset: u64, len: u64) -> bool {
         !self.editor.is_editing()
-            && self.editor.block_selection().is_some_and(|block| {
-                offset
-                    .checked_sub(block.range.offset.get())
-                    .is_some_and(|delta| delta < block.range.len)
-            })
+            && self
+                .editor
+                .block_selection()
+                .is_some_and(|block| overlaps_bytes(block.range, offset, len))
     }
 
     fn search_overlaps(&self, offset: u64, len: u64) -> bool {
-        self.editor.highlighted_search_match().is_some_and(|range| {
-            let source_end = offset.saturating_add(len);
-            let match_end = range.offset.get().saturating_add(range.len);
-            offset < match_end && range.offset.get() < source_end
-        })
+        self.editor
+            .highlighted_search_match()
+            .is_some_and(|range| overlaps_bytes(range, offset, len))
     }
 
     fn code_lines(
@@ -5942,7 +5954,7 @@ impl<S: ByteSource> Session<S> {
                     .collect::<String>();
                 let style = if row.offset == current {
                     Style::Selected
-                } else if self.is_marked(row.offset.get()) {
+                } else if self.block_overlaps(row.offset.get(), 1) {
                     Style::Marked
                 } else {
                     self.annotation_style(row.offset).unwrap_or(Style::Plain)
@@ -11177,6 +11189,78 @@ mod tests {
         assert_eq!(byte, [0x9f]);
         assert_eq!(one.editor.cursor(), FileOffset::new(1));
         assert!(one.dirty());
+    }
+
+    #[test]
+    fn h25_text_shows_a_fixed_block_touching_parts_of_graphemes_and_a_tab() {
+        let bytes = "Xe\u{301}界🙂\tZ".as_bytes().to_vec();
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"block.select-file-range","arguments":{"offset":3,"length":9}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"utf8","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        request(&mut session, r#"{"action":"goto","input":"0"}"#);
+        let frame = session.frame();
+        let block = session.editor.block_selection().unwrap().range;
+        assert_eq!((block.offset.get(), block.len), (3, 9));
+        let marked = frame.lines[0]
+            .iter()
+            .filter(|cell| matches!(cell.style, Style::Marked))
+            .map(|cell| &*cell.text)
+            .collect::<Vec<_>>();
+        assert_eq!(marked, ["e\u{301}", "界", "🙂", " ", " "]);
+        assert_eq!(current_bytes(&mut session), bytes);
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn h25_highlights_the_complete_grapheme_for_an_interior_byte_and_a_search() {
+        let mut session = Session::new(MemorySource::new(
+            "e\u{301}界🙂\tZ\r\nok".as_bytes().to_vec(),
+        ));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"utf8","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        request(&mut session, r#"{"action":"goto","input":"2"}"#);
+        let frame = session.frame();
+        let selected = frame.lines[0]
+            .iter()
+            .find(|c| matches!(c.style, Style::Selected))
+            .unwrap();
+        assert_eq!(
+            (
+                &*selected.text,
+                selected.columns,
+                selected.hit.as_ref().unwrap().offset
+            ),
+            ("e\u{301}", Some(1), 0)
+        );
+        assert_eq!(frame.cursor, "0000000000000002");
+        request(
+            &mut session,
+            r#"{"action":"search","input":"界","hex":false,"backward":false,"insensitive":false,"block":false}"#,
+        );
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        let frame = session.frame();
+        let hit = frame.lines[0]
+            .iter()
+            .find(|c| matches!(c.style, Style::Search))
+            .unwrap();
+        assert_eq!(
+            (&*hit.text, hit.columns, hit.hit.as_ref().unwrap().offset),
+            ("界", Some(2), 3)
+        );
+        assert!(!session.editor.document().is_dirty());
     }
 
     #[test]

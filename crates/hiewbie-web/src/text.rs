@@ -2,6 +2,8 @@ use hiewbie_core::codepage::{cp437, cp866, pc_glyph};
 use hiewbie_core::encoding::{self, CodecBackend, DecodeStatus, DecodedUnit, EncodingId};
 use hiewbie_core::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 use serde::{Deserialize, Serialize};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 const TAB_STOP: usize = 8;
 const UNWRAPPED_COLUMNS: usize = 512;
@@ -122,6 +124,7 @@ impl Default for TextOptions {
 
 #[derive(Clone, Debug)]
 pub(crate) struct TextCell {
+    pub(crate) columns: usize,
     pub(crate) text: String,
     pub(crate) offset: u64,
     pub(crate) len: u64,
@@ -186,6 +189,19 @@ pub(crate) fn render<S: ByteSource>(
     horizontal: usize,
     options: TextOptions,
 ) -> Result<TextRows, Error> {
+    layout(document, top, columns, row_count, Some(horizontal), options)
+}
+
+// Navigation only needs row boundaries. A short line can consume a single
+// byte, so a column-based estimate cannot bound the number of preceding rows.
+fn layout<S: ByteSource>(
+    document: &mut Document<S>,
+    top: u64,
+    columns: usize,
+    row_count: usize,
+    horizontal: Option<usize>,
+    options: TextOptions,
+) -> Result<TextRows, Error> {
     let encoding = resolved_encoding(options, document)?;
     let available = document.len().saturating_sub(top);
     let capacity = usize::try_from(available.min(MAX_READ_BYTES as u64)).unwrap_or(MAX_READ_BYTES);
@@ -206,8 +222,9 @@ pub(crate) fn render<S: ByteSource>(
         Vec::new()
     };
 
-    let mut rows = Vec::with_capacity(row_count);
-    let mut starts = Vec::with_capacity(row_count);
+    let decoder = PageDecoder::new(encoding, &native_units, &bytes, top);
+    let mut rows = Vec::new();
+    let mut starts = Vec::new();
     let mut index = 0;
     for _ in 0..row_count {
         if index >= bytes.len() {
@@ -220,13 +237,14 @@ pub(crate) fn render<S: ByteSource>(
             columns.max(1),
             horizontal,
             options,
-            encoding,
-            &native_units,
+            &decoder,
         );
         if consumed == 0 {
             break;
         }
-        rows.push(cells);
+        if horizontal.is_some() {
+            rows.push(cells);
+        }
         index += consumed;
     }
     Ok(TextRows {
@@ -246,14 +264,7 @@ pub(crate) fn align_row<S: ByteSource>(
         return Ok(0);
     }
     let start = target.saturating_sub(MAX_READ_BYTES as u64 - ROW_LOOKAHEAD as u64);
-    let rows = render(
-        document,
-        start,
-        columns,
-        MAX_READ_BYTES / columns.max(1),
-        0,
-        options,
-    )?;
+    let rows = layout(document, start, columns, MAX_READ_BYTES, None, options)?;
     Ok(rows
         .starts
         .iter()
@@ -273,25 +284,18 @@ pub(crate) fn move_rows<S: ByteSource>(
 ) -> Result<u64, Error> {
     let origin = align_row(document, origin, columns, options)?;
     if direction >= 0 {
-        let rows = render(
+        let rows = layout(
             document,
             origin,
             columns,
             count.saturating_add(1),
-            0,
+            None,
             options,
         )?;
         return Ok(rows.starts.get(count).copied().unwrap_or(origin));
     }
     let start = origin.saturating_sub(MAX_READ_BYTES as u64 - ROW_LOOKAHEAD as u64);
-    let rows = render(
-        document,
-        start,
-        columns,
-        MAX_READ_BYTES / columns.max(1),
-        0,
-        options,
-    )?;
+    let rows = layout(document, start, columns, MAX_READ_BYTES, None, options)?;
     let before = rows.starts.partition_point(|offset| *offset < origin);
     Ok(rows
         .starts
@@ -300,45 +304,134 @@ pub(crate) fn move_rows<S: ByteSource>(
         .unwrap_or(origin))
 }
 
+struct PageDecoder<'a> {
+    encoding: TextEncoding,
+    native: &'a [DecodedUnit],
+    clusters: Vec<(u64, usize, String)>,
+}
+
+impl<'a> PageDecoder<'a> {
+    // Segment each bounded page once. Keep only joins across source units.
+    // Malformed bytes and invisible units interrupt a run, and the line
+    // ending policy must still see CR and LF separately.
+    fn new(encoding: TextEncoding, native: &'a [DecodedUnit], bytes: &[u8], top: u64) -> Self {
+        let mut decoder = Self {
+            encoding,
+            native,
+            clusters: Vec::new(),
+        };
+        if matches!(encoding, TextEncoding::Cp437 | TextEncoding::Cp866)
+            || (encoding == TextEncoding::Utf8 && bytes.is_ascii())
+        {
+            return decoder;
+        }
+        let mut text = String::new();
+        let mut ends = Vec::new();
+        let mut index = 0;
+        while index < bytes.len() {
+            let at = top + index as u64;
+            let unit = decode_unit_from(&bytes[index..], at, encoding, native);
+            if unit.malformed || encoding::is_display_control(unit.character) {
+                text.push('\0');
+            } else if let Some(decoded) =
+                native_unit_at(native, at).filter(|decoded| decoded.source.start == at)
+            {
+                text.push_str(&decoded.text);
+            } else {
+                text.push(unit.character);
+            }
+            index += unit.len;
+            ends.push((text.len(), index));
+        }
+        let mut first = 0;
+        let mut last = 0;
+        for (start, cluster) in text.grapheme_indices(true) {
+            let end = start + cluster.len();
+            while ends.get(last).is_some_and(|&(offset, _)| offset < end) {
+                last += 1;
+            }
+            // One decoded source unit may produce more than one scalar.
+            if let Some(&(_, source_end)) = ends.get(last).filter(|&&(offset, _)| offset == end) {
+                if first < last {
+                    let (from, source_start) = if first == 0 { (0, 0) } else { ends[first - 1] };
+                    decoder.clusters.push((
+                        top + source_start as u64,
+                        source_end - source_start,
+                        text[from..end].to_owned(),
+                    ));
+                }
+                last += 1;
+                first = last;
+            }
+        }
+        decoder
+    }
+
+    fn glyph(&self, unit: Unit, raw: &[u8], at: u64) -> (String, usize) {
+        if let Ok(index) = self.clusters.binary_search_by_key(&at, |item| item.0) {
+            let (_, len, text) = &self.clusters[index];
+            return (text.clone(), *len);
+        }
+        let text = if let Some(decoded) = native_unit_at(self.native, at)
+            .filter(|decoded| decoded.source.start == at && decoded.is_valid())
+            && !unit.character.is_control()
+        {
+            decoded
+                .text
+                .chars()
+                .map(|ch| {
+                    if encoding::is_display_control(ch) {
+                        '·'
+                    } else {
+                        ch
+                    }
+                })
+                .collect()
+        } else {
+            display_character(unit, raw)
+        };
+        (text, unit.len)
+    }
+}
+
 fn consume_row(
     bytes: &[u8],
     absolute: u64,
     columns: usize,
-    horizontal: usize,
+    horizontal: Option<usize>,
     options: TextOptions,
-    encoding: TextEncoding,
-    native_units: &[DecodedUnit],
+    decoder: &PageDecoder<'_>,
 ) -> (Vec<TextCell>, usize) {
     let mut cells = Vec::new();
     let mut index = 0;
-    let mut logical_column = 0;
+    let mut column = 0;
     let limit = if options.wrap {
         columns
     } else {
         UNWRAPPED_COLUMNS
     };
-    while index < bytes.len() && logical_column < limit {
-        let unit = decode_unit_from(
-            &bytes[index..],
-            absolute + index as u64,
-            encoding,
-            native_units,
-        );
-        let delimiter = delimiter_len(
+    let encoding = decoder.encoding;
+    let native_units = decoder.native;
+    while index < bytes.len() {
+        let offset = absolute + index as u64;
+        let unit = decode_unit_from(&bytes[index..], offset, encoding, native_units);
+        if let Some(following) = delimiter_len(
             unit.character,
             &bytes[index + unit.len..],
-            absolute + index as u64 + unit.len as u64,
+            offset + unit.len as u64,
             options.line_feed,
             encoding,
             native_units,
-        );
-        if let Some(following) = delimiter {
+        ) {
             index += unit.len + following;
             break;
         }
+        if column >= limit {
+            break;
+        }
         let invisible = if matches!(encoding, TextEncoding::Native(_)) {
-            native_unit_at(native_units, absolute + index as u64).is_some_and(|decoded| {
-                decoded.source.start == absolute + index as u64
+            native_unit_at(native_units, offset).is_some_and(|decoded| {
+                decoded.source.start == offset
                     && (decoded.status == DecodeStatus::Bom
                         || (decoded.status == DecodeStatus::Control && decoded.text.is_empty()))
             })
@@ -349,54 +442,58 @@ fn consume_row(
             index += unit.len;
             continue;
         }
-        let mut width = if unit.character == '\t' && options.tabs {
-            TAB_STOP - logical_column % TAB_STOP
+        let tab = unit.character == '\t' && options.tabs;
+        // Row navigation does not need a string allocation for each ASCII
+        // or raw byte. A non-ASCII page may join ASCII to a following mark.
+        let simple = unit.malformed
+            || matches!(encoding, TextEncoding::Cp437 | TextEncoding::Cp866)
+            || (encoding == TextEncoding::Utf8
+                && decoder.clusters.is_empty()
+                && unit.character.is_ascii());
+        let (mut text, len) = if tab || (horizontal.is_none() && simple) {
+            (String::new(), unit.len)
         } else {
-            1
+            decoder.glyph(unit, &bytes[index..], offset)
         };
-        if options.wrap && logical_column + width > columns && logical_column != 0 {
-            if unit.character == '\t' && options.tabs {
-                width = columns - logical_column;
-            } else {
-                break;
+        let width = if tab {
+            TAB_STOP - column % TAB_STOP
+        } else if simple {
+            1
+        } else {
+            let measured = text.width();
+            if measured == 0 {
+                text = "�".into();
             }
+            measured.max(1)
+        };
+        if !tab && column + width > limit && column != 0 {
+            break;
         }
-        for column in logical_column..(logical_column + width).min(limit) {
-            if column >= horizontal && column < horizontal + columns {
+        let next = (column + width).min(limit);
+        if let Some(left) = horizontal {
+            let visible = column.max(left)..next.min(left.saturating_add(columns));
+            if tab || visible.len() < width {
+                // A clipped wide glyph cannot be painted in a single cell.
+                // Keep the remaining column clickable at the original offset.
+                for _ in visible {
+                    cells.push(TextCell {
+                        text: " ".into(),
+                        columns: 1,
+                        offset,
+                        len: len as u64,
+                    });
+                }
+            } else {
                 cells.push(TextCell {
-                    text: if unit.character == '\t' && options.tabs {
-                        " ".into()
-                    } else {
-                        if let Some(decoded) = native_unit_at(native_units, absolute + index as u64)
-                            .filter(|decoded| decoded.source.start == absolute + index as u64)
-                            && decoded.is_valid()
-                            && !unit.character.is_control()
-                        {
-                            decoded
-                                .text
-                                .chars()
-                                .map(|character| {
-                                    if encoding::is_display_control(character) {
-                                        '·'
-                                    } else {
-                                        character
-                                    }
-                                })
-                                .collect()
-                        } else {
-                            display_character(unit, &bytes[index..])
-                        }
-                    },
-                    offset: absolute + index as u64,
-                    len: unit.len as u64,
+                    text,
+                    columns: width,
+                    offset,
+                    len: len as u64,
                 });
             }
         }
-        logical_column += width;
-        index += unit.len;
-    }
-    if index == 0 && !bytes.is_empty() {
-        index = 1;
+        column = next;
+        index += len;
     }
     (cells, index)
 }
@@ -768,6 +865,137 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rows.rows[0][0].text, "Ж");
+    }
+
+    #[test]
+    fn h25_graphemes_tabs_and_wide_cells_keep_source_boundaries_across_resize() {
+        let sample = "e\u{301}界🙂\tZ\r\nok";
+        for (encoding, bytes, offsets) in [
+            (
+                TextEncoding::Utf8,
+                sample.as_bytes().to_vec(),
+                [0, 3, 6, 10, 11, 14],
+            ),
+            (
+                TextEncoding::Utf16Le,
+                sample.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+                [0, 4, 6, 10, 12, 18],
+            ),
+            (
+                TextEncoding::Utf16Be,
+                sample.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+                [0, 4, 6, 10, 12, 18],
+            ),
+        ] {
+            let mut document = Document::new(MemorySource::new(bytes.clone()));
+            let options = TextOptions {
+                encoding,
+                ..TextOptions::default()
+            };
+            for columns in [80, 4, 100, 4, 80] {
+                let rows = render(&mut document, 0, columns, 6, 0, options).unwrap();
+                let first = &rows.rows[0];
+                assert_eq!(first[0].text, "e\u{301}");
+                assert_eq!((first[0].offset, first[0].len), (0, offsets[1]));
+                assert_eq!(
+                    (first[1].text.as_str(), first[1].offset),
+                    ("界", offsets[1])
+                );
+                if columns == 4 {
+                    assert_eq!(rows.starts, [0, offsets[2], offsets[4], offsets[5]]);
+                    assert_eq!(rows.rows[1][0].text, "🙂");
+                } else {
+                    assert_eq!(rows.starts, [0, offsets[5]]);
+                    assert_eq!(first[2].text, "🙂");
+                    assert!(
+                        first[3..6]
+                            .iter()
+                            .all(|cell| cell.text == " " && cell.offset == offsets[3])
+                    );
+                    assert_eq!(first[6].text, "Z");
+                }
+            }
+            assert!(!document.is_dirty());
+        }
+    }
+
+    #[test]
+    fn h25_unwrapped_clipping_keeps_a_blank_hit_for_each_partial_wide_cell() {
+        let options = TextOptions {
+            encoding: TextEncoding::Utf8,
+            wrap: false,
+            ..TextOptions::default()
+        };
+        let mut document = Document::new(MemorySource::new("x界🙂e\u{301}".as_bytes().to_vec()));
+        for (left, expected) in [
+            (0, [("x", 0, 1), (" ", 1, 3)]),
+            (2, [(" ", 1, 3), (" ", 4, 4)]),
+            (4, [(" ", 4, 4), ("e\u{301}", 8, 3)]),
+        ] {
+            let rows = render(&mut document, 0, 2, 1, left, options).unwrap();
+            let visible: Vec<_> = rows.rows[0]
+                .iter()
+                .map(|c| (c.text.as_str(), c.offset, c.len))
+                .collect();
+            assert_eq!(visible, expected);
+            assert!(rows.rows[0].iter().all(|c| c.columns == 1));
+        }
+        let visible = render(&mut document, 0, 4, 1, 1, options).unwrap();
+        assert_eq!(
+            visible.rows[0]
+                .iter()
+                .map(|c| (&*c.text, c.columns))
+                .collect::<Vec<_>>(),
+            [("界", 2), ("🙂", 2)]
+        );
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn h25_joining_stops_at_malformed_bytes_and_controls() {
+        let options = TextOptions {
+            encoding: TextEncoding::Utf8,
+            ..TextOptions::default()
+        };
+        let mut document = Document::new(MemorySource::new(
+            b"A\x80\xcc\x81\xe2\x80\xae\xcc\x81B".to_vec(),
+        ));
+        let rows = render(&mut document, 0, 20, 1, 0, options).unwrap();
+        assert_eq!(
+            rows.rows[0]
+                .iter()
+                .map(|c| (&*c.text, c.offset, c.len))
+                .collect::<Vec<_>>(),
+            [
+                ("A", 0, 1),
+                ("Ç", 1, 1),
+                ("�", 2, 2),
+                ("·", 4, 3),
+                ("�", 7, 2),
+                ("B", 9, 1)
+            ]
+        );
+        assert_eq!(rows.end, 10);
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn h25_exact_width_row_consumes_its_line_ending_without_an_empty_row() {
+        let mut document = Document::new(MemorySource::new(b"ABCD\r\nEFGH\n\nI".to_vec()));
+        let rows = render(&mut document, 0, 4, 8, 0, TextOptions::default()).unwrap();
+        assert_eq!(rows.starts, [0, 6, 11, 12]);
+        assert!(rows.rows[2].is_empty());
+    }
+
+    #[test]
+    fn h25_up_after_many_short_lines_moves_one_row_at_each_width() {
+        let mut document = Document::new(MemorySource::new(b"a\n".repeat(1500)));
+        for columns in [80, 160, 100] {
+            assert_eq!(
+                move_rows(&mut document, 2400, -1, 1, columns, TextOptions::default()).unwrap(),
+                2398
+            );
+        }
     }
 
     #[test]
