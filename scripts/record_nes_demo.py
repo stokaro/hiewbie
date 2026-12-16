@@ -11,7 +11,7 @@ import tempfile
 from PIL import Image
 
 from pty_smoke import (
-    DOWN, END, ESC, F1, F2, F3, F4, F5, F6, F7, F8, F9, PAGE_DOWN, RIGHT,
+    DOWN, END, ESC, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, HOME, PAGE_DOWN, RIGHT, UP,
     PtySession, bracketed_paste, nes_fixture, nes_switch_carts,
 )
 from record_demo import (
@@ -50,8 +50,10 @@ def switch_banks(directory, binary):
                                  ("P", "Select PRG bank 0"), 1700, visible="PRG    0    selected")
                 yield from press(b"p", "P  ·  Bank 1 now backs the same CPU address",
                                  ("P", "Switch to bank 1"), 2300, visible="PRG    1    selected")
-                yield from press(b"1", "1  ·  Follow NMI to the selected bank in Code",
-                                 ("1", "Go to NMI"), 2400, visible="LDA #$42")
+                yield from press(b"1", "1  ·  Follow NMI to the selected PRG bank",
+                                 ("1", "Go to NMI in Hex"), 1600, visible="A9 42 60")
+                yield from press(b"\r", "Enter  ·  Decode the selected bank at $8000",
+                                 ("Enter", "Switch to Code"), 2200, visible="LDA #$42")
             else:
                 yield from press(F8 + F7, "F8, F7  ·  Choose a CHR bank for the PPU",
                                  ("F8, F7", "Inspect CNROM"), 2000, visible="Select a CNROM CHR bank")
@@ -79,24 +81,20 @@ def decoded_asset(directory, binary):
     ) as session:
         _, press = scene_recorder(session, directory, "Export a compressed resource",
                                   "Generated example  /  RLE pairs", settle=True)
-        yield from press(F8 + F9, "F8, F9  ·  Open Assets on the test cartridge",
-                         ("F8, F9", "Inspect assets"), 1500, visible="No asset profile selected")
-        yield from press(b"l" + bracketed_paste(b"assets.json"), "L, paste  ·  Supply the test profile",
-                         ("L, Paste", "Enter assets.json"), 1500, visible="assets.json")
-        yield from press(b"\r", "Enter  ·  Load five declared resources",
-                         ("Enter", "Verify the layout"), 1800, visible="Loaded 5 declared resources")
-        yield from press(END, "End  ·  Decode three runs into six bytes",
-                         ("End", "Inspect RLE pairs"), 2700, visible="41 41 41 42 42 43")
-        yield from press(F3, "F3  ·  Save decoded data to a new file",
-                         ("F3", "Export decoded data"), 1700, visible="New file for decoded bytes")
-        yield from press(b"runs.bin", "runs.bin  ·  Name the decoded output",
-                         ("runs.bin", "Type the file name"), 1000, visible="runs.bin")
+        yield from press(F8 + F9 + F10, "F8, F9, F10  ·  Choose a layout for the test ROM",
+                         ("F8, F9, F10", "Load a profile"), 1300, visible="JSON file name")
+        yield from press(bracketed_paste(b"assets.json") + b"\r", "Paste, Enter  ·  Verify the generated fixture",
+                         ("Paste, Enter", "Load assets.json"), 1600, visible="Asset 1/5")
+        yield from press(END + b"\r", "End, Enter  ·  Decode three runs into six bytes",
+                         ("End, Enter", "Inspect RLE pairs"), 2400, visible="41 41 41 42 42 43")
+        yield from press(F9, "F9  ·  Store decoded data in a new file",
+                         ("F9", "Export decoded data"), 1400, visible="Store decoded bytes")
         decoded = directory / "runs.bin"
-        yield from press(b"\r", "Enter  ·  Save AAABBC outside the ROM",
-                         ("Enter", "Save"), 2300, commit_path=decoded, visible="Exported 6 decoded bytes")
+        yield from press(b"runs.bin\r", "runs.bin, Enter  ·  Save AAABBC outside the ROM",
+                         ("runs.bin, Enter", "Save"), 2200, commit_path=decoded, visible="Exported 6 decoded bytes")
         if decoded.read_bytes() != b"AAABBC":
             session.fail("the RLE output was incorrect")
-        session.send(ESC, "Close Assets")
+        session.send(ESC * 3, "Leave the resource, list and header")
         session.send(ESC, "Close the fixture", expect_exit=True)
         session.finish()
         session.expect_file(original)
@@ -135,7 +133,8 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         def at(scene, cpu, first):
             # A matching operand elsewhere in the viewport is not a successful jump.
             status, top = ["".join(cell.data for cell in row) for row in scene.cells[:2]]
-            if f".{cpu:08X}" not in status or f".{first:08X}:" not in top or "2A03" not in status:
+            origin = f".{first:08X}:" if first else " 00000000:"
+            if f".{cpu:08X}" not in status or origin not in top or "2A03" not in status:
                 session.fail(f"unexpected Code cursor or viewport at CPU {cpu:04X}")
 
         frame, press = chapter("Open a homebrew cartridge", "VOID LANCER  /  NROM")
@@ -153,32 +152,39 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         frame, press = chapter("Read the cartridge header", "VOID LANCER  /  iNES")
         yield from press(F8, "F8  ·  Check PRG, CHR, timing and vectors",
                          ("F8", "Inspect the header"), 3800, visible="iNES cartridge")
-        yield from press(F4, "F4  ·  Read all 16 header bytes and their bits",
-                         ("F4", "Inspect fields"), 3000, visible="iNES header bytes")
-        yield from press(F2, "F2  ·  Trace each record to its file offset",
-                         ("F2", "Browse structures"), 2600, visible="NES structures")
-        yield from press(F3, "F3  ·  Open the header field editor",
-                         ("F3", "Edit a field"), 1600, visible="Mirroring M=0/1")
-        yield from press(b"M=0", "M=0  ·  Request horizontal mirroring",
-                         ("M=0", "Set mirroring"), 1100, visible="M=0")
-        yield from press(b"\r", "Enter  ·  Review the single flag change at offset 6",
-                         ("Enter", "Check the change"), 2600, visible="Review Mirroring FO 6: 01 -> 00")
-        yield from press(ESC, "Esc  ·  Leave vertical mirroring intact",
-                         ("Esc", "Cancel the change"), 1600, visible="Edit review canceled")
-
-        yield from press(F8, "F8  ·  Return to the cartridge header",
-                         ("F8", "Header"), 1300, visible="iNES cartridge")
+        yield from press(F2, "F2  ·  Inspect the cartridge flags",
+                         ("F2", "Show flags"), 1800, visible="Flags 6")
+        yield from press(ESC + F10, "Esc, F10  ·  Trace the vector words to the file",
+                         ("Esc, F10", "Browse the directory"), 2000, visible="NES structures")
+        yield from press(ESC + F3, "Esc, F3  ·  Read header bytes, bits and field values",
+                         ("Esc, F3", "Inspect fields"), 2400, visible="00000006: Mirroring")
+        yield from press(b"m" + F3, "M, F3  ·  Inspect the two mirroring options",
+                         ("M, F3", "Choose mirroring"), 1900, visible="Horizontal")
+        yield from press(UP + b"\r", "Up, Enter  ·  Review one flag at file offset 6",
+                         ("↑, Enter", "Check the change"), 2300, visible="Review Mirroring FO 6: 01 -> 00")
+        yield from press(ESC + ESC, "Esc twice  ·  Leave vertical mirroring intact",
+                         ("Esc ×2", "Cancel and return"), 1400, visible="2Flags")
+        session.expect_file(original)
 
         frame, press = chapter("Map the cartridge to the CPU and PPU", "VOID LANCER  /  NROM")
         yield from press(F6, "F6  ·  Inspect fixed PRG windows and vector targets",
-                         ("F6", "Browse banks"), 2600, visible="CPU $8000-BFFF", require_output=False)
+                         ("F6", "Browse banks"), 2600, visible="CPU $8000-BFFF")
         yield from press(DOWN, "Down  ·  Find PRG bank 1 at CPU address $C000",
                          ("↓", "Select bank 1"), 1800, visible="00004010")
         yield from press(RIGHT, "Right  ·  Find CHR bank 0 at PPU address $0000",
-                         ("→", "Inspect CHR"), 2400, visible="CHR bank      File offset")
-        opened = yield from press(F5, "F5  ·  Follow RESET to $8000 in Code",
-                                  ("F5", "Go to the entry point"), 3000, visible="LDX #$40")
-        at(opened, 0x8000, 0x8000)
+                         ("→", "Inspect CHR"), 2400, visible="CHR bank  Offset")
+        yield from press(ESC, "Esc  ·  Return to the cartridge header",
+                         ("Esc", "Close the bank list"), 1000, visible="2Flags")
+        reset = yield from press(F5, "F5  ·  Go to RESET at $8000 and stay in Hex",
+                                 ("F5", "Go to the entry point"), 2100, visible=".00008000:  78 D8 A2 40")
+        if "2A03" in "".join(cell.data for cell in reset.cells[0]):
+            session.fail("Entry changed the view before Enter")
+        opened = yield from press(b"\r", "Enter  ·  Decode the same bytes in the editor",
+                                  ("Enter", "Switch to Code"), 2100, visible="LDX #$40")
+        at(opened, 0x8000, 0)
+        aligned = yield from press(HOME, "Home  ·  Bring RESET to the first line",
+                                   ("Home", "Start at $8000"), 2700, visible="BMI $801F")
+        at(aligned, 0x8000, 0x8000)
 
         frame, press = chapter("Follow a branch and return", "NES  /  Ricoh 2A03  /  Code")
         caption = "Down  ·  Step through RESET to BMI at $801A"
@@ -196,10 +202,8 @@ def homebrew(directory: Path, binary: Path, rom: Path):
                                     ("0", "Return to $801A"), 2700, visible="BMI $801F")
         at(returned, 0x801A, 0x8000)
 
-        yield from press(F5, "F5  ·  Enter a CPU address in the editor",
-                         ("F5", "Go to address"), 1300)
-        yield from press(b".8045", ".8045  ·  The dot selects the mapped CPU address",
-                         (".8045", "Type the address"), 1300, visible=".8045")
+        yield from press(F5 + b".8045", "F5, .8045  ·  Address the CPU window with a dot",
+                         ("F5, .8045", "Type the CPU address"), 1900, visible=".8045")
         call = yield from press(b"\r", "Enter  ·  Locate the call to $8B46",
                                 ("Enter", "Go to $8045"), 2300, visible="JSR $8B46")
         at(call, 0x8045, 0x8045)
@@ -253,10 +257,8 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         output = folder / "tile.bin"
         yield from press(F2, "F2  ·  Open Write Block with the marked range",
                          ("F2", "Write block"), 1700, visible="00008070-0000807F")
-        yield from press(output.name.encode(), "tile.bin  ·  Name the output file",
-                         ("tile.bin", "Type the file name"), 1200, visible=output.name)
-        yield from press(b"\r\r", "Enter twice  ·  Accept the name and offset zero",
-                         ("Enter ×2", "Choose format"), 2000, visible="As Is")
+        yield from press(output.name.encode() + b"\r\r", "tile.bin, Enter twice  ·  Accept offset zero",
+                         ("tile.bin, Enter ×2", "Choose format"), 1700, visible="As Is")
         yield from press(b"\r", "Enter  ·  Export both bitplanes as stored",
                          ("Enter", "Export 16 bytes"), 2200, commit_path=output, visible="Exported 16 block bytes")
         if output.read_bytes() != expected[0x8070:0x8080]:
@@ -267,30 +269,26 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         frame, press = chapter(ASSETS_CHAPTER, "VOID LANCER  /  Resources")
         yield from press(F8 + F9, "F8, F9  ·  Open Assets for Void Lancer",
                          ("F8, F9", "Browse resources"), 2200, visible="No asset profile selected")
-        yield from press(b"l", "L  ·  Choose a layout for this release",
-                         ("L", "Load a profile"), 1400, visible="JSON file name")
-        yield from press(bracketed_paste(PROFILE.name.encode()), "Paste  ·  Supply the profile file name",
-                         ("Paste", PROFILE.name), 1700, visible=PROFILE.name)
+        yield from press(F10 + bracketed_paste(PROFILE.name.encode()), "F10, Paste  ·  Choose a layout for this release",
+                         ("F10, Paste", PROFILE.name), 2000, visible=PROFILE.name)
         yield from press(b"\r", "Enter  ·  Verify the ROM and load 13 resources",
-                         ("Enter", "Load resources"), 3000, visible="Loaded 13 declared resources")
-        yield from press(DOWN, "Down  ·  Read the 32 stored palette indices",
-                         ("↓", "Title colors"), 2400, visible="32 palette indices")
-        yield from press(DOWN, "Down  ·  Find START at file offset 229B",
-                         ("↓", "Menu text"), 2300, visible="000  START")
-        yield from press(F3, "F3  ·  Choose a byte within this resource",
-                         ("F3", "Edit a byte"), 1700, visible="Decimal index=HH")
-        yield from press(b"0=73", "0=73  ·  Propose a lowercase s as the first byte",
-                         ("0=73", "Change byte 0"), 1300, visible="0=73")
-        yield from press(b"\r", "Enter  ·  Verify the exact file offset and change",
-                         ("Enter", "Review the byte"), 2600, visible="Review asset FO 0000229B: 53 -> 73")
-        yield from press(ESC, "Esc  ·  Keep the original menu text",
-                         ("Esc", "Cancel the edit"), 1700, visible="Edit review canceled")
+                         ("Enter", "Load resources"), 3000, visible="Asset 1/13")
+        yield from press(DOWN + b"\r", "Down, Enter  ·  Read the 32 stored palette indices",
+                         ("↓, Enter", "Title colors"), 2400, visible="32 palette indices")
+        yield from press(ESC + DOWN + b"\r", "Esc, Down, Enter  ·  Find START at file offset 229B",
+                         ("Esc, ↓, Enter", "Menu text"), 2300, visible="000  START")
+        yield from press(F3, "F3  ·  Inspect the first byte of START",
+                         ("F3", "Edit the selected byte"), 1700, visible="0000229B: 53")
+        yield from press(b"73\r", "73, Enter  ·  Compare S and s at the same offset",
+                         ("73, Enter", "Review the byte"), 2500, visible="Review asset FO 0000229B: 53 -> 73")
+        yield from press(ESC + ESC, "Esc twice  ·  Keep the original menu text",
+                         ("Esc ×2", "Cancel and return"), 1500, visible="Asset 3/13")
 
         frame, press = chapter("Follow a pointer back into the ROM", "VOID LANCER  /  Vectors")
         yield from press(DOWN, "Down  ·  Locate the interrupt vector table",
                          ("↓", "Interrupt vectors"), 2200, visible="Asset 4/13")
         yield from press(b"\r", "Enter  ·  Read the first pointer at file offset 800A",
-                         ("Enter", "Select the NMI pointer"), 2700, visible="Enter  Target")
+                         ("Enter", "Select the NMI pointer"), 2700, visible="0000800A   $8096")
         yield from press(b"\r", "Enter  ·  Follow $8096 to PRG bank 0 in Hex",
                          ("Enter", "Follow the pointer"), 2600, visible=".00008096")
 
@@ -298,11 +296,9 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         yield from press(F8 + F9, "F8, F9  ·  Reopen Assets with the same profile",
                          ("F8, F9", "Return to Assets"), 1900, visible="Asset 1/13")
         yield from press(b"\r", "Enter  ·  Inspect tile IDs in the title map",
-                         ("Enter", "Open the nametable"), 2400, visible="Space  Map/IDs")
-        yield from press(PAGE_DOWN, "Page Down  ·  Move eight tile rows",
-                         ("PgDn", "Scroll the map"), 1500, visible="Cell (0,8)")
-        yield from press(DOWN, "Down  ·  Locate the row with the title lettering",
-                         ("↓", "Next row"), 1400, visible="Cell (0,9)")
+                         ("Enter", "Open the nametable"), 2400, visible="Cell (0,0)")
+        yield from press(PAGE_DOWN + DOWN, "Page Down, Down  ·  Find the title lettering",
+                         ("PgDn, ↓", "Move to row 9"), 1700, visible="Cell (0,9)")
         caption = "Right  ·  Select tile $44 in column 10"
         yield frame(caption, hint=("→ ×10", "Move to the letter D"))
         for x in range(1, 11):
@@ -312,18 +308,16 @@ def homebrew(directory: Path, binary: Path, rom: Path):
                          ("Space", "Preview in color"), 3500, visible="Pattern FO 00008450")
         yield from press(F7, "F7  ·  Inspect the letter D and its palette",
                          ("F7", "Open tile $44"), 3100, visible="Tile 068")
-        yield from press(F9, "F9  ·  Return to the same map cell",
-                         ("F9", "Back to the map"), 2100, visible="Cell (10,9)")
+        yield from press(ESC, "Esc  ·  Return to the same map cell",
+                         ("Esc", "Back to the map"), 2100, visible="Cell (10,9)")
         yield from press(b"a", "A  ·  Read the attribute byte at file offset 2422",
                          ("A", "Open the attribute"), 2500, visible=".0000A412")
 
         _, press = chapter("Find the cartridge index", "VOID LANCER  /  NES extension")
         yield from press(F1, "F1  ·  Open Help in the Hex editor",
                          ("F1", "Open Help"), 1400, visible="[Hex]")
-        yield from press(b"/", "/  ·  Search built-in and extension commands",
-                         ("/", "Open the command index"), 1800, visible="Commands")
-        yield from press(b"nes cartridge index", "Type the installed cartridge command name",
-                         ("nes cartridge index", "Filter commands"), 1900, visible="extension.nes-cartridge.inspect")
+        yield from press(b"/nes cartridge index", "/  ·  Filter commands by the installed extension",
+                         ("/nes cartridge index", "Find the index"), 2400, visible="extension.nes-cartridge.inspect")
         yield from press(b"\r", "Enter  ·  Inspect the current mapping and vectors",
                          ("Enter", "Run the NES extension"), 2800, visible="Mapper 0  NROM")
         yield from press(END, "End  ·  Locate map, attribute and palette ranges",
@@ -334,13 +328,10 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         frame, press = chapter("Browse stage graphics", "VOID LANCER  /  Stage 1")
         yield from press(F8 + F9, "F8, F9  ·  Return to the resource list",
                          ("F8, F9", "Browse resources"), 1600, visible="Asset 1/13")
-        caption = "Down  ·  Select the first stage map at offset 2450"
-        yield frame(caption, hint=("↓ ×4", "Select Stage 1"))
-        for i in range(2, 6):
-            session.send(DOWN, f"Resource {i}")
-            yield frame(caption, 360 if i != 5 else 2000, visible=f"Asset {i}/13")
+        yield from press(DOWN * 4, "Down four times  ·  Select Stage 1 at offset 2450",
+                         ("↓ ×4", "Select Stage 1"), 1700, visible="Asset 5/13")
         yield from press(b"\r", "Enter  ·  Open the stage nametable",
-                         ("Enter", "Inspect the map"), 1700, visible="Space  Map/IDs")
+                         ("Enter", "Inspect the map"), 1700, visible="Cell (0,0)")
         yield from press(DOWN * 4 + RIGHT * 4, "Arrows  ·  Locate the first cluster of tiles",
                          ("↓ ×4  → ×4", "Select cell (4,4)"), 1800, visible="Cell (4,4)")
         yield from press(b" ", "Space  ·  Preview Stage 1 with its own palette",
@@ -350,7 +341,7 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         yield from press(RIGHT * 5 + DOWN * 5, "Arrows  ·  Explore the graphics around cell (9,17)",
                          ("→ ×5  ↓ ×5", "Pan the map"), 4000, visible="Cell (9,17)")
         session.send(ESC, "Return to the list")
-        session.send(ESC, "Close Assets")
+        session.send(ESC + ESC, "Close Assets and the header")
         session.send(ESC, "Exit viewer", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
@@ -358,10 +349,20 @@ def homebrew(directory: Path, binary: Path, rom: Path):
             session.fail("the source ROM changed")
 
 
+def reading_time(scene):
+    # Keep the README key cue and the longer inspection pauses. Move through
+    # routine confirmations and uninterrupted arrow-key sequences faster.
+    if scene.clean_ms < 600:
+        return max(120, scene.clean_ms * 3 // 4)
+    if scene.clean_ms <= 2000:
+        return max(920, scene.clean_ms - 320)
+    return max(2000, scene.clean_ms - 240)
+
+
 def duration(scene):
     if scene.key_hint:
         return round(KEY_HOLD_MS / 40) + len(FADE_LEVELS) * round(FADE_STEP_MS / 40)
-    return round(scene.clean_ms / 40)
+    return round(reading_time(scene) / 40)
 
 
 def chapter_metadata(scenes, path):
@@ -392,7 +393,7 @@ def encode(scenes, output: Path, metadata: Path) -> None:
         "-f", "ffmetadata", "-i", str(metadata), "-map", "0:v", "-map_chapters", "1",
         "-vf", "scale=2*iw:2*ih:flags=neighbor:out_color_matrix=bt709,"
                "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "22",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23",
         "-preset", "slow", "-g", "350",
         "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709",
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
@@ -417,7 +418,7 @@ def encode(scenes, output: Path, metadata: Path) -> None:
                 for opacity in FADE_LEVELS:
                     hold(Image.blend(clean, cue, opacity), FADE_STEP_MS)
             else:
-                hold(clean, scene.clean_ms)
+                hold(clean, reading_time(scene))
         encoder.stdin.close()
         if encoder.wait() != 0:
             raise RuntimeError("MP4 encoding failed")
