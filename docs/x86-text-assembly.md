@@ -91,7 +91,11 @@ short `cmp` by default. See the [Intel NOP reference](https://cdrdv2-public.inte
 
 Each candidate contains the entire instruction and is valid for the
 request's mode and address. The API orders distinct candidates by encoded
-length and then by bytes. Applicable VEX forms offer both two- and three-byte
+length and then by bytes. F4 uses that order too. For example, the
+three-byte `add eax,1` appears first in hiewbie and last in HIEW 8.63.
+Both choose it with F4 off. See the [selection table](evidence/x86-8.63-family-matrix.md#selection).
+
+Applicable VEX forms offer both two- and three-byte
 prefixes. For instructions whose W field is ignored in all modes, the
 three-byte encoding offers both W values. Each IP-relative candidate uses its
 own encoded length to evaluate the operand at the request address. The

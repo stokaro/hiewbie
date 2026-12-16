@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "issue": 674,
+  "requirements": [
+    "TERM-010",
+    "EDIT-022"
+  ],
+  "reference": "Registered HIEW 8.63",
+  "candidate_commit": "d40d374e9dfbf1a2c0382d68f7940b23c9168406",
+  "environment": {
+    "platform": "Windows Server 2022 x64, isolated Hyper-V containers",
+    "terminal": "Win32 input records and console cells",
+    "columns": 80,
+    "rows": 25,
+    "system_oem": 852,
+    "system_ansi": 1250,
+    "console_input": 852,
+    "console_output": 852
+  },
+  "fixture": "UTF-16LE without BOM. ROW|Č|ř|Ž|é|€|Ж|引|Z\\r\\nSECOND|END\\r\\n with CRLF line endings.",
+  "keys": {
+    "reference": "F4 F1 F8 End Up Enter",
+    "candidate": "F4 F1 F8 Down Enter",
+    "both": "Unicode Even. For 1, 0, 852, 1250 press F8 F4, enter the digits, press Enter twice. For 99999 press Enter once, then dismiss the error and cancel."
+  },
+  "input_bytes_and_mtime_unchanged": true,
+  "normal_exit": true,
+  "columns": [
+    "reference_step",
+    "candidate_step",
+    "control_or_staged_label",
+    "first_row_in_both_editors"
+  ],
+  "observations": [
+    [6,5,null,"ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [8,7,"prompt","ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [10,9,"OEM","ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [11,10,null,"ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [13,12,"prompt","ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [15,14,"ANSI","ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [16,15,null,"ROW|╚|°|Ä|Ú|Ç|?|?|Z"],
+    [18,17,"prompt","ROW|╚|°|Ä|Ú|Ç|?|?|Z"],
+    [20,19,"852","ROW|╚|°|Ä|Ú|Ç|?|?|Z"],
+    [21,20,null,"ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [23,22,"prompt","ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [25,24,"1250","ROW|Č|ř|Ž|é|?|?|?|Z"],
+    [26,25,null,"ROW|╚|°|Ä|Ú|Ç|?|?|Z"],
+    [28,27,"prompt","ROW|╚|°|Ä|Ú|Ç|?|?|Z"],
+    [30,29,"invalid","ROW|╚|°|Ä|Ú|Ç|?|?|Z"]
+  ]
+}

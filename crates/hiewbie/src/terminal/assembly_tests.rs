@@ -65,6 +65,53 @@ fn h20_x86_source_errors_and_quoted_patches_preserve_the_transaction() {
 }
 
 #[test]
+fn h20_f4_lists_the_default_first_and_applies_the_next_encoding_only_on_enter() {
+    for (text, original, first, second, expected) in [
+        (
+            "add eax,1",
+            &[0xb8, 0, 0, 0, 0, 0xcc][..],
+            "83C001",
+            "0501000000",
+            &[0x05, 1, 0, 0, 0, 0xcc][..],
+        ),
+        (
+            "sal eax,1",
+            &[0x83, 0xc0, 0, 0xcc],
+            "D1F0",
+            "C1F001",
+            &[0xc1, 0xf0, 1, 0xcc],
+        ),
+    ] {
+        let mut ui = code_editor(original, DecodeMode::X86_32);
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::F(2));
+        key(&mut ui, KeyCode::F(4));
+        source(&mut ui, text);
+        key(&mut ui, KeyCode::Enter);
+        let frame = screen(&mut ui, 100, 30);
+        let mut rows = frame
+            .lines()
+            .skip_while(|line| !line.contains("Select command"))
+            .skip(1);
+        assert!(rows.next().unwrap().contains(first), "{text}");
+        assert!(rows.next().unwrap().contains(second), "{text}");
+        key(&mut ui, KeyCode::Down);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(bytes(&mut ui), expected, "{text}");
+        assert_eq!(
+            ui.editor.cursor(),
+            FileOffset::new((expected.len() - 1) as u64)
+        );
+        key(&mut ui, KeyCode::Esc);
+        control(&mut ui, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn h20_x86_aliases_and_vex_patch_exactly_one_selected_span() {
     for (mode, original, text, expected) in [
         (
@@ -72,6 +119,12 @@ fn h20_x86_aliases_and_vex_patch_exactly_one_selected_span() {
             &[0x8b, 0x86, 0, 0][..],
             "vaddps xmm1,xmm2,xmm3",
             &[0xc5, 0xe8, 0x58, 0xcb][..],
+        ),
+        (
+            DecodeMode::X86_16,
+            &[0x66, 0x8b, 0x86, 0, 0],
+            "vaddps xmm1,xmm2,[eax]",
+            &[0x67, 0xc5, 0xe8, 0x58, 0x08],
         ),
         (DecodeMode::X86_32, &[0xb0, 0], "jnae 10", &[0x72, 0x0e]),
         (DecodeMode::X86_32, &[0xb0, 0], "loopnz 10", &[0xe0, 0x0e]),

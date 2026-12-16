@@ -5,7 +5,7 @@ This covers UX-SRCH-01–06, H06–H10 and H19 for
 paired Windows x64 console sessions on build 20348 used registered HIEW
 8.63 and hiewbie `d40d374e`. Input was injected. File bytes and modification
 time stayed unchanged. The observations below describe those builds.
-The native, core and browser regressions test the changes in this branch.
+The regression checks below cover hiewbie after [#812](https://github.com/stokaro/hiewbie/pull/812).
 
 ## Reproduce the input
 
@@ -65,7 +65,10 @@ repeat. Both found 5A and 64. Ctrl+Home, F7, F6, Enter and repeat found
 5F and 69. Ctrl+Home showed 01 in the original and 00 in hiewbie.
 F7, Tab, Enter selected only the lowercase word at 69. F7, F6, Esc
 returned to 00 in the original and 69 in hiewbie. Both exhausted at 7F.
-The [two decisions](../ux-deviations.md#h07-search-continuation) remain open.
+The owner [accepted both differences](../ux-deviations.md#h07-search-continuation)
+on December 16, 2026. Esc discards a pending direction change and the
+Text header retains the selected match address. These decisions cover
+canceling F7. They leave the measured Backspace behavior separate.
 
 ## Regression coverage
 

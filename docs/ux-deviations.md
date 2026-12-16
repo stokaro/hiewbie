@@ -19,19 +19,25 @@ See the [paired source and selection tables](evidence/x86-8.63-family-matrix.md)
 
 ### H20-01
 
-**Pending** in [#681](https://github.com/stokaro/hiewbie/issues/681).
+**Accepted by the owner on 2026-12-16** in [#681](https://github.com/stokaro/hiewbie/issues/681).
 Open F2 in Decode edit, enable F4 and submit `add eax,1` or `sal eax,1`.
 HIEW presents longer alternatives first. Hiewbie sorts by length and bytes.
 With F4 off both editors select the same short encoding. With F4 on a
 different row can be needed to keep the original instruction length.
+Keep the shortest encoding first so that the first row matches the
+default. The [candidate regression](../crates/hiewbie-core/src/assembly/tests.rs)
+checks the full order, including ties. The [native F4 test](../crates/hiewbie/src/terminal/assembly_tests.rs)
+selects the second row in both cases and undoes the patch.
 
 ### H20-02
 
-**Pending** in [#681](https://github.com/stokaro/hiewbie/issues/681).
+**Accepted by the owner on 2026-12-16** in [#681](https://github.com/stokaro/hiewbie/issues/681).
 Enter `vaddps xmm1,xmm2,[eax]` in 16-bit Decode edit. HIEW wrote
 `C5 E8 58 08`. Hiewbie includes a leading 67h to request the 32-bit
 address register explicitly. This requires one more byte in the patch.
 The 16-bit listing still interprets C5 as a legacy opcode.
+The [native](../crates/hiewbie/src/terminal/assembly_tests.rs) and
+[browser](../scripts/web_smoke.mjs) tests use the same five-byte span.
 
 ## H22 annotation controls
 
@@ -116,19 +122,22 @@ dismissed the sampled missing-parent draft.
 
 ### H07-01
 
-**Pending** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+**Accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
 At a backward hit at 1Ch in the [marked MOV case](evidence/search-cross-mode.md),
 press F7, F2, Esc, Shift+F7. The original applies the canceled direction
 change and advances to 2Ch. Hiewbie retains the accepted backward direction
-under SEARCH-002 and returns to 0Ch.
+under SEARCH-002 and returns to 0Ch. This lets Esc discard the entire
+draft. In the [earlier replay](evidence/hiew-8.63-windows-search-origin.json)
+at 12h this means 0Eh in hiewbie and 13h in HIEW.
 
 ### H07-02
 
-**Pending** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+**Accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
 At the 1Ch Text hit, F7 and Esc show the first visible row at 00h in the
 original and the selected hit at 1Ch in hiewbie. The first visible line and
 next hit at 2Ch agree. The [Unicode OEM case](evidence/search-cross-mode.md)
-also distinguishes the selected offset from the line origin.
+also distinguishes the selected offset from the line origin. Keep the
+match address visible so the title identifies the byte used for repeat.
 
 ## NES-01
 

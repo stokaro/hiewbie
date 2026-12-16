@@ -5942,13 +5942,14 @@ try {
 
     for (const [modeName, before, source, after] of [
         ["x86-16", "8B 86 00 00", "vaddps xmm1,xmm2,xmm3", "C5 E8 58 CB"],
+        ["x86-16", "66 8B 86 00 00", "vaddps xmm1,xmm2,[eax]", "67 C5 E8 58 08"],
         ["x86-32", "B0 00", "jnae 10", "72 0E"],
         ["x86-32", "B0 00", "loopnz 10", "E0 0E"],
         ["x86-32", "B0 00", "sal eax,1", "D1 F0"],
         ["x86-32", "83 C0 00", "setpo al", "0F 9B C0"],
         ["x86-64", "83 C0 00", "cmovng eax,ebx", "0F 4E C3"],
     ]) {
-        const name = "asm-" + source.split(" ")[0] + ".bin";
+        const name = "asm-" + source.split(" ")[0] + "-" + before.length + ".bin";
         const path = join(directory, name);
         const original = Buffer.from(before.replaceAll(" ", "") + "CC", "hex");
         await writeFile(path, original);

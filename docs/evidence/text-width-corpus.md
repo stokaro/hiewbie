@@ -66,16 +66,19 @@ and PTY checks do not measure graphical caret shape.
 
 The earlier [paired replay](hiew-8.63-windows-unicode-codepg-aliases.json)
 covers system OEM/ANSI pairs 437/1252 and 866/1251. On Windows Server Core
-2022 x64 in a disposable Hyper-V container the additional hiewbie build
-`d40d374e` ran in an 80×25 console. The measured system pages were
+2022 x64 the [third paired replay](hiew-8.63-windows-unicode-codepg-852.json)
+ran registered HIEW 8.63 and hiewbie `d40d374e` in separate Hyper-V
+containers with 80×25 consoles. The measured system pages were
 852/1250 (`GetOEMCP` and `GetACP`). Console input and output were both
 852. The selected display table was Unicode, even alignment.
 
 Generate `ROW|Č|ř|Ž|é|€|Ж|引|Z\r\nSECOND|END\r\n` as UTF-16LE without a BOM.
-Send F4, F1, F8, Down, Enter. For each page below use F8, F4, the digits,
+Send F4, F1 and F8. Select Unicode with End, Up in the reference with
+external tables installed and Down in hiewbie, then press Enter.
+For each page below use F8, F4, the digits,
 Enter to stage and Enter to apply. Read Win32 cells after the dialog closes.
 
-| CodePg | Staged label | First row in hiewbie |
+| CodePg | Staged label | First row in both editors |
 | --- | --- | --- |
 | Default, 1, 852 | OEM for 1, 852 for the number | `ROW\|Č\|ř\|Ž\|é\|?\|?\|?\|Z` |
 | 0, 1250 | ANSI for 0, 1250 for the number | `ROW\|╚\|°\|Ä\|Ú\|Ç\|?\|?\|Z` |
@@ -85,5 +88,9 @@ invalid-page notice. The program exited normally. Source bytes and last
 write time matched their pre-open values. The [alias test](../../crates/hiewbie/src/terminal/text_encoding.rs)
 replays all four conversions with explicit system pages on every host.
 
-A licensed 8.63 run on the additional pair is still required. Keep that
-comparison separate from the candidate-only results above.
+All 15 samples matched, including the five displayed rows, five prompts,
+four staged choices and the rejection of 99999. The row stayed visible
+under the prompt and the notice. This checks the first generated row
+and the indicated control states, without claiming a full frame match.
+After restoring the reference container, the measured system pages were
+again 437/1252.

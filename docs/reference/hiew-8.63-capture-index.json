@@ -1440,6 +1440,20 @@
         "crates/hiewbie/src/terminal/tests.rs::text_null_line_feed_uses_zero_bytes_and_displays_crlf_as_glyphs"
       ]
     },
+    "hiew-8.63-windows-unicode-codepg-852.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "evidence/text-width-corpus.md#central-european-windows-replay",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::text_code_page_stages_changes_and_preserves_physical_utf16_offsets",
+        "crates/hiewbie/src/terminal/text_encoding.rs::unicode_code_page_aliases_separate_conversion_and_system_oem_glyphs",
+        "crates/hiewbie/src/terminal/text_encoding.rs::h25_central_european_aliases_and_explicit_pages_render_the_same_rows"
+      ]
+    },
     "hiew-8.63-windows-unicode-codepg-aliases.json": {
       "candidate_commit": "/candidate/commit",
       "reference_version": "/reference",
