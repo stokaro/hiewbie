@@ -3439,12 +3439,13 @@ for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
 x64 archive carries the native 32-bit `hiewbie-hem-host.exe`. Qualified macOS,
 GNU/Linux, and FreeBSD packages carry `hiewbie-hem-portable-host`, which
 interprets validated PE32 x86 HEM images under one generic restricted policy.
-Twelve exact artifacts are shown as **Qualified** because recorded scenarios bind
-their evidence to SHA-256: PeEntryPointHere 1.05, XorBlock 1.00, dosprog GOTO
-0.001a, BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00, and PE_WIN9X 1.00,
-Kiewtai 0.5, and the SDK
-Sample1 1.20/Sample2 1.01 pair. Another validated artifact is shown as **Best
-effort** and carries no parity or support claim. Both statuses get the same
+Twenty-nine exact artifacts are shown as **Qualified** because 34 recorded
+scenarios bind their SHA-256, reached calls, resource profile, and checked
+behavior in the [qualification record](evidence/hem/portable-qualified-traces.json).
+The [corpus results](hem-corpus-results.md) show all 26 included variants passing
+on macOS arm64 and on the x86-64 binary under Rosetta 2; SECTOR is excluded.
+Other validated artifacts are shown as **Best effort** in headless mode and
+carry no parity or support claim. Both statuses get the same
 bounded HEM bridge, safe compiler-runtime Win32 shims, resource ceilings and
 host-authority denials. A primary module may name one or more peers with
 `--hem-peer`; peers stay in the same interpreter instance, as HEM-to-HEM calls

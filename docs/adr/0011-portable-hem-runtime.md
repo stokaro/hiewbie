@@ -398,10 +398,11 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production corpus record now has twenty passing macOS arm64 variants:
-dosprog GOTO, PE_RWE, PE_TAILS, PE_TAIL, PE_HINTS, PE_OVL, PE_SPLIT, PE_WIN9X,
-PE_ASLR, PE_TIME, BLOCK, BL_MD5, MBYTES2, CRACK, BL_FILE, and LOCATE; both CopyAs
-artifacts; Kiewtai 0.5; and the SDK Sample1/Sample2 provider pair. GOTO,
+The production [corpus records](../hem-corpus-results.md) have all 26 included
+variants passing on macOS arm64 and with x86-64 binaries under Rosetta 2 on
+Apple silicon; SECTOR is excluded. The [qualification record](../evidence/hem/portable-qualified-traces.json)
+binds 29 exact public artifacts and 34 behavioral scenarios to their digests,
+reached services, and resource profiles. GOTO,
 BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
 on the same generated input while leaving the source unchanged.
@@ -412,11 +413,8 @@ the following successful invocation publishes a reviewable copy. LOCATE now
 passes its generated-input corpus checks, including the saved offset and comment;
 its original run is also in the linked HIEW comparison record.
 The separate [macOS x86-64 record](../evidence/hem/corpus-results/macos-x86_64.json)
-has the same 20 passing and six failing variants under Rosetta 2 on Apple
-silicon. At that checkpoint, eleven digest-bound qualification profiles
-[replayed without trace drift](../evidence/hem/macos-x86_64-qualification.json)
-with x86-64 editor and child binaries. This is target-binary evidence,
-not an Intel Mac hardware result.
+uses x86-64 editor and child binaries under Rosetta 2. This is target-binary
+evidence, not an Intel Mac hardware result.
 The [MBYTES2 live clipboard replay](../evidence/hem/mbytes2-live-clipboard.md)
 reads the complete text while HIEW is running and matches the portable
 Byte-to-C result exactly on the same generated block. The earlier post-exit
@@ -432,9 +430,9 @@ output agreement for three operations, not a claim of full dialog parity. Kiewta
 the SDK pair match
 native-helper records that independently match licensed HIEW 8.63. CRACK writes
 the same three byte-difference rows as its native-helper and licensed-HIEW
-scenario through a bounded input copy and create-only output grant. The other
-corpus rows remain blocked or excluded with an explicit reason rather than
-inheriting support from a neighboring profile. A passed best-effort variant is
+scenario through a bounded input copy and create-only output grant. For other
+platforms, corpus rows remain untested or blocked with an explicit reason;
+SECTOR remains excluded. A passed best-effort variant is
 still not called **Qualified** until its exact reached-operation trace is
 reviewed and recorded.
 

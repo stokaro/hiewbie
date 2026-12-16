@@ -56,7 +56,7 @@ fn the_hem_entry_follows_the_helper_that_this_installation_would_start() {
             "best effort",
             "failure boundary",
             "PeEntryPointHere",
-            "Twenty-five exact SHA-256-bound artifacts",
+            "Twenty-nine exact SHA-256-bound artifacts",
             "SVD Hashes 1.02",
             "SVD CopyAs 1.00",
             "does not block the user's run",
