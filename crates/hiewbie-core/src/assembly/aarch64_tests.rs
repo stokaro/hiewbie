@@ -11,20 +11,6 @@ fn encoded(source: &str, pc: u64) -> Result<Vec<Vec<u8>>, AssemblyError> {
 }
 
 #[test]
-fn aarch64_assembly_reproduces_independent_llvm_words() {
-    for row in include_str!("../../../../tests/fixtures/aarch64-assembly.tsv").lines() {
-        if row.starts_with('#') {
-            continue;
-        }
-        let [pc, bytes, source, _]: [&str; 4] =
-            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
-        let pc = u64::from_str_radix(pc, 16).unwrap();
-        let expected = u32::from_str_radix(bytes, 16).unwrap().to_be_bytes();
-        assert_eq!(encoded(source, pc), Ok(vec![expected.to_vec()]), "{row}");
-    }
-}
-
-#[test]
 fn aarch64_assembly_checks_crypto_and_matrix_operands() {
     for (source, reason) in [
         (

@@ -4,6 +4,11 @@ mod conformance;
 mod mode_navigation;
 
 #[test]
+fn arm_and_thumb_overrides_change_the_first_row_in_le_be32_and_be8() {
+    assert_eq!(mode_navigation::check_mode_switches(), 15);
+}
+
+#[test]
 fn thumb_branch_mode_survives_the_end_of_an_elf_mapping_section() {
     assert_eq!(mode_navigation::check(), 9);
 }
