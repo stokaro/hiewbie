@@ -10921,6 +10921,50 @@ def write_recording(
         temporary.unlink(missing_ok=True)
 
 
+def requirement_replay(binary: Path, directory: Path) -> None:
+    """Run the PTY probes cited by the per-requirement report without recording."""
+    for scenario in (
+        arm_thumb_mode_exchange,
+        crypt_transform,
+        discard_resize,
+        inherited_cursor,
+        inherited_private_modes,
+        kitty_modifier_help,
+        macro_recording,
+        malformed_text_raw_edit,
+        modifier_help,
+        named_command_index,
+        names_transfer,
+        native_replacement,
+        pe_header_commands,
+        recovery_copy,
+        revision_bound_annotations,
+        search_chunk_boundaries,
+        settings_profiles,
+        terminal_application_keys,
+        terminal_key_report,
+        unicode_text_lines,
+        unix_legacy_escape,
+    ):
+        scenario(binary, directory / scenario.__name__)
+        print(f"PASS: pty_smoke::{scenario.__name__}", flush=True)
+
+    for scenario in (
+        analyze_edit_save,
+        block_transfer,
+        display_base_workflow,
+        dos_navigation,
+        edit_save,
+        elf_structures_edit_save,
+        instruction_patch,
+        navigation_return,
+        string_browser,
+        structural_edit,
+    ):
+        scenario(binary, directory / scenario.__name__, record=False)
+        print(f"PASS: pty_smoke::{scenario.__name__}", flush=True)
+
+
 def native_text_hex_qualification(binary: Path, directory: Path) -> None:
     """Replay the native Text, Hex, navigation, file, and search cases from #213."""
     scenarios = (
@@ -10956,6 +11000,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy-header-help-fixtures", type=Path, help="only replay NE, LE/LX, and NetWare Help with fixtures from legacy_header_help.rs")
     parser.add_argument("--legacy-header-edit-fixtures", type=Path, help="only replay structured DOS and NetWare edits with fixtures from legacy_header_edits.rs")
+    parser.add_argument("--only-requirements", action="store_true", help="replay the PTY probes in the requirement report")
     parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-name-transfer", action="store_true", help="run only the native HIEW Names transfer scenario")
@@ -11066,6 +11111,9 @@ def main() -> int:
                 peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
                 peak_bytes = peak if sys.platform == "darwin" else peak * 1024
                 print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
+            if options.only_requirements:
+                requirement_replay(binary, root)
                 return 0
             if options.only_native_text_hex:
                 native_text_hex_qualification(binary, root)

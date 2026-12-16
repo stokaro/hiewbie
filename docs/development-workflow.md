@@ -723,13 +723,46 @@ both open and closed issues to check that each issue exists. Include an open
 issue index to verify that each unresolved question still has an active owner.
 
 ```sh
-gh issue list --repo stokaro/hiewbie --state all --limit 400 --json number > issues.json
-gh issue list --repo stokaro/hiewbie --state open --limit 400 --json number > open-issues.json
+set -eo pipefail
+gh api --paginate 'repos/stokaro/hiewbie/issues?state=all&per_page=100' --jq '.[] | select(.pull_request == null) | {number}' | jq -s '.' > issues.json
+gh api --paginate 'repos/stokaro/hiewbie/issues?state=open&per_page=100' --jq '.[] | select(.pull_request == null) | {number}' | jq -s '.' > open-issues.json
 python3 scripts/check_parity_inventory.py --issue-index issues.json --open-issue-index open-issues.json
 ```
 
 Run `python3 -m unittest discover -s scripts -p 'test_check_parity_inventory.py'`
 to exercise the checker with invalid links, missing owners, and duplicate rows.
+
+### Replaying the requirement report
+
+The [per-ID report](evidence/requirement-replay.md) samples each requirement
+on a named revision. On a Unix host with a sparse filesystem, run from
+a clean checkout. The PTY subset uses temporary generated files and the
+native debug executable. The two large-file tests run in release mode.
+The local log can include build paths. Keep it outside the repository.
+
+```sh
+log=$(mktemp)
+(
+    set -e
+    git rev-parse HEAD
+    cargo build --locked -p hiewbie --bin hiewbie
+    cargo xtask check
+    cargo test --release --locked -p hiewbie --test pe_checksum -- --ignored
+    cargo test --release --locked -p hiewbie --test persistence -- --ignored --exact unix::sparse_save_streams_a_sixteen_mib_insert_above_four_gib
+    python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-requirements
+    git rev-parse HEAD
+) > "$log" 2>&1
+python3 scripts/check_parity_inventory.py --replay-log "$log"
+```
+
+The optional check requires matching revision lines, a row for every ID,
+and exactly one passing result for each distinct named check. A shared
+test can cover more than one requirement. Keep the Cargo test output in
+its default format. The validator reports the rerun revision without
+changing the historical results. It cannot verify a clean checkout, infer
+that a test covers the full contract, or qualify another platform.
+
+### Provenance
 
 Record reused material's repository, path, exact commit, license, retained notice,
 destination, and changes. Record fixture provenance. GridCraft's MIT option does
