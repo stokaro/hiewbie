@@ -49,6 +49,7 @@ VARIANTS = (
     "taviso-kiewtai",
     "hiew-sdk-samples",
     "dosprog-bl-file",
+    "dosprog-locate",
     "merces-copyas",
     "dosprog-pe-tail",
 )
@@ -183,6 +184,10 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
                 (("BL_FILE.HEM", variants / "dosprog-bl-file/BL_FILE.HEM"),),
                 ("--mode", "hex", "--extension-block", "0:40",
                  "--hem-answer", "text:00000000"), "data.bin"),
+        Profile("dosprog-locate", "save file offset 20 and a comment to Locate.txt",
+                (("locate.HEM", variants / "dosprog-locate/locate.HEM"),),
+                ("--mode", "hex", "--offset", "20", "--hem-answer", "2",
+                 "--hem-answer", "text:hiewbie probe"), "data.bin"),
         Profile("merces-copyas-block", "copy the marked block as space-separated hex",
                 (("CopyAs.hem", variants / "merces-copyas/hem-copyas/CopyAs.hem"),),
                 ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "2"),
@@ -258,6 +263,27 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and (work / profile.input_name).read_bytes() == bytes(range(256))):
             raise ValueError(f"{profile.name}: output bytes, prompt, identity, or source differ from HIEW")
+    if profile.name == "dosprog-locate":
+        hiew = next(item for item in json.loads(
+            (ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())["scenarios"]
+                    if item["name"] == "locate")
+        native = next(item for item in json.loads(HELPER_RECORD.read_text())["scenarios"]
+                      if item["name"] == "locate")
+        output = work / "Locate.txt"
+        contents = output.read_bytes() if output.is_file() else b""
+        prefix = b'\r\n\r\n;File: "'
+        suffix = b'"\r\n\r\n20 ;;hiewbie probe'
+        path = contents[len(prefix):-len(suffix)] if contents.startswith(prefix) and contents.endswith(suffix) else b""
+        if not (hiew["agrees"] and hiew["hiew_status"] == "ok"
+                and hiew["written"][0]["same_as_helper"]
+                and path.replace(b"\\", b"/").split(b"/")[-1] == b"data.bin"
+                and b'"' not in path and report.get("exchanges") == native["report"]["exchanges"]
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == bytes(range(256))):
+            raise ValueError(f"{profile.name}: saved offset, comment, prompt, identity, or source differ from HIEW")
+
     if profile.name == "merces-copyas-block":
         paired = json.loads((ROOT / "docs/evidence/hem/windows-hiew-comparison.json").read_text())
         hiew = next(item for item in paired["scenarios"] if item["name"] == "copyas")
@@ -332,6 +358,19 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
                     or canceled_report.get("clipboard") or canceled_report.get("proposed_edit")
                     or target.read_bytes() != inputs[profile.input_name]):
                 raise ValueError(f"{profile.name}: cancel changed the clipboard or source")
+    if profile.name == "dosprog-locate":
+        environment = os.environ.copy()
+        environment["HIEWBIE_HEM_HOST"] = str(host)
+        canceled = subprocess.run(
+            [str(hiewbie), "--run-hem", str(work / profile.modules[0][0]), "--json",
+             "--mode", "hex", "--offset", "20", "--hem-answer", "Esc", str(target)],
+            cwd=work, env=environment, capture_output=True, timeout=300,
+        )
+        canceled_report = json.loads(canceled.stdout)
+        if (canceled.returncode != 0 or canceled_report.get("result") != 0
+                or canceled_report.get("error") or (work / "Locate.txt").exists()
+                or target.read_bytes() != inputs[profile.input_name]):
+            raise ValueError(f"{profile.name}: cancel wrote an output or changed the source")
     if profile.name == "dosprog-pe-split":
         # A canceled invocation must not publish any of the six outputs. The
         # successful replay below then exercises a clean successor process.

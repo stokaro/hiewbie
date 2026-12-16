@@ -30,7 +30,7 @@ implementation choices; they are not evidence that hiewbie already implements it
   Apache-2.0 PE/x86 interpreter used as the external portable-HEM research
   baseline. The checked-in experiment patch is independently reviewable; no
   upstream source or binary is shipped from the experiment.
-- [hiewbie-owned retrowin32 fork at `f8ca8272`](https://github.com/stokaro/retrowin32/tree/f8ca82729415fd65847755e827ac677a1d6bb52a):
+- [hiewbie-owned retrowin32 fork at `44f2adad`](https://github.com/stokaro/retrowin32/tree/44f2adad42b2e6eb9a89d4850b3bf33e3e04248b):
   selected source foundation for the isolated `hiewbie-hem-portable` crate and
   the child host packaged for qualified macOS targets. The fork retains the
   upstream Apache-2.0 history, records hiewbie changes as separate commits, and
@@ -58,6 +58,10 @@ implementation choices; they are not evidence that hiewbie already implements it
   Win32 failure values without panicking or trusting guest header bytes. Its
   runtime-wide bulk-memory counter also bounds every byte touched by x86 string
   operations across guest threads.
+  The selected fork also accepts checked unaligned output pointers for
+  `GetFileSize`, `ReadFile`, and `WriteFile`, enabling the LOCATE saved-address
+  workflow without module-specific shims. Guest stdcall callbacks and
+  rectangular console output remain generic interpreter features.
   The current pin also accepts the documented `FILE_ATTRIBUTE_ARCHIVE` flag
   used by legacy file-output modules and returns a checked invalid-parameter
   error for unsupported `CreateFile` combinations instead of panicking.

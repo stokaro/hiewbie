@@ -20,12 +20,13 @@ pub enum QualifiedModule {
     SdkSample1120,
     SdkSample201,
     DosprogBlFile100,
+    DosprogLocate001a,
     MercesCopyAs200,
     DosprogPeTail100,
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -39,6 +40,7 @@ impl QualifiedModule {
         Self::SdkSample1120,
         Self::SdkSample201,
         Self::DosprogBlFile100,
+        Self::DosprogLocate001a,
         Self::MercesCopyAs200,
         Self::DosprogPeTail100,
     ];
@@ -67,6 +69,7 @@ impl QualifiedModule {
             Self::SdkSample1120 => "HEM SDK Sample1 1.20",
             Self::SdkSample201 => "HEM SDK Sample2 1.01",
             Self::DosprogBlFile100 => "dosprog BL_FILE 1.00",
+            Self::DosprogLocate001a => "dosprog LOCATE 0.001a",
             Self::MercesCopyAs200 => "Merces CopyAs 2.00",
             Self::DosprogPeTail100 => "dosprog PE_TAIL 1.00",
         }
@@ -88,6 +91,7 @@ impl QualifiedModule {
             Self::SdkSample1120 => "Sample1.hem",
             Self::SdkSample201 => "Sample2.hem",
             Self::DosprogBlFile100 => "BL_FILE.HEM",
+            Self::DosprogLocate001a => "locate.HEM",
             Self::MercesCopyAs200 => "CopyAs.hem",
             Self::DosprogPeTail100 => "PE_TAIL.hem",
         }
@@ -160,6 +164,11 @@ impl QualifiedModule {
                 0x07, 0x40, 0xD3, 0xE1, 0x4E, 0x68, 0x3D, 0x1B, 0xEC, 0x9D, 0xC0, 0x4B, 0x6E, 0xE9,
                 0x79, 0xDE, 0x58, 0xDF, 0xE9, 0x1D, 0xD9, 0x1E, 0x91, 0x8F, 0xFF, 0x4C, 0xC4, 0x3A,
                 0x6D, 0x99, 0xD8, 0xBB,
+            ],
+            Self::DosprogLocate001a => &[
+                0x7F, 0x86, 0x94, 0x55, 0xE1, 0x68, 0xE8, 0xC0, 0x64, 0x74, 0xE4, 0x04, 0xB2, 0xC9,
+                0x37, 0x0A, 0xE1, 0x9F, 0x5E, 0xD0, 0x23, 0x37, 0xA8, 0x41, 0xDA, 0x96, 0x1E, 0x6C,
+                0x38, 0x59, 0xA7, 0x89,
             ],
             Self::MercesCopyAs200 => &[
                 0xB8, 0x89, 0x0B, 0xA7, 0xDF, 0xED, 0x01, 0xC8, 0xA1, 0xBB, 0x95, 0xF4, 0x61, 0x85,

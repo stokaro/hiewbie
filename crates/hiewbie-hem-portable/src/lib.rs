@@ -303,6 +303,8 @@ const DOSPROG_BL_FILE_SERVICES: &[Service] = &[
     Service::KeyBreak,
 ];
 #[cfg(test)]
+const DOSPROG_LOCATE_SERVICES: &[Service] = &[Service::GetData, Service::Menu, Service::GetString];
+#[cfg(test)]
 const DOSPROG_PE_TAIL_SERVICES: &[Service] =
     &[Service::GetData, Service::GetString, Service::WaitClose];
 #[cfg(test)]
@@ -360,13 +362,14 @@ pub enum OriginalModule {
     SdkSample1120,
     SdkSample201,
     DosprogBlFile100,
+    DosprogLocate001a,
     MercesCopyAs200,
     DosprogPeTail100,
 }
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -380,6 +383,7 @@ impl OriginalModule {
         Self::SdkSample1120,
         Self::SdkSample201,
         Self::DosprogBlFile100,
+        Self::DosprogLocate001a,
         Self::MercesCopyAs200,
         Self::DosprogPeTail100,
     ];
@@ -422,6 +426,7 @@ impl OriginalModule {
             Self::SdkSample1120 => QualifiedModule::SdkSample1120,
             Self::SdkSample201 => QualifiedModule::SdkSample201,
             Self::DosprogBlFile100 => QualifiedModule::DosprogBlFile100,
+            Self::DosprogLocate001a => QualifiedModule::DosprogLocate001a,
             Self::MercesCopyAs200 => QualifiedModule::MercesCopyAs200,
             Self::DosprogPeTail100 => QualifiedModule::DosprogPeTail100,
         }
@@ -442,6 +447,7 @@ impl OriginalModule {
             QualifiedModule::SdkSample1120 => Self::SdkSample1120,
             QualifiedModule::SdkSample201 => Self::SdkSample201,
             QualifiedModule::DosprogBlFile100 => Self::DosprogBlFile100,
+            QualifiedModule::DosprogLocate001a => Self::DosprogLocate001a,
             QualifiedModule::MercesCopyAs200 => Self::MercesCopyAs200,
             QualifiedModule::DosprogPeTail100 => Self::DosprogPeTail100,
         }
@@ -463,6 +469,7 @@ impl OriginalModule {
             Self::SdkSample1120 => SDK_SAMPLE1_SERVICES,
             Self::SdkSample201 => SDK_SAMPLE2_SERVICES,
             Self::DosprogBlFile100 => DOSPROG_BL_FILE_SERVICES,
+            Self::DosprogLocate001a => DOSPROG_LOCATE_SERVICES,
             Self::MercesCopyAs200 => COPYAS_SERVICES,
             Self::DosprogPeTail100 => DOSPROG_PE_TAIL_SERVICES,
         }
@@ -480,6 +487,7 @@ impl OriginalModule {
             | Self::DosprogCrack004a
             | Self::DosprogPeSplit100
             | Self::DosprogBlFile100
+            | Self::DosprogLocate001a
             | Self::DosprogPeTail100 => Win32Profile::DosprogRuntime,
             Self::Kiewtai050 => Win32Profile::KiewtaiRuntime,
             Self::SdkSample1120 | Self::SdkSample201 => Win32Profile::SdkSampleRuntime,
