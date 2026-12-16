@@ -66,11 +66,11 @@ class ManifestTests(unittest.TestCase):
     def test_the_manifest_pins_the_variants(self):
         manifest = corpus.load_manifest()
         variants = manifest["variants"]
-        self.assertEqual(len(variants), 31)
+        self.assertEqual(len(variants), 32)
         collections = [variant["collection"] for variant in variants]
         self.assertEqual((collections.count("dosprog"), collections.count("svd-rebuild"),
                           collections.count("author-release"), collections.count("official-sdk"),
-                          collections.count("official-catalog")), (20, 3, 4, 1, 3))
+                          collections.count("official-catalog")), (20, 3, 4, 1, 4))
         for variant in variants:
             with self.subTest(variant=variant["id"]):
                 self.assertRegex(variant["archive"]["sha256"], r"^[0-9a-f]{64}$")

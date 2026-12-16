@@ -25,6 +25,8 @@ def run(cache: Path, host: Path, target: str | None) -> None:
         for name, content in catalog.INPUTS.items():
             (root / name).write_bytes(content)
         (root / "expected.txt").write_bytes(base64.b64encode(catalog.DATA[0x82:0x93]))
+        expected = catalog.c_array(catalog.DATA[0x10:0x20], "1")
+        (root / "expected.c").write_bytes(expected.encode("ascii"))
         sink = root / "pbcopy"
         sink.write_text('#!/bin/sh\nexec /bin/cat > "$HIEWBIE_HEM_CATALOG/clipboard.txt"\n', encoding="ascii")
         sink.chmod(0o700)
@@ -41,11 +43,12 @@ def run(cache: Path, host: Path, target: str | None) -> None:
                                 env=env, stdout=subprocess.PIPE, text=True, timeout=900)
         print(result.stdout, end="")
         result.check_returncode()
-        for name in ("sub_block", "add_block", "file_walker", "base64"):
+        for name in ("sub_block", "add_block", "file_walker", "base64", "mbytes2csrc"):
             if f"test {prefix}{name} ... ok" not in result.stdout.splitlines():
                 raise SystemExit(f"missing F11 replay: {name}")
-        if (root / "clipboard.txt").read_bytes() != (root / "expected.txt").read_bytes():
-            raise SystemExit("the F11 clipboard sink did not receive the expected Base64 text")
+        for extension in ("txt", "c"):
+            if (root / f"received.{extension}").read_bytes() != (root / f"expected.{extension}").read_bytes():
+                raise SystemExit(f"the F11 clipboard sink did not receive expected.{extension}")
 
 
 if __name__ == "__main__":

@@ -191,14 +191,51 @@ fn file_walker() {
     clean(&mut ui, &data);
 }
 
+fn clipboard_sink(root: &Path) -> PathBuf {
+    // Never call the desktop clipboard in this test. Only use the replay's sink.
+    let path = std::env::var_os("PATH").unwrap();
+    assert_eq!(std::env::split_paths(&path).next().as_deref(), Some(root));
+    assert!(root.join("pbcopy").is_file());
+    let sink = root.join("clipboard.txt");
+    assert!(!sink.exists());
+    sink
+}
+
+#[test]
+fn mbytes2csrc() {
+    let Some(root) = prepared() else { return };
+    let sink = clipboard_sink(&root);
+    let (_directory, mut ui, data) =
+        open(&root, QualifiedModule::Mbytes2Csrc100, "data.bin", false);
+    reject_missing_block(&mut ui, &data);
+    mark(&mut ui, 0x10, 0x10);
+    run(&mut ui, "Dword");
+    key(&mut ui, KeyCode::Esc);
+    run_until_settled(&mut ui);
+    // The original returns -1 when its menu is dismissed.
+    let text = screen(&mut ui, 120, 30);
+    assert!(text.contains("the module reported an error (-1)"), "{text}");
+    close_review(&mut ui);
+    assert!(!sink.exists());
+    clean(&mut ui, &data);
+
+    run(&mut ui, "Byte");
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    assert!(ui.dialog.is_none());
+    assert_eq!(
+        std::fs::read(&sink).unwrap(),
+        std::fs::read(root.join("expected.c")).unwrap()
+    );
+    std::fs::rename(sink, root.join("received.c")).unwrap();
+    clean(&mut ui, &data);
+}
+
 #[test]
 fn base64() {
     let Some(root) = prepared() else { return };
-    // Never call the desktop clipboard in this test. Only use the replay's sink.
-    let path = std::env::var_os("PATH").unwrap();
-    assert_eq!(std::env::split_paths(&path).next().as_ref(), Some(&root));
-    assert!(root.join("pbcopy").is_file());
-    let sink = root.join("clipboard.txt");
+    let sink = clipboard_sink(&root);
     let (_directory, mut ui, data) =
         open(&root, QualifiedModule::DosprogBase64100, "data.bin", false);
     reject_missing_block(&mut ui, &data);
@@ -230,6 +267,7 @@ fn base64() {
                 std::fs::read(&sink).unwrap(),
                 std::fs::read(root.join("expected.txt")).unwrap()
             );
+            std::fs::rename(&sink, root.join("received.txt")).unwrap();
         }
         clean(&mut ui, &data);
     }

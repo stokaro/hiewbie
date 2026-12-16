@@ -114,8 +114,34 @@ def base64_cases() -> list[Case]:
     ]
 
 
+def mbytes_cases() -> list[Case]:
+    return [
+        Case(f"hiew-mbytes2csrc-{name}", "hiew-mbytes2csrc", "mbytes2csrc.hem",
+             f"C array: {name}", "data.bin", answer, block, oracle="mbytes2csrc" if name == "byte" else "")
+        for name, answer, block in (("cancel", "Esc", "10:20"), ("byte", "1", "10:20"),
+                                    ("high", "1", "80:91"), ("word", "2", "10:50"), ("dword", "3", "10:50"))
+    ]
+
+
+def c_array(block: bytes, choice: str) -> str:
+    """Derive complete C text from little-endian fixture values and the selected element size."""
+    width, kind, label, columns = {
+        "1": (1, "char", "bytes", 8),
+        "2": (2, "short", "words", 8),
+        "3": (4, "int", "dwords", 4),
+    }[choice]
+    if not block or len(block) % width:
+        raise ValueError("the reference requires complete, nonempty elements")
+    values = [int.from_bytes(block[i:i + width], "little") for i in range(0, len(block), width)]
+    tokens = [f"0x{v:0{width * 2}X}" for v in values]
+    lines = [", ".join(tokens[i:i + columns]) for i in range(0, len(tokens), columns)]
+    body = ", \r\n  ".join(lines)
+    return (f"#define MB_BUF_SIZE 0x{len(values):X}\r\n"
+            f"unsigned {kind}  marked_{label}[MB_BUF_SIZE] = {{\r\n  {body}\r\n}};\r\n")
+
+
 CASES = {case.name: case for case in (
-    *block_cases("sub"), *block_cases("add"), *walker_cases(), *base64_cases(),
+    *block_cases("sub"), *block_cases("add"), *walker_cases(), *base64_cases(), *mbytes_cases(),
 )}
 
 
@@ -189,7 +215,12 @@ def observations(case: Case, report: dict, copy: bytes | None, source_sha: str |
     """Apply identical behavior checks to the corpus and the trace replay."""
     exchanges = report.get("exchanges") or []
     exchange = exchanges[0] if len(exchanges) == 1 else {}
-    expected_result = -17 if case.read_only else 0
+    expected_result, expected_error = 0, None
+    if case.read_only:
+        expected_result, expected_error = -17, "the file is read-only (-17)"
+    elif case.name == "hiew-mbytes2csrc-cancel":
+        expected_result, expected_error = -1, "the module reported an error (-1)"
+    publishes = case.module == "BASE64.HEM" or (case.module == "mbytes2csrc.hem" and case.answer != "Esc")
     edit = report.get("proposed_edit")
     offset = report.get("set_offset")
     source = INPUTS[case.input_name]
@@ -199,12 +230,11 @@ def observations(case: Case, report: dict, copy: bytes | None, source_sha: str |
     digest = report.get("module", {}).get("sha256")
     checks = [
         ("pinned original", digest == modules[identity]["sha256"], case.module),
-        ("module result", report.get("result") == expected_result
-         and (error == "the file is read-only (-17)" if case.read_only else not error),
+        ("module result", report.get("result") == expected_result and error == expected_error,
          f"result {report.get('result')}, error {error}"),
         ("source unchanged", source_sha == hashlib.sha256(source).hexdigest(), str(source_sha)),
         ("no external effects", not report.get("file_changed") and report.get("set_mode") is None
-         and (case.copy or (copy is None and not edit)) and (case.module == "BASE64.HEM" or not report.get("clipboard")),
+         and (case.copy or (copy is None and not edit)) and (publishes or not report.get("clipboard")),
          "no input write, mode change or unexpected proposal"),
     ]
     if case.oracle:
@@ -231,6 +261,15 @@ def observations(case: Case, report: dict, copy: bytes | None, source_sha: str |
                        and exchange.get("text") == rows and exchange.get("answer") == case.answer
                        and exchange.get("result") == result, f"{len(exchange.get('text') or [])} rows"))
         checks.append(("navigation", offset == target, f"offset {offset}, expected {target}"))
+    elif case.module == "mbytes2csrc.hem":
+        checks.append(("C element menu", exchange == {
+            "service": "Menu", "title": "", "text": ["Byte", "Word", "Dword"],
+            "answer": case.answer, "result": int(case.answer) if publishes else 0,
+        } and offset is None, case.answer))
+        start, end = (int(value, 16) for value in case.block.split(":"))
+        expected = c_array(source[start:end], case.answer) if publishes else None
+        checks.append(("complete C source or no publication", clipboard == expected if can_observe else None,
+                       f"{len(clipboard or '')} characters" if can_observe else "clipboard unavailable on this backend"))
     elif case.module == "BASE64.HEM":
         start, end = (int(value, 16) for value in case.block.split(":"))
         expected = base64.b64encode(source[start:end]).decode("ascii")

@@ -71,12 +71,12 @@ may be deleted in the guest without granting deletion of a host file.
 A qualification record is evidence for an immutable SHA-256 artifact and one
 bounded scenario. Pairing with HIEW or the native helper is stated per
 workflow; missing original outputs use an explicit independent model.
-Thirty-three public artifacts currently have such records. F11
+Thirty-four public artifacts currently have such records. F11
 offers exact matches as **Qualified** and other validated artifacts as
 **Best effort**, with no parity or support claim. F11 and headless may run
 either under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
-thirty-three artifacts when the retrowin32 pin changes and compares
+thirty-four artifacts when the retrowin32 pin changes and compares
 deterministic HEM and Win32 reached-operation traces. A newly reached operation
 that is already safe is qualification drift for developers to replay against the applicable
 versioned licensed-HIEW reference; it is
@@ -272,9 +272,9 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry has since expanded without widening runtime
-authority. Thirty-three exact public artifact identities now cover
+authority. Thirty-four exact public artifact identities now cover
 PeEntryPointHere 1.05, XorBlock 1.00, AddBlock 1.00, SubBlock 1.00,
-FileWalker 1.12, nineteen dosprog modules (GOTO 0.001a,
+FileWalker 1.12, mbytes2csrc 1.00, nineteen dosprog modules (GOTO 0.001a,
 BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00,
 PE_WIN9X 1.00, KBD_CYR 0.001a, CURSOR 0.001a, BL_FILE 1.00, LOCATE 0.001a,
 PE_TAIL 1.00, PE_TIME 1.00, PE_RWE 1.00,
@@ -310,8 +310,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. The macOS
-CI jobs download every digest-pinned artifact, run all fifty-two scenarios
-covering the thirty-three artifacts, and compare their HEM/Win32 traces. BL_FILE
+CI jobs download every digest-pinned artifact, run all fifty-seven scenarios
+covering the thirty-four artifacts, and compare their HEM/Win32 traces. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. PE_TAIL identifies
@@ -403,12 +403,17 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production [corpus records](../hem-corpus-results.md) have all 30 included
+The production [corpus records](../hem-corpus-results.md) have all 31 included
 variants passing on macOS arm64 and with x86-64 binaries under Rosetta 2 on
 Apple silicon; SECTOR is excluded. The [qualification record](../evidence/hem/portable-qualified-traces.json)
-binds 33 exact public artifacts and 52 behavioral scenarios to their digests,
+binds 34 exact public artifacts and 57 behavioral scenarios to their digests,
 reached services, and resource profiles. The [catalog replay](../evidence/hem/macos-catalog.md)
-checks SubBlock, AddBlock, FileWalker and BASE64 through the CLI and F11. GOTO,
+checks SubBlock, AddBlock, FileWalker, mbytes2csrc and BASE64 through the CLI
+and F11. The catalog mbytes2csrc artifact has a different identity and menu
+from MBYTES2. Six additional runtime calls use the existing virtual clock,
+guest module and heap metadata, reversible guest pointer values and
+single-processor critical section initialization. They grant no host clock,
+library loading or file access. GOTO,
 BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
 on the same generated input while leaving the source unchanged.
@@ -573,7 +578,7 @@ and [25 at `98068305`](https://github.com/stokaro/hiewbie/blob/2786d041/docs/hem
 The [CURSOR replay](../evidence/hem/cursor-portable.md) resolved the last
 failed row. The [generated matrix](../hem-corpus-results.md) at `5e01a543`
 reported 26 passes on each target. The [catalog replay](../evidence/hem/macos-catalog.md)
-adds four passing variants to both columns. Count trace profiles separately. The
+adds five passing variants to both columns. Count trace profiles separately. The
 x86-64 [11-profile record](../evidence/hem/macos-x86_64-qualification.json)
 at `699c55eb` and the [30-profile replay](https://github.com/stokaro/hiewbie/pull/748)
 are earlier checkpoints of the trace suite. See the [F11 comparison](../evidence/extension-discovery.md)
@@ -585,7 +590,7 @@ for the scope of each frontend and helper.
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child passed all fifty-two qualification scenarios without trace drift. All 30 included public-corpus variants pass under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
+| macOS x86-64 | The x86-64 editor and child passed all fifty-seven qualification scenarios without trace drift. All 31 included public-corpus variants pass under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |

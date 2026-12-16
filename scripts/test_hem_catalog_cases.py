@@ -45,6 +45,31 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sub[16:20], bytes.fromhex("17 10 97 1A"))
         self.assertEqual(add[:16] + add[32:], cases.DATA[:16] + cases.DATA[32:])
 
+    def test_catalog_c_source_checks_all_text_and_rejects_another_artifact(self):
+        case, report = self.oracle("hiew-mbytes2csrc-byte")
+        text = ("#define MB_BUF_SIZE 0x10\r\nunsigned char  marked_bytes[MB_BUF_SIZE] = {\r\n"
+                "  0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, \r\n"
+                "  0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F\r\n};\r\n")
+        self.assertEqual(self.verify(case, report, text=text), [])
+        for bad in (text.rstrip(), text.replace("\r\n", "\n"), text.replace("0x1F", "0x20"), None):
+            self.assertIn("complete C source or no publication", self.verify(case, report, text=bad))
+        wrong = dict(report, module={"sha256": "0" * 64})
+        self.assertIn("pinned original", self.verify(case, wrong, text=text))
+        self.assertIn("0xFF00, 0x0302", cases.c_array(bytes.fromhex("00FF0203"), "2"))
+        self.assertIn("0x0302FF00", cases.c_array(bytes.fromhex("00FF0203"), "3"))
+        with self.assertRaises(ValueError):
+            cases.c_array(b"123", "2")
+
+    def test_catalog_c_source_cancel_cannot_publish_or_mask_another_failure(self):
+        _, report = self.oracle("hiew-mbytes2csrc-byte")
+        case = cases.CASES["hiew-mbytes2csrc-cancel"]
+        report.update(result=-1, error="the module reported an error (-1)")
+        report["exchanges"][0].update(answer="Esc", result=0)
+        self.assertEqual(self.verify(case, report), [])
+        self.assertTrue(self.verify(case, report, text="stale"))
+        self.assertTrue(self.verify(case, dict(report, result=-17)))
+        self.assertTrue(self.verify(case, dict(report, error=None)))
+
     def test_cancel_and_denial_require_exact_outcomes(self):
         _case, report = self.oracle("hiew-add-block")
         for suffix in ("cancel", "read-only", "noop"):
