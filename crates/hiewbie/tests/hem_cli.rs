@@ -864,7 +864,7 @@ fn a_crash_names_the_module_and_the_offset() {
         return;
     };
     let directory = tempfile::tempdir().unwrap();
-    let (file, _) = input(directory.path());
+    let (file, original) = input(directory.path());
     let output = run(&host, &module, &["--hem-answer", "11"], &file);
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
@@ -877,14 +877,47 @@ fn a_crash_names_the_module_and_the_offset() {
     );
     assert!(error.contains(", writing 00000010)"), "{error}");
     // The report still shows what the module did before the crash.
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(report["exchanges"][0]["service"], "Menu", "{report}");
+    let crash_report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        crash_report["exchanges"][0]["service"], "Menu",
+        "{crash_report}"
+    );
     assert!(
-        report["error"]
+        crash_report["error"]
             .as_str()
             .is_some_and(|text| text.starts_with("the module crashed (exception C0000005 at ")),
-        "{report}"
+        "{crash_report}"
     );
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+
+    // A crashed helper must not change the document or prevent a later
+    // invocation of the same module.
+    let copy = directory.path().join("after-crash.bin");
+    let recovered = report(&run(
+        &host,
+        &module,
+        &[
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "1",
+            "--hem-answer",
+            "hex:FF",
+            "--extension-copy",
+            copy.to_str().unwrap(),
+        ],
+        &file,
+    ));
+    assert_eq!(recovered["result"], 0, "{recovered}");
+    assert_eq!(recovered["proposed_edit"]["changed_bytes"], "16");
+    let mut expected = original.clone();
+    for byte in &mut expected[0x10..0x20] {
+        *byte ^= 0xFF;
+    }
+    assert_eq!(std::fs::read(copy).unwrap(), expected);
+    assert_eq!(std::fs::read(file).unwrap(), original);
 }
 
 #[test]
