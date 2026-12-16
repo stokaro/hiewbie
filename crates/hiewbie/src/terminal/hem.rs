@@ -26,6 +26,7 @@ use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
     layout::{Margin, Rect},
+    style::{Color, Style},
     widgets::Paragraph,
 };
 use sha2::{Digest, Sha256};
@@ -51,6 +52,10 @@ const MAX_CATALOG_BYTES: u64 = 64 * 1024 * 1024;
 const STEP: Duration = Duration::from_millis(20);
 /// Lines of a message, window or menu that fit into the dialog.
 const DIALOG_LINES: usize = 14;
+/// Maximum visible HEM menu choices at the 80 by 30 reference size.
+const MENU_LINES: usize = 22;
+const HEM_MENU_PANEL: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
+const HEM_MENU_TEXT: Style = Style::new().fg(Color::Blue).bg(Color::Cyan);
 /// IMAGE_FILE_MACHINE_I386.
 const MACHINE_I386: u16 = 0x014C;
 /// What a row of the consent dialog shows of the module path.
@@ -623,6 +628,7 @@ enum Asking {
     Menu {
         title: String,
         lines: Vec<String>,
+        width: i32,
         keys: Box<Keys>,
         selected: usize,
     },
@@ -725,6 +731,7 @@ impl Asking {
             Request::Menu {
                 title,
                 lines,
+                width,
                 start,
                 keys,
                 ..
@@ -736,6 +743,7 @@ impl Asking {
                 Self::Menu {
                     title,
                     lines,
+                    width,
                     keys,
                     selected,
                 }
@@ -833,11 +841,11 @@ impl Asking {
                         None
                     }
                     (KeyCode::PageUp, _) => {
-                        *selected = selected.saturating_sub(DIALOG_LINES);
+                        *selected = selected.saturating_sub(MENU_LINES);
                         None
                     }
                     (KeyCode::PageDown, _) => {
-                        *selected = (*selected + DIALOG_LINES).min(last);
+                        *selected = (*selected + MENU_LINES).min(last);
                         None
                     }
                     (KeyCode::Home, _) => {
@@ -2044,8 +2052,88 @@ fn lines_window(lines: &[String], selected: usize) -> (usize, &[String]) {
     (first, &lines[first..last])
 }
 
+fn menu_window(lines: &[String], selected: usize, limit: usize) -> (usize, &[String]) {
+    let first = selected
+        .saturating_sub(limit / 2)
+        .min(lines.len().saturating_sub(limit));
+    let last = (first + limit).min(lines.len());
+    (first, &lines[first..last])
+}
+
+fn render_menu(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &str,
+    lines: &[String],
+    width: i32,
+    selected: usize,
+    error: Option<&str>,
+) {
+    let visible = MENU_LINES
+        .min(usize::from(area.height.saturating_sub(8)))
+        .saturating_sub(usize::from(error.is_some()))
+        .max(1);
+    let (first, shown) = menu_window(lines, selected, visible);
+    let content_width = usize::try_from(width)
+        .ok()
+        .filter(|width| *width > 0)
+        .unwrap_or_else(|| {
+            shown
+                .iter()
+                .map(|line| line.chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .max(title.chars().count());
+    let outer_width = u16::try_from(content_width.saturating_add(6))
+        .unwrap_or(u16::MAX)
+        .min(area.width);
+    let outer_height = u16::try_from(shown.len().saturating_add(4 + usize::from(error.is_some())))
+        .unwrap_or(u16::MAX)
+        .min(area.height);
+    let surface = dialog_surface_layout(
+        frame,
+        area,
+        outer_width,
+        outer_height,
+        ratatui::text::Line::from(format!(" {} ", escaped_text(title))).centered(),
+        HEM_MENU_PANEL,
+    );
+    let body = surface.content.inner(Margin::new(1, 0));
+    for (index, line) in shown.iter().enumerate() {
+        let style = if first + index == selected {
+            FOCUSED_ROW
+        } else {
+            HEM_MENU_TEXT
+        };
+        frame.render_widget(
+            Paragraph::new(escaped_text(line)).style(style),
+            row(body, index as u16),
+        );
+    }
+    if let Some(error) = error {
+        frame.render_widget(
+            Paragraph::new(escaped_text(error)).style(HEM_MENU_PANEL),
+            row(body, shown.len() as u16),
+        );
+    }
+}
+
 /// Draws the dialog of a module over the catalog.
 pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, error: Option<&str>) {
+    if let HemDialog::Running(run) = dialog
+        && !run.lends_console()
+        && let Some(Asking::Menu {
+            title,
+            lines,
+            width,
+            selected,
+            ..
+        }) = &run.asking
+    {
+        render_menu(frame, area, title, lines, *width, *selected, error);
+        return;
+    }
     let mut body_lines: Vec<(String, bool)> = Vec::new();
     let mut field: Option<&TextField> = None;
     let (title, footer) = match dialog {
@@ -2195,25 +2283,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                     format!("{keys}  Esc closes").trim().to_owned(),
                 )
             }
-            Some(Asking::Menu {
-                title,
-                lines,
-                keys,
-                selected,
-            }) => {
-                let (first, shown) = lines_window(lines, *selected);
-                body_lines.extend(
-                    shown
-                        .iter()
-                        .enumerate()
-                        .map(|(index, line)| (escaped_text(line), first + index == *selected)),
-                );
-                let keys = key_labels(keys);
-                (
-                    title.clone(),
-                    format!("Enter selects  {keys}  Esc").trim().to_owned(),
-                )
-            }
+            Some(Asking::Menu { .. }) => return,
             Some(Asking::Text {
                 title, field: text, ..
             }) => {
@@ -2354,6 +2424,63 @@ mod tests {
     use super::*;
     use hiewbie_core::annotations::{AnnotationValue, MarkColor};
     use hiewbie_core::{Document, Editor, FileOffset, MemorySource};
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn menu_keeps_the_module_width_and_centers_the_selected_choice() {
+        let lines: Vec<String> = (0..133).map(|index| format!("Parser {index:03}")).collect();
+        let asking = Asking::new(Request::Menu {
+            title: "Select Parser".into(),
+            lines: lines.clone(),
+            width: 25,
+            start: 69,
+            keys: Box::new(Keys::default()),
+        })
+        .unwrap();
+        assert!(matches!(
+            asking,
+            Asking::Menu {
+                width: 25,
+                selected: 68,
+                ..
+            }
+        ));
+        let (first, shown) = menu_window(&lines, 68, MENU_LINES);
+        assert_eq!(first, 57);
+        assert_eq!(shown.len(), 22);
+
+        let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
+        terminal
+            .draw(|frame| render_menu(frame, frame.area(), "Select Parser", &lines, 25, 68, None))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(24, 2)].bg, Color::Cyan);
+        assert_eq!(buffer[(28, 4)].symbol(), "P");
+        assert_eq!(buffer[(28, 4)].fg, Color::Blue);
+        assert_eq!(buffer[(28, 15)].symbol(), "P");
+        assert_eq!(buffer[(28, 15)].fg, Color::White);
+        assert_eq!(buffer[(28, 15)].bg, Color::Black);
+        assert!(
+            (0..80)
+                .map(|x| buffer[(x, 3)].symbol())
+                .collect::<String>()
+                .contains("Select Parser")
+        );
+    }
+
+    #[test]
+    fn menu_respects_status_and_function_rows_at_80_by_25() {
+        let lines: Vec<String> = (0..133).map(|index| format!("Parser {index:03}")).collect();
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal
+            .draw(|frame| render_menu(frame, frame.area(), "Select Parser", &lines, 25, 68, None))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(24, 2)].bg, Color::Cyan);
+        assert_eq!(buffer[(24, 22)].bg, Color::Cyan);
+        assert_ne!(buffer[(24, 1)].bg, Color::Cyan);
+        assert_ne!(buffer[(24, 23)].bg, Color::Cyan);
+    }
 
     fn review(editor: &Editor<MemorySource>) -> HemReview {
         let label = |offset, comment, text: &str| Label {
