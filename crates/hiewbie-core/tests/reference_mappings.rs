@@ -12,6 +12,11 @@ fn hiew_hint_memory_operands_participate_in_f6() {
 }
 
 #[test]
+fn reference_selection_limits_candidate_starts_in_each_profile_and_stride() {
+    assert_eq!(conformance::check_selection_scope(), 12);
+}
+
+#[test]
 fn branch_navigation_checks_source_slot_and_destination_mappings() {
     assert_eq!(conformance::check_branch_navigation(), 9);
 }
