@@ -2,8 +2,8 @@
 
 ## Scope and method
 
-Observed with the licensed Windows HIEW 8.63 runtime in isolated Win32
-ConPTY on Windows build 20348. The test driver used UTF-8 output and
+The December 15–16, 2026 session used licensed HIEW 8.63 in isolated
+Win32 ConPTY on Windows build 20348. The driver used UTF-8 output and
 read UTF-16 console cells and 16-bit attributes directly. It sent one
 console key at a time with keyboard flushing off and waited for the
 screen to settle. The generated inputs came from

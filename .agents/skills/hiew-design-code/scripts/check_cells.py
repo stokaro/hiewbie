@@ -4,6 +4,7 @@
 import argparse
 import base64
 import json
+import struct
 import sys
 
 # Visible border width, height (None grows with rows), and Win32 color.
@@ -36,11 +37,20 @@ def read_frame(report, index):
     width, height = frame["columns"], frame["rows"]
     if (width, height) not in ((80, 25), (100, 35)):
         raise ValueError
-    # A Windows cell holds one UTF-16 code unit. Do not split on glyphs
-    # that Python treats as non-ASCII line separators in binary data.
-    rows = frame["screen"].replace("\r\n", "\n").split("\n")
-    if len(rows) != height or any(len(row) != width for row in rows):
+    # The probe appends one UTF-16 unit per cell and LF between rows.
+    # Split by geometry so embedded controls and surrogate pairs cannot
+    # shift the dialog or turn a cell into a row separator.
+    screen = frame["screen"]
+    if not isinstance(screen, str) or len(screen) > (width + 2) * height:
         raise ValueError
+    units = screen.encode("utf-16-le", errors="surrogatepass")
+    expected = width * height + height - 1
+    if len(units) != expected * 2:
+        raise ValueError
+    cells = "".join(map(chr, struct.unpack(f"<{expected}H", units)))
+    if cells[width::width + 1] != "\n" * (height - 1):
+        raise ValueError
+    rows = [cells[i:i + width] for i in range(0, expected, width + 1)]
     colors = base64.b64decode(frame["attributes_base64"], validate=True)
     if len(colors) != width * height * 2:
         raise ValueError

@@ -32,6 +32,17 @@ class CheckCells(unittest.TestCase):
         self.assertEqual(check(rows, colors, "mode", 1), ((27, 10, 25, 5), []))
         self.assertTrue(check(rows, colors, "mode", 0)[1])
 
+    def test_utf16_units_and_embedded_newlines_keep_their_coordinates(self):
+        frame = menu()
+        screen = frame["screen"]
+        frame["screen"] = "\U0001f600\n\u2028" + screen[4:]
+        rows, colors = read_frame(frame, 0)
+        self.assertEqual(len(rows[0]), 80)
+        self.assertEqual(check(rows, colors, "mode", 1)[1], [])
+        frame["screen"] = screen[:80] + " " + screen[81:]
+        with self.assertRaises(ValueError):
+            read_frame(frame, 0)
+
     def test_changed_border_padding_and_color(self):
         rows, colors = read_frame(menu(), 0)
         rows[10] = rows[10].replace("╔", "┌")
