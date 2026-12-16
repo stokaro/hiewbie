@@ -1,5 +1,5 @@
 # The glibc of this release is the oldest one that the archives need to run.
-ARG BUILDER_IMAGE=ubuntu:22.04@sha256:bac26e1aea1b05d776ee5ea7e107282e40418d3c44270a0e736f12554c5213a1
+ARG BUILDER_IMAGE=ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
 FROM ${BUILDER_IMAGE}
 
 RUN sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list \
