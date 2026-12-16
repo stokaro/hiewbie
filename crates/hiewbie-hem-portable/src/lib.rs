@@ -1856,10 +1856,21 @@ impl host::Host for RestrictedHost {
     }
 
     fn system_time(&self) -> chrono::DateTime<chrono::FixedOffset> {
-        // The restricted guest observes a deterministic UTC clock on every host.
-        chrono::DateTime::from_timestamp(0, 0)
-            .expect("the Unix epoch is representable")
-            .fixed_offset()
+        // Keep the native host's local offset for GetLocalTime. The raw
+        // browser worker has no wasm-bindgen clock import and uses UTC.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            chrono::DateTime::from_timestamp(0, 0)
+                .expect("the Unix epoch is representable")
+                .with_timezone(&chrono::Local)
+                .fixed_offset()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            chrono::DateTime::from_timestamp(0, 0)
+                .expect("the Unix epoch is representable")
+                .fixed_offset()
+        }
     }
 
     fn get_message(&self) -> Option<host::Message> {
