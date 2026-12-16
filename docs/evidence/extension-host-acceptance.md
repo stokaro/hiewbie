@@ -2,8 +2,8 @@
 
 The packaging descriptions below predate the binary HXE replacement. See the
 [single-file HXE acceptance](single-file-hxe.md) for the new format, current
-artifact identities and separately identified execution evidence. Historical
-platform results below are not requalified by that packaging change.
+artifact identities and separately identified execution evidence. The [packaged editor matrix](portable-extension-runs.md)
+records separate runs of all 25 schema 4 examples across the required targets.
 
 This is the evidence for issue [#82](https://github.com/stokaro/hiewbie/issues/82): the
 interface that WebAssembly modules use, what they may do, and who decides about it. The
