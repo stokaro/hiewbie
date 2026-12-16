@@ -23,6 +23,7 @@ pub enum QualifiedModule {
     DosprogLocate001a,
     MercesCopyAs200,
     MercesHashes200,
+    SvdCopyAs100,
     SvdHashes102,
     DosprogPeTail100,
     DosprogPeTime100,
@@ -34,7 +35,7 @@ pub enum QualifiedModule {
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::PeEntryPointHere105,
         Self::XorBlock100,
         Self::DosprogGoto001a,
@@ -51,6 +52,7 @@ impl QualifiedModule {
         Self::DosprogLocate001a,
         Self::MercesCopyAs200,
         Self::MercesHashes200,
+        Self::SvdCopyAs100,
         Self::SvdHashes102,
         Self::DosprogPeTail100,
         Self::DosprogPeTime100,
@@ -88,6 +90,7 @@ impl QualifiedModule {
             Self::DosprogLocate001a => "dosprog LOCATE 0.001a",
             Self::MercesCopyAs200 => "Merces CopyAs 2.00",
             Self::MercesHashes200 => "Merces Hashes 2.00",
+            Self::SvdCopyAs100 => "SVD CopyAs 1.00",
             Self::SvdHashes102 => "SVD Hashes 1.02",
             Self::DosprogPeTail100 => "dosprog PE_TAIL 1.00",
             Self::DosprogPeTime100 => "dosprog PE_TIME 1.00",
@@ -118,6 +121,7 @@ impl QualifiedModule {
             Self::DosprogLocate001a => "locate.HEM",
             Self::MercesCopyAs200 => "CopyAs.hem",
             Self::MercesHashes200 => "Hashes_200.hem",
+            Self::SvdCopyAs100 => "copyas.hem",
             Self::SvdHashes102 => "hashes.hem",
             Self::DosprogPeTail100 => "PE_TAIL.hem",
             Self::DosprogPeTime100 => "PE_TIME.HEM",
@@ -211,6 +215,11 @@ impl QualifiedModule {
                 0x6B, 0x9B, 0xFF, 0x31, 0xB5, 0xF5, 0x9B, 0xD2, 0x56, 0x6E, 0x90, 0x4F, 0x63, 0xE5,
                 0x55, 0xD4, 0x94, 0xB3, 0x23, 0xED, 0x67, 0xBA, 0x72, 0xF3, 0x94, 0x18, 0xC8, 0x51,
                 0x10, 0x57, 0x24, 0x74,
+            ],
+            Self::SvdCopyAs100 => &[
+                0xAA, 0x7D, 0x11, 0x97, 0xEB, 0x2F, 0x36, 0xC0, 0xFD, 0x83, 0xFA, 0x14, 0xE3, 0x93,
+                0x21, 0xA5, 0xB2, 0x7A, 0x36, 0x87, 0xE1, 0xE4, 0x62, 0x44, 0x95, 0x31, 0x31, 0xE0,
+                0x53, 0x6A, 0x3A, 0x4D,
             ],
             Self::SvdHashes102 => &[
                 0x14, 0xA8, 0x19, 0x38, 0x9D, 0x0E, 0x9D, 0x74, 0x86, 0xEC, 0xDB, 0x6B, 0xC4, 0x8C,
@@ -321,6 +330,11 @@ mod tests {
             Qualification::from_digest(svd_hashes.digest()),
             Qualification::Qualified(svd_hashes)
         );
+        let svd_copyas = QualifiedModule::SvdCopyAs100;
+        assert_eq!(
+            Qualification::from_digest(svd_copyas.digest()),
+            Qualification::Qualified(svd_copyas)
+        );
         let pe_ovl = QualifiedModule::DosprogPeOvl100;
         assert_eq!(
             Qualification::from_digest(pe_ovl.digest()),
@@ -330,15 +344,6 @@ mod tests {
         assert_eq!(
             Qualification::from_digest(pe_aslr.digest()),
             Qualification::Qualified(pe_aslr)
-        );
-        // A different public CopyAs 2.00 build has the same apparent name.
-        let other = crate::portable::parse_digest(
-            "aa7d1197eb2f36c0fd83fa14e39321a5b27a3687e1e46244953131e0536a3a4d",
-        )
-        .unwrap();
-        assert_eq!(
-            Qualification::from_digest(&other),
-            Qualification::BestEffort
         );
     }
 }

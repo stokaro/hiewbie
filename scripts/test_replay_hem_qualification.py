@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_four_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_five_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 29)
+        self.assertEqual(len(profiles), 30)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -39,6 +39,7 @@ class ReplayContractTests(unittest.TestCase):
                 "locate.HEM",
                 "CopyAs.hem",
                 "Hashes_200.hem",
+                "copyas.hem",
                 "hashes.hem",
                 "PE_TAIL.hem",
                 "PE_TIME.HEM",
@@ -76,6 +77,21 @@ class ReplayContractTests(unittest.TestCase):
                 self.assertEqual(scenario["result_values"], replay.svd_hashes_values(hashed))
                 self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
                                  oracle["module"]["sha256"])
+
+    def test_svd_copyas_hiew_record_matches_generated_block(self):
+        oracle = json.loads((replay.ROOT / "docs/evidence/hem/svd-copyas-hiew-863.json").read_text())
+        scenario = oracle["scenario"]
+        source = bytes(range(256))
+        expected = ", ".join(f"0x{byte:02x}" for byte in source[0x10:0x20])
+        traces = json.loads(replay.RECORD.read_text())["profiles"]
+        self.assertEqual(scenario["input_size"], len(source))
+        self.assertEqual(scenario["input_sha256"], replay.sha256(source))
+        self.assertEqual(scenario["input_after_sha256"], replay.sha256(source))
+        self.assertEqual(scenario["changed_bytes"], [])
+        self.assertEqual(scenario["clipboard_text"], expected)
+        self.assertEqual(scenario["selected_row"], 4)
+        self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
+                         oracle["artifact"]["sha256"])
 
     def test_packed_pe_profiles_require_clean_teardown(self):
         for profile in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints",

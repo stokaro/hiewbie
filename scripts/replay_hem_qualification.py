@@ -54,6 +54,7 @@ VARIANTS = (
     "dosprog-locate",
     "merces-copyas",
     "merces-hashes",
+    "svd-copyas",
     "svd-hashes",
     "dosprog-pe-tail",
     "dosprog-pe-time",
@@ -226,12 +227,6 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("merces-hashes-file", "show four hashes of the complete generated PE32 file",
                 (("Hashes_200.hem", variants / "merces-hashes/hem-hashes/Hashes_200.hem"),),
                 ("--mode", "code", "--hem-answer", "Esc"), "pe.exe"),
-        Profile("svd-hashes-block", "show four hashes of bytes 10 through 1F",
-                (("hashes.hem", variants / "svd-hashes/hashes.hem"),),
-                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "Esc"), "data.bin"),
-        Profile("svd-hashes-file", "show four hashes of the complete generated PE32 file",
-                (("hashes.hem", variants / "svd-hashes/hashes.hem"),),
-                ("--mode", "code", "--hem-answer", "Esc"), "pe.exe"),
         Profile("dosprog-pe-tail", "identify the first PE32 section tail at file offset 704",
                 (("PE_TAIL.hem", variants / "dosprog-pe-tail/PE_TAIL!.HEM"),),
                 ("--mode", "code", "--offset", "704", "--hem-answer", "Esc"), "pe.exe"),
@@ -260,6 +255,15 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("dosprog-pe-aslr", "set the PE32 Relocations Stripped flag",
                 (("PE_ASLR.HEM", variants / "dosprog-pe-aslr/PE_ASLR.HEM"),),
                 ("--mode", "code", "--hem-answer", "Enter", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("svd-hashes-block", "show four hashes of bytes 10 through 1F",
+                (("hashes.hem", variants / "svd-hashes/hashes.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "Esc"), "data.bin"),
+        Profile("svd-hashes-file", "show four hashes of the complete generated PE32 file",
+                (("hashes.hem", variants / "svd-hashes/hashes.hem"),),
+                ("--mode", "code", "--hem-answer", "Esc"), "pe.exe"),
+        Profile("svd-copyas-block", "copy bytes 10 through 1F as C bytes",
+                (("copyas.hem", variants / "svd-copyas/copyas.hem"),),
+                ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "4"), "data.bin"),
     )
 
 
@@ -277,7 +281,7 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                         "merces-hashes-block", "merces-hashes-copy-row",
                         "merces-hashes-copy-all", "merces-hashes-file"):
         require_clean_teardown(profile.name, report)
-    if profile.name.startswith("svd-hashes-"):
+    if profile.name.startswith("svd-hashes-") or profile.name == "svd-copyas-block":
         require_clean_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
@@ -382,6 +386,29 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and (work / profile.input_name).read_bytes() == bytes(range(256))):
             raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from the paired reference")
+    if profile.name == "svd-copyas-block":
+        oracle = json.loads((ROOT / "docs/evidence/hem/svd-copyas-hiew-863.json").read_text())
+        observed = oracle["scenario"]
+        source = bytes(range(256))
+        expected_clipboard = ", ".join(f"0x{byte:02x}" for byte in source[0x10:0x20])
+        exchanges = report.get("exchanges") or []
+        lines = exchanges[0].get("text", []) if len(exchanges) == 1 else []
+        if not (report.get("result") == 0 and not report.get("error")
+                and len(exchanges) == 1 and exchanges[0]["service"] == "Menu"
+                and exchanges[0]["title"] == observed["menu_title"]
+                and exchanges[0]["answer"] == "4" and exchanges[0]["result"] == 4
+                and len(lines) == len(observed["menu_rows_visible_prefix"])
+                and all(line.startswith(prefix) for line, prefix in
+                        zip(lines, observed["menu_rows_visible_prefix"], strict=True))
+                and report.get("clipboard") == observed["clipboard_text"] == expected_clipboard
+                and oracle["artifact"]["sha256"] == (report.get("module") or {}).get("sha256")
+                and observed["input_sha256"] == observed["input_after_sha256"] == sha256(source)
+                and observed["changed_bytes"] == []
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == source):
+            raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from HIEW")
     if profile.name.startswith("merces-hashes-"):
         source = reference.pe_input() if profile.name.endswith("file") else bytes(range(256))
         target = work / profile.input_name
@@ -721,7 +748,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
                     or target.stat().st_mtime_ns != seeded_time):
                 raise ValueError(f"{profile.name}: {case} changed bytes or metadata")
             negative_traces.extend(trace_check.trace_lines(trace_path))
-    if profile.name in ("dosprog-bl-file", "merces-copyas-block"):
+    if profile.name in ("dosprog-bl-file", "merces-copyas-block", "svd-copyas-block"):
         # A declined prompt must leave the source and output state alone.
         # The successful replay below starts a clean child afterward.
         environment = os.environ.copy()

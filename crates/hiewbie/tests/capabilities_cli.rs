@@ -56,8 +56,9 @@ fn the_hem_entry_follows_the_helper_that_this_installation_would_start() {
             "best effort",
             "failure boundary",
             "PeEntryPointHere",
-            "Twenty-four exact SHA-256-bound artifacts",
+            "Twenty-five exact SHA-256-bound artifacts",
             "SVD Hashes 1.02",
+            "SVD CopyAs 1.00",
             "does not block the user's run",
         ] {
             assert!(limits.contains(part), "{part}: {limits}");

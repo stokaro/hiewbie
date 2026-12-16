@@ -1135,6 +1135,52 @@
         "win32\tkernel32/thread\tTlsSetValue",
         "win32\tntdll/misc\tRtlComputeCrc32"
       ]
+    },
+    "svd-copyas-block": {
+      "artifacts": [
+        {
+          "name": "copyas.hem",
+          "sha256": "aa7d1197eb2f36c0fd83fa14e39321a5b27a3687e1e46244953131e0536a3a4d"
+        }
+      ],
+      "scenario": "copy bytes 10 through 1F as C bytes",
+      "resource_profile": "portable-default-v1",
+      "trace": [
+        "hem\tcopyas.hem\texecution\tFileRead",
+        "hem\tcopyas.hem\texecution\tFreeMemory",
+        "hem\tcopyas.hem\texecution\tGetData",
+        "hem\tcopyas.hem\texecution\tGetMemory",
+        "hem\tcopyas.hem\texecution\tMenu",
+        "win32\tkernel32/command_line\tGetCommandLineA",
+        "win32\tkernel32/dll\tGetModuleFileNameA",
+        "win32\tkernel32/dll\tGetProcAddress",
+        "win32\tkernel32/dll\tGetStartupInfoA",
+        "win32\tkernel32/dll\tLoadLibraryA",
+        "win32\tkernel32/env\tGetEnvironmentStrings",
+        "win32\tkernel32/file/metadata\tGetFileType",
+        "win32\tkernel32/file/stdio\tGetStdHandle",
+        "win32\tkernel32/memory\tGlobalAlloc",
+        "win32\tkernel32/memory\tGlobalLock",
+        "win32\tkernel32/memory\tGlobalUnlock",
+        "win32\tkernel32/memory\tVirtualAlloc",
+        "win32\tkernel32/memory\tVirtualFree",
+        "win32\tkernel32/memory\tVirtualProtect",
+        "win32\tkernel32/misc\tGetVersion",
+        "win32\tkernel32/nls\tGetACP",
+        "win32\tkernel32/nls\tGetCPInfo",
+        "win32\tkernel32/sync/critical_section\tDeleteCriticalSection",
+        "win32\tkernel32/sync/critical_section\tEnterCriticalSection",
+        "win32\tkernel32/sync/critical_section\tInitializeCriticalSection",
+        "win32\tkernel32/sync/critical_section\tLeaveCriticalSection",
+        "win32\tkernel32/thread\tGetCurrentThreadId",
+        "win32\tkernel32/thread\tTlsAlloc",
+        "win32\tkernel32/thread\tTlsFree",
+        "win32\tkernel32/thread\tTlsSetValue",
+        "win32\tuser32/clipboard\tCloseClipboard",
+        "win32\tuser32/clipboard\tEmptyClipboard",
+        "win32\tuser32/clipboard\tOpenClipboard",
+        "win32\tuser32/clipboard\tSetClipboardData"
+      ]
     }
   }
 }
