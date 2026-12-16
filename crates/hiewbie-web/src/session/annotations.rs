@@ -310,6 +310,13 @@ mod tests {
         same.start_annotation_transfer(Some(&bytes)).unwrap();
         assert!(finish(&mut same).unwrap().is_empty());
         assert_eq!(same.editor.annotations(), source.editor.annotations());
+        same.editor
+            .dispatch(Command::SetMode(ViewMode::Text))
+            .unwrap();
+        let lines = same.text_lines().unwrap();
+        assert!(matches!(lines[0][0].style, Style::Selected));
+        assert!(matches!(lines[0][1].style, Style::AnnotationCyan));
+        assert!(matches!(lines[0][2].style, Style::Plain));
         assert_eq!(
             same.editor.persistent_bookmarks(),
             source.editor.persistent_bookmarks()
