@@ -56,6 +56,8 @@ VARIANTS = (
     "merces-hashes",
     "svd-copyas",
     "svd-hashes",
+    "svd-keyhelp",
+    "taviso-hiewkey",
     "dosprog-pe-tail",
     "dosprog-pe-time",
     "dosprog-pe-rwe",
@@ -264,6 +266,12 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("svd-copyas-block", "copy bytes 10 through 1F as C bytes",
                 (("copyas.hem", variants / "svd-copyas/copyas.hem"),),
                 ("--mode", "hex", "--extension-block", "10:20", "--hem-answer", "4"), "data.bin"),
+        Profile("svd-keyhelp-file-history", "inject Ctrl+Backspace to open file history",
+                (("keyhelp.hem", variants / "svd-keyhelp/keyhelp.hem"),),
+                ("--mode", "hex", "--hem-answer", "2"), "data.bin"),
+        Profile("taviso-hiewkey-file-history", "inject Ctrl+Backspace to open file history",
+                (("keyhelp.hem", variants / "taviso-hiewkey/keyhelp.hem"),),
+                ("--mode", "hex", "--hem-answer", "2"), "data.bin"),
     )
 
 
@@ -281,7 +289,8 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                         "merces-hashes-block", "merces-hashes-copy-row",
                         "merces-hashes-copy-all", "merces-hashes-file"):
         require_clean_teardown(profile.name, report)
-    if profile.name.startswith("svd-hashes-") or profile.name == "svd-copyas-block":
+    if profile.name.startswith("svd-hashes-") or profile.name in (
+            "svd-copyas-block", "svd-keyhelp-file-history", "taviso-hiewkey-file-history"):
         require_clean_teardown(profile.name, report)
     if profile.name == "hiew-pe-entry-point-here" and not report.get("proposed_edit"):
         raise ValueError(f"{profile.name}: no reviewed edit was proposed")
@@ -429,6 +438,35 @@ def validate(profile: Profile, report: dict, work: Path) -> None:
                 and report.get("proposed_edit") is None
                 and (work / profile.input_name).read_bytes() == source):
             raise ValueError(f"{profile.name}: menu, clipboard, identity, or source differs from HIEW")
+    if profile.name in ("svd-keyhelp-file-history", "taviso-hiewkey-file-history"):
+        oracle_name = ("svd-keyhelp-hiew-863.json" if profile.name.startswith("svd-")
+                       else "taviso-hiewkey-hiew-863.json")
+        oracle = json.loads((ROOT / "docs/evidence/hem" / oracle_name).read_text())
+        observed = oracle["scenario"]
+        source = bytes(range(256))
+        exchanges = report.get("exchanges") or []
+        lines = exchanges[0].get("text", []) if len(exchanges) == 1 else []
+        expected_key = [{"pressed": True, "repeat": 1, "virtual_key": "08",
+                         "scan_code": "0E", "character": "007F", "control": "0008"}]
+        if not (report.get("result") == 0 and not report.get("error")
+                and len(exchanges) == 1 and exchanges[0]["service"] == "Menu"
+                and exchanges[0]["title"] == observed["menu_title"]
+                and exchanges[0]["answer"] == "2" and exchanges[0]["result"] == 2
+                and lines[:3] == observed["menu_rows_visible_prefix"]
+                and len(lines) == 6
+                and report.get("console_keys") == expected_key
+                and oracle["artifact"]["sha256"] == (report.get("module") or {}).get("sha256")
+                and (report.get("module") or {}).get("name") == observed["registered_title"]
+                and observed["selected_row"] == 2
+                and observed["selected_key"] == "Ctrl+Backspace"
+                and observed["visible_effect"] == "file history opened after the module returned"
+                and observed["input_sha256"] == observed["input_after_sha256"] == sha256(source)
+                and observed["changed_bytes"] == []
+                and report.get("portable_resources") == RESOURCE_PROFILES[profile.resource_profile]
+                and (report.get("module") or {}).get("portable_status", {}).get("status") == "Qualified"
+                and report.get("proposed_edit") is None
+                and (work / profile.input_name).read_bytes() == source):
+            raise ValueError(f"{profile.name}: menu, console key, identity, or source differs from HIEW")
     if profile.name.startswith("merces-hashes-"):
         source = reference.pe_input() if profile.name.endswith("file") else bytes(range(256))
         target = work / profile.input_name

@@ -16,10 +16,10 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_five_qualified_artifacts(self):
+    def test_profiles_cover_all_twenty_seven_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 30)
+        self.assertEqual(len(profiles), 32)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -41,6 +41,7 @@ class ReplayContractTests(unittest.TestCase):
                 "Hashes_200.hem",
                 "copyas.hem",
                 "hashes.hem",
+                "keyhelp.hem",
                 "PE_TAIL.hem",
                 "PE_TIME.HEM",
                 "PE_RWE.HEM",
@@ -92,6 +93,20 @@ class ReplayContractTests(unittest.TestCase):
         self.assertEqual(scenario["selected_row"], 4)
         self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
                          oracle["artifact"]["sha256"])
+
+    def test_both_keyhelp_variants_match_their_hiew_record(self):
+        traces = json.loads(replay.RECORD.read_text())["profiles"]
+        for variant in ("svd-keyhelp", "taviso-hiewkey"):
+            oracle = json.loads((replay.ROOT / "docs/evidence/hem" /
+                                 f"{variant}-hiew-863.json").read_text())
+            scenario = oracle["scenario"]
+            with self.subTest(variant=variant):
+                self.assertEqual(scenario["input_sha256"], replay.sha256(bytes(range(256))))
+                self.assertEqual(scenario["input_after_sha256"], scenario["input_sha256"])
+                self.assertEqual(scenario["visible_effect"],
+                                 "file history opened after the module returned")
+                self.assertEqual(traces[scenario["name"]]["artifacts"][0]["sha256"],
+                                 oracle["artifact"]["sha256"])
 
     def test_mbytes2_requires_the_exact_live_hiew_clipboard_text(self):
         oracle = json.loads((replay.ROOT / "docs/evidence/hem/mbytes2-live-hiew-863.json").read_text())

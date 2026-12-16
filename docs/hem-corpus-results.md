@@ -37,10 +37,10 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `dosprog-cursor` | cursor | `passed` | `blocked` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `svd-copyas` | copyas | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `svd-hashes` | hashes | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `svd-keyhelp` | keyhelp | `passed` | `failed` | `failed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `svd-keyhelp` | keyhelp | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `merces-copyas` | copyas | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `merces-hashes` | hashes | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
-| `taviso-hiewkey` | keyhelp | `passed` | `blocked` | `blocked` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `taviso-hiewkey` | keyhelp | `passed` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `taviso-kiewtai` | kiewtai | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `hiew-sdk-samples` | sdk-samples | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 
@@ -52,29 +52,25 @@ hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V contai
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `9a7dfef073e4`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `4e2786722702`.
 
-22 of 26 supported variants passed.
+24 of 26 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
 | `dosprog-kbd-cyr` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=00A0FFC0 ecx=00000000 edx=00000000 esi=00A13569 edi=00000000 es | not established |
 | `dosprog-cursor` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | hiew-internals: The module highlights the cursor row by replacing WriteConsoleOutputW in the first import descriptor of the program, and reports "Unsupported version of HIEW32.EXE" when it finds no such slot. #597 |
-| `svd-keyhelp` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false | not established |
-| `taviso-hiewkey` | `blocked` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: not observable: this backend has no console input to read back | not established |
 
 ## macOS x86-64
 
-hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, x86_64 (Rosetta 2 on Apple silicon); source commit `9a7dfef073e4`.
+hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `4e2786722702`.
 
-22 of 26 supported variants passed.
+24 of 26 supported variants passed.
 
 | Variants | Status | Stage | Diagnostics | Cause |
 | --- | --- | --- | --- | --- |
 | `dosprog-kbd-cyr` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: KBD_CYR.HEM during initialization: unsupported Win32 service: VirtualQuery; eip=000100A2 (unknown module); eax=00444074 ebx=00A0FFC0 ecx=00000000 edx=00000000 esi=00A13569 edi=00000000 es | not established |
 | `dosprog-cursor` | `blocked` | 6. an operation ran | Unsupported version of HIEW32.EXE ... | not established |
-| `svd-keyhelp` | `failed` | 3. loaded by the backend | hiewbie: cannot load HEM module: keyhelp.hem during initialization: DLL process-attach entry point returned false | not established |
-| `taviso-hiewkey` | `blocked` | 7. its result was verified | Ctrl+Backspace reaches the editor's console: not observable: this backend has no console input to read back | not established |
 
 ## Linux x86-64
 

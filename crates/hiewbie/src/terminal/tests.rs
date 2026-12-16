@@ -42,6 +42,36 @@ mod nes_images;
 #[path = "nes_tests.rs"]
 mod nes_tests;
 
+#[cfg(unix)]
+#[test]
+fn portable_console_key_delivers_keyhelp_control_backspace() {
+    let key = hiewbie_hem::wire::KeyRecord {
+        pressed: true,
+        repeat: 1,
+        virtual_key: 0x08,
+        scan_code: 0x0e,
+        unit: 0x7f,
+        control: 0x08,
+    };
+    assert_eq!(
+        portable_console_key(key),
+        Some(KeyEvent::new(KeyCode::Backspace, KeyModifiers::CONTROL))
+    );
+    let mut editor = ui(&[0, 1, 2]);
+    assert!(matches!(
+        editor.key(portable_console_key(key).unwrap()),
+        UiAction::NavigateFile(FileNavigation::History)
+    ));
+    assert_eq!(
+        portable_console_key(hiewbie_hem::wire::KeyRecord {
+            virtual_key: 0,
+            unit: 0x80,
+            ..key
+        }),
+        None
+    );
+}
+
 fn screen_cells(app: &mut Ui<MemorySource>, width: u16, height: u16) -> ratatui::buffer::Buffer {
     let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
     term.draw(|frame| app.render(frame)).unwrap();

@@ -111,7 +111,13 @@ HEM-to-HEM calls. It exposes the safe union of compiler-runtime shims needed by
 the qualified artifacts and the generated fixture, but not arbitrary file,
 network, process, device, console, GUI, unknown shim, or dynamic-dependency
 authority. For a portable invocation the editor can grant a bounded copy of
-the current logical document under the exact `GetData` path. The copy includes
+the current logical document under the exact `GetData` path. The restricted
+`WriteConsoleInputA` shim queues at most 256 ASCII key records in the child;
+successful invocations return those records as owned protocol data for the
+editor to deliver after its dialog closes. It has no direct host-console
+access. Finite guest sleeps use a virtual clock, and a bounded guest-thread
+pass allows delayed key writes to finish.
+The copy includes
 pending edits, is limited to 4 MiB, and never opens the host path. A read-only
 editor grants only reads. Otherwise, a legacy module may write or truncate its
 private copy; completed changes return as one revision-bound edit for review

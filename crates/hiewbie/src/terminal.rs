@@ -662,6 +662,15 @@ fn run_session(
                 Some(InputEvent::Terminal(Event::Key(key)))
             } else if let Some(event) = scan_events.pop_front() {
                 Some(InputEvent::Terminal(event))
+            } else if let Some(key) = ui.take_hem_console_key() {
+                #[cfg(windows)]
+                {
+                    guard.decode_record(console_key(key))
+                }
+                #[cfg(unix)]
+                {
+                    portable_console_key(key).map(|key| InputEvent::Terminal(Event::Key(key)))
+                }
             } else {
                 // HIEW reads each key with ReadConsoleInputA, which a module
                 // such as KBD_CYR replaces; the editor's keys pass through
@@ -1535,6 +1544,56 @@ fn console_key(key: hiewbie_hem::wire::KeyRecord) -> hiewbie_windows_input::Enco
         key.unit,
         key.control,
     )
+}
+
+/// Decode a guest console key after the portable HEM dialog closes. The
+/// portable helper accepts ANSI key records, so the printable fallback is
+/// limited to ASCII while the virtual keys cover navigation and function keys.
+#[cfg(unix)]
+fn portable_console_key(key: hiewbie_hem::wire::KeyRecord) -> Option<KeyEvent> {
+    use ratatui::crossterm::event::KeyEventKind;
+
+    let mut modifiers = KeyModifiers::NONE;
+    if key.control & 0x03 != 0 {
+        modifiers |= KeyModifiers::ALT;
+    }
+    if key.control & 0x0c != 0 {
+        modifiers |= KeyModifiers::CONTROL;
+    }
+    if key.control & 0x10 != 0 {
+        modifiers |= KeyModifiers::SHIFT;
+    }
+    let code = match key.virtual_key {
+        0x08 => KeyCode::Backspace,
+        0x09 if modifiers.contains(KeyModifiers::SHIFT) => KeyCode::BackTab,
+        0x09 => KeyCode::Tab,
+        0x0d => KeyCode::Enter,
+        0x1b => KeyCode::Esc,
+        0x21 => KeyCode::PageUp,
+        0x22 => KeyCode::PageDown,
+        0x23 => KeyCode::End,
+        0x24 => KeyCode::Home,
+        0x25 => KeyCode::Left,
+        0x26 => KeyCode::Up,
+        0x27 => KeyCode::Right,
+        0x28 => KeyCode::Down,
+        0x2d => KeyCode::Insert,
+        0x2e => KeyCode::Delete,
+        0x70..=0x87 => KeyCode::F((key.virtual_key - 0x6f) as u8),
+        0x41..=0x5a if modifiers.contains(KeyModifiers::CONTROL) && key.unit < 0x20 => {
+            KeyCode::Char((key.virtual_key as u8 as char).to_ascii_lowercase())
+        }
+        _ => KeyCode::Char(char::from_u32(u32::from(key.unit)).filter(char::is_ascii_graphic)?),
+    };
+    Some(KeyEvent::new_with_kind(
+        code,
+        modifiers,
+        if key.pressed {
+            KeyEventKind::Press
+        } else {
+            KeyEventKind::Release
+        },
+    ))
 }
 
 fn ready_to_scan(

@@ -16,7 +16,7 @@ use hiewbie_core::{Command, Document, Editor, FileOffset};
 use hiewbie_hem::abi::{self, Invocation, Modifiers, status};
 use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::qualification::Qualification;
-use hiewbie_hem::wire::{FromHelper, Keys, Reply, Request as Asked};
+use hiewbie_hem::wire::{FromHelper, KeyRecord, Keys, MAX_CONSOLE_KEYS, Reply, Request as Asked};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -290,6 +290,19 @@ struct KeyRow {
     scan_code: String,
     character: String,
     control: String,
+}
+
+impl From<KeyRecord> for KeyRow {
+    fn from(key: KeyRecord) -> Self {
+        Self {
+            pressed: key.pressed,
+            repeat: key.repeat,
+            virtual_key: format!("{:02X}", key.virtual_key),
+            scan_code: format!("{:02X}", key.scan_code),
+            character: format!("{:04X}", key.unit),
+            control: format!("{:04X}", key.control),
+        }
+    }
 }
 
 /// The most key records a run reports.
@@ -700,6 +713,7 @@ pub(super) fn run(
     let mut answers = request.answers.clone().into_iter();
     let mut exchanges = Vec::new();
     let mut clipboard: Option<(u8, String)> = None;
+    let mut portable_keys = Vec::new();
     // Why the helper ended before the module returned, such as a crash. The
     // report still shows what the module did until then.
     let mut ended: Option<String> = None;
@@ -742,6 +756,12 @@ pub(super) fn run(
                     }
                     Err(note) => gateway.notes.push(note),
                 }
+            }
+            Event::Message(FromHelper::ConsoleInput { records }) if portable_helper => {
+                if records.len() > MAX_CONSOLE_KEYS.saturating_sub(portable_keys.len()) {
+                    return Err("the portable helper sent too many console keys".into());
+                }
+                portable_keys.extend(records);
             }
             // The answers are given here, so nothing passes through the
             // hooks during the call; the return lists them.
@@ -823,7 +843,11 @@ pub(super) fn run(
             gateway.notes.push(format!("unload: {reason}"));
         }
     }
-    let console_keys = waiting_keys(&mut gateway.notes);
+    let console_keys = if portable_helper {
+        (!portable_keys.is_empty()).then(|| portable_keys.into_iter().map(KeyRow::from).collect())
+    } else {
+        waiting_keys(&mut gateway.notes)
+    };
     let peers = std::mem::take(&mut session.peers);
     if answers.len() > 0 {
         gateway
