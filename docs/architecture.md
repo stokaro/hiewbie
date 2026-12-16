@@ -343,8 +343,11 @@ in bounded chunks. Resize and cancellation remain available while a chunk is
 being read or written. A scoped worker syncs the staged bytes and upgrades the
 checkpoint to a complete recovery record before applying and flushing metadata
 and rechecking identities. The terminal processes resize and cancellation
-during these checks. The worker claims the publication phase immediately before
-the atomic filesystem call. From that point, the terminal consumes late
+during these checks. The worker claims publication before exchange or reservation.
+Without exchange, it moves the prior entry into a reserved directory, verifies
+it and publishes by hard link into the vacant path. The path can briefly be
+absent. Restoration also refuses to replace an occupied path. From the start
+of publication, the terminal consumes late
 cancellation keys and defers ordinary keyboard commands until successful
 adoption. It can report publication while final verification is still running.
 Linux and macOS snapshot bounded, visible extended attributes from the original
@@ -355,7 +358,7 @@ snapshot includes POSIX access ACLs. macOS extended ACLs, FreeBSD POSIX.1e
 and NFSv4 access ACLs, and Windows DACLs have separate descriptor-based
 snapshots. On those hosts, the staged file, recovery record, and recovery copy
 restrict inherited access before writing data. Windows applies the source
-DACL during publication and restores private staging access if rename fails.
+DACL during publication and restores private staging access on refusal.
 On restart, the adapter reconciles that record with the actual file identities
 and verifies staged or committed bytes before offering a recovery copy.
 See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)
