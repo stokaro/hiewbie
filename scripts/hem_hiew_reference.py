@@ -145,10 +145,11 @@ foreach ($line in Get-Content -LiteralPath $Plan) {
     $json = Join-Path $Out "$name.frames.json"
     Set-Location $work; [Environment]::CurrentDirectory = $work
     $status = 'ok'
+    # run_conpty preserves argument boundaries; embedded quotes become part of HIEW's filename.
     try {
         & (Join-Path $root 'run_conpty.ps1') -Executable $shell -Arguments @('-NoLogo', '-NoProfile', '-File',
             (Join-Path $root 'hiew_reference_probe.ps1'), '-Binary', $Hiew, '-Fixture', $fixture,
-            '-Actions', $actions.Replace('{work}', $work + '\'), '-Arguments', ('"/INI=' + $ini + '"'), '-Output', $json) `
+            '-Actions', $actions.Replace('{work}', $work + '\'), '-Arguments', ('/INI=' + $ini), '-Output', $json) `
             -Trace (Join-Path $Out "$name.trace") -Columns 80 -Rows 25 -TimeoutSeconds 180 | Out-Null
     } catch { $status = $_.Exception.Message }
     Set-Location $root
