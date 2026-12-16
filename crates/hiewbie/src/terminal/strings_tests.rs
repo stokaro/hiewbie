@@ -188,6 +188,37 @@ fn strings_from_text_use_the_current_aligned_profile_and_go_to_source_offsets() 
 }
 
 #[test]
+fn detected_unicode_strings_keep_byte_offsets_after_a_scan_boundary() {
+    let mut source = vec![0; 0x10010];
+    source[..2].copy_from_slice(b"\xff\xfe");
+    source[2..10].copy_from_slice(b"W\0o\0r\0d\0");
+    source[0xfffc..0x10004].copy_from_slice(b"L\0a\0s\0t\0");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    open(&mut ui);
+    finish(&mut ui);
+    let list = screen(&mut ui, 100, 30);
+    let scan = ui.editor.strings().unwrap();
+    assert!(
+        scan.encoding().to_string().starts_with("UTF-16LE"),
+        "{list}"
+    );
+    assert_eq!(
+        scan.hits()
+            .iter()
+            .map(|hit| { (hit.range.offset.get(), hit.range.len, hit.preview.as_str()) })
+            .collect::<Vec<_>>(),
+        [(2, 8, "Word"), (0xfffc, 8, "Last")]
+    );
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0xfffc);
+    key(&mut ui, KeyCode::Backspace);
+    assert!(screen(&mut ui, 100, 30).contains("Last"));
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn strings_results_expire_when_the_text_encoding_changes() {
     let mut source = b"\0first-name\0\0\0".to_vec();
     let word_offset = FileOffset::new(source.len() as u64);
@@ -310,6 +341,38 @@ fn strings_store_requires_plain_press_and_keeps_failed_write_editable() {
     }
     assert!(screen(&mut ui, 80, 25).contains("injected write failure"));
     assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn strings_store_prefills_only_the_last_published_path() {
+    let source = b"\0ABC\0DEF\0";
+    let mut ui = ui(source);
+    open(&mut ui);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::F(10));
+    assert_eq!(ui.strings_store_path().unwrap().as_os_str(), "");
+    type_text(&mut ui, "first.txt");
+    ui.complete_strings_store(2);
+
+    for failed in [false, true] {
+        key(&mut ui, KeyCode::F(10));
+        assert_eq!(ui.strings_store_path().unwrap().as_os_str(), "first.txt");
+        type_text(&mut ui, "draft.txt");
+        assert_eq!(ui.strings_store_path().unwrap().as_os_str(), "draft.txt");
+        if failed {
+            ui.report_strings_store_failure("failed");
+        }
+        key(&mut ui, KeyCode::Esc);
+    }
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::Left);
+    type_text(&mut ui, "Z");
+    assert_eq!(ui.strings_store_path().unwrap().as_os_str(), "first.txZ");
+    ui.complete_strings_store(2);
+    key(&mut ui, KeyCode::F(10));
+    assert_eq!(ui.strings_store_path().unwrap().as_os_str(), "first.txZ");
+    assert_eq!(bytes(&mut ui), source);
     assert!(!ui.editor.document().is_dirty());
 }
 
@@ -493,6 +556,77 @@ fn decode_enter_searches_for_the_string_reference_and_backspace_reopens_the_resu
 }
 
 #[test]
+fn filtered_page_two_preserves_the_mask_and_selection_across_navigation() {
+    let mut source = vec![0; 0x10008];
+    for index in 0..519 {
+        let start = index * 8;
+        source[start..start + 7].copy_from_slice(format!("HIT{index:04}").as_bytes());
+    }
+    source[0x10000..0x10007].copy_from_slice(b"HIT0519");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(0x1000),
+        len: 0xf008,
+    }));
+    let selection = ui.editor.block_selection();
+    open(&mut ui);
+    finish(&mut ui);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("A01  Block") && list.contains("8 strings"));
+    assert_eq!(
+        ui.editor.strings().unwrap().hits()[0].range.offset.get(),
+        0x1000
+    );
+
+    // From Block, S cycles through Image to File. Down changes A01 to A--.
+    for accept in [false, true] {
+        options(&mut ui);
+        key(&mut ui, KeyCode::Down);
+        type_text(&mut ui, "ss");
+        if !accept {
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, 80, 25), list);
+        }
+    }
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    assert!(screen(&mut ui, 80, 25).contains("A--  File"));
+    key(&mut ui, KeyCode::F(9));
+    type_text(&mut ui, "HIT*");
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    assert_eq!(ui.editor.strings().unwrap().hits().len(), 512);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::PageDown);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::End);
+    let page = screen(&mut ui, 80, 25);
+    assert!(
+        page.contains("page 2") && page.contains("00010000       7  ASCII  HIT0519"),
+        "{page}"
+    );
+    key(&mut ui, KeyCode::F(9));
+    assert!(screen(&mut ui, 80, 25).contains("HIT*"));
+    key(&mut ui, KeyCode::PageUp);
+    type_text(&mut ui, "miss");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), page);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x10000);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x1000);
+    assert_eq!(screen(&mut ui, 80, 25), page);
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::PageUp);
+    finish(&mut ui);
+    assert_eq!(ui.editor.strings().unwrap().page(), 1);
+    assert_eq!(ui.editor.strings().unwrap().hits()[0].preview, "HIT0000");
+    assert_eq!(ui.editor.block_selection(), selection);
+    assert_eq!(ui.editor.document().generation(), 0);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn strings_starts_in_a01_and_cycles_types_in_all_default_modes() {
     let mut source = [0; 128];
     source[..3].copy_from_slice(b"ABC");
@@ -527,6 +661,20 @@ fn strings_starts_in_a01_and_cycles_types_in_all_default_modes() {
                 expected,
                 "{mode:?} {label}"
             );
+            let spans: Vec<_> = scan
+                .hits()
+                .iter()
+                .map(|hit| (hit.range.len, hit.encoding.to_string()))
+                .collect();
+            for (&offset, (length, encoding)) in expected.iter().zip(spans) {
+                let (size, kind) = match offset {
+                    0 => (3, "ASCII"),
+                    0x50 => (8, "Unicode/Even"),
+                    0x61 => (6, "Unicode/Odd"),
+                    _ => unreachable!(),
+                };
+                assert_eq!((length, encoding.as_str()), (size, kind));
+            }
             key(&mut ui, KeyCode::F(6));
         }
         key(&mut ui, KeyCode::Esc);

@@ -3035,9 +3035,9 @@ used a separate nine-byte fixture at 80×25. In registered HIEW, the successful
 path prefilled the next Store. Page Down referred to history without listing
 that path in the observed result. Shift+Insert populated the path field.
 After submitting a path whose parent directory was missing, the examined
-frame no longer showed that draft, and there was no output. Hiewbie keeps
-the path and caret editable after a failed export and lists completed paths
-in its session history.
+frame no longer showed that draft, and there was no output. Hiewbie prefills
+the last successful destination, keeps the path and caret editable after a
+failed export, and lists completed paths in its session history.
 
 A separate Windows run tested every byte in ASCII and the corresponding
 CP437 scalar in UTF-16LE, each between printable three-character prefixes
@@ -3062,7 +3062,13 @@ from `97a3e0ce` verified mixed results with absolute UTF-16LE offsets and
 retained the list on navigation return. The shared Store writer stages all
 results independently of the visible page and requires confirmation for an
 existing output. The original Hex Backspace behavior remains documented
-above. Hiewbie retains its filtered list on Backspace.
+above. Hiewbie retains its filtered list on Backspace. The
+[boundary and return replay](../evidence/strings-boundaries.md)
+separates the earlier Goto from following a string, measures the two list
+layouts and gives exact Store rows around 10000h. [#672](https://github.com/stokaro/hiewbie/issues/672)
+records the owner decisions to retain the selected filtered row on return
+and keep Store payloads contiguous at 10000h. See the [separate decisions](../ux-deviations.md#h22-strings)
+for layout and prompt observations.
 
 [#362](https://github.com/stokaro/hiewbie/issues/362) owns the combined scan,
 minimum-length semantics, native F6 cycle, and Store. [#51](https://github.com/stokaro/hiewbie/issues/51)
