@@ -73,6 +73,11 @@ run() {
     shift
     "$binary" --run-extension "$extensions/$extension.hxe" "$@" >>report.txt
     echo >>report.txt
+    record_identity "$extension"
+}
+
+record_identity() {
+    extension=$1
     artifact_digest=$(shasum -a 256 "$extensions/$extension.hxe" 2>/dev/null || sha256sum "$extensions/$extension.hxe")
     printf 'Extension %s %s\n' "$extension" "${artifact_digest%% *}" |
         tr -d '\r' >>identities.txt
@@ -85,6 +90,9 @@ run same-bytes --offset 4 code.bin
 run entropy-map code.bin
 run byte-map header.bin
 run base64-text --extension-service "$extensions/base64-decoder.hxe" code.bin
+# The decoder has no command of its own. The expected report includes the
+# result of its service call and must match before we emit these identities.
+record_identity base64-decoder
 run dwords-in-range --extension-argument low=8B550000 --extension-argument high=8B55FFFF code.bin
 run block-sum --extension-block 4:8 --extension-argument sum=CRC-16 code.bin
 run pattern-list --extension-argument patterns=patterns.txt code.bin
@@ -101,6 +109,8 @@ run pe-time linked.bin
 run pe-checksum --extension-argument action=Correct checked.bin
 run section-entropy program.elf
 run nm-names --extension-argument list=symbols.txt program.elf
+# A fresh headless document has no saved Names.
+run names-to-header code.bin
 # Nobody allowed a request or a program, so these do nothing outside.
 run known-file code.bin
 run file-type code.bin

@@ -243,6 +243,11 @@ Message: 1 name
 Findings (1):
   FO 0000000000000078+1 start · name
 
+Extension: Names as a C header 1.0.0 (names-to-header)
+Input: document FO 0000000000000000+33
+Message: The file has no names; add one with Shift+F12 in Hex
+Findings (0):
+
 Extension: Look up the file by its hash 1.0.0 (known-file)
 Input: document FO 0000000000000000+33
 Message: The server was not asked

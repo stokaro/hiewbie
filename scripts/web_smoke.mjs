@@ -4418,10 +4418,21 @@ try {
     // F8 opens the extension whose manifest names the format of the File.
     const plainArchive = join(directory, "plain.zip");
     await writeFile(plainArchive, archiveBytes.subarray(archivePrefix.length));
+    // The previous File owned the registration. The new File starts with
+    // raw access and acquires the format handler only after loading it.
+    const rawZipHeader = async () => {
+        await key("F8");
+        await poll("raw ZIP access without a format extension", async () =>
+            (await text("#dialog-title")) === "Executable inspection"
+            && (await text("#dialog-form")).includes("Raw bytes"));
+        await key("Escape");
+        await poll("the closed raw ZIP header", () => evaluate('document.querySelector("#popup").hidden'));
+    };
     await selectFile("#file", plainArchive);
+    await mode("Hex");
+    await rawZipHeader();
     await loadPlugin("zip-entries.hxe");
     await waitStatus("Extension registered");
-    await mode("Hex");
     await key("F8");
     await poll("the archive instead of a header", async () =>
         (await text("#dialog-title")) === "Extensions · ZIP entries"
@@ -4432,7 +4443,14 @@ try {
         && (await text("#dialog-form")).includes("Raw bytes"));
     await key("Escape");
     await poll("the closed inspection", () => evaluate('document.querySelector("#popup").hidden'));
-    console.log("PASS: Chromium opened the Wasm module for the format of a File with the header key.");
+    await selectFile("#file", archiveFixture);
+    await selectFile("#file", plainArchive);
+    await mode("Hex");
+    await rawZipHeader();
+    await key("ArrowRight");
+    await waitPosition("0000000000000001");
+    assert.deepEqual(await readFile(plainArchive), archiveBytes.subarray(archivePrefix.length));
+    console.log("PASS: Chromium opened a registered ZIP reader with F8 and preserved raw access in fresh Files.");
 
     // A module can give each finding a color.
     const imageExample = fileURLToPath(new URL("../examples/plugins/png-chunks/", import.meta.url));

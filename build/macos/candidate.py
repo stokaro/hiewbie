@@ -131,6 +131,16 @@ def package(target, out, *, minimum_runtime=False):
     require_native(target)
     signing = signed_identity(out)
     helper_signing = signed_identity(out, "hiewbie-hem-portable-host", "helper-signing")
+    signing_note = (f'Developer ID team {signing["team_id"]}; editor notarization '
+                    f'{signing["notarization_id"]}; portable helper notarization '
+                    f'{helper_signing["notarization_id"]}')
+    archive = package_inspected(target, out, signing_note)
+    checksum(archive)
+    verify(target, out, minimum_runtime=minimum_runtime)
+
+
+def package_inspected(target, out, signing_note):
+    """Produce the thin archive. Only package() qualifies a signed candidate."""
     source = json.loads((out / "source.json").read_text())
     if source["commit"] != commit() or source["target"] != target:
         raise ValueError("The candidate belongs to a different source or target")
@@ -141,9 +151,7 @@ def package(target, out, *, minimum_runtime=False):
         "linker": (out / "linker.txt").read_text().splitlines()[0],
         "sysroot": f'{source["sdk"]}; SDK {source["sdk_version"]}; SDKSettings.json SHA-256 {source["sdk_settings_sha256"]}',
         "xcode": (out / "xcode.txt").read_text().strip(),
-        "signing": (f'Developer ID team {signing["team_id"]}; editor notarization '
-                    f'{signing["notarization_id"]}; portable helper notarization '
-                    f'{helper_signing["notarization_id"]}'),
+        "signing": signing_note,
     }, ["decode.aarch64", "decode.x86-32"])
     write_evidence(out, "inspected", evidence)
     run(["cargo", "xtask", "validate-evidence", *args, "--evidence", out / "inspected.json"], out / "evidence-check.log")
@@ -152,8 +160,7 @@ def package(target, out, *, minimum_runtime=False):
     run(["cargo", "xtask", "package", *args, "--evidence", out / "inspected.json",
          "--archive", archive, "--helper", out / "hiewbie-hem-portable-host"],
         out / "package.log")
-    checksum(archive)
-    verify(target, out, minimum_runtime=minimum_runtime)
+    return archive
 
 
 def archive_files(archive):

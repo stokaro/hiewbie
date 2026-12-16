@@ -34,6 +34,7 @@ jobs:
     outputs:
       native: ${{ steps.manifest.outputs.native }}
       check: ${{ steps.manifest.outputs.check }}
+      macos: ${{ steps.manifest.outputs.macos }}
       toolchain: ${{ steps.manifest.outputs.toolchain }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +68,10 @@ jobs:
                   if target["ci"]["mode"] == mode
               ]
               assert entries, f"No {mode} strategies in target manifest"
+              if mode == "native":
+                  macos = [row for row in entries if row["target"].endswith("-apple-darwin")]
+                  assert len(macos) == 2, "Both native macOS architectures must run the HXE archive replay"
+                  outputs["macos"] = json.dumps({"include": macos}, separators=(",", ":"))
               outputs[mode] = json.dumps({"include": entries}, separators=(",", ":"))
           for target in manifest["targets"]:
               if target["ci"]["mode"] == "blocked":
@@ -75,6 +80,31 @@ jobs:
               for key, value in outputs.items():
                   output.write(f"{key}={value}\n")
           PY
+
+  macos_hxe:
+    name: HXE archive · ${{ matrix.target }}
+    needs: matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.macos) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
+      EXPECTED_HOST: ${{ matrix.host }}
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.build_env.MACOSX_DEPLOYMENT_TARGET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned native Rust toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Test the macOS archive without signing or publishing
+        run: |
+          test "$(rustc --version --verbose | sed -n 's/^host: //p')" = "$EXPECTED_HOST"
+          python3 -m unittest discover -s build/macos -p 'test_*.py'
+          python3 build/macos/candidate.py build --target "$EXPECTED_HOST" --out "$RUNNER_TEMP/hxe-test"
+          python3 build/macos/check_extensions.py --target "$EXPECTED_HOST" --out "$RUNNER_TEMP/hxe-test"
 
   hem_qualification:
     name: Portable HEM qualification · aarch64-apple-darwin
@@ -274,15 +304,6 @@ jobs:
           cargo run --quiet --package hiewbie --locked -- --help
           cargo run --quiet --package hiewbie --locked -- --version
           cargo run --quiet --package hiewbie --locked -- --capabilities
-      - name: Run the example extensions
-        run: |
-          editor=$PWD/target/debug/hiewbie
-          if [[ "$EXPECTED_HOST" == *-windows-* ]]; then
-            editor=$PWD/target/release/hiewbie.exe
-          fi
-          modules=$(mktemp -d)
-          cp examples/plugins/*/*.hxe "$modules"
-          sh build/extension-check.sh "$editor" "$modules" build/extension-check.txt
       - name: Patch and reopen a disposable macOS disk image
         id: macos_device
         if: ${{ endsWith(matrix.target, '-apple-darwin') }}
@@ -545,7 +566,29 @@ jobs:
           }
           [IO.File]::WriteAllText((Join-Path $output.FullName 'SHA256SUMS'),
             "$($record.sha256)  $name.zip`n", (New-Object Text.UTF8Encoding($false)))
-          Remove-Item -LiteralPath $extracted.FullName -Recurse -Force
+          "editor=$editor" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "extracted=$($extracted.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "HXE test archive SHA-256 $($record.sha256)"
+          Write-Host "Extracted editor SHA-256 $digest"
+      - name: Run the example extensions
+        env:
+          WINDOWS_EDITOR: ${{ steps.windows_package.outputs.editor }}
+        run: |
+          editor=$PWD/target/debug/hiewbie
+          if [[ "$EXPECTED_HOST" == *-windows-* ]]; then
+            test -n "$WINDOWS_EDITOR"
+            editor=$(cygpath -u "$WINDOWS_EDITOR")
+          fi
+          modules=$(mktemp -d)
+          trap 'rm -rf -- "$modules"' EXIT
+          cp examples/plugins/*/*.hxe "$modules"
+          sh build/extension-check.sh "$editor" "$modules" build/extension-check.txt
+      - name: Remove the extracted Windows test directory
+        if: ${{ always() && steps.windows_package.outcome == 'success' }}
+        shell: powershell
+        env:
+          EXTRACTED: ${{ steps.windows_package.outputs.extracted }}
+        run: Remove-Item -LiteralPath $env:EXTRACTED -Recurse -Force
       - name: Retain the tested Windows archive
         if: ${{ steps.windows_package.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

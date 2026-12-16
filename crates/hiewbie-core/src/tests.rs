@@ -4021,6 +4021,61 @@ fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
 }
 
 #[test]
+fn stale_extension_proposal_preserves_marks_and_redo_before_a_fresh_invocation() {
+    let mut editor = Editor::new(memory(b"abcdefgh"), false);
+    let stale = proposal(&mut editor, 2, b"XY");
+    editor.document_mut().overwrite(offset(6), b"78").unwrap();
+    assert!(editor.document_mut().undo().unwrap());
+    assert!(!editor.document().is_dirty());
+    for at in [1, 4] {
+        editor.dispatch(Command::Goto(offset(at))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+    }
+    let block = editor.block_selection().unwrap();
+    let revision = editor.document().revision().unwrap();
+    let mark = crate::ExtensionMark {
+        range: file_range(2, 2),
+        label: "pair".into(),
+        is_name: false,
+        color: None,
+    };
+    editor
+        .set_extension_marks("demo", revision, vec![mark])
+        .unwrap();
+    let generation = editor.document().generation();
+    let check = |editor: &mut Editor<MemorySource>, expected: &[u8; 8]| {
+        let mut bytes = [0; 8];
+        editor
+            .document_mut()
+            .read_at(offset(0), &mut bytes)
+            .unwrap();
+        assert_eq!(&bytes, expected);
+    };
+
+    // Undo restored identical input bytes, but a stale reply still cannot apply.
+    assert!(editor.apply_extension_edit(&stale).is_err());
+    check(&mut editor, b"abcdefgh");
+    assert_eq!(editor.document().generation(), generation);
+    assert!(!editor.is_editing());
+    assert!(!editor.document().is_dirty());
+    assert_eq!(editor.block_selection(), Some(block));
+    assert_eq!(editor.extension_label(offset(3)), Some(("demo", "pair")));
+    assert!(editor.document_mut().redo().unwrap());
+    check(&mut editor, b"abcdef78");
+    assert!(editor.document_mut().undo().unwrap());
+
+    let fresh = proposal(&mut editor, 2, b"XY");
+    editor.apply_extension_edit(&fresh).unwrap();
+    assert!(editor.document().is_dirty());
+    check(&mut editor, b"abXYefgh");
+    editor.dispatch(Command::Undo).unwrap();
+    check(&mut editor, b"abcdefgh");
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::Redo).unwrap();
+    check(&mut editor, b"abXYefgh");
+}
+
+#[test]
 fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone() {
     use crate::annotations::{AnnotationDialog, MarkColor};
     let mut editor = Editor::new(memory(&[0x90; 16]), false);
