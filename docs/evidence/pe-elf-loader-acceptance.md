@@ -15,7 +15,7 @@ generated. File offsets below are hexadecimal.
 Registered HIEW 8.63 and Windows x64 hiewbie
 [`c741782e`](https://github.com/stokaro/hiewbie/commit/c741782eaa603f87f5070a12a8672452331b0919)
 opened the same [generated PE32 and PE32+ fixtures](../../tests/fixtures/pe_workflows.rs)
-through Windows Server Core ConPTY at 80×25 and 100×35. The current runs check
+through Windows Server Core ConPTY at 80×25 and 100×35. Those runs check
 the selected row, visible fields, key actions, and the resulting document
 address in each size and PE class.
 
@@ -27,7 +27,9 @@ address in each size and PE class.
 | F9 Exports, select ordinal 2, Enter | Ordinal, forwarder address, and stored name. | Ordinal, checked forwarder file offset, and stored name. | Hex starts at `B90h` on the stored string. Hiewbie retains the address-table record at `B44h`. The forwarded function remains external. |
 | F12 Resources, Down, Enter | Type, size, ID and name columns, with language 1033 on the selected row. | Type, byte count, language, and resource name. | The selected two-byte resource opens at `D04h`. Esc from the unopened resource list returns to the PE header. |
 
-The applications use different panel positions, row styles, and column labels.
+The applications used different panel positions, row styles, and column labels.
+[Current H21 evidence](header-navigation-acceptance.md) covers the F6 layout
+and both physical record and target navigation.
 This comparison verifies the listed actions and stored values.
 The prior [directory and forwarder replay](hiew-8.63-windows-pe-hex-navigation.json),
 [DLL picker replay](hiew-8.63-windows-pe-dll-pickers.json),

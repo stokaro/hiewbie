@@ -1,16 +1,15 @@
 //! Native PE summary and section layout over the shared executable model.
 
+use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{BinaryFormat, Executable};
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
-use ratatui::widgets::{Block, Paragraph};
+use ratatui::widgets::Paragraph;
 use time::OffsetDateTime;
 
 use super::escaped_text;
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface, dialog_surface_with_dimmed_shadow};
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface_with_dimmed_shadow};
 
-const PANEL_WIDTH: u16 = 75;
 // HIEW 8.63 draws the summary as a 70-cell frame in a 74-cell panel with a dimmed shadow.
 const SUMMARY_WIDTH: u16 = 74;
 const SUMMARY_HEIGHT: u16 = 18;
@@ -314,83 +313,84 @@ fn timestamp(seconds: u64, utc: bool) -> String {
     )
 }
 
+/// A malformed descriptor keeps its row even though it has no load region.
+/// Match by the stored section header so the highlighted ordinal stays correct.
+pub(super) fn current_section(image: &Executable, cursor: FileOffset) -> Option<usize> {
+    let region = image
+        .regions
+        .iter()
+        .find(|region| region.file.contains(cursor))?;
+    image
+        .pe_sections()
+        .binary_search_by_key(&region.header.offset, |section| section.header.offset)
+        .ok()
+}
+
 pub(super) fn render_sections(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
     selected: usize,
+    cursor: FileOffset,
 ) {
+    use ratatui::layout::Margin;
+    use ratatui::style::Color;
+    use ratatui::text::Line;
+
+    use super::render::{HEADER, nested_table_surface, popup};
+
     let sections = image.pe_sections();
-    let height = (sections.len() + 5).clamp(7, 21) as u16;
-    let body = dialog_surface(frame, area, PANEL_WIDTH, height, " Object table ", PANEL);
-    if body.height == 0 {
+    // H21 ObjTbl has a 63×14 frame below the document title and a
+    // one-cell margin on each side of its 59-column selection.
+    let below_title = Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    let body = nested_table_surface(
+        frame,
+        area,
+        popup(below_title, 67, 16),
+        Line::from("═Number  Name   VirtSize   RVA    PhysSize  Offset    Flag"),
+        if current_section(image, cursor).is_some() {
+            Line::default()
+        } else {
+            Line::from("═ Offset out ")
+        },
+    )
+    .inner(Margin::new(1, 0));
+    if body.is_empty() {
         return;
     }
-    table_row(
-        frame,
-        body,
-        0,
-        [
-            "#", "Name", "VirtSize", "RVA", "PhysSize", "Offset", "Flags",
-        ],
-        PANEL,
-    );
-    let visible = usize::from(body.height - 1);
+    let visible = usize::from(body.height);
     let start = selected.saturating_sub(visible.saturating_sub(1));
     for (row, section) in sections.iter().skip(start).take(visible).enumerate() {
         let index = start + row;
-        let cells = [
-            format!("{}", index + 1),
-            format!(
-                "{}{}",
-                if section.unavailable.is_some() {
-                    "!"
-                } else {
-                    ""
-                },
-                escaped_text(&section.name)
-            ),
-            format!("{:08X}", section.virtual_size),
-            format!("{:08X}", section.rva.get()),
-            format!("{:08X}", section.raw_size),
-            format!("{:08X}", section.raw_offset.get()),
-            format!("{:08X}", section.characteristics),
-        ];
         let style = if index == selected {
             FOCUSED_ROW
         } else {
-            PANEL
+            HEADER.fg(Color::Blue)
         };
-        table_row(
-            frame,
-            body,
-            row as u16 + 1,
-            cells.each_ref().map(String::as_str),
-            style,
-        );
-    }
-}
-
-fn table_row(frame: &mut Frame<'_>, body: Rect, row: u16, cells: [&str; 7], style: Style) {
-    let y = body.y + row;
-    frame.render_widget(
-        Block::default().style(style),
-        Rect::new(body.x, y, body.width, 1),
-    );
-    let mut x = body.x.saturating_add(1);
-    for (index, (text, width)) in cells.into_iter().zip([4, 10, 8, 8, 8, 8, 8]).enumerate() {
-        let available = body.right().saturating_sub(x);
-        if available == 0 {
-            break;
-        }
-        let cell = Paragraph::new(text).style(style);
-        let cell = if index == 1 {
-            cell
+        let marker = if section.unavailable.is_some() {
+            '!'
         } else {
-            cell.right_aligned()
+            ' '
         };
-        frame.render_widget(cell, Rect::new(x, y, width.min(available), 1));
-        x += width + 1;
+        let name = escaped_text(&section.name);
+        let text = format!(
+            "{:>5}{marker}{name:<8.8} {:08X} {:08X} {:08X} {:08X} {:08X}",
+            index + 1,
+            section.virtual_size,
+            section.rva.get(),
+            section.raw_size,
+            section.raw_offset.get(),
+            section.characteristics
+        );
+        frame.render_widget(
+            Paragraph::new(text).style(style),
+            Rect::new(body.x, body.y + row as u16, body.width, 1),
+        );
     }
 }
 

@@ -1835,7 +1835,9 @@ Escape returns to the current field without changing its text or caret.
 
 F8/Ctrl+O opens executable metadata. In the PE summary, F4 GoHdr follows the
 PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
-table. Enter follows the selected section's file bytes. In Hex, these jumps put
+table on the section containing the cursor. When no checked section contains
+the byte, the first row is selected and the footer reads `Offset out`.
+Enter follows the selected section's file bytes. In Hex, these jumps put
 the target on the first row. F8 OldHdr replaces the summary with the DOS stub
 header when DOS could load the stub; F8 NewHdr returns, and Escape closes it.
 Escape returns one level at a time. F1 opens contextual Help, H opens numeric

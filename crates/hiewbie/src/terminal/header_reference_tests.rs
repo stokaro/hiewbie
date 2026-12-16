@@ -1,4 +1,4 @@
-//! Regressions for the paired H21 TE, ELF, and Mach-O header replays (#222).
+//! Regressions for the paired H21 PE, TE, ELF, and Mach-O header replays.
 //!
 //! The expected titles are the cells that licensed HIEW 8.63 drew for the same
 //! generated files at 80×25; `docs/evidence/hiew-8.63-windows-header-workflows.json`
@@ -540,4 +540,211 @@ fn macho_symbol_table_needs_lc_symtab() {
     key(&mut app, KeyCode::F(7));
     assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
     assert!(app.message.contains("LC_SYMTAB"), "{}", app.message);
+}
+
+use super::{pe_checksum_fixture as directories, pe_loader_fixture as loader};
+#[path = "../../../../tests/fixtures/pe_workflow_image.rs"]
+mod pe_workflow_image;
+
+#[test]
+fn pe_object_table_uses_the_measured_header_and_selection_cells() {
+    use ratatui::style::Color;
+
+    for (bits, machine) in [(32, 0x14c), (64, 0x8664)] {
+        let original = pe_workflow_image::fixture(bits, machine);
+        for (columns, rows, x, y) in [(80, 25, 8, 6), (100, 35, 18, 11)] {
+            let mut app = ui(&original);
+            app.dispatch(Command::Goto(FileOffset::new(2)));
+            let document = screen(&mut app, columns, rows);
+            key(&mut app, KeyCode::F(8));
+            let summary = screen(&mut app, columns, rows);
+            key(&mut app, KeyCode::F(6));
+            let table = sized_table_frame(&mut app, (columns, rows), x, y, 63);
+            assert_eq!(table.len(), 14, "PE{bits} {columns}x{rows}");
+            assert_eq!(
+                table[0],
+                "╔═Number  Name   VirtSize   RVA    PhysSize  Offset    Flag═══╗"
+            );
+            assert_eq!(
+                table[1],
+                "║     1 .text    00001000 00001000 00001000 00000200 E0000020 ║"
+            );
+            assert!(table[13].starts_with("╚═ Offset out "));
+            let mut terminal = Terminal::new(TestBackend::new(columns, rows)).unwrap();
+            terminal.draw(|frame| app.render(frame)).unwrap();
+            let buffer = terminal.backend().buffer();
+            let left = x as u16;
+            let row = y as u16 + 1;
+            for index in 0..63 {
+                let cell = &buffer[(left + index, row)];
+                let colors = if (2..61).contains(&index) {
+                    (Color::White, Color::Black)
+                } else {
+                    (Color::Black, Color::Cyan)
+                };
+                assert_eq!((cell.fg, cell.bg), colors, "cell {index}");
+            }
+            for (width, height) in [(23, 5), (2, 2)] {
+                assert!(!screen(&mut app, width, height).contains('\x1b'));
+            }
+            assert_eq!(
+                sized_table_frame(&mut app, (columns, rows), x, y, 63),
+                table
+            );
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen(&mut app, columns, rows), summary);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen(&mut app, columns, rows), document);
+            assert_eq!(app.editor.cursor().get(), 2);
+            assert_unchanged(&mut app, &original);
+        }
+    }
+}
+
+#[test]
+fn pe_object_table_opens_on_the_backed_row_after_a_damaged_section() {
+    for machine in [0x14c, 0x8664] {
+        let (original, _) = directories::damaged_section_sample(machine);
+        let mut app = ui(&original);
+        app.dispatch(Command::Goto(FileOffset::new(0x202)));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(6));
+        assert_eq!(analysis_page(&app), Some((AnalysisPage::Regions, 2)));
+        assert!(!screen(&mut app, 80, 25).contains("Offset out"));
+        key(&mut app, KeyCode::Home);
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::F(6));
+        assert_eq!(analysis_page(&app), Some((AnalysisPage::Regions, 2)));
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.cursor().get(), 0x200);
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(app.editor.cursor().get(), 0x202);
+        assert_unchanged(&mut app, &original);
+    }
+}
+
+/// Go from the ordinary document to the checked entry or an unavailable F5,
+/// then restore the same view at a nonzero offset in the original image.
+fn check_entry_round_trip(original: &[u8], entry: Option<u64>, macho: bool) {
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut app = ui(original);
+        app.dispatch(Command::SetMode(mode));
+        app.dispatch(Command::Goto(FileOffset::new(0x10)));
+        screen(&mut app, 80, 25);
+        let top = app.top;
+        let history = app.editor.navigation_order();
+        let profile = app.editor.decode_context();
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(5));
+        if let Some(target) = entry {
+            assert!(app.dialog.is_none());
+            assert_eq!(app.editor.cursor().get(), target);
+            assert_eq!(app.editor.mode(), if macho { ViewMode::Code } else { mode });
+            key(&mut app, KeyCode::Backspace);
+        } else {
+            assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+            assert_eq!(app.editor.navigation_order(), history);
+            key(&mut app, KeyCode::Esc);
+        }
+        assert_eq!(app.editor.cursor().get(), 0x10);
+        assert_eq!(app.editor.mode(), mode);
+        assert_eq!(app.editor.decode_context(), profile);
+        assert_eq!(app.top, top);
+        assert_unchanged(&mut app, original);
+    }
+}
+
+#[test]
+fn h21_entry_and_return_keep_both_widths_and_file_orders_distinct() {
+    use corpus::{elf, macho};
+    for (bits, cpu) in [(32, 7), (64, 0x0100_0007)] {
+        for big in [false, true] {
+            check_entry_round_trip(&elf::elf(bits, big, 2), Some(0x200), false);
+            check_entry_round_trip(&elf::elf(bits, big, 1), None, false);
+            check_entry_round_trip(&macho::main_entry(cpu, big), Some(0x500), true);
+            check_entry_round_trip(&macho::unix_thread(cpu, big, false), Some(0x500), true);
+            check_entry_round_trip(&macho::object(cpu, big, &[[4, 0x0400_0002]]), None, true);
+        }
+    }
+    check_entry_round_trip(&fixture("macho64-high-vm"), Some(0x408), true);
+}
+
+#[test]
+fn h21_pe_workflows_restore_the_decode_origin_after_record_and_target_jumps() {
+    use AnalysisPage::{Exports, Imports, PeDirectories, PeResources};
+    use KeyCode::{Char, Enter};
+    for (bits, machine, dir) in [(32, 0x14c, 0xf8), (64, 0x8664, 0x108)] {
+        let original = pe_workflow_image::fixture(bits, machine);
+        for (columns, rows) in [(80, 25), (100, 35)] {
+            for (slot, page, down, action, target) in [
+                (10, PeDirectories, 0, Enter, Some(0xb00)),
+                (10, PeDirectories, 3, Enter, None),
+                (10, PeDirectories, 3, Char('r'), Some(dir + 24)),
+                (10, PeDirectories, 11, KeyCode::F(5), Some(0x550)),
+                (7, Imports, 1, Char('r'), Some(0x420)),
+                (7, Imports, 1, Char('j'), Some(0x450)),
+                (7, Imports, 1, Enter, Some(0x240)),
+                (9, Exports, 1, Char('r'), Some(0xb44)),
+                (9, Exports, 1, Enter, Some(0xb90)),
+                (12, PeResources, 1, Char('r'), Some(0xc70)),
+                (12, PeResources, 1, Enter, Some(0xd04)),
+            ] {
+                let mut app = ui(&original);
+                app.dispatch(Command::SetMode(ViewMode::Code));
+                app.dispatch(Command::Goto(FileOffset::new(2)));
+                screen(&mut app, columns, rows);
+                let top = app.top;
+                let history = app.editor.navigation_order();
+                key(&mut app, KeyCode::F(8));
+                assert!(screen(&mut app, columns, rows).contains("00001200[00000120/288/"));
+                key(&mut app, KeyCode::F(slot));
+                assert_eq!(analysis_page(&app), Some((page, 0)));
+                for _ in 0..down {
+                    key(&mut app, KeyCode::Down);
+                }
+                assert_eq!(analysis_page(&app), Some((page, down)));
+                key(&mut app, action);
+                for _ in 0..16 {
+                    if !app.editor.is_searching_references() {
+                        break;
+                    }
+                    app.advance_search();
+                }
+                if let Some(at) = target {
+                    assert_eq!(
+                        app.editor.cursor().get(),
+                        at,
+                        "PE{bits} F{slot} row {down} {action:?}"
+                    );
+                    assert!(app.dialog.is_none());
+                    if page == Imports && action == Enter {
+                        // Enter starts a reference search. HIEW 8.63 cycles the
+                        // one Decode hit at VA 401040 on both Backspaces.
+                        for _ in 0..2 {
+                            key(&mut app, KeyCode::Backspace);
+                            assert_eq!(app.editor.cursor().get(), 0x240);
+                            assert_eq!(app.editor.mode(), ViewMode::Code);
+                        }
+                        assert_unchanged(&mut app, &original);
+                        continue;
+                    }
+                    key(&mut app, KeyCode::Backspace);
+                } else {
+                    assert_eq!(analysis_page(&app), Some((page, down)));
+                    assert_eq!(app.editor.navigation_order(), history);
+                    key(&mut app, KeyCode::Esc);
+                    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+                    key(&mut app, KeyCode::Esc);
+                }
+                assert_eq!(
+                    app.editor.cursor().get(),
+                    2,
+                    "PE{bits} F{slot} row {down} {action:?}"
+                );
+                assert_eq!(app.editor.mode(), ViewMode::Code);
+                assert_eq!(app.top, top);
+                assert_unchanged(&mut app, &original);
+            }
+        }
+    }
 }

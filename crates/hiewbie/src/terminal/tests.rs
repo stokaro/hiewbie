@@ -7659,11 +7659,11 @@ fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     assert!(!sections.contains("headers FO"));
     key(&mut ui, KeyCode::F(5));
     assert!(ui.message.contains("unavailable"));
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("[PE Object]"));
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("Count of sections"));
     key(&mut ui, KeyCode::F(6));
@@ -7704,11 +7704,11 @@ fn pe_help_executes_header_actions_and_keeps_unavailable_rows_inert() {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("Changing the section RVA is unavailable"));
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::Esc);
 
     key(&mut ui, KeyCode::F(1));
@@ -7923,13 +7923,13 @@ fn pe32_summary_includes_the_data_base_and_32_bit_values() {
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
-    let name = (0..80)
-        .map(|x| buffer[(x, 12)].symbol())
+    let name = (16..21)
+        .map(|x| buffer[(x, 7)].symbol())
         .collect::<String>();
-    assert!(name.contains(".text"), "{name}");
+    assert_eq!(name, ".text");
     use ratatui::style::Color;
-    assert_eq!(buffer[(13, 12)].fg, Color::White);
-    assert_eq!(buffer[(13, 12)].bg, Color::Black);
+    assert_eq!(buffer[(16, 7)].fg, Color::White);
+    assert_eq!(buffer[(16, 7)].bg, Color::Black);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x200);
 }
