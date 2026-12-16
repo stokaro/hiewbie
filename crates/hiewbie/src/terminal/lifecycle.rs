@@ -335,7 +335,11 @@ impl TerminalGuard {
             if self.check_signals()? {
                 return Ok(Some(InputEvent::Resumed.into()));
             }
-            let readiness = event::poll(timeout);
+            let readiness = if report {
+                event::poll_with_key_wire(timeout)
+            } else {
+                event::poll(timeout)
+            };
             // Crossterm still owns any ready event. Resume can redraw the frame
             // without dropping a key it would otherwise have already consumed.
             if self.check_signals()? {
@@ -344,9 +348,8 @@ impl TerminalGuard {
             match readiness {
                 Ok(true) if report => {
                     let (event, wire) = event::read_with_key_wire()?;
-                    let event = self.delivered(event);
                     Ok(Some(ReportedInput {
-                        event: Some(InputEvent::Terminal(event)),
+                        event: event.map(|event| InputEvent::Terminal(self.delivered(event))),
                         wire,
                     }))
                 }

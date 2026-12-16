@@ -107,8 +107,9 @@ class AssemblyTests(unittest.TestCase):
         def package(target, executable, commit, evidence, archive, helpers):
             self.assertEqual(commit, COMMIT)
             self.assertEqual(Path(evidence).read_text(), f"evidence {target}")
+            target_row = next(row for row in self.targets["targets"] if row["triple"] == target)
             self.assertEqual([Path(helper).read_text() for helper in helpers],
-                             [f"helper {target}"] if target == "x86_64-pc-windows-msvc" else [])
+                             [f"helper {target}"] * len(target_row["build"].get("helpers", [])))
             Path(archive).write_text(f"package of {Path(executable).read_text()}")
 
         candidate.assemble(COMMIT, self.downloads, self.out, package)
@@ -149,9 +150,14 @@ class AssemblyTests(unittest.TestCase):
             self.assemble()
 
     def test_a_windows_archive_needs_its_helper(self):
-        (self.downloads / "hiewbie-windows-x86_64-pc-windows-msvc" / "hiewbie-hem-host.exe").unlink()
-        with self.assertRaisesRegex(SystemExit, "lacks .*hiewbie-hem-host.exe"):
-            self.assemble()
+        for target in ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"):
+            with self.subTest(target=target):
+                self.out = self.root / f"candidate-{target}"
+                path = self.downloads / f"hiewbie-windows-{target}" / "hiewbie-hem-host.exe"
+                path.unlink()
+                with self.assertRaisesRegex(SystemExit, "lacks .*hiewbie-hem-host.exe"):
+                    self.assemble()
+                path.write_text(f"helper {target}")
 
     def test_an_existing_output_is_not_reused(self):
         self.out.mkdir()

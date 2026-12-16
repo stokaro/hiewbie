@@ -596,18 +596,21 @@ fn a_missing_notice_or_unrecorded_file_fails_the_package() {
     fixture.refresh_checksums();
     assert!(fixture.error().contains("unrecorded file hiew32.ini"));
 
-    // The x64 archive must carry the HEM helper its manifest row names.
-    let fixture = Fixture::new();
-    let target = fixture.manifest.target("x86_64-pc-windows-msvc").unwrap();
-    let mut files = Fixture::native_files(target);
-    files.remove("hiewbie-hem-host.exe");
-    fixture.write_native_files(target, &files);
-    fixture.refresh_checksums();
-    assert!(
-        fixture
-            .error()
-            .contains("lacks recorded file hiewbie-hem-host.exe")
-    );
+    // Both Windows archives must carry the HEM helper their manifest rows name.
+    for triple in ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
+        let fixture = Fixture::new();
+        let target = fixture.manifest.target(triple).unwrap();
+        let mut files = Fixture::native_files(target);
+        files.remove("hiewbie-hem-host.exe");
+        fixture.write_native_files(target, &files);
+        fixture.refresh_checksums();
+        assert!(
+            fixture
+                .error()
+                .contains("lacks recorded file hiewbie-hem-host.exe"),
+            "{triple}"
+        );
+    }
 
     let fixture = Fixture::new();
     let target = fixture.manifest.target("wasm32-unknown-unknown").unwrap();

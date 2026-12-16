@@ -431,6 +431,7 @@ struct Observed {
     action: String,
     screen: String,
     bytes: Vec<u8>,
+    mode: ViewMode,
     dirty: bool,
     editing: bool,
     generation: u64,
@@ -460,6 +461,7 @@ fn observed(ui: &mut Ui<MemorySource>, action: super::UiAction) -> Observed {
         action: format!("{action:?}"),
         screen,
         bytes,
+        mode: ui.editor.mode(),
         dirty: ui.editor.document().is_dirty(),
         editing: ui.editor.is_editing(),
         generation: ui.editor.document().generation(),
@@ -468,8 +470,37 @@ fn observed(ui: &mut Ui<MemorySource>, action: super::UiAction) -> Observed {
     }
 }
 
+fn run_from_index(ui: &mut Ui<MemorySource>, id: &str, action: Action) -> super::UiAction {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let press = |ui: &mut Ui<MemorySource>, code| ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    ui.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::CONTROL));
+    press(ui, KeyCode::Char('/'));
+    ui.paste(id);
+    let result = press(ui, KeyCode::Enter);
+    if let Action::Dispatch(command) = action
+        && let Some(request) = command.request()
+        && !request.arguments.is_empty()
+    {
+        ui.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        ui.paste(&serde_json::Value::Object(request.arguments).to_string());
+        return press(ui, KeyCode::Enter);
+    }
+    result
+}
+
+fn assert_state(actual: &Observed, expected: &Observed, context: &str) {
+    assert_eq!(actual.action, expected.action, "{context}");
+    assert_eq!(actual.bytes, expected.bytes, "{context}");
+    assert_eq!(actual.editing, expected.editing, "{context}");
+    assert_eq!(actual.dirty, expected.dirty, "{context}");
+    assert_eq!(actual.mode, expected.mode, "{context}");
+    assert_eq!(actual.generation, expected.generation, "{context}");
+    assert_eq!(actual.cursor, expected.cursor, "{context}");
+    assert_eq!(actual.block, expected.block, "{context}");
+}
+
 /// Every document function key, in each layer and document state of the
-/// inventory, runs from the Help layer menu (F1, Tab, arrows, Enter) with the
+/// inventory, runs from the Help layer menu (Ctrl+/, Tab, arrows, Enter) with the
 /// same effect as pressing the key. Help rows bound to a key report the same
 /// availability and run the same action.
 #[test]
@@ -478,6 +509,7 @@ fn document_help_runs_the_same_action_as_each_function_key() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     let press = |ui: &mut Ui<MemorySource>, code| ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    let mut named = 0;
     let mut compared = 0;
     for mode in MODES {
         for (editing, read_only) in [(false, false), (true, false), (false, true)] {
@@ -495,7 +527,9 @@ fn document_help_runs_the_same_action_as_each_function_key() {
                     let rows: Vec<_> = probe.layer_bindings(layer, false).collect();
                     for (position, (slot, binding)) in rows.into_iter().enumerate() {
                         let event = KeyEvent::new(KeyCode::F(slot), layer.modifiers());
-                        if event.code == KeyCode::F(1) || binding.unavailable.is_some() {
+                        if (slot == 1 && matches!(layer, Layer::Plain))
+                            || binding.unavailable.is_some()
+                        {
                             continue;
                         }
                         let context = format!("{state}: {event:?} {}", binding.label);
@@ -503,8 +537,51 @@ fn document_help_runs_the_same_action_as_each_function_key() {
                         let direct_action = direct.key(event);
                         let expected = observed(&mut direct, direct_action);
 
+                        if let Some(info) = binding.info() {
+                            let mut indexed = document_ui(mode, editing, read_only, block);
+                            let mut action = run_from_index(&mut indexed, info.id, binding.action);
+                            let mut actual = observed(&mut indexed, action);
+                            if matches!(binding.action, Action::RestoreByte) {
+                                // F3 restores in place in Text. Binary overwrite also
+                                // advances one byte, recorded as a separate movement.
+                                if mode != ViewMode::Text {
+                                    action = run_from_index(
+                                        &mut indexed,
+                                        "navigate.move",
+                                        Action::Dispatch(Command::Move(1)),
+                                    );
+                                    actual = observed(&mut indexed, action);
+                                }
+                                assert!(indexed.dialog.is_none(), "{context}");
+                                assert_state(&actual, &expected, &context);
+                            } else if matches!(indexed.dialog, Some(super::Dialog::CommandIndex(_)))
+                            {
+                                // A refused index command stays open for correction.
+                                let reason = match info.id {
+                                    "block.import" if editing => {
+                                        "finish editing before opening a file"
+                                    }
+                                    "edit.open-assembly" | "edit.nop-instruction" => {
+                                        "Select a supported little-endian assembly profile"
+                                    }
+                                    _ => panic!("{context}: catalog did not execute {}", info.id),
+                                };
+                                assert!(
+                                    actual.screen.contains(reason),
+                                    "{context} catalog: {reason}"
+                                );
+                                assert!(
+                                    expected.screen.contains(reason),
+                                    "{context} key: {reason}"
+                                );
+                                assert_state(&actual, &expected, &context);
+                            } else {
+                                assert_eq!(actual, expected, "{context}: catalog and key differ");
+                            }
+                            named += 1;
+                        }
                         let mut menu = document_ui(mode, editing, read_only, block);
-                        press(&mut menu, KeyCode::F(1));
+                        menu.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::CONTROL));
                         press(&mut menu, KeyCode::Tab);
                         for _ in 0..steps {
                             press(&mut menu, KeyCode::Tab);
@@ -538,10 +615,7 @@ fn document_help_runs_the_same_action_as_each_function_key() {
             }
         }
     }
-    assert!(
-        compared > 200,
-        "compared only {compared} document functions"
-    );
+    assert_eq!((compared, named), (503, 467));
 }
 
 /// Each available document function that runs an editor command reaches the
@@ -578,8 +652,11 @@ fn document_editor_commands_match_headless_replay() {
                 let probe = document_ui(mode, editing, read_only, block);
                 for layer in Layer::ALL {
                     for (slot, binding) in probe.layer_bindings(layer, false) {
-                        let Action::Dispatch(command) = binding.action else {
-                            continue;
+                        let command = match binding.action {
+                            Action::Dispatch(command) => command,
+                            Action::BeginEdit => Command::BeginEdit,
+                            Action::RestoreByte => Command::RestoreByte,
+                            _ => continue,
                         };
                         let Some(request) = command.request() else {
                             continue;
@@ -599,6 +676,9 @@ fn document_editor_commands_match_headless_replay() {
                             .map(|command| command.request().unwrap())
                             .collect();
                         commands.push(request);
+                        if matches!(binding.action, Action::RestoreByte) && mode != ViewMode::Text {
+                            commands.push(Command::Move(1).request().unwrap());
+                        }
                         let scenario = serde_json::json!({
                             "schema_version": 1,
                             "read_only": read_only,
@@ -607,21 +687,48 @@ fn document_editor_commands_match_headless_replay() {
                         });
                         std::fs::write(&script, scenario.to_string()).unwrap();
                         let mut output = Vec::new();
-                        let replayed = crate::command_output::replay(&script, &source, &mut output);
+                        let replayed =
+                            crate::command_output::replay_editor(&script, &source, &mut output);
 
                         let mut ui = document_ui(mode, editing, read_only, block);
                         let before = observed(&mut ui, super::UiAction::Continue).bytes;
                         ui.key(event);
+                        let mut playback = document_ui(mode, false, read_only, Block::None);
+                        let script: hiewbie_core::CommandScript =
+                            serde_json::from_value(scenario).unwrap();
+                        let limit = script.commands.len() + 1;
+                        playback.start_macro_replay(Some(script)).unwrap();
+                        for _ in 0..limit {
+                            if playback.macro_replay.is_none() {
+                                break;
+                            }
+                            playback.advance_macro();
+                        }
+                        assert!(
+                            playback.macro_replay.is_none(),
+                            "{context}: unfinished macro"
+                        );
+                        let actual = observed(&mut playback, super::UiAction::Continue);
+                        let direct = observed(&mut ui, super::UiAction::Continue);
+                        assert_state(&actual, &direct, &context);
                         let Observed {
                             screen,
                             bytes,
                             dirty,
                             ..
-                        } = observed(&mut ui, super::UiAction::Continue);
+                        } = direct;
                         if let Err(error) = replayed {
                             // Live validation can reject a selected command; both routes
                             // must then report the same reason and leave the bytes alone.
                             let reason = error.rsplit("): ").next().unwrap();
+                            assert!(
+                                playback
+                                    .startup_macro_error
+                                    .as_deref()
+                                    .is_some_and(|error| error.contains(reason)),
+                                "{context}: expected {reason}, got {:?}",
+                                playback.startup_macro_error
+                            );
                             assert!(
                                 screen.contains(reason),
                                 "{context}: the key did not report {reason:?}"
@@ -633,6 +740,14 @@ fn document_editor_commands_match_headless_replay() {
                             compared += 1;
                             continue;
                         }
+                        assert_eq!(playback.startup_macro_error, None, "{context}");
+                        let headless = replayed.unwrap();
+                        assert_eq!(headless.block_selection(), direct.block, "{context}");
+                        assert_eq!(
+                            headless.document().generation(),
+                            direct.generation,
+                            "{context}"
+                        );
                         let report: serde_json::Value = serde_json::from_slice(&output).unwrap();
                         let expected = serde_json::json!({
                             "mode": ui.editor.mode().to_string(),
@@ -660,5 +775,64 @@ fn document_editor_commands_match_headless_replay() {
             }
         }
     }
-    assert!(compared >= 18, "compared only {compared} editor commands");
+    assert_eq!(compared, 32);
+}
+
+#[test]
+fn recorded_hex_digits_and_restore_keep_each_undo_boundary() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let key = |ui: &mut Ui<MemorySource>, code| ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+
+    let start = || document_ui(ViewMode::Hex, false, false, Block::None);
+    let mut direct = start();
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("fixture.bin");
+    let script = directory.path().join("recording.json");
+    let original = observed(&mut direct, super::UiAction::Continue).bytes;
+    std::fs::write(&source, &original).unwrap();
+    direct.editor.begin_recording().unwrap();
+    key(&mut direct, KeyCode::F(3));
+    key(&mut direct, KeyCode::Char('F'));
+    key(&mut direct, KeyCode::Char('E'));
+    key(&mut direct, KeyCode::Home);
+    key(&mut direct, KeyCode::F(3));
+    let recording = direct.editor.finish_recording().unwrap();
+    std::fs::write(&script, serde_json::to_vec(&recording).unwrap()).unwrap();
+    let mut headless =
+        crate::command_output::replay_editor(&script, &source, &mut Vec::new()).unwrap();
+    let mut playback = start();
+    let steps = recording.commands.len();
+    playback.start_macro_replay(Some(recording)).unwrap();
+    for _ in 0..=steps {
+        if playback.macro_replay.is_some() {
+            playback.advance_macro();
+        }
+    }
+    assert!(playback.macro_replay.is_none());
+    assert_eq!(playback.startup_macro_error, None);
+    for (step, expected) in [0x4d, 0xfe, 0x4d].into_iter().enumerate() {
+        let state = observed(&mut direct, super::UiAction::Continue);
+        assert_eq!(state.bytes[0], expected);
+        let replayed = observed(&mut playback, super::UiAction::Continue);
+        assert_state(&replayed, &state, "restore and undo");
+        assert_eq!(headless.cursor(), state.cursor);
+        assert_eq!(headless.document().generation(), state.generation);
+        let mut bytes = vec![0; original.len()];
+        assert_eq!(
+            headless
+                .document_mut()
+                .read_at(hiewbie_core::FileOffset::new(0), &mut bytes)
+                .unwrap(),
+            original.len()
+        );
+        assert_eq!(bytes, state.bytes);
+        if step == 2 {
+            break;
+        }
+        for editor in [&mut direct.editor, &mut playback.editor] {
+            editor.dispatch(Command::Undo).unwrap();
+        }
+        headless.dispatch(Command::Undo).unwrap();
+    }
+    assert_eq!(std::fs::read(source).unwrap(), original);
 }

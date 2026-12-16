@@ -352,6 +352,35 @@ input, a Unix directory-path conflict, output collisions, cancellation, and
 a changed original. The [PTY scenario](../../scripts/pty_smoke.py) checks
 conflict, canceled prompt, exact copy, and reopen from the native terminal.
 
+### Hidden metadata and separate output
+
+For [#677](https://github.com/stokaro/hiewbie/issues/677), an ordinary
+user who must preserve the original's hidden metadata can use Alt+S
+before F9. Save Copy As creates a new file from the pending logical bytes.
+The new file has its own metadata. The original stays in place. The pending
+transaction remains open, so a later F9 can still replace the original.
+
+The [guest setup](../../build/freebsd/guest.sh) compares a plain control
+and a UFS file with a visible user attribute and a hidden system attribute.
+A privileged observer checks both namespaces around the ordinary-user
+save. A second hidden file exercises separate output, including unchanged
+source identity and modification time, pending edits and undo.
+The [persistence tests](../../crates/hiewbie/tests/persistence.rs) also
+exercise refusal when the system attribute is visible.
+
+The [Windows security tests](../../crates/hiewbie-windows-metadata/src/security/tests.rs)
+compare a directory control, inherited entries, explicit entries and a
+protected audit list. They perform the metadata operations with a restricted
+token and read back the audit policy after leaving that context. Their direct
+file copy is a control. The separate Windows persistence test exercises
+Save Copy As and replacement through the file backend with visible audit
+entries, checking both protection settings.
+
+Edit Help and the capability report explain the risk and the separate copy
+route. A warning in Help still requires the user to consult it. The decision
+about an explicit check before replacement is open in #677. Ordinary F9
+still replaces files when these namespaces are unreadable.
+
 ## Interrupted replacement
 
 F9 seals an early checkpoint before reading the first complete staging

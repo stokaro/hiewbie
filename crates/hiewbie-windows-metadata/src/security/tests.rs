@@ -1,6 +1,7 @@
 use super::*;
 use std::{
     fs::{self, File, OpenOptions},
+    io::Write,
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
@@ -137,9 +138,10 @@ fn audited_directory() -> Scratch {
 fn replace(source: &Path) -> io::Result<bool> {
     let snapshot = SecuritySnapshot::read(open(source, READ_CONTROL)?.as_handle())?;
     let stage_path = source.with_extension("stage");
-    let stage = File::create(&stage_path)?;
+    let mut stage = File::create(&stage_path)?;
     SecuritySnapshot::make_private(stage.as_handle())?;
     snapshot.prepare_stage(stage.as_handle())?;
+    stage.write_all(b"Original")?;
     snapshot.publish(stage.as_handle(), || fs::rename(&stage_path, source))?;
     Ok(snapshot.audit_visible())
 }
@@ -284,23 +286,53 @@ fn a_token_without_security_privilege_keeps_only_inherited_audit_entries() {
         eprintln!("skipped: the test process cannot enable SeSecurityPrivilege");
         return;
     }
-    let directory = audited_directory();
-    let baseline = directory.0.join("baseline.bin");
-    fs::write(&baseline, b"").unwrap();
-    let inherited = audit_of(&baseline);
-    let source = directory.0.join("source.bin");
-    fs::write(&source, b"original").unwrap();
-    set_sacl(&source, &audit_acl(&[(0, FILE_GENERIC_READ)]), false);
-    assert_ne!(audit_of(&source), inherited);
+    for (inherit, explicit, protected) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let directory = if inherit {
+            audited_directory()
+        } else {
+            Scratch::new()
+        };
+        let baseline = directory.0.join("baseline.bin");
+        fs::write(&baseline, b"").unwrap();
+        let inherited = audit_of(&baseline);
+        let source = directory.0.join("source.bin");
+        fs::write(&source, b"original").unwrap();
+        if explicit {
+            set_sacl(&source, &audit_acl(&[(0, FILE_GENERIC_READ)]), protected);
+        }
+        let before = audit_of(&source);
+        assert_eq!(before != inherited, explicit);
+        assert!(matches!(before, Audit::Visible { protected: seen, .. } if seen == protected));
 
-    let visible = {
-        let _impersonation = Impersonation::without_privileges();
-        assert_eq!(
-            read_audit(open(&source, READ_CONTROL).unwrap().as_handle()).unwrap(),
-            Audit::Unavailable
-        );
-        replace(&source).unwrap()
-    };
-    assert!(!visible);
-    assert_eq!(audit_of(&source), inherited);
+        // The restricted editor cannot distinguish the control, inherited,
+        // explicit and protected cases. A separate copy leaves all four intact.
+        let copy = directory.0.join("copy.bin");
+        {
+            let _impersonation = Impersonation::without_privileges();
+            assert_eq!(
+                read_audit(open(&source, READ_CONTROL).unwrap().as_handle()).unwrap(),
+                Audit::Unavailable
+            );
+            File::create_new(&copy)
+                .unwrap()
+                .write_all(b"Original")
+                .unwrap();
+        }
+        assert_eq!(audit_of(&source), before);
+        assert_eq!(fs::read(&source).unwrap(), b"original");
+        assert_eq!(fs::read(&copy).unwrap(), b"Original");
+
+        let visible = {
+            let _impersonation = Impersonation::without_privileges();
+            replace(&source).unwrap()
+        };
+        assert!(!visible);
+        assert_eq!(fs::read(&source).unwrap(), b"Original");
+        assert_eq!(audit_of(&source), inherited);
+    }
 }

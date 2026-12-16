@@ -5,6 +5,7 @@ crates/hiewbie-core/src/encoding/catalog_data.rs text eol=lf
 docs/encoding-support.md text eol=lf
 
 # The generated command inventories are compared byte for byte with LF output.
+docs/reference/command-routes.md text eol=lf
 docs/reference/native-document-functions.md text eol=lf
 docs/reference/native-dialog-functions.md text eol=lf
 docs/reference/native-dialog-ordinary-keys.md text eol=lf

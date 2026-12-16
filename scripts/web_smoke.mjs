@@ -1171,6 +1171,35 @@ try {
     await waitRenderedViewport("keyboardFrameForTest", beforeDesktopRestore, "the exact restored desktop WASM frame");
     console.log("PASS: Chromium kept all six application menus and the toolbar visible, fit F1–F12 at desktop widths 1024/1440, and routed F5/Ctrl+K identically with the bar hidden or shown.");
     const keyboardOriginalRow = await text("#viewport .row");
+    const checkCatalog = async (blocked, enabled) => {
+        await selectCommand(blocked[0]);
+        for (const id of [...blocked, ...enabled]) {
+            const result = await evaluate(`(() => {
+                const form = document.querySelector("#dialog-form");
+                const choice = form.querySelector("select");
+                choice.value = ${JSON.stringify(id)};
+                choice.dispatchEvent(new Event("change"));
+                const alert = form.querySelector('[role="alert"]');
+                const run = form.querySelector('button[type="submit"]');
+                if (run.disabled) form.requestSubmit();
+                return [choice.value, run.disabled, !alert.hidden && Boolean(alert.textContent),
+                    !document.querySelector("#popup").hidden];
+            })()`);
+            const disabled = blocked.includes(id);
+            assert.deepEqual(result, [id, disabled, disabled, true], id);
+        }
+        await key("Escape");
+        assert.equal(await text("#dialog-title"), "Help");
+        await key("Escape");
+        await poll("the dismissed catalog", () => evaluate('document.querySelector("#popup").hidden'));
+    };
+    const viewCommands = ["macro.open", "search.open", "search.repeat", "search.reverse-direction",
+        "search.different-byte", "analysis.open-header", "analysis.choose-profile",
+        "analysis.cycle-x86-width", "navigate.offset-table", "view.open-display-base",
+        "block.import", "navigate.copy-address"];
+    await checkCatalog(["file.save-copy", "block.export", "file.information", "macro.record",
+        "text.choose-table", "block.print", "file.save-state"], viewCommands);
+
     await assertBrowserReserved();
     await assertInactiveSearch("Undo", "edit.undo", false);
     await evaluate('document.querySelector("#shell-palette").focus()');
@@ -1179,10 +1208,17 @@ try {
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("edit.begin"))}).disabled`), false);
     await cdpKey("Enter", "Enter", 0, "\r");
     await poll("browser action begins editing", async () => (await text("#position")).includes("EDITMODE"));
+    await checkCatalog([...viewCommands, "block.export", "file.save", "file.save-copy"], ["edit.open-integer"]);
+    assert.equal(await text("#viewport .row"), keyboardOriginalRow);
+    await evaluate('document.querySelector("#terminal").focus()');
     await cdpKey("5", "Digit5", 0, "5");
     await cdpKey("a", "KeyA", 0, "a");
     await waitPosition("0000000000000001");
     const keyboardEditedRow = await text("#viewport .row");
+    await checkCatalog(["macro.open"], ["file.save", "file.save-copy"]);
+    assert.equal(await text("#viewport .row"), keyboardEditedRow);
+    await evaluate('document.querySelector("#terminal").focus()');
+    console.log("PASS: Chromium kept unavailable commands in the catalog with a reason and enabled downloads only for changed bytes.");
     assert.match(keyboardEditedRow, /5A[ -]42[ -]43[ -]44[ -]45[ -]46/);
     await cdpKey("z", "KeyZ", 4);
     await poll("Command undo restores the low nibble", async () => /51[ -]42[ -]43[ -]44[ -]45[ -]46/.test(await text("#viewport .row")));
@@ -2097,6 +2133,8 @@ try {
     await selectFile("#file", utf16BeFixture);
     await mode("Text");
     await configureText({ encoding: "utf16-be" });
+    await checkCatalog(["view.open-display-base", "navigate.offset-absolute", "block.import"],
+        ["text.choose-table", "search.open"]);
     assert.match(await text("#viewport"), /C.*Ω/s);
     await clickLabel("F7 Search");
     await submit("Ω");

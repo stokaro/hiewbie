@@ -131,6 +131,7 @@ impl Binding {
             Action::RestoreByte => Command::RestoreByte,
             Action::Update => Command::Save,
             Action::Truncate => Command::Truncate,
+            Action::DeleteBlock => Command::DeleteBlock,
             _ => return None,
         };
         hiewbie_core::command_info(command.id())

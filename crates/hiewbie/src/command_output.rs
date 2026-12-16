@@ -192,6 +192,14 @@ pub(super) fn replay(
     source_path: &Path,
     output: &mut impl Write,
 ) -> Result<(), String> {
+    replay_editor(script_path, source_path, output).map(drop)
+}
+
+pub(super) fn replay_editor(
+    script_path: &Path,
+    source_path: &Path,
+    output: &mut impl Write,
+) -> Result<Editor<FileSource>, String> {
     let script = read_script(script_path)?;
     let commands = script.prepare()?;
 
@@ -258,5 +266,6 @@ pub(super) fn replay(
         references: editor.reference_list().map(ReferenceReport::new),
     };
     serde_json::to_writer_pretty(&mut *output, &report).map_err(|error| error.to_string())?;
-    writeln!(output).map_err(|error| error.to_string())
+    writeln!(output).map_err(|error| error.to_string())?;
+    Ok(editor)
 }

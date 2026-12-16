@@ -6915,9 +6915,12 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             session.send(plain_text, "Report ordinary typing without the character", expect_output=b"omitted")
             option_text = b"\x1b[233;3u" if kitty else b"\x1b" + "é".encode()
             session.send(option_text, "Omit a character produced with Option")
+            unknown = b"\x1b[99~"
+            session.send(unknown[:3], "Begin an unsupported CSI key", require_output=False)
+            session.send(unknown[3:], "Report the unknown key without raw input", expect_output=b"unknown")
             secret = b"paste-must-not-appear"
             session.send(
-                b"\x1b[200~" + secret + b"\x1b\r\x1b[21~\x1b[201~",
+                b"\x1b[200~" + secret + unknown + b"\x1b\r\x1b[21~\x1b[201~",
                 "Report bracketed paste without its bytes",
                 expect_output=b"bracketed",
             )
@@ -6930,6 +6933,8 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             for text in (b"terminal key report", expected_transport, b"code=Esc", b"text key", b"content omitted"):
                 if text not in report:
                     session.fail(f"missing report entry {text!r} after terminal restoration")
+            if report.count(b"unknown VT sequence (content omitted)") != 1 or wire(unknown) in report:
+                session.fail("the diagnostic lost or disclosed an unsupported VT sequence")
             for sequence in (*expected_wire, escape):
                 if wire(sequence) not in report:
                     session.fail(f"missing exact shortcut sequence {wire(sequence)!r}")

@@ -117,17 +117,26 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
         );
     }
     #[cfg(windows)]
-    assert!(
-        details
-            .iter()
-            .any(|row| row.as_str().unwrap().contains("DACL"))
-    );
+    let metadata = [
+        "DACL",
+        "SeSecurityPrivilege",
+        "per-file audit entries",
+        "SACL protection",
+    ];
     #[cfg(target_os = "freebsd")]
-    assert!(
-        details
-            .iter()
-            .any(|row| row.as_str().unwrap().contains("NFSv4"))
-    );
+    let metadata = ["NFSv4", "system xattrs", "hidden attributes"];
+    #[cfg(any(windows, target_os = "freebsd"))]
+    for warning in metadata {
+        assert!(
+            details
+                .iter()
+                .filter_map(|row| row.as_str())
+                .any(|row| row.contains(warning)
+                    && row.contains("Alt+S (Save Copy As)")
+                    && row.contains("leaves the source intact")),
+            "{warning}"
+        );
+    }
     let position = rows
         .iter()
         .position(|entry| entry["id"] == "raw.native-annotations")
