@@ -5520,6 +5520,22 @@ def iso_text_patch(binary: Path, directory: Path) -> None:
             session.finish()
 
 
+def prepare_cold_iso_patch(session: PtySession) -> None:
+    cold = (1 << 32) + 1
+    # A quiet interval after any digit can precede the final field redraw.
+    # Start the preparation clock only after the replacement is visible.
+    session.send(f"{cold:X}\t1\tZ".encode(), "Fill a cold high-offset patch",
+                 expect_output=b"Z", action_seconds=8.0)
+    # Progress is a transient frame: on a loaded Intel runner the editor can
+    # draw and clear it within one PTY read. Replay the differential redraw
+    # transitions and cancel only after the actual indexing frame appears.
+    # A late redraw from the last typed character can otherwise satisfy
+    # send() before Enter has reached the editor. Wait for the preparation
+    # frame from Enter itself before observing the transient index frame.
+    session.send(b"\r", "Prepare a cold high-offset patch",
+                 expect_output=b"Checking decoder context", wait_for_quiet=False, action_seconds=8.0)
+
+
 def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "sparse-iso-2022-jp.bin"
@@ -5530,21 +5546,13 @@ def distant_iso_patch_cancel(binary: Path, directory: Path) -> None:
         source.seek(base)
         source.write(tail)
     before = path.stat()
-    with PtySession(binary, path, "cancel ISO-2022-JP patch preparation above 4 GiB") as session:
+    with PtySession(binary, path, "cancel ISO-2022-JP patch preparation above 4 GiB",
+                    session_seconds=35.0) as session:
         session.send(F4 + F1, "Enter Text")
         session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
         session.send(bracketed_paste(b"iso-2022-jp") + b"\r", "Select ISO-2022-JP")
         session.send(CTRL_E, "Open the checked patch form", expect_output=b"ISO-2022-JP text")
-        cold = (1 << 32) + 1
-        session.send(f"{cold:X}\t1\tZ".encode(), "Fill a cold high-offset patch")
-        # Progress is a transient frame: on a loaded Intel runner the editor can
-        # draw and clear it within one PTY read. Replay the differential redraw
-        # transitions and cancel only after the actual indexing frame appears.
-        # A late redraw from the last typed character can otherwise satisfy
-        # send() before Enter has reached the editor. Wait for the preparation
-        # frame from Enter itself before observing the transient index frame.
-        session.send(b"\r", "Prepare a cold high-offset patch",
-                     expect_output=b"Checking decoder context", wait_for_quiet=False)
+        prepare_cold_iso_patch(session)
         session.wait_until(
             lambda lines, _caret: any("Indexing decoder context" in line for line in lines),
             "the cold patch must show indexing progress",
