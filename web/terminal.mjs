@@ -4366,6 +4366,7 @@ function renderExtensionResults(data) {
         mark.title = data.marked
             ? "Remove this extension's marks from the views"
             : "Underline the findings in the views until the document changes";
+        mark.dataset.extensionKey = "F3";
         findingActions.push(mark);
     }
     if (data.keep_available) {
@@ -4374,6 +4375,7 @@ function renderExtensionResults(data) {
         keep.title = data.kept
             ? "Remove this extension's earlier findings from Names"
             : "Add the findings to Names";
+        keep.dataset.extensionKey = "F4";
         findingActions.push(keep);
     }
     releaseExtensionOutput();
@@ -4407,7 +4409,8 @@ function renderExtensionResults(data) {
         if (position.row >= 0) {
             list.children[Math.min(position.row, list.children.length - 1)].focus?.({ preventScroll: true });
         } else if (position.action) {
-            const again = actions.find((entry) => entry.dataset.extensionKey === position.action && !entry.disabled);
+            const again = actions.concat(findingActions)
+                .find((entry) => entry.dataset.extensionKey === position.action && !entry.disabled);
             (again ?? list.children[Math.min(extensionViewRow, list.children.length - 1)])
                 .focus?.({ preventScroll: true });
         }
@@ -6296,14 +6299,6 @@ document.addEventListener("keydown", (event) => {
             action = () => extensionRequestPanel.refuse.click();
         }
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
-        else if (extensionResultsPanel && extensionResultsPanel.markAvailable
-            && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
-            action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
-        }
-        else if (extensionResultsPanel && extensionResultsPanel.keepAvailable
-            && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
-            action = () => send("extension_keep", { ticket: extensionResultsPanel.ticket });
-        }
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F8" && !panelStack.length
             && extensionOpensFormat(frame?.extension_results?.name)) {
             action = showOwnHeader;

@@ -203,6 +203,9 @@ The labels remain visible in those measured states.
 | Extension output history | H10, H24 | Empty binding table |
 | Extension format view | H24 | `F1` / `Ctrl+G` Help<br>`F8` Header |
 | Extension values | H10, H24 | `F1` / `Ctrl+G` Help |
+| Empty extension rerun | H24 | `F1` / `Ctrl+G` Help<br>`F3` Clear<br>`F4` Remove |
+| Empty rerun with kept entries | H24 | `F1` / `Ctrl+G` Help<br>`F4` Remove |
+| Extension summary only | H24 | `F1` / `Ctrl+G` Help |
 | Save Copy As path history | H05, H10 | Empty binding table |
 | Dense save confirmation | H05 | Empty binding table |
 | Device write confirmation | H05 | Empty binding table |

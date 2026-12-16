@@ -3011,6 +3011,15 @@ findings removes the entries again, and F4 after another run of the extension re
 them. Once you edit or reattach such an entry it is yours, and F4 leaves it alone.
 Unloading the extension does not remove them.
 
+The native and browser results show each action only when it has work to do.
+For example, **Checksum of the block** reports a value without findings.
+Its summary, Help, and Esc stay available. A report that produces a file or
+text keeps its output controls. On an empty rerun, **F3 Clear** clears any
+marks the extension owns from an earlier run. **F4 Remove** deletes only
+that extension's entries from Names. Each cleanup action disappears after use.
+Neither action changes another extension's marks or your own annotations.
+F3 and F4 are unavailable while analysis or edit review is in progress.
+
 **F3 Follow** in the catalog lets the selected extension follow the cursor. The
 editor then runs it again after each cursor move and each change of the
 document, and shows its findings as marks in the views. The marks are a separate

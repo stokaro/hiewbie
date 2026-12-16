@@ -1394,15 +1394,39 @@ fn empty_results_only_offer_cleanup_for_state_owned_by_the_same_extension() {
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
     let empty = screen(&mut ui, 80, 25);
-    assert!(empty.contains("F3 Clear | F4 Remove"), "{empty}");
+    assert!(
+        empty.contains("F3 Clear | F4 Remove | Esc returns"),
+        "{empty}"
+    );
+    assert!(!empty.contains("| F3 Clear"), "{empty}");
     assert!(
         empty.contains("3Clear") && empty.contains("4Remove"),
         "{empty}"
     );
 
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 50);
+    assert!(
+        help.contains("F3       - Clear") && help.contains("F4       - Remove"),
+        "{help}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.extension_marks_owner(), None);
+    let remaining = screen(&mut ui, 80, 25);
+    assert!(remaining.contains("F4 Remove | Esc returns"), "{remaining}");
+    assert!(
+        !remaining.contains("| F4 Remove") && !remaining.contains("3Clear"),
+        "{remaining}"
+    );
     key(&mut ui, KeyCode::F(3));
     assert_eq!(ui.editor.extension_marks_owner(), None);
     key(&mut ui, KeyCode::F(4));
+    let cleared = screen(&mut ui, 80, 25);
+    assert!(
+        !cleared.contains("4Remove") && !cleared.contains("4Keep"),
+        "{cleared}"
+    );
     assert!(
         !ui.editor
             .annotations()
@@ -1441,15 +1465,26 @@ fn fresh_summary_only_results_hide_mark_and_keep_and_preserve_other_owners() {
         .join("../../examples/plugins/block-sum/block-sum.hxe");
     load(&mut ui, &example);
     key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Char('s'));
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
     let results = screen(&mut ui, 80, 25);
-    assert!(results.contains("CRC-32: CBF43926"), "{results}");
+    assert!(results.contains("Sum of bytes: 000001DD"), "{results}");
     for absent in ["F3 Mark", "F4 Keep", "3Mark", "4Keep"] {
         assert!(!results.contains(absent), "{absent} appears in {results}");
     }
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 50);
+    assert!(help.contains("Computes one checksum"), "{help}");
+    assert!(
+        !help.contains("F3       -") && !help.contains("F4       -"),
+        "{help}"
+    );
+    key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::F(4));
+    assert_eq!(screen(&mut ui, 80, 25), results);
+    assert!(!ui.annotation_visit.dirty);
     assert_eq!(ui.editor.extension_marks_owner(), Some("other"));
     assert!(
         ui.editor
@@ -2938,6 +2973,11 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     assert!(results.contains("2 bytes as a C array"), "{results}");
     assert!(results.contains("F2 saves 96 bytes of text"), "{results}");
     assert!(!results.contains("F3 Mark") && !results.contains("F4 Keep"));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(screen(&mut ui, 80, 25), results);
+    assert_eq!(ui.editor.extension_marks_owner(), None);
+    assert!(ui.editor.annotations().entries().is_empty());
 
     let save = |ui: &mut Ui<FileSource>, path: &std::path::Path| {
         ui.paste(path.to_str().unwrap());

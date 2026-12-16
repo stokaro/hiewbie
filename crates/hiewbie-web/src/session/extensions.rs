@@ -12,7 +12,9 @@ use hiewbie_core::extensions::{
     Permission, ProposedEdit, ResidentView, RowCommand, SavedDecision,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
+use hiewbie_core::{
+    ByteSource, Command, DocumentRevision, Error, ExtensionFindingActions, FileOffset,
+};
 use hiewbie_plugin::{
     Analysis, ContextSnapshot, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin,
     Report, RowEffect, RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow, ViewSize, abi2,
@@ -1281,6 +1283,19 @@ impl<S: ByteSource> Session<S> {
         step
     }
 
+    /// A running analysis or a pending edit review owns the dialog. Preserve
+    /// ownership so that cleanup can reappear when the results take focus.
+    fn finding_actions(&self, results: &ExtensionResults) -> ExtensionFindingActions {
+        let mut actions = self
+            .editor
+            .extension_finding_actions(&results.manifest.id, !results.findings.is_empty());
+        if self.extension_run.is_some() || results.proposal.is_some() {
+            actions.can_mark = false;
+            actions.can_keep = false;
+        }
+        actions
+    }
+
     /// Mark the findings in the views, or clear marks they already show.
     pub(super) fn toggle_extension_marks(&mut self, ticket: u32) -> Result<(), Error> {
         let results = self
@@ -1288,22 +1303,20 @@ impl<S: ByteSource> Session<S> {
             .as_ref()
             .filter(|results| results.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
-        let owner = results.manifest.id.clone();
-        let actions = self
-            .editor
-            .extension_finding_actions(&owner, !results.findings.is_empty());
+        let owner = &results.manifest.id;
+        let actions = self.finding_actions(results);
         if !actions.can_mark {
-            return Err(Error::Unavailable("This report has no findings to mark"));
+            return Err(Error::Unavailable("Mark is unavailable for this report"));
         }
         if actions.marked {
-            self.editor.clear_extension_marks(Some(&owner));
+            self.editor.clear_extension_marks(Some(owner));
             self.status = "Marks cleared".into();
             return Ok(());
         }
         let marks = hiewbie_plugin::marks(results.base, &results.findings);
         let count = marks.len();
         let revision = results.revision.clone();
-        self.editor.set_extension_marks(&owner, revision, marks)?;
+        self.editor.set_extension_marks(owner, revision, marks)?;
         self.status = format!("Marked {count} findings until the document changes");
         Ok(())
     }
@@ -1315,11 +1328,9 @@ impl<S: ByteSource> Session<S> {
             .as_ref()
             .filter(|results| results.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
-        let actions = self
-            .editor
-            .extension_finding_actions(&results.manifest.id, !results.findings.is_empty());
+        let actions = self.finding_actions(results);
         if !actions.can_keep {
-            return Err(Error::Unavailable("This report has no findings to keep"));
+            return Err(Error::Unavailable("Keep is unavailable for this report"));
         }
         let kept = self.editor.toggle_extension_findings(
             &results.manifest.id,
@@ -1833,9 +1844,7 @@ impl<S: ByteSource> Session<S> {
 
     pub(super) fn extension_results_frame(&self) -> Option<ExtensionResultsFrame> {
         self.extension_results.as_ref().map(|results| {
-            let finding_actions = self
-                .editor
-                .extension_finding_actions(&results.manifest.id, !results.findings.is_empty());
+            let finding_actions = self.finding_actions(results);
             ExtensionResultsFrame {
                 ticket: results.ticket,
                 name: results.manifest.name.clone(),

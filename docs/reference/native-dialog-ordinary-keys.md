@@ -177,6 +177,9 @@ working directory. Each dialog's regressions cover its Enter action.
 | Extension output history | returns to Extension output path | no effect |
 | Extension format view | closes | no effect |
 | Extension values | changes the panel | edits the field |
+| Empty extension rerun | changes the panel | no effect |
+| Empty rerun with kept entries | changes the panel | no effect |
+| Extension summary only | changes the panel | no effect |
 | Save Copy As path history | changes the panel | no effect |
 | Dense save confirmation | closes | no effect |
 | Device write confirmation | closes | no effect |
