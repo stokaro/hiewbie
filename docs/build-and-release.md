@@ -739,9 +739,21 @@ the actual archive, opens a generated local binary, follows a decoded branch,
 edits and downloads the patched copy, and reads a generated Blob beyond 4 GiB.
 The suite also exercises insertion, deletion, and block copying with exact
 exported-byte comparisons. It asserts that runtime requests remain packaged
-same-origin assets or local Blob downloads. The browser CI runs the same archive
-first on the runner's current Chrome and then on the SHA-256-pinned Chrome for
-Testing 120.0.6099.109. Each run retains a JSON record with the archive digest,
+same-origin assets or local Blob downloads. Browser CI checks the standard
+archive on the runner's current Chrome. F11 must keep the original HEM picker
+disabled and run the compiled `int3-to-nop.hxe` example without requesting
+either HEM asset.
+
+The release matrix uses the opt-in `--legacy-hem` archive. CI runs its exact
+bytes first on the runner's current Chrome and then on the SHA-256-pinned
+Chrome for Testing 120.0.6099.109. Both runs require the pinned XorBlock and
+PeEntryPointHere inputs. The same Wasm edit plugin must work when the server
+omits cross-origin isolation and after an HTTP 503 stops the HEM worker in
+the current document. Hosting preserves the archive's explicit `legacy_hem`
+flag in `build-info.json`. Both hosting and qualification reject mismatches
+between that flag and the two worker assets.
+
+Each run retains a JSON record with the archive digest,
 source commit, browser version, host, locale, fixture digest, scenario outcomes,
 log digest, duration, and screenshot. A failed or unfinished replay also prints
 the last 80 lines of its log in the job output. The installed current Chrome

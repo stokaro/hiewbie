@@ -24,6 +24,20 @@ REQUIRED = {
 LEGACY_HEM_REQUIRED = {"hem-worker.mjs", "hiewbie_hem_browser.wasm"}
 
 
+def check_hem_assets(identity: dict, names: set[str]) -> bool:
+    """Keep package qualification, hosting, and the F11 picker in agreement."""
+    enabled = identity.get("legacy_hem", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("The browser archive's legacy_hem flag must be a boolean.")
+    if enabled:
+        missing = LEGACY_HEM_REQUIRED - names
+        if missing:
+            raise ValueError("Legacy HEM assets are missing: " + ", ".join(sorted(missing)))
+    elif LEGACY_HEM_REQUIRED & names:
+        raise ValueError("Original HEM assets require legacy_hem to be true.")
+    return enabled
+
+
 def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
     output.parent.mkdir(parents=True, exist_ok=True)
     staged = pathlib.Path(tempfile.mkdtemp(prefix=".online-", dir=output.parent))
@@ -37,13 +51,7 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
             if missing:
                 raise ValueError(f"The browser archive is incomplete: {', '.join(sorted(missing))}")
             packaged_identity = json.loads(package.read("build-info.json"))
-            if packaged_identity.get("legacy_hem"):
-                missing = LEGACY_HEM_REQUIRED - names
-                if missing:
-                    raise ValueError(
-                        "The legacy-HEM browser archive is incomplete: "
-                        + ", ".join(sorted(missing))
-                    )
+            legacy_hem = check_hem_assets(packaged_identity, names)
             for entry in entries:
                 path = pathlib.PurePosixPath(entry.filename)
                 if path.is_absolute() or pathlib.PureWindowsPath(entry.filename).drive or ".." in path.parts or "\\" in entry.filename:
@@ -58,8 +66,7 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
 
         if (staged / "hiewbie_web.wasm").read_bytes()[:8] != b"\x00asm\x01\x00\x00\x00":
             raise ValueError("The browser archive does not contain a WebAssembly module.")
-        packaged_identity = json.loads((staged / "build-info.json").read_text())
-        if packaged_identity.get("legacy_hem") and (
+        if legacy_hem and (
             staged / "hiewbie_hem_browser.wasm"
         ).read_bytes()[:8] != b"\x00asm\x01\x00\x00\x00":
             raise ValueError("The browser archive does not contain the portable HEM module.")
@@ -67,10 +74,11 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
             raise ValueError("The browser archive source commit does not match the hosting checkout.")
         metadata = {
             **identity,
+            "legacy_hem": legacy_hem,
             "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
             "wasm_sha256": hashlib.sha256((staged / "hiewbie_web.wasm").read_bytes()).hexdigest(),
         }
-        if packaged_identity.get("legacy_hem"):
+        if legacy_hem:
             metadata["hem_wasm_sha256"] = hashlib.sha256(
                 (staged / "hiewbie_hem_browser.wasm").read_bytes()
             ).hexdigest()
