@@ -170,6 +170,8 @@ fn helper_rows_distinguish_the_windows_host_and_same_target_interpreter() {
     assert_eq!(x64.build.helpers[0].file, "hiewbie-hem-host.exe");
     assert_eq!(x64.build.helpers[0].kind, HelperKind::WindowsX86);
     let windows_helper = x64.build.helpers[0].clone();
+    let arm64 = manifest.target("aarch64-pc-windows-msvc").unwrap();
+    assert_eq!(arm64.build.helpers, x64.build.helpers);
 
     let mac = manifest.target("aarch64-apple-darwin").unwrap();
     assert_eq!(mac.build.helpers.len(), 1);

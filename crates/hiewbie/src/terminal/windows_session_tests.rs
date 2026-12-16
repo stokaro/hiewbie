@@ -246,6 +246,31 @@ impl HemFolder {
             created,
         }
     }
+
+    fn remove(&self) -> io::Result<()> {
+        // Windows may keep the DLL mapped briefly after the helper exits. A
+        // subsequent case must not reuse it until the previous load is gone.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match fs::remove_file(&self.module) {
+                Ok(()) => break,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+                Err(_) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(error) => {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!("could not remove {}: {error}", self.module.display()),
+                    ));
+                }
+            }
+        }
+        if self.created {
+            fs::remove_dir(&self.folder)?;
+        }
+        Ok(())
+    }
 }
 
 impl Drop for HemFolder {
@@ -371,7 +396,7 @@ impl Screen {
 /// Runs the case in a real console and returns the editor's last screen.
 fn exercise_hem(case: HemCase) -> String {
     let name = case.name;
-    let _folder = HemFolder::new(case.file, &case.module);
+    let folder = HemFolder::new(case.file, &case.module);
     let _restore = RestoreConsole(Some(ConsoleState::capture()));
     let expected_input = get_input_mode().unwrap();
     let expected_output = get_output_mode().unwrap();
@@ -534,7 +559,9 @@ fn exercise_hem(case: HemCase) -> String {
     );
     assert_eq!(get_input_mode().unwrap(), expected_input, "{name}");
     assert_eq!(get_output_mode().unwrap(), expected_output, "{name}");
-    screen.text()
+    let text = screen.text();
+    folder.remove().unwrap();
+    text
 }
 
 const VK_ESCAPE: u16 = 0x1B;
