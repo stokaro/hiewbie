@@ -133,9 +133,9 @@ use derive_more::derive::IsVariant;
 pub use stream::EventStream;
 pub use key_wire::reportable_key;
 #[cfg(unix)]
-pub use key_wire::{read_with_key_wire, track_key_wire};
+pub use key_wire::{poll_with_key_wire, read_with_key_wire, track_key_wire};
 #[cfg(windows)]
-pub use key_wire::reportable_key_wire;
+pub use key_wire::{reportable_key_wire, unsupported_vt_key};
 
 use crate::event::{
     filter::{EventFilter, Filter},
@@ -1546,6 +1546,8 @@ pub(crate) enum InternalEvent {
     Event(Event),
     #[cfg(unix)]
     KeyWithWire(KeyEvent, Box<[u8]>),
+    #[cfg(unix)]
+    UnknownKeySequence,
     /// A cursor position (`col`, `row`).
     CursorPosition(u16, u16),
     #[cfg(unix)]

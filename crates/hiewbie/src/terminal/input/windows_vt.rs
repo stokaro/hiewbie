@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use hiewbie_windows_input::{DiagnosticKey, EncodedKey, Transition};
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, parse_windows_key_record,
-    parse_windows_vt_event, reportable_key_wire,
+    parse_windows_vt_event, reportable_key_wire, unsupported_vt_key,
 };
 
 use super::{InputEvent, ReportedInput};
@@ -100,6 +100,7 @@ impl WindowsVt {
             && (key.is_plain() || self.typed.is_busy())
         {
             return match self.typed.push(unit, now, report)? {
+                Decoded::Input(input) if input.event.is_none() => Some(input),
                 Decoded::Input(input) => Some(ReportedInput {
                     wire: None,
                     key: key.diagnostic().filter(|_| report),
@@ -266,6 +267,14 @@ impl VtStream {
         let event = match parse_windows_vt_event(&self.sequence) {
             Ok(None) if self.sequence.len() < MAX_SEQUENCE_BYTES => return None,
             Ok(event) => event,
+            Err(_) if report && unsupported_vt_key(&self.sequence) => {
+                self.sequence.clear();
+                return Some(Decoded::Input(ReportedInput {
+                    event: None,
+                    wire: None,
+                    key: None,
+                }));
+            }
             Err(_) => None,
         };
         let input = event.map(|mut event| {
@@ -376,6 +385,33 @@ mod tests {
         text.encode_utf16()
             .filter_map(|unit| vt.push(unit, now, false)?.event)
             .collect()
+    }
+
+    #[test]
+    fn unknown_vt_keys_are_report_only_and_never_include_bytes() {
+        let now = Instant::now();
+        let mut vt = WindowsVt::default();
+        for report in [false, true] {
+            let entries: Vec<_> = "\x1b[99~\x1b[200~\x1b[99~\x1b[201~\x1bOP"
+                .encode_utf16()
+                .filter_map(|unit| vt.push(unit, now, report))
+                .collect();
+            assert_eq!(entries.len(), 2 + usize::from(report));
+            if report {
+                assert!(
+                    entries[0].event.is_none()
+                        && entries[0].key.is_none()
+                        && entries[0].wire.is_none()
+                );
+            }
+            let rest = &entries[usize::from(report)..];
+            assert!(
+                matches!(&rest[0].event, Some(InputEvent::Terminal(Event::Paste(text))) if text == "\x1b[99~")
+            );
+            assert!(
+                matches!(&rest[1].event, Some(InputEvent::Terminal(Event::Key(key))) if key.code == KeyCode::F(1))
+            );
+        }
     }
 
     #[test]

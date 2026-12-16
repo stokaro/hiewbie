@@ -113,7 +113,12 @@ fn collect() -> io::Result<KeyReport> {
             #[cfg(windows)]
             Some(InputEvent::Record(_)) => None,
             None if omit_text => Some("text key (content omitted; no decoded event)".into()),
-            None => Some("key (no decoded event)".into()),
+            #[cfg(windows)]
+            None if input.key.is_some() => Some("key (no decoded event)".into()),
+            None => {
+                escape_pressed = false;
+                Some("unknown VT sequence (content omitted)".into())
+            }
         };
         if let Some(entry) = entry {
             #[cfg(windows)]
