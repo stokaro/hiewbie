@@ -5756,7 +5756,15 @@ def backward_text_at_tab(binary: Path, directory: Path) -> None:
     for width, height, wrap, previous, next_row, filled in cases:
         policy = "wrapped" if wrap else "unwrapped"
         with PtySession(binary, path, f"backward {policy} tab at {width}x{height}",
-                        editor_options=("--mode", "text", "--offset", f"{origin:X}")) as session:
+                        editor_options=("--mode", "text", "--offset", f"{origin:X}"),
+                        session_seconds=45.0) as session:
+            # Startup can pause on the Analyze frame after the terminal takes
+            # over. Wait for the requested offset before changing the view.
+            session.settle(
+                require_output=False,
+                output_marker=(0, f"{origin:08X}".encode()),
+                action_seconds=30.0,
+            )
             redraw = 0
             if (width, height) != (WIDTH, HEIGHT):
                 redraw = len(session.output)
