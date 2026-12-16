@@ -5,6 +5,8 @@ use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
 #[path = "legacy_dialog_inventory.rs"]
 mod legacy_dialog_inventory;
+#[path = "legacy_workflow_tests.rs"]
+mod legacy_workflow_tests;
 pub(super) use legacy_dialog_inventory::LEGACY_WALKS;
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
@@ -1706,6 +1708,7 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     netware::put32(&mut no_data, 54, 0);
     netware::put32(&mut no_data, 114, u32::MAX);
     let mut no_data = super::ui(&no_data);
+    let history = no_data.editor.navigation_order();
     key(&mut no_data, KeyCode::F(8));
     control(&mut no_data, KeyCode::F(10));
     assert!(
@@ -1722,6 +1725,7 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     assert!(help.contains("[NetWare header]"));
     assert!(help.contains("No file-backed NetWare initialized data"));
     assert_eq!(no_data.editor.cursor().get(), 0);
+    assert_eq!(no_data.editor.navigation_order(), history);
     key(&mut no_data, KeyCode::Esc);
     key(&mut no_data, KeyCode::F(6));
     assert!(
@@ -1730,6 +1734,7 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
             .contains("No file-backed NetWare exit procedure")
     );
     assert_eq!(no_data.editor.cursor().get(), 0);
+    assert_eq!(no_data.editor.navigation_order(), history);
     assert!(no_data.dialog.is_some());
 }
 
@@ -2552,6 +2557,8 @@ fn ne_iterated_segment_keeps_hiew_hex_jumps_separate_from_logical_navigation() {
             assert!(ui.dialog.is_none());
             assert_eq!(ui.editor.cursor(), FileOffset::new(ne::ITERATED as u64 + 6));
             assert!(screen(&mut ui, width, height).contains(".00040006"));
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(ne::ITERATED as u64));
             assert_eq!(bytes(&mut ui), original);
             assert!(!ui.editor.document().is_dirty());
         }

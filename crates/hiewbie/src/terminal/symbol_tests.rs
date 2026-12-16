@@ -153,6 +153,8 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
         key(&mut ui, KeyCode::Enter);
         assert_eq!(ui.editor.cursor(), FileOffset::new(0x936));
         assert!(ui.dialog.is_none());
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
         assert_eq!(bytes(&mut ui), original);
 
         key(&mut ui, KeyCode::F(8));
