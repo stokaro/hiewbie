@@ -7751,11 +7751,19 @@ try {
         for (const [action, offset] of [["Go to record", record], ["Go to target", target]]) {
             await clickFormButton(action);
             await waitPosition(hex(offset));
+            // Closing the popup leaves its form in the DOM. A hidden row can
+            // still match while the worker is processing the return.
+            await poll(`${label} closed at ${action}`, () => evaluate('document.querySelector("#popup").hidden'));
             await key("Backspace");
-            await poll(`${label} after ${action}`, async () =>
-                (await text("#dialog-title")) === "Executable inspection" &&
-                (await evaluate(`document.querySelector(${JSON.stringify(selector)})?.selectedOptions[0]?.textContent`)) === row);
-            assert.equal(await text("#position"), origin);
+            const restored = await poll(`${label} after ${action}`, () => evaluate(`(() => {
+                if (document.querySelector("#popup").hidden ||
+                    document.querySelector("#dialog-title").textContent !== "Executable inspection") return false;
+                return {
+                    position: document.querySelector("#position").textContent,
+                    row: document.querySelector(${JSON.stringify(selector)})?.selectedOptions[0]?.textContent,
+                };
+            })()`));
+            assert.deepEqual(restored, { position: origin, row }, `${label} after ${action}`);
         }
     };
     const authRebaseFixture = join(directory, "arm64e-auth-rebase.macho");
