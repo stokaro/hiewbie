@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "purpose": "Selected portable HEM profiles replayed in licensed HIEW 8.63",
+  "reproduction": "scripts/hem_portable_hiew_reference.py",
+  "reference": {
+    "product": "HIEW 8.63, registered",
+    "host": "Windows Server 2022, Hyper-V isolated container",
+    "terminal": "ConPTY, 80x25",
+    "privacy": "the HIEW executable, license and their fingerprints are not retained"
+  },
+  "modules": {
+    "dosprog-pe-rwe": {
+      "file": "PE_RWE.HEM",
+      "sha256": "9e1acad78120c1b7837ccdb77133b113f97e6011af6d3cda47322be0e2501e25"
+    }
+  },
+  "inputs": {
+    "data.bin": {
+      "size": 256,
+      "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+    },
+    "pe.exe": {
+      "size": 3584,
+      "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    },
+    "pe-ovl.exe": {
+      "size": 3648,
+      "sha256": "e96016ce1115af828d088a54ff11f607a72d331a582a46f21751aea13135c8c2"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "pe-rwe",
+      "variant": "dosprog-pe-rwe",
+      "actions": [
+        "F11",
+        "Enter",
+        "Enter",
+        "Escape"
+      ],
+      "status": "ok",
+      "input_before": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829",
+      "input_after": "22d840096f78abf129046bf191f23fee175ea8cedd26b971a3f7bdb31b6c1bbb",
+      "changed": [
+        {
+          "offset": "19F",
+          "before": "60",
+          "after": "FF"
+        },
+        {
+          "offset": "1C7",
+          "before": "40",
+          "after": "FF"
+        },
+        {
+          "offset": "1EF",
+          "before": "C0",
+          "after": "FF"
+        },
+        {
+          "offset": "217",
+          "before": "42",
+          "after": "FF"
+        }
+      ],
+      "expected_after": "22d840096f78abf129046bf191f23fee175ea8cedd26b971a3f7bdb31b6c1bbb",
+      "dialogs": {
+        "confirmation": true,
+        "success": true
+      },
+      "matches": true
+    }
+  ]
+}

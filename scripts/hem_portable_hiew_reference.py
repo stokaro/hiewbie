@@ -66,6 +66,8 @@ SCENARIOS = (
               "Text=overlay.bin", "Enter")),
     Scenario("pe-ovl-strip", "dosprog-pe-ovl", "PE_OVL.HEM", "pe-ovl.exe", "Hex",
              ("F5", "0", "Enter", "F11", "Enter", "Home", "Enter")),
+    Scenario("pe-rwe", "dosprog-pe-rwe", "PE_RWE.HEM", "pe.exe", "Code",
+             ("F11", "Enter", "Enter", "Escape")),
 )
 
 
@@ -315,6 +317,24 @@ def result(entry: dict, output: Path) -> dict:
                       expected_sha256=sha256(PE),
                       matches=entry["size_after"] == len(PE)
                       and entry["input_after"] == sha256(PE))
+    elif entry["name"] == "pe-rwe":
+        expected = bytearray(PE)
+        changed = []
+        for section in range(4):
+            at = 0x19F + 40 * section
+            changed.append({"offset": f"{at:X}", "before": f"{expected[at]:02X}",
+                            "after": "FF"})
+            expected[at] = 0xFF
+        dialogs = {
+            "confirmation": any("PE_RWE.HEM v.1.0 (c).SVD." in screen
+                                and "set all PE sections for r/w/e" in screen for screen in items),
+            "success": any("All Ok" in screen
+                           and "All PE sections corrected for r/w/e" in screen for screen in items),
+        }
+        common.update(changed=entry.get("changed") or [], expected_after=sha256(expected),
+                      dialogs=dialogs,
+                      matches=entry["input_after"] == sha256(expected)
+                      and entry.get("changed") == changed and all(dialogs.values()))
     else:  # pragma: no cover - every scenario is handled above
         raise AssertionError(entry["name"])
     common["matches"] = bool(common["matches"] and entry["status"] == "ok")
