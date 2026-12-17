@@ -474,12 +474,29 @@ impl Argument for CpuProfile {
 choices!(ArmRevision, "arm-revision", {
     "armv6" => ArmRevision::V6, "armv6t2" => ArmRevision::V6T2,
 });
-choices!(DecodeMode, "decode-mode", {
-    "2a03" => DecodeMode::Nes2a03,
-    "x86-16" => DecodeMode::X86_16, "x86-32" => DecodeMode::X86_32,
-    "x86-64" => DecodeMode::X86_64, "arm" => DecodeMode::Arm,
-    "thumb" => DecodeMode::Thumb, "aarch64" => DecodeMode::Aarch64,
-});
+/// The listed names are the built-in decoders. A loaded extension adds
+/// `<plugin>.<decoder>` names, which the editor accepts only while it is loaded.
+impl Argument for DecodeMode {
+    const KIND: &'static str = "decode-mode";
+    const CHOICES: &'static [&'static str] = &[
+        "2a03", "x86-16", "x86-32", "x86-64", "arm", "thumb", "aarch64",
+    ];
+
+    fn decode(value: &Value) -> Option<Self> {
+        let text = value.as_str()?;
+        if let Some(name) = crate::instructions::ContributedName::parse_architecture(text) {
+            return Some(Self::Contributed(name));
+        }
+        Self::CHOICES
+            .contains(&text)
+            .then(|| text.parse().ok())
+            .flatten()
+    }
+
+    fn encode(self) -> Value {
+        Value::String(self.to_string())
+    }
+}
 choices!(Endian, "endian", {"little" => Endian::Little, "big" => Endian::Big});
 choices!(AssemblyPadding, "assembly-padding", {
     "preserve" => AssemblyPadding::Preserve, "nop" => AssemblyPadding::Nop,

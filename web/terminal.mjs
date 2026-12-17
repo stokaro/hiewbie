@@ -3404,8 +3404,33 @@ function renderAnalysis(analysis) {
         new Option(`${slice.index}: ${slice.machine} ${slice.offset}+${slice.length}`, slice.index,
             false, slice.selected)));
     panel.slices.hidden = analysis.slices.length === 0;
-    panel.profile.value = analysis.profile_mode ?? "";
+    // The decoders of loaded extensions follow the built-in architectures
+    // and leave the lists with their extension.
+    const mode = analysis.profile_mode ?? "";
     const cpuProfile = analysis.cpu_profile ?? "";
+    const modes = document.createElement("optgroup");
+    const cpus = document.createElement("optgroup");
+    for (const group of [modes, cpus]) {
+        group.label = "Extensions";
+        group.dataset.extensions = "";
+    }
+    for (const architecture of analysis.architectures ?? []) {
+        modes.append(new Option(`${architecture.title} (${architecture.mode})`, architecture.mode));
+        for (const [value, title] of architecture.profiles) {
+            cpus.append(new Option(`${architecture.title}: ${title}`, value));
+        }
+    }
+    if (mode && ![...panel.profile.options, ...modes.children].some((option) => option.value === mode)) {
+        modes.append(new Option(`${mode} (not loaded)`, mode));
+    }
+    if (cpuProfile.includes(".") && ![...cpus.children].some((option) => option.value === cpuProfile)) {
+        cpus.append(new Option(`${cpuProfile} (not loaded)`, cpuProfile));
+    }
+    for (const [select, group] of [[panel.profile, modes], [panel.cpu, cpus]]) {
+        select.querySelector("optgroup[data-extensions]")?.remove();
+        if (group.children.length) select.append(group);
+    }
+    panel.profile.value = mode;
     // A recording or the command palette can name any valid AMD signature
     // or Arm core revision.
     if (![...panel.cpu.options].some((option) => option.value === cpuProfile)) {

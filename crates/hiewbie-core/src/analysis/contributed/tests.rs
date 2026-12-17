@@ -1,0 +1,401 @@
+//! A contributed decoder drives Code rows, branch following and stepping, and
+//! its failure leaves data rows with the reason.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Map, Value};
+
+use crate::formats::VirtualAddress;
+use crate::instructions::{
+    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedProfile,
+    ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, DecodeStatus, Decoders, StaticTarget,
+    TargetKind,
+};
+use crate::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+
+/// How the toy decoder answers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Behavior {
+    Decode,
+    Fail,
+    /// A length that the declaration does not allow.
+    TooLong,
+}
+
+/// A toy instruction set with two-byte big-endian words and 12-bit
+/// addresses: `1nnn` is `JP nnn`, `Annn` is `LD I, nnn`, `00E0` is `CLS`.
+struct Toy {
+    architectures: Vec<ContributedArchitecture>,
+    behavior: Behavior,
+    profiles: Mutex<Vec<Option<usize>>>,
+}
+
+fn name() -> ContributedName {
+    ContributedName::parse_architecture("toy.chip").unwrap()
+}
+
+impl Toy {
+    fn new(behavior: Behavior) -> Arc<Self> {
+        Arc::new(Self {
+            architectures: vec![ContributedArchitecture {
+                name: name(),
+                title: "Toy".into(),
+                index: 0,
+                longest: 2,
+                alignment: 2,
+                address_bits: 12,
+                profiles: vec![ContributedProfile {
+                    name: name().profile("wide").unwrap(),
+                    title: "Wide".into(),
+                }],
+            }],
+            behavior,
+            profiles: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn calls(&self) -> usize {
+        self.profiles.lock().unwrap().len()
+    }
+}
+
+impl Decoders for Toy {
+    fn architectures(&self) -> &[ContributedArchitecture] {
+        &self.architectures
+    }
+
+    fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String> {
+        self.profiles.lock().unwrap().push(request.profile);
+        match self.behavior {
+            Behavior::Fail => return Err("module trapped".into()),
+            Behavior::TooLong => {
+                return Ok(vec![ContributedInstruction {
+                    length: 3,
+                    status: ContributedStatus::Decoded,
+                    text: "X".into(),
+                    operands: Vec::new(),
+                    targets: Vec::new(),
+                }]);
+            }
+            Behavior::Decode => {}
+        }
+        let mut instructions = Vec::new();
+        let mut words = request.bytes.chunks(2).take(request.count);
+        let mut address = request.address.get();
+        for word in &mut words {
+            let instruction = match *word {
+                [high, low] => {
+                    let value = u16::from_be_bytes([high, low]);
+                    let target = u64::from(value & 0x0fff);
+                    let (text, targets) = match value >> 12 {
+                        0x1 => (
+                            format!("JP {target:03X}"),
+                            vec![StaticTarget {
+                                kind: TargetKind::Jump,
+                                address: VirtualAddress::new(target),
+                            }],
+                        ),
+                        0xa => (
+                            format!("LD I, {target:03X}"),
+                            vec![StaticTarget {
+                                kind: TargetKind::Read,
+                                address: VirtualAddress::new(target),
+                            }],
+                        ),
+                        _ if value == 0x00e0 => ("CLS".into(), Vec::new()),
+                        _ => (String::new(), Vec::new()),
+                    };
+                    ContributedInstruction {
+                        length: 2,
+                        status: if text.is_empty() {
+                            ContributedStatus::Unknown
+                        } else {
+                            ContributedStatus::Decoded
+                        },
+                        text,
+                        operands: Vec::new(),
+                        targets,
+                    }
+                }
+                _ => ContributedInstruction {
+                    length: 1,
+                    status: ContributedStatus::Truncated,
+                    text: String::new(),
+                    operands: Vec::new(),
+                    targets: Vec::new(),
+                },
+            };
+            address += instruction.length as u64;
+            instructions.push(instruction);
+        }
+        let _ = address;
+        Ok(instructions)
+    }
+}
+
+/// A program at 200h: JP 206, CLS, LD I 208, JP 200, F090 (unknown), a
+/// trailing byte.
+const PROGRAM: [u8; 11] = [
+    0x12, 0x06, 0x00, 0xe0, 0xa2, 0x08, 0x12, 0x00, 0xf0, 0x90, 0x12,
+];
+
+fn editor(decoders: Arc<Toy>) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(PROGRAM.to_vec())), false);
+    editor.set_decoders(Some(decoders));
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0x200)))
+        .unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(
+            DecodeMode::Contributed(name()),
+        )))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+}
+
+fn texts(editor: &mut Editor<MemorySource>) -> Vec<String> {
+    editor
+        .code_rows(16)
+        .unwrap()
+        .into_iter()
+        .map(|row| row.instruction.text)
+        .collect()
+}
+
+#[test]
+fn a_contributed_decoder_drives_code_rows_and_branches() {
+    let toy = Toy::new(Behavior::Decode);
+    let mut editor = editor(toy.clone());
+    let rows = editor.code_rows(16).unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|row| (
+                row.offset.get(),
+                row.instruction.address.get(),
+                row.instruction.text.as_str(),
+                row.instruction.status,
+                row.branch_number,
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (0, 0x200, "JP 206", DecodeStatus::Decoded, Some(1)),
+            (2, 0x202, "CLS", DecodeStatus::Decoded, None),
+            (4, 0x204, "LD I, 208", DecodeStatus::Decoded, Some(2)),
+            (6, 0x206, "JP 200", DecodeStatus::Decoded, Some(3)),
+            (
+                8,
+                0x208,
+                "db 0xf0, 0x90 ; unknown to the extension",
+                DecodeStatus::Unknown,
+                None
+            ),
+            (
+                10,
+                0x20a,
+                "db 0x12 ; truncated instruction",
+                DecodeStatus::Truncated,
+                None
+            ),
+        ]
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row.mode == Some(DecodeMode::Contributed(name())) && row.mapped)
+    );
+    assert_eq!(rows[0].instruction.bytes(), [0x12, 0x06]);
+    assert_eq!(rows[0].branch_label, Some('1'));
+    // The cache serves the second screen and the same rows after a step.
+    assert_eq!(toy.calls(), 1);
+    let _ = editor.code_rows(16).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+    assert_eq!(texts(&mut editor)[0], "CLS");
+    assert_eq!(toy.calls(), 1);
+
+    // A jump follows the file's own mapping: 206h is offset 6. The numbers
+    // are those of the rows last shown.
+    editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+    let _ = editor.code_rows(16).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(6));
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(
+        editor.decode_context().mode,
+        Some(DecodeMode::Contributed(name()))
+    );
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    let _ = editor.code_rows(16).unwrap();
+    // A read opens its data in Hex.
+    editor.dispatch(Command::FollowBranch(2)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(8));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn a_profile_and_a_named_architecture_reach_the_decoder() {
+    let toy = Toy::new(Behavior::Decode);
+    let mut editor = editor(toy.clone());
+    let _ = editor.code_rows(4).unwrap();
+    let profile = name().profile("wide").unwrap();
+    editor
+        .dispatch(Command::SetCpuProfile(Some(CpuProfile::Contributed(
+            profile,
+        ))))
+        .unwrap();
+    let _ = editor.code_rows(4).unwrap();
+    assert_eq!(*toy.profiles.lock().unwrap(), [None, Some(0)]);
+    assert_eq!(
+        editor.decode_context().cpu,
+        Some(CpuProfile::Contributed(profile))
+    );
+    // Named requests use the same names.
+    let mut arguments = Map::new();
+    arguments.insert("mode".into(), Value::String("x86-16".into()));
+    editor
+        .dispatch_named("analysis.set-architecture", &arguments)
+        .unwrap();
+    assert_eq!(editor.decode_context().cpu, None);
+    arguments.insert("mode".into(), Value::String("toy.chip".into()));
+    editor
+        .dispatch_named("analysis.set-architecture", &arguments)
+        .unwrap();
+    assert_eq!(
+        editor.decode_context().mode,
+        Some(DecodeMode::Contributed(name()))
+    );
+    let mut arguments = Map::new();
+    arguments.insert("profile".into(), Value::String("toy.chip.none".into()));
+    let error = editor
+        .dispatch_named("analysis.set-cpu-profile", &arguments)
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("No loaded extension declares the CPU profile toy.chip.none"),
+        "{error}"
+    );
+    let mut arguments = Map::new();
+    arguments.insert("mode".into(), Value::String("other.chip".into()));
+    let error = editor
+        .dispatch_named("analysis.set-architecture", &arguments)
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("No loaded extension decodes other.chip")
+    );
+    assert_eq!(editor.contributed_architectures()[0].name, name());
+}
+
+#[test]
+fn a_failing_decoder_stops_for_the_document_and_leaves_data_rows() {
+    for (behavior, reason) in [
+        (
+            Behavior::Fail,
+            "toy stopped for this document: module trapped",
+        ),
+        (
+            Behavior::TooLong,
+            "toy stopped for this document: invalid decoder reply: an instruction length is 0",
+        ),
+    ] {
+        let toy = Toy::new(behavior);
+        let mut editor = editor(toy.clone());
+        let rows = editor.code_rows(16).unwrap();
+        assert_eq!(rows.len(), 6);
+        for row in &rows {
+            assert_eq!(row.mode, None);
+            assert_eq!(row.instruction.status, DecodeStatus::Data);
+            assert!(
+                row.instruction.text.contains(reason),
+                "{}",
+                row.instruction.text
+            );
+            assert_eq!(row.branch_number, None);
+        }
+        assert!(rows[0].instruction.text.starts_with("db 0x12, 0x06 ; "));
+        assert_eq!(rows[5].instruction.length, 1);
+        assert!(editor.contributed_problem(name()).unwrap().contains(reason));
+        // It does not run again for this document.
+        let _ = editor.code_rows(16).unwrap();
+        assert_eq!(toy.calls(), 1);
+        // The bytes and the other views stay as they were.
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        assert!(!editor.document().is_dirty());
+        let mut bytes = [0; PROGRAM.len()];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, PROGRAM);
+        // Loading the same decoders again keeps it stopped; a new load
+        // after an unload starts it again.
+        editor.set_decoders(Some(toy.clone()));
+        assert!(editor.contributed_problem(name()).is_some());
+        editor.set_decoders(None);
+        editor.set_decoders(Some(toy.clone()));
+        assert_eq!(editor.contributed_problem(name()), None);
+    }
+}
+
+#[test]
+fn without_its_extension_an_architecture_shows_data_rows() {
+    let toy = Toy::new(Behavior::Decode);
+    let mut editor = editor(toy.clone());
+    editor.set_decoders(None);
+    let rows = editor.code_rows(16).unwrap();
+    assert!(rows.iter().all(|row| {
+        row.mode.is_none()
+            && row
+                .instruction
+                .text
+                .ends_with("; no loaded extension decodes toy.chip")
+    }));
+    // Without the declaration the host knows no alignment.
+    assert_eq!(rows.len(), PROGRAM.len());
+    assert_eq!(toy.calls(), 0);
+    assert!(editor.contributed_architectures().is_empty());
+}
+
+#[test]
+fn rows_past_the_declared_address_bits_are_data() {
+    let toy = Toy::new(Behavior::Decode);
+    let mut editor = editor(toy.clone());
+    // Offset 4 is at 1000h, beyond 12 bits; the batch stops before it.
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0xffc)))
+        .unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(
+            DecodeMode::Contributed(name()),
+        )))
+        .unwrap();
+    let rows = editor.code_rows(16).unwrap();
+    assert_eq!(rows[1].instruction.text, "CLS");
+    assert!(
+        rows[2]
+            .instruction
+            .text
+            .ends_with("; address does not fit the 12-bit addresses of Toy")
+    );
+    // A jump at FFCh targets 206h, which this base does not map.
+    assert_eq!(rows[0].instruction.text, "JP 206");
+    assert_eq!(rows[0].branch_number, None);
+    assert_eq!(toy.calls(), 1);
+}
+
+#[test]
+fn code_steps_by_instruction_forward_and_by_the_declared_alignment_back() {
+    let toy = Toy::new(Behavior::Decode);
+    let mut editor = editor(toy);
+    editor.dispatch(Command::MoveCode(3)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(6));
+    // Back over the recorded walk, then by two bytes without a boundary.
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(4));
+    editor.dispatch(Command::Goto(FileOffset::new(9))).unwrap();
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(7));
+}

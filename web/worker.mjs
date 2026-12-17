@@ -113,6 +113,8 @@ const ready = (async () => {
                 }
             },
             release_edit_snapshot(id) { void releaseSnapshot(id >>> 0); },
+            // The deadline of an extension's decoder batch.
+            monotonic_ms() { return performance.now(); },
         },
     });
     wasm = instance.exports;

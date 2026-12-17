@@ -52,7 +52,10 @@ const wasm = await readFile(join(site, "hiewbie_web.wasm"));
 assert.equal(createHash("sha256").update(wasm).digest("hex"), metadata.wasm_sha256);
 const module = await WebAssembly.compile(wasm);
 const instance = await WebAssembly.instantiate(module, {
-    hiewbie: { read_local_file: () => -1, read_edit_snapshot: () => -1, release_edit_snapshot: () => {} },
+    hiewbie: {
+        read_local_file: () => -1, read_edit_snapshot: () => -1, release_edit_snapshot: () => {},
+        monotonic_ms: () => 0,
+    },
 });
 assert.equal(instance.exports.hx_command_catalog(), 1, "The compiled editor must expose its command catalog");
 const catalogBytes = new Uint8Array(instance.exports.memory.buffer, instance.exports.hx_output() >>> 0, instance.exports.hx_output_length());

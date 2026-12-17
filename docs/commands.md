@@ -63,8 +63,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.structure-hex` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Hex as one navigation step |
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
-| `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
-| `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode, or an Arm core revision such as `cortex-a9-r2p0` for ARM and Thumb or `cortex-a53-r0p4` and `cortex-a710-r2p1` for AArch64. Use `null` to restore the backend default. |
+| `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, AArch64, or 2A03, or `<plugin>.<decoder>` for the decoder of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)); `None` restores inferred architecture. An extension's name is refused while its plugin is not loaded |
+| `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode, or an Arm core revision such as `cortex-a9-r2p0` for ARM and Thumb or `cortex-a53-r0p4` and `cortex-a710-r2p1` for AArch64. For an extension's decoder, use `<plugin>.<decoder>.<profile>` from its `cpu=` lines. Use `null` to restore the backend default. |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
 | `view.open-display-base` | None | Request the Base prompt in Hex or Code view |
 | `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
@@ -2430,6 +2430,16 @@ without applying the highlighted architecture. Use `--cpu intel-x87`,
 CPU comments follow operands, immediate comments, symbols and navigation.
 The native viewport omits a note that would only fit in part.
 F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
+
+The decoders of loaded extensions ([ADR 0015](adr/0015-extension-contribution-points.md))
+follow the built-in rows as `<plugin>.<decoder>`, from key 8 on, and leave the
+list when their plugin unloads. C cycles the profiles of their `cpu=` lines,
+then off, which leaves the choice to the plugin. `--arch` and `--cpu` do not
+accept these names, because the extension is loaded in the editor. If the
+plugin is unloaded or stops for the document, Code shows the bytes as data rows
+with the reason; Hex and the bytes are not affected. The
+[`chip8-decoder` example](../examples/plugins/chip8-decoder/README.md) shows
+the workflow.
 An explicit big-endian override is supported for ARM and Thumb. For x86 and
 AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
 little-endian instruction bytes with either executable data order.
@@ -3048,7 +3058,10 @@ block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 `input=document` lets the module read any part of the open file, whatever its
 size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `format=` lines make F8
-[open the module](#opening-a-format) for matching files, `reads=names` gives the module your
+[open the module](#opening-a-format) for matching files, `contributes=decoder@1`
+with its `decoder=` and `cpu=` lines adds an
+[architecture to Code](adr/0015-extension-contribution-points.md#decoder),
+`reads=names` gives the module your
 [names and comments](#names-for-a-module), `reads=image` gives it the
 [sections and addresses](#sections-for-a-module), `storage=private` lets it
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets

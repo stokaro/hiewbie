@@ -310,7 +310,7 @@ The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.
-FreeBSD and Ubuntu guests run all 25 [example extensions](../examples/plugins/README.md)
+FreeBSD and Ubuntu guests run all 26 [example extensions](../examples/plugins/README.md)
 with the packaged editor. [`build/extension-check.sh`](../build/extension-check.sh)
 compares the [expected report](../build/extension-check.txt) and checks that
 the generated input files are unchanged before printing each complete HXE
@@ -1053,7 +1053,7 @@ examples/plugins/build.sh --check
 cargo xtask extension info examples/plugins/block-sum/block-sum.hxe --json
 ```
 
-The first command compiles all 25 example guests to intermediates under
+The first command compiles all 26 example guests to intermediates under
 `target/example-plugins`, then uses the shared Rust packer to combine each with
 its `.manifest` source, with `--force` explicitly authorizing replacement of
 checked-in artifacts. The three key maps are packed without a guest module.
@@ -1067,7 +1067,7 @@ artifact must be validated again. Install, publish, and copy only `.hxe` files.
 The Wasm compile job also rebuilds the [NES cartridge index](../plugins/nes-cartridge/README.md)
 and compares its complete package with `pack --check`. The native NES CLI and
 terminal tests exercise the packaged index on generated cartridges. The index
-is distributed separately from the 25 example extensions.
+is distributed separately from the 26 example extensions.
 
 Native guest acceptance (`build/extension-check.sh`) and packaged browser smoke
 report the SHA-256 of the entire final artifact, so metadata differences are

@@ -26,6 +26,17 @@ use super::Session;
 use super::extension_requests::{ExtensionRequestFrame, Requests};
 use crate::command_catalog::{Support, support};
 
+/// The clock of a decoder batch's deadline: the worker's in the browser.
+#[cfg(target_arch = "wasm32")]
+fn decoder_clock() -> Duration {
+    crate::abi::monotonic()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn decoder_clock() -> Duration {
+    hiewbie_plugin::monotonic()
+}
+
 pub(super) struct LoadedPlugin {
     id: String,
     plugin: Plugin,
@@ -664,6 +675,7 @@ impl<S: ByteSource> Session<S> {
                     arguments: None,
                     files: BTreeMap::new(),
                 });
+                self.install_decoders();
             }
             descriptor => {
                 self.extensions
@@ -672,6 +684,23 @@ impl<S: ByteSource> Session<S> {
             }
         }
         Ok(())
+    }
+
+    /// Give Code the decoders of the loaded plugins (ADR 0015).
+    fn install_decoders(&mut self) {
+        let decoders = hiewbie_plugin::PluginDecoders::new(
+            self.extension_plugins
+                .iter()
+                .map(|loaded| std::sync::Arc::new(loaded.plugin.clone())),
+            decoder_clock,
+        );
+        if decoders.is_none() && self.editor.contributed_architectures().is_empty() {
+            return;
+        }
+        self.editor.set_decoders(decoders.map(|decoders| {
+            std::sync::Arc::new(decoders)
+                as std::sync::Arc<dyn hiewbie_core::instructions::Decoders>
+        }));
     }
 
     /// Keep the bytes of a file the user chose for an argument, until the next

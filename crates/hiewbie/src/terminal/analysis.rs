@@ -40,6 +40,22 @@ const PROFILES: [Option<DecodeMode>; 8] = [
     Some(DecodeMode::Nes2a03),
 ];
 
+impl<S: ByteSource> Ui<S> {
+    /// The rows of the architecture list: the built-in decoders, then those
+    /// of the loaded extensions.
+    fn decode_profiles(&self) -> Vec<Option<DecodeMode>> {
+        PROFILES
+            .into_iter()
+            .chain(
+                self.editor
+                    .contributed_architectures()
+                    .iter()
+                    .map(|architecture| Some(DecodeMode::Contributed(architecture.name))),
+            )
+            .collect()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum AnalysisPage {
     Overview,
@@ -1322,7 +1338,7 @@ impl<S: ByteSource> Ui<S> {
                 .map_or(0, |table| Self::symbol_rows(table, dialog).count());
         }
         if page == AnalysisPage::Profiles {
-            return PROFILES.len();
+            return self.decode_profiles().len();
         }
         if page == AnalysisPage::ElfLibraries {
             return self
@@ -2712,18 +2728,35 @@ impl<S: ByteSource> Ui<S> {
                     .saturating_add(48)
                     .min(length.saturating_sub(1));
             }
-            KeyCode::Char(number @ '0'..='7') if dialog.page == AnalysisPage::Profiles => {
+            KeyCode::Char(number @ '0'..='9')
+                if dialog.page == AnalysisPage::Profiles
+                    && usize::from(number as u8 - b'0') < self.decode_profiles().len() =>
+            {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
             KeyCode::Char('c' | 'C') if dialog.page == AnalysisPage::Profiles => {
                 // The stops follow the selected row, or the code at the cursor.
-                let mode = PROFILES[dialog.selected].or_else(|| {
+                let selected = self
+                    .decode_profiles()
+                    .get(dialog.selected)
+                    .copied()
+                    .flatten();
+                let mode = selected.or_else(|| {
                     self.editor
                         .code_rows(1)
                         .ok()
                         .and_then(|rows| rows.first().and_then(|row| row.mode))
                 });
-                let profile = CpuProfile::next_for(self.editor.cpu_profile_override(), mode);
+                let current = self.editor.cpu_profile_override();
+                let profile = match mode {
+                    Some(DecodeMode::Contributed(name)) => self
+                        .editor
+                        .contributed_architectures()
+                        .iter()
+                        .find(|architecture| architecture.name == name)
+                        .and_then(|architecture| architecture.next_profile(current)),
+                    _ => CpuProfile::next_for(current, mode),
+                };
                 self.analysis_dispatch(Command::SetCpuProfile(profile), "CPU profile updated");
             }
             KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
@@ -2914,8 +2947,13 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 AnalysisPage::Profiles => {
+                    let mode = self
+                        .decode_profiles()
+                        .get(dialog.selected)
+                        .copied()
+                        .flatten();
                     if self.analysis_dispatch(
-                        Command::SetDecodeMode(PROFILES[dialog.selected]),
+                        Command::SetDecodeMode(mode),
                         "Decoder selection applied",
                     ) {
                         close = self.analysis_dispatch(Command::SetMode(ViewMode::Code), "Code view; '/' resyncs, displayed labels follow destinations, Backspace returns");
@@ -3558,17 +3596,34 @@ impl<S: ByteSource> Ui<S> {
             context.endian,
         ))];
         if dialog.page == AnalysisPage::Profiles {
-            lines.push(Line::raw(
-                "Up/Down or 0..7 selects; Enter applies; Esc cancels",
-            ));
+            let profiles = self.decode_profiles();
+            let last = profiles.len().saturating_sub(1).min(9);
+            lines.push(Line::raw(format!(
+                "Up/Down or 0..{last} selects; Enter applies; Esc cancels"
+            )));
             let start = dialog.selected.saturating_sub(available.saturating_sub(1));
-            for (index, profile) in PROFILES.iter().enumerate().skip(start).take(available) {
-                let label = profile.map_or_else(
-                    || "Auto from image or ordinary raw x86-32".to_owned(),
-                    |mode| format!("{mode} [{}]", mode.backend()),
-                );
+            for (index, profile) in profiles.iter().enumerate().skip(start).take(available) {
+                let label = match profile {
+                    None => "Auto from image or ordinary raw x86-32".to_owned(),
+                    // An extension's decoder shows the name its manifest gives.
+                    Some(mode @ DecodeMode::Contributed(name)) => {
+                        let title = self
+                            .editor
+                            .contributed_architectures()
+                            .iter()
+                            .find(|architecture| architecture.name == *name)
+                            .map_or("", |architecture| architecture.title.as_str());
+                        format!("{mode} [{}, extension]", escaped_text(title))
+                    }
+                    Some(mode) => format!("{mode} [{}]", mode.backend()),
+                };
+                let key = if index <= 9 {
+                    index.to_string()
+                } else {
+                    " ".to_owned()
+                };
                 lines.push(selected_line(
-                    format!("{index}  {label}"),
+                    format!("{key}  {label}"),
                     index == dialog.selected,
                 ));
             }
@@ -3579,10 +3634,18 @@ impl<S: ByteSource> Ui<S> {
                 || "unrestricted".to_owned(),
                 |revision| format!("{revision} integer"),
             );
-            let cpu = self
-                .editor
-                .cpu_profile_override()
-                .map_or_else(|| "off".to_owned(), |cpu| cpu.to_string());
+            let cpu = match self.editor.cpu_profile_override() {
+                None => "off".to_owned(),
+                // The name of a profile can be longer than the line.
+                Some(CpuProfile::Contributed(name)) => self
+                    .editor
+                    .contributed_architectures()
+                    .iter()
+                    .flat_map(|architecture| &architecture.profiles)
+                    .find(|profile| profile.name == name)
+                    .map_or_else(|| name.to_string(), |profile| profile.title.clone()),
+                Some(cpu) => cpu.to_string(),
+            };
             lines.push(Line::raw(format!(
                 "V raw base / A ARM revision: {revision} / C CPU: {cpu}"
             )));

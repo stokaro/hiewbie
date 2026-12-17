@@ -912,6 +912,32 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.interpretation.mode
     }
 
+    /// Give Code the decoders of the loaded extensions (ADR 0015). Without
+    /// them, an architecture that they declared shows its bytes as data.
+    pub fn set_decoders(
+        &mut self,
+        decoders: Option<std::sync::Arc<dyn crate::instructions::Decoders>>,
+    ) {
+        self.analysis.set_decoders(decoders);
+        self.analysis.reset_code_window();
+    }
+
+    /// The architectures of the loaded extensions, `<plugin>.<decoder>`.
+    #[must_use]
+    pub fn contributed_architectures(&self) -> &[crate::instructions::ContributedArchitecture] {
+        self.analysis.contributed.architectures()
+    }
+
+    /// Why Code cannot decode a contributed architecture now: its extension
+    /// is not loaded, or it stopped for this document.
+    #[must_use]
+    pub fn contributed_problem(
+        &self,
+        name: crate::instructions::ContributedName,
+    ) -> Option<String> {
+        self.analysis.contributed.problem(name)
+    }
+
     /// Retained while another ISA is selected. DecodeContext reports only active profiles.
     #[must_use]
     pub const fn cpu_profile_override(&self) -> Option<CpuProfile> {
@@ -3250,12 +3276,31 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
             Command::SetDecodeMode(mode) => {
+                if let Some(DecodeMode::Contributed(name)) = mode
+                    && self.analysis.contributed.architecture(name).is_none()
+                {
+                    return Err(analysis_error(format!(
+                        "No loaded extension decodes {name}"
+                    )));
+                }
                 self.analysis.interpretation.mode = mode;
                 self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.symbol_mode = None;
                 self.analysis.reset_code_window();
             }
             Command::SetCpuProfile(cpu) => {
+                if let Some(CpuProfile::Contributed(profile)) = cpu
+                    && !self
+                        .analysis
+                        .contributed
+                        .architectures()
+                        .iter()
+                        .any(|architecture| architecture.profile_index(profile).is_some())
+                {
+                    return Err(analysis_error(format!(
+                        "No loaded extension declares the CPU profile {profile}"
+                    )));
+                }
                 if self.analysis.interpretation.cpu != cpu {
                     self.analysis.interpretation.cpu = cpu;
                     self.analysis.reset_code_window();
@@ -4563,7 +4608,8 @@ impl<S: ByteSource> Editor<S> {
                 let step = self
                     .decode_context()
                     .mode
-                    .map_or(1, |mode| mode.alignment()) as u64;
+                    .map_or(1, |mode| self.analysis.step_alignment(mode))
+                    as u64;
                 self.cursor = FileOffset::new(self.cursor.get().saturating_sub(step));
             }
         }

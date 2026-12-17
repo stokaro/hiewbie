@@ -4200,3 +4200,97 @@ fn nes_index_matches_logical_bytes_at_open_and_dispatch_without_shadowing_f8() {
     assert!(matches!(stale.dialog, Some(Dialog::CommandIndex(_))));
     assert!(screen(&mut stale, 80, 25).contains("does not have the"));
 }
+
+#[test]
+fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loaded() {
+    use hiewbie_core::instructions::{ContributedName, CpuProfile, DecodeMode};
+
+    // CLS, LD I 20C, LD V0 0C, LD V1 08, DRW V0 V1 5, JP 20A, then a sprite.
+    let program = [
+        0x00, 0xe0, 0xa2, 0x0c, 0x60, 0x0c, 0x61, 0x08, 0xd0, 0x15, 0x12, 0x0a, 0xf0, 0x90, 0x90,
+        0x90, 0xf0,
+    ];
+    let mut ui = ui(&program);
+    let chip8 = ContributedName::parse_architecture("chip8-decoder.chip8").unwrap();
+    control(&mut ui, KeyCode::Char('a'));
+    let before = screen(&mut ui, 96, 30);
+    assert!(!before.contains("chip8-decoder"), "{before}");
+    assert!(before.contains("0..7 selects"), "{before}");
+    key(&mut ui, KeyCode::Esc);
+
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    load(&mut ui, &examples.join("chip8-decoder/chip8-decoder.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("decodes code"), "{catalog}");
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('a'));
+    type_text(&mut ui, "8v200");
+    key(&mut ui, KeyCode::Enter);
+    let listed = screen(&mut ui, 96, 30);
+    assert!(listed.contains("0..8 selects"), "{listed}");
+    assert!(
+        listed.contains("8  chip8-decoder.chip8 [CHIP-8, extension]"),
+        "{listed}"
+    );
+    // C cycles the profiles that the manifest declares, then none.
+    key(&mut ui, KeyCode::Char('c'));
+    assert_eq!(
+        ui.editor.cpu_profile_override(),
+        Some(CpuProfile::Contributed(
+            chip8.profile("cosmac-vip").unwrap()
+        ))
+    );
+    key(&mut ui, KeyCode::Char('c'));
+    key(&mut ui, KeyCode::Char('c'));
+    assert_eq!(ui.editor.cpu_profile_override(), None);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(
+        ui.editor.decode_context().mode,
+        Some(DecodeMode::Contributed(chip8))
+    );
+    let code = screen(&mut ui, 96, 30);
+    for text in ["CLS", "LD I, #20C", "DRW V0, V1, #5", "JP #20A", "CHIP"] {
+        assert!(code.contains(text), "{text}: {code}");
+    }
+
+    // The jump-table key of the loop goes to the loop.
+    let rows = ui.editor.code_rows(16).unwrap();
+    let jump = rows
+        .iter()
+        .find(|row| row.instruction.text == "JP #20A")
+        .unwrap();
+    let label = jump.branch_label.unwrap();
+    key(&mut ui, KeyCode::Char(label));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(10));
+    assert!(!ui.editor.document().is_dirty());
+
+    // Unloading the plugin removes the architecture from the list. Code
+    // keeps the selection and shows the bytes as data with the reason.
+    key(&mut ui, KeyCode::F(11));
+    let index = catalog_names(&ui)
+        .iter()
+        .position(|name| name == "CHIP-8 decoder")
+        .unwrap();
+    key(&mut ui, KeyCode::Home);
+    for _ in 0..index {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded CHIP-8 decoder"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.contributed_architectures().is_empty());
+    let rows = ui.editor.code_rows(4).unwrap();
+    assert!(
+        rows[0]
+            .instruction
+            .text
+            .ends_with("no loaded extension decodes chip8-decoder.chip8"),
+        "{}",
+        rows[0].instruction.text
+    );
+    control(&mut ui, KeyCode::Char('a'));
+    let after = screen(&mut ui, 96, 30);
+    assert!(!after.contains("8  chip8-decoder"), "{after}");
+    assert!(after.contains("0..7 selects"), "{after}");
+}

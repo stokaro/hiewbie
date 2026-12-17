@@ -66,6 +66,8 @@ printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
     dd if=/dev/zero bs=62 count=1 2>/dev/null
     printf '\001\000\000\000'
 } >checked.bin
+# A CHIP-8 program: CLS, LD I, LD V0, LD V1, DRW, JP and a sprite.
+printf '\000\340\242\014\140\014\141\010\320\025\022\012\360\220\220\220\360' >chip8.bin
 before=$(cksum ./*.bin program.elf archive.zip library.a empty.png)
 
 run() {
@@ -114,6 +116,8 @@ run names-to-header code.bin
 # Nobody allowed a request or a program, so these do nothing outside.
 run known-file code.bin
 run file-type code.bin
+# The listing command of a decoder; Code uses the decoder itself.
+run chip8-decoder --extension-block 0:11 chip8.bin
 cat block.c >>report.txt
 
 diff "$expected" report.txt

@@ -53,6 +53,11 @@
 //! then keeps the instance while the view is open, and [`Analysis::event`]
 //! starts one more bounded call that returns a new report.
 //!
+//! A module whose manifest says `contributes=decoder@1` exports
+//! `hiewbie_decode` and decodes instructions for the Code view. Each batch runs
+//! in a fresh instance with the smaller budget of [`MAX_DECODE_FUEL`] and
+//! [`MAX_DECODE_TIME`]; see [`Plugin::decode`] and [`PluginDecoders`].
+//!
 //! Guests may use the Wasm 1.0 instruction set plus the mutable-global,
 //! sign-extension, saturating float-to-int, multi-value, bulk-memory, and
 //! reference-types proposals. Other proposals, including SIMD, memory64,
@@ -70,6 +75,7 @@ use hiewbie_core::extensions::{
     ActionKey, AnalysisManifest, ArgumentKind, ContextEvent, DOCUMENT_WORD, EditCapability, Edited,
     Input, OutputKind, RowCommand, Service, is_printable,
 };
+use hiewbie_core::instructions::{ContributedArchitecture, ContributedInstruction, DecodeRequest};
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
     Caller, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
@@ -77,12 +83,16 @@ use wasmi::{
     TypedResumableCallOutOfFuel, Val, ValType,
 };
 
+mod decoder;
 mod host;
 mod network;
 mod probe;
 
 use network::Asked;
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+pub use decoder::monotonic;
+pub use decoder::{MAX_DECODE_WINDOW, PluginDecoders};
 pub use host::{FollowStep, Follower, Given, StartError, Started, context, marks, services, start};
 pub use network::{Answer, Failure, Job, MAX_REQUESTS, Method, Request, Wanted};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
@@ -175,6 +185,11 @@ pub const MAX_LONG_RUN_TIME: Duration = Duration::from_secs(600);
 pub const MAX_PROGRESS_CHARS: usize = 40;
 /// Fuel per slice. One slice takes a few milliseconds in an interpreter.
 pub const FUEL_SLICE: u64 = 1_000_000;
+/// Fuel for one decoder batch, including instantiation. Code calls a decoder
+/// while the user scrolls, so it gets a tenth of an analysis.
+pub const MAX_DECODE_FUEL: u64 = 20_000_000;
+/// The deadline of one decoder batch, checked between fuel slices.
+pub const MAX_DECODE_TIME: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Rejection {
@@ -212,6 +227,8 @@ pub enum Rejection {
     /// The guest asked for a program that its manifest does not have, or gave
     /// it too much input. Nothing was started.
     Program(String),
+    /// A decoder's reply broke a rule of the decoder point.
+    Decoded(&'static str),
     Canceled,
 }
 
@@ -260,6 +277,11 @@ impl fmt::Display for Rejection {
             Self::Output(problem) => write!(formatter, "invalid analysis report: {problem}"),
             Self::Trap => formatter.write_str("module trapped"),
             Self::Fuel => formatter.write_str("module exceeded its instruction budget"),
+            Self::Deadline(limit) if limit.subsec_nanos() != 0 => write!(
+                formatter,
+                "module exceeded its {} ms time limit",
+                limit.as_millis()
+            ),
             Self::Deadline(limit) => write!(
                 formatter,
                 "module exceeded its {}-second time limit",
@@ -268,6 +290,7 @@ impl fmt::Display for Rejection {
             Self::Service(service, reason) => write!(formatter, "service {service}: {reason}"),
             Self::Request(reason) => write!(formatter, "invalid request: {reason}"),
             Self::Program(reason) => write!(formatter, "cannot run a program: {reason}"),
+            Self::Decoded(problem) => write!(formatter, "invalid decoder reply: {problem}"),
             Self::Canceled => formatter.write_str("analysis canceled"),
         }
     }
@@ -709,6 +732,8 @@ pub struct Plugin {
     rights: Rights,
     fuel: u64,
     run_time: Duration,
+    /// What the `decoder=` lines declare, in their order.
+    decoders: Vec<ContributedArchitecture>,
 }
 
 /// Conditions checked after an invocation or explicit probe reports its ABI.
@@ -717,6 +742,8 @@ struct AbiContract {
     needs_two: bool,
     integrated: bool,
     imports_two: bool,
+    /// The manifest has `contributes=` lines.
+    contributes: bool,
 }
 
 impl AbiContract {
@@ -729,7 +756,12 @@ impl AbiContract {
                 "integrated commands and resident views require plugin ABI 2",
             ));
         }
-        if abi == INTEGRATED_ABI && !self.integrated {
+        if self.contributes && abi != INTEGRATED_ABI {
+            return Err(Rejection::Manifest(
+                "contribution points require plugin ABI 2",
+            ));
+        }
+        if abi == INTEGRATED_ABI && !self.integrated && !self.contributes {
             return Err(Rejection::Manifest(
                 "plugin ABI 2 needs contributed command declarations",
             ));
@@ -754,6 +786,21 @@ struct Exports {
     event: Option<TypedFunc<(i32, i32), i32>>,
     /// Optional in ABI 2: replaces a resident view after context changes.
     update: Option<TypedFunc<i32, i32>>,
+    /// With `contributes=decoder@1`: `hiewbie_decode(length, address, count,
+    /// decoder, profile)`.
+    decode: Option<DecodeFunc>,
+}
+
+/// `hiewbie_decode(length, address, count, decoder, profile) -> reply length`.
+type DecodeFunc = TypedFunc<(i32, i64, i32, i32, i32), i32>;
+
+/// The arguments of one `hiewbie_decode` call.
+#[derive(Clone, Copy, Debug)]
+struct DecodeCall {
+    address: i64,
+    count: i32,
+    decoder: i32,
+    profile: i32,
 }
 
 /// One analysis in a fresh instance, and the view it opened.
@@ -805,6 +852,10 @@ pub struct Analysis {
     long: bool,
     phase: Phase,
     pending: Option<Pending>,
+    /// A decoder batch, and the declaration its reply is checked against.
+    decode: Option<(DecodeCall, ContributedArchitecture)>,
+    /// The checked reply of a decoder batch.
+    decoded: Option<Vec<ContributedInstruction>>,
 }
 
 /// The last request or program of a call and its answer.
@@ -938,6 +989,7 @@ enum Phase {
     Analyze,
     Event(ViewEvent),
     Update(u32),
+    Decode(DecodeCall),
     Output(usize),
     /// The last call returned a report.
     Finished,
@@ -945,7 +997,7 @@ enum Phase {
     Failed,
 }
 
-fn check_exports(module: &Module, input: Input) -> Result<(), Rejection> {
+fn check_exports(module: &Module, input: Input, decodes: bool) -> Result<(), Rejection> {
     let signature =
         |name: &str, params: &[ValType], results: &[ValType], required: bool| match module
             .exports()
@@ -965,7 +1017,7 @@ fn check_exports(module: &Module, input: Input) -> Result<(), Rejection> {
         "hiewbie_input",
         &[ValType::I32],
         &[ValType::I32],
-        input != Input::Document,
+        input != Input::Document || decodes,
     )?;
     signature("hiewbie_analyze", &[ValType::I32], &[ValType::I32], true)?;
     signature("hiewbie_output", &[], &[ValType::I32], true)?;
@@ -976,6 +1028,40 @@ fn check_exports(module: &Module, input: Input) -> Result<(), Rejection> {
         false,
     )?;
     signature("hiewbie_update", &[ValType::I32], &[ValType::I32], false)?;
+    match module
+        .exports()
+        .find(|export| export.name() == "hiewbie_decode")
+    {
+        Some(export) if !decodes => {
+            let _ = export;
+            return Err(Rejection::Manifest(
+                "hiewbie_decode needs contributes=decoder@1 and a decoder= line",
+            ));
+        }
+        Some(export) => match export.ty() {
+            wasmi::ExternType::Func(ty)
+                if ty.params()
+                    == [
+                        ValType::I32,
+                        ValType::I64,
+                        ValType::I32,
+                        ValType::I32,
+                        ValType::I32,
+                    ]
+                    && ty.results() == [ValType::I32] => {}
+            _ => {
+                return Err(Rejection::Manifest(
+                    "hiewbie_decode takes (i32, i64, i32, i32, i32) and returns i32",
+                ));
+            }
+        },
+        None if decodes => {
+            return Err(Rejection::Manifest(
+                "a decoder= line needs a module that exports hiewbie_decode",
+            ));
+        }
+        None => {}
+    }
     match module.exports().find(|export| export.name() == "memory") {
         Some(export) => match export.ty() {
             wasmi::ExternType::Memory(memory)
@@ -1020,7 +1106,7 @@ impl Plugin {
         }
         let mut plugin = Self::prepare_validated(bytes, manifest)?;
         let empty = DocumentInfo { len: 0, cursor: 0 };
-        let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL)?;
+        let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL, false)?;
         while matches!(probe.phase, Phase::Version) {
             probe.advance(Duration::ZERO, &mut no_document)?;
         }
@@ -1285,7 +1371,8 @@ impl Plugin {
                 "hiewbie_update needs a resident view declaration"
             }));
         }
-        check_exports(&module, manifest.input)?;
+        let decoders = manifest.architectures();
+        check_exports(&module, manifest.input, !decoders.is_empty())?;
         Ok(Self {
             engine,
             module,
@@ -1294,6 +1381,7 @@ impl Plugin {
                 needs_two: needs_abi2,
                 integrated: manifest.integration.is_some(),
                 imports_two: imports_abi2,
+                contributes: !manifest.contributions.points.is_empty(),
             },
             input: manifest.input,
             output: manifest.output,
@@ -1317,6 +1405,7 @@ impl Plugin {
             } else {
                 MAX_RUN_TIME
             },
+            decoders,
         })
     }
 
@@ -1330,7 +1419,7 @@ impl Plugin {
             return Err(Rejection::InputSize);
         }
         let none = DocumentInfo { len: 0, cursor: 0 };
-        self.begin(input.to_vec(), none, access, self.fuel)
+        self.begin(input.to_vec(), none, access, self.fuel, false)
     }
 
     /// Start a module that reads the document itself. Offsets in the report
@@ -1339,7 +1428,7 @@ impl Plugin {
         if self.input != Input::Document {
             return Err(Rejection::InputSize);
         }
-        self.begin(Vec::new(), document, Access::Read, self.fuel)
+        self.begin(Vec::new(), document, Access::Read, self.fuel, false)
     }
 
     /// What the module does for other extensions.
@@ -1373,6 +1462,7 @@ impl Plugin {
         document: DocumentInfo,
         access: Access,
         budget: u64,
+        decoding: bool,
     ) -> Result<Analysis, Rejection> {
         let limits = StoreLimitsBuilder::new()
             .memory_size(MAX_MEMORY_BYTES)
@@ -1412,8 +1502,8 @@ impl Plugin {
                 .get_typed_func(&store, "hiewbie_abi")
                 .map_err(missing)?,
             input: match self.input {
-                Input::Document => None,
-                Input::Block | Input::Window | Input::Request => Some(
+                Input::Document if !decoding => None,
+                _ => Some(
                     instance
                         .get_typed_func(&store, "hiewbie_input")
                         .map_err(missing)?,
@@ -1441,6 +1531,14 @@ impl Plugin {
                 ),
                 None => None,
             },
+            decode: match instance.get_export(&store, "hiewbie_decode") {
+                Some(_) if decoding => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_decode")
+                        .map_err(missing)?,
+                ),
+                _ => None,
+            },
         };
         Ok(Analysis {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
@@ -1460,8 +1558,8 @@ impl Plugin {
             run_time: self.run_time,
             long: self.long,
             extent: match self.input {
-                Input::Document => document.len,
-                Input::Block | Input::Window | Input::Request => input.len() as u64,
+                Input::Document if !decoding => document.len,
+                _ => input.len() as u64,
             },
             store,
             exports,
@@ -1481,6 +1579,8 @@ impl Plugin {
             image: String::new(),
             phase: Phase::Version,
             pending: None,
+            decode: None,
+            decoded: None,
         })
     }
 }
@@ -1767,6 +1867,13 @@ impl Analysis {
                     Some(call) => call.call_resumable(&mut self.store, events as i32),
                     None => return Err(Rejection::Trap),
                 },
+                Phase::Decode(call) => match &exports.decode {
+                    Some(decode) => decode.call_resumable(
+                        &mut self.store,
+                        (len, call.address, call.count, call.decoder, call.profile),
+                    ),
+                    None => return Err(Rejection::Trap),
+                },
                 Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
                 Phase::Finished | Phase::Failed => return Err(Rejection::Trap),
             },
@@ -1788,6 +1895,10 @@ impl Analysis {
                 let Some(request) = call.host_error().downcast_ref::<HostCall>().copied() else {
                     return Err(Rejection::Trap);
                 };
+                // A decoder sees only the bytes of its batch.
+                if matches!(self.phase, Phase::Decode(_)) {
+                    return Err(Rejection::Manifest("a decoder cannot call the host"));
+                }
                 // Only an analysis or an event may call the host, not the
                 // ABI probes.
                 if !matches!(
@@ -2132,7 +2243,7 @@ impl Analysis {
         let name = name.unwrap_or_default();
         let none = DocumentInfo { len: 0, cursor: 0 };
         let service = plugin
-            .begin(request, none, Access::Read, self.budget - self.used)
+            .begin(request, none, Access::Read, self.budget - self.used, false)
             .map_err(|reason| service_failure(&name, reason))?;
         // Creating the instance clears its memory, which costs no fuel.
         let memory = service.exports.memory.data_size(&service.store) as u64;
@@ -2372,7 +2483,10 @@ impl Analysis {
                     .memory
                     .write(&mut self.store, self.input_at, &self.input)
                     .map_err(|_| Rejection::MemoryLimit)?;
-                Phase::Analyze
+                match &self.decode {
+                    Some((call, _)) => Phase::Decode(*call),
+                    None => Phase::Analyze,
+                }
             }
             Phase::Analyze if self.serves => Phase::Output(
                 usize::try_from(value)
@@ -2382,18 +2496,32 @@ impl Analysis {
                         "the reply length is negative or exceeds 64 KiB",
                     ))?,
             ),
-            Phase::Analyze | Phase::Event(_) | Phase::Update(_) => Phase::Output(
-                usize::try_from(value)
-                    .ok()
-                    .filter(|len| *len <= MAX_OUTPUT_BYTES)
-                    .ok_or(Rejection::Output(REPORT_LENGTH))?,
-            ),
+            Phase::Analyze | Phase::Event(_) | Phase::Update(_) | Phase::Decode(_) => {
+                Phase::Output(
+                    usize::try_from(value)
+                        .ok()
+                        .filter(|len| *len <= MAX_OUTPUT_BYTES)
+                        .ok_or(Rejection::Output(REPORT_LENGTH))?,
+                )
+            }
             Phase::Output(len) => {
                 let mut report = vec![0; len];
                 self.exports
                     .memory
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
+                if let Some((call, architecture)) = &self.decode {
+                    let request = DecodeRequest {
+                        architecture,
+                        profile: usize::try_from(call.profile).ok(),
+                        address: hiewbie_core::formats::VirtualAddress::new(call.address as u64),
+                        bytes: &self.input,
+                        count: usize::try_from(call.count).unwrap_or(0),
+                    };
+                    self.decoded = Some(decoder::parse_reply(&report, &request)?);
+                    self.phase = Phase::Finished;
+                    return Ok(Some(Report::default()));
+                }
                 if self.serves {
                     self.reply = report;
                     self.phase = Phase::Finished;

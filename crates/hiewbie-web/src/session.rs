@@ -1194,6 +1194,8 @@ struct AnalysisFrame {
     profile_overridden: bool,
     profile_mode: Option<String>,
     cpu_profile: Option<String>,
+    /// The decoders of the loaded extensions, for the architecture list.
+    architectures: Vec<ArchitectureFrame>,
     arm_revision: Option<String>,
     instruction_order: Option<String>,
     raw: bool,
@@ -1208,6 +1210,14 @@ struct AnalysisFrame {
     slices: Vec<AnalysisSliceFrame>,
     truncated_fields: usize,
     truncated_records: usize,
+}
+
+/// An architecture that a loaded extension declares, and its CPU profiles.
+#[derive(Debug, Serialize)]
+struct ArchitectureFrame {
+    mode: String,
+    title: String,
+    profiles: Vec<(String, String)>,
 }
 
 #[derive(Debug, Serialize)]
@@ -4643,6 +4653,20 @@ impl<S: ByteSource> Session<S> {
         let instruction_order = self.editor.endian_override().map(|order| order.to_string());
         let generation = self.editor.document().generation().to_string();
         let problem = self.editor.analysis_problem().map(str::to_owned);
+        let architectures = self
+            .editor
+            .contributed_architectures()
+            .iter()
+            .map(|architecture| ArchitectureFrame {
+                mode: architecture.name.to_string(),
+                title: architecture.title.clone(),
+                profiles: architecture
+                    .profiles
+                    .iter()
+                    .map(|profile| (profile.name.to_string(), profile.title.clone()))
+                    .collect(),
+            })
+            .collect();
         let Some(image) = self.editor.executable() else {
             self.analysis_record_page = 0;
             self.analysis_selected = 0;
@@ -4661,6 +4685,7 @@ impl<S: ByteSource> Session<S> {
                 profile_overridden,
                 profile_mode,
                 cpu_profile,
+                architectures,
                 arm_revision,
                 instruction_order,
                 raw: true,
@@ -4796,6 +4821,7 @@ impl<S: ByteSource> Session<S> {
             profile_overridden,
             profile_mode,
             cpu_profile,
+            architectures,
             arm_revision,
             instruction_order,
             raw: false,
@@ -4842,6 +4868,14 @@ impl<S: ByteSource> Session<S> {
             .endian_override()
             .map(|value| value.to_string())
             .unwrap_or_default();
+        // The architecture list changes when an extension loads.
+        let decoders: Vec<String> = self
+            .editor
+            .contributed_architectures()
+            .iter()
+            .map(|architecture| architecture.name.to_string())
+            .collect();
+        let order = format!("{order}|{}", decoders.join(","));
         self.editor.executable().map_or_else(
             || format!("{generation}|raw|{mode}|{revision}|{cpu}|{order}"),
             |image| {
@@ -6056,6 +6090,83 @@ mod tests {
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         session
+    }
+
+    #[test]
+    fn browser_lists_and_uses_an_extension_decoder_once_it_is_loaded() {
+        const CHIP8: &[u8] =
+            include_bytes!("../../../examples/plugins/chip8-decoder/chip8-decoder.hxe");
+        let program = vec![0x00, 0xe0, 0xa2, 0x06, 0x12, 0x00, 0xf0, 0x90];
+        let mut session = Session::new(MemorySource::new(program));
+        session.request(Request::Inspect {
+            visible: true,
+            record_page: None,
+        });
+        assert!(session.frame().analysis.unwrap().architectures.is_empty());
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"chip8-decoder.chip8"}}"#,
+        );
+        let refused = session.frame();
+        assert!(refused.request_failed);
+        assert!(
+            refused
+                .status
+                .contains("No loaded extension decodes chip8-decoder.chip8"),
+            "{}",
+            refused.status
+        );
+
+        session.register_extension(CHIP8);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let analysis = frame.analysis.unwrap();
+        let [architecture] = &analysis.architectures[..] else {
+            panic!("expected one architecture: {:?}", analysis.architectures);
+        };
+        assert_eq!(architecture.mode, "chip8-decoder.chip8");
+        assert_eq!(architecture.title, "CHIP-8");
+        assert_eq!(
+            architecture.profiles[1],
+            (
+                "chip8-decoder.chip8.schip".to_owned(),
+                "SUPER-CHIP 1.1".to_owned()
+            )
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0x200"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"chip8-decoder.chip8"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"chip8-decoder.chip8.schip"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(
+            frame.profile,
+            "chip8-decoder.chip8 chip8-decoder.chip8.schip"
+        );
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in ["CLS", "LD I, #206", "JP #200"] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+        assert_eq!(
+            session.frame().analysis.unwrap().profile_mode.as_deref(),
+            Some("chip8-decoder.chip8")
+        );
     }
 
     #[test]

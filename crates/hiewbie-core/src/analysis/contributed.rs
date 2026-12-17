@@ -1,0 +1,423 @@
+//! Code rows from a decoder that an extension contributes (ADR 0015).
+//!
+//! The analysis asks the decoder for a batch of instructions at the first row
+//! that it has not decoded yet, checks the batch and keeps it for the
+//! document revision, architecture and profile. Scrolling over decoded rows
+//! does not call the decoder again. When the decoder fails, its plugin stops
+//! for this document and Code shows the bytes as data with the reason.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
+
+use super::{Analysis, CodeRow, RAW_ADDRESS_OVERFLOW};
+use crate::formats::{self, Executable, VirtualAddress};
+use crate::instructions::{
+    AddressOperand, BranchTarget, ContributedArchitecture, ContributedInstruction, ContributedName,
+    CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, MAX_INSTRUCTION_BYTES,
+    check_batch, contributed_decoded, mapped_data,
+};
+use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
+
+#[cfg(test)]
+mod tests;
+
+/// The most instructions kept for one document. A screen needs a few dozen.
+const MAX_CACHED_INSTRUCTIONS: usize = 4096;
+
+type MapAddress = fn(&Executable, FileOffset) -> Result<VirtualAddress, formats::AddressError>;
+
+/// The decoders of the loaded extensions and what they decoded.
+#[derive(Default)]
+pub(crate) struct Contributed {
+    decoders: Option<Arc<dyn Decoders>>,
+    /// Plugins that failed for this document, with the reason.
+    stopped: Vec<(String, String)>,
+    /// What the cached instructions were decoded for.
+    key: Option<(DocumentRevision, ContributedName, Option<usize>)>,
+    /// Instructions by file offset and address.
+    cache: HashMap<(u64, u64), ContributedInstruction>,
+}
+
+impl fmt::Debug for Contributed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Contributed")
+            .field(
+                "architectures",
+                &self
+                    .architectures()
+                    .iter()
+                    .map(|a| a.name)
+                    .collect::<Vec<_>>(),
+            )
+            .field("stopped", &self.stopped)
+            .field("cached", &self.cache.len())
+            .finish()
+    }
+}
+
+impl Contributed {
+    pub(crate) fn architectures(&self) -> &[ContributedArchitecture] {
+        self.decoders
+            .as_deref()
+            .map_or(&[], |decoders| decoders.architectures())
+    }
+
+    pub(crate) fn architecture(&self, name: ContributedName) -> Option<&ContributedArchitecture> {
+        self.architectures()
+            .iter()
+            .find(|architecture| architecture.name == name)
+    }
+
+    /// Why the plugin stopped for this document, if it did.
+    pub(crate) fn stopped(&self, plugin: &str) -> Option<&str> {
+        self.stopped
+            .iter()
+            .find(|(stopped, _)| stopped == plugin)
+            .map(|(_, reason)| reason.as_str())
+    }
+
+    /// Why Code cannot decode `name` now, if it cannot.
+    pub(crate) fn problem(&self, name: ContributedName) -> Option<String> {
+        if self.architecture(name).is_none() {
+            return Some(format!("no loaded extension decodes {name}"));
+        }
+        self.stopped(name.plugin())
+            .map(|reason| format!("{} stopped for this document: {reason}", name.plugin()))
+    }
+
+    fn stop(&mut self, plugin: &str, reason: String) {
+        if self.stopped(plugin).is_none() {
+            self.stopped.push((plugin.to_owned(), reason));
+        }
+        self.cache.clear();
+    }
+}
+
+impl Analysis {
+    /// Replace the decoders of the loaded extensions. A plugin that stopped
+    /// for this document stays stopped while it is still loaded.
+    pub(crate) fn set_decoders(&mut self, decoders: Option<Arc<dyn Decoders>>) {
+        let state = &mut self.contributed;
+        let loaded = |plugin: &str| {
+            decoders.as_deref().is_some_and(|decoders| {
+                decoders
+                    .architectures()
+                    .iter()
+                    .any(|architecture| architecture.name.plugin() == plugin)
+            })
+        };
+        state.stopped.retain(|(plugin, _)| loaded(plugin));
+        state.decoders = decoders;
+        state.key = None;
+        state.cache.clear();
+    }
+
+    /// Bytes of one backward step in Code without a known boundary.
+    pub(crate) fn step_alignment(&self, mode: DecodeMode) -> usize {
+        match mode {
+            DecodeMode::Contributed(name) => self
+                .contributed
+                .architecture(name)
+                .map_or(1, |architecture| usize::from(architecture.alignment)),
+            _ => mode.alignment(),
+        }
+    }
+
+    /// The index of the selected profile in the architecture's declaration.
+    fn contributed_profile(&self, architecture: &ContributedArchitecture) -> Option<usize> {
+        match self.cpu_for(DecodeMode::Contributed(architecture.name)) {
+            Some(CpuProfile::Contributed(profile)) => architecture.profile_index(profile),
+            _ => None,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn contributed_rows<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        start: FileOffset,
+        limit: usize,
+        file_view: bool,
+        stop_before: Option<FileOffset>,
+        name: ContributedName,
+    ) -> Result<Vec<CodeRow>, Error> {
+        let mode = DecodeMode::Contributed(name);
+        let architecture = self.contributed.architecture(name).cloned();
+        let profile = architecture
+            .as_ref()
+            .and_then(|architecture| self.contributed_profile(architecture));
+        let key = (document.revision()?, name, profile);
+        if self.contributed.key.as_ref() != Some(&key) {
+            self.contributed.cache.clear();
+            self.contributed.key = Some(key);
+        }
+        let map_address: MapAddress = if file_view {
+            Executable::file_view_va
+        } else {
+            Executable::unique_file_to_va
+        };
+        let raw_end = self
+            .executable
+            .is_none()
+            .then(|| self.raw_addressable_end());
+        let alignment = self.step_alignment(mode);
+        let target_count = self.jump_table.target_keys().len();
+        let mut destinations: Vec<Option<BranchTarget>> = Vec::with_capacity(target_count);
+        let mut rows = Vec::with_capacity(limit);
+        let mut offset = start;
+        while rows.len() < limit {
+            let raw_overflow = raw_end.is_some_and(|end| offset.get() >= end);
+            let (address, mapped) = if raw_overflow {
+                (VirtualAddress::new(offset.get()), false)
+            } else {
+                self.address_at_with(offset, map_address)?
+            };
+            let mut reason = self.contributed.problem(name);
+            if reason.is_none() && raw_overflow {
+                reason = Some(RAW_ADDRESS_OVERFLOW.to_owned());
+            }
+            if let Some(architecture) = architecture.as_ref().filter(|_| reason.is_none())
+                && !architecture.contains(address.get())
+            {
+                reason = Some(format!(
+                    "address does not fit the {}-bit addresses of {}",
+                    architecture.address_bits, architecture.title
+                ));
+            }
+            let decoded = match (&architecture, reason) {
+                (Some(architecture), None) => self.contributed_instruction(
+                    document,
+                    architecture,
+                    profile,
+                    (offset, address, mapped),
+                    map_address,
+                )?,
+                (_, Some(reason)) => Err(reason),
+                (None, None) => Err(format!("no loaded extension decodes {name}")),
+            };
+            let row = match decoded {
+                Ok(contributed) => {
+                    let mut bytes = [0; MAX_INSTRUCTION_BYTES];
+                    let length = contributed.length.min(bytes.len());
+                    let count = document.read_at(offset, &mut bytes[..length])?;
+                    if count != length {
+                        return Err(Error::Analysis(
+                            "the document changed while it was decoded".into(),
+                        ));
+                    }
+                    let mut instruction =
+                        contributed_decoded(&bytes[..count], address, &contributed);
+                    let code = contributed
+                        .targets
+                        .iter()
+                        .find(|target| target.kind.is_code())
+                        .map(|target| BranchTarget {
+                            address: target.address,
+                            mode,
+                        })
+                        .filter(|target| mapped && self.branch_offset(document, *target).is_ok());
+                    let operand = contributed
+                        .targets
+                        .iter()
+                        .find(|target| !target.kind.is_code())
+                        .filter(|target| {
+                            mapped && self.operand_offset(target.address, document.len()).is_ok()
+                        })
+                        .map(|target| AddressOperand::Memory(target.address));
+                    instruction.direct_branch = code;
+                    instruction.address_operand = operand;
+                    let numbered = code
+                        .and_then(|target| {
+                            destinations
+                                .iter()
+                                .position(|known| *known == Some(target))
+                                .map(|index| index + 1)
+                        })
+                        .or_else(|| {
+                            ((code.is_some() || operand.is_some())
+                                && destinations.len() < target_count)
+                                .then(|| {
+                                    destinations.push(code);
+                                    destinations.len()
+                                })
+                        });
+                    CodeRow {
+                        offset,
+                        instruction,
+                        mode: Some(mode),
+                        mapped,
+                        branch_number: numbered,
+                        branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                        operand,
+                        indirect_target: None,
+                        thumb_it_unknown: false,
+                        branch_outside_file: false,
+                        dos_target: None,
+                        indirect_branch_target: None,
+                        branch_problem: None,
+                    }
+                }
+                Err(reason) => {
+                    let mut bytes = [0; MAX_INSTRUCTION_BYTES];
+                    let wanted = alignment.clamp(1, bytes.len());
+                    let count = document.read_at(offset, &mut bytes[..wanted])?;
+                    if count == 0 {
+                        break;
+                    }
+                    CodeRow {
+                        offset,
+                        instruction: mapped_data(&bytes[..count], address, &reason),
+                        mode: None,
+                        mapped,
+                        branch_number: None,
+                        branch_label: None,
+                        operand: None,
+                        indirect_target: None,
+                        thumb_it_unknown: false,
+                        branch_outside_file: false,
+                        dos_target: None,
+                        indirect_branch_target: None,
+                        branch_problem: None,
+                    }
+                }
+            };
+            let next = offset
+                .get()
+                .checked_add(row.instruction.length as u64)
+                .ok_or_else(|| Error::Analysis("instruction file offset overflow".into()))?;
+            rows.push(row);
+            if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {
+                break;
+            }
+            offset = FileOffset::new(next);
+        }
+        Ok(rows)
+    }
+
+    /// The instruction at `offset`, from the cache or from a new batch.
+    /// `Err` says why the plugin stopped.
+    fn contributed_instruction<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        architecture: &ContributedArchitecture,
+        profile: Option<usize>,
+        (offset, address, mapped): (FileOffset, VirtualAddress, bool),
+        map_address: MapAddress,
+    ) -> Result<Result<ContributedInstruction, String>, Error> {
+        if let Some(cached) = self.contributed.cache.get(&(offset.get(), address.get())) {
+            return Ok(Ok(cached.clone()));
+        }
+        let Some(decoders) = self.contributed.decoders.clone() else {
+            return Ok(Err(format!(
+                "no loaded extension decodes {}",
+                architecture.name
+            )));
+        };
+        let longest = usize::from(architecture.longest);
+        let (len, boundary) = self.contributed_window(
+            document,
+            architecture,
+            (offset, address, mapped),
+            map_address,
+        );
+        let mut bytes = vec![0; len];
+        let count = document.read_at(offset, &mut bytes)?;
+        bytes.truncate(count);
+        let boundary = boundary || count < len;
+        let request = DecodeRequest {
+            architecture,
+            profile,
+            address,
+            bytes: &bytes,
+            count: MAX_BATCH_INSTRUCTIONS,
+        };
+        let batch = decoders.decode(&request).and_then(|batch| {
+            check_batch(&request, &batch)
+                .map(|()| batch)
+                .map_err(|problem| format!("invalid decoder reply: {problem}"))
+        });
+        let plugin = architecture.name.plugin();
+        let batch = match batch {
+            Ok(batch) => batch,
+            Err(reason) => {
+                let message = format!("{plugin} stopped for this document: {reason}");
+                self.contributed.stop(plugin, reason);
+                return Ok(Err(message));
+            }
+        };
+        let cache = &mut self.contributed.cache;
+        if cache.len().saturating_add(batch.len()) > MAX_CACHED_INSTRUCTIONS {
+            cache.clear();
+        }
+        let mut first = None;
+        let mut at = 0usize;
+        for instruction in batch {
+            let start = at;
+            at += instruction.length;
+            // The decoder saw every byte that this instruction can have.
+            let complete = boundary || start + longest <= bytes.len();
+            if first.is_none() {
+                first = Some(instruction.clone());
+            }
+            if complete {
+                // `check_batch` kept the batch inside the window, whose
+                // offsets and addresses do not overflow.
+                let key = (offset.get() + start as u64, address.get() + start as u64);
+                cache.insert(key, instruction);
+            }
+        }
+        Ok(first.ok_or_else(|| format!("{plugin} returned no instruction")))
+    }
+
+    /// The bytes of one batch at `offset`, and whether the window ends at
+    /// the end of the document, of the address space or of a mapping rather
+    /// than at the batch limit.
+    fn contributed_window<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        architecture: &ContributedArchitecture,
+        (offset, address, mapped): (FileOffset, VirtualAddress, bool),
+        map_address: MapAddress,
+    ) -> (usize, bool) {
+        let mut len = MAX_BATCH_INSTRUCTIONS * usize::from(architecture.longest);
+        let mut boundary = false;
+        let mut limit = |room: u64| {
+            if room <= len as u64 {
+                len = room as usize;
+                boundary = true;
+            }
+        };
+        limit(document.len().saturating_sub(offset.get()));
+        // The address fits, so the room is at least one byte.
+        let address_room = architecture
+            .address_end()
+            .map_or(u64::MAX - address.get(), |end| end - address.get() - 1);
+        limit(address_room.saturating_add(1));
+        if let Some(image) = &self.executable {
+            // Decode only a contiguous span of addresses.
+            let whole = len;
+            for byte in 1..whole {
+                let next = offset
+                    .get()
+                    .checked_add(byte as u64)
+                    .map(|file| map_address(image, FileOffset::new(file)));
+                let contiguous = match next {
+                    Some(next) if mapped => address
+                        .get()
+                        .checked_add(byte as u64)
+                        .is_some_and(|va| next == Ok(VirtualAddress::new(va))),
+                    Some(next) => next.is_err(),
+                    None => false,
+                };
+                if !contiguous {
+                    len = byte;
+                    boundary = true;
+                    break;
+                }
+            }
+        }
+        (len, boundary)
+    }
+}

@@ -393,7 +393,18 @@ impl<S: ByteSource> Ui<S> {
             || wide_display_address(address);
         let address = display_address(address, self.title_address_marker(mapped), wide);
         let automatic = self.editor.decode_mode_override().is_none();
+        let contributed;
         let context = match (profile.mode, automatic, profile.arm_revision) {
+            // The first four characters of an extension's decoder id.
+            (Some(DecodeMode::Contributed(name)), _, _) => {
+                contributed = name
+                    .local()
+                    .chars()
+                    .take(4)
+                    .collect::<String>()
+                    .to_uppercase();
+                contributed.as_str()
+            }
             (Some(DecodeMode::Nes2a03), _, _) => "2A03",
             (Some(DecodeMode::Arm), _, Some(ArmRevision::V6)) => "ARMv6",
             (Some(DecodeMode::Arm), _, Some(ArmRevision::V6T2)) => "ARMv6T2",

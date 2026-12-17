@@ -242,7 +242,8 @@ enum SearchPattern {
     Literal(Vec<u8>),
     Masked(HexSearchPattern),
     DifferentByte(u8),
-    Instructions(InstructionPattern),
+    // Boxed: a profile can name an extension's architecture inline.
+    Instructions(Box<InstructionPattern>),
     Stateful(stateful::Pattern),
 }
 
@@ -547,7 +548,7 @@ impl SearchRequest {
             }
         }
         Ok(Self::with_pattern(
-            SearchPattern::Instructions(InstructionPattern {
+            SearchPattern::Instructions(Box::new(InstructionPattern {
                 parts: plan.parts,
                 profile: InstructionProfile {
                     mode: plan.mode,
@@ -562,7 +563,7 @@ impl SearchRequest {
                 raw_base: plan.raw_base,
                 step: plan.step,
                 width,
-            }),
+            })),
             SearchFold::Exact,
         )
         .with_non_overlapping_forward_repeat())
@@ -791,7 +792,7 @@ enum SearchMatcher {
     },
     Masked(MaskedMatcher),
     DifferentByte(u8),
-    Instructions(InstructionMatcher),
+    Instructions(Box<InstructionMatcher>),
     Stateful(Box<stateful::Matcher>),
 }
 
@@ -1206,13 +1207,13 @@ impl Search {
             }
             SearchPattern::DifferentByte(byte) => SearchMatcher::DifferentByte(*byte),
             SearchPattern::Instructions(pattern) => {
-                SearchMatcher::Instructions(InstructionMatcher {
-                    pattern: pattern.clone(),
+                SearchMatcher::Instructions(Box::new(InstructionMatcher {
+                    pattern: InstructionPattern::clone(pattern),
                     standalone_elf: None,
                     exclude_start: false,
                     position: None,
                     buffer: InstructionBuffer::default(),
-                })
+                }))
             }
             SearchPattern::Stateful(pattern) => SearchMatcher::Stateful(Box::new(
                 stateful::Matcher::new(pattern.clone(), request.direction, start, request.even),

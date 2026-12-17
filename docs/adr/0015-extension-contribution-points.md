@@ -1,6 +1,8 @@
 # 0015. Extension contribution points for platforms and instruction sets
 
-**Status: Proposed by #874. Draft for the owner's review; not implemented.**
+**Status: Accepted by #874. The `decoder` point is implemented; the
+`address-map`, `format-view` and `pixels` points and headless contributions
+are proposed and not implemented.**
 
 ## Context
 
@@ -34,7 +36,7 @@ and never writes bytes.
 
 | Point | What the plugin supplies | What the host does with it |
 | --- | --- | --- |
-| `decoder` | Length, text, operand spans and static targets of instructions at an address | Code rows, F6 stepping, Enter on a branch, the jump table, labels, `--disassemble` |
+| `decoder` | Length, text, operand spans and static targets of instructions at an address | Code rows, stepping, the jump-table keys and labels; `--disassemble` with headless use |
 | `address-map` | Ranges from addresses to file offsets, switchable banks, mirrors, entry points | Goto `.address`, F5 Entry, vector lists, branch targets, history |
 | `format-view` | F8 pages: header rows, diagnostics, field lists, child pages, editable fields | The F8 screen, field editing through the proposal and review path |
 | `pixels` | A grid of palette indices with the byte range of each cell | A resident view drawn by the host, cell selection, reviewed edits |
@@ -71,36 +73,67 @@ cpu=z80:z80-cmos:Zilog Z84C00 (CMOS)
 
 `decoder=<id>:<name>:<longest instruction>:<alignment>:<address bits>`
 declares an architecture. A plugin may declare up to four, each with up to
-eight CPU profiles (`cpu=`). The architecture appears as
-`<plugin>.<id>` in `analysis.set-architecture`, in the Shift+F1 and Ctrl+A
-lists and in the browser's architecture list only while the plugin is loaded.
-Its profiles go through `analysis.set-cpu-profile`.
+eight CPU profiles (`cpu=<decoder id>:<profile id>:<name>`). An id has 1 to 15
+lowercase ASCII letters, digits or hyphens; a name has 1 to 40 printable ASCII
+characters and may contain colons. The longest instruction is 1 to 15 bytes,
+the alignment 1 to the longest instruction and the address 8 to 64 bits. The
+lines follow `format=` and come before `reads=`, in the order `contributes=`,
+`decoder=`, `cpu=`, and a `cpu=` line names a decoder declared before it. A
+`decoder=` line needs `contributes=decoder@1`, and `contributes=decoder@1`
+needs at least one `decoder=` line.
 
-The export is `hiewbie_decode(length, address, count, decoder, profile)`. The
-host writes a window of bytes through `hiewbie_input`, gives the address of
-its first byte and asks for up to `count` instructions (at most 64). The reply
-has one record per instruction, in order:
+The architecture appears as `<plugin>.<id>` in `analysis.set-architecture`, in
+the Shift+F1 and Ctrl+A list and in the browser's architecture list only while
+the plugin is loaded. Its profiles are `<plugin>.<id>.<profile>` in
+`analysis.set-cpu-profile`, and C in the Ctrl+A list cycles them. Without a
+selected profile the plugin uses its default. The alignment is the width of a
+data row and of a step back from an unknown position.
+
+The export is
+`hiewbie_decode(length: i32, address: i64, count: i32, decoder: i32, profile: i32) -> i32`.
+The host writes a window of `length` bytes through `hiewbie_input`, gives the
+address of its first byte and asks for up to `count` instructions (at most
+64). `decoder` is the position of the `decoder=` line among those of the
+manifest, from 0. `profile` is the position of the selected `cpu=` line of that
+decoder, from 0, or -1 when no profile is selected. The result is the length
+of the reply, which the host reads with `hiewbie_output`, as for an analysis.
+The reply has one `I` record per instruction, in order, each followed by its
+`O` and `T` records:
 
 ```text
-I <length> <status> <text>
-O <start> <end> <role>           operand span in <text>: register, immediate, address, mnemonic
+I <length> <status>[ <text>]     status: ok, unknown, truncated, data
+O <start> <end> <role>           operand span in <text>: mnemonic, register, immediate, address
 T <kind> <address>               static target: jump, branch, call, read, write, vector
 ```
 
-`status` is `ok`, `unknown`, `truncated` or `data`. An unknown or truncated
-instruction is a result: it consumes at least one byte and the host shows its
-bytes. The host checks every record: the length is between 1 and the declared
-maximum and within the window, the text is at most 80 printable characters,
-spans lie inside the text, an instruction has at most 8 targets and targets fit
-the declared address bits. The first invalid record stops the plugin for the
-document; Code shows the bytes as data with the reason, and Hex and Decode keep
-working.
+Numbers are decimal, without a sign or leading zeros. An `ok` instruction
+needs text; for the other statuses the text is optional and the host shows the
+bytes with the status. An unknown or truncated instruction is a result: it
+consumes at least one byte. The host checks every record: the length is
+between 1 and the declared maximum and within the window, the text is at most
+80 printable characters, without control or bidirectional formatting
+characters and without a leading or trailing space, an
+instruction has at most 16 spans, which lie inside the text in order without
+overlap, at most 8 targets, and targets fit the declared address bits. The
+reply has at least one and at most `count` instructions and at most 256 KiB.
+The first invalid reply stops the plugin for the document.
 
-The core gains `DecodeMode::Contributed(ArchitectureId)` and a `Decoders` trait
-that the frontends implement over the plugin runtime. The core caches results
-by document revision, offset, address, architecture and profile, so scrolling
-does not call the plugin again. Targets resolve through the address map when
-one is loaded, otherwise through the file's own mapping.
+A `jump`, `branch` or `call` target numbers the row in the jump table, and its
+key follows the target in Code. A `read`, `write` or `vector` target becomes
+the memory operand of the row, and its key opens the data in Hex. Only the
+first code target and the first data target are used; the others are
+checked but not shown yet.
+Operand spans are checked but Code does not color them yet.
+
+The core has `DecodeMode::Contributed` and `CpuProfile::Contributed`, both
+holding a `ContributedName`, and a `Decoders` trait that the frontends
+implement over the plugin runtime; `hiewbie-core` does not depend on Wasmi.
+The core asks for a window of up to 64 longest instructions, cut at the end of
+the document, of the address space and of a contiguous mapped range, and
+caches up to 4,096 complete instructions by document revision, architecture,
+profile, offset and address, so scrolling does not call the plugin again.
+Targets resolve through the file's own mapping; the address map will take
+over when one is loaded.
 
 ### Address map
 
@@ -184,7 +217,9 @@ resident views still cannot propose edits.
 
 ### Headless use
 
-`--run-extension` gains `--contribution`:
+Not implemented yet: `--arch` and `--cpu` refuse an extension's architecture or
+profile and say to choose it in the editor. `--run-extension` gains
+`--contribution`:
 
 ```text
 hiewbie --run-extension z80.hxe --contribution decoder:z80 --offset 100 --address 8000 --count 16 --json file.bin
@@ -200,23 +235,31 @@ Platform options such as `--nes-*` are then not needed in `hiewbie`.
 ### Limits and failures
 
 Each call runs under the existing fuel, time and memory limits of ADR 0008.
-Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch,
-because Code calls them while the user scrolls. Replies are limited to 256 KiB.
+Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch
+(`MAX_DECODE_FUEL` and `MAX_DECODE_TIME`), because Code calls them while the
+user scrolls. Each batch runs in a fresh instance and cannot call the host.
+Replies are limited to 256 KiB.
 Results carry the document revision they were computed for, and the host
 discards results for an older revision.
 
 A plugin that traps, runs out of fuel or time, or returns an invalid record is
-stopped for that document, and the status line names it and the reason. Its
-contributions disappear until the user loads it again; the bytes stay readable
-in Hex and in Decode with the built-in architectures. None of these failures
+stopped for that document. For a decoder, the architecture stays selected and
+Code shows the bytes as data rows whose comment names the plugin and the
+reason, until the user unloads and loads the plugin again or chooses another
+architecture; the bytes stay readable in Hex and in Code with the built-in
+architectures. After an unload the selection also stays, and the rows say that
+no loaded extension decodes it. None of these failures
 changes a byte or panics the host. Hostile-plugin tests cover invalid lengths,
 targets outside the image, oversized text, overlapping or inconsistent ranges,
 traps and timeouts.
 
 ## Delivery
 
-1. This record, manifest parsing and `contributes=` validation.
+1. This record, manifest parsing and `contributes=` validation. Done in #874:
+   only `decoder@1` loads; `address-map`, `format-view` and `pixels` are
+   refused as not implemented yet.
 2. The decoder point, the core trait and an example plugin that decodes CHIP-8.
+   Done in #874 with [`chip8-decoder`](../../examples/plugins/chip8-decoder/README.md).
 3. The address map and an example with two switchable banks and a mirror.
 4. The format view and an example that reads and edits a small header.
 5. Pixels and an example that draws 1-bit and 2-bit tiles.

@@ -18,6 +18,7 @@ use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable};
 
+mod contributed;
 mod thumb_it;
 
 /// Maximum instructions requested in one viewport/navigation operation.
@@ -245,6 +246,8 @@ pub(crate) struct Analysis {
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
     thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,
+    /// Decoders that extensions contribute, and what they decoded.
+    pub(crate) contributed: contributed::Contributed,
 }
 
 fn check_analysis_canceled(canceled: Option<&AtomicBool>) -> Result<(), Error> {
@@ -2257,6 +2260,9 @@ impl Analysis {
         self.refresh_code(document);
         if start.get() >= document.len() || limit == 0 {
             return Ok(Vec::new());
+        }
+        if let Some(DecodeMode::Contributed(name)) = self.context().mode {
+            return self.contributed_rows(document, start, limit, file_view, stop_before, name);
         }
         if self.uses_nes_mapping() {
             if self.context().endian != Endian::Little {
