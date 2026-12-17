@@ -550,7 +550,7 @@ is therefore more likely to show on Btrfs.
 Not yet measured: loss of a volatile device write cache (a host crash or
 real power loss), other Linux filesystems and mount options, a filesystem
 that refuses the exchange by itself, and APFS, NTFS, UFS, and ZFS hosts.
-These remain open; see the follow-up issue. Exports, Strings Store, and
+These remain open; see [#881](https://github.com/stokaro/hiewbie/issues/881). Exports, Strings Store, and
 annotation files are published without a directory sync.
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native

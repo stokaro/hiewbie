@@ -117,5 +117,5 @@ kill, which loses the guest's memory but not writes already passed to the
 host. They are separate from the process interruptions and injected faults
 above. APFS, NTFS, UFS and ZFS restart results, other Linux filesystems and
 mount options, and a fallback that the filesystem itself forces remain open;
-see the follow-up issue. The VM leaves the host running and cannot qualify
+see [#881](https://github.com/stokaro/hiewbie/issues/881). The VM leaves the host running and cannot qualify
 loss of a physical device cache.
