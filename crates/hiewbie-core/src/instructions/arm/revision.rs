@@ -74,14 +74,12 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
     }
 }
 
-pub(super) fn normalize_thumb_hint(profile: ArmRevision, instruction: &mut Instruction) {
+pub(super) fn normalize_hint(profile: ArmRevision, instruction: &mut Instruction) {
     use Opcode::*;
 
-    if profile == ArmRevision::V6T2
-        && instruction.thumb
-        && matches!(instruction.opcode, WFE | WFI | SEV | YIELD | DBG)
-    {
-        // The allocated hint encodings have NOP behavior in ARMv6T2.
+    if profile == ArmRevision::V6T2 && matches!(instruction.opcode, WFE | WFI | SEV | YIELD | DBG) {
+        // The allocated hint encodings, A32 and Thumb, execute as NOP in
+        // ARMv6T2 (DDI 0406C.d A8-378, A8-607 and A8-1105 to A8-1109).
         instruction.opcode = NOP;
         instruction.operands = [Operand::Nothing; 4];
     }

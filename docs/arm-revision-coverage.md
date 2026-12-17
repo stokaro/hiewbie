@@ -394,7 +394,11 @@ The [system fixture](../tests/fixtures/arm-system-revision.tsv) uses LLVM MC
 unrestricted view retains supported named hints and decodes the allocated
 exclusive forms. ARMv6T2 renders the reserved narrow hints and the 256
 canonical wide hint encodings as `nop` or `nop.w`, retaining the
-condition and original bytes. The byte, halfword,
+condition and original bytes. The A32 `YIELD`, `WFE`, `WFI`, `SEV` and `DBG`
+encodings also read as `nop` with their condition, because ARMv6T2 executes
+them as NOP ([A8-378](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=378),
+[A8-607](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=607),
+[A8-1105 to A8-1109](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1105)). The byte, halfword,
 and doubleword exclusive encodings and `CLREX` belong to ARMv6K in A32 and
 ARMv7 in T32. They remain outside the two qualified profiles.
 [A32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2497) ·

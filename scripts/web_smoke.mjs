@@ -1028,7 +1028,8 @@ try {
     assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
 
     const cpuFixture = join(directory, "x87.bin");
-    const cpuBytes = Buffer.from("DFC3DDC9D930EB00C3DAC1DF", "hex");
+    // x87 rows, then PACIASP as the fourth A64 word.
+    const cpuBytes = Buffer.from("DFC3DDC9D930EB00C3DAC1DF3F2303D5", "hex");
     await writeFile(cpuFixture, cpuBytes);
     await selectFile("#file", cpuFixture);
     const bookmarkPanel = async () => {
@@ -1083,7 +1084,7 @@ try {
     await poll("x86 CPU profile picker", async () =>
         (await text(".analysis-summary")).includes("x86-16"));
     await evaluate(`(() => {
-        const profile = document.querySelector('select[aria-label="x86 CPU profile"]');
+        const profile = document.querySelector('select[aria-label="CPU profile"]');
         profile.value = "intel-x87";
         profile.dispatchEvent(new Event("change"));
     })()`);
@@ -1114,18 +1115,48 @@ try {
     });
     await click("#shell-analysis");
     await poll("signature outside the picker", async () => await evaluate(`(() => {
-        const profile = document.querySelector('select[aria-label="x86 CPU profile"]');
+        const profile = document.querySelector('select[aria-label="CPU profile"]');
         return profile?.value === "amd-830f10"
             && profile.selectedOptions[0].textContent === "AMD 830F10";
     })()`));
     await dismissPanels();
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await runNamed("analysis.set-cpu-profile", '{"profile":"cortex-a53-r0p4"}');
+    await poll("Cortex-A53 PAuth hint note", async () =>
+        (await text("#viewport")).includes("paciasp ; NOP without PAuth"));
+    await resizePage(360, 640);
+    await poll("narrow Arm row", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("3F2303D5") && viewport.includes("paciasp");
+    });
+    await restorePage();
+    await runNamed("analysis.set-cpu-profile", '{"profile":"cortex-a53-r0p1"}');
+    await click("#shell-analysis");
+    await poll("core revision outside the picker", async () => await evaluate(`(() => {
+        const profile = document.querySelector('select[aria-label="CPU profile"]');
+        return profile?.value === "cortex-a53-r0p1"
+            && profile.selectedOptions[0].textContent === "Cortex-A53 r0p1";
+    })()`));
+    await evaluate(`(() => {
+        const profile = document.querySelector('select[aria-label="CPU profile"]');
+        profile.value = "cortex-a710-r2p1";
+        profile.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("selected Arm core", async () =>
+        (await text(".analysis-summary")).includes("cortex-a710-r2p1"));
+    await dismissPanels();
+    await poll("Cortex-A710 implements PAuth", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("paciasp") && !viewport.includes("NOP without PAuth");
+    });
+    await runNamed("analysis.set-architecture", '{"mode":"x86-16"}');
     await runNamed("analysis.set-cpu-profile", '{"profile":null}');
     await poll("default x87 profile", async () => {
         const viewport = await text("#viewport");
         return viewport.includes("ffreep") && !viewport.includes("FDP risk");
     });
     assert.deepEqual(await readFile(cpuFixture), cpuBytes);
-    console.log("PASS: Chromium selected Intel and AMD CPU profiles and rendered x87 aliases, reserved bytes and the conditional FDP and FCMOV notes.");
+    console.log("PASS: Chromium selected Intel, AMD and Arm core CPU profiles and rendered x87 aliases, reserved bytes, the conditional FDP and FCMOV notes and the Cortex-A53 PAuth hint note, including a narrow page.");
 
     const keyboardFixture = join(directory, "keyboard.bin");
     const keyboardOriginal = Buffer.from("ABCDEF");

@@ -459,7 +459,7 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
             &path,
             &["--disassemble", "--arch", mode, "--cpu=intel-x87"],
         ));
-        assert!(report.contains("CPU: intel-x87 (catalog v2)"), "{report}");
+        assert!(report.contains("CPU: intel-x87 (catalog v3)"), "{report}");
         assert!(report.contains("DCD1  fcom st(1) ; Intel reserved alias"));
         assert!(report.contains("DFC7  ffreep st(7) ; Intel free + pop"));
         assert!(report.contains("0000000000000006  DF  db 0xdf ; truncated instruction"));
@@ -490,7 +490,7 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
             &path,
             &["--disassemble", "--arch", mode, "--cpu=amd-f17-m31-s0"],
         ));
-        assert!(rome.contains("CPU: amd-830f10 (catalog v2)"), "{rome}");
+        assert!(rome.contains("CPU: amd-830f10 (catalog v3)"), "{rome}");
     }
     for bad in [
         &["--disassemble", "--cpu=intel-90673"][..],
@@ -502,6 +502,82 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
         &["--disassemble", "--cpu=amd-x86"],
     ] {
         assert!(!invoke(&path, bad).status.success());
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn cpu_catalog_reports_arm_core_notes_only_for_their_architecture() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("arm.bin");
+    // LDREXEQ r0, [r1]; PACIASP; then a three-byte tail.
+    let bytes = [
+        0x9f, 0x0f, 0x91, 0x01, 0x3f, 0x23, 0x03, 0xd5, 0x01, 0x00, 0x00,
+    ];
+    fs::write(&path, bytes).unwrap();
+    let a9 = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=arm", "--cpu=cortex-a9-r2p0"],
+    ));
+    assert!(a9.contains("CPU: cortex-a9-r2p0 (catalog v3)"), "{a9}");
+    assert!(
+        a9.contains("9F0F9101  ldrexeq r0, [r1] ; LDREXcc monitor risk"),
+        "{a9}"
+    );
+    let fixed = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=arm", "--cpu=cortex-a9-r3p0"],
+    ));
+    assert!(fixed.contains("9F0F9101  ldrexeq r0, [r1]\n"), "{fixed}");
+    let a53 = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=aarch64", "--cpu=cortex-a53-r0p4"],
+    ));
+    assert!(a53.contains("CPU: cortex-a53-r0p4 (catalog v3)"), "{a53}");
+    assert!(
+        a53.contains("3F2303D5  paciasp ; NOP without PAuth"),
+        "{a53}"
+    );
+    assert!(a53.contains("010000  "), "{a53}");
+    for (bad, message) in [
+        (
+            &["--disassemble", "--arch=x86-32", "--cpu=cortex-a53-r0p4"][..],
+            "--cpu cortex-a53 and cortex-a710 apply to AArch64 Decode",
+        ),
+        (
+            &["--disassemble", "--arch=thumb", "--cpu=cortex-a710-r2p0"],
+            "--cpu cortex-a53 and cortex-a710 apply to AArch64 Decode",
+        ),
+        (
+            &["--disassemble", "--arch=aarch64", "--cpu=cortex-a9-r2p0"],
+            "--cpu cortex-a9 applies to ARM and Thumb Decode without --arm-revision",
+        ),
+        (
+            &[
+                "--disassemble",
+                "--arch=arm",
+                "--arm-revision=armv6t2",
+                "--cpu=cortex-a9-r2p0",
+            ],
+            "--cpu cortex-a9 applies to ARM and Thumb Decode without --arm-revision",
+        ),
+        (
+            &["--disassemble", "--arch=aarch64", "--cpu=amd-x87"],
+            "--cpu applies to x86 Decode",
+        ),
+        (
+            &["--disassemble", "--arch=arm", "--cpu=cortex-a9"],
+            "expected",
+        ),
+        (
+            &["--disassemble", "--arch=arm", "--cpu=cortex-a9-r16p0"],
+            "expected",
+        ),
+    ] {
+        let output = invoke(&path, bad);
+        assert!(!output.status.success(), "{bad:?}");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(message), "{bad:?}: {error}");
     }
     assert_eq!(fs::read(path).unwrap(), bytes);
 }

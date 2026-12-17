@@ -1,19 +1,26 @@
-# CPU encoding catalog v2
+# CPU encoding catalog v3
 
 [Issue #181](https://github.com/stokaro/hiewbie/issues/181) adds an optional
 interpretation to Decode under ISA-010. Version 2 adds AMD profiles from
-[issue #741](https://github.com/stokaro/hiewbie/issues/741). The selected CPU describes the file.
+[issue #741](https://github.com/stokaro/hiewbie/issues/741). Version 3 adds
+Arm core profiles from [#732](https://github.com/stokaro/hiewbie/issues/732)
+and [#733](https://github.com/stokaro/hiewbie/issues/733). The selected CPU describes the file.
 The editor never queries the host CPU or executes the inspected instructions.
 
 ## Selecting a profile
 
-Open the decoder picker with Shift+F1 or Ctrl+A. Press C to cycle the x86
-CPU setting through Intel x87, Intel 90672, AMD x87, AMD 800F12, strict and
-off. It changes immediately, like the ARM revision setting. Another AMD
-signature selected at startup or by a recording moves on to strict. Esc keeps
-the current architecture. Enter applies the highlighted architecture, which
-starts on Auto. For example, C then 1 then Enter selects Intel x87 with
-16-bit Decode from the default settings. The browser has an **x86 CPU**
+Open the decoder picker with Shift+F1 or Ctrl+A. Press C to cycle the CPU
+setting for the highlighted architecture row. On Auto the code at the cursor
+decides. For x86 the stops are Intel x87, Intel 90672, AMD x87, AMD 800F12,
+strict and off. For ARM and Thumb they are Cortex-A9 r2p0, r3p0 and off, and
+for AArch64 Cortex-A53 r0p4, Cortex-A710 r2p0, r2p1 and off. A profile for
+another architecture starts the list. Another signature or core revision of
+the same architecture, selected at startup or by a recording, moves on to the
+last stop. The setting changes immediately, like the ARM revision setting.
+Esc keeps the current architecture. Enter applies the highlighted
+architecture, which starts on Auto. For example, C then 1 then Enter selects
+Intel x87 with 16-bit Decode from the default settings, and 6, C, Enter
+selects Cortex-A53 r0p4 with AArch64 Decode. The browser has a **CPU**
 selector in **Executable inspection**. A recording carries the setting as
 `analysis.set-cpu-profile` with a `profile` string or `null` to clear it.
 
@@ -25,6 +32,8 @@ selector in **Executable inspection**. A recording carries the setting as
 | `amd-x87` | Apply AMD's opcode map below. No particular family, model or stepping is asserted. |
 | `amd-SIGNATURE` | Apply `amd-x87` plus the findings qualified for one AMD processor signature, such as `amd-800f12`. Other signatures get no model-specific note. |
 | `x86-strict` | Treat just the cataloged reserved forms as unknown. This is a conservative reading of the opcode map, not a validator for the rest of the ISA. |
+| `cortex-a9-rNpM` | Apply the Cortex-A9 findings below to ARM and Thumb rows. |
+| `cortex-a53-rNpM`, `cortex-a710-rNpM` | Apply that core's extension and erratum findings to AArch64 rows. |
 
 An AMD signature is the CPUID Fn0000_0001_EAX value in hexadecimal, or
 `amd-fFAMILY-mMODEL-sSTEPPING` with the displayed values in hexadecimal.
@@ -36,9 +45,20 @@ when BaseFamily is Fh. Below Fh both extended fields are reserved, so
 Families run up to 10Eh. The selection describes the inspected code. It
 is never inferred from the file's machine type or the host CPU, and an
 Intel signature is not accepted in this form.
-The choice stays dormant outside x86. Use the same names with `--cpu` in
+An Arm core is named by its part and MIDR revision. In `cortex-a53-r0p4` the
+`r` value is MIDR Variant and the `p` value is MIDR Revision, both decimal
+from 0 to 15. The catalog knows implementer 41h (Arm) with parts C09h
+(Cortex-A9), D03h (Cortex-A53) and D47h (Cortex-A710). A revision that no
+cited document lists is accepted and gets no finding for that revision.
+
+An x86 profile stays dormant outside x86. A Cortex-A9 profile applies only to
+ARM and Thumb rows, and the other two cores only to AArch64 rows. `--cpu`
+rejects a profile for another `--arch`, and Arm core profiles cannot be
+combined with `--arm-revision`, because the cataloged cores implement
+ARMv7-A and later. Use the same names with `--cpu` in
 interactive or headless inspection. The browser selector lists the picker
-profiles and adds any other AMD signature that a command selects. To compare profiles on generated input,
+profiles and adds any other AMD signature or core revision that a command
+selects. To compare profiles on generated input,
 run these commands after building the CLI.
 
 ```sh
@@ -50,6 +70,11 @@ python3 -c 'from pathlib import Path; Path("amd.bin").write_bytes(bytes.fromhex(
 target/debug/hiewbie --disassemble --raw --arch x86-32 --cpu amd-x87 amd.bin
 target/debug/hiewbie --disassemble --raw --arch x86-32 --cpu amd-f17-m01-s2 amd.bin
 target/debug/hiewbie --disassemble --raw --arch x86-32 --cpu amd-830f10 amd.bin
+python3 -c 'from pathlib import Path; Path("a64.bin").write_bytes(bytes.fromhex("3F2303D5 5F2403D5 5F2203D5"))'
+target/debug/hiewbie --disassemble --raw --arch aarch64 --cpu cortex-a53-r0p4 a64.bin
+target/debug/hiewbie --disassemble --raw --arch aarch64 --cpu cortex-a710-r2p0 a64.bin
+python3 -c 'from pathlib import Path; Path("a32.bin").write_bytes(bytes.fromhex("9F0F9101 9F0F91E1"))'
+target/debug/hiewbie --disassemble --raw --arch arm --cpu cortex-a9-r2p0 a32.bin
 ```
 
 With `intel-x87`, the first row reads `ffreep st(3) ; Intel free + pop`.
@@ -61,6 +86,12 @@ Every AMD profile reads `DF C3` as `db 0xdf, 0xc3 ; AMD reserved x87`.
 Only `amd-800f12` adds `; FCOMI/FCMOV risk` to the two FCMOV rows. The
 Rome-B0 signature `830f10` is documented as unaffected and shows no note.
 
+With `cortex-a53-r0p4`, `paciasp` and `bti c` gain `; NOP without PAuth` and
+`; NOP without BTI`. With `cortex-a710-r2p0` they have no note and
+`tsb csync` gains `; TSB trace risk`. With `cortex-a9-r2p0` the conditional
+`ldrexeq r0, [r1]` gains `; LDREXcc monitor risk` and the unconditional
+`ldrex` does not.
+
 ## Evidence and matching rules
 
 The [matcher](../crates/hiewbie-core/src/instructions/x86/catalog.rs) uses
@@ -68,6 +99,10 @@ complete decoded bytes. All hex ranges below are inclusive. These are
 independently written static interpretations. No execution on hardware,
 emulator observations or processor-specific tests of the inspected code
 are claimed.
+
+The [Arm matcher](../crates/hiewbie-core/src/instructions/arm/catalog.rs)
+reads the instruction word in its stored order: A32 words and Thumb halfwords
+as LE, BE32 or BE8, and A64 words always little-endian.
 
 **Map** — Intel [SDM volume 2D, 334569-080US, June 2023, Appendix A.5.2](https://cdrdv2-public.intel.com/782163/334569-sdm-vol-2d.pdf#page=174).
 The unassigned register cells in tables A-10, A-16, A-18, A-20 and A-22 are
@@ -185,6 +220,83 @@ Portable Decode keeps WAIT separate and annotates the following store.
 Existing checked memory operands remain available. No condition is inferred
 from x86-32, x86-64 or other CPU selections.
 
+### Arm hint aliases
+
+**Architecture** — [Arm DDI 0487 N.a](https://documentation-service.arm.com/static/6b217f8a710e1b466d902eb8).
+HINT (C6.2.172, page C6-2282) says that unallocated hints behave as NOP and
+that a disassembler shows the allocated instruction rather than HINT. The
+pointer authentication hints need FEAT_PAuth (A2.2.4, PACIASP on page
+C6-2566), and BTI (C6.2.50, page C6-1955) needs FEAT_BTI (A2.2.6). Without
+the feature these encodings execute as NOP.
+
+**Cores** — The [Cortex-A53 TRM, DDI 0500J](https://documentation-service.arm.com/static/6040c321ee937942ba301626)
+says on page 1-3 that the core implements Armv8-A, which has neither
+feature. The [Cortex-A710 TRM, 101800_0201_07](https://documentation-service.arm.com/static/61ba2d8176bb7f0e683c35cc)
+describes Armv9.0-A on page 25, lists FEAT_Pauth2 on page 27 and reports
+ID_AA64PFR1_EL1.BT as implemented on page 286.
+
+Entry **A64-PAUTH-HINT** adds `; NOP without PAuth` to HINT #7, #8, #10,
+#12, #14 and #24–#31 (XPACLRI, PACIA1716, PACIB1716, AUTIA1716, AUTIB1716
+and PACIAZ through AUTIBSP), and **A64-BTI-HINT** adds `; NOP without BTI`
+to #32, #34, #36 and #38, for every Cortex-A53 revision. The row text keeps
+the architectural alias that the decoder prints. The note states what this
+core does with it. Cortex-A710 rows get no note. The unallocated neighbors
+#9 and #33 keep `hint #N`. PACM (#39), CHKFEAT (#40) and TSB on the
+Cortex-A53 are not cataloged.
+
+### Cortex-A53 erratum 843419
+
+**Errata notice** — [Cortex-A53 SDEN ARM-EPM-048406 v21](https://documentation-service.arm.com/static/6af1b1578dd1453dd1a3c5f5),
+pages 22–23. Present in r0p0 to r0p4. Some r0p4 parts are fixed, which
+REVIDR[8] reports (page 16) and static inspection cannot read. A load or
+store that uses an ADRP result might access an incorrect address. Sequence 1
+starts with an ADRP whose address has bits 11:0 equal to FF8h or FFCh,
+followed by particular loads and stores. Sequence 2 has no address condition
+and depends on the next three instructions.
+
+Entry **A53-843419** adds `; 843419 ADRP risk` to ADRP rows at those two page
+offsets for `cortex-a53-r0p0` to `cortex-a53-r0p4`. The offset is that of the
+row's virtual address: the mapped address in an image, the raw base
+otherwise. ADR and other offsets get no note. Only the address condition of
+Sequence 1 is checked. A row without a note is not shown to be safe.
+
+### Cortex-A710 erratum 2054223
+
+**Errata notice** — [Cortex-A710 SDEN-1775101 issue 23](https://documentation-service.arm.com/static/6a74a3f651480a56b87b993d),
+§5.3.21 on page 58. Present in r0p0, r1p0 and r2p0, fixed in r2p1. With
+ETE enabled and in a trace-prohibited region and TRBE enabled, a TSB might
+leave four bytes of earlier trace data unwritten. Entry **A710-2054223**
+adds `; TSB trace risk` to `tsb csync` for those three revisions. The
+workaround, two consecutive TSB instructions, is not checked. `cortex-a710-r2p1`
+is the documented unaffected boundary.
+
+### Cortex-A9 erratum 751480
+
+**Errata notice** — [Cortex-A9 UAN0007D (r2)](https://documentation-service.arm.com/static/608117c55e70d934bc69f136),
+§2.5.14 on page 2-67, and [UAN0006D (r1)](https://documentation-service.arm.com/static/6081178f5e70d934bc69f132).
+Present in all r0, r1 and r2 revisions, fixed in r3p0. A conditional LDREX
+might set the exclusive monitor even when its condition fails, so a later
+STREX can succeed when it should not. The [Cortex-A9 TRM](https://documentation-service.arm.com/static/5e7e23ffb471823cb9de5920)
+gives part C09h in Table 4-28 on page 4-71.
+
+Entry **A9-751480** adds `; LDREXcc monitor risk` for `cortex-a9-r0pM` to
+`cortex-a9-r2pM` to an A32 LDREX with a condition other than AL, and to a
+Thumb LDREX.W inside an IT block whose condition is known and is not AL.
+A Thumb row without IT context, such as one decoded on its own or after an
+unknown IT state, gets no note. LDREXB, LDREXH and LDREXD are not named by
+the erratum and get no note. The workaround, the same condition on the
+STREX, is not checked.
+
+### ARMv6T2 hints
+
+This is a correction to the `armv6t2` revision profile rather than a CPU
+note. [DDI 0406C.d](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1107)
+marks the A32 YIELD, WFE, WFI and SEV encodings as executing as NOP in
+ARMv6T2 (pages A8-607 and A8-1105 to A8-1109), and DBG as executing as NOP
+in ARMv6K and ARMv6T2 (page A8-378). The profile showed NOP for the Thumb
+forms only. It now shows `nop` for the A32 forms as well and keeps the
+condition, as in `nopeq`.
+
 ## Presentation and verification
 
 The shared [CPU note](../crates/hiewbie-core/src/instructions/cpu.rs)
@@ -208,8 +320,19 @@ viewport can clip a long line. No instruction acquires a target from a note.
   cover extended family and model fields, reserved bits, round trips and
   invalid selectors. A recording keeps a signature that the picker does not
   offer.
+- [Arm decoder tests](../crates/hiewbie-core/src/instructions/tests.rs)
+  cover all 128 HINT selectors under Cortex-A53, Cortex-A710 and Cortex-A9 profiles, ADRP and ADR at every word
+  offset from FE0h to FFCh on four pages, LDREX forms in LE and BE32, IT EQ,
+  IT NE and IT AL blocks, missing IT context, a detached halfword, a truncated
+  Thumb-2 instruction and a short final word. Each note leaves the rest of the
+  row equal to the row without a profile. The ARMv6T2 test covers the A32 and
+  Thumb hints in both byte orders.
 - [Editor tests](../crates/hiewbie-core/src/analysis_tests.rs) cover stale
-  searches, edits and Undo. The [CLI](../crates/hiewbie/tests/analysis_cli.rs),
+  searches, edits and Undo. Cortex-A9 tests use BE32 and BE8 ELF images with
+  BLX interworking, an IT block, aligned F6 and `$a`/`$t`/`$d` mapping symbols.
+  The [shared AArch64 checks](../tests/fixtures/aarch64_elf_mapping_conformance.rs),
+  run natively and in the WASM replay, cover `$d` data and an ADRP at page
+  offset FF8h in both ELF byte orders with unchanged PC-relative fields. The [CLI](../crates/hiewbie/tests/analysis_cli.rs),
   [printed selections](../crates/hiewbie/tests/block_export.rs),
   [native cells](../crates/hiewbie/src/terminal/tests.rs),
   [PTY](../scripts/pty_smoke.py), [browser session](../crates/hiewbie-web/src/session.rs)
@@ -247,8 +370,19 @@ AMD questions that remain open:
 - The revision guides for Family 15h Models 10h–7Fh, Family 19h and
   Family 1Ah models not listed above have not been reviewed for x87 errata.
 
-Other ISA work uses separate profile keys and evidence. See [AArch64 #732](https://github.com/stokaro/hiewbie/issues/732),
-[A32/Thumb #733](https://github.com/stokaro/hiewbie/issues/733),
+Arm questions that remain open:
+
+- **843419 Sequence 2 and the rest of Sequence 1.** Both depend on the next
+  instructions and their registers, which a single-row note cannot check.
+- **r0p4 REVIDR[8].** A fixed r0p4 part reads the same as an affected one.
+- **LDREXB, LDREXH and LDREXD under 751480**, and the STREX workaround.
+- **Cortex-A8 657417.** The primary notice is not public, so it is not cataloged.
+- **Later hints.** PACM (FEAT_PAuth_LR), CHKFEAT (FEAT_CHK) and TSB on cores
+  without FEAT_TRF need per-core feature evidence.
+- **Other cores.** The Cortex-A510, A76 and A77 notices have not been
+  reviewed for static candidates.
+
+Other ISA work uses separate profile keys and evidence. See
 [NES 2A03 #734](https://github.com/stokaro/hiewbie/issues/734),
 [RISC-V #735](https://github.com/stokaro/hiewbie/issues/735),
 [MIPS #736](https://github.com/stokaro/hiewbie/issues/736),

@@ -3247,14 +3247,23 @@ function showAnalysis(request = true) {
     profileLabel.append("Profile", profile);
     const cpu = document.createElement("select");
     cpu.dataset.dialogImmediate = "";
-    cpu.setAttribute("aria-label", "x86 CPU profile");
-    for (const [value, label] of [
-        ["", "Backend default"], ["intel-x87", "Intel x87 compatibility"],
-        ["intel-90672", "Intel 90672"], ["amd-x87", "AMD x87 opcode map"],
-        ["amd-800f12", "AMD 800F12"], ["x86-strict", "Strict reserved encodings"],
-    ]) cpu.append(new Option(label, value));
+    cpu.setAttribute("aria-label", "CPU profile");
+    cpu.append(new Option("Backend default", ""));
+    for (const [group, options] of [
+        ["x86", [["intel-x87", "Intel x87 compatibility"], ["intel-90672", "Intel 90672"],
+            ["amd-x87", "AMD x87 opcode map"], ["amd-800f12", "AMD 800F12"],
+            ["x86-strict", "Strict reserved encodings"]]],
+        ["ARM and Thumb", [["cortex-a9-r2p0", "Cortex-A9 r2p0"], ["cortex-a9-r3p0", "Cortex-A9 r3p0"]]],
+        ["AArch64", [["cortex-a53-r0p4", "Cortex-A53 r0p4"], ["cortex-a710-r2p0", "Cortex-A710 r2p0"],
+            ["cortex-a710-r2p1", "Cortex-A710 r2p1"]]],
+    ]) {
+        const optgroup = document.createElement("optgroup");
+        optgroup.label = group;
+        for (const [value, label] of options) optgroup.append(new Option(label, value));
+        cpu.append(optgroup);
+    }
     const cpuLabel = document.createElement("label");
-    cpuLabel.append("x86 CPU", cpu);
+    cpuLabel.append("CPU", cpu);
     const revision = document.createElement("select");
     revision.dataset.dialogImmediate = "";
     for (const [value, label] of [["", "Unrestricted ARM"], ["armv6", "Armv6"], ["armv6t2", "Armv6T2"]]) {
@@ -3397,9 +3406,14 @@ function renderAnalysis(analysis) {
     panel.slices.hidden = analysis.slices.length === 0;
     panel.profile.value = analysis.profile_mode ?? "";
     const cpuProfile = analysis.cpu_profile ?? "";
-    // A recording or the command palette can name any valid AMD signature.
+    // A recording or the command palette can name any valid AMD signature
+    // or Arm core revision.
     if (![...panel.cpu.options].some((option) => option.value === cpuProfile)) {
-        panel.cpu.append(new Option(`AMD ${cpuProfile.slice(4).toUpperCase()}`, cpuProfile));
+        const core = /^cortex-(a\d+)-(r\d+p\d+)$/.exec(cpuProfile);
+        const label = core
+            ? `Cortex-${core[1].toUpperCase()} ${core[2]}`
+            : `AMD ${cpuProfile.slice(4).toUpperCase()}`;
+        panel.cpu.append(new Option(label, cpuProfile));
     }
     panel.cpu.value = cpuProfile;
     panel.revision.value = analysis.arm_revision ?? "";

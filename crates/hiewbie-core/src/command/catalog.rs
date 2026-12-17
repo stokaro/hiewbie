@@ -456,6 +456,11 @@ impl Argument for CpuProfile {
         "amd-x87",
         "amd-800f12",
         "x86-strict",
+        "cortex-a9-r2p0",
+        "cortex-a9-r3p0",
+        "cortex-a53-r0p4",
+        "cortex-a710-r2p0",
+        "cortex-a710-r2p1",
     ];
 
     fn decode(value: &Value) -> Option<Self> {

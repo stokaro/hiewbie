@@ -4,7 +4,9 @@
 
 use std::{fmt, str::FromStr};
 
-pub const CPU_CATALOG_VERSION: u32 = 2;
+use super::DecodeMode;
+
+pub const CPU_CATALOG_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CpuProfile {
@@ -18,13 +20,74 @@ pub enum CpuProfile {
     Amd(AmdSignature),
     /// Leave cataloged reserved forms unknown.
     X86Strict,
+    /// One Arm core revision. It applies only to that core's instruction sets.
+    Arm(ArmCore),
 }
 
 impl CpuProfile {
     /// The AMD signature that the native picker offers after `amd-x87`.
     pub const AMD_PICKER: Self = Self::Amd(AmdSignature(0x0080_0F12));
     pub const EXPECTED: &'static str = "expected intel-x87, intel-90672, amd-x87, \
-        amd-<CPUID signature>, amd-f<family>-m<model>-s<stepping>, or x86-strict";
+        amd-<CPUID signature>, amd-f<family>-m<model>-s<stepping>, x86-strict, \
+        or cortex-a9, cortex-a53 or cortex-a710 with -r<variant>p<revision>";
+
+    /// Native picker stops, by architecture. A profile outside its list,
+    /// such as an AMD signature from `--cpu`, moves on to the last stop.
+    pub const X86_PICKER: [Self; 5] = [
+        Self::IntelX87,
+        Self::Intel90672,
+        Self::AmdX87,
+        Self::AMD_PICKER,
+        Self::X86Strict,
+    ];
+    pub const ARM32_PICKER: [Self; 2] = [
+        Self::Arm(ArmCore::new(ArmPart::CortexA9, 2, 0)),
+        Self::Arm(ArmCore::new(ArmPart::CortexA9, 3, 0)),
+    ];
+    pub const AARCH64_PICKER: [Self; 3] = [
+        Self::Arm(ArmCore::new(ArmPart::CortexA53, 0, 4)),
+        Self::Arm(ArmCore::new(ArmPart::CortexA710, 2, 0)),
+        Self::Arm(ArmCore::new(ArmPart::CortexA710, 2, 1)),
+    ];
+
+    /// The next picker stop for code in `mode`; `None` turns notes off.
+    #[must_use]
+    pub fn next_for(current: Option<Self>, mode: Option<DecodeMode>) -> Option<Self> {
+        let stops: &[Self] = match mode {
+            Some(DecodeMode::Arm | DecodeMode::Thumb) => &Self::ARM32_PICKER,
+            Some(DecodeMode::Aarch64) => &Self::AARCH64_PICKER,
+            _ => &Self::X86_PICKER,
+        };
+        let Some(current) = current else {
+            return stops.first().copied();
+        };
+        match stops.iter().position(|stop| *stop == current) {
+            Some(index) => stops.get(index + 1).copied(),
+            None if stops.iter().any(|stop| stop.same_architecture(current)) => {
+                stops.last().copied()
+            }
+            None => stops.first().copied(),
+        }
+    }
+
+    const fn same_architecture(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Arm(left), Self::Arm(right)) => {
+                left.part.is_aarch64() == right.part.is_aarch64()
+            }
+            (Self::Arm(_), _) | (_, Self::Arm(_)) => false,
+            _ => true,
+        }
+    }
+
+    /// Whether the profile describes code in this instruction set.
+    pub const fn applies_to(self, mode: DecodeMode) -> bool {
+        match self {
+            Self::Arm(core) if core.part.is_aarch64() => matches!(mode, DecodeMode::Aarch64),
+            Self::Arm(_) => matches!(mode, DecodeMode::Arm | DecodeMode::Thumb),
+            _ => mode.is_x86(),
+        }
+    }
 }
 
 impl fmt::Display for CpuProfile {
@@ -35,6 +98,7 @@ impl fmt::Display for CpuProfile {
             Self::AmdX87 => f.write_str("amd-x87"),
             Self::Amd(signature) => write!(f, "amd-{signature}"),
             Self::X86Strict => f.write_str("x86-strict"),
+            Self::Arm(core) => write!(f, "{core}"),
         }
     }
 }
@@ -50,7 +114,7 @@ impl FromStr for CpuProfile {
             "x86-strict" => Ok(Self::X86Strict),
             _ => match value.strip_prefix("amd-") {
                 Some(identity) => identity.parse().map(Self::Amd),
-                None => Err(Self::EXPECTED),
+                None => value.parse().map(Self::Arm),
             },
         }
     }
@@ -171,6 +235,118 @@ impl FromStr for AmdSignature {
     }
 }
 
+/// Arm cores with cataloged findings. The MIDR part numbers come from each
+/// core's Technical Reference Manual; see docs/cpu-encodings.md.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ArmPart {
+    CortexA9,
+    CortexA53,
+    CortexA710,
+}
+
+impl ArmPart {
+    const ALL: [Self; 3] = [Self::CortexA9, Self::CortexA53, Self::CortexA710];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::CortexA9 => "cortex-a9",
+            Self::CortexA53 => "cortex-a53",
+            Self::CortexA710 => "cortex-a710",
+        }
+    }
+
+    /// Short name for narrow captions.
+    pub const fn short_name(self) -> &'static str {
+        match self {
+            Self::CortexA9 => "A9",
+            Self::CortexA53 => "A53",
+            Self::CortexA710 => "A710",
+        }
+    }
+
+    /// Cortex-A53 and Cortex-A710 run A64 code; Cortex-A9 runs A32 and T32.
+    pub const fn is_aarch64(self) -> bool {
+        !matches!(self, Self::CortexA9)
+    }
+
+    /// MIDR PartNum with implementer 0x41 (Arm).
+    pub const fn part_number(self) -> u16 {
+        match self {
+            Self::CortexA9 => 0xC09,
+            Self::CortexA53 => 0xD03,
+            Self::CortexA710 => 0xD47,
+        }
+    }
+}
+
+/// An Arm core revision `rNpM`: MIDR Variant N and Revision M.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct ArmCore {
+    pub part: ArmPart,
+    pub variant: u8,
+    pub revision: u8,
+}
+
+impl ArmCore {
+    pub const fn new(part: ArmPart, variant: u8, revision: u8) -> Self {
+        Self {
+            part,
+            variant,
+            revision,
+        }
+    }
+}
+
+impl fmt::Display for ArmCore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}-r{}p{}",
+            self.part.name(),
+            self.variant,
+            self.revision
+        )
+    }
+}
+
+impl FromStr for ArmCore {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        // Both MIDR fields are four bits wide and written in decimal.
+        fn field(text: &str) -> Option<u8> {
+            let valid = !text.is_empty()
+                && text.len() <= 2
+                && text.bytes().all(|b| b.is_ascii_digit())
+                && (text.len() == 1 || !text.starts_with('0'));
+            valid
+                .then(|| text.parse().ok())
+                .flatten()
+                .filter(|value| *value <= 15)
+        }
+        for part in ArmPart::ALL {
+            let Some(rest) = value
+                .strip_prefix(part.name())
+                .and_then(|rest| rest.strip_prefix("-r"))
+            else {
+                continue;
+            };
+            let Some((variant, revision)) = rest.split_once('p') else {
+                break;
+            };
+            if let (Some(variant), Some(revision)) = (field(variant), field(revision)) {
+                return Ok(Self {
+                    part,
+                    variant,
+                    revision,
+                });
+            }
+            break;
+        }
+        Err(CpuProfile::EXPECTED)
+    }
+}
+
 /// A catalog entry and its display text. Never part of editable assembly.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CpuNote {
@@ -245,6 +421,11 @@ mod tests {
             "amd-830f10",
             "amd-58c",
             "x86-strict",
+            "cortex-a9-r2p0",
+            "cortex-a9-r3p0",
+            "cortex-a53-r0p4",
+            "cortex-a710-r2p1",
+            "cortex-a710-r15p15",
         ] {
             assert_eq!(text.parse::<CpuProfile>().unwrap().to_string(), text);
         }
@@ -269,8 +450,90 @@ mod tests {
             "amd-f17-m01-s2-x",
             "intel-800f12",
             "AMD-x87",
+            "cortex-a9",
+            "cortex-a9-r2",
+            "cortex-a9-r16p0",
+            "cortex-a9-r01p0",
+            "cortex-a9-r2p0x",
+            "cortex-a7-r0p0",
+            "cortex-a53-rap0",
         ] {
             assert!(text.parse::<CpuProfile>().is_err(), "{text}");
         }
+    }
+}
+
+#[cfg(test)]
+mod arm_tests {
+    use super::*;
+
+    #[test]
+    fn arm_cores_apply_only_to_their_instruction_sets() {
+        let a9: CpuProfile = "cortex-a9-r2p0".parse().unwrap();
+        let a53: CpuProfile = "cortex-a53-r0p4".parse().unwrap();
+        let amd: CpuProfile = "amd-x87".parse().unwrap();
+        for mode in [
+            DecodeMode::X86_16,
+            DecodeMode::X86_32,
+            DecodeMode::X86_64,
+            DecodeMode::Arm,
+            DecodeMode::Thumb,
+            DecodeMode::Aarch64,
+            DecodeMode::Nes2a03,
+        ] {
+            assert_eq!(
+                a9.applies_to(mode),
+                matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+            );
+            assert_eq!(a53.applies_to(mode), mode == DecodeMode::Aarch64);
+            assert_eq!(amd.applies_to(mode), mode.is_x86());
+        }
+        let CpuProfile::Arm(core) = a53 else { panic!() };
+        let picker = |current: Option<&str>, mode| {
+            CpuProfile::next_for(current.map(|text| text.parse().unwrap()), mode)
+                .map(|profile| profile.to_string())
+        };
+        let a64 = Some(DecodeMode::Aarch64);
+        assert_eq!(picker(None, a64).as_deref(), Some("cortex-a53-r0p4"));
+        assert_eq!(
+            picker(Some("cortex-a53-r0p4"), a64).as_deref(),
+            Some("cortex-a710-r2p0")
+        );
+        assert_eq!(picker(Some("cortex-a710-r2p1"), a64), None);
+        // A revision from --cpu moves on; an x86 profile starts the A64 list.
+        assert_eq!(
+            picker(Some("cortex-a53-r0p1"), a64).as_deref(),
+            Some("cortex-a710-r2p1")
+        );
+        assert_eq!(
+            picker(Some("amd-x87"), a64).as_deref(),
+            Some("cortex-a53-r0p4")
+        );
+        assert_eq!(
+            picker(Some("cortex-a9-r2p0"), a64).as_deref(),
+            Some("cortex-a53-r0p4")
+        );
+        let thumb = Some(DecodeMode::Thumb);
+        assert_eq!(picker(None, thumb).as_deref(), Some("cortex-a9-r2p0"));
+        assert_eq!(picker(Some("cortex-a9-r3p0"), thumb), None);
+        assert_eq!(
+            picker(Some("cortex-a53-r0p4"), thumb).as_deref(),
+            Some("cortex-a9-r2p0")
+        );
+        for mode in [None, Some(DecodeMode::X86_32), Some(DecodeMode::Nes2a03)] {
+            assert_eq!(picker(None, mode).as_deref(), Some("intel-x87"));
+            assert_eq!(
+                picker(Some("amd-830f10"), mode).as_deref(),
+                Some("x86-strict")
+            );
+            assert_eq!(
+                picker(Some("cortex-a9-r2p0"), mode).as_deref(),
+                Some("intel-x87")
+            );
+        }
+        assert_eq!(
+            (core.part.part_number(), core.variant, core.revision),
+            (0xD03, 0, 4)
+        );
     }
 }

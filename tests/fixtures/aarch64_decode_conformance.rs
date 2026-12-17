@@ -17,6 +17,7 @@ pub fn check_elf_mapping_symbols() -> usize {
         + elf_mappings::check_mapping_changes()
         + elf_mappings::check_bounded_preparation()
         + elf_mappings::check_bounded_compressed_preparation()
+        + elf_mappings::check_cpu_notes()
 }
 
 pub fn check_elf_mapping_instruction_search() -> usize {

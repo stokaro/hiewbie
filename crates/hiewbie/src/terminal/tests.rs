@@ -8773,7 +8773,7 @@ fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
     assert!(before.contains("fxch4"));
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('c'));
-    assert!(screen(&mut app, 80, 25).contains("C x86 CPU: intel-x87"));
+    assert!(screen(&mut app, 80, 25).contains("C CPU: intel-x87"));
     key(&mut app, KeyCode::Enter);
     let wide = screen(&mut app, 80, 25);
     assert!(wide.contains("CPU intel-x87"), "{wide}");
@@ -8801,10 +8801,7 @@ fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
         control(&mut app, KeyCode::Char('a'));
         key(&mut app, KeyCode::Char('c'));
         let picker = screen(&mut app, 80, 25);
-        assert!(
-            picker.contains(&format!("C x86 CPU: {profile}")),
-            "{picker}"
-        );
+        assert!(picker.contains(&format!("C CPU: {profile}")), "{picker}");
         key(&mut app, KeyCode::Enter);
         app.dispatch(Command::Goto(FileOffset::new(0)));
         let rows = screen(&mut app, 80, 25);
@@ -8814,6 +8811,80 @@ fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Enter);
+    assert_eq!(screen(&mut app, 80, 25), before);
+    assert_eq!(bytes(&mut app), original);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn arm_core_notes_follow_the_selected_architecture_on_resize() {
+    // AArch64 NOP, PACIASP, BTI C and TSB CSYNC.
+    let original = [
+        0x1f, 0x20, 0x03, 0xd5, 0x3f, 0x23, 0x03, 0xd5, 0x5f, 0x24, 0x03, 0xd5, 0x5f, 0x22, 0x03,
+        0xd5,
+    ];
+    let mut app = ui(&original);
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('6'));
+    key(&mut app, KeyCode::Enter);
+    let before = screen(&mut app, 80, 25);
+    assert!(
+        before.contains("paciasp") && !before.contains(" ; NOP"),
+        "{before}"
+    );
+    for (profile, caption, pauth, risk) in [
+        ("cortex-a53-r0p4", "CPU A53 r0p4", true, false),
+        ("cortex-a710-r2p0", "CPU A710 r2p0", false, true),
+        ("cortex-a710-r2p1", "CPU A710 r2p1", false, false),
+    ] {
+        // Enter applies the selected row, so keep AArch64 selected.
+        control(&mut app, KeyCode::Char('a'));
+        key(&mut app, KeyCode::Char('6'));
+        key(&mut app, KeyCode::Char('c'));
+        let picker = screen(&mut app, 80, 25);
+        assert!(picker.contains(&format!("C CPU: {profile}")), "{picker}");
+        key(&mut app, KeyCode::Enter);
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        let rows = screen(&mut app, 80, 25);
+        assert!(rows.contains(caption), "{rows}");
+        assert_eq!(
+            rows.contains("paciasp ; NOP without PAuth"),
+            pauth,
+            "{rows}"
+        );
+        assert_eq!(rows.contains("bti c ; NOP without BTI"), pauth, "{rows}");
+        assert_eq!(rows.contains("tsb csync ; TSB trace risk"), risk, "{rows}");
+        if pauth {
+            let small = screen(&mut app, 42, 10);
+            assert!(
+                small.contains("3F2303D5") && small.contains("paciasp"),
+                "{small}"
+            );
+            assert!(!small.contains(" ; NOP"), "{small}");
+            assert_eq!(screen(&mut app, 80, 25), rows);
+        }
+    }
+    // The Thumb row starts the Cortex-A9 stops. C applies at once, and a
+    // Cortex-A9 profile adds nothing to A64 rows.
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('5'));
+    key(&mut app, KeyCode::Char('c'));
+    assert!(screen(&mut app, 80, 25).contains("C CPU: cortex-a9-r2p0"));
+    key(&mut app, KeyCode::Esc);
+    let a64 = screen(&mut app, 80, 25);
+    assert!(a64.contains("A64 ") && a64.contains("│hiewbie "), "{a64}");
+    assert!(a64.contains("paciasp") && !a64.contains(" ; "), "{a64}");
+    // The AArch64 row restarts its own list and then turns notes off.
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('6'));
+    key(&mut app, KeyCode::Char('c'));
+    assert!(screen(&mut app, 80, 25).contains("C CPU: cortex-a53-r0p4"));
+    for _ in 0..3 {
+        key(&mut app, KeyCode::Char('c'));
+    }
+    assert!(screen(&mut app, 80, 25).contains("C CPU: off"));
+    key(&mut app, KeyCode::Enter);
+    app.dispatch(Command::Goto(FileOffset::new(0)));
     assert_eq!(screen(&mut app, 80, 25), before);
     assert_eq!(bytes(&mut app), original);
     assert!(!app.editor.document().is_dirty());

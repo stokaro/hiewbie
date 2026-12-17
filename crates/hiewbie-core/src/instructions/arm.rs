@@ -4,8 +4,9 @@ use yaxpeax_arch::{Decoder, LengthedInstruction, U8Reader};
 use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
-    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, TextBuffer, fallback, fallback_span, fallback_with_reason, instruction,
+    AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
+    DecodedInstruction, InstructionProfile, TextBuffer, fallback, fallback_span,
+    fallback_with_reason, instruction,
 };
 use crate::formats::{Endian, VirtualAddress};
 
@@ -50,6 +51,7 @@ mod arm_literal;
 mod arm_neon;
 mod armv6_media;
 mod armv6_system;
+mod catalog;
 mod coprocessor;
 mod revision;
 mod thumb_dual;
@@ -96,8 +98,12 @@ pub(super) fn decode_arm(
     mode: DecodeMode,
     endian: Endian,
     revision: Option<ArmRevision>,
+    cpu: Option<CpuProfile>,
 ) -> DecodedInstruction {
-    decode_arm_inner(bytes, address, mode, endian, revision, None, true)
+    let mut row = decode_arm_inner(bytes, address, mode, endian, revision, None, true);
+    // Without IT context a Thumb row is not known to be conditional.
+    catalog::qualify_arm32(&mut row, cpu, mode == DecodeMode::Thumb, endian, false);
+    row
 }
 
 pub(crate) fn decode_thumb_with_it(
@@ -105,9 +111,13 @@ pub(crate) fn decode_thumb_with_it(
     address: VirtualAddress,
     endian: Endian,
     revision: Option<ArmRevision>,
+    cpu: Option<CpuProfile>,
     state: &mut Option<ThumbItState>,
 ) -> DecodedInstruction {
-    let decoded = decode_arm_inner(
+    let conditional = state
+        .filter(|state| state.active())
+        .is_some_and(|state| state.condition() != armv7::ConditionCode::AL);
+    let mut decoded = decode_arm_inner(
         bytes,
         address,
         DecodeMode::Thumb,
@@ -119,6 +129,7 @@ pub(crate) fn decode_thumb_with_it(
     if decoded.status != DecodeStatus::Decoded {
         *state = None;
     }
+    catalog::qualify_arm32(&mut decoded, cpu, true, endian, conditional);
     decoded
 }
 
@@ -516,7 +527,7 @@ fn decode_arm_inner(
         {
             return revision_rejected(&bytes[..length], address, revision);
         }
-        revision::normalize_thumb_hint(revision, &mut decoded);
+        revision::normalize_hint(revision, &mut decoded);
     }
     if let Some(word) = a32_word {
         armv6_system::normalize_a32(&mut decoded, word);
@@ -1062,8 +1073,14 @@ fn apply_thumb_it(
     Ok(())
 }
 
-pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {
-    decode_aarch64_inner(bytes, address, true)
+pub(super) fn decode_aarch64(
+    bytes: &[u8],
+    address: VirtualAddress,
+    cpu: Option<CpuProfile>,
+) -> DecodedInstruction {
+    let mut row = decode_aarch64_inner(bytes, address, true);
+    catalog::qualify_a64(&mut row, cpu);
+    row
 }
 
 fn decode_aarch64_inner(

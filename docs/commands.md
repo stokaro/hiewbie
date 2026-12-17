@@ -64,7 +64,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
-| `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode. Use `null` to restore the backend default. |
+| `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode, or an Arm core revision such as `cortex-a9-r2p0` for ARM and Thumb or `cortex-a53-r0p4` and `cortex-a710-r2p1` for AArch64. Use `null` to restore the backend default. |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
 | `view.open-display-base` | None | Request the Base prompt in Hex or Code view |
 | `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
@@ -2417,12 +2417,16 @@ interpretation, and V opens the raw base field. Enter applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
 can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code.
-C immediately cycles the [x86 CPU profile](cpu-encodings.md) through
+C immediately cycles the [CPU profile](cpu-encodings.md) for the highlighted
+architecture, or for the code at the cursor on Auto. For x86 the stops are
 Intel x87 compatibility, Intel signature 90672, the AMD opcode map, AMD
-signature 800F12, strict reserved encodings and off. Esc closes the picker
+signature 800F12, strict reserved encodings and off. For ARM and Thumb they
+are Cortex-A9 r2p0, r3p0 and off, and for AArch64 Cortex-A53 r0p4,
+Cortex-A710 r2p0, r2p1 and off. Esc closes the picker
 without applying the highlighted architecture. Use `--cpu intel-x87`,
 `--cpu intel-90672`, `--cpu amd-x87`, `--cpu amd-SIGNATURE` (for example
-`amd-800f12` or `amd-f17-m01-s2`) or `--cpu x86-strict` at startup.
+`amd-800f12` or `amd-f17-m01-s2`), `--cpu x86-strict` or an Arm core such as
+`--cpu cortex-a53-r0p4` at startup.
 CPU comments follow operands, immediate comments, symbols and navigation.
 The native viewport omits a note that would only fit in part.
 F1 or Ctrl+G opens Help in the decoder picker and the raw base field.

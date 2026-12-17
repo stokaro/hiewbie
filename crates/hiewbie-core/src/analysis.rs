@@ -343,7 +343,7 @@ impl Analysis {
     }
 
     fn cpu_for(&self, mode: DecodeMode) -> Option<CpuProfile> {
-        self.interpretation.cpu.filter(|_| mode.is_x86())
+        self.interpretation.cpu.filter(|cpu| cpu.applies_to(mode))
     }
 
     fn arm_revision_for(&self, mode: DecodeMode) -> Option<ArmRevision> {
@@ -2398,6 +2398,7 @@ impl Analysis {
                     address,
                     context.endian,
                     profile.arm_revision,
+                    profile.cpu,
                     &mut thumb_state,
                 )
             } else if let Some(instruction) =
