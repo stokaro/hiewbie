@@ -1173,7 +1173,7 @@ fn renamed_artifacts_keep_grants_but_changed_metadata_requires_a_new_decision() 
 }
 
 #[test]
-fn the_chip8_listing_runs_headless_and_its_decoder_is_not_a_headless_architecture() {
+fn the_chip8_listing_runs_headless_and_its_decoder_needs_a_contribution() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let program = [
@@ -1206,7 +1206,8 @@ fn the_chip8_listing_runs_headless_and_its_decoder_is_not_a_headless_architectur
     assert_eq!(rows.len(), 9, "{json}");
     assert_eq!(json["view"][1]["target"]["offset"], "2");
 
-    // Code needs the editor's loaded extension; the command line says so.
+    // Without --contribution, the decoder needs the editor's loaded
+    // extension; the command line names both ways.
     let error = refusal(&invoke(
         root,
         &["--disassemble", "--arch", "chip8-decoder.chip8", "demo.ch8"],
@@ -1215,6 +1216,7 @@ fn the_chip8_listing_runs_headless_and_its_decoder_is_not_a_headless_architectur
         error.contains("--arch chip8-decoder.chip8 is the decoder of an extension"),
         "{error}"
     );
+    assert!(error.contains("--contribution decoder:chip8"), "{error}");
 }
 
 /// The BNK1 cartridge of the banked-map README: a fixed bank, two
@@ -1329,7 +1331,7 @@ fn the_header_fields_command_runs_headless_and_changes_nothing() {
         "{json}"
     );
     assert_eq!(json["view"][3]["target"]["offset"], "8");
-    // The command reads the document; the pages and their edits need F8.
+    // The command reads the document; the pages are a contribution.
     assert_eq!(fs::read(root.join("demo.hdf")).unwrap(), file);
 
     fs::write(root.join("other.bin"), b"plain bytes").unwrap();
@@ -1391,7 +1393,7 @@ fn the_tiles_command_runs_headless_and_changes_nothing() {
         "{json}"
     );
     assert_eq!(json["view"][3]["target"]["offset"], "32");
-    // The command reads the document; the grid and its edits need the view.
+    // The command reads the document; the grid is a contribution.
     assert_eq!(fs::read(root.join("demo.pxt")).unwrap(), file);
 
     fs::write(root.join("other.bin"), b"plain bytes").unwrap();
@@ -1400,4 +1402,647 @@ fn the_tiles_command_runs_headless_and_changes_nothing() {
         &["--run-extension", plugin, "--json", "other.bin"],
     ));
     assert_eq!(json["message"], "Not a PXT1 file", "{json}");
+}
+
+/// The CHIP-8 program of the chip8-decoder README.
+const CHIP8_PROGRAM: [u8; 17] = [
+    0x00, 0xe0, 0xa2, 0x0c, 0x60, 0x0c, 0x61, 0x08, 0xd0, 0x15, 0x12, 0x0a, 0xf0, 0x90, 0x90, 0x90,
+    0xf0,
+];
+
+fn texts(rows: &Value, key: &str) -> Vec<String> {
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row[key].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_chip8_decoder_runs_headless_as_a_contribution() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("demo.ch8"), CHIP8_PROGRAM).unwrap();
+    let plugin = example("chip8-decoder");
+    let plugin = plugin.to_str().unwrap();
+    let decode = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution"];
+        arguments.extend(options);
+        arguments.push("demo.ch8");
+        invoke(root, &arguments)
+    };
+
+    // The raw base gives the addresses, as in Code.
+    let json = report(&decode(&["decoder", "--base", "200", "--json"]));
+    assert_eq!(json["schema_version"], 2, "{json}");
+    assert_eq!(json["contribution"]["point"], "decoder");
+    assert_eq!(json["contribution"]["version"], 1);
+    assert_eq!(json["contribution"]["name"], "chip8-decoder.chip8");
+    assert_eq!(json["profile"], Value::Null);
+    let instructions = &json["instructions"];
+    assert_eq!(
+        texts(instructions, "text"),
+        [
+            "CLS",
+            "LD I, #20C",
+            "LD V0, #0C",
+            "LD V1, #08",
+            "DRW V0, V1, #5",
+            "JP #20A",
+            "",
+            "SNE V0, V9",
+            "",
+        ],
+        "{json}"
+    );
+    assert_eq!(
+        texts(instructions, "status"),
+        [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "unknown",
+            "ok",
+            "truncated"
+        ]
+    );
+    assert_eq!(instructions[0]["offset"], "0");
+    assert_eq!(instructions[0]["address"], "512");
+    assert_eq!(instructions[0]["bytes"], "00E0");
+    assert_eq!(
+        instructions[1]["operands"],
+        json!([
+            {"start": 0, "end": 2, "role": "mnemonic"},
+            {"start": 3, "end": 4, "role": "register"},
+            {"start": 6, "end": 10, "role": "address"},
+        ])
+    );
+    assert_eq!(
+        instructions[5]["targets"],
+        json!([{"kind": "jump", "address": "522"}])
+    );
+    assert_eq!(instructions[8]["length"], 1);
+    assert_eq!(json["end"], "file");
+
+    // --address alone goes there; with a position it names that position.
+    let text = decode(&[
+        "decoder:chip8",
+        "--base",
+        "200",
+        "--address",
+        "20A",
+        "--count",
+        "1",
+    ]);
+    assert!(text.status.success(), "{text:?}");
+    assert_eq!(
+        String::from_utf8(text.stdout).unwrap(),
+        "Extension: CHIP-8 decoder 1.0.0 (chip8-decoder)\n\
+         Decoder: CHIP-8 (chip8-decoder.chip8), 12-bit addresses\n\
+         Profile: the decoder's default\n\
+         FO 000000000000000A 20A  120A  JP #20A  -> jump 20A\n\
+         End: the count of instructions\n"
+    );
+    let json = report(&decode(&[
+        "decoder",
+        "--offset",
+        "2",
+        "--address",
+        "300",
+        "--count",
+        "2",
+        "--cpu",
+        "chip8-decoder.chip8.schip",
+        "--arch",
+        "chip8-decoder.chip8",
+        "--json",
+    ]));
+    assert_eq!(json["profile"], "chip8-decoder.chip8.schip", "{json}");
+    assert_eq!(texts(&json["instructions"], "address"), ["768", "770"]);
+    assert_eq!(json["instructions"][0]["offset"], "2");
+    assert_eq!(json["end"], "count");
+
+    // The address space ends at FFF.
+    let json = report(&decode(&[
+        "decoder",
+        "--offset",
+        "0",
+        "--address",
+        "FFC",
+        "--json",
+    ]));
+    assert_eq!(texts(&json["instructions"], "address"), ["4092", "4094"]);
+    assert_eq!(json["end"], "address_space");
+
+    for (options, expected) in [
+        (
+            &["decoder", "--cpu", "chip8-decoder.chip8.xo"][..],
+            "is not a profile of chip8-decoder.chip8; its profiles are \
+             chip8-decoder.chip8.cosmac-vip, chip8-decoder.chip8.schip",
+        ),
+        (
+            &["decoder:z80"],
+            "has no decoder z80; its decoders are chip8",
+        ),
+        (
+            &["decoder", "--arch", "other.chip8"],
+            "names a decoder of other, not of chip8-decoder",
+        ),
+        (
+            &["decoder", "--arch", "x86-32"],
+            "takes the --arch of an extension's decoder",
+        ),
+        (
+            &["decoder", "--offset", "0", "--address", "1000"],
+            "does not fit the 12-bit addresses of CHIP-8",
+        ),
+        (&["decoder", "--bank", "0:1"], "has none"),
+        (
+            &["decoder", "--count", "0"],
+            "--count requires a decimal count",
+        ),
+        (
+            &["decoder", "--count", "1025"],
+            "--count requires a decimal count",
+        ),
+        (
+            &["decoder", "--extension-block", "0:2"],
+            "does not take --extension-block",
+        ),
+        (&["address-map"], "does not contribute address-map"),
+        (&["pixels"], "does not contribute pixels"),
+    ] {
+        let error = refusal(&decode(options));
+        assert!(error.contains(expected), "{options:?}: {error}");
+    }
+    let error = refusal(&invoke(
+        root,
+        &["--arch", "chip8-decoder.chip8", "demo.ch8"],
+    ));
+    assert!(error.contains("--contribution decoder:chip8"), "{error}");
+    assert_eq!(fs::read(root.join("demo.ch8")).unwrap(), CHIP8_PROGRAM);
+
+    // A reply that the host refuses stops the command with nothing printed.
+    let manifest = fs::read_to_string(example("chip8-decoder").with_extension("manifest"))
+        .unwrap()
+        .replace("decoder=chip8:CHIP-8:2:2:12", "decoder=chip8:CHIP-8:1:1:12");
+    let artifact = repack(&manifest, &fs::read(example("chip8-decoder")).unwrap());
+    fs::write(root.join("short.hxe"), artifact).unwrap();
+    let error = refusal(&invoke(
+        root,
+        &[
+            "--run-extension",
+            "short.hxe",
+            "--contribution",
+            "decoder",
+            "demo.ch8",
+        ],
+    ));
+    assert!(
+        error.starts_with("hiewbie: the decoder chip8-decoder.chip8 stopped: "),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_banked_map_runs_headless_as_a_contribution() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let cartridge = banked_cartridge();
+    fs::write(root.join("demo.bnk"), &cartridge).unwrap();
+    let plugin = example("banked-map");
+    let plugin = plugin.to_str().unwrap();
+    let map = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution"];
+        arguments.extend(options);
+        arguments.push("demo.bnk");
+        invoke(root, &arguments)
+    };
+
+    let json = report(&map(&["address-map", "--json"]));
+    assert_eq!(json["contribution"]["point"], "address-map", "{json}");
+    assert_eq!(json["contribution"]["name"], "banked-map.cpu");
+    assert_eq!(json["address_bits"], 16);
+    let layout = &json["address_map"];
+    assert_eq!(
+        layout["ranges"],
+        json!([
+            {"start": "0", "end": "2047", "slot": null, "offset": null, "access": "rw"},
+            {"start": "32768", "end": "36863", "slot": 0, "offset": "4112", "access": "rx"},
+            {"start": "61440", "end": "65535", "slot": null, "offset": "16", "access": "rx"},
+        ]),
+        "{json}"
+    );
+    assert_eq!(
+        layout["mirrors"],
+        json!([{"start": "57344", "end": "61439", "of": "61440"}])
+    );
+    assert_eq!(
+        layout["slots"],
+        json!([{"slot": 0, "name": "Switchable", "banks": 2, "selected": null, "shown": 0}])
+    );
+    assert_eq!(texts(&layout["banks"], "offset"), ["4112", "8208"]);
+    assert_eq!(texts(&layout["vectors"], "name"), ["NMI", "RESET", "IRQ"]);
+    assert_eq!(layout["vectors"][1]["entry"], true);
+    assert!(layout.get("address").is_none());
+
+    // An address to its file offset, and a file offset to its address.
+    let json = report(&map(&[
+        "address-map",
+        "--address",
+        "E005",
+        "--offset",
+        "2010",
+        "--json",
+    ]));
+    let layout = &json["address_map"];
+    assert_eq!(
+        layout["address"],
+        json!({"address": "57349", "offset": "21"}),
+        "{json}"
+    );
+    assert_eq!(
+        layout["offset"],
+        json!({
+            "address": null,
+            "offset": "8208",
+            "reason": "Switchable bank 1 is not selected",
+        })
+    );
+    let json = report(&map(&[
+        "address-map",
+        "--bank",
+        "0:1",
+        "--address",
+        "100",
+        "--offset",
+        "2010",
+        "--json",
+    ]));
+    let layout = &json["address_map"];
+    assert_eq!(layout["slots"][0]["selected"], 1, "{json}");
+    assert_eq!(layout["slots"][0]["shown"], 1);
+    assert_eq!(layout["ranges"][1]["offset"], "8208");
+    assert_eq!(
+        layout["offset"],
+        json!({"address": "32768", "offset": "8208"})
+    );
+    assert_eq!(
+        layout["address"]["reason"],
+        "address 100 has no file bytes in the address map of BNK1 CPU (banked-map.cpu)"
+    );
+
+    let text = map(&["address-map:cpu", "--address", "4000"]);
+    assert!(text.status.success(), "{text:?}");
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(
+        text.starts_with(
+            "Extension: Banked cartridge map 1.0.0 (banked-map)\n\
+             Address space: BNK1 CPU (banked-map.cpu), 16-bit addresses\n\
+             Ranges (3):\n  0000-07FF  no file bytes  rw\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(
+            "Address 4000: address 4000 is not in the address map of BNK1 CPU (banked-map.cpu)\n"
+        ),
+        "{text}"
+    );
+
+    for (options, expected) in [
+        (
+            &["address-map", "--bank", "0:2"][..],
+            "--bank 0:2: slot 0 (Switchable) has banks 0 to 1",
+        ),
+        (&["address-map", "--bank", "1:0"], "--bank 1:0: "),
+        (
+            &["address-map", "--bank", "0:0", "--bank", "0:1"],
+            "selects slot 0 more than once",
+        ),
+        (
+            &["address-map:ram"],
+            "has no address space ram; its space is cpu",
+        ),
+        (&["address-map", "--count", "2"], "does not take --count"),
+        (&["address-map", "--entry"], "does not take --entry"),
+    ] {
+        let error = refusal(&map(options));
+        assert!(error.contains(expected), "{options:?}: {error}");
+    }
+    assert_eq!(fs::read(root.join("demo.bnk")).unwrap(), cartridge);
+
+    // A map that the host refuses stops the command.
+    fs::write(root.join("short.bnk"), &cartridge[..0x2000]).unwrap();
+    let error = refusal(&invoke(
+        root,
+        &[
+            "--run-extension",
+            plugin,
+            "--contribution",
+            "address-map",
+            "short.bnk",
+        ],
+    ));
+    assert!(
+        error.contains("the map of banked-map stopped for this document"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_header_fields_pages_run_headless_and_edit_only_a_copy() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let file = hdf1_file();
+    fs::write(root.join("demo.hdf"), &file).unwrap();
+    let plugin = example("header-fields");
+    let plugin = plugin.to_str().unwrap();
+    let pages = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution"];
+        arguments.extend(options);
+        arguments.push("demo.hdf");
+        invoke(root, &arguments)
+    };
+
+    // Page 0 and the pages its rows open, in row order.
+    let json = report(&pages(&["format-view", "--json"]));
+    assert_eq!(json["contribution"]["point"], "format-view", "{json}");
+    assert_eq!(json["contribution"]["name"], "header-fields");
+    let shown = json["pages"].as_array().unwrap();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|page| (page["page"].clone(), page["parent"].clone()))
+            .collect::<Vec<_>>(),
+        [
+            (json!(0), json!(null)),
+            (json!(1), json!(0)),
+            (json!(2), json!(0))
+        ]
+    );
+    assert_eq!(shown[0]["message"], "HDF1 header, version 1");
+    let rows = &shown[0]["rows"];
+    assert_eq!(rows[0]["text"], "Magic           HDF1");
+    assert_eq!(rows[0]["target"], json!({"offset": "0", "length": "4"}));
+    assert_eq!(rows[0]["field"], Value::Null);
+    assert_eq!(
+        rows[3]["field"],
+        json!({
+            "field": 2,
+            "offset": "6",
+            "length": "2",
+            "kind": "uint-be",
+            "name": "Load address",
+            "value": "8000",
+            "options": [],
+        })
+    );
+    assert_eq!(
+        rows[5]["field"]["options"][3],
+        json!({"value": "3", "label": "Europe"})
+    );
+    assert_eq!(rows[8]["text"], "Flag bits");
+    assert_eq!(rows[8]["page"], 1);
+    assert_eq!(shown[2]["message"], "Checksum 02D1 correct");
+
+    let text = pages(&["format-view:1"]);
+    assert!(text.status.success(), "{text:?}");
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(
+        text.starts_with(
+            "Extension: HDF1 header 1.0.0 (header-fields)\n\
+             Format view: HDF1 header (header-fields)\n\
+             Page 1:\n  Message: Flags 00000101\n"
+        ),
+        "{text}"
+    );
+
+    // A value for a field gives the module's proposal, not applied.
+    let json = report(&pages(&[
+        "format-view",
+        "--extension-field",
+        "3=1234",
+        "--json",
+    ]));
+    let edit = &json["field_edit"];
+    assert_eq!(edit["field"], 3, "{json}");
+    assert_eq!(edit["message"], "Title changed; the checksum follows it");
+    assert_eq!(
+        edit["proposed_edit"],
+        json!({
+            "offset": "8",
+            "length": "23",
+            "changed_bytes": 5,
+            "changed_ranges": 2,
+            "length_change": "0",
+            "approval": "required",
+            "copied": false,
+        })
+    );
+    assert_eq!(json["pages"].as_array().unwrap().len(), 1);
+    // The copy needs the saved Always decision and leaves the input as it was.
+    let copy = [
+        "format-view",
+        "--extension-field",
+        "3=1234",
+        "--extension-copy",
+        "copy.hdf",
+    ];
+    let error = refusal(&pages(&copy));
+    assert!(error.contains("approval required"), "{error}");
+    assert!(!root.join("copy.hdf").exists());
+    let sha256 = artifact_hash(&example("header-fields"));
+    decide(root, "header-fields", &sha256, "allow");
+    let json = report(&pages(&[&copy[..], &["--json"]].concat()));
+    assert_eq!(
+        json["field_edit"]["proposed_edit"]["copied"], true,
+        "{json}"
+    );
+    assert_eq!(json["field_edit"]["proposed_edit"]["approval"], "allowed");
+    let copied = fs::read(root.join("copy.hdf")).unwrap();
+    assert_eq!(&copied[8..12], b"1234");
+    assert_eq!(&copied[30..32], [0x76, 0x02]);
+    assert_eq!(copied.len(), file.len());
+    assert_eq!(fs::read(root.join("demo.hdf")).unwrap(), file);
+    // An existing file is never replaced.
+    let error = refusal(&pages(&copy));
+    assert!(error.contains("already exists"), "{error}");
+    assert_eq!(fs::read(root.join("copy.hdf")).unwrap(), copied);
+
+    for (options, expected) in [
+        (
+            &["format-view", "--extension-field", "2=12345"][..],
+            "--extension-field 2: Load address takes at most FFFF in 2 bytes",
+        ),
+        (
+            &["format-view:1", "--extension-field", "2=1"],
+            "page 1 of HDF1 header has no field 2",
+        ),
+        (
+            &["format-view", "--extension-field", "x=1"],
+            "decimal field number",
+        ),
+        (
+            &["format-view", "--extension-copy", "x.hdf"],
+            "needs --extension-field",
+        ),
+        (&["format-view:01"], "decimal page from 0 to 65535"),
+        (
+            &["format-view", "--address", "1"],
+            "does not take --address",
+        ),
+        (&["decoder"], "does not contribute decoder"),
+    ] {
+        let error = refusal(&pages(options));
+        assert!(error.contains(expected), "{options:?}: {error}");
+    }
+    assert_eq!(fs::read(root.join("demo.hdf")).unwrap(), file);
+}
+
+#[test]
+fn the_tile_pixels_grid_runs_headless_as_a_contribution() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let file = pxt1_file();
+    fs::write(root.join("demo.pxt"), &file).unwrap();
+    let plugin = example("tile-pixels");
+    let plugin = plugin.to_str().unwrap();
+    let grid = |options: &[&str], name: &str| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution"];
+        arguments.extend(options);
+        arguments.push(name);
+        invoke(root, &arguments)
+    };
+
+    let json = report(&grid(&["pixels:grid", "--json"], "demo.pxt"));
+    assert_eq!(json["contribution"]["point"], "pixels", "{json}");
+    assert_eq!(json["contribution"]["name"], "tile-pixels.grid");
+    let pixels = &json["pixels"];
+    assert_eq!(
+        (pixels["width"].clone(), pixels["height"].clone()),
+        (json!(32), json!(18))
+    );
+    assert_eq!(pixels["message"], "PXT1: 3 1-bit and 4 2-bit tiles");
+    assert_eq!(pixels["palette"][4], json!({"index": 4, "color": "5a5a5a"}));
+    let rows = pixels["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 18);
+    assert_eq!(rows[0], "00333300000000000003300044444444");
+    assert_eq!(rows[17], "00112233001111001111111130303030");
+    assert_eq!(pixels["cells"].as_array().unwrap().len(), 7);
+    assert_eq!(
+        pixels["cells"][3],
+        json!({"x": 0, "y": 10, "width": 8, "height": 8, "offset": "32", "length": "16"})
+    );
+
+    let text = grid(&["pixels"], "demo.pxt");
+    assert!(text.status.success(), "{text:?}");
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(
+        text.starts_with(
+            "Extension: PXT1 tiles 1.0.0 (tile-pixels)\n\
+             Pixel view: PXT1 tiles (tile-pixels.grid), 32 x 18 cells\n\
+             Message: PXT1: 3 1-bit and 4 2-bit tiles\n\
+             Palette: 0=0f380f 1=306230 2=8bac0f 3=9bbc0f 4=5a5a5a\n\
+             Rows (18):\n  00333300000000000003300044444444\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("  24,10 8x8 FO 0000000000000050+10\n"),
+        "{text}"
+    );
+
+    fs::write(root.join("other.bin"), b"plain bytes").unwrap();
+    let json = report(&grid(&["pixels", "--json"], "other.bin"));
+    assert_eq!(json["pixels"]["width"], 0, "{json}");
+    assert_eq!(json["pixels"]["message"], "Not a PXT1 file");
+
+    for (options, expected) in [
+        (
+            &["pixels:tiles"][..],
+            "has no pixel view tiles; its pixel views are grid",
+        ),
+        (
+            &["pixels", "--extension-copy", "x.pxt"],
+            "does not take --extension-copy",
+        ),
+        (
+            &["pixels", "--extension-field", "0=1"],
+            "does not take --extension-field",
+        ),
+    ] {
+        let error = refusal(&grid(options, "demo.pxt"));
+        assert!(error.contains(expected), "{options:?}: {error}");
+    }
+    assert_eq!(fs::read(root.join("demo.pxt")).unwrap(), file);
+}
+
+/// A module whose `hiewbie_analyze`, `hiewbie_update`, `hiewbie_decode`,
+/// `hiewbie_map` and `hiewbie_page` run `unreachable`, encoded by the
+/// `Guest` builder of the hiewbie-plugin tests.
+const TRAPPING_MODULE: &str = "0061736d0100000001520e6000017f60017f017f60000060027f7f017f6000017e\
+60037e7f7f017f60027f7f0060037f7f7f017f60047e7e7f7f0060047f7e7f7f017f60017f017e60057f7e7f7f7f017f\
+60017e017f60027e7f017f02100107686965776269650472656164000503090800010100010b0c0d050401010102078a\
+0109066d656d6f727902000b686965776269655f61626900010d686965776269655f696e70757400020f686965776269\
+655f616e616c797a6500030e686965776269655f6f757470757400040e686965776269655f75706461746500050e6869\
+65776269655f6465636f646500060b686965776269655f6d617000070c686965776269655f7061676500080a26080400\
+41020b0600418080020b0300000b040041000b0300000b0300000b0300000b0300000b";
+
+#[test]
+fn a_contribution_that_fails_prints_nothing_and_changes_no_byte() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let module: Vec<u8> = (0..TRAPPING_MODULE.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&TRAPPING_MODULE[at..at + 2], 16).unwrap())
+        .collect();
+    let manifest = "hiewbie-extension 4\nkind=plugin\nid=trapping\nname=Trapping\nversion=1\n\
+         input=document\ncontributes=decoder@1\ncontributes=address-map@1\n\
+         contributes=format-view@1\ncontributes=pixels@1\ndecoder=one:One:1:1:8\n\
+         address-space=cpu:CPU:8\ncommand=show:-:Show:Show the grid\nplacement=show:index\n\
+         applies=show:document,idle\nview=grid:show:Grid:pixels\nsubscribe=grid:revision\n";
+    fs::write(
+        root.join("trapping.hxe"),
+        pack(manifest, Some(&module)).unwrap(),
+    )
+    .unwrap();
+    fs::write(root.join("a.bin"), CHIP8_PROGRAM).unwrap();
+    for (point, expected) in [
+        ("decoder", "the decoder trapping.one stopped: "),
+        (
+            "address-map",
+            "the map of trapping stopped for this document: ",
+        ),
+        ("format-view", "the format view of trapping stopped: "),
+        ("pixels", "the pixel view trapping.grid stopped: "),
+    ] {
+        let output = invoke(
+            root,
+            &[
+                "--run-extension",
+                "trapping.hxe",
+                "--contribution",
+                point,
+                "--json",
+                "a.bin",
+            ],
+        );
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let error = refusal(&output);
+        assert!(
+            error.starts_with(&format!("hiewbie: {expected}")),
+            "{error}"
+        );
+        assert!(error.contains("trap"), "{error}");
+    }
+    assert_eq!(fs::read(root.join("a.bin")).unwrap(), CHIP8_PROGRAM);
+    let names: Vec<_> = fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names.len(), 2, "{names:?}");
 }

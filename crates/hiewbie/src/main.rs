@@ -36,6 +36,7 @@ use hiewbie_core::instructions::{AddressOperand, ArmRevision, CPU_CATALOG_VERSIO
 use hiewbie_core::symbols::SymbolKind;
 use hiewbie_core::{ByteSource, Document, Editor, FileOffset, ViewMode, parse_virtual_address};
 
+use extension_output::contribution::{self, Point};
 use startup::{FileStartup, InitialPosition};
 
 const HELP: &str = "hiewbie - a HIEW-inspired terminal hex editor and binary inspector
@@ -92,6 +93,13 @@ Options:
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --extension-service FILE.hxe   Load a service the extension uses (repeatable)
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
+      --contribution POINT[:ID]  Run one contribution point of the extension instead:
+                      decoder[:ID], address-map[:ID], format-view[:PAGE], or pixels[:VIEW]
+      --address ADDR  Address of the first instruction, or an address to look up in
+                      the map (hex, or decimal with suffix t)
+      --count N       Decode up to N instructions (1–1024, decimal, default 16)
+      --bank SLOT:BANK  Select a bank of the extension's map first (decimal, repeatable)
+      --extension-field FIELD=VALUE  Propose a value for a field of the format view
       --run-hem MODULE  Run an original 32-bit HEM module through the installed isolated helper
       --hem-answer TEXT Answer its next question: a key, a menu item, text, text:TEXT,
                         hex:BYTES, Esc, or Break for a waiting loop (repeatable, in order)
@@ -106,7 +114,7 @@ Options:
       --commands      List semantic command IDs and argument schemas
       --encodings     List native encodings and individual operation capabilities
       --json          Emit a schema v1 report (with --capabilities, --commands, --encodings,
-                      or an extension run)
+                      or an extension run; schema v2 with --contribution)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
@@ -114,10 +122,12 @@ Options:
       --end           Start at the last byte, or byte zero for an empty file
       --mode MODE     Start in text, hex, or decode (also code) when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
-      --arch MODE     auto, 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64
+      --arch MODE     auto, 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64;
+                      PLUGIN.DECODER with --contribution decoder
       --cpu PROFILE   Qualify x86 Decode: intel-x87, intel-90672, amd-x87,
                       amd-SIGNATURE, amd-fFAMILY-mMODEL-sSTEPPING, or x86-strict;
-                      Arm Decode: cortex-a9, cortex-a53, or cortex-a710 + -rNpM
+                      Arm Decode: cortex-a9, cortex-a53, or cortex-a710 + -rNpM;
+                      PLUGIN.DECODER.PROFILE with --contribution decoder
       --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
@@ -158,6 +168,8 @@ Examples:
   hiewbie --assemble \"adrp x0, 4000\" --arch aarch64 --base 0x1000 code.bin
   hiewbie --search-instructions \"jmp 80 / ret\" --raw --arch x86-32 code.bin
   hiewbie --run-extension zip-entries.hxe --json archive.zip
+  hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 game.ch8
+  hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
 
 Start without a file to open the file browser.
 F1 or Ctrl+/ opens contextual editor Help.
@@ -336,6 +348,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut extension_arguments = Vec::<(String, String)>::new();
     let mut extension_services = Vec::new();
     let mut extension_allowed = Vec::new();
+    let mut contribution = None;
+    let mut contribution_address = None;
+    let mut contribution_count = None;
+    let mut contribution_banks = Vec::<(usize, usize)>::new();
+    let mut extension_field = None;
     let mut preferences = settings::Options::default();
     let mut startup_macro = None;
     let mut positional_only = false;
@@ -531,6 +548,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         services: Vec::new(),
                         allowed: Vec::new(),
                         json: false,
+                        contribution: None,
                     });
                     if output.replace(OutputMode::Extension(request)).is_some() {
                         return Err("noninteractive output modes are mutually exclusive".into());
@@ -660,6 +678,60 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         &mut extension_derived,
                         (PathBuf::from(path), append),
                         "one of --extension-output and --extension-append",
+                    )?;
+                    continue;
+                }
+                Some("--contribution") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--contribution requires POINT[:ID]")?;
+                    set_once(&mut contribution, Point::parse(&value)?, "--contribution")?;
+                    continue;
+                }
+                Some("--address") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--address requires a hexadecimal address")?;
+                    let address = parse_virtual_address(&value)
+                        .map_err(|error| format!("invalid --address: {error}"))?;
+                    set_once(&mut contribution_address, address, "--address")?;
+                    continue;
+                }
+                Some("--count") => {
+                    let count = args
+                        .next()
+                        .and_then(|value| value.to_str()?.parse::<usize>().ok())
+                        .filter(|count| (1..=contribution::MAX_COUNT).contains(count))
+                        .ok_or(format!(
+                            "--count requires a decimal count from 1 to {}",
+                            contribution::MAX_COUNT
+                        ))?;
+                    set_once(&mut contribution_count, count, "--count")?;
+                    continue;
+                }
+                Some("--bank") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--bank requires SLOT:BANK")?;
+                    let (slot, bank) = contribution::parse_bank(&value)?;
+                    if contribution_banks.iter().any(|(other, _)| *other == slot) {
+                        return Err(format!("--bank selects slot {slot} more than once"));
+                    }
+                    contribution_banks.push((slot, bank));
+                    continue;
+                }
+                Some("--extension-field") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--extension-field requires FIELD=VALUE in UTF-8")?;
+                    set_once(
+                        &mut extension_field,
+                        contribution::parse_field(&value)?,
+                        "--extension-field",
                     )?;
                     continue;
                 }
@@ -858,24 +930,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                         .map_err(|error| format!("invalid --arch: {error}"))?,
                                 )
                             };
-                            if let Some(DecodeMode::Contributed(name)) = mode {
-                                return Err(format!(
-                                    "--arch {name} is the decoder of an extension; \
-                                     load the extension in the editor and choose it with Ctrl+A"
-                                ));
-                            }
                             set_once(&mut architecture, mode, flag)?;
                         }
                         "--cpu" => {
                             let profile = value
                                 .parse::<CpuProfile>()
                                 .map_err(|error| format!("--cpu: {error}"))?;
-                            if let CpuProfile::Contributed(name) = profile {
-                                return Err(format!(
-                                    "--cpu {name} is a profile of an extension's decoder; \
-                                     load the extension in the editor and choose it with Ctrl+A"
-                                ));
-                            }
                             set_once(&mut cpu, profile, flag)?;
                         }
                         "--arm-revision" => {
@@ -993,6 +1053,19 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         paths.push(PathBuf::from(arg));
     }
 
+    if contribution.is_none()
+        && (contribution_address.is_some()
+            || contribution_count.is_some()
+            || !contribution_banks.is_empty()
+            || extension_field.is_some())
+    {
+        return Err(
+            "--address, --count, --bank and --extension-field require --contribution".into(),
+        );
+    }
+    if contribution.is_some() && !matches!(output, Some(OutputMode::Extension(_))) {
+        return Err("--contribution requires --run-extension".into());
+    }
     if let Some(OutputMode::SearchInstructions(query)) = &mut output {
         query.options = search;
     } else if search != search_output::Options::default() {
@@ -1116,6 +1189,71 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         if extension_block.is_some() && position_requested {
             return Err("--extension-block already selects the position".into());
         }
+        if let Some(point) = contribution.take() {
+            point.check_options(&[
+                ("--offset", offset.is_some() || legacy_start.is_some()),
+                ("--entry", entry),
+                ("--end", end),
+                ("--address", contribution_address.is_some()),
+                ("--count", contribution_count.is_some()),
+                ("--bank", !contribution_banks.is_empty()),
+                ("--arch", architecture.is_some()),
+                ("--cpu", cpu.is_some()),
+                ("--extension-field", extension_field.is_some()),
+                ("--extension-copy", extension_copy.is_some()),
+                ("--extension-service", !extension_services.is_empty()),
+                ("--extension-allow", !extension_allowed.is_empty()),
+                ("--extension-argument", !extension_arguments.is_empty()),
+                ("--extension-block", extension_block.is_some()),
+                (
+                    "--extension-output",
+                    matches!(extension_derived, Some((_, false))),
+                ),
+                (
+                    "--extension-append",
+                    matches!(extension_derived, Some((_, true))),
+                ),
+                ("--raw", raw),
+                ("--base", base.is_some()),
+                ("--dos-com", dos_com),
+                ("--slice", slice.is_some()),
+                ("--endian", endian.is_some()),
+                ("--arm-revision", arm_revision.is_some()),
+            ])?;
+            if extension_copy.is_some() && extension_field.is_none() {
+                return Err(
+                    "--extension-copy with --contribution format-view needs --extension-field"
+                        .into(),
+                );
+            }
+            let mut selected = contribution::Contribution::new(point);
+            selected.address = contribution_address.take();
+            selected.positioned = position_requested;
+            selected.count = contribution_count.take();
+            selected.banks = std::mem::take(&mut contribution_banks);
+            selected.field = extension_field.take();
+            selected.architecture = match architecture.take() {
+                None => None,
+                Some(Some(DecodeMode::Contributed(name))) => Some(name),
+                Some(_) => {
+                    return Err(
+                        "--contribution decoder takes the --arch of an extension's decoder, PLUGIN.DECODER"
+                            .into(),
+                    );
+                }
+            };
+            selected.profile = match cpu.take() {
+                None => None,
+                Some(CpuProfile::Contributed(name)) => Some(name),
+                Some(_) => {
+                    return Err(
+                        "--contribution decoder takes the --cpu of an extension's decoder, PLUGIN.DECODER.PROFILE"
+                            .into(),
+                    );
+                }
+            };
+            request.contribution = Some(selected);
+        }
         request.block = extension_block;
         request.copy = extension_copy;
         if let Some((path, append)) = extension_derived {
@@ -1141,6 +1279,19 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Err(
             "--json requires --capabilities, --commands, --encodings or --run-extension".into(),
         );
+    }
+    if let Some(Some(DecodeMode::Contributed(name))) = architecture {
+        return Err(format!(
+            "--arch {name} is the decoder of an extension; decode with --run-extension FILE.hxe \
+             --contribution decoder:{}, or load the extension in the editor and choose it with Ctrl+A",
+            name.local()
+        ));
+    }
+    if let Some(CpuProfile::Contributed(name)) = cpu {
+        return Err(format!(
+            "--cpu {name} is a profile of an extension's decoder; give it with --run-extension \
+             FILE.hxe --contribution decoder, or load the extension in the editor and choose it with Ctrl+A"
+        ));
     }
     if preferences.ini.is_some() && preferences.config.is_some() {
         return Err("--config and --ini select different configuration formats. Choose one".into());
@@ -1493,6 +1644,25 @@ fn run(options: Options) -> Result<(), String> {
         )
     };
     if options.output != OutputMode::Interactive {
+        if let OutputMode::Extension(request) = &options.output
+            && let Some(contribution) = &request.contribution
+        {
+            // The point applies the position options itself, after it gave
+            // the editor the module's address map.
+            nes_output::apply_context(&mut editor, &options.nes)
+                .map_err(|error| error.to_string())?;
+            let name = options.path.file_name().unwrap_or_default();
+            editor.set_file_name(&name.to_string_lossy());
+            return contribution::run(
+                &mut editor,
+                request,
+                contribution,
+                &options.startup,
+                settings::extension_grants_path().as_deref(),
+                settings::extension_data_directory().as_deref(),
+                &mut io::stdout().lock(),
+            );
+        }
         options.startup.apply(&mut editor)?;
         if let OutputMode::Hem(request) = &options.output {
             let settings = settings::Settings::resolve(&options.preferences);
@@ -2421,6 +2591,219 @@ mod tests {
             &["--capabilities", "/INI=config"],
         ] {
             assert!(args(arguments).is_err(), "{arguments:?}");
+        }
+    }
+
+    #[test]
+    fn cli_contribution_options_belong_to_their_point() {
+        let Invocation::Run(options) = args(&[
+            "--run-extension",
+            "chip8.hxe",
+            "--contribution",
+            "decoder:chip8",
+            "--offset",
+            "2",
+            "--address",
+            "200",
+            "--count",
+            "4",
+            "--arch",
+            "chip8-decoder.chip8",
+            "--cpu",
+            "chip8-decoder.chip8.schip",
+            "file",
+        ])
+        .unwrap() else {
+            panic!("expected a run");
+        };
+        let OutputMode::Extension(request) = &options.output else {
+            panic!("expected an extension run");
+        };
+        let contribution = request.contribution.as_ref().unwrap();
+        assert_eq!(contribution.point, Point::Decoder(Some("chip8".into())));
+        assert_eq!(contribution.address, Some(VirtualAddress::new(0x200)));
+        assert!(contribution.positioned);
+        assert_eq!(contribution.count, Some(4));
+        assert_eq!(
+            contribution.architecture.map(|name| name.to_string()),
+            Some("chip8-decoder.chip8".into())
+        );
+        assert_eq!(
+            contribution.profile.map(|name| name.to_string()),
+            Some("chip8-decoder.chip8.schip".into())
+        );
+        // The decoder's names leave the editor's startup alone.
+        assert_eq!(options.startup.architecture, None);
+        assert_eq!(options.startup.cpu, None);
+
+        let Invocation::Run(options) = args(&[
+            "--run-extension",
+            "map.hxe",
+            "--contribution",
+            "address-map",
+            "--bank",
+            "0:1",
+            "--bank",
+            "1:0",
+            "file",
+        ])
+        .unwrap() else {
+            panic!("expected a run");
+        };
+        let OutputMode::Extension(request) = &options.output else {
+            panic!("expected an extension run");
+        };
+        let contribution = request.contribution.as_ref().unwrap();
+        assert_eq!(contribution.banks, [(0, 1), (1, 0)]);
+        assert!(!contribution.positioned);
+
+        for (invalid, expected) in [
+            (
+                &["--contribution", "decoder", "file"][..],
+                "--contribution requires --run-extension",
+            ),
+            (
+                &["--disassemble", "--contribution", "decoder", "file"],
+                "--contribution requires --run-extension",
+            ),
+            (
+                &["--run-extension", "a.hxe", "--count", "2", "file"],
+                "require --contribution",
+            ),
+            (&["--address", "200", "file"], "require --contribution"),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--extension-field",
+                    "1=2",
+                    "file",
+                ],
+                "require --contribution",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "decoder",
+                    "--contribution",
+                    "pixels",
+                    "file",
+                ],
+                "--contribution",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "pixels",
+                    "--count",
+                    "2",
+                    "file",
+                ],
+                "--contribution pixels does not take --count",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "address-map",
+                    "--extension-output",
+                    "o",
+                    "file",
+                ],
+                "does not take --extension-output",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "format-view",
+                    "--extension-copy",
+                    "o",
+                    "file",
+                ],
+                "needs --extension-field",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "decoder",
+                    "--arch",
+                    "x86-32",
+                    "file",
+                ],
+                "takes the --arch of an extension's decoder",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "decoder",
+                    "--cpu",
+                    "x86-strict",
+                    "file",
+                ],
+                "takes the --cpu of an extension's decoder",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "decoder",
+                    "--count",
+                    "0",
+                    "file",
+                ],
+                "--count requires a decimal count from 1 to 1024",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "address-map",
+                    "--bank",
+                    "0:1",
+                    "--bank",
+                    "0:2",
+                    "file",
+                ],
+                "--bank selects slot 0 more than once",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--arch",
+                    "chip8-decoder.chip8",
+                    "file",
+                ],
+                "--contribution decoder:chip8",
+            ),
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "pixels",
+                    "--arch",
+                    "chip8-decoder.chip8",
+                    "file",
+                ],
+                "--contribution pixels does not take --arch",
+            ),
+        ] {
+            let error = args(invalid).unwrap_err();
+            assert!(error.contains(expected), "{invalid:?}: {error}");
         }
     }
 

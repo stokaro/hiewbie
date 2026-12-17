@@ -1,8 +1,7 @@
 # 0015. Extension contribution points for platforms and instruction sets
 
 **Status: Accepted by #874. The `decoder`, `address-map`, `format-view` and
-`pixels` points are implemented; headless contributions are proposed and not
-implemented.**
+`pixels` points and their headless use are implemented.**
 
 ## Context
 
@@ -36,7 +35,7 @@ and never writes bytes.
 
 | Point | What the plugin supplies | What the host does with it |
 | --- | --- | --- |
-| `decoder` | Length, text, operand spans and static targets of instructions at an address | Code rows, stepping, the jump-table keys and labels; `--disassemble` with headless use |
+| `decoder` | Length, text, operand spans and static targets of instructions at an address | Code rows, stepping, the jump-table keys and labels; `--contribution decoder` without a terminal |
 | `address-map` | Ranges from addresses to file offsets, switchable banks, mirrors, entry points | Goto `.address`, F5 Entry, vector lists, branch targets, history |
 | `format-view` | F8 pages: header rows, diagnostics, field lists, child pages, editable fields | The F8 screen, field editing through the proposal and review path |
 | `pixels` | A grid of palette indices with the byte range of each cell | A resident view drawn by the host, cell selection, reviewed edits |
@@ -291,8 +290,9 @@ read-only document and during a search, fill or block transfer. The view then
 calls `hiewbie_page` again for the page shown. A trap, a timeout or an
 invalid reply stops the view and changes no byte.
 
-`--run-extension` runs only the module's `hiewbie_analyze` command; pages
-need F8 until `--contribution format-view` (step 6).
+`--run-extension` alone runs the module's `hiewbie_analyze` command;
+`--contribution format-view` prints the pages and proposes field values
+without a terminal ([Headless use](#headless-use)).
 
 After #875, NES is no longer a built-in format, and the NES plugin owns F8 for
 cartridges. Built-in formats still win for the files they claim.
@@ -373,26 +373,86 @@ A trap, a timeout or an invalid reply stops the view and changes no byte. The
 view shows the reason, and the command does not open it again for the
 document: `<plugin>.<view> stopped for this document: <reason>`.
 
-`--run-extension` calls `hiewbie_analyze` without the view's invocation, so a
-module can list what it would draw as rows; the grid needs the editor until
-`--contribution pixels` (step 6).
+`--run-extension` alone calls `hiewbie_analyze` without the view's invocation,
+so a module can list what it would draw as rows; `--contribution pixels`
+prints the grid itself ([Headless use](#headless-use)).
 
 ### Headless use
 
-Not implemented yet: `--arch` and `--cpu` refuse an extension's architecture or
-profile and say to choose it in the editor. `--run-extension` gains
-`--contribution`:
+`--run-extension` gains `--contribution POINT[:ID]`, which runs one point of
+the module in place of its analysis command:
 
 ```text
-hiewbie --run-extension z80.hxe --contribution decoder:z80 --offset 100 --address 8000 --count 16 --json file.bin
-hiewbie --run-extension nes.hxe --contribution address-map --json game.nes
-hiewbie --run-extension nes.hxe --contribution format-view:0 --json game.nes
-hiewbie --run-extension nes.hxe --contribution pixels:tiles --json game.nes
+hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 0 --address 200 --count 16 --json game.ch8
+hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --json game.bnk
+hiewbie --run-extension header-fields.hxe --contribution format-view:0 --extension-field 3=1234 --json file.hdf
+hiewbie --run-extension tile-pixels.hxe --contribution pixels:grid --json tiles.pxt
 ```
 
-The JSON output keeps `schema_version` 1 for existing invocations and uses 2,
-with `instructions`, `address_map`, `pages` or `pixels`, for a contribution.
-Platform options such as `--nes-*` are then not needed in `hiewbie`.
+The module goes through the same calls, host checks and limits as in the
+editor: `check_batch` and the decoder budget for each batch, the map checks
+and its budget, `PendingRun` and the page or view budget for a page, a field
+value and a grid. The id may be left out when the module declares one
+decoder, one address space or one pixel view. The command line names the
+module, so its point applies to any file, as a choice by name does in the
+editor, and `format=` lines are not checked. The
+[command guide](../commands.md#contribution-points-on-the-command-line)
+has the options of each point.
+
+- `decoder` decodes up to `--count` instructions, 16 by default and at most
+  1024, from the position of `--offset`, `--entry` or `--end`. The first
+  address is the one Code shows there: through the module's map, which applies
+  as while the module is loaded, the virtual address of an executable, or the
+  raw base of `--base`. `--address` alone goes to an address as Goto `.ADDR`
+  does; with a position it names the address of that position. The batches
+  are the windows that Code asks for, and an instruction that may continue
+  past a window that was not cut there is decoded again in the next one. Here
+  `--arch PLUGIN.DECODER` and `--cpu PLUGIN.DECODER.PROFILE` are accepted;
+  without `--contribution decoder` they are still refused, with a message that
+  names this command and Ctrl+A.
+- `address-map` selects the module's space by name, applies `--bank SLOT:BANK`
+  as Enter on a bank does, and prints the ranges, mirrors, slots, banks and
+  vectors. `--address` gives the file offset of an address and a position
+  option the address of a file offset, or the reason that there is none; a
+  lookup without a result is not an error.
+- `format-view` prints page 0 and the pages that its rows open, depth first in
+  row order, each once, at most 64 pages and 16 levels deep; `format-view:PAGE`
+  prints one page. `--extension-field FIELD=VALUE` passes a value to a field of
+  that page as F3 does, after the host check of the field. The reply becomes
+  the proposal of the analysis command: it is printed and not applied, and
+  `--extension-copy` writes it to a new file only after a saved **Always**
+  decision.
+- `pixels` prints the grid of a `view=` line of the kind `pixels`, with the
+  view's invocation and a view of 80 columns by 20 rows, the default of a headless
+  report.
+
+`--json` keeps `schema_version` 1 for existing invocations and uses 2 for a
+contribution, with `extension`, `contribution` (point, version, name and
+title) and then `instructions`, `address_map`, `pages` or `pixels`. Offsets,
+lengths and addresses are decimal text, as in version 1.
+
+Status 0 means the result was printed. Any error ends with status 1, as for
+every other command: an invalid option, a module without the point, a trap, a
+module out of fuel or time, a reply that the host refuses and a copy that
+cannot be written. Standard error has one line with the point and the reason,
+standard output stays empty and no byte changes. A separate status for module
+failures was considered and not added, because scripts already treat 1 as
+the failure of a headless command.
+
+Platform options such as `--nes-*` are not needed in `hiewbie` once #875 moves
+NES onto these points.
+
+Decided in step 6, compared with the record above:
+
+- The decoder table named `--disassemble` for headless use. `--disassemble`
+  loads no module, so it still refuses an extension's architecture, and
+  `--contribution decoder` decodes instead.
+- `format-view` without a page walks the child pages, and field edits through
+  `--extension-field` and `--extension-copy` were added; the record listed
+  only pages.
+- The JSON of each point has more than its main key: `profile`,
+  `address_bits` and `end` for a decoder, `address_bits` for a map,
+  `field_edit` and `pages_not_shown` for a format view.
 
 ### Limits and failures
 
@@ -437,6 +497,8 @@ traps and timeouts.
 5. Pixels and an example that draws 1-bit and 2-bit tiles.
    Done in #874 with [`tile-pixels`](../../examples/plugins/tile-pixels/README.md).
 6. Headless contributions and the rows of `docs/extension-coverage.md`.
+   Done in #874: `--contribution` runs the four example modules in the CLI
+   tests and in `build/extension-check.sh`.
 
 Each step runs its example natively on macOS, Linux, Windows and FreeBSD and in
 the browser, as the existing examples do. #875 then moves NES onto these points

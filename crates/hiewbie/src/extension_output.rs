@@ -23,6 +23,8 @@ use crate::settings::extension_data;
 use crate::settings::extension_grants;
 use crate::terminal::escaped_text;
 
+pub(crate) mod contribution;
+
 const SCHEMA_VERSION: u32 = 1;
 const PREVIEW_BYTES: usize = 16;
 
@@ -46,6 +48,9 @@ pub(super) struct Request {
     /// Servers and programs of the manifest that it can use in this run.
     pub(super) allowed: Vec<String>,
     pub(super) json: bool,
+    /// `--contribution` with its options: run a contribution point of
+    /// ADR 0015 instead of the module's analysis.
+    pub(super) contribution: Option<contribution::Contribution>,
 }
 
 /// Keep one line of a terminal for what a long run says. Redirected errors
@@ -429,6 +434,27 @@ struct ExtensionRow<'a> {
     sha256: String,
 }
 
+impl<'a> ExtensionRow<'a> {
+    fn new(manifest: &'a AnalysisManifest) -> Self {
+        Self {
+            id: &manifest.id,
+            name: &manifest.name,
+            version: &manifest.version,
+            sha256: manifest.sha256_text(),
+        }
+    }
+
+    fn write(&self, output: &mut impl Write) -> io::Result<()> {
+        writeln!(
+            output,
+            "Extension: {} {} ({})",
+            escaped_text(self.name),
+            escaped_text(self.version),
+            self.id
+        )
+    }
+}
+
 #[derive(Serialize)]
 struct InputRow {
     kind: &'static str,
@@ -532,6 +558,24 @@ impl EditRow {
             movement: proposal.movement(),
         }
     }
+
+    fn write(&self, output: &mut impl Write) -> io::Result<()> {
+        writeln!(output, "Proposed edit: {}", self.summary)?;
+        writeln!(output, "  {}", self.preview)?;
+        if let Some(movement) = &self.movement {
+            writeln!(output, "  {movement}")?;
+        }
+        writeln!(
+            output,
+            "  {}; {}",
+            self.approval.description(),
+            if self.copied {
+                "copy written, the input file is unchanged"
+            } else {
+                "not applied"
+            }
+        )
+    }
 }
 
 impl<'a> Output<'a> {
@@ -546,12 +590,7 @@ impl<'a> Output<'a> {
         let range = |offset: u64, len: u64| RangeRow::new(base.get() + offset, len);
         Self {
             schema_version: SCHEMA_VERSION,
-            extension: ExtensionRow {
-                id: &manifest.id,
-                name: &manifest.name,
-                version: &manifest.version,
-                sha256: manifest.sha256_text(),
-            },
+            extension: ExtensionRow::new(manifest),
             input: InputRow {
                 kind: match manifest.input {
                     Input::Block => "block",
@@ -601,13 +640,7 @@ impl<'a> Output<'a> {
     }
 
     fn write(&self, output: &mut impl Write) -> io::Result<()> {
-        writeln!(
-            output,
-            "Extension: {} {} ({})",
-            escaped_text(self.extension.name),
-            escaped_text(self.extension.version),
-            self.extension.id
-        )?;
+        self.extension.write(output)?;
         writeln!(output, "Input: {} {}", self.input.kind, self.input.range)?;
         if let Some(message) = self.message {
             writeln!(output, "Message: {}", escaped_text(message))?;
@@ -639,21 +672,7 @@ impl<'a> Output<'a> {
             )?;
         }
         if let Some(edit) = &self.proposed_edit {
-            writeln!(output, "Proposed edit: {}", edit.summary)?;
-            writeln!(output, "  {}", edit.preview)?;
-            if let Some(movement) = &edit.movement {
-                writeln!(output, "  {movement}")?;
-            }
-            writeln!(
-                output,
-                "  {}; {}",
-                edit.approval.description(),
-                if edit.copied {
-                    "copy written, the input file is unchanged"
-                } else {
-                    "not applied"
-                }
-            )?;
+            edit.write(output)?;
         }
         if let Some(derived) = &self.output {
             writeln!(

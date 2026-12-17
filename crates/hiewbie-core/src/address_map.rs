@@ -342,6 +342,19 @@ impl AddressMap {
             .find(|bank| bank.contains(offset) && self.current_bank(bank.slot) != Some(bank.bank))
     }
 
+    /// Why the byte at `offset` has no address in this map of `space`: the
+    /// bank that has it is not selected, or no range has it.
+    #[must_use]
+    pub fn unmapped_reason(&self, space: &ContributedAddressSpace, offset: FileOffset) -> String {
+        match self.hidden_bank_at(offset.get()) {
+            Some(bank) => {
+                let slot = self.slot(bank.slot).map_or("", |slot| slot.name.as_str());
+                format!("{slot} bank {} is not selected", bank.bank)
+            }
+            None => format!("not in the address map of {}", space.title),
+        }
+    }
+
     /// The file offset of the next byte after `offset` that a range has.
     #[must_use]
     pub fn next_mapped_offset(&self, offset: u64) -> Option<u64> {

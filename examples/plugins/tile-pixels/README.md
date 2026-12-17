@@ -127,8 +127,28 @@ prints the tiles as rows, each with its bytes:
 2-bit tile 3
 ```
 
-The grid and its edits are not available on the command line yet; ADR 0015
-plans `--contribution pixels`.
+The grid runs as a
+[contribution](../../../docs/commands.md#contribution-points-on-the-command-line):
+
+```sh
+hiewbie --run-extension tile-pixels.hxe --contribution pixels demo.pxt
+```
+
+prints the palette, one hex digit per cell and the bytes of each tile:
+
+```text
+Pixel view: PXT1 tiles (tile-pixels.grid), 32 x 18 cells
+Message: PXT1: 3 1-bit and 4 2-bit tiles
+Palette: 0=0f380f 1=306230 2=8bac0f 3=9bbc0f 4=5a5a5a
+Rows (18):
+  00333300000000000003300044444444
+  ...
+Cells (7):
+  0,0 8x8 FO 0000000000000008+8
+  ...
+```
+
+Pixel edits need the view.
 
 ## How it works
 
