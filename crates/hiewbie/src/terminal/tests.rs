@@ -9519,6 +9519,42 @@ fn code_uses_encoded_x86_displacements_and_hides_implicit_fld_destination() {
 }
 
 #[test]
+fn code_scrollbar_fills_from_the_top_like_hex() {
+    // HIEW 8.63 filled these Decode scrollbar cells on 1,800 NOPs with 41h
+    // at 2BCh, before and after a Hex search for 41h and at the end.
+    let filled = |ui: &mut Ui<MemorySource>, width, height| {
+        let output = screen(ui, width, height);
+        let lines: Vec<_> = output.lines().collect();
+        let column: String = lines
+            .iter()
+            .filter_map(|line| line.chars().next())
+            .collect();
+        let top: String = lines[1].chars().skip(2).take(8).collect();
+        (top, column.matches('▓').count())
+    };
+    for (width, height, first, found, found_top) in
+        [(80, 25, 2, 9, "00000217"), (100, 35, 7, 16, "000001CC")]
+    {
+        let mut original = vec![0x90; 1800];
+        original[0x2bc] = 0x41;
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(filled(&mut ui, width, height), ("00000000".into(), first));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Tab);
+        key(&mut ui, KeyCode::Tab);
+        type_text(&mut ui, "41");
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x2bc));
+        assert_eq!(filled(&mut ui, width, height), (found_top.into(), found));
+        control(&mut ui, KeyCode::End);
+        assert_eq!(filled(&mut ui, width, height).1, usize::from(height) - 5);
+        assert_unchanged(&mut ui, &original);
+    }
+}
+
+#[test]
 fn code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file() {
     // Rows observed in HIEW 8.63 at 80x25 after 64 NOPs and each tail.
     for (tail, x86_16, x86_32) in [
