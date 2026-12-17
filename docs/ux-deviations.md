@@ -195,7 +195,7 @@ field.
 
 ## MAP-01
 
-**Pending.** Load an HXE plugin with `contributes=address-map@1`, such as
+**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=address-map@1`, such as
 [`banked-map`](../examples/plugins/banked-map/README.md), open a file that its
 map applies to, and hold Shift in Hex or Code at 80×25. HIEW 8.63 has no
 address maps from extensions and leaves Shift+F8 unbound in these views. The
@@ -227,7 +227,7 @@ its row texts.
 
 ## MAP-02
 
-**Pending.** In the same state, without holding Shift, look at Hex and Code.
+**Approved by the owner on 2026-12-17.** In the same state, without holding Shift, look at Hex and Code.
 HIEW 8.63 shows file offsets for a file that it does not recognize. The
 candidate shows the plugin's addresses instead, as for a PE image: Hex shows
 `.0000F000` for the first byte of the fixed bank, and Code shows `0000F000`
