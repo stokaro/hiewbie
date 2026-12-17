@@ -107,12 +107,15 @@ jobs:
           python3 build/macos/check_extensions.py --target "$EXPECTED_HOST" --out "$RUNNER_TEMP/hxe-test"
 
   hem_qualification:
-    name: Portable HEM qualification · aarch64-apple-darwin
+    name: Portable HEM qualification · ${{ matrix.target }}
     needs: matrix
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.macos) }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     env:
-      RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-aarch64-apple-darwin
+      RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,7 +124,7 @@ jobs:
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - name: Verify native compiler architecture
         run: |
-          test "$(rustc --version --verbose | sed -n 's/^host: //p')" = aarch64-apple-darwin
+          test "$(rustc --version --verbose | sed -n 's/^host: //p')" = "${{ matrix.target }}"
       - name: Restore the pinned RAR unpacker
         id: arcforge
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -147,6 +150,7 @@ jobs:
             --cache "$cache" \
             --hiewbie target/debug/hiewbie \
             --host "$HIEWBIE_HEM_HOST"
+          python3 scripts/replay_hem_catalog_f11.py --cache "$cache" --host "$HIEWBIE_HEM_HOST"
           export HIEWBIE_HEM_KIEWTAI="$cache/variants/taviso-kiewtai/kiewtai.hem"
           set -eo pipefail
           test -s "$HIEWBIE_HEM_KIEWTAI"

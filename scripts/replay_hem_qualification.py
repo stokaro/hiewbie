@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_hem_qualification_trace as trace_check
+import hem_catalog_cases as catalog
 import hem_portable_hiew_reference as hiew_reference
 import hem_windows_reference as reference
 
@@ -41,6 +42,7 @@ RESOURCE_PROFILES = {
     },
 }
 VARIANTS = (
+    *dict.fromkeys(case.variant for case in catalog.CASES.values()),
     "dosprog-crack",
     "dosprog-goto",
     "dosprog-block",
@@ -280,6 +282,9 @@ def profiles(cache: Path) -> tuple[Profile, ...]:
         Profile("taviso-hiewkey-file-history", "inject Ctrl+Backspace to open file history",
                 (("keyhelp.hem", variants / "taviso-hiewkey/keyhelp.hem"),),
                 ("--mode", "hex", "--hem-answer", "2"), "data.bin"),
+        *(Profile(case.name, case.description,
+                  ((case.module, variants / case.variant / case.module),),
+                  case.arguments, case.input_name) for case in catalog.CASES.values()),
     )
 
 
@@ -290,6 +295,20 @@ def require_clean_teardown(profile_name: str, report: dict) -> None:
 
 
 def validate(profile: Profile, report: dict, work: Path) -> None:
+    if case := catalog.CASES.get(profile.name):
+        source = (work / case.input_name).read_bytes()
+        output = work / "catalog-copy.bin"
+        checks = catalog.observations(case, report, output.read_bytes() if output.exists() else None,
+                                      sha256(source), report.get("clipboard"))
+        notes = ["the module wrote the bytes that were already there"] if case.answer == "hex:00" else []
+        if (report.get("module", {}).get("portable_status", {}).get("status") != "Qualified"
+                or report.get("portable_resources") != RESOURCE_PROFILES[profile.resource_profile]
+                or report.get("notes") != notes):
+            raise ValueError(f"{profile.name}: unexpected identity, resource limits or notes: {report.get('notes')}")
+        for name, passed, detail in checks:
+            if not passed:
+                raise ValueError(f"{profile.name}: {name}: {detail}")
+        return
     if report.get("error") or not isinstance(report.get("result"), int) or report["result"] < 0:
         raise ValueError(f"{profile.name}: module failed: {report.get('error')!r}")
     if profile.name in ("dosprog-pe-rwe", "dosprog-pe-tails", "dosprog-pe-hints", "dosprog-pe-aslr",
@@ -816,7 +835,7 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
             raise SystemExit(f"{profile.name}: prepared module is missing: {path}")
         shutil.copyfile(path, work / name)
     inputs = {
-        "data.bin": bytes(range(256)),
+        **catalog.INPUTS,
         "pe.exe": reference.pe_input(),
         "pe-ovl.exe": hiew_reference.INPUTS["pe-ovl.exe"],
         "kiewtai.exe": kiewtai_pe(),
@@ -977,6 +996,8 @@ def run_profile(profile: Profile, hiewbie: Path, host: Path, work: Path) -> tupl
     for peer, _ in profile.modules[1:]:
         command += ["--hem-peer", str(work / peer)]
     command += [*profile.arguments, str(target)]
+    if profile.name in catalog.CASES and catalog.CASES[profile.name].copy:
+        command[-1:-1] = ["--extension-copy", str(work / "catalog-copy.bin")]
     if profile.name == "dosprog-pe-win9x":
         command.insert(-1, "--extension-copy")
         command.insert(-1, str(work / "pe-win9x-copy.exe"))
@@ -1032,6 +1053,9 @@ def replay(arguments: argparse.Namespace) -> None:
             }
             if not arguments.write_record:
                 problems = trace_check.compare(record, profile.name, actual, revision)
+                pinned = record.get("profiles", {}).get(profile.name, {})
+                if pinned.get("artifacts") != artifacts:
+                    problems.append("module names or SHA-256 values differ from the qualified artifacts")
                 if problems:
                     failures.append(
                         f"portable HEM qualification drift for {profile.name}:\n" + "\n".join(problems)
