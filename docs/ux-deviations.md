@@ -325,7 +325,7 @@ See the [decision and host fixtures](adr/0001-document-storage.md#hidden-metadat
 
 ## HEM-01
 
-**Pending.** Open a generated PE32 with a wrong checksum using `--read-only`
+**Approved by the owner on 2026-12-17.** Open a generated PE32 with a wrong checksum using `--read-only`
 in the macOS portable runtime. Press F11 and run the CheckSumAdjust 1.33
 command **Adjust file to conform PE CheckSum**. HIEW 8.63 has no such
 session, so the [licensed replay](evidence/hem/checksum-adjust-read-only-hiew-863.json)
@@ -336,6 +336,9 @@ module and leaves the file unchanged. The HEM module dialog names the module and
 the refused change. It wraps a long outcome, note or error over up to three
 rows instead of cutting it at the dialog edge. A user who opened the file
 read-only must reopen it for writing to adjust the checksum. The paired
-80×25 views were shown privately. See `checksum_adjust` in the
+80×25 views were shown privately. Approval covers modules in the portable
+runtime that try to change a read-only document or another file granted only
+for reading, and the wrapped outcome, note and error rows of the result
+dialog. See `checksum_adjust` in the
 [catalog tests](../crates/hiewbie/src/terminal/hem_catalog_tests.rs) and
 [ADR 0011](adr/0011-portable-hem-runtime.md).
