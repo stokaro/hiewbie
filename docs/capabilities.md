@@ -298,8 +298,8 @@ its status: `limited` when `hiewbie-hem-host.exe` is next to `hiewbie.exe` (or
 `HIEWBIE_HEM_HOST` names one), `unavailable` with the reason otherwise.
 Execution needs a grant for each module's SHA-256, and the native code then
 runs with the user's rights outside any sandbox. Coverage lists what tests run
-and what stays unverified, such as modules that need a desktop and Windows
-ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)). A recording or a
+and what stays unverified, such as modules that need a desktop
+([#574](https://github.com/stokaro/hiewbie/issues/574)). A recording or a
 passing workflow on one host does not imply the others. The macOS, GNU/Linux,
 and FreeBSD packages carry a same-target `hiewbie-hem-portable-host` next to
 the editor. Its

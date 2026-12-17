@@ -332,6 +332,8 @@ the mask or declining a new entry point must leave the file untouched. No
 helper may remain after the editor exits. Only the structured results survive
 the job. This comparison uses the recorded HIEW outputs on the same inputs.
 It does not establish a licensed HIEW run on ARM64 or desktop module support.
+The [first hosted run at `84373d01`](https://github.com/stokaro/hiewbie/actions/runs/49938749785/job/153940669871) passed all six scenarios on
+Windows build 26200.
 
 ## Comparison with HIEW 8.63
 
