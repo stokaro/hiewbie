@@ -8335,10 +8335,11 @@ fn pe32_summary_includes_the_data_base_and_32_bit_values() {
     let mut ui = ui(&fixture);
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Machine                    I386"));
+    assert!(output.contains("Machine                Intel386"));
     assert!(output.contains("Base of data           00002000"));
     assert!(output.contains("Image base              00400000"));
-    assert!(output.contains("Stack                   A0234567"));
+    assert!(output.contains("Stack          A0234567/"));
+    assert!(!output.contains("Stack commit"));
     key(&mut ui, KeyCode::F(6));
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
