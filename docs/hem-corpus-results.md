@@ -48,26 +48,29 @@ the result of every scenario is verified; a module that loads is not counted as 
 | `hiew-filewalker` | filewalker | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `dosprog-base64` | base64 | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 | `hiew-mbytes2csrc` | mbytes2csrc | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `hiew-checksumadjust` | checksumadjust | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `hiew-libview` | libview | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
+| `hiew-eltorito` | eltorito | `not_run` | `passed` | `passed` | `not_run` | `not_run` | `not_run` | `not_run` | `not_run` | `blocked` | `not_run` |
 
 ## Windows x64, native helper
 
 hiewbie.exe with the 32-bit helper, Windows Server Core 2022 in a Hyper-V container without network and without a desktop. Windows Server 2022 Datacenter 21H2, build 20348.5499, AMD64; source commit `6d5bef921fda`.
 
-24 of 31 supported variants passed.
+24 of 34 supported variants passed.
 
-Variants missing from this run: 7 (`not_run`).
+Variants missing from this run: 10 (`not_run`).
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `dff3146efa3d`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `b97ac3f0260f`.
 
-31 of 31 supported variants passed.
+34 of 34 supported variants passed.
 
 ## macOS x86-64
 
-hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, x86_64 (Rosetta 2 on Apple silicon); source commit `dff3146efa3d`.
+hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, x86_64 (Rosetta 2 on Apple silicon); source commit `b97ac3f0260f`.
 
-31 of 31 supported variants passed.
+34 of 34 supported variants passed.
 
 ## Linux x86-64
 

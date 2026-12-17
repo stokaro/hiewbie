@@ -1,6 +1,6 @@
 # macOS qualification of original HEM catalog modules
 
-This record covers EXT-005 and issues #837 through #841. All five
+This record covers EXT-005 and issues #837 through #844. All eight
 modules are unchanged x86 DLLs. The [manifest](corpus.json) pins download
 locations, archive and module SHA-256 values, versions, and entry paths.
 The AddBlock archive has two different entry points. The dosprog archive
@@ -25,14 +25,16 @@ The counts cover the named scenario only. Other inputs have separate traces.
 
 At `043c6341cbdf78c91b79be4ebf4411d63acf57ce`, both targets passed the
 first 30 variants and 52 recorded scenarios. After adding mbytes2csrc at
-`dff3146efa3d67c0fdde23d185e17e6d6f9e8fcd`, the
+`dff3146efa3d67c0fdde23d185e17e6d6f9e8fcd`, both targets passed 31
+variants and 57 scenarios. After adding CheckSumAdjust, LibView and
+ElTorito at `b97ac3f0260f46b07a754c3a4d3a16a18253e046`, the
 [ARM64](corpus-results/macos-arm64.json) and
-[x86-64](corpus-results/macos-x86_64.json) corpus runs passed all 31
+[x86-64](corpus-results/macos-x86_64.json) corpus runs passed all 34
 included variants. ARM64 ran natively on Apple silicon. The x86-64 editor
 and child ran under Rosetta 2 on Apple silicon. Intel Mac hardware remains
-untested. SECTOR is excluded. Both target builds also replayed all 57
-recorded scenarios and five F11 tests. Qualification labels describe this evidence. They
-grant no additional services or access to the host.
+untested. SECTOR is excluded. Both target builds also replayed all 69
+recorded scenarios and eight F11 tests. Qualification labels describe this
+evidence. They grant no additional services or access to the host.
 
 ### Original mbytes2csrc 1.00
 
@@ -53,10 +55,38 @@ The licensed comparison records unchanged file bytes. Those records do not
 contain a clipboard payload for this case. The expected text therefore comes
 from an independent formatter.
 
+### CheckSumAdjust 1.33, LibView 1.01 and ElTorito 1.00
+
+The three official catalog modules needed services that the earlier
+runtime lacked. CheckSumAdjust maps the file it checks, LibView formats
+its rows with `wsprintfA` and probes pointers with `IsBadReadPtr` and
+`IsBadCodePtr`. The retrowin32 fork at `c06628d4` maps unnamed views of
+host-granted files as private copies, checks complete guest ranges in the
+pointer probes and formats `wsprintfA` output from bounded guest reads.
+The portable child allows these calls together with `GetFileAttributesA`
+and `DisableThreadLibraryCalls`. A writable view needs a write grant and a
+handle opened for writing. Any other request is a recorded denial.
+
+| Module | Reference trace | HEM calls | Win32 calls |
+| --- | --- | ---: | ---: |
+| CheckSumAdjust 1.33 | `hiew-checksumadjust` | 5 | 15 |
+| LibView 1.01 | `hiew-libview` | 2 | 49 |
+| ElTorito 1.00 | `hiew-eltorito` | 2 | 1 |
+
+On Windows the module writes the file itself, and the native helper
+reports it as an outside change. In hiewbie the view is a copy. Unmapping
+it turns the new bytes into a proposal that the user reviews. In read-only
+mode hiewbie refuses the writable view and stops the module before it
+changes anything. HIEW has no such refusal. LibView stops at an
+unsupported `RaiseException` when the input is not a COFF library. The
+editor stays usable and the file is unchanged, but the module cannot show
+its own response. [#866](https://github.com/stokaro/hiewbie/issues/866)
+owns guest exception dispatch.
+
 ## Independent checks
 
 The [scenario definitions](../../../scripts/hem_catalog_cases.py) generate the
-inputs and check the full outputs. For the five reference cases, the
+inputs and check the full outputs. For the eight reference cases, the
 [Windows helper](windows-helper-reference.json) records the same module
 identity, arguments, result, exchanges, navigation and proposed edit.
 The [licensed HIEW comparison](windows-hiew-comparison.json) agrees on the
@@ -95,6 +125,27 @@ expectations. No claim is made about screen colors or geometry.
   block prevents execution. Esc at the menu returns −1, leaves the clipboard
   sink empty and keeps the file clean. The same session can then run Byte
   mode and deliver exactly the independently generated text to the test sink.
+- **CheckSumAdjust.** The input is the generated PE with CheckSum set to its
+  size plus 0x1234. An independent implementation of the PE checksum
+  requires the copy to differ only inside TimeDateStamp and to match the
+  stored CheckSum. The three changed bytes at 0x88 to 0x8A equal the
+  licensed HIEW result. Esc returns 111 without a proposal and a zero
+  CheckSum needs no change. In F11, closing the review keeps the document
+  clean, F5 applies the change, and Undo and Redo switch between the two
+  states without touching the disk file. A read-only document stops the
+  module with the denial and leaves the file clean.
+- **LibView.** An independent reader of the generated archive takes each
+  public symbol from the second linker member and adds the member header
+  and the section's raw data offset. Both symbols lead to 0x150. Each row
+  opens that offset in Decode mode, as in the Windows helper and HIEW.
+  Esc keeps the position and mode. F11 shows the rows at the width the
+  module asks for, which cuts the longer name.
+- **ElTorito.** An independent reader of the generated ISO image derives
+  the catalog sector, platform, identifier, load segment, sector count and
+  boot image RBA. The rows lead to the boot record at 0x8800 and the
+  catalog at 0xA000 in Hex mode, and to the boot image at 0xA800 in Decode
+  mode. Esc keeps the position. An image without a boot record and the
+  bytes 00 to FF both show `No bootable disk`.
 
 ## Reproduction
 

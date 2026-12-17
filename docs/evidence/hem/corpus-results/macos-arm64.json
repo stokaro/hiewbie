@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "dff3146efa3d67c0fdde23d185e17e6d6f9e8fcd",
+  "source_commit": "b97ac3f0260f46b07a754c3a4d3a16a18253e046",
   "backend": {
     "id": "macos-arm64",
     "title": "macOS arm64",
@@ -12,8 +12,8 @@
     "os": "Darwin 27.2.0, arm64",
     "desktop": false,
     "programs": {
-      "hiewbie": "fcf8933b2f1edef683d9d9f829d863124514bf31b535e59685168c1c4a2f1ffb",
-      "hiewbie-hem-portable-host": "d97a488dbfe1470d12275e59e040407673016c800bcbb99b5e04282724638a01"
+      "hiewbie": "8fbf8ed00dbd83bf82f1e2bc61e476297f35f58007ad2b9f907792b92840fe95",
+      "hiewbie-hem-portable-host": "75e8546eaf80c2ac6ea5ae25eeaea7ba5b47d839ed782a89ba00a33f93c3965a"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -23,7 +23,7 @@
       "GetModuleHandleA": 87
     }
   },
-  "manifest_sha256": "e4d4f588d1a59bc88646fd8021a85fe3469155bb1810565928a9deebc4e95398",
+  "manifest_sha256": "51140def6074320087a2b9332c15af90e83fd5089266a05a30432cd4239d1b87",
   "inputs": {
     "data.bin": {
       "description": "bytes 00..FF",
@@ -49,6 +49,26 @@
       "description": "the generated PE32 program of the HEM reference kit",
       "size": 3584,
       "sha256": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+    },
+    "pe-checksum.exe": {
+      "description": "pe.exe with CheckSum set to its size plus 0x1234, reachable through TimeDateStamp",
+      "size": 3584,
+      "sha256": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f"
+    },
+    "probe.lib": {
+      "description": "a COFF archive with both linker members and one i386 object with two code symbols",
+      "size": 404,
+      "sha256": "99b7eb5e04268071407ececb0de30f46a817d24a457b4aea757402d7ebb20bf4"
+    },
+    "boot.iso": {
+      "description": "22 ISO 9660 sectors with an El Torito catalog in sector 20 and a boot image at RBA 21",
+      "size": 45056,
+      "sha256": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0"
+    },
+    "plain.iso": {
+      "description": "boot.iso without the boot record: the descriptor set ends at sector 17",
+      "size": 45056,
+      "sha256": "d29a0591152dd36181e6b810f60649593e4c8a363d7ed83315e581065c480705"
     },
     "pe-ovl.exe": {
       "description": "pe.exe followed by a 64-byte overlay",
@@ -4465,6 +4485,894 @@
               "name": "complete C source or no publication",
               "passed": true,
               "detail": "282 characters"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hiew-checksumadjust",
+      "plugin": "checksumadjust",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "PE CheckSum Adjuster 1.33"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 111 | result 119"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "pinned original; module result; source unchanged; no external effects; Windows helper and licensed HIEW; adjustment menu; only TimeDateStamp changes and the CheckSum matches; no extra files | pinned original; module result; source unchanged; no external effects; adjustment menu; only TimeDateStamp changes and the CheckSum matches; no extra files"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "hiew-checksumadjust-cancel",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "pe-checksum.exe",
+          "exit_code": 0,
+          "result": 111,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "PE CheckSum Adjuster",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "CheckSumAdjust.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 111, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "adjustment menu",
+              "passed": true,
+              "detail": "Esc"
+            },
+            {
+              "name": "only TimeDateStamp changes and the CheckSum matches",
+              "passed": true,
+              "detail": "None"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-checksumadjust-zero",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "pe.exe",
+          "exit_code": 0,
+          "result": 119,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "PE CheckSum Adjuster",
+              "answer": "1"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "CheckSumAdjust.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 119, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "e120a8339c20bfc2fc7f3b983770da778d32fcb042deaea230a747f2080ba829"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "adjustment menu",
+              "passed": true,
+              "detail": "1"
+            },
+            {
+              "name": "only TimeDateStamp changes and the CheckSum matches",
+              "passed": true,
+              "detail": "None"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-checksumadjust",
+          "arguments": [
+            "--mode",
+            "code",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "pe-checksum.exe",
+          "exit_code": 0,
+          "result": 119,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "PE CheckSum Adjuster",
+              "answer": "1"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "CheckSumAdjust.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 119, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "Windows helper and licensed HIEW",
+              "passed": true,
+              "detail": "checksum-adjust"
+            },
+            {
+              "name": "adjustment menu",
+              "passed": true,
+              "detail": "1"
+            },
+            {
+              "name": "only TimeDateStamp changes and the CheckSum matches",
+              "passed": true,
+              "detail": "{'summary': '-3 +3 bytes in 1 range, 00000088-0000008A', 'ranges': 1, 'changed_bytes': '3', 'copied': True}"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hiew-libview",
+      "plugin": "libview",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "COFF Library Viewer 1.01"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "pinned original; module result; source unchanged; no external effects; Windows helper and licensed HIEW; public symbols and code offsets; navigation; no extra files | pinned original; module result; source unchanged; no external effects; public symbols and code offsets; navigation; no extra files"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "hiew-libview-cancel",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "probe.lib",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "*",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "LibView.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "99b7eb5e04268071407ececb0de30f46a817d24a457b4aea757402d7ebb20bf4"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "public symbols and code offsets",
+              "passed": true,
+              "detail": "2 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset None, expected None"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-libview-first",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "probe.lib",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "*",
+              "answer": "1"
+            }
+          ],
+          "set_offset": "150",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "LibView.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "99b7eb5e04268071407ececb0de30f46a817d24a457b4aea757402d7ebb20bf4"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "public symbols and code offsets",
+              "passed": true,
+              "detail": "2 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset 150, expected 150"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-libview",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "probe.lib",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "*",
+              "answer": "2"
+            }
+          ],
+          "set_offset": "150",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "LibView.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "99b7eb5e04268071407ececb0de30f46a817d24a457b4aea757402d7ebb20bf4"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "Windows helper and licensed HIEW",
+              "passed": true,
+              "detail": "libview-lib"
+            },
+            {
+              "name": "public symbols and code offsets",
+              "passed": true,
+              "detail": "2 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset 150, expected 150"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hiew-eltorito",
+      "plugin": "eltorito",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "El Torito 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "pinned original; module result; source unchanged; no external effects; Windows helper and licensed HIEW; boot catalog or refusal; navigation; no extra files | pinned original; module result; source unchanged; no external effects; boot catalog or refusal; navigation; no extra files"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "hiew-eltorito-cancel",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "boot.iso",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "EL TORITO SPECIFICATION",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "ElTorito.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "boot catalog or refusal",
+              "passed": true,
+              "detail": "3 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset None, expected None"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-eltorito-record",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "boot.iso",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "EL TORITO SPECIFICATION",
+              "answer": "1"
+            }
+          ],
+          "set_offset": "8800",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "ElTorito.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "boot catalog or refusal",
+              "passed": true,
+              "detail": "3 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset 8800, expected 8800"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-eltorito-catalog",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "boot.iso",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "EL TORITO SPECIFICATION",
+              "answer": "2"
+            }
+          ],
+          "set_offset": "A000",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "ElTorito.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "boot catalog or refusal",
+              "passed": true,
+              "detail": "3 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset A000, expected A000"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-eltorito-plain",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "plain.iso",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Message",
+              "title": "",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "ElTorito.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "d29a0591152dd36181e6b810f60649593e4c8a363d7ed83315e581065c480705"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "boot catalog or refusal",
+              "passed": true,
+              "detail": "1 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset None, expected None"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-eltorito-invalid",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Message",
+              "title": "",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "ElTorito.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "boot catalog or refusal",
+              "passed": true,
+              "detail": "1 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset None, expected None"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-eltorito",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "3"
+          ],
+          "input": "boot.iso",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "EL TORITO SPECIFICATION",
+              "answer": "3"
+            }
+          ],
+          "set_offset": "A800",
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "ElTorito.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "2d70ef2679196e3f29811ab462d519c4aac8b6da80b46c03486665dd355457f0"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "Windows helper and licensed HIEW",
+              "passed": true,
+              "detail": "eltorito-iso"
+            },
+            {
+              "name": "boot catalog or refusal",
+              "passed": true,
+              "detail": "3 rows"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset A800, expected A800"
             },
             {
               "name": "no extra files",
