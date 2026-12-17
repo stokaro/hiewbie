@@ -523,6 +523,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::Analysis(_) => "header panel",
         Dialog::LogicalSection(_) => "logical section",
         Dialog::Nes(_) => "NES cartridge",
+        Dialog::AddressMap(_) => "address map",
     }
 }
 

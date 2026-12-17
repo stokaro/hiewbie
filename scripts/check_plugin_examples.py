@@ -326,7 +326,7 @@ def main() -> None:
     errors = validate(ROOT, scenarios())
     if errors:
         raise SystemExit("Plugin example acceptance failed:\n- " + "\n- ".join(errors))
-    print("Plugin example acceptance passed: 26 HXE artifacts, READMEs, scenarios, and recording sets")
+    print("Plugin example acceptance passed: 27 HXE artifacts, READMEs, scenarios, and recording sets")
 
 
 if __name__ == "__main__":

@@ -6170,6 +6170,83 @@ mod tests {
     }
 
     #[test]
+    fn browser_goto_and_bank_selection_use_an_extension_address_map() {
+        const BANKED: &[u8] = include_bytes!("../../../examples/plugins/banked-map/banked-map.hxe");
+        // The BNK1 cartridge of the banked-map README.
+        let mut cartridge = b"BNK1\x02".to_vec();
+        cartridge.resize(0x10, 0);
+        cartridge.extend([0xa9, 0x01, 0x20, 0x00, 0x80, 0x4c, 0x05, 0xf0, 0x40]);
+        cartridge.resize(0x100a, 0xea);
+        cartridge.extend([0x08, 0xf0, 0x00, 0xf0, 0x08, 0xf0]);
+        cartridge.extend([0xa2, 0x00, 0x60]);
+        cartridge.resize(0x2010, 0xea);
+        cartridge.extend([0xa0, 0x01, 0xea, 0x60]);
+        cartridge.resize(0x3010, 0xea);
+        let mut session = Session::new(MemorySource::new(cartridge.clone()));
+        session.register_extension(BANKED);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+
+        session.request(Request::Goto {
+            input: ".8000".into(),
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.cursor, "0000000000001010");
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.select-bank","arguments":{"slot":0,"bank":1}}"#,
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.cursor, "0000000000002010");
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.select-bank","arguments":{"slot":0,"bank":2}}"#,
+        );
+        let refused = session.frame();
+        assert!(refused.request_failed);
+        assert!(
+            refused
+                .status
+                .contains("slot 0 (Switchable) has banks 0 to 1"),
+            "{}",
+            refused.status
+        );
+
+        session.request(Request::Goto {
+            input: ".4000".into(),
+        });
+        let refused = session.frame();
+        assert!(refused.request_failed);
+        assert!(
+            refused
+                .status
+                .contains("is not in the address map of BNK1 CPU"),
+            "{}",
+            refused.status
+        );
+
+        // Without the map the file is raw again and has no CPU addresses.
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-address-map","arguments":{"map":"none"}}"#,
+        );
+        session.request(Request::Goto {
+            input: ".8000".into(),
+        });
+        let refused = session.frame();
+        assert!(refused.request_failed);
+        assert!(
+            refused.status.contains("no virtual mapping"),
+            "{}",
+            refused.status
+        );
+        assert_eq!(refused.cursor, "0000000000002010");
+        assert_eq!(current_bytes(&mut session), cartridge);
+    }
+
+    #[test]
     fn browser_data_only_artifact_uses_the_built_in_operation_without_a_guest() {
         let artifact = hiewbie_core::extensions::pack(
             "hiewbie-extension 4\nkind=operation\nid=local-invert\nname=Local invert\noperation=invert-block\n",

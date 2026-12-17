@@ -497,6 +497,20 @@ impl Argument for DecodeMode {
         Value::String(self.to_string())
     }
 }
+/// `auto` and `none` are listed. A loaded extension adds `<plugin>.<space>`
+/// names, which the editor accepts only while it is loaded.
+impl Argument for crate::address_map::MapChoice {
+    const KIND: &'static str = "address-map";
+    const CHOICES: &'static [&'static str] = &["auto", "none"];
+
+    fn decode(value: &Value) -> Option<Self> {
+        value.as_str()?.parse().ok()
+    }
+
+    fn encode(self) -> Value {
+        Value::String(self.to_string())
+    }
+}
 choices!(Endian, "endian", {"little" => Endian::Little, "big" => Endian::Big});
 choices!(AssemblyPadding, "assembly-padding", {
     "preserve" => AssemblyPadding::Preserve, "nop" => AssemblyPadding::Nop,
@@ -771,6 +785,12 @@ command_catalog! {
         [index: usize => index] => Command::SelectSlice(index);
     Command::SetDecodeMode(mode) => "analysis.set-architecture", "Select an instruction architecture or restore automatic inference", Editor,
         [mode: Option<DecodeMode> => mode] => Command::SetDecodeMode(mode);
+    Command::SetAddressMap(map) => "analysis.set-address-map", "Use an extension's address map, none, or the automatic choice", Editor,
+        [map: crate::address_map::MapChoice => map] => Command::SetAddressMap(map);
+    Command::SelectBank { slot, bank } => "analysis.select-bank", "Show a bank in a slot of the extension's address map", Editor,
+        [slot: usize => slot, bank: usize => bank] => Command::SelectBank { slot, bank };
+    Command::ViewControl(ViewControl::AddressMap) => "analysis.open-address-map", "List the slots, banks, and vectors of the extension's address map", Frontend,
+        [] => Command::ViewControl(ViewControl::AddressMap);
     Command::SetCpuProfile(profile) => "analysis.set-cpu-profile", "Qualify Decode rows with a CPU profile or restore backend defaults", Editor,
         [profile: Option<CpuProfile> => profile] => Command::SetCpuProfile(profile);
     Command::SetArmRevision(revision) => "analysis.set-arm-revision", "Select a qualified ARM integer profile or restore unrestricted decoding", Editor,

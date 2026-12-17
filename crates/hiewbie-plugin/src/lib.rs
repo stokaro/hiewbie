@@ -58,6 +58,12 @@
 //! in a fresh instance with the smaller budget of [`MAX_DECODE_FUEL`] and
 //! [`MAX_DECODE_TIME`]; see [`Plugin::decode`] and [`PluginDecoders`].
 //!
+//! A module whose manifest says `contributes=address-map@1` exports
+//! `hiewbie_map` and maps the addresses of one address space to the document.
+//! A call runs in a fresh instance with [`MAX_MAP_FUEL`] and [`MAX_MAP_TIME`]
+//! and can only read the document; see [`Plugin::map`] and
+//! [`PluginAddressMaps`].
+//!
 //! Guests may use the Wasm 1.0 instruction set plus the mutable-global,
 //! sign-extension, saturating float-to-int, multi-value, bulk-memory, and
 //! reference-types proposals. Other proposals, including SIMD, memory64,
@@ -70,6 +76,9 @@ use std::{
     time::Instant,
 };
 
+use hiewbie_core::address_map::{
+    AddressMap, BankSelection, ContributedAddressSpace, MAX_MAP_SLOTS,
+};
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     ActionKey, AnalysisManifest, ArgumentKind, ContextEvent, DOCUMENT_WORD, EditCapability, Edited,
@@ -83,6 +92,7 @@ use wasmi::{
     TypedResumableCallOutOfFuel, Val, ValType,
 };
 
+mod address_map;
 mod decoder;
 mod host;
 mod network;
@@ -90,6 +100,7 @@ mod probe;
 
 use network::Asked;
 
+pub use address_map::PluginAddressMaps;
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub use decoder::monotonic;
 pub use decoder::{MAX_DECODE_WINDOW, PluginDecoders};
@@ -121,6 +132,9 @@ pub mod abi2 {
     pub const CONTEXT_VIEW_ROW: i32 = 9;
     pub const CONTEXT_VIEW_COLUMN: i32 = 10;
     pub const CONTEXT_ACTION: i32 = 11;
+    /// During `hiewbie_map`, kind `CONTEXT_BANK + slot` returns the bank
+    /// the user selected for slots 0 to 15, or -1 without a selection.
+    pub const CONTEXT_BANK: i32 = 16;
 
     pub const MODE_HEX: i64 = 0;
     pub const MODE_TEXT: i64 = 1;
@@ -190,6 +204,11 @@ pub const FUEL_SLICE: u64 = 1_000_000;
 pub const MAX_DECODE_FUEL: u64 = 20_000_000;
 /// The deadline of one decoder batch, checked between fuel slices.
 pub const MAX_DECODE_TIME: Duration = Duration::from_millis(100);
+/// Fuel for one address map call, including instantiation. The editor waits
+/// for the map when a document opens and after a bank switch.
+pub const MAX_MAP_FUEL: u64 = 50_000_000;
+/// The deadline of one address map call, checked between fuel slices.
+pub const MAX_MAP_TIME: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Rejection {
@@ -229,6 +248,8 @@ pub enum Rejection {
     Program(String),
     /// A decoder's reply broke a rule of the decoder point.
     Decoded(&'static str),
+    /// An address map broke a rule of the address-map point.
+    Mapped(&'static str),
     Canceled,
 }
 
@@ -291,6 +312,7 @@ impl fmt::Display for Rejection {
             Self::Request(reason) => write!(formatter, "invalid request: {reason}"),
             Self::Program(reason) => write!(formatter, "cannot run a program: {reason}"),
             Self::Decoded(problem) => write!(formatter, "invalid decoder reply: {problem}"),
+            Self::Mapped(problem) => write!(formatter, "invalid address map: {problem}"),
             Self::Canceled => formatter.write_str("analysis canceled"),
         }
     }
@@ -734,6 +756,8 @@ pub struct Plugin {
     run_time: Duration,
     /// What the `decoder=` lines declare, in their order.
     decoders: Vec<ContributedArchitecture>,
+    /// What the `address-space=` line declares.
+    space: Option<ContributedAddressSpace>,
 }
 
 /// Conditions checked after an invocation or explicit probe reports its ABI.
@@ -789,6 +813,8 @@ struct Exports {
     /// With `contributes=decoder@1`: `hiewbie_decode(length, address, count,
     /// decoder, profile)`.
     decode: Option<DecodeFunc>,
+    /// With `contributes=address-map@1`: `hiewbie_map(document length)`.
+    map: Option<TypedFunc<i64, i32>>,
 }
 
 /// `hiewbie_decode(length, address, count, decoder, profile) -> reply length`.
@@ -801,6 +827,14 @@ struct DecodeCall {
     count: i32,
     decoder: i32,
     profile: i32,
+}
+
+/// One `hiewbie_map` call and what its reply is checked against.
+#[derive(Clone, Debug)]
+struct MapCall {
+    length: i64,
+    space: ContributedAddressSpace,
+    banks: BankSelection,
 }
 
 /// One analysis in a fresh instance, and the view it opened.
@@ -856,6 +890,10 @@ pub struct Analysis {
     decode: Option<(DecodeCall, ContributedArchitecture)>,
     /// The checked reply of a decoder batch.
     decoded: Option<Vec<ContributedInstruction>>,
+    /// An address map call.
+    map: Option<MapCall>,
+    /// The checked reply of an address map call.
+    mapped: Option<AddressMap>,
 }
 
 /// The last request or program of a call and its answer.
@@ -906,6 +944,8 @@ struct Host {
     context: ContextSnapshot,
     /// The selected column when the last event started.
     column: usize,
+    /// The banks of an address map call, -1 for none.
+    banks: [i64; MAX_MAP_SLOTS],
 }
 
 /// A suspended guest call.
@@ -990,6 +1030,7 @@ enum Phase {
     Event(ViewEvent),
     Update(u32),
     Decode(DecodeCall),
+    Map,
     Output(usize),
     /// The last call returned a report.
     Finished,
@@ -997,7 +1038,12 @@ enum Phase {
     Failed,
 }
 
-fn check_exports(module: &Module, input: Input, decodes: bool) -> Result<(), Rejection> {
+fn check_exports(
+    module: &Module,
+    input: Input,
+    decodes: bool,
+    maps: bool,
+) -> Result<(), Rejection> {
     let signature =
         |name: &str, params: &[ValType], results: &[ValType], required: bool| match module
             .exports()
@@ -1058,6 +1104,31 @@ fn check_exports(module: &Module, input: Input, decodes: bool) -> Result<(), Rej
         None if decodes => {
             return Err(Rejection::Manifest(
                 "a decoder= line needs a module that exports hiewbie_decode",
+            ));
+        }
+        None => {}
+    }
+    match module
+        .exports()
+        .find(|export| export.name() == "hiewbie_map")
+    {
+        Some(_) if !maps => {
+            return Err(Rejection::Manifest(
+                "hiewbie_map needs contributes=address-map@1 and an address-space= line",
+            ));
+        }
+        Some(export) => match export.ty() {
+            wasmi::ExternType::Func(ty)
+                if ty.params() == [ValType::I64] && ty.results() == [ValType::I32] => {}
+            _ => {
+                return Err(Rejection::Manifest(
+                    "hiewbie_map takes (i64) and returns i32",
+                ));
+            }
+        },
+        None if maps => {
+            return Err(Rejection::Manifest(
+                "an address-space= line needs a module that exports hiewbie_map",
             ));
         }
         None => {}
@@ -1372,7 +1443,13 @@ impl Plugin {
             }));
         }
         let decoders = manifest.architectures();
-        check_exports(&module, manifest.input, !decoders.is_empty())?;
+        let space = manifest.address_spaces().into_iter().next();
+        check_exports(
+            &module,
+            manifest.input,
+            !decoders.is_empty(),
+            space.is_some(),
+        )?;
         Ok(Self {
             engine,
             module,
@@ -1406,6 +1483,7 @@ impl Plugin {
                 MAX_RUN_TIME
             },
             decoders,
+            space,
         })
     }
 
@@ -1482,6 +1560,7 @@ impl Plugin {
                     ..ContextSnapshot::default()
                 },
                 column: 0,
+                banks: [-1; MAX_MAP_SLOTS],
             },
         );
         store.limiter(|host| &mut host.limits);
@@ -1539,6 +1618,14 @@ impl Plugin {
                 ),
                 _ => None,
             },
+            map: match instance.get_export(&store, "hiewbie_map") {
+                Some(_) => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_map")
+                        .map_err(missing)?,
+                ),
+                None => None,
+            },
         };
         Ok(Analysis {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
@@ -1581,6 +1668,8 @@ impl Plugin {
             pending: None,
             decode: None,
             decoded: None,
+            map: None,
+            mapped: None,
         })
     }
 }
@@ -1874,6 +1963,10 @@ impl Analysis {
                     ),
                     None => return Err(Rejection::Trap),
                 },
+                Phase::Map => match (&exports.map, &self.map) {
+                    (Some(map), Some(call)) => map.call_resumable(&mut self.store, call.length),
+                    _ => return Err(Rejection::Trap),
+                },
                 Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
                 Phase::Finished | Phase::Failed => return Err(Rejection::Trap),
             },
@@ -1899,11 +1992,16 @@ impl Analysis {
                 if matches!(self.phase, Phase::Decode(_)) {
                     return Err(Rejection::Manifest("a decoder cannot call the host"));
                 }
-                // Only an analysis or an event may call the host, not the
-                // ABI probes.
+                if matches!(self.phase, Phase::Map) && !matches!(request, HostCall::Read { .. }) {
+                    return Err(Rejection::Manifest(
+                        "an address map can only read the document",
+                    ));
+                }
+                // Only an analysis, an event or a map may call the host, not
+                // the ABI probes.
                 if !matches!(
                     self.phase,
-                    Phase::Analyze | Phase::Event(_) | Phase::Update(_)
+                    Phase::Analyze | Phase::Event(_) | Phase::Update(_) | Phase::Map
                 ) {
                     return Err(Rejection::Trap);
                 }
@@ -2471,7 +2569,9 @@ impl Analysis {
             Phase::Version => {
                 self.abi_contract.check(value)?;
                 self.abi = value;
-                if self.exports.input.is_none() {
+                if self.map.is_some() {
+                    Phase::Map
+                } else if self.exports.input.is_none() {
                     Phase::Analyze
                 } else {
                     Phase::Input
@@ -2496,7 +2596,7 @@ impl Analysis {
                         "the reply length is negative or exceeds 64 KiB",
                     ))?,
             ),
-            Phase::Analyze | Phase::Event(_) | Phase::Update(_) | Phase::Decode(_) => {
+            Phase::Analyze | Phase::Event(_) | Phase::Update(_) | Phase::Decode(_) | Phase::Map => {
                 Phase::Output(
                     usize::try_from(value)
                         .ok()
@@ -2519,6 +2619,16 @@ impl Analysis {
                         count: usize::try_from(call.count).unwrap_or(0),
                     };
                     self.decoded = Some(decoder::parse_reply(&report, &request)?);
+                    self.phase = Phase::Finished;
+                    return Ok(Some(Report::default()));
+                }
+                if let Some(call) = &self.map {
+                    let request = hiewbie_core::address_map::MapRequest {
+                        space: &call.space,
+                        document_len: self.store.data().document.len,
+                        banks: &call.banks,
+                    };
+                    self.mapped = Some(address_map::parse_map_reply(&report, &request)?);
                     self.phase = Phase::Finished;
                     return Ok(Some(Report::default()));
                 }
@@ -2652,7 +2762,14 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
         .func_wrap(
             "hiewbie",
             "context",
-            |caller: Caller<'_, Host>, kind: i32| caller.data().context.value(kind),
+            |caller: Caller<'_, Host>, kind: i32| {
+                let host = caller.data();
+                kind.checked_sub(abi2::CONTEXT_BANK)
+                    .and_then(|slot| usize::try_from(slot).ok())
+                    .and_then(|slot| host.banks.get(slot))
+                    .copied()
+                    .unwrap_or_else(|| host.context.value(kind))
+            },
         )?
         .func_wrap(
             "hiewbie",

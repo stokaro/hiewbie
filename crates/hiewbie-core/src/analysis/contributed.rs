@@ -158,9 +158,7 @@ impl Analysis {
         } else {
             Executable::unique_file_to_va
         };
-        let raw_end = self
-            .executable
-            .is_none()
+        let raw_end = (self.executable.is_none() && self.active_map().is_none())
             .then(|| self.raw_addressable_end());
         let alignment = self.step_alignment(mode);
         let target_count = self.jump_table.target_keys().len();
@@ -177,6 +175,20 @@ impl Analysis {
             let mut reason = self.contributed.problem(name);
             if reason.is_none() && raw_overflow {
                 reason = Some(RAW_ADDRESS_OVERFLOW.to_owned());
+            }
+            // An extension's map shows bytes outside it as data.
+            let unmapped = self
+                .active_map()
+                .filter(|_| !mapped)
+                .map(|active| (Self::unmapped_reason(active, offset), active));
+            let data_room = unmapped.as_ref().and_then(|(_, active)| {
+                active
+                    .map
+                    .next_mapped_offset(offset.get())
+                    .map(|next| next - offset.get())
+            });
+            if let Some((unmapped, _)) = unmapped {
+                reason.get_or_insert(unmapped);
             }
             if let Some(architecture) = architecture.as_ref().filter(|_| reason.is_none())
                 && !architecture.contains(address.get())
@@ -261,7 +273,10 @@ impl Analysis {
                 }
                 Err(reason) => {
                     let mut bytes = [0; MAX_INSTRUCTION_BYTES];
-                    let wanted = alignment.clamp(1, bytes.len());
+                    let wanted = data_room.map_or(alignment, |room| {
+                        alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
+                    });
+                    let wanted = wanted.clamp(1, bytes.len());
                     let count = document.read_at(offset, &mut bytes[..wanted])?;
                     if count == 0 {
                         break;
@@ -395,7 +410,12 @@ impl Analysis {
             .address_end()
             .map_or(u64::MAX - address.get(), |end| end - address.get() - 1);
         limit(address_room.saturating_add(1));
-        if let Some(image) = &self.executable {
+        if let Some(active) = self.active_map() {
+            // Decode only inside one range or mirror of the map.
+            if let Some(room) = active.map.room(address.get()).filter(|_| mapped) {
+                limit(room);
+            }
+        } else if let Some(image) = &self.executable {
             // Decode only a contiguous span of addresses.
             let whole = len;
             for byte in 1..whole {

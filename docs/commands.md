@@ -54,7 +54,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
 | `navigate.file-target` | `FileOffset` | Visit the checked offset and retain the previous view position |
 | `navigate.last-search-hit` | None | Go to the last byte search match in the current document generation |
-| `navigate.entry` | None | Follow the selected executable's entry point |
+| `navigate.entry` | None | Follow the selected executable's entry point, or the entry vector of an extension's address map |
 | `navigate.region` | Zero-based region index | Follow a PE/TE section or ELF/Mach-O load region to its first backed byte |
 | `navigate.symbol` | Global zero-based parsed entry index | Follow a definition's backed byte or a PE import pointer slot; reject unresolved targets |
 | `navigate.symbol-record` | Global zero-based parsed entry index | Follow the exact interpreted source record, including unresolved entries |
@@ -65,6 +65,9 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, AArch64, or 2A03, or `<plugin>.<decoder>` for the decoder of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)); `None` restores inferred architecture. An extension's name is refused while its plugin is not loaded |
 | `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode, or an Arm core revision such as `cortex-a9-r2p0` for ARM and Thumb or `cortex-a53-r0p4` and `cortex-a710-r2p1` for AArch64. For an extension's decoder, use `<plugin>.<decoder>.<profile>` from its `cpu=` lines. Use `null` to restore the backend default. |
+| `analysis.set-address-map` | `auto`, `none` or `<plugin>.<space>` | Choose the address map of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, applies a map only to a file that no built-in format claims and that matches the plugin's `format=` signature; `<plugin>.<space>` applies it to any file; `none` turns maps off |
+| `analysis.select-bank` | `slot`, `bank` | Show a bank in a switchable slot of the extension's address map; refused when no map applies or the slot has no such bank |
+| `analysis.open-address-map` | None | List the slots, banks and vectors of the extension's address map (Shift+F8 in Hex and Code while a map applies) |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
 | `view.open-display-base` | None | Request the Base prompt in Hex or Code view |
 | `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
@@ -2447,6 +2450,21 @@ plugin is unloaded or stops for the document, Code shows the bytes as data rows
 with the reason; Hex and the bytes are not affected. The
 [`chip8-decoder` example](../examples/plugins/chip8-decoder/README.md) shows
 the workflow.
+
+An extension can also give a file its CPU addresses with an address map
+([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,
+Goto with a leading dot, Entry, the vectors and the branch targets of Code use
+it, and Hex and Code show its addresses. An address outside the map, or in a
+range without file bytes, is refused with that reason. Shift+F8, which HIEW
+8.63 leaves unbound, lists the slots, banks and vectors of the map in Hex and
+Code; Enter on a bank shows it in its slot and keeps the cursor at the same
+address, and Enter on a vector goes to it. Backspace returns to the previous
+bank and address, and two mirrors of the same bytes stay separate history
+entries. `analysis.select-bank`, `analysis.set-address-map` and
+`analysis.open-address-map` are the commands; the browser has the first two.
+Built-in formats keep their own addresses unless a map is chosen by name. The
+[`banked-map` example](../examples/plugins/banked-map/README.md) shows the
+workflow.
 An explicit big-endian override is supported for ARM and Thumb. For x86 and
 AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
 little-endian instruction bytes with either executable data order.

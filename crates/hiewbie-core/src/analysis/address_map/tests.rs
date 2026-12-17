@@ -1,0 +1,498 @@
+//! An extension's address map drives Goto with a dot, F5 Entry, branch
+//! targets, mirrors, bank selection and history, and a broken map is
+//! dropped with its reason while built-in formats keep their own mapping.
+
+use std::sync::{Arc, Mutex};
+
+use crate::address_map::{
+    AddressMap, AddressMaps, BankSelection, ContributedAddressSpace, DocumentReader, MapBank,
+    MapChoice, MapMirror, MapRange, MapRequest, MapSlot, MapVector, RangeAccess,
+};
+use crate::extensions::Signature;
+use crate::formats::VirtualAddress;
+use crate::instructions::{ContributedName, DecodeMode};
+use crate::{Command, Document, Editor, Error, FileOffset, MemorySource, ViewMode};
+
+const HEADER: usize = 0x10;
+const BANK: usize = 0x1000;
+const FIXED: usize = HEADER;
+const SWITCHABLE: usize = HEADER + BANK;
+
+/// A generated toy cartridge: a 16-byte header, a 4 KiB fixed bank for
+/// F000-FFFF and two 4 KiB banks for the window at 8000.
+fn cartridge() -> Vec<u8> {
+    let mut bytes = vec![0xea; HEADER + 3 * BANK];
+    bytes[..HEADER].fill(0);
+    bytes[..4].copy_from_slice(b"BNK1");
+    bytes[4] = 2;
+    // F000: LDA #1; JSR 8000; JMP F005; F008: RTI.
+    bytes[FIXED..FIXED + 9]
+        .copy_from_slice(&[0xa9, 0x01, 0x20, 0x00, 0x80, 0x4c, 0x05, 0xf0, 0x40]);
+    // FFFA: NMI F008, RESET F000, IRQ F008.
+    bytes[FIXED + 0xffa..FIXED + BANK].copy_from_slice(&[0x08, 0xf0, 0x00, 0xf0, 0x08, 0xf0]);
+    // Bank 0: LDX #0; RTS. Bank 1: LDY #1; NOP; RTS.
+    bytes[SWITCHABLE..SWITCHABLE + 3].copy_from_slice(&[0xa2, 0x00, 0x60]);
+    bytes[SWITCHABLE + BANK..SWITCHABLE + BANK + 4].copy_from_slice(&[0xa0, 0x01, 0xea, 0x60]);
+    bytes
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Behavior {
+    Map,
+    /// Two ranges overlap.
+    Overlap,
+    /// The plugin traps.
+    Trap,
+}
+
+/// The map that the example plugin `banked-map` describes, built in Rust.
+struct Toy {
+    spaces: Vec<ContributedAddressSpace>,
+    behavior: Behavior,
+    calls: Mutex<Vec<BankSelection>>,
+}
+
+fn name() -> ContributedName {
+    ContributedName::parse_architecture("banked-map.cpu").unwrap()
+}
+
+impl Toy {
+    fn new(behavior: Behavior) -> Arc<Self> {
+        Arc::new(Self {
+            spaces: vec![ContributedAddressSpace {
+                name: name(),
+                title: "Toy CPU".into(),
+                address_bits: 16,
+                // It also claims iNES files, so that a test can show that
+                // the built-in NES format keeps its own mapping.
+                signatures: vec![
+                    Signature {
+                        offset: FileOffset::new(0),
+                        bytes: b"BNK1".to_vec(),
+                    },
+                    Signature {
+                        offset: FileOffset::new(0),
+                        bytes: b"NES\x1a".to_vec(),
+                    },
+                ],
+            }],
+            behavior,
+            calls: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn calls(&self) -> Vec<BankSelection> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+fn range(start: u64, end: u64, slot: Option<usize>, file: Option<usize>) -> MapRange {
+    MapRange {
+        start,
+        end,
+        slot,
+        file: file.map(|file| FileOffset::new(file as u64)),
+        access: RangeAccess {
+            read: true,
+            execute: file.is_some(),
+            write: file.is_none(),
+        },
+    }
+}
+
+impl AddressMaps for Toy {
+    fn spaces(&self) -> &[ContributedAddressSpace] {
+        &self.spaces
+    }
+
+    fn map(
+        &self,
+        request: &MapRequest<'_>,
+        read: &mut DocumentReader<'_>,
+    ) -> Result<AddressMap, String> {
+        self.calls.lock().unwrap().push(*request.banks);
+        if self.behavior == Behavior::Trap {
+            return Err("module trapped".into());
+        }
+        let mut header = [0; HEADER];
+        read(0, &mut header)?;
+        let count = usize::from(header[4]);
+        let bank = request.banks[0].map_or(0, usize::from).min(count - 1);
+        let mut vectors = [0; 6];
+        read((FIXED + 0xffa) as u64, &mut vectors)?;
+        let vector = |at: usize| u64::from(u16::from_le_bytes([vectors[at], vectors[at + 1]]));
+        let mut ranges = vec![
+            range(0x0000, 0x07ff, None, None),
+            range(0x8000, 0x8fff, Some(0), Some(SWITCHABLE + bank * BANK)),
+            range(0xf000, 0xffff, None, Some(FIXED)),
+        ];
+        if self.behavior == Behavior::Overlap {
+            ranges[0].end = 0x8000;
+        }
+        Ok(AddressMap {
+            ranges,
+            slots: vec![MapSlot {
+                slot: 0,
+                name: "Switchable".into(),
+                banks: count,
+            }],
+            banks: (0..count)
+                .map(|bank| MapBank {
+                    slot: 0,
+                    bank,
+                    file: FileOffset::new((SWITCHABLE + bank * BANK) as u64),
+                    length: BANK as u64,
+                    name: format!("Bank {bank}"),
+                })
+                .collect(),
+            mirrors: vec![MapMirror {
+                start: 0xe000,
+                end: 0xefff,
+                of: 0xf000,
+            }],
+            vectors: vec![
+                MapVector {
+                    address: vector(0),
+                    name: "NMI".into(),
+                    entry: false,
+                },
+                MapVector {
+                    address: vector(2),
+                    name: "RESET".into(),
+                    entry: true,
+                },
+                MapVector {
+                    address: vector(4),
+                    name: "IRQ".into(),
+                    entry: false,
+                },
+            ],
+        })
+    }
+}
+
+fn editor_for(bytes: Vec<u8>, toy: &Arc<Toy>) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.set_address_maps(Some(toy.clone()));
+    editor.refresh_analysis();
+    editor
+}
+
+fn editor(toy: &Arc<Toy>) -> Editor<MemorySource> {
+    editor_for(cartridge(), toy)
+}
+
+fn goto(editor: &mut Editor<MemorySource>, address: u64) -> Result<FileOffset, Error> {
+    editor.dispatch(Command::GotoDotted(address))?;
+    Ok(editor.cursor())
+}
+
+fn address(editor: &Editor<MemorySource>) -> (u64, bool) {
+    editor.view_address(editor.cursor())
+}
+
+fn message(error: Error) -> String {
+    error.to_string()
+}
+
+#[test]
+fn goto_entry_and_branches_resolve_through_the_map() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    let (space, map) = editor.address_map().unwrap();
+    assert_eq!(space.name, name());
+    assert_eq!(map.vectors.len(), 3);
+    assert_eq!(editor.address_map_choice(), MapChoice::Auto);
+
+    assert_eq!(
+        goto(&mut editor, 0xf000).unwrap(),
+        FileOffset::new(FIXED as u64)
+    );
+    assert_eq!(address(&editor), (0xf000, true));
+    assert_eq!(
+        goto(&mut editor, 0x8002).unwrap(),
+        FileOffset::new(SWITCHABLE as u64 + 2)
+    );
+    // Unmapped addresses stay unavailable, each with its reason.
+    for (target, expected) in [
+        (
+            0x4000,
+            "address 4000 is not in the address map of Toy CPU (banked-map.cpu)",
+        ),
+        (
+            0x0100,
+            "address 100 has no file bytes in the address map of Toy CPU",
+        ),
+        (
+            0x1_0000,
+            "address 10000 does not fit the 16-bit addresses of Toy CPU",
+        ),
+    ] {
+        let error = message(goto(&mut editor, target).unwrap_err());
+        assert!(error.contains(expected), "{error}");
+    }
+    assert_eq!(editor.cursor(), FileOffset::new(SWITCHABLE as u64 + 2));
+
+    // F5 Entry follows RESET and keeps the mode, as NES-01 decided.
+    editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(FIXED as u64));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+
+    // Code with the built-in 2A03 decoder: the header is data, the JSR has
+    // a key and its target is in the selected bank.
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+    let rows = editor.code_rows(8).unwrap();
+    assert!(
+        rows[0]
+            .instruction
+            .text
+            .ends_with("not in the address map of Toy CPU"),
+        "{}",
+        rows[0].instruction.text
+    );
+    assert!(!rows[0].mapped);
+    let rows: Vec<_> = rows
+        .into_iter()
+        .skip_while(|row| row.offset.get() < FIXED as u64)
+        .collect();
+    assert_eq!(rows[0].instruction.address.get(), 0xf000);
+    let jsr = rows
+        .iter()
+        .find(|row| row.instruction.text.starts_with("JSR"))
+        .unwrap();
+    assert_eq!(jsr.instruction.address.get(), 0xf002);
+    let number = jsr.branch_number.unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(FIXED as u64)))
+        .unwrap();
+    let _ = editor.code_rows(8).unwrap();
+    editor.dispatch(Command::FollowBranch(number)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(SWITCHABLE as u64));
+    assert_eq!(address(&editor), (0x8000, true));
+    let rows = editor.code_rows(2).unwrap();
+    assert!(rows[0].instruction.text.starts_with("LDX"), "{rows:?}");
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(FIXED as u64));
+
+    // The bank that no range shows is data with its reason.
+    editor
+        .dispatch(Command::Goto(FileOffset::new((SWITCHABLE + BANK) as u64)))
+        .unwrap();
+    let rows = editor.code_rows(1).unwrap();
+    assert!(
+        rows[0]
+            .instruction
+            .text
+            .ends_with("Switchable bank 1 is not selected"),
+        "{}",
+        rows[0].instruction.text
+    );
+    assert!(!editor.document().is_dirty());
+    // One call served all of this.
+    assert_eq!(toy.calls().len(), 1);
+}
+
+#[test]
+fn bank_selection_moves_the_window_and_history_restores_it() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    goto(&mut editor, 0x8000).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(SWITCHABLE as u64));
+
+    editor
+        .dispatch(Command::SelectBank { slot: 0, bank: 1 })
+        .unwrap();
+    // The cursor keeps its address and now sees bank 1.
+    assert_eq!(editor.cursor(), FileOffset::new((SWITCHABLE + BANK) as u64));
+    assert_eq!(address(&editor), (0x8000, true));
+    assert_eq!(editor.selected_bank(0), Some(1));
+    assert_eq!(editor.address_map().unwrap().1.current_bank(0), Some(1));
+    let rows = editor.code_rows(2).unwrap();
+    assert!(rows[0].instruction.text.starts_with("LDY"), "{rows:?}");
+    let mut expected = BankSelection::default();
+    expected[0] = Some(1);
+    assert_eq!(toy.calls().last(), Some(&expected));
+    goto(&mut editor, 0x8001).unwrap();
+    goto(&mut editor, 0xf000).unwrap();
+
+    // Backspace returns to bank 1 at 8001, then to bank 0 at 8000.
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(
+        editor.cursor(),
+        FileOffset::new((SWITCHABLE + BANK) as u64 + 1)
+    );
+    assert_eq!(editor.selected_bank(0), Some(1));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new((SWITCHABLE + BANK) as u64));
+    assert_eq!(editor.selected_bank(0), Some(1));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(SWITCHABLE as u64));
+    assert_eq!(editor.selected_bank(0), None);
+    assert_eq!(address(&editor), (0x8000, true));
+    assert_eq!(editor.address_map().unwrap().1.current_bank(0), Some(0));
+    // Bank 1 is hidden again.
+    editor
+        .dispatch(Command::Goto(FileOffset::new((SWITCHABLE + BANK) as u64)))
+        .unwrap();
+    let rows = editor.code_rows(1).unwrap();
+    assert!(
+        rows[0]
+            .instruction
+            .text
+            .ends_with("Switchable bank 1 is not selected")
+    );
+
+    for (slot, bank, expected) in [
+        (0, 2, "slot 0 (Switchable) has banks 0 to 1"),
+        (3, 0, "has no slot 3"),
+    ] {
+        let error = message(
+            editor
+                .dispatch(Command::SelectBank { slot, bank })
+                .unwrap_err(),
+        );
+        assert!(error.contains(expected), "{error}");
+    }
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn a_mirror_keeps_its_own_addresses_in_history() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    assert_eq!(
+        goto(&mut editor, 0xe004).unwrap(),
+        FileOffset::new(FIXED as u64 + 4)
+    );
+    assert_eq!(address(&editor), (0xe004, true));
+    assert_eq!(
+        goto(&mut editor, 0xf004).unwrap(),
+        FileOffset::new(FIXED as u64 + 4)
+    );
+    assert_eq!(address(&editor), (0xf004, true));
+    // The same byte through the mirror is a separate place to return to.
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(FIXED as u64 + 4));
+    assert_eq!(address(&editor), (0xe004, true));
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(2).unwrap();
+    assert_eq!(rows[0].instruction.address.get(), 0xe004);
+}
+
+#[test]
+fn a_broken_map_is_dropped_with_its_reason() {
+    for (behavior, expected) in [
+        (
+            Behavior::Overlap,
+            "the map of banked-map stopped for this document: invalid address map: ranges must be sorted by address and must not overlap",
+        ),
+        (
+            Behavior::Trap,
+            "the map of banked-map stopped for this document: module trapped",
+        ),
+    ] {
+        let toy = Toy::new(behavior);
+        let bytes = cartridge();
+        let mut editor = editor_for(bytes.clone(), &toy);
+        assert!(editor.address_map().is_none());
+        assert_eq!(editor.address_map_problem(), Some(expected));
+        // Without the map the file is raw again, and a dot without a raw
+        // base says why the map is gone.
+        let error = message(goto(&mut editor, 0xf000).unwrap_err());
+        assert!(error.contains(expected), "{error}");
+        // A raw base is the user's own mapping and works as before.
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+            .unwrap();
+        assert_eq!(goto(&mut editor, 0x1010).unwrap(), FileOffset::new(0x10));
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0)))
+            .unwrap();
+        // The plugin stays stopped for the document and is not called again.
+        editor.refresh_analysis();
+        editor.refresh_analysis();
+        assert_eq!(toy.calls().len(), 1);
+        assert_eq!(
+            editor.view_control_unavailable(crate::ViewControl::AddressMap),
+            Some("No extension address map applies to this document")
+        );
+        // Explicitly choosing it says why it does not apply.
+        editor
+            .dispatch(Command::SetAddressMap(MapChoice::Selected(name())))
+            .unwrap();
+        editor.refresh_analysis();
+        assert_eq!(editor.address_map_problem(), Some(expected));
+        let error = message(goto(&mut editor, 0xf000).unwrap_err());
+        assert!(error.contains(expected), "{error}");
+        assert_eq!(editor.document().len(), bytes.len() as u64);
+        assert!(!editor.document().is_dirty());
+        // Loading the plugin again clears the stop.
+        let again = Toy::new(Behavior::Map);
+        editor.set_address_maps(None);
+        editor.set_address_maps(Some(again.clone()));
+        editor.refresh_analysis();
+        assert!(editor.address_map().is_some());
+    }
+}
+
+#[test]
+fn built_in_formats_and_raw_settings_keep_their_mapping_until_a_map_is_chosen() {
+    let toy = Toy::new(Behavior::Map);
+    // The NES cartridge is a built-in format: the automatic choice leaves
+    // it alone even though the toy plugin is loaded and claims its magic.
+    let mut nes = editor_for(crate::nes_images::homebrew(), &toy);
+    assert!(nes.address_map().is_none());
+    assert_eq!(
+        goto(&mut nes, 0xc100).unwrap(),
+        FileOffset::new(0x4010 + 0x100)
+    );
+    assert!(toy.calls().is_empty());
+
+    let mut editor = editor(&toy);
+    assert!(editor.address_map().is_some());
+    // A raw base is the user's own mapping and turns the automatic map off.
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+        .unwrap();
+    editor.refresh_analysis();
+    assert!(editor.address_map().is_none());
+    assert_eq!(goto(&mut editor, 0x1010).unwrap(), FileOffset::new(0x10));
+    // An explicit choice wins over the raw base.
+    editor
+        .dispatch(Command::SetAddressMap(MapChoice::Selected(name())))
+        .unwrap();
+    assert_eq!(
+        goto(&mut editor, 0xf000).unwrap(),
+        FileOffset::new(FIXED as u64)
+    );
+    assert!(editor.address_map().is_some());
+    editor
+        .dispatch(Command::SetAddressMap(MapChoice::Off))
+        .unwrap();
+    editor.refresh_analysis();
+    assert!(editor.address_map().is_none());
+    assert_eq!(goto(&mut editor, 0x1010).unwrap(), FileOffset::new(0x10));
+    let error = message(
+        editor
+            .dispatch(Command::SetAddressMap(MapChoice::Selected(
+                ContributedName::parse_architecture("other.cpu").unwrap(),
+            )))
+            .unwrap_err(),
+    );
+    assert!(
+        error.contains("No loaded extension maps other.cpu"),
+        "{error}"
+    );
+}

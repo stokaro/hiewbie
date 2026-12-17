@@ -7,6 +7,7 @@
 
 mod aarch64_prefetch;
 mod aarch64_system;
+pub mod address_map;
 mod analysis;
 pub mod annotations;
 pub mod assembly;

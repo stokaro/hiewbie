@@ -921,6 +921,10 @@ impl<S: ByteSource> Ui<S> {
             render_mode_picker(frame, area, picker);
             return;
         }
+        if let Some(Dialog::AddressMap(picker)) = &mut self.dialog {
+            picker.render(frame, area);
+            return;
+        }
         if let Some(Dialog::BlockWrite(dialog)) = &self.dialog
             && let Some(origin) = &dialog.resource_origin
         {
@@ -1101,6 +1105,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
+                | Dialog::AddressMap(_)
                 | Dialog::CursorOffsets(_)
                 | Dialog::BlockWrite(_)
                 | Dialog::Base(_)

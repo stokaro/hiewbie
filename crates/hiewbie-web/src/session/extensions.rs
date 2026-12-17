@@ -675,7 +675,7 @@ impl<S: ByteSource> Session<S> {
                     arguments: None,
                     files: BTreeMap::new(),
                 });
-                self.install_decoders();
+                self.install_contributions();
             }
             descriptor => {
                 self.extensions
@@ -686,21 +686,28 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
-    /// Give Code the decoders of the loaded plugins (ADR 0015).
-    fn install_decoders(&mut self) {
-        let decoders = hiewbie_plugin::PluginDecoders::new(
+    /// Give the editor the decoders and address maps of the loaded plugins
+    /// (ADR 0015).
+    fn install_contributions(&mut self) {
+        let plugins = || {
             self.extension_plugins
                 .iter()
-                .map(|loaded| std::sync::Arc::new(loaded.plugin.clone())),
-            decoder_clock,
-        );
-        if decoders.is_none() && self.editor.contributed_architectures().is_empty() {
-            return;
+                .map(|loaded| std::sync::Arc::new(loaded.plugin.clone()))
+        };
+        let decoders = hiewbie_plugin::PluginDecoders::new(plugins(), decoder_clock);
+        let maps = hiewbie_plugin::PluginAddressMaps::new(plugins(), decoder_clock);
+        if decoders.is_some() || !self.editor.contributed_architectures().is_empty() {
+            self.editor.set_decoders(decoders.map(|decoders| {
+                std::sync::Arc::new(decoders)
+                    as std::sync::Arc<dyn hiewbie_core::instructions::Decoders>
+            }));
         }
-        self.editor.set_decoders(decoders.map(|decoders| {
-            std::sync::Arc::new(decoders)
-                as std::sync::Arc<dyn hiewbie_core::instructions::Decoders>
-        }));
+        if maps.is_some() || !self.editor.address_spaces().is_empty() {
+            self.editor.set_address_maps(maps.map(|maps| {
+                std::sync::Arc::new(maps)
+                    as std::sync::Arc<dyn hiewbie_core::address_map::AddressMaps>
+            }));
+        }
     }
 
     /// Keep the bytes of a file the user chose for an argument, until the next

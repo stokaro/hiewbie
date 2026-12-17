@@ -1216,3 +1216,72 @@ fn the_chip8_listing_runs_headless_and_its_decoder_is_not_a_headless_architectur
         "{error}"
     );
 }
+
+/// The BNK1 cartridge of the banked-map README: a fixed bank, two
+/// switchable banks and the NMI, RESET and IRQ vectors.
+fn banked_cartridge() -> Vec<u8> {
+    let mut cartridge = b"BNK1\x02".to_vec();
+    cartridge.resize(16, 0);
+    let mut fixed = vec![0xa9, 0x01, 0x20, 0x00, 0x80, 0x4c, 0x05, 0xf0, 0x40];
+    fixed.resize(0xffa, 0xea);
+    fixed.extend([0x08, 0xf0, 0x00, 0xf0, 0x08, 0xf0]);
+    cartridge.extend(fixed);
+    for bank in [&[0xa2, 0x00, 0x60][..], &[0xa0, 0x01, 0xea, 0x60]] {
+        let start = cartridge.len();
+        cartridge.extend(bank);
+        cartridge.resize(start + 0x1000, 0xea);
+    }
+    cartridge
+}
+
+#[test]
+fn the_banked_map_layout_runs_headless_and_refuses_other_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let cartridge = banked_cartridge();
+    assert_eq!(cartridge.len(), 0x3010);
+    fs::write(root.join("demo.bnk"), &cartridge).unwrap();
+    let plugin = example("banked-map");
+    let plugin = plugin.to_str().unwrap();
+    let json = report(&invoke(
+        root,
+        &["--run-extension", plugin, "--json", "demo.bnk"],
+    ));
+    assert_eq!(
+        json["message"], "BNK1 cartridge with 2 switchable banks",
+        "{json}"
+    );
+    let rows: Vec<&str> = json["view"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "Header      BNK1, 2 switchable banks",
+            "0000-07FF   RAM, no file bytes",
+            "8000-8FFF   Switchable bank 0",
+            "8000-8FFF   Switchable bank 1",
+            "E000-EFFF   Mirror of F000-FFFF",
+            "F000-FFFF   Fixed bank",
+            "Vector      NMI F008",
+            "Vector      RESET F000",
+            "Vector      IRQ F008",
+        ],
+        "{json}"
+    );
+    assert_eq!(json["view"][3]["target"]["offset"], "8208");
+    assert_eq!(json["view"][7]["target"]["offset"], "4108");
+    // The layout reads the document; the file stays as it was.
+    assert_eq!(fs::read(root.join("demo.bnk")).unwrap(), cartridge);
+
+    // A truncated cartridge has no layout and no map.
+    fs::write(root.join("short.bnk"), &cartridge[..0x2000]).unwrap();
+    let json = report(&invoke(
+        root,
+        &["--run-extension", plugin, "--json", "short.bnk"],
+    ));
+    assert_eq!(json["message"], "Not a BNK1 cartridge", "{json}");
+}

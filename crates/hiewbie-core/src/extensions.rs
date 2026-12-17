@@ -576,6 +576,8 @@ pub struct AnalysisManifest {
 pub enum ContributionPoint {
     /// Instructions for the Code view: `contributes=decoder@1`.
     Decoder,
+    /// Addresses, banks and vectors: `contributes=address-map@1`.
+    AddressMap,
 }
 
 impl ContributionPoint {
@@ -583,6 +585,7 @@ impl ContributionPoint {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Decoder => "decoder",
+            Self::AddressMap => "address-map",
         }
     }
 
@@ -590,14 +593,14 @@ impl ContributionPoint {
     #[must_use]
     pub const fn versions(self) -> &'static [u16] {
         match self {
-            Self::Decoder => &[1],
+            Self::Decoder | Self::AddressMap => &[1],
         }
     }
 }
 
 /// Points that ADR 0015 proposes and that a later version of the host
 /// implements. A manifest that names one fails to load with its own message.
-const PROPOSED_POINTS: [&str; 3] = ["address-map", "format-view", "pixels"];
+const PROPOSED_POINTS: [&str; 2] = ["format-view", "pixels"];
 
 /// One `contributes=<point>@<version>` line.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -627,12 +630,23 @@ pub struct DecoderDeclaration {
     pub profiles: Vec<DecoderProfile>,
 }
 
+/// An address space: `address-space=<id>:<name>:<address bits>`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AddressSpaceDeclaration {
+    pub id: String,
+    pub name: String,
+    /// Width of an address, 8 to 64.
+    pub address_bits: u8,
+}
+
 /// What a plugin contributes to the editor itself.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Contributions {
     /// In manifest order, each point once.
     pub points: Vec<Contribution>,
     pub decoders: Vec<DecoderDeclaration>,
+    /// The address space of `contributes=address-map@1`.
+    pub address_space: Option<AddressSpaceDeclaration>,
 }
 
 impl Contributions {
@@ -1095,7 +1109,7 @@ impl Signature {
 
     /// Whether the document, with pending edits, has these bytes there. A
     /// range that cannot be read does not match.
-    fn matches<S: ByteSource>(&self, document: &mut Document<S>) -> bool {
+    pub(crate) fn matches<S: ByteSource>(&self, document: &mut Document<S>) -> bool {
         let mut found = [0; MAX_SIGNATURE_BYTES];
         let found = &mut found[..self.bytes.len()];
         document
@@ -1213,12 +1227,31 @@ impl AnalysisManifest {
             .collect()
     }
 
+    /// The address space of the `address-space=` line, named
+    /// `<plugin>.<space>`, with the plugin's `format=` signatures.
+    #[must_use]
+    pub fn address_spaces(&self) -> Vec<crate::address_map::ContributedAddressSpace> {
+        self.contributions
+            .address_space
+            .iter()
+            .filter_map(|space| {
+                Some(crate::address_map::ContributedAddressSpace {
+                    name: ContributedName::architecture(&self.id, &space.id)?,
+                    title: space.name.clone(),
+                    address_bits: space.address_bits,
+                    signatures: self.formats.clone(),
+                })
+            })
+            .collect()
+    }
+
     /// What a run does besides analyzing, for the catalog: ` · ` and a list,
     /// or nothing.
     #[must_use]
     pub fn traits(&self) -> String {
         let traits: Vec<&str> = [
             (!self.contributions.decoders.is_empty(), "decodes code"),
+            (self.contributions.address_space.is_some(), "maps addresses"),
             (!self.formats.is_empty(), "opens with F8"),
             (self.names, "reads names"),
             (self.image, "reads sections"),
@@ -1354,12 +1387,13 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 24] = [
+const OPTIONAL_LINES: [&str; 25] = [
     "provides",
     "format",
     "contributes",
     "decoder",
     "cpu",
+    "address-space",
     "reads",
     "storage",
     "output",
@@ -1703,6 +1737,11 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         })?);
     }
     let contributions = parse_contributions(&mut line, &mut lines)?;
+    if contributions.declares(ContributionPoint::AddressMap) && input != Input::Document {
+        return Err(manifest_error(
+            "contributes=address-map@1 needs input=document: the map reads the document",
+        ));
+    }
     let mut reads = |kind| {
         let present = line.and_then(|line| line.strip_prefix("reads=")) == Some(kind);
         if present {
@@ -2092,6 +2131,7 @@ fn parse_contributions<'a>(
         })?;
         let point = match point {
             "decoder" => ContributionPoint::Decoder,
+            "address-map" => ContributionPoint::AddressMap,
             point if PROPOSED_POINTS.contains(&point) => {
                 return Err(manifest_error(&format!(
                     "{named}: this version of hiewbie does not implement the {point} point yet"
@@ -2099,7 +2139,7 @@ fn parse_contributions<'a>(
             }
             _ => {
                 return Err(manifest_error(&format!(
-                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1"
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1 and address-map@1"
                 )));
             }
         };
@@ -2192,7 +2232,55 @@ fn parse_contributions<'a>(
             name: name.into(),
         });
     }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("address-space=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if !contributions.declares(ContributionPoint::AddressMap) {
+            return Err(manifest_error(&format!(
+                "{named}: an address-space= line needs contributes=address-map@1 before it"
+            )));
+        }
+        if contributions.address_space.is_some() {
+            return Err(manifest_error(&format!(
+                "{named}: a module declares one address space"
+            )));
+        }
+        let space = parse_address_space(text)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
+        contributions.address_space = Some(space);
+    }
+    if contributions.declares(ContributionPoint::AddressMap)
+        && contributions.address_space.is_none()
+    {
+        return Err(manifest_error(
+            "contributes=address-map@1 needs an address-space= line after it",
+        ));
+    }
     Ok(contributions)
+}
+
+/// Read `<id>:<name>:<address bits>`. The name may contain colons.
+fn parse_address_space(text: &str) -> Result<AddressSpaceDeclaration, String> {
+    const FORM: &str = "expected address-space=<id>:<name>:<address bits>";
+    let (id, rest) = text.split_once(':').ok_or(FORM)?;
+    let (name, bits) = rest.rsplit_once(':').ok_or(FORM)?;
+    if !valid_local_id(id) {
+        return Err(format!(
+            "an address space id has 1 to {MAX_LOCAL_ID_BYTES} lowercase letters, digits or hyphens"
+        ));
+    }
+    if !valid_contribution_text(name, 40) {
+        return Err("an address space name has 1 to 40 printable ASCII characters".into());
+    }
+    let address_bits = small_number(bits)
+        .filter(|bits| (u16::from(MIN_ADDRESS_BITS)..=u16::from(MAX_ADDRESS_BITS)).contains(bits))
+        .and_then(|bits| u8::try_from(bits).ok())
+        .ok_or_else(|| format!("an address has {MIN_ADDRESS_BITS} to {MAX_ADDRESS_BITS} bits"))?;
+    Ok(AddressSpaceDeclaration {
+        id: id.into(),
+        name: name.into(),
+        address_bits,
+    })
 }
 
 /// Read `<id>:<name>:<longest>:<alignment>:<address bits>`. The name may
@@ -3180,6 +3268,110 @@ mod tests {
         assert!(plain.architectures().is_empty());
     }
 
+    fn document_plugin(lines: &str) -> Result<AnalysisManifest, String> {
+        match Descriptor::parse(&(analysis(&[("input", "document")]) + lines)) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(*manifest),
+            Ok(_) => Err("not a plugin".into()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    #[test]
+    fn a_plugin_declares_one_address_space_for_its_map() {
+        let manifest = document_plugin(
+            "format=0:42414E4B\n\
+             contributes=decoder@1\n\
+             contributes=address-map@1\n\
+             decoder=toy:Toy CPU:3:1:16\n\
+             address-space=cpu:Toy: CPU bus:16\n\
+             reads=image\n",
+        )
+        .unwrap();
+        assert_eq!(
+            manifest
+                .contributions
+                .points
+                .iter()
+                .map(|point| point.point)
+                .collect::<Vec<_>>(),
+            [ContributionPoint::Decoder, ContributionPoint::AddressMap]
+        );
+        let space = manifest.contributions.address_space.as_ref().unwrap();
+        assert_eq!(
+            (space.id.as_str(), space.name.as_str(), space.address_bits),
+            ("cpu", "Toy: CPU bus", 16)
+        );
+        assert!(manifest.traits().contains("maps addresses"));
+        let [space] = &manifest.address_spaces()[..] else {
+            panic!("expected one address space");
+        };
+        assert_eq!(space.name.as_str(), "int3-runs.cpu");
+        assert_eq!(space.address_end(), Some(0x1_0000));
+        assert_eq!(space.signatures, manifest.formats);
+        assert!(parsed("").unwrap().address_spaces().is_empty());
+    }
+
+    #[test]
+    fn address_space_lines_are_checked_and_errors_name_the_line() {
+        let map = "contributes=address-map@1\n";
+        for (lines, expected) in [
+            (
+                map,
+                "contributes=address-map@1 needs an address-space= line after it",
+            ),
+            (
+                "address-space=cpu:CPU:16\n",
+                "address-space=cpu:CPU:16: an address-space= line needs contributes=address-map@1 before it",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=cpu:CPU\n",
+                "address-space=cpu:CPU: expected address-space=<id>:<name>:<address bits>",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=CPU:CPU:16\n",
+                "an address space id has 1 to 15",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=cpu::16\n",
+                "an address space name has 1 to 40",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=cpu:CPU:7\n",
+                "address-space=cpu:CPU:7: an address has 8 to 64 bits",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=cpu:CPU:65\n",
+                "an address has 8 to 64 bits",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=cpu:CPU:016\n",
+                "an address has 8 to 64 bits",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=cpu:CPU:16\naddress-space=ppu:PPU:14\n",
+                "address-space=ppu:PPU:14: a module declares one address space",
+            ),
+            (
+                "contributes=address-map@1\nreads=image\naddress-space=cpu:CPU:16\n",
+                "contributes=address-map@1 needs an address-space= line",
+            ),
+            (
+                "contributes=address-map@1\naddress-space=cpu:CPU:16\nreads=image\ncpu=x:y:z\n",
+                "cpu= is there twice",
+            ),
+        ] {
+            let error = document_plugin(lines).unwrap_err();
+            assert!(error.contains(expected), "{lines:?}: {error}");
+        }
+        // The map reads the document, so the plugin needs that input.
+        let error = parsed("contributes=address-map@1\naddress-space=cpu:CPU:16\n").unwrap_err();
+        assert!(
+            error.contains("contributes=address-map@1 needs input=document"),
+            "{error}"
+        );
+        assert!(document_plugin("contributes=address-map@1\naddress-space=cpu:CPU:16\n").is_ok());
+    }
+
     #[test]
     fn contribution_lines_are_checked_and_errors_name_the_line() {
         let decoder = "decoder=chip8:CHIP-8:2:2:12\n";
@@ -3201,8 +3393,11 @@ mod tests {
                 "contributes=pixels@1\n",
                 "contributes=pixels@1: this version of hiewbie does not implement the pixels point yet",
             ),
-            ("contributes=address-map@1\n", "the address-map point yet"),
             ("contributes=format-view@1\n", "the format-view point yet"),
+            (
+                "contributes=address-map@2\n",
+                "contributes=address-map@2: this version of hiewbie implements address-map@1",
+            ),
             (
                 "contributes=sound@1\n",
                 "contributes=sound@1: unknown contribution point",
@@ -3294,7 +3489,7 @@ mod tests {
             // The order is fixed: contributes=, decoder=, cpu=, then reads=.
             (
                 "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\nreads=image\ncpu=chip8:vip:VIP\n",
-                "cpu= is there twice, or after a line that it must precede, such as reads=",
+                "cpu= is there twice, or after a line that it must precede, such as address-space=",
             ),
             (
                 "reads=image\ncontributes=decoder@1\n",

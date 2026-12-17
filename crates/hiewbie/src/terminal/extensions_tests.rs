@@ -4294,3 +4294,111 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     assert!(!after.contains("8  chip8-decoder"), "{after}");
     assert!(after.contains("0..7 selects"), "{after}");
 }
+
+/// The BNK1 cartridge of the `banked-map` README: a fixed bank with
+/// `LDA #1; JSR 8000; JMP F005; RTI` at F000 and the vectors at FFFA, then
+/// bank 0 with `LDX #0; RTS` and bank 1 with `LDY #1; NOP; RTS`.
+fn banked_cartridge() -> Vec<u8> {
+    let mut bytes = vec![0xea; 0x3010];
+    bytes[..16].fill(0);
+    bytes[..5].copy_from_slice(b"BNK1\x02");
+    bytes[0x10..0x19].copy_from_slice(&[0xa9, 0x01, 0x20, 0x00, 0x80, 0x4c, 0x05, 0xf0, 0x40]);
+    bytes[0x100a..0x1010].copy_from_slice(&[0x08, 0xf0, 0x00, 0xf0, 0x08, 0xf0]);
+    bytes[0x1010..0x1013].copy_from_slice(&[0xa2, 0x00, 0x60]);
+    bytes[0x2010..0x2014].copy_from_slice(&[0xa0, 0x01, 0xea, 0x60]);
+    bytes
+}
+
+#[test]
+fn a_plugin_address_map_drives_goto_entry_branches_and_the_bank_list() {
+    let mut ui = ui(&banked_cartridge());
+    let shift_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::SHIFT);
+    // Without the plugin, Shift+F8 stays unbound as in HIEW 8.63.
+    ui.key(shift_f8);
+    assert!(ui.dialog.is_none());
+    ui.update_held_modifiers(KeyModifiers::SHIFT, true);
+    let bar = screen(&mut ui, 80, 25);
+    ui.update_held_modifiers(KeyModifiers::NONE, false);
+    assert!(!bar.contains("Banks"), "{bar}");
+
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    load(&mut ui, &examples.join("banked-map/banked-map.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("maps addresses"), "{catalog}");
+    key(&mut ui, KeyCode::Esc);
+    ui.editor.refresh_analysis();
+    assert!(ui.editor.address_map().is_some());
+
+    // Entry follows RESET and keeps Hex; the title shows the CPU address.
+    ui.dispatch(Command::GotoEntry);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.view_address(ui.editor.cursor()), (0xf000, true));
+
+    // 2A03 Code: the JSR key goes to 8000 in bank 0.
+    control(&mut ui, KeyCode::Char('a'));
+    type_text(&mut ui, "7");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.contains("JSR"), "{code}");
+    let rows = ui.editor.code_rows(8).unwrap();
+    let jsr = rows
+        .iter()
+        .find(|row| row.instruction.text.starts_with("JSR"))
+        .unwrap();
+    key(&mut ui, KeyCode::Char(jsr.branch_label.unwrap()));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x1010));
+    assert!(screen(&mut ui, 80, 25).contains("LDX"));
+
+    // Shift+F8 lists the slot, its banks and the vectors.
+    ui.update_held_modifiers(KeyModifiers::SHIFT, true);
+    let bar = screen(&mut ui, 80, 25);
+    ui.update_held_modifiers(KeyModifiers::NONE, false);
+    assert!(bar.contains("8Banks"), "{bar}");
+    ui.key(shift_f8);
+    assert!(matches!(ui.dialog, Some(Dialog::AddressMap(_))));
+    let list = screen(&mut ui, 80, 25);
+    for text in [
+        "BNK1 CPU (banked-map.cpu)",
+        "Slot 0  Switchable",
+        " *    0  Bank 0",
+        "      1  Bank 1",
+        "Vectors",
+        ".F000  RESET",
+    ] {
+        assert!(list.contains(text), "{text}: {list}");
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.selected_bank(0), Some(1));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x2010));
+    assert!(screen(&mut ui, 80, 25).contains("LDY"));
+
+    // Backspace returns to bank 0 at the same address.
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.selected_bank(0), None);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x1010));
+
+    // The RESET row goes to the entry.
+    ui.key(shift_f8);
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
+
+    // The mirror is its own place: Goto .E002 shows E000 addresses.
+    ui.dispatch(Command::GotoDotted(0xe002));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x12));
+    assert!(screen(&mut ui, 80, 25).contains("E002"));
+    // An unmapped address says why.
+    ui.dispatch(Command::GotoDotted(0x4000));
+    assert!(
+        screen(&mut ui, 80, 25).contains("not in the address map"),
+        "{}",
+        screen(&mut ui, 80, 25)
+    );
+    assert!(!ui.editor.document().is_dirty());
+}

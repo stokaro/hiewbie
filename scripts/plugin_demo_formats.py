@@ -49,6 +49,7 @@ SHIFT_F12 = b"\x1b[24;2~"
 CTRL_F10 = b"\x1b[21;5~"
 ALT_F1 = b"\x1b[1;3P"
 CTRL_A = b"\x01"
+SHIFT_F8 = b"\x1b[19;2~"
 HEX_OPTIONS = ("--mode", "hex")
 
 
@@ -57,6 +58,43 @@ def _file_argument(demo: Any, path: Path, label: str, result: str) -> None:
     demo.press(bracketed_paste(path.name.encode()), f"Choose {path.name}: {label}",
                visible=path.name)
     demo.press(ENTER, "Enter: run with the selected file", visible=result)
+
+
+def banked_cartridge() -> bytes:
+    """The BNK1 cartridge of the banked-map README, 12,304 bytes."""
+    nop = b"\xea"
+    fixed = bytes.fromhex("a901200080" "4c05f0" "40")  # LDA #1; JSR 8000; JMP F005; RTI
+    fixed += nop * (0xffa - len(fixed)) + bytes.fromhex("08f000f008f0")
+    bank0 = bytes.fromhex("a20060")  # LDX #0; RTS
+    bank1 = bytes.fromhex("a001ea60")  # LDY #1; NOP; RTS
+    return (b"BNK1\x02" + bytes(11) + fixed + bank0 + nop * (0x1000 - len(bank0))
+            + bank1 + nop * (0x1000 - len(bank1)))
+
+
+def banked_map(demo: Any) -> None:
+    """Goto, branch and bank switching through the map of the plugin."""
+    original = banked_cartridge()
+    path = demo.write("demo.bnk", original)
+    demo.open(path, caption="Banked map: a generated toy cartridge with two switchable banks",
+              editor_options=HEX_OPTIONS)
+    demo.load("banked-map")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.press(F5 + bracketed_paste(b".F000") + ENTER,
+               "F5, .F000: the plugin maps CPU address F000 to the fixed bank",
+               visible="0000F000")
+    demo.press(CTRL_A + b"7" + ENTER, "Ctrl+A, 7, Enter: decode the 6502 code as 2A03",
+               visible="JSR $8000")
+    demo.press(b"1", "1: follow JSR 8000 into the selected bank 0", visible="LDX #$00")
+    demo.press(SHIFT_F8, "Shift+F8: the slot, its banks and the vectors of the map",
+               visible="Switchable")
+    demo.press(DOWN + ENTER, "Down, Enter: show bank 1 at 8000", visible="LDY #$01")
+    demo.press(BACKSPACE, "Backspace: return to bank 0 at the same address",
+               visible="LDX #$00")
+    demo.press(SHIFT_F8 + DOWN + DOWN + DOWN + ENTER,
+               "Shift+F8, RESET: go to the entry vector", visible="JSR $8000")
+    demo.press(F5 + bracketed_paste(b".E000") + ENTER,
+               "F5, .E000: the mirror shows the same bytes at E000", visible="0000E000")
+    demo.finish(expected_bytes=original, escapes=1)
 
 
 def chip8_decoder(demo: Any) -> None:
@@ -442,6 +480,7 @@ def zip_entries(demo: Any) -> None:
 
 
 SCENARIOS: dict[str, Callable[[Any], None]] = {
+    "banked-map": banked_map,
     "chip8-decoder": chip8_decoder,
     "file-diff": file_diff,
     "file-type": file_type,

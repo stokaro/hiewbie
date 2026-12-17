@@ -33,6 +33,7 @@ fn contributions() -> Contributions {
                 name: "COSMAC VIP".into(),
             }],
         }],
+        address_space: None,
     }
 }
 
