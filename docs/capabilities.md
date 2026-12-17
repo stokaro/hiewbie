@@ -304,17 +304,16 @@ passing workflow on one host does not imply the others. The macOS, GNU/Linux,
 and FreeBSD packages carry a same-target `hiewbie-hem-portable-host` next to
 the editor. Its
 presence likewise changes the entry to `limited`. Its qualification registry
-holds evidence for 29 exact public artifacts in 34 scenarios: PeEntryPointHere
-1.05, XorBlock 1.00, 18 dosprog modules, Kiewtai 0.5, the SDK Sample1
+holds evidence for 33 exact public artifacts in 52 scenarios. They cover PeEntryPointHere
+1.05, XorBlock 1.00, SubBlock 1.00, AddBlock 1.00, FileWalker 1.12,
+19 dosprog modules including BASE64, Kiewtai 0.5, the SDK Sample1
 1.20/Sample2 1.01 pair, Merces CopyAs 2.00 and Hashes 2.00, the SVD CopyAs,
 Hashes, and Keyhelp releases, and Taviso hiewkey. The [qualification record](evidence/hem/portable-qualified-traces.json)
-binds each artifact to a SHA-256, reached calls, and a resource profile. F11
-shows other validated PE32 x86 HEM images as **Unavailable** until their exact
-replay is qualified. Headless
-`--run-hem` can still attempt those images as **Best effort**, with no parity
-or support claim. Qualification status never
+binds each artifact to a SHA-256, reached calls, and a resource profile. F11 and
+`--run-hem` offer other validated PE32 x86 HEM images as **Best effort**,
+with no parity or support claim. Qualification status never
 widens or narrows the generic checked gateway, safe Win32 shim union, resource
-limits, or host-authority denials. All 26 included public-corpus variants pass end to end
+limits, or host-authority denials. All 30 included public-corpus variants pass end to end
 in the [macOS arm64](evidence/hem/corpus-results/macos-arm64.json) run and the
 [x86-64 Rosetta 2](evidence/hem/corpus-results/macos-x86_64.json) run on Apple
 silicon. The GNU/Linux and
@@ -340,7 +339,7 @@ The native Windows helper does not use those interpreter limits.
 | Direction | Intended outcome and current boundary |
 | --- | --- |
 | Windows HEM binary compatibility | Run existing modules without recompilation through a compatible Windows host and gateway. The Windows x64 and ARM64 builds ship a 32-bit helper process ([ADR 0012](adr/0012-windows-hem-helper.md)); F11 and `--run-hem` run the generated fixture on both. Qualified original modules on Windows ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)) and modules that need an interactive desktop ([#574](https://github.com/stokaro/hiewbie/issues/574)) remain unverified. |
-| Portable HEM runtime | Run original PE32 x86 modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). The macOS, GNU/Linux, and FreeBSD packages ship a same-target child host and integrate it with F11 and `--run-hem`. One identity-independent bounded policy admits validated images; 29 exact artifacts have separate qualification evidence across 34 scenarios. F11 offers only those exact artifacts and marks others unavailable with a reason; headless execution reports the others as best effort. All 26 included public-corpus variants pass end to end on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon; SECTOR is excluded and Intel Mac hardware remains untested. GNU/Linux and FreeBSD package rows currently qualify only child startup and the typed protocol. [#516](https://github.com/stokaro/hiewbie/issues/516) delivered the restricted runtime and packaging boundary; [#517](https://github.com/stokaro/hiewbie/issues/517) owns the remaining browser and frontend qualification. |
+| Portable HEM runtime | Run original PE32 x86 modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). The macOS, GNU/Linux, and FreeBSD packages ship a same-target child host and integrate it with F11 and `--run-hem`. One identity-independent bounded policy admits validated images; 33 exact artifacts have separate qualification evidence across 52 scenarios. F11 and headless execution label other validated artifacts as best effort. All 30 included public-corpus variants pass end to end on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon; SECTOR is excluded and Intel Mac hardware remains untested. GNU/Linux and FreeBSD package rows currently qualify only child startup and the typed protocol. [#516](https://github.com/stokaro/hiewbie/issues/516) delivered the restricted runtime and packaging boundary; [#517](https://github.com/stokaro/hiewbie/issues/517) owns the remaining browser and frontend qualification. |
 | HEM source/API compatibility | Preserve HEM-facing calls and behavior where possible so modules can be rebuilt for macOS, Linux, and FreeBSD with platform-specific changes as needed. The compatible API and host are not designed yet. |
 | hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Delivered in the native editor and the browser: schema 4 single-file HXE operations and key maps, WebAssembly plugins with formats, findings kept as names, private data and services, and commands with ABI 2 resident views. Remaining capability and platform rows are tracked by EXT-001, EXT-003 and EXT-004 in the [ledger](compatibility-status.md#ext). |
 

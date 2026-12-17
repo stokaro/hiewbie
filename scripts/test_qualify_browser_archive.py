@@ -62,6 +62,9 @@ class BrowserCandidateTests(unittest.TestCase):
             ({"channel": "development"}, "channel"),
             ({"commit": "short"}, "exact source commit"),
             ({"omit": "LICENSE"}, "incomplete"),
+            ({"extra": {"hem-worker.mjs": b"worker"}}, "legacy_hem"),
+            ({"extra": {"hiewbie_hem_browser.wasm": b"runtime"}}, "legacy_hem"),
+            ({"legacy_hem": True, "omit": "hem-worker.mjs"}, "hem-worker.mjs"),
         ]:
             with self.subTest(options=options):
                 self.package(**options)
@@ -189,11 +192,8 @@ class BrowserCandidateTests(unittest.TestCase):
         options.hem_pe_input = inputs["HIEWBIE_HEM_PE_INPUT"]
         options.hem_xor_block = inputs["HIEWBIE_HEM_XOR_BLOCK"]
         options.hem_xor_input = inputs["HIEWBIE_HEM_XOR_INPUT"]
-        ordinary = "\n".join(
-            marker for name, marker in qualifier.REPLAY_MARKERS.items()
-            if name != "legacy_hem"
-        )
-        legacy = qualifier.REPLAY_MARKERS["legacy_hem"]
+        ordinary = "\n".join(qualifier.REPLAY_MARKERS.values())
+        legacy = "\n".join(qualifier.HEM_REPLAY_MARKERS.values())
         runs = [
             mock.Mock(returncode=0, stdout=ordinary),
             mock.Mock(returncode=0, stdout=legacy),
@@ -215,7 +215,9 @@ class BrowserCandidateTests(unittest.TestCase):
         self.assertEqual(hem_command[4:], [str(path) for path in inputs.values()])
         self.assertEqual(report["result"]["status"], "passed")
         self.assertEqual(set(report["result"]["replays"]), {"editor", "legacy_hem"})
-        self.assertEqual(report["hem_fixture"]["required_checks"], ["legacy_hem"])
+        self.assertEqual(report["hem_fixture"]["required_checks"], ["hem_plugin_recovery", "legacy_hem"])
+        self.assertTrue(report["result"]["checks"]["portable_plugin"])
+        self.assertTrue(report["result"]["checks"]["hem_plugin_recovery"])
 
 
 if __name__ == "__main__":

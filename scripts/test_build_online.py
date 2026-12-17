@@ -55,6 +55,34 @@ class OnlineArchiveTests(unittest.TestCase):
         build_online.stage(self.archive, self.output, self.identity)
         self.assertEqual((self.output / "build-info.json").read_bytes(), before)
 
+    def test_hosting_preserves_the_archive_hem_choice(self):
+        runtime = b"\x00asm\x01\x00\x00\x00"
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                assets = {"build-info.json": json.dumps({**self.identity, "legacy_hem": enabled}).encode()}
+                if enabled:
+                    assets.update({"hem-worker.mjs": b"worker", "hiewbie_hem_browser.wasm": runtime})
+                self.package(assets)
+                build_online.stage(self.archive, self.output, {**self.identity, "legacy_hem": not enabled})
+                hosted = json.loads((self.output / "build-info.json").read_text())
+                self.assertIs(hosted["legacy_hem"], enabled)
+                self.assertEqual((self.output / "hem-worker.mjs").is_file(), enabled)
+                if enabled:
+                    self.assertEqual(hosted["hem_wasm_sha256"], hashlib.sha256(runtime).hexdigest())
+                else:
+                    self.assertNotIn("hem_wasm_sha256", hosted)
+
+    def test_legacy_assets_require_explicit_opt_in(self):
+        for value in (False, "false", 1, None):
+            with self.subTest(value=value):
+                self.package({
+                    "build-info.json": json.dumps({**self.identity, "legacy_hem": value}).encode(),
+                    "hem-worker.mjs": b"worker",
+                    "hiewbie_hem_browser.wasm": b"\x00asm\x01\x00\x00\x00",
+                })
+                with self.assertRaisesRegex(ValueError, "legacy_hem"):
+                    build_online.stage(self.archive, self.output, self.identity)
+
     def test_reject_incomplete_unsafe_or_oversized_package_before_replacing_output(self):
         self.output.mkdir()
         sentinel = self.output / "previous.txt"

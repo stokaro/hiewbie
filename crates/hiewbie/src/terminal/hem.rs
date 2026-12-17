@@ -962,7 +962,8 @@ impl HemRun {
         let flags = hem_run::state_flags(editor);
         let name = session.module.name.clone();
         if let Some(reason) = hem_run::inactive_reason(session.module.flags, flags) {
-            let message = format!("{name}: {reason}");
+            // F11 already prefixes the diagnostic with the module file.
+            // A second name can push the required action off the row.
             if hooks != 0 {
                 let resident = Resident {
                     path: file.path.clone(),
@@ -970,10 +971,10 @@ impl HemRun {
                     session,
                     hooks,
                 };
-                return Err((message, Some(Box::new(resident))));
+                return Err((reason, Some(Box::new(resident))));
             }
             let _ = session.unload();
-            return Err((message, None));
+            return Err((reason, None));
         }
         let revision = editor.document().revision().ok();
         let mut gateway = Gateway::new(editor, document);

@@ -300,6 +300,35 @@ const PE_ENTRY_POINT_HERE_SERVICES: &[Service] = &[
     Service::GlobalToLocal,
 ];
 #[cfg(test)]
+const BLOCK_ARITHMETIC_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::OpenForWrite,
+    Service::Read,
+    Service::Write,
+    Service::GetStringDual,
+];
+#[cfg(test)]
+const FILE_WALKER_SERVICES: &[Service] = &[
+    Service::Message,
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::Read,
+    Service::WaitOpen,
+    Service::WaitClose,
+    Service::Menu,
+];
+#[cfg(test)]
+const BASE64_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::Read,
+    Service::GetString,
+];
+#[cfg(test)]
 const XOR_BLOCK_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -482,6 +511,10 @@ const DOSPROG_PE_WIN9X_SERVICES: &[Service] = &[
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OriginalModule {
     PeEntryPointHere105,
+    SubBlock100,
+    AddBlock100,
+    FileWalker112,
+    DosprogBase64100,
     XorBlock100,
     DosprogGoto001a,
     DosprogBlock100,
@@ -514,8 +547,12 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 29] = [
+    const ALL: [Self; 33] = [
         Self::PeEntryPointHere105,
+        Self::SubBlock100,
+        Self::AddBlock100,
+        Self::FileWalker112,
+        Self::DosprogBase64100,
         Self::XorBlock100,
         Self::DosprogGoto001a,
         Self::DosprogBlock100,
@@ -572,6 +609,10 @@ impl OriginalModule {
     const fn qualified(self) -> QualifiedModule {
         match self {
             Self::PeEntryPointHere105 => QualifiedModule::PeEntryPointHere105,
+            Self::SubBlock100 => QualifiedModule::SubBlock100,
+            Self::AddBlock100 => QualifiedModule::AddBlock100,
+            Self::FileWalker112 => QualifiedModule::FileWalker112,
+            Self::DosprogBase64100 => QualifiedModule::DosprogBase64100,
             Self::XorBlock100 => QualifiedModule::XorBlock100,
             Self::DosprogGoto001a => QualifiedModule::DosprogGoto001a,
             Self::DosprogBlock100 => QualifiedModule::DosprogBlock100,
@@ -606,6 +647,10 @@ impl OriginalModule {
     const fn from_qualified(module: QualifiedModule) -> Self {
         match module {
             QualifiedModule::PeEntryPointHere105 => Self::PeEntryPointHere105,
+            QualifiedModule::SubBlock100 => Self::SubBlock100,
+            QualifiedModule::AddBlock100 => Self::AddBlock100,
+            QualifiedModule::FileWalker112 => Self::FileWalker112,
+            QualifiedModule::DosprogBase64100 => Self::DosprogBase64100,
             QualifiedModule::XorBlock100 => Self::XorBlock100,
             QualifiedModule::DosprogGoto001a => Self::DosprogGoto001a,
             QualifiedModule::DosprogBlock100 => Self::DosprogBlock100,
@@ -641,6 +686,9 @@ impl OriginalModule {
     const fn services(self) -> &'static [Service] {
         match self {
             Self::PeEntryPointHere105 => PE_ENTRY_POINT_HERE_SERVICES,
+            Self::SubBlock100 | Self::AddBlock100 => BLOCK_ARITHMETIC_SERVICES,
+            Self::FileWalker112 => FILE_WALKER_SERVICES,
+            Self::DosprogBase64100 => BASE64_SERVICES,
             Self::XorBlock100 => XOR_BLOCK_SERVICES,
             Self::DosprogGoto001a => DOSPROG_GOTO_SERVICES,
             Self::DosprogBlock100 => DOSPROG_BLOCK_SERVICES,
@@ -674,8 +722,13 @@ impl OriginalModule {
     const fn win32_profile(self) -> Win32Profile {
         match self {
             Self::PeEntryPointHere105 => Win32Profile::NoServices,
-            Self::XorBlock100 | Self::DosprogPeWin9x100 => Win32Profile::RecordedOriginalModules,
-            Self::DosprogGoto001a
+            Self::SubBlock100
+            | Self::AddBlock100
+            | Self::FileWalker112
+            | Self::XorBlock100
+            | Self::DosprogPeWin9x100 => Win32Profile::RecordedOriginalModules,
+            Self::DosprogBase64100
+            | Self::DosprogGoto001a
             | Self::DosprogBlock100
             | Self::DosprogBlockMd5100
             | Self::DosprogMbytes2100

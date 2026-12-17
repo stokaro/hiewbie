@@ -2,11 +2,16 @@ import { createWorkbench } from "./shell.mjs";
 import { createActionPalette } from "./actions.mjs";
 import { createContextMenu, createMenuBar } from "./context-menu.mjs";
 
-const legacyHemAvailable = await fetch(new URL("./build-info.json", import.meta.url), {
+const legacyHemPackaged = await fetch(new URL("./build-info.json", import.meta.url), {
     credentials: "same-origin",
 }).then((response) => response.ok ? response.json() : null)
     .then((metadata) => metadata?.legacy_hem === true)
     .catch(() => false);
+const hemUnavailableReason = !legacyHemPackaged
+    ? "This package does not include the opt-in original HEM worker."
+    : !crossOriginIsolated || typeof SharedArrayBuffer !== "function"
+        ? "Original HEM requires cross-origin isolation and SharedArrayBuffer. Check the server's COOP and COEP headers."
+        : "";
 
 const terminal = document.querySelector("#terminal");
 const viewport = document.querySelector("#viewport");
@@ -3830,7 +3835,9 @@ function showExtensions() {
     hemLoad.type = "file";
     hemLoad.accept = ".hem";
     hemLoad.hidden = true;
+    hemLoad.disabled = Boolean(hemUnavailableReason);
     hemLoad.addEventListener("change", () => {
+        if (hemLoad.disabled) return;
         const [file] = hemLoad.files;
         if (!file) return;
         closePanel();
@@ -3842,11 +3849,9 @@ function showExtensions() {
     });
     const blockNeeded = frame.extensions.some((entry) => entry.block);
     const note = document.createElement("div");
-    note.textContent = !legacyHemAvailable
-        ? "This package does not include the opt-in original HEM worker."
-        : frame.block_marked || !blockNeeded
-            ? "Original HEM runs in an isolated portable x86 worker."
-            : "Press * at both ends of a block. Original HEM uses an isolated portable x86 worker.";
+    note.textContent = hemUnavailableReason || (frame.block_marked || !blockNeeded
+        ? "Original HEM runs in an isolated portable x86 worker."
+        : "Press * at both ends of a block. Original HEM uses an isolated portable x86 worker.");
     const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
             if (extension.arguments.length) {
@@ -3881,12 +3886,8 @@ function showExtensions() {
         return [entry, forget];
     });
     const hem = button("Load original HEM (.hem)", () => hemLoad.click());
-    hem.disabled = !legacyHemAvailable || !crossOriginIsolated;
-    hem.title = !legacyHemAvailable
-        ? "This build was packaged without the opt-in original HEM worker"
-        : crossOriginIsolated
-        ? "Run a qualified original x86 HEM module in the portable worker"
-        : "This server does not provide the isolation headers required by SharedArrayBuffer";
+    hem.disabled = hemLoad.disabled;
+    hem.title = hemUnavailableReason || "Run a validated x86 HEM module in the portable worker";
     openPanel("Extensions", [...entries, button("Load extension (.hxe)", () => load.click()), load,
         hem, hemLoad, note,
         button("Esc", closePanel)]);
@@ -5614,11 +5615,9 @@ function showMacro() {
 function showNativeCapabilities() {
     const summary = document.createElement("div");
     summary.className = "context-help";
-    const hem = legacyHemAvailable && crossOriginIsolated
-        ? ["Original HEM DLLs", "Limited", "Run a validated x86 HEM module in a dedicated restricted worker. Exact artifacts with browser replay evidence are qualified; others run as best effort without a parity claim. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests."]
-        : ["Original HEM DLLs", "Unavailable", legacyHemAvailable
-            ? "This server does not provide the cross-origin isolation required by the dedicated HEM worker."
-            : "This package does not include the opt-in portable HEM worker. The native Windows x64 build uses its separate 32-bit helper."];
+    const hem = hemUnavailableReason
+        ? ["Original HEM DLLs", "Unavailable", hemUnavailableReason]
+        : ["Original HEM DLLs", "Limited", "Run a validated x86 HEM module in a dedicated restricted worker. Exact artifacts with browser replay evidence are qualified; others run as best effort without a parity claim. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests."];
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
         ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],

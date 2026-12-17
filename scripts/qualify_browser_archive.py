@@ -15,7 +15,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 
-from build_online import LEGACY_HEM_REQUIRED, REQUIRED
+from build_online import REQUIRED, check_hem_assets
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -39,10 +39,20 @@ REPLAY_MARKERS = {
         "PASS: Chromium requested only packaged same-origin assets and blob downloads; ordinary "
         "use required no application network service."
     ),
+    "portable_plugin": (
+        "PASS: Chromium ran the Wasm edit plugin without requesting the HEM runtime."
+    ),
+}
+
+HEM_REPLAY_MARKERS = {
     "legacy_hem": (
         "PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort "
         "module in the dedicated portable worker, recovered from an oversized grant, applied "
         "exact reference bytes through review, and preserved Undo/Redo transactions and all source files."
+    ),
+    "hem_plugin_recovery": (
+        "PASS: Chromium reviewed exact Wasm edits without cross-origin isolation and after an original "
+        "HEM worker failed on the same document."
     ),
 }
 
@@ -129,12 +139,7 @@ def inspect_archive(archive: pathlib.Path, required_channel: str) -> dict:
         if package.read("hiewbie_web.wasm")[:8] != b"\x00asm\x01\x00\x00\x00":
             raise ValueError("Browser candidate does not contain a WebAssembly module.")
         identity = json.loads(package.read("build-info.json"))
-        if identity.get("legacy_hem"):
-            missing = LEGACY_HEM_REQUIRED - names
-            if missing:
-                raise ValueError(
-                    "Legacy HEM assets are missing: " + ", ".join(sorted(missing))
-                )
+        if check_hem_assets(identity, names):
             if package.read("hiewbie_hem_browser.wasm")[:8] != b"\x00asm\x01\x00\x00\x00":
                 raise ValueError("Browser candidate lacks the portable HEM WebAssembly module.")
         if identity.get("channel") != required_channel:
@@ -203,8 +208,8 @@ def qualify(options: argparse.Namespace) -> dict:
         if path is not None:
             hem_evidence[variable] = {"sha256": digest(path), "size": path.stat().st_size}
     replay_markers = dict(REPLAY_MARKERS)
-    if not artifact["build"].get("legacy_hem"):
-        replay_markers.pop("legacy_hem")
+    if artifact["build"].get("legacy_hem"):
+        replay_markers.update(HEM_REPLAY_MARKERS)
     report = {
         "schema": SCHEMA,
         "recorded_at": datetime.now(timezone.utc).isoformat(),
@@ -229,7 +234,7 @@ def qualify(options: argparse.Namespace) -> dict:
             "id": "packaged-original-hem-replay-v1",
             "path": "scripts/hem_browser_smoke.mjs",
             "sha256": digest(ROOT / "scripts/hem_browser_smoke.mjs"),
-            "required_checks": ["legacy_hem"],
+            "required_checks": sorted(HEM_REPLAY_MARKERS),
         }
     if hem_evidence:
         report["hem_evidence"] = hem_evidence

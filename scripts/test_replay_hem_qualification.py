@@ -16,15 +16,19 @@ import replay_hem_qualification as replay  # noqa: E402
 
 
 class ReplayContractTests(unittest.TestCase):
-    def test_profiles_cover_all_twenty_nine_qualified_artifacts(self):
+    def test_profiles_cover_all_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 34)
+        self.assertEqual(len(profiles), 52)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
                 "PeEntryPointHere.hem",
                 "XorBlock.hem",
+                "SubBlock.hem",
+                "AddBlock.hem",
+                "FileWalker.hem",
+                "BASE64.HEM",
                 "GOTO.HEM",
                 "BLOCK.HEM",
                 "BL_MD5.HEM",

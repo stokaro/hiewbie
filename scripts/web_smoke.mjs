@@ -478,6 +478,7 @@ try {
     await mkdir(site);
     await mkdir(downloads);
     execFileSync("unzip", ["-q", resolve(archive), "-d", site], { timeout: 15_000 });
+    const legacyHem = JSON.parse(await readFile(join(site, "build-info.json"), "utf8")).legacy_hem === true;
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -1284,7 +1285,9 @@ try {
     assert.match(capabilityDiagnostic, /Local regular files: Available/);
     assert.match(capabilityDiagnostic, /Portable extensions: Limited/);
     assert.match(capabilityDiagnostic, /Raw disks and devices: Unavailable/);
-    assert.match(capabilityDiagnostic, /Original HEM DLLs: (Limited|Unavailable)/);
+    assert(capabilityDiagnostic.includes(legacyHem
+        ? "Original HEM DLLs: Limited."
+        : "Original HEM DLLs: Unavailable. This package does not include the opt-in original HEM worker."));
     assert.equal(await evaluate(`document.querySelectorAll("#dialog-form .dialog-actions button").length`), 3);
     await cdpKey("Escape", "Escape");
     await poll("the browser capability diagnostic to close", () => evaluate(
@@ -4245,9 +4248,13 @@ try {
     await cancelCatalog();
     await key("F11");
     assert.deepEqual(await catalogRows(), listed);
-    assert((await text("#dialog-form")).includes("Original HEM runs in an isolated portable x86 worker"));
+    assert((await text("#dialog-form")).includes(legacyHem
+        ? "Original HEM runs in an isolated portable x86 worker"
+        : "This package does not include the opt-in original HEM worker"));
     assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
-        .find((button) => button.textContent === "Load original HEM (.hem)").disabled`), false);
+        .find((button) => button.textContent === "Load original HEM (.hem)").disabled`), !legacyHem);
+    assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hem"]').disabled`), !legacyHem);
+    assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hxe"]').disabled`), false);
     const manifest = join(directory, "extension.hxe");
     const manifestText = "hiewbie-extension 4\nkind=operation\nid=smoke\nname=Local complement\noperation=invert-block\n";
     const loadArtifact = async (content) => {
@@ -5539,6 +5546,8 @@ try {
     nopCopy.fill(0x90, 0x38, 0x40);
     assert.deepEqual(await downloadBytes("int3-padding.bin.patched", padding.length), nopCopy);
     assert.deepEqual(await readFile(paddingFixture), padding);
+    assert(!requests.some(([, path]) => ["/hem-worker.mjs", "/hiewbie_hem_browser.wasm"].includes(path)));
+    console.log("PASS: Chromium ran the Wasm edit plugin without requesting the HEM runtime.");
     await discardEdits();
     await poll("discarded proposal", async () => !(await text("#position")).includes("EDITMODE"));
     // With capability=resize a proposal can change the length of the document.

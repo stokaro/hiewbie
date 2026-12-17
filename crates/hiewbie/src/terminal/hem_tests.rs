@@ -9,6 +9,10 @@ use crate::terminal::hem::HemDialog;
 use hiewbie_core::formats::FileRange;
 use sha2::Digest;
 
+#[cfg(target_os = "macos")]
+#[path = "hem_catalog_tests.rs"]
+mod catalog;
+
 /// The smallest PE32 x86 DLL header that the module check accepts, with
 /// `tail` after it so that files differ.
 fn dll(tail: &[u8]) -> Vec<u8> {
