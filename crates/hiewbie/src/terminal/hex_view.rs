@@ -566,10 +566,17 @@ impl<S: ByteSource> Ui<S> {
                 Rect::new(start, area.y, STATUS_WIDTH, 1),
             );
             let label_width = start - area.x - 5;
-            let label = if Span::raw(self.label.as_str()).width() <= usize::from(label_width) {
+            // HIEW 8.63 keeps two blank cells before the status. A name that
+            // does not fit is cut one cell shorter and ends with a mark.
+            let room = usize::from(label_width).saturating_sub(2);
+            let fitted;
+            let label = if Span::raw(self.label.as_str()).width() <= room {
                 self.label.as_str()
-            } else {
+            } else if Span::raw(self.short_label.as_str()).width() <= room {
                 &self.short_label
+            } else {
+                fitted = cut_label(&self.short_label, room.saturating_sub(1));
+                &fitted
             };
             frame.render_widget(
                 Paragraph::new(label).style(render::PANEL),
@@ -961,3 +968,18 @@ impl<S: ByteSource> Ui<S> {
 }
 
 pub(super) use hiewbie_core::codepage::pc_glyph;
+
+/// Keeps the leading characters of `label` that fit in `width` cells and
+/// appends HIEW's continuation mark.
+fn cut_label(label: &str, width: usize) -> String {
+    let mut used = 0;
+    let mut cut: String = label
+        .chars()
+        .take_while(|&character| {
+            used += Span::raw(character.to_string()).width();
+            used <= width
+        })
+        .collect();
+    cut.push('►');
+    cut
+}

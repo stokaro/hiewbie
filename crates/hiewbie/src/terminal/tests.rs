@@ -2099,6 +2099,44 @@ fn byte_restore_keys_preserve_other_edits_and_support_undo_redo() {
 }
 
 #[test]
+fn title_cuts_a_long_name_like_hiew() {
+    // HIEW 8.63 at 80x25 and 100x35 (#667): a name shows in full up to two
+    // cells short of the status, and a longer one ends with a mark there.
+    for (width, length, expected) in [
+        (80, 15, "nnnnnnnnnnn.bin  ↓FRO"),
+        (80, 16, "nnnnnnnnnnnn.b►  ↓FRO"),
+        (80, 17, "nnnnnnnnnnnnn.►  ↓FRO"),
+        (80, 30, "nnnnnnnnnnnnnn►  ↓FRO"),
+        (100, 35, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.bin  ↓FRO"),
+        (100, 36, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.b►  ↓FRO"),
+        (100, 45, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn►  ↓FRO"),
+    ] {
+        let name = format!("{}.bin", "n".repeat(length - 4));
+        let document = Document::new(MemorySource::new(vec![0x90; 64]));
+        let mut ui = Ui::new(
+            Editor::new(document, false),
+            Path::new("folder").join(name).into_os_string(),
+        );
+        let title = screen(&mut ui, width, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            title
+                .chars()
+                .skip(5)
+                .collect::<String>()
+                .split_once("FRO")
+                .unwrap()
+                .0,
+            expected.strip_suffix("FRO").unwrap(),
+            "{width} {length}"
+        );
+    }
+}
+
+#[test]
 fn caret_returns_to_its_cell_after_help_in_edit_search_and_goto() {
     // HIEW 8.63 console reports at 80x25 and 100x35: the caret is hidden in
     // Hex view and while Help covers the screen, and it returns to the same

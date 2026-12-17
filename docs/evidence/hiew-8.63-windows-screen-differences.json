@@ -358,9 +358,11 @@
         45
       ]
     },
-    "matched_after_fix": false,
-    "candidate": "Hiewbie shows up to 17 or 37 cells and clips the rest without a mark",
-    "open_because": "Native PTY and Windows console replays wait for full 16- and 17-cell fixture names in the title",
+    "matched_after_fix": null,
+    "after_fix": "Not recaptured against HIEW; the cell regression asserts the measured rule at 80 and 100 columns",
+    "candidate_before_fix": "Hiewbie showed up to 17 or 37 cells and clipped the rest without a mark",
+    "fix": "The title applies the same rule; the native PTY and Windows console replays expect the cut name",
+    "regression": "title_cuts_a_long_name_like_hiew",
     "frames": "Title cells before the product label matched for names up to 15 cells at 80 columns and 35 at 100, and differed for every longer name at that width"
   },
   "console_caret": {

@@ -1599,11 +1599,10 @@ separate Ctrl release, so those footer frames are not compared.
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
 15 or 35 cells in full and leaves two blank cells before the status. A
-longer name keeps 14 or 34 cells and ends with `►`. Hiewbie still shows up
-to 17 or 37 cells and clips the rest without a mark. The native PTY and
-Windows console replays wait for full fixture names of 16 and 17 cells in
-the title, so this change needs those replays updated with it. The Windows reference was exercised in a Windows
-console. The candidate was also run in native macOS and Linux PTYs.
+longer name keeps 14 or 34 cells and ends with `►`. Hiewbie follows the
+same rule in a cell test, `title_cuts_a_long_name_like_hiew`, and in
+the native PTY and Windows console replays, which now expect the cut name.
+The Windows reference was exercised in a Windows console. The candidate was also run in native macOS and Linux PTYs.
 
 In a paired replay with explicit mode selection at 80x25 and 100x35, the
 Windows x64, macOS ARM64, and Linux x64 builds produced the same PE32+ body

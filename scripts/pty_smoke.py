@@ -10103,7 +10103,8 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
         expect_offset(session, "macho-search-selected.txt", 0x260)
         session.send(b"+", "Store Hex slot one in the second member")
         session.send(b"\x1b[24;5~", "Open the other file", expect_output=b"other.bin")
-        session.send(b"\t", "Restore the Mach-O visit from History", expect_output=b"navigation.macho")
+        # At 80 columns the title cuts a name longer than 15 cells to 14 and a mark, as HIEW 8.63 does.
+        session.send(b"\t", "Restore the Mach-O visit from History", expect_output="navigation.mac\u25ba".encode())
         expect_offset(session, "macho-visit-restored.txt", 0x260)
         session.send(F8, "Inspect the restored member", expect_output=b"Selected slice 1")
         session.send(ESC, "Close the restored member's header")

@@ -206,7 +206,8 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     $editor = [Diagnostics.Process]::Start($start)
     try {
         Assert-NativeEditor $editor
-        Expect-Screen $Name
+        # The 80-column title cuts a name longer than 15 cells to 14 and a mark.
+        Expect-Screen ($Name.Substring(0, [Math]::Min($Name.Length, 14)))
         & $Scenario
         Send-Key F10 # F10
         if (!$editor.WaitForExit(15000)) { throw 'Editor did not exit.' }
