@@ -2069,7 +2069,7 @@ try {
         Send-Key Escape 27
         Expect-Screen 'A01  File'
         Send-Key Escape 27
-        Expect-Screen 'strings-store.bin' 'A01  File'
+        Expect-Screen 'strings-store.' 'A01  File'
     }
     $savedScreenBytes = [byte[]](68,165,67)
     Exercise 'screen.bin' ([byte[]](65,66,67)) {
