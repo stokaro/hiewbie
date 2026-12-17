@@ -728,16 +728,103 @@ function selectResidentRow(row, column, focus = true) {
     send("extension_resident_select", { row: data.selected, column: data.column });
 }
 
+// The element that takes keys in the resident view: the grid of a pixels
+// view, or the selected row.
+function residentFocusTarget(data) {
+    if (data.pixels) return extensionResidentView.querySelector("canvas");
+    return extensionResidentView.children[data.selected];
+}
+
 function setResidentFocus(focused) {
     if (!residentExtensionData) return;
     residentExtensionData.focused = focused;
     document.querySelector("#editor-stage").dataset.residentFocused = String(focused);
     send("extension_resident_focus", { focused });
     if (focused) {
-        extensionResidentView.children[residentExtensionData.selected]?.focus({ preventScroll: true });
+        residentFocusTarget(residentExtensionData)?.focus({ preventScroll: true });
     } else {
         focusEditor();
     }
+}
+
+// The pixels view of an extension (ADR 0015): one square for each cell, in
+// the colors of the plugin's palette. The selected cell has a frame in black
+// or white, whichever stands out from its color, as in the native view.
+function pixelScale(pixels) {
+    const width = Math.max(1, extensionResidentView.clientWidth - 12);
+    const height = Math.max(1, extensionResidentView.clientHeight - 40);
+    const fit = Math.floor(Math.min(width / Math.max(1, pixels.width), height / Math.max(1, pixels.height)));
+    return Math.min(16, Math.max(2, fit));
+}
+
+function contrastColor(color) {
+    const value = parseInt(color?.slice(1) || "0", 16);
+    const luminance = 0.299 * (value >> 16) + 0.587 * ((value >> 8) & 255) + 0.114 * (value & 255);
+    return luminance < 128 ? "#ffffff" : "#000000";
+}
+
+function paintPixels(data) {
+    const canvas = extensionResidentView.querySelector("canvas");
+    const pixels = data.pixels;
+    if (!canvas || !pixels) return;
+    const scale = pixelScale(pixels);
+    canvas.width = pixels.width * scale;
+    canvas.height = pixels.height * scale;
+    const context = canvas.getContext("2d");
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    pixels.rows.forEach((row, y) => {
+        [...row].forEach((digit, x) => {
+            const color = pixels.palette[parseInt(digit, 16)];
+            if (!color) return;
+            context.fillStyle = color;
+            context.fillRect(x * scale, y * scale, scale, scale);
+        });
+    });
+    if (pixels.width && pixels.height) {
+        const color = pixels.palette[parseInt(pixels.rows[pixels.y]?.[pixels.x] ?? "0", 16)];
+        context.strokeStyle = contrastColor(color);
+        context.lineWidth = Math.max(1, Math.floor(scale / 4));
+        const inset = context.lineWidth / 2;
+        context.strokeRect(pixels.x * scale + inset, pixels.y * scale + inset,
+            scale - context.lineWidth, scale - context.lineWidth);
+    }
+    canvas.dataset.scale = String(scale);
+    canvas.setAttribute("aria-label", `${data.name}: ${pixels.width} x ${pixels.height} cells. ${pixels.cell}`);
+    extensionResidentView.querySelector(".resident-pixel-cell").textContent = pixels.cell;
+}
+
+function selectResidentCell(x, y, focus = true) {
+    const data = residentExtensionData;
+    const pixels = data?.pixels;
+    if (!pixels?.width || !pixels.height) return;
+    pixels.x = Math.min(pixels.width - 1, Math.max(0, x));
+    pixels.y = Math.min(pixels.height - 1, Math.max(0, y));
+    paintPixels(data);
+    if (focus) residentFocusTarget(data)?.focus({ preventScroll: true });
+    send("extension_resident_select", { row: pixels.y, column: pixels.x });
+}
+
+function pixelCellAt(event) {
+    const canvas = event.currentTarget;
+    const scale = Number(canvas.dataset.scale) || 1;
+    const box = canvas.getBoundingClientRect();
+    return [Math.floor((event.clientX - box.left) / scale), Math.floor((event.clientY - box.top) / scale)];
+}
+
+function pixelGrid() {
+    const canvas = document.createElement("canvas");
+    canvas.tabIndex = 0;
+    canvas.setAttribute("role", "img");
+    canvas.className = "resident-pixels";
+    canvas.addEventListener("click", (event) => {
+        if (frame?.extension_run) return;
+        const [x, y] = pixelCellAt(event);
+        selectResidentCell(x, y);
+        if (event.detail === 2) send("extension_resident_open", { row: y, column: x });
+    });
+    const cell = document.createElement("p");
+    cell.className = "resident-pixel-cell";
+    return [canvas, cell];
 }
 
 function sendResidentViewSize() {
@@ -768,7 +855,8 @@ function renderResidentExtension(data) {
         return;
     }
     const opened = !residentExtensionData || residentExtensionData.id !== data.id;
-    const signature = JSON.stringify([data.id, data.kind, data.summary, data.stopped, data.view]);
+    const signature = JSON.stringify([data.id, data.kind, data.summary, data.stopped, data.view,
+        Boolean(data.pixels)]);
     const previousScroll = extensionResidentView.scrollTop;
     residentExtensionData = data;
     extensionResident.hidden = false;
@@ -779,8 +867,14 @@ function renderResidentExtension(data) {
     extensionResidentStopped.hidden = !data.stopped;
     extensionResidentStopped.textContent = data.stopped ?? "";
     extensionResident.dataset.kind = data.kind;
+    extensionResident.querySelector(":scope>footer").textContent = data.pixels
+        ? "Esc returns to the editor · Enter opens the cell's bytes · printable keys act on the selected cell"
+        : "Esc returns to the editor · Enter opens · printable keys act on the selected row";
     document.querySelector("#editor-stage").dataset.residentFocused = String(data.focused);
-    if (signature !== residentExtensionSignature) {
+    if (signature !== residentExtensionSignature && data.pixels) {
+        residentExtensionSignature = signature;
+        extensionResidentView.replaceChildren(...pixelGrid());
+    } else if (signature !== residentExtensionSignature) {
         residentExtensionSignature = signature;
         extensionResidentView.replaceChildren(...data.view.map((row, index) => {
             const entry = document.createElement("button");
@@ -805,12 +899,13 @@ function renderResidentExtension(data) {
         }));
         extensionResidentView.scrollTop = opened ? 0 : previousScroll;
     }
-    paintResidentSelection();
+    if (data.pixels) paintPixels(data);
+    else paintResidentSelection();
     const busy = Boolean(frame?.extension_run);
     extensionResident.setAttribute("aria-busy", String(busy));
     if (opened && data.focused) {
         requestAnimationFrame(() => {
-            extensionResidentView.children[data.selected]?.focus({ preventScroll: true });
+            residentFocusTarget(data)?.focus({ preventScroll: true });
             sendResidentViewSize();
         });
     } else {
@@ -832,6 +927,10 @@ extensionResidentView.addEventListener("keydown", (event) => {
         return;
     }
     const data = residentExtensionData;
+    if (data.pixels) {
+        pixelKey(event, data.pixels);
+        return;
+    }
     const row = data.selected;
     const listed = data.view[row];
     if (!listed) return;
@@ -869,6 +968,46 @@ extensionResidentView.addEventListener("keydown", (event) => {
         send("extension_resident_action", { row, column: data.column, key: event.key });
     }
 });
+
+// Keys of a pixels view: arrows move by a cell, PageUp and PageDown by a
+// page, which is the whole grid that the view fits, Home and End to the ends
+// of the row, Enter goes to the cell's bytes, and a printable key goes to the
+// plugin with the cell.
+function pixelKey(event, pixels) {
+    const handled = () => {
+        event.preventDefault();
+        event.stopPropagation();
+    };
+    if (event.key === "Escape" || event.key === "Tab") {
+        handled();
+        setResidentFocus(false);
+        return;
+    }
+    if (event.shiftKey && event.key.length > 1) return;
+    const step = {
+        ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+        PageUp: [0, -pixels.height], PageDown: [0, pixels.height],
+    }[event.key];
+    if (step) {
+        handled();
+        selectResidentCell(pixels.x + step[0], pixels.y + step[1]);
+        return;
+    }
+    if (event.key === "Home" || event.key === "End") {
+        handled();
+        selectResidentCell(event.key === "Home" ? 0 : pixels.width - 1, pixels.y);
+        return;
+    }
+    if (event.key === "Enter") {
+        handled();
+        send("extension_resident_open", { row: pixels.y, column: pixels.x });
+        return;
+    }
+    if (/^[ -~]$/.test(event.key)) {
+        handled();
+        send("extension_resident_action", { row: pixels.y, column: pixels.x, key: event.key });
+    }
+}
 
 function renderFrame(next, name, id, requestId) {
     contextMenu?.close();

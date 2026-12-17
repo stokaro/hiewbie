@@ -525,6 +525,18 @@ impl Argument for crate::format_view::ViewChoice {
         Value::String(self.to_string())
     }
 }
+impl Argument for crate::pixels::PixelChoice {
+    const KIND: &'static str = "pixel-view";
+    const CHOICES: &'static [&'static str] = &["auto", "none"];
+
+    fn decode(value: &Value) -> Option<Self> {
+        value.as_str()?.parse().ok()
+    }
+
+    fn encode(self) -> Value {
+        Value::String(self.to_string())
+    }
+}
 choices!(Endian, "endian", {"little" => Endian::Little, "big" => Endian::Big});
 choices!(AssemblyPadding, "assembly-padding", {
     "preserve" => AssemblyPadding::Preserve, "nop" => AssemblyPadding::Nop,
@@ -805,6 +817,8 @@ command_catalog! {
         [slot: usize => slot, bank: usize => bank] => Command::SelectBank { slot, bank };
     Command::SetFormatView(view) => "analysis.set-format-view", "Use an extension's F8 pages, none, or the automatic choice", Editor,
         [view: crate::format_view::ViewChoice => view] => Command::SetFormatView(view);
+    Command::SetPixelView(view) => "analysis.set-pixel-view", "Let an extension's pixel view open for any file, none, or the automatic choice", Editor,
+        [view: crate::pixels::PixelChoice => view] => Command::SetPixelView(view);
     Command::ViewControl(ViewControl::AddressMap) => "analysis.open-address-map", "List the slots, banks, and vectors of the extension's address map", Frontend,
         [] => Command::ViewControl(ViewControl::AddressMap);
     Command::SetCpuProfile(profile) => "analysis.set-cpu-profile", "Qualify Decode rows with a CPU profile or restore backend defaults", Editor,

@@ -261,6 +261,8 @@ pub(crate) struct Analysis {
     pub(crate) map_view: MapView,
     /// Format views that extensions contribute, and which one F8 opens.
     pub(crate) format_views: crate::format_view::FormatViews,
+    /// Pixel views that extensions contribute, and which of them open.
+    pub(crate) pixel_views: crate::pixels::PixelViews,
 }
 
 fn check_analysis_canceled(canceled: Option<&AtomicBool>) -> Result<(), Error> {

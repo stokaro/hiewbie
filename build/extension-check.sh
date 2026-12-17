@@ -85,6 +85,12 @@ printf '\000\340\242\014\140\014\141\010\320\025\022\012\360\220\220\220\360' >c
     printf '\003\000\000\000\040\000\321\002'
     dd if=/dev/zero bs=32 count=1 2>/dev/null
 } >fields.bin
+# A PXT1 file: three 1-bit and four 2-bit tiles.
+printf 'PXT1\003\004\000\000\074\102\245\201\245\231\102\074\000\146\377\377\176\074\030\000' >tiles.bin
+printf '\030\074\176\377\030\030\030\000\063\063\063\063\063\063\063\063\017\017\017\017\017\017\017\017' >>tiles.bin
+printf '\074\102\261\241\201\203\106\074\000\074\176\176\176\174\070\000' >>tiles.bin
+printf '\377\020\020\377\377\001\001\377\357\357\357\000\376\376\376\000' >>tiles.bin
+printf '\125\252\125\252\125\252\125\252\125\252\125\252\125\252\125\252' >>tiles.bin
 before=$(cksum ./*.bin program.elf archive.zip library.a empty.png)
 
 run() {
@@ -139,6 +145,8 @@ run chip8-decoder --extension-block 0:11 chip8.bin
 run banked-map banked.bin
 # The fields command of a format view; F8 shows the pages and edits them.
 run header-fields fields.bin
+# The tiles command of a pixels view; the view draws the tiles and edits them.
+run tile-pixels tiles.bin
 cat block.c >>report.txt
 
 diff "$expected" report.txt

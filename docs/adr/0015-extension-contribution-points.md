@@ -1,8 +1,8 @@
 # 0015. Extension contribution points for platforms and instruction sets
 
-**Status: Accepted by #874. The `decoder`, `address-map` and `format-view`
-points are implemented; the `pixels` point and headless contributions are
-proposed and not implemented.**
+**Status: Accepted by #874. The `decoder`, `address-map`, `format-view` and
+`pixels` points are implemented; headless contributions are proposed and not
+implemented.**
 
 ## Context
 
@@ -300,25 +300,82 @@ cartridges. Built-in formats still win for the files they claim.
 ### Pixels
 
 ```text
+input=document
+format=0:50585431
 contributes=pixels@1
-view=tiles:show-tiles:CHR tiles:pixels
+view=grid:tiles:PXT1 tiles:pixels
+subscribe=grid:revision
+capability=edit
 ```
 
-`pixels` is a new kind of resident view (ADR 0013). Its report:
+`pixels` is a new kind of resident view (ADR 0013). The view reads the
+document, so the manifest needs `input=document` and at least one `view=` line
+of the kind `pixels`, whose id has 1 to 15 lowercase letters, digits or
+hyphens. `capability=edit` is optional and allows proposals;
+`capability=resize` is refused, because a pixels view proposes same-length
+edits. A pixels module never opens on F8 through the `format=` path of
+ADR 0008; its `format=` lines are the signatures of its view.
+
+The view opens by the rules of an address map. With `auto`, the default, the
+command that opens it works only for a file that no built-in format claims,
+without a raw base, a DOS `.COM` choice or forced raw addressing, and whose
+first bytes match one of the plugin's `format=` signatures; otherwise it says
+that the view does not apply. The command `analysis.set-pixel-view` takes
+`auto`, `none` or `<plugin>.<view>`; a named view opens for any file, and
+`none` keeps pixel views closed. Without a plugin view the editor does what it
+does in HIEW 8.63, and the NES views are unchanged.
+
+The view calls `hiewbie_analyze` for the first grid and `hiewbie_update` for
+each event it subscribes to, as other resident views do. Each call has
+50 million fuel and 1 second (`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`). Every
+reply is the whole grid:
 
 ```text
-Q <index> <rrggbb>                         palette entry, at most 16
-Y <row> <indices>                          one row of cells, one hex digit per cell
+Q <index> <rrggbb>                         palette entry 0 to F, declared once
+Y <row> <cells>                            one row of cells, one hex digit per cell
 Z <x> <y> <width> <height> <offset> <length>   the bytes behind a rectangle of cells
+E <offset> <hexadecimal bytes>             bytes to write, only in the reply to a key
+M <message>                                at most one
 ```
 
-The grid is at most 256 by 256 cells. The terminal draws two cells per
-character with half blocks and the nearest color the terminal has; the browser
-draws a canvas. The arrows move a cell cursor, Enter goes to the cell's bytes,
-and a printable key is sent to `hiewbie_update` with the cell, as resident
-views already do. A pixels view may return a proposal when the plugin declares
-`capability=edit`; it goes through the same review as a format view. Other
-resident views still cannot propose edits.
+Rows come in order from 0, have 1 to 256 cells each and the same width; the
+grid is at most 256 by 256 cells. Every cell names a declared palette entry.
+A reply has at most 4096 rectangles; a rectangle has at least one cell, lies
+inside the grid, shares no cell with another and names at least one byte
+inside the document. Other records are refused, and the whole reply has at
+most 256 KiB.
+
+The terminal draws two cells per character with an upper half block, the upper
+cell in the foreground and the lower in the background, in 24-bit color; a
+terminal without it shows the nearest color it has. The cell under the cursor
+is drawn in black or white, whichever stands out from its color. Below the grid
+the view names the cell, its palette index and the first byte of its
+rectangle, then the module's message. The browser draws a canvas scaled to its
+panel. The arrows move the cell cursor, PgUp and PgDn by a page, Home and End
+to the ends of the row; a click selects a cell, the wheel moves two rows.
+Enter or a double click goes to the first byte of the cell's rectangle and
+gives the keys to the editor. A printable key goes to `hiewbie_update` with
+the action event, the cell's row as the view row and its column as the view
+column.
+
+With `capability=edit` the reply to a key may have `E` records, with the
+limits of a format view: at most 16 ranges of 1 to 256 bytes, in order, not
+overlapping, inside the document and within 64 KiB. The same reply has the
+grid as it would be after the change, and the view shows it during the review.
+The review is the one of a format view: Enter applies the proposal once, the
+consent rules of `capability=edit` decide later proposals, and Esc discards it
+and shows the grid from before. An applied proposal is one undo step; it is
+refused in Text mode, on a read-only document and during a search, fill or
+block transfer. A reply whose bytes are already there changes nothing and
+shows its message. Other resident views still cannot propose edits.
+
+A trap, a timeout or an invalid reply stops the view and changes no byte. The
+view shows the reason, and the command does not open it again for the
+document: `<plugin>.<view> stopped for this document: <reason>`.
+
+`--run-extension` calls `hiewbie_analyze` without the view's invocation, so a
+module can list what it would draw as rows; the grid needs the editor until
+`--contribution pixels` (step 6).
 
 ### Headless use
 
@@ -345,8 +402,8 @@ Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch
 user scrolls. Each batch runs in a fresh instance and cannot call the host.
 A map call gets 50 million fuel and 500 ms (`MAX_MAP_FUEL` and
 `MAX_MAP_TIME`) and may only read the document and the context. A page or
-field call of a format view gets 50 million fuel and 1 second
-(`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`).
+field call of a format view and each call of a pixels view get 50 million
+fuel and 1 second (`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`).
 Replies are limited to 256 KiB.
 Results carry the document revision they were computed for, and the host
 discards results for an older revision.
@@ -370,8 +427,7 @@ traps and timeouts.
 ## Delivery
 
 1. This record, manifest parsing and `contributes=` validation. Done in #874:
-   `decoder@1`, `address-map@1` and `format-view@1` load; `pixels` is
-   refused as not implemented yet.
+   `decoder@1`, `address-map@1`, `format-view@1` and `pixels@1` load.
 2. The decoder point, the core trait and an example plugin that decodes CHIP-8.
    Done in #874 with [`chip8-decoder`](../../examples/plugins/chip8-decoder/README.md).
 3. The address map and an example with two switchable banks and a mirror.
@@ -379,6 +435,7 @@ traps and timeouts.
 4. The format view and an example that reads and edits a small header.
    Done in #874 with [`header-fields`](../../examples/plugins/header-fields/README.md).
 5. Pixels and an example that draws 1-bit and 2-bit tiles.
+   Done in #874 with [`tile-pixels`](../../examples/plugins/tile-pixels/README.md).
 6. Headless contributions and the rows of `docs/extension-coverage.md`.
 
 Each step runs its example natively on macOS, Linux, Windows and FreeBSD and in

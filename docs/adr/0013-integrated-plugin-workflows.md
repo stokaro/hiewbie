@@ -96,7 +96,8 @@ binding but cannot silently replace a built-in binding. The command index is
 the keyboard fallback on terminals and browsers that reserve the chord.
 
 `view=` has a local ID, the local command that opens or focuses it, a printable
-name and one host-rendered type: `list`, `structure`, or `map`. The opening
+name and one host-rendered type: `list`, `structure`, or `map`, or `pixels`
+with `contributes=pixels@1` of ADR 0015. The opening
 command must take no protected edit effect merely by opening the view. A plugin
 can declare at most four resident views. Existing modal report rows remain the
 task-specific form/result and navigable-list model; this declaration is only

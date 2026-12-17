@@ -135,6 +135,53 @@ def header_fields(demo: Any) -> None:
     demo.finish(expected_bytes=bytes(expected), escapes=1)
 
 
+def pxt1_file() -> bytes:
+    """The PXT1 file of the tile-pixels README: three 1-bit and four 2-bit tiles."""
+    return bytes.fromhex(
+        "50585431030400003c42a581a599423c0066ffff7e3c1800183c7eff18181800"
+        "33333333333333330f0f0f0f0f0f0f0f3c42b1a18183463c003c7e7e7e7c3800"
+        "ff1010ffff0101ffefefef00fefefe0055aa55aa55aa55aa55aa55aa55aa55aa"
+    )
+
+
+def tile_pixels(demo: Any) -> None:
+    """The pixels view of the plugin, and reviewed pixel edits."""
+    original = pxt1_file()
+    expected = bytearray(original)
+    expected[0x08] = 0x1C
+    expected[0x20] = 0x13
+    expected[0x28] = 0x2F
+    path = demo.write("demo.pxt", original)
+    demo.open(path, caption="PXT1 tiles: a generated 96-byte PXT1 file",
+              editor_options=HEX_OPTIONS)
+    demo.load("tile-pixels")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.command("extension.tile-pixels.tiles",
+                 "Command index: the plugin draws the tiles, two pixels a character",
+                 visible="Cell 0,0 = 0  FO 00000008")
+    demo.press(RIGHT * 2, "Right: select pixel 2,0 of the first 1-bit tile",
+               visible="Cell 2,0 = 3  FO 00000008")
+    demo.press(b"0", "0: the plugin proposes the byte of the pixel",
+               visible="PXT1 tiles proposes changes")
+    demo.session.expect_file(original)
+    demo.press(ESC, "Esc: discard the proposal; the tile returns",
+               visible="Cell 2,0 = 3  FO 00000008")
+    demo.press(b"0", "0: propose the pixel again", visible="00000008: 3C → 1C")
+    demo.press(ENTER, "Enter: stage the byte as one undo step",
+               visible="Staged 1 changed byte")
+    demo.session.expect_file(original)
+    demo.press(DOWN * 10, "Down: a pixel of the first 2-bit tile",
+               visible="Cell 2,10 = 1  FO 00000020")
+    demo.press(b"2", "2: one bit in each plane, two ranges",
+               visible="2 bytes in 2 ranges, 00000020-00000028")
+    demo.press(ENTER, "Enter: stage both bytes", visible="Staged 2 changed bytes")
+    demo.press(ESC, "Esc: give the keys to the editor", visible="EDITMODE")
+    demo.press(F9, "F9: save the edited generated file", commit_path=path)
+    demo.session.expect_file(bytes(expected))
+    demo.press(ESC, "Esc: close the pixels view", require_output=False)
+    demo.finish(expected_bytes=bytes(expected), escapes=1)
+
+
 def chip8_decoder(demo: Any) -> None:
     """Choose the decoder of the plugin and follow a target in Code."""
     # CLS; LD I, #20C; LD V0, #0C; LD V1, #08; DRW V0, V1, #5; JP #20A;
@@ -521,6 +568,7 @@ SCENARIOS: dict[str, Callable[[Any], None]] = {
     "banked-map": banked_map,
     "chip8-decoder": chip8_decoder,
     "header-fields": header_fields,
+    "tile-pixels": tile_pixels,
     "file-diff": file_diff,
     "file-type": file_type,
     "known-file": known_file,

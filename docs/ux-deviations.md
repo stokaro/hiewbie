@@ -371,6 +371,169 @@ reason and changes nothing. In the browser, **F3 Edit** opens the same form
 with **Ask the extension**, and the review keeps the page. The decision covers
 the F3 label, the form and the page staying open after a reviewed change.
 
+## PIX-01
+
+**Pending.** Load an HXE plugin with `contributes=pixels@1`, such as
+[`tile-pixels`](../examples/plugins/tile-pixels/README.md), open a file that
+its view applies to, and run `extension.tile-pixels.tiles` from the F1 command
+index in Hex at 80×25. HIEW 8.63 has no pixel views and no views from
+extensions. The candidate opens a resident view (ADR 0013) that takes the
+screen while it has the focus, as the byte map does:
+
+```text
+┌ PXT1 tiles ──────────────────────────────────────────────────────────────────┐
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│Cell 0,0 = 0  FO 00000008                                                     │
+│PXT1: 3 1-bit and 4 2-bit tiles                                               │
+│Esc editor | Enter open | printable keys act                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+Each character shows two cells with the upper half block `▀`: the upper cell
+in the foreground color, the lower cell in the background color, from the
+plugin's palette in 24-bit color. Here the grid has 32 by 18 cells, four
+8-by-8 tiles in a row. The cell under the cursor is drawn black or white,
+whichever stands out from its color. Below the grid are the cell line
+`Cell <x>,<y> = <index>  FO <offset>` (`no bytes` for a cell without bytes,
+`No cells` for an empty grid), the plugin's message or `<width> x <height>
+cells`, and the keys line of resident views. The arrows move by a cell, PgUp
+and PgDn by a page, Home and End to the ends of the row; a click selects a
+cell and the wheel moves two rows. Enter or a double click goes to the first
+byte of the cell's tile and gives the keys to the editor, or says `This cell
+has no bytes`. Other printable keys go to the plugin. Tab and Esc work as in
+other resident views. At 96 columns or wider the view stays beside the bytes,
+40 cells wide. The browser draws the grid on a canvas in its resident panel,
+with a frame round the selected cell and the cell line under it.
+
+The view opens only where an address map would (MAP-02): for a file that no
+built-in format claims and that matches the plugin's signature. Otherwise the
+Commands index says `PXT1 tiles does not apply to this file; see
+analysis.set-pixel-view`. `analysis.set-pixel-view` with `<plugin>.<view>`
+opens it for any file, and `none` keeps pixel views closed. The decision
+covers the half-block grid, the cursor cell, the lines under the grid, its
+keys and the opening rule.
+
+## PIX-02
+
+**Pending.** In the same state, select pixel 2,0 and press `0`. HIEW 8.63 has
+no edits from extension views. The plugin answers with the changed bytes and
+the grid as it would be. At 80 columns the review that other extension edits
+use opens over the editor:
+
+```text
+╔════════════════════════ Extensions ════════════════════════╗
+║ PXT1 tiles proposes changes                                ║
+║ 1 byte in 1 range, 00000008-00000008                       ║
+║ 00000008: 3C → 1C                                          ║
+║ 1-bit tile 0, pixel 2,0: 1 to 0                            ║
+║                                                            ║
+║ F5/F8 decide until unload; Alt+F5/Alt+F8 save the decision ║
+║ Applied bytes stay pending until F9 saves; Ctrl+Z undoes   ║
+╚═Enter applies once | F5 Allow | F8 Deny | Esc discards═════╝
+```
+
+At 96 columns or wider the view stays beside the review and already shows the
+changed pixel, with `Cell 2,0 = 0`. Enter, F5, F8, Alt+F5 and Alt+F8 decide as
+in VIEW-02; each closes the review and returns to the view, which shows the
+result in its message line:
+
+```text
+┌ PXT1 tiles ──────────────────────────────────────────────────────────────────┐
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│Cell 2,0 = 0  FO 00000008                                                     │
+│Staged 1 changed byte; F9 saves, Ctrl+Z undoes                                │
+│Esc editor | Enter open | printable keys act                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+Esc discards the proposal; the grid and the plugin's message from before
+return, with `Changes discarded; the document is unchanged` until the next
+key. After F5 the next proposals apply without a review. Each applied proposal
+is one undo step. In the browser the extension panel shows the proposal with
+**Apply**, **Allow**, **Deny**, **Always**, **Never** and **Esc Discard**, the
+view shows the proposed grid until the decision, and closing the panel
+discards. The decision covers the review over the editor at 80 columns, the
+proposed grid beside it, and the return to the view with its message.
+
+## PIX-03
+
+**Pending.** In the same state, let the plugin fail on a key, for example with
+a trap. HIEW 8.63 has no extension views that can fail. The view keeps its
+last grid, its keys line shows the reason, keys do nothing and no byte
+changes:
+
+```text
+┌ PXT1 tiles ──────────────────────────────────────────────────────────────────┐
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│Cell 2,0 = 3  FO 00000008                                                     │
+│PXT1: 3 1-bit and 4 2-bit tiles                                               │
+│Extension: module trapped                                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+After Esc closes the view, the command does not open it again for this
+document; the Commands index says `tile-pixels.grid stopped for this
+document: module trapped`. Unloading and loading the plugin again, or
+opening another file, clears the stop. The decision covers the stop for the document and its
+message.
+
 ## F11 catalog comparisons
 
 These [paired observations](evidence/extension-discovery.md#f11-comparison)

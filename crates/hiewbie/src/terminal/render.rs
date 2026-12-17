@@ -431,10 +431,11 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
-        let layout = self
-            .extension_resident
-            .as_ref()
-            .map(|resident| super::extensions::resident_layout(area, resident.focused));
+        // A dialog belongs to the document page, so a narrow screen shows that
+        // page while one is open.
+        let layout = self.extension_resident.as_ref().map(|resident| {
+            super::extensions::resident_layout(area, resident.focused && self.dialog.is_none())
+        });
         let (document, resident) = layout.unwrap_or((Some(area), None));
         self.viewport_area = document.unwrap_or(area);
         self.mouse_map.begin(Rect::default());

@@ -349,6 +349,8 @@ pub enum Command {
     },
     /// Choose the F8 view of an extension, or the automatic choice.
     SetFormatView(crate::format_view::ViewChoice),
+    /// Choose which extensions' pixel views open.
+    SetPixelView(crate::pixels::PixelChoice),
     SetCpuProfile(Option<CpuProfile>),
     SetArmRevision(Option<ArmRevision>),
     SetEndian(Option<Endian>),
@@ -1059,6 +1061,90 @@ impl<S: ByteSource> Editor<S> {
                     .cloned())
             }
         }
+    }
+
+    /// Give the editor the pixel views of the loaded extensions (ADR 0015).
+    /// A choice of a view that is no longer loaded stays, and opening the
+    /// view says why it does not apply. A view that stopped for this
+    /// document stays stopped while it is loaded.
+    pub fn set_pixel_views(&mut self, views: Vec<crate::pixels::ContributedPixelView>) {
+        let state = &mut self.analysis.pixel_views;
+        state
+            .stopped
+            .retain(|(name, _)| views.iter().any(|view| view.name == *name));
+        state.views = views;
+    }
+
+    /// The plugin of the pixel view `name` failed: the view does not open
+    /// again for this document until the plugin loads again.
+    pub fn stop_pixel_view(&mut self, name: crate::instructions::ContributedName, reason: String) {
+        let stopped = &mut self.analysis.pixel_views.stopped;
+        if !stopped.iter().any(|(stopped, _)| *stopped == name) {
+            stopped.push((name, reason));
+        }
+    }
+
+    /// The pixel views of the loaded extensions.
+    #[must_use]
+    pub fn pixel_views(&self) -> &[crate::pixels::ContributedPixelView] {
+        &self.analysis.pixel_views.views
+    }
+
+    /// Which extensions' pixel views the user lets open.
+    #[must_use]
+    pub const fn pixel_view_choice(&self) -> crate::pixels::PixelChoice {
+        self.analysis.pixel_views.choice
+    }
+
+    /// Whether the pixel view `name` opens for this document, or why not.
+    /// The view the user chose by name opens for any file. With the
+    /// automatic choice a view applies by the rule of address maps and
+    /// format views: to a file that no built-in format claims, without raw
+    /// addressing, a raw base or a DOS `.COM` choice, whose bytes match one
+    /// of the plugin's `format=` signatures.
+    pub fn pixel_view_applies(
+        &mut self,
+        name: crate::instructions::ContributedName,
+    ) -> Result<(), String> {
+        use crate::pixels::PixelChoice;
+        self.refresh_analysis();
+        let views = &self.analysis.pixel_views;
+        let view = views
+            .views
+            .iter()
+            .find(|view| view.name == name)
+            .ok_or_else(|| format!("No loaded extension shows the pixel view {name}"))?;
+        if let Some((_, reason)) = views.stopped.iter().find(|(stopped, _)| *stopped == name) {
+            return Err(format!("{name} stopped for this document: {reason}"));
+        }
+        match views.choice {
+            PixelChoice::Off => {
+                return Err(
+                    "Pixel views of extensions are off; see analysis.set-pixel-view".into(),
+                );
+            }
+            PixelChoice::Selected(chosen) if chosen == name => return Ok(()),
+            PixelChoice::Selected(_) | PixelChoice::Auto => {}
+        }
+        let interpretation = &self.analysis.interpretation;
+        let raw = self.analysis.automatic_raw()
+            && interpretation.base.is_none()
+            && !interpretation.dos_com;
+        let document = &mut self.document;
+        if raw
+            && view
+                .signatures
+                .iter()
+                .any(|signature| signature.matches(document))
+        {
+            return Ok(());
+        }
+        // The view is for files of its format that no built-in format
+        // claims; the user can name it for any other.
+        Err(format!(
+            "{} does not apply to this file; see analysis.set-pixel-view",
+            view.title
+        ))
     }
 
     /// Retained while another ISA is selected. DecodeContext reports only active profiles.
@@ -3511,6 +3597,21 @@ impl<S: ByteSource> Editor<S> {
                 }
                 self.analysis.format_views.choice = choice;
             }
+            Command::SetPixelView(choice) => {
+                if let crate::pixels::PixelChoice::Selected(view) = choice
+                    && !self
+                        .analysis
+                        .pixel_views
+                        .views
+                        .iter()
+                        .any(|loaded| loaded.name == view)
+                {
+                    return Err(analysis_error(format!(
+                        "No loaded extension shows the pixel view {view}"
+                    )));
+                }
+                self.analysis.pixel_views.choice = choice;
+            }
             Command::SetCpuProfile(cpu) => {
                 if let Some(CpuProfile::Contributed(profile)) = cpu
                     && !self
@@ -4242,10 +4343,11 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
-    /// Stage a reviewed change to the fields of an extension's format view.
-    /// Like the editor's own header fields, it may join the open edit
-    /// transaction of an earlier field; it is still one undoable command, and
-    /// a change to the document since the page was read rejects it.
+    /// Stage a reviewed change to the fields of an extension's format view
+    /// or to the cells of its pixel view. Like the editor's own header
+    /// fields, it may join the open edit transaction of an earlier field; it
+    /// is still one undoable command, and a change to the document since the
+    /// page or the grid was read rejects it.
     pub fn apply_extension_field_edit(&mut self, edit: &ProposedEdit) -> Result<(), Error> {
         if self.is_searching() || self.block_fill.is_some() || self.block_transfer.is_some() {
             return Err(Error::Analysis(
@@ -4261,7 +4363,9 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         if edit.moves_bytes() || edit.length_change() != 0 {
-            return Err(Error::Unavailable("A format view changes bytes in place"));
+            return Err(Error::Unavailable(
+                "Format views and pixel views change bytes in place",
+            ));
         }
         edit.stage(&mut self.document)?;
         self.edit_session.get_or_insert_with(|| Arc::new(()));

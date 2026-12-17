@@ -5,6 +5,7 @@ use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 mod address_map;
 mod decoder;
 mod format_view;
+mod pixels;
 mod probe;
 
 const INPUT: i32 = 32768;

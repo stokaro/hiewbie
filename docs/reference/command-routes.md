@@ -36,6 +36,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `analysis.set-dos-com` | — | editor |
 | `analysis.set-endian` | — | editor |
 | `analysis.set-format-view` | — | editor |
+| `analysis.set-pixel-view` | — | editor |
 | `analysis.set-raw` | — | editor |
 | `analysis.set-raw-base` | — | editor |
 | `analysis.string-references` | — | editor |

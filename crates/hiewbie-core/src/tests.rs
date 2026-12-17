@@ -1030,6 +1030,7 @@ fn every_command() -> Vec<Command> {
         Command::SetDecodeMode(None),
         Command::SetAddressMap(crate::address_map::MapChoice::Auto),
         Command::SetFormatView(crate::format_view::ViewChoice::Auto),
+        Command::SetPixelView(crate::pixels::PixelChoice::Auto),
         Command::SelectBank { slot: 0, bank: 1 },
         Command::SetCpuProfile(Some(crate::instructions::CpuProfile::IntelX87)),
         Command::SetArmRevision(Some(crate::instructions::ArmRevision::V6)),
@@ -4111,6 +4112,86 @@ fn f8_opens_an_extension_view_by_the_rules_of_address_maps() {
         opened(&mut image).unwrap().as_deref(),
         Some("header-fields")
     );
+}
+
+#[test]
+fn a_pixel_view_opens_by_the_rules_of_address_maps_or_by_name() {
+    use crate::pixels::{ContributedPixelView, PixelChoice};
+    let mut bytes = b"PXT1".to_vec();
+    bytes.resize(64, 0);
+    let view = |plugin: &str, signature: &str| -> ContributedPixelView {
+        let manifest = format!(
+            "hiewbie-extension 4\nkind=plugin\nid={plugin}\nname=Tiles\nversion=1.0.0\n\
+             input=document\nformat=0:{signature}\ncontributes=pixels@1\n\
+             command=show:-:Tiles:Show the tiles\nplacement=show:index\n\
+             applies=show:document\nview=tiles:show:CHR tiles:pixels\n\
+             subscribe=tiles:revision\n"
+        );
+        let Ok(crate::extensions::Descriptor::Analysis(manifest)) =
+            crate::extensions::Descriptor::parse(&manifest)
+        else {
+            panic!("the manifest parses");
+        };
+        manifest.pixel_views().remove(0)
+    };
+    let views = vec![view("other", "4F544852"), view("tile-pixels", "50585431")];
+    let (other, tiles) = (views[0].name, views[1].name);
+    let mut editor = Editor::new(memory(&bytes), false);
+    assert_eq!(
+        editor.pixel_view_applies(tiles),
+        Err("No loaded extension shows the pixel view tile-pixels.tiles".into())
+    );
+    editor.set_pixel_views(views.clone());
+    assert_eq!(editor.pixel_views().len(), 2);
+    assert_eq!(editor.pixel_view_applies(tiles), Ok(()));
+    let refused = "CHR tiles does not apply to this file; see analysis.set-pixel-view";
+    assert_eq!(editor.pixel_view_applies(other), Err(refused.into()));
+    // Forced raw addressing keeps the automatic choice away.
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    assert!(editor.pixel_view_applies(tiles).is_err());
+    editor.dispatch(Command::SetRaw(false)).unwrap();
+    editor
+        .dispatch(Command::SetPixelView(PixelChoice::Off))
+        .unwrap();
+    assert_eq!(
+        editor.pixel_view_applies(tiles),
+        Err("Pixel views of extensions are off; see analysis.set-pixel-view".into())
+    );
+    // A view named by the user opens for any file; the others keep the rule.
+    editor
+        .dispatch(Command::SetPixelView(PixelChoice::Selected(other)))
+        .unwrap();
+    assert_eq!(editor.pixel_view_choice(), PixelChoice::Selected(other));
+    assert_eq!(editor.pixel_view_applies(other), Ok(()));
+    assert_eq!(editor.pixel_view_applies(tiles), Ok(()));
+    let unknown = "unknown.tiles".parse().unwrap();
+    assert!(editor.dispatch(Command::SetPixelView(unknown)).is_err());
+    assert_eq!(editor.pixel_view_choice(), PixelChoice::Selected(other));
+
+    // A built-in format claims a cartridge, even when a signature matches.
+    let mut image = Editor::new(memory(&crate::nes_images::homebrew()), false);
+    let mut claimed = views[1].clone();
+    claimed.signatures = vec![crate::extensions::Signature {
+        offset: offset(0),
+        bytes: b"NES".to_vec(),
+    }];
+    image.set_pixel_views(vec![claimed]);
+    assert!(image.pixel_view_applies(tiles).is_err());
+    image
+        .dispatch(Command::SetPixelView(PixelChoice::Selected(tiles)))
+        .unwrap();
+    assert_eq!(image.pixel_view_applies(tiles), Ok(()));
+
+    // A view whose plugin failed stays stopped while the plugin is loaded.
+    image.stop_pixel_view(tiles, "module trapped".into());
+    image.stop_pixel_view(tiles, "again".into());
+    let stopped = Err("tile-pixels.tiles stopped for this document: module trapped".into());
+    assert_eq!(image.pixel_view_applies(tiles), stopped);
+    image.set_pixel_views(views.clone());
+    assert_eq!(image.pixel_view_applies(tiles), stopped);
+    image.set_pixel_views(Vec::new());
+    image.set_pixel_views(views);
+    assert_eq!(image.pixel_view_applies(tiles), Ok(()));
 }
 
 #[test]
