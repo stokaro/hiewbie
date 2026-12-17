@@ -6612,8 +6612,12 @@ mod tests {
         let mut expected = sample.clone();
         expected[8] = 0x1c;
         assert_eq!(current_bytes(&mut session), expected);
+        // The view redraws from the bytes, and the status still says what to
+        // do with them.
         finish_browser_run(&mut session);
-        let grid = session.frame().extension_resident.unwrap().pixels.unwrap();
+        let frame = session.frame();
+        assert!(frame.status.contains("F9 saves"), "{}", frame.status);
+        let grid = frame.extension_resident.unwrap().pixels.unwrap();
         assert_eq!(grid.cell, "Cell 2,0 = 0  FO 00000008");
         session.request(Request::Undo);
         assert_eq!(current_bytes(&mut session), sample);

@@ -1530,12 +1530,16 @@ impl<S: ByteSource> Session<S> {
             }
             resident.guest = Some(analysis);
             resident.stopped = None;
-            self.status.clear();
             if let Some(edited) = edited {
+                self.status.clear();
                 return self.review_cells(ticket, edited, revision, message);
             }
         }
-        self.status.clear();
+        // A pixels view redraws after its own staged edit; the status keeps
+        // what the decision said, but not the progress of this run.
+        if target.opening || pixel_view.is_none() || self.status.ends_with("· Esc cancels") {
+            self.status.clear();
+        }
         Ok(())
     }
 
