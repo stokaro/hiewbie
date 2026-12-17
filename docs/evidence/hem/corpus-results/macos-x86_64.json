@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "043c6341cbdf78c91b79be4ebf4411d63acf57ce",
+  "source_commit": "dff3146efa3d67c0fdde23d185e17e6d6f9e8fcd",
   "backend": {
     "id": "macos-x86_64",
     "title": "macOS x86-64",
@@ -12,8 +12,8 @@
     "os": "Darwin 27.2.0, x86_64",
     "desktop": false,
     "programs": {
-      "hiewbie": "09d4b218694685d25f9d8adb9a42a5708f548475b1ee13f18ae046c5a43ad328",
-      "hiewbie-hem-portable-host": "1095bb9fec33f9c0796c79b141a7d149562d64e8885db03e87fa01919145d7c6"
+      "hiewbie": "65d5991232402624b20be6508e0e3e9f9ac5fb6f344ff8650b262c73555df85a",
+      "hiewbie-hem-portable-host": "d7b30c3202e0f722edbc6f9f87ebfc4ebd8e14ff917441b85cdaf2399ba78942"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -24,7 +24,7 @@
     },
     "execution": "Rosetta 2 on Apple silicon"
   },
-  "manifest_sha256": "7b7e95d617561567356896049ec9594375c9101cae0d1e33dba77b138bdbd867",
+  "manifest_sha256": "e4d4f588d1a59bc88646fd8021a85fe3469155bb1810565928a9deebc4e95398",
   "inputs": {
     "data.bin": {
       "description": "bytes 00..FF",
@@ -4100,6 +4100,372 @@
               "name": "complete clipboard text",
               "passed": true,
               "detail": "'gIGCg4SFhoeIiYqLjI2Oj5CR'"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hiew-mbytes2csrc",
+      "plugin": "mbytes2csrc",
+      "status": "passed",
+      "stages": [
+        {
+          "stage": 1,
+          "name": "archive received and verified",
+          "status": "passed",
+          "detail": "the archive and every file match the manifest's SHA-256"
+        },
+        {
+          "stage": 2,
+          "name": "recognized as a 32-bit HEM DLL",
+          "status": "passed",
+          "detail": "x86 DLL exporting Hem_Load"
+        },
+        {
+          "stage": 3,
+          "name": "loaded by the backend",
+          "status": "passed",
+          "detail": "loaded"
+        },
+        {
+          "stage": 4,
+          "name": "HEM initialization finished",
+          "status": "passed",
+          "detail": "Marked bytes to C-Source 1.00"
+        },
+        {
+          "stage": 5,
+          "name": "offered where the interface offers it",
+          "status": "passed",
+          "detail": "the registration accepts the mode, the file and the block"
+        },
+        {
+          "stage": 6,
+          "name": "an operation ran",
+          "status": "passed",
+          "detail": "result -1 | result 0"
+        },
+        {
+          "stage": 7,
+          "name": "its result was verified",
+          "status": "passed",
+          "detail": "pinned original; module result; source unchanged; no external effects; C element menu; complete C source or no publication; no extra files | pinned original; module result; source unchanged; no external effects; Windows helper and licensed HIEW; C element menu; complete C source or no publication; no extra files"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "hiew-mbytes2csrc-cancel",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": -1,
+          "error": "the module reported an error (-1)",
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "mbytes2csrc.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result -1, error the module reported an error (-1)"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "C element menu",
+              "passed": true,
+              "detail": "Esc"
+            },
+            {
+              "name": "complete C source or no publication",
+              "passed": true,
+              "detail": "0 characters"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-mbytes2csrc-byte",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:20",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "1"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "mbytes2csrc.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "Windows helper and licensed HIEW",
+              "passed": true,
+              "detail": "mbytes2csrc"
+            },
+            {
+              "name": "C element menu",
+              "passed": true,
+              "detail": "1"
+            },
+            {
+              "name": "complete C source or no publication",
+              "passed": true,
+              "detail": "178 characters"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-mbytes2csrc-high",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "80:91",
+            "--hem-answer",
+            "1"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "1"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "mbytes2csrc.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "C element menu",
+              "passed": true,
+              "detail": "1"
+            },
+            {
+              "name": "complete C source or no publication",
+              "passed": true,
+              "detail": "188 characters"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-mbytes2csrc-word",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:50",
+            "--hem-answer",
+            "2"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "2"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "mbytes2csrc.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "C element menu",
+              "passed": true,
+              "detail": "2"
+            },
+            {
+              "name": "complete C source or no publication",
+              "passed": true,
+              "detail": "347 characters"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-mbytes2csrc-dword",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--extension-block",
+            "10:50",
+            "--hem-answer",
+            "3"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Menu",
+              "title": "",
+              "answer": "3"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "mbytes2csrc.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "C element menu",
+              "passed": true,
+              "detail": "3"
+            },
+            {
+              "name": "complete C source or no publication",
+              "passed": true,
+              "detail": "282 characters"
             },
             {
               "name": "no extra files",

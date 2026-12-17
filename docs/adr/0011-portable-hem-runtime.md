@@ -271,8 +271,8 @@ through this child and produced the expected 16-byte XOR proposal. Ending the
 child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
-The qualification registry has since expanded without widening runtime
-authority. Thirty-four exact public artifact identities now cover
+The qualification registry records measured coverage independently of
+runtime permissions. Thirty-four exact public artifact identities now cover
 PeEntryPointHere 1.05, XorBlock 1.00, AddBlock 1.00, SubBlock 1.00,
 FileWalker 1.12, mbytes2csrc 1.00, nineteen dosprog modules (GOTO 0.001a,
 BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00,
