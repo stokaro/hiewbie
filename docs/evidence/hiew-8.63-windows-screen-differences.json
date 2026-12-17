@@ -144,6 +144,7 @@
       "document cells outside the dialog and shadow",
       "inactive caption color"
     ],
+    "owner_decision": "Approved on 2026-12-17 as H01-01 (F3 Case) and H01-02 (F10 Files) in docs/ux-deviations.md",
     "remaining": [
       "Hiewbie shows F10 Files; HIEW leaves slot 10 blank.",
       "In the ASCII field hiewbie shows F3 Case; HIEW leaves slot 3 blank."
@@ -393,6 +394,7 @@
       ]
     },
     "help": "HIEW hides the caret while the Help alert covers the screen and shows it in the same cell after Escape. Leaving the edit or dialog hides it.",
+    "goto_f1_decision": "Approved on 2026-12-17 as H01-03 in docs/ux-deviations.md",
     "goto_f1": "HIEW ignores F1 in Goto and keeps the caret at (1,1); hiewbie opens Help and restores (1,1) after Escape.",
     "candidate_positions_matched": true,
     "candidate_visibility": "The console reports hiewbie's caret as visible at 25% in every frame because hiewbie hides it with VT sequences. The cell regression asserts visibility instead.",
