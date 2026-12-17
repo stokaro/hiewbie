@@ -479,48 +479,79 @@ copy and before Clear, to the separate VM results below.
 [`build/linux/restart.sh`](../../build/linux/restart.sh) cuts power to a
 disposable Linux VM at each save boundary. A
 [workflow](../../.github/workflows/restart-durability.yml) runs it for changes
-to the file layer. Each case formats a new ext4 disk and boots the guest three
-times. The first boot pauses a save at the boundary, and QEMU is killed. The
-second boot verifies the source and the record, writes a recovery copy to
-another directory, clears the record, and loses power again. The third boot
-checks that the copy and the clear survived.
+to the file layer, once for each of ext4, XFS and Btrfs. Each case formats a
+new disk and boots the guest three times. The first boot pauses a save at the
+boundary, and QEMU is killed. The second boot verifies the source and the
+record, writes a recovery copy to another directory, clears the record, and
+loses power again. The third boot checks that the copy and the clear survived.
 
-The measured host is an Ubuntu 5.15.0-203 guest kernel under QEMU 6.2 TCG,
-with a raw virtio-blk image (`cache=writeback`) formatted by mke2fs 1.46.5
-and mounted with ext4 `data=ordered,commit=60`. An fsync of a file or
-directory commits the running journal transaction. The long commit interval
-keeps anything else from committing it, so every unsynced change is lost. The
-fault model loses the guest page cache and unsubmitted I/O. Writes that QEMU
-already passed to the host persist, because the host itself does not crash.
+The exchange publication runs all nine boundaries. Every filesystem measured
+here supports `RENAME_EXCHANGE`, so the fallback publication runs four
+boundaries again with the exchange reported as unsupported. That save
+reserves the original, syncs both directories, and links the stage into the
+vacant path. The guest reports when a save enters the reservation. An
+exchange case that reaches a boundary after publication without that report
+has exchanged the entries, because publication tries the exchange first.
+
+The measured guest is an Ubuntu 5.15.0-203 kernel under QEMU 6.2 TCG, with a
+raw virtio-blk image (`cache=writeback`). Each filesystem uses its mkfs
+defaults and keeps unsynced metadata in memory for up to 60 seconds:
+
+| Filesystem | Image and mkfs | Mount | What an fsync makes durable |
+| --- | --- | --- | --- |
+| ext4 | 64 MiB, mke2fs 1.46.5 | `data=ordered,commit=60` | It commits the running journal transaction, which holds every earlier change |
+| XFS | 64 MiB, mkfs.xfs 5.13.0 | Defaults. The sysctl `fs.xfs.xfssyncd_centisecs=6000` moves the periodic log force from 30 to 60 seconds | It forces the log up to the inode's last change. Recovery replays checkpoints in order, so every earlier change is included |
+| Btrfs | 128 MiB, mkfs.btrfs 5.16.2: DUP metadata, no-holes, free-space tree | `commit=60` | It normally writes only that file's or directory's changes to the tree log, which the next mount replays. Other changes wait for the transaction commit |
+
+The host fails a case if a cut comes 60 seconds or more after the mount; the
+longest measured interval was 0.9 seconds. Nothing else commits during a case,
+so every unsynced change is lost. The fault model loses the guest page cache
+and unsubmitted I/O. Writes that QEMU already passed to the host persist,
+because the host itself does not crash.
 
 | Boundary at the power cut | Source after restart | Record after restart | Scratch files left |
 | --- | --- | --- | --- |
 | Before the early checkpoint sync | Original | None | None |
-| Before the checkpoint is published | Original | None | One partial stage and one checkpoint scratch file, which no record names |
+| Before the checkpoint is published | Original | None | One checkpoint scratch file, which no record names. On ext4 and XFS also the partial stage; Btrfs lost its unsynced entry |
 | After the checkpoint is published | Original | `CheckpointReady` | None after Clear recovery |
 | During complete staging | Original | `CheckpointReady` | None after Clear recovery |
 | Before replacement | Original | `Prepared` | None after Clear recovery |
-| After replacement, before its sync | Original: the rename was lost | `Prepared` | None after Clear recovery |
+| After replacement, before its sync | Original: the exchange was lost | `Prepared` | None after Clear recovery |
 | Before reopening the replacement | Replacement | `Committed` | None |
 | After a completed save | Replacement | None | None |
 | After a completed Save Copy As | Original, and the exact copy | None | None |
+| Fallback, before the link | None at the path: the original is in the reservation | `SourceChanged` | After Clear recovery, the reservation with the original and a link to the staged bytes |
+| Fallback, after the link, before its sync | Replacement | `Committed` | After Clear recovery, the reservation with the original, and the stage name as a second link to the saved file |
+| Fallback, before reopening | Replacement | `Committed` | None |
+| Fallback, after a completed save | Replacement | None | None |
 
-Each recovery copy holds the exact staged bytes and survives the second power
-cut, as does each cleared record. A rename that is not yet synced may be
-lost or kept; the verifier accepts `Prepared` with the original and
-`Committed` with the replacement at that boundary.
+All three filesystems gave these results. Each recovery copy holds the exact
+staged bytes and survives the second power cut, as does each cleared record.
+An exchange that is not yet synced may be lost or kept; after replacement and
+before its sync, the verifier accepts `Prepared` with the original and
+`Committed` with the replacement. The fallback syncs the directory after the
+link, so at its matching boundary only the replacement is accepted. Clear
+recovery does not touch a reservation, and for a `Committed` record it
+removes only the record. The check phase accepts what
+remains only if each stage name links to the saved file and each reservation
+holds the original and the staged bytes. This matches the documented process
+stop, which can leave private names for inspection after Clear.
 
 Without the directory syncs added with this qualification, a completed save
 restored its `Committed` record after the power cut, a cleared `Prepared`
 record returned, and a completed Save Copy As lost its copy. The recovery copy
 also gains a directory sync. On ext4 the later Clear recovery happened to
-commit its entry, because any fsync commits the whole journal transaction;
-other filesystems give no such guarantee.
+commit its entry, because any fsync commits the whole journal transaction.
+XFS forces its log in order and has the same effect. Btrfs does not commit
+unrelated changes with each fsync: it lost the unsynced partial stage that the
+checkpoint file's fsync made durable on ext4 and XFS. A missing directory sync
+is therefore more likely to show on Btrfs.
 
 Not yet measured: loss of a volatile device write cache (a host crash or
-real power loss), other Linux filesystems and mount options, and APFS, NTFS,
-UFS, and ZFS hosts. Exports, Strings Store, and annotation files are
-published without a directory sync.
+real power loss), other Linux filesystems and mount options, a filesystem
+that refuses the exchange by itself, and APFS, NTFS, UFS, and ZFS hosts.
+These remain open; see the follow-up issue. Exports, Strings Store, and
+annotation files are published without a directory sync.
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
 save path with real staged files and injected I/O failures:
