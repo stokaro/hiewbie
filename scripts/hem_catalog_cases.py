@@ -174,12 +174,13 @@ def checksum_cases() -> list[Case]:
 
 def library_cases() -> list[Case]:
     return [
-        Case(f"hiew-libview{suffix}", "hiew-libview", "LibView.hem", description, "probe.lib", answer,
+        Case(f"hiew-libview{suffix}", "hiew-libview", "LibView.hem", description, filename, answer,
              oracle="" if suffix else "libview-lib")
-        for suffix, description, answer in (
-            ("-cancel", "dismiss the public symbol list", "Esc"),
-            ("-first", "open the first symbol's code", "1"),
-            ("", "open the second symbol's code", "2"),
+        for suffix, description, filename, answer in (
+            ("-cancel", "dismiss the public symbol list", "probe.lib", "Esc"),
+            ("-first", "open the first symbol's code", "probe.lib", "1"),
+            ("-invalid", "report input that is not a COFF library", "data.bin", "Esc"),
+            ("", "open the second symbol's code", "probe.lib", "2"),
         )
     ]
 
@@ -230,9 +231,14 @@ def checksum_adjusted(before: bytes, after: bytes | None) -> dict | None:
             "ranges": 1, "changed_bytes": str(span), "copied": True}
 
 
+def is_library(raw: bytes) -> bool:
+    """Whether the input starts with the COFF archive signature."""
+    return raw[:8] == b"!<arch>\n"
+
+
 def library_rows(raw: bytes) -> list[tuple[str, int]]:
     """Each public symbol of the second linker member and the file offset of its code."""
-    if raw[:8] != b"!<arch>\n":
+    if not is_library(raw):
         raise ValueError("not a COFF archive")
     members, at = [], 8
     while at + 60 <= len(raw):
@@ -447,6 +453,14 @@ def observations(case: Case, report: dict, copy: bytes | None, source_sha: str |
         checks.append(("only TimeDateStamp changes and the CheckSum matches",
                        edit == expected and (expected is not None) == case.copy
                        and bool(report.get("reload")) == case.copy, repr(edit)))
+    elif case.module == "LibView.hem" and not is_library(source):
+        # The module raises a C++ exception and its own handler reports the
+        # input; licensed HIEW 8.63 shows the same message.
+        checks.append(("refusal of input that is not a library", exchange == {
+            "service": "Message", "title": "LibView Error", "text": ["This is not a valid LIB file"],
+            "answer": case.answer, "result": 27,
+        }, repr(exchange.get("text"))))
+        checks.append(("navigation", offset is None and target is None, f"offset {offset}"))
     elif case.module == "LibView.hem":
         rows = [f"    {index} {at:08X} CODE  {name}" for index, (name, at) in enumerate(library_rows(source))]
         checks.append(("public symbols and code offsets", exchange == {

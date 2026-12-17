@@ -77,11 +77,17 @@ On Windows the module writes the file itself, and the native helper
 reports it as an outside change. In hiewbie the view is a copy. Unmapping
 it turns the new bytes into a proposal that the user reviews. In read-only
 mode hiewbie refuses the writable view and stops the module before it
-changes anything. HIEW has no such refusal. LibView stops at an
-unsupported `RaiseException` when the input is not a COFF library. The
-editor stays usable and the file is unchanged, but the module cannot show
-its own response. [#866](https://github.com/stokaro/hiewbie/issues/866)
-owns guest exception dispatch.
+changes anything. HIEW has no such refusal.
+
+When the input is not a COFF library, LibView throws a C++ exception and
+its own catch block reports the input. The fork at `f89fe9f2` dispatches
+`RaiseException` through the guest's `fs:[0]` handler chain and unwinds
+with `RtlUnwind`; the portable child allows both services for this
+profile. `hiew-libview-invalid` checks that the input lacks the archive
+signature, that the only exchange is the module's "LibView Error"
+message and that nothing moves or changes. Licensed HIEW 8.63 shows the
+same title and text for the same 256 bytes and leaves them unchanged
+([record](libview-invalid-hiew-863.json)).
 
 ## Independent checks
 
