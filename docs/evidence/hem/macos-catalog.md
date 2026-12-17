@@ -33,7 +33,10 @@ ElTorito at `b97ac3f0260f46b07a754c3a4d3a16a18253e046`, the
 included variants. ARM64 ran natively on Apple silicon. The x86-64 editor
 and child ran under Rosetta 2 on Apple silicon. Intel Mac hardware remains
 untested. SECTOR is excluded. Both target builds also replayed all 69
-recorded scenarios and eight F11 tests. Qualification labels describe this
+recorded scenarios and eight F11 tests. After adding the LibView
+invalid-input case at `6c9d16eb` with the fork at `f89fe9f2`, both
+targets again passed all 34 included variants, all 70 recorded scenarios
+and the eight F11 tests. Qualification labels describe this
 evidence. They grant no additional services or access to the host.
 
 ### Original mbytes2csrc 1.00
@@ -71,6 +74,7 @@ handle opened for writing. Any other request is a recorded denial.
 | --- | --- | ---: | ---: |
 | CheckSumAdjust 1.33 | `hiew-checksumadjust` | 5 | 15 |
 | LibView 1.01 | `hiew-libview` | 2 | 49 |
+| LibView 1.01, invalid input | `hiew-libview-invalid` | 2 | 51 |
 | ElTorito 1.00 | `hiew-eltorito` | 2 | 1 |
 
 On Windows the module writes the file itself, and the native helper

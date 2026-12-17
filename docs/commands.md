@@ -3538,7 +3538,7 @@ and the CLI. Other Windows ARM64 modules have no result from that replay.
 Qualified macOS, GNU/Linux, and FreeBSD packages carry
 `hiewbie-hem-portable-host`, which
 interprets validated PE32 x86 HEM images under one generic restricted policy.
-Thirty-seven exact artifacts are shown as **Qualified** because 69 recorded
+Thirty-seven exact artifacts are shown as **Qualified** because 70 recorded
 scenarios bind their SHA-256, reached calls, resource profile, and checked
 behavior in the [qualification record](evidence/hem/portable-qualified-traces.json).
 The [corpus results](hem-corpus-results.md) show all 34 included variants passing

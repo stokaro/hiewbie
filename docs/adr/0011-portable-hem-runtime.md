@@ -407,7 +407,7 @@ document and changes only the entry point from RVA `0x1000` to `0x1040`.
 The production [corpus records](../hem-corpus-results.md) have all 34 included
 variants passing on macOS arm64 and with x86-64 binaries under Rosetta 2 on
 Apple silicon; SECTOR is excluded. The [qualification record](../evidence/hem/portable-qualified-traces.json)
-binds 37 exact public artifacts and 69 behavioral scenarios to their digests,
+binds 37 exact public artifacts and 70 behavioral scenarios to their digests,
 reached services, and resource profiles. The [catalog replay](../evidence/hem/macos-catalog.md)
 checks SubBlock, AddBlock, FileWalker, mbytes2csrc, BASE64, CheckSumAdjust,
 LibView and ElTorito through the CLI and F11. The catalog mbytes2csrc artifact has a different identity and menu
