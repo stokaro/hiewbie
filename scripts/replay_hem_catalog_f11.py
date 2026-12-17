@@ -43,7 +43,8 @@ def run(cache: Path, host: Path, target: str | None) -> None:
                                 env=env, stdout=subprocess.PIPE, text=True, timeout=900)
         print(result.stdout, end="")
         result.check_returncode()
-        for name in ("sub_block", "add_block", "file_walker", "base64", "mbytes2csrc"):
+        for name in ("sub_block", "add_block", "file_walker", "base64", "mbytes2csrc",
+                     "checksum_adjust", "lib_view", "el_torito"):
             if f"test {prefix}{name} ... ok" not in result.stdout.splitlines():
                 raise SystemExit(f"missing F11 replay: {name}")
         for extension in ("txt", "c"):

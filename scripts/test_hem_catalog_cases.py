@@ -70,6 +70,66 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(self.verify(case, dict(report, result=-17)))
         self.assertTrue(self.verify(case, dict(report, error=None)))
 
+    def test_checksum_adjustment_matches_the_licensed_bytes_and_rejects_other_edits(self):
+        case, native = self.oracle("hiew-checksumadjust")
+        before = cases.INPUTS[case.input_name]
+        copy = bytearray(before)
+        copy[0x88:0x8B] = bytes.fromhex("ED8F5D")
+        copy = bytes(copy)
+        hiew = json.loads((cases.EVIDENCE / "windows-hiew-comparison.json").read_text(encoding="utf-8"))
+        licensed = next(row for row in hiew["scenarios"] if row["name"] == case.oracle)
+        self.assertEqual(hashlib.sha256(copy).hexdigest(), licensed["input_after"]["sha256"])
+        edit = cases.checksum_adjusted(before, copy)
+        report = dict(native, file_changed=None, proposed_edit=edit)
+        self.assertEqual(edit["summary"], "-3 +3 bytes in 1 range, 00000088-0000008A")
+        self.assertEqual(self.verify(case, report, copy), [])
+        outside = bytearray(copy)
+        outside[0x87] ^= 1
+        self.assertIsNone(cases.checksum_adjusted(before, bytes(outside)))
+        stamp = bytearray(copy)
+        stamp[0x8B] ^= 1
+        self.assertIsNone(cases.checksum_adjusted(before, bytes(stamp)))
+        failed = "only TimeDateStamp changes and the CheckSum matches"
+        self.assertIn(failed, self.verify(case, report, bytes(stamp)))
+        self.assertIn(failed, self.verify(case, dict(report, proposed_edit=None), copy))
+        self.assertIn("no external effects", self.verify(case, dict(report, file_changed=True), copy))
+        cancel = cases.CASES["hiew-checksumadjust-cancel"]
+        dismissed = dict(report, result=111, reload=None, proposed_edit=None,
+                         exchanges=[dict(native["exchanges"][0], answer="Esc", result=0)])
+        self.assertEqual(self.verify(cancel, dismissed), [])
+        self.assertIn("module result", self.verify(cancel, dict(dismissed, result=119)))
+
+    def test_library_rows_lead_to_the_symbol_code_and_nowhere_else(self):
+        case, report = self.oracle("hiew-libview")
+        self.assertEqual(cases.library_rows(cases.INPUTS["probe.lib"]),
+                         [("_hiewbie_library_probe", 0x150), ("_probe", 0x150)])
+        self.assertEqual(self.verify(case, report), [])
+        self.assertIn("navigation", self.verify(case, dict(report, set_offset="D8")))
+        self.assertIn("no external effects", self.verify(case, dict(report, set_mode="hex")))
+        rows = [dict(report["exchanges"][0], text=["    0 00000150 CODE  _probe"])]
+        self.assertIn("public symbols and code offsets", self.verify(case, dict(report, exchanges=rows)))
+        cancel = cases.CASES["hiew-libview-cancel"]
+        dismissed = dict(report, set_offset=None, set_mode=None,
+                         exchanges=[dict(report["exchanges"][0], answer="Esc", result=0)])
+        self.assertEqual(self.verify(cancel, dismissed), [])
+        self.assertIn("navigation", self.verify(cancel, dict(dismissed, set_offset="150", set_mode="code")))
+
+    def test_boot_catalog_rows_and_refusals_come_from_the_image(self):
+        case, report = self.oracle("hiew-eltorito")
+        self.assertEqual(self.verify(case, report), [])
+        self.assertIn("navigation", self.verify(case, dict(report, set_offset="A000")))
+        record = cases.CASES["hiew-eltorito-record"]
+        exchange = dict(report["exchanges"][0], answer="1", result=1)
+        self.assertEqual(self.verify(record, dict(report, set_offset="8800", set_mode="hex",
+                                                  exchanges=[exchange])), [])
+        refusal = {"service": "Message", "title": "", "text": ["No bootable disk"], "answer": "Esc", "result": 27}
+        for name in ("hiew-eltorito-plain", "hiew-eltorito-invalid"):
+            plain = cases.CASES[name]
+            quiet = dict(report, set_offset=None, set_mode=None, exchanges=[refusal])
+            self.assertEqual(self.verify(plain, quiet), [], name)
+            self.assertIn("boot catalog or refusal", self.verify(plain, dict(quiet, exchanges=report["exchanges"])))
+        self.assertIsNone(cases.eltorito_menu(cases.INPUTS["plain.iso"]))
+
     def test_cancel_and_denial_require_exact_outcomes(self):
         _case, report = self.oracle("hiew-add-block")
         for suffix in ("cancel", "read-only", "noop"):

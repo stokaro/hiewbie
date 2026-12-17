@@ -181,10 +181,10 @@ const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-25
 const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that ADR 0012 lists in Hyper-V isolated Windows Server 2022 containers. Modules that need an interactive desktop and Windows ARM64 (#572) are not verified. A run notes the services it asked for that hiewbie does not provide.";
 
 #[cfg(not(windows))]
-const HEM_QUALIFICATION: &str = "Thirty-four exact SHA-256-bound artifacts are qualified: PeEntryPointHere 1.05, XorBlock 1.00, SubBlock 1.00, AddBlock 1.00, FileWalker 1.12, mbytes2csrc 1.00, nineteen dosprog modules, Kiewtai 0.5, SDK Sample1 1.20 and Sample2 1.01, Merces CopyAs 2.00 and Hashes 2.00, SVD CopyAs 1.00, SVD Hashes 1.02, SVD Keyhelp, and Taviso hiewkey. CI compares reached calls; a new safe call does not block the user's run. See docs/evidence/hem/portable-qualified-traces.json.";
+const HEM_QUALIFICATION: &str = "Thirty-seven exact SHA-256-bound artifacts are qualified: PeEntryPointHere 1.05, XorBlock 1.00, SubBlock 1.00, AddBlock 1.00, FileWalker 1.12, mbytes2csrc 1.00, CheckSumAdjust 1.33, LibView 1.01, ElTorito 1.00, 19 dosprog modules, Kiewtai 0.5, SDK Sample1 1.20 and Sample2 1.01, Merces CopyAs 2.00 and Hashes 2.00, SVD CopyAs 1.00, SVD Hashes 1.02, SVD Keyhelp, and Taviso hiewkey. CI compares reached calls; a new safe call does not block the user's run. See docs/evidence/hem/portable-qualified-traces.json.";
 
 #[cfg(not(windows))]
-const HEM_COVERAGE: &str = "Thirty-one included public-corpus variants pass on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon; SECTOR is excluded and Intel Mac hardware is untested. Linux and FreeBSD package gates execute the child protocol; their public-module workflows remain untested. Browser delivery and deeper callback patterns remain unverified under #517.";
+const HEM_COVERAGE: &str = "Thirty-four included public-corpus variants pass on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon; SECTOR is excluded and Intel Mac hardware is untested. Linux and FreeBSD package gates execute the child protocol; their public-module workflows remain untested. Browser delivery and deeper callback patterns remain unverified under #517.";
 
 #[cfg(windows)]
 const HEM_EVIDENCE: &[&str] = &[

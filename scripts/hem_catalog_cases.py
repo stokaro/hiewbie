@@ -38,16 +38,35 @@ def jpeg_input() -> bytes:
     ))
 
 
+SECTOR = 2048
+
+
+def plain_iso() -> bytes:
+    """boot.iso with the boot record replaced by the descriptor set terminator."""
+    image = bytearray(reference.iso_input())
+    image[17 * SECTOR:19 * SECTOR] = b"\xffCD001\x01".ljust(2 * SECTOR, b"\0")
+    return bytes(image)
+
+
 INPUTS = {
     "data.bin": DATA,
     "files.zip": reference.zip_input(),
     "camera.jpg": jpeg_input(),
     "short.jpg": jpeg_input()[:9],
+    "pe.exe": reference.pe_input(),
+    "pe-checksum.exe": reference.with_checksum(reference.pe_input()),
+    "probe.lib": reference.lib_input(),
+    "boot.iso": reference.iso_input(),
+    "plain.iso": plain_iso(),
 }
 INPUT_NOTES = {
     "files.zip": "one stored member and one deflated member with fixed dates",
     "camera.jpg": "one 8x8 grayscale block, JFIF, comment and a single baseline scan",
     "short.jpg": "first nine bytes of camera.jpg, truncated inside APP0",
+    "pe-checksum.exe": "pe.exe with CheckSum set to its size plus 0x1234, reachable through TimeDateStamp",
+    "probe.lib": "a COFF archive with both linker members and one i386 object with two code symbols",
+    "boot.iso": "22 ISO 9660 sectors with an El Torito catalog in sector 20 and a boot image at RBA 21",
+    "plain.iso": "boot.iso without the boot record: the descriptor set ends at sector 17",
 }
 
 
@@ -63,10 +82,11 @@ class Case:
     read_only: bool = False
     copy: bool = False
     oracle: str = ""
+    mode: str = "hex"
 
     @property
     def arguments(self) -> tuple[str, ...]:
-        result = ["--mode", "hex"]
+        result = ["--mode", self.mode]
         if self.read_only:
             result.append("--read-only")
         if self.block:
@@ -140,8 +160,145 @@ def c_array(block: bytes, choice: str) -> str:
             f"unsigned {kind}  marked_{label}[MB_BUF_SIZE] = {{\r\n  {body}\r\n}};\r\n")
 
 
+def checksum_cases() -> list[Case]:
+    return [
+        Case(f"hiew-checksumadjust{suffix}", "hiew-checksumadjust", "CheckSumAdjust.hem", description,
+             filename, answer, copy=not suffix, oracle="" if suffix else "checksum-adjust", mode="code")
+        for suffix, description, filename, answer in (
+            ("-cancel", "dismiss the adjustment menu", "pe-checksum.exe", "Esc"),
+            ("-zero", "a zero CheckSum field needs no adjustment", "pe.exe", "1"),
+            ("", "adjust TimeDateStamp so the file matches its CheckSum", "pe-checksum.exe", "1"),
+        )
+    ]
+
+
+def library_cases() -> list[Case]:
+    return [
+        Case(f"hiew-libview{suffix}", "hiew-libview", "LibView.hem", description, "probe.lib", answer,
+             oracle="" if suffix else "libview-lib")
+        for suffix, description, answer in (
+            ("-cancel", "dismiss the public symbol list", "Esc"),
+            ("-first", "open the first symbol's code", "1"),
+            ("", "open the second symbol's code", "2"),
+        )
+    ]
+
+
+def eltorito_cases() -> list[Case]:
+    return [
+        Case(f"hiew-eltorito{suffix}", "hiew-eltorito", "ElTorito.hem", description, filename, answer,
+             oracle="" if suffix else "eltorito-iso")
+        for suffix, description, filename, answer in (
+            ("-cancel", "dismiss the boot catalog", "boot.iso", "Esc"),
+            ("-record", "open the boot record descriptor", "boot.iso", "1"),
+            ("-catalog", "open the boot catalog", "boot.iso", "2"),
+            ("-plain", "report an image without a boot record", "plain.iso", "Esc"),
+            ("-invalid", "report input that is not an ISO image", "data.bin", "Esc"),
+            ("", "open the boot image as code", "boot.iso", "3"),
+        )
+    ]
+
+
+def pe_checksum_field(data: bytes) -> int:
+    return int.from_bytes(data[0x3C:0x40], "little") + 24 + 64
+
+
+def pe_checksum(data: bytes) -> int:
+    """The PE image checksum: a folded 16-bit sum that skips the field, plus the file size."""
+    field = pe_checksum_field(data)
+    padded = data + bytes(len(data) % 2)
+    total = 0
+    for index in range(0, len(padded), 2):
+        if field <= index < field + 4:
+            continue
+        total += padded[index] | padded[index + 1] << 8
+        total = (total & 0xFFFF) + (total >> 16)
+    return ((total & 0xFFFF) + (total >> 16) & 0xFFFF) + len(data)
+
+
+def checksum_adjusted(before: bytes, after: bytes | None) -> dict | None:
+    """Accept only a copy that changes TimeDateStamp alone and matches the stored CheckSum."""
+    if after is None or len(after) != len(before):
+        return None
+    stamp = int.from_bytes(before[0x3C:0x40], "little") + 8
+    changed = [index for index, (old, new) in enumerate(zip(before, after)) if old != new]
+    stored = int.from_bytes(after[pe_checksum_field(after):pe_checksum_field(after) + 4], "little")
+    if not changed or changed[0] < stamp or changed[-1] >= stamp + 4 or pe_checksum(after) != stored:
+        return None
+    span = changed[-1] - changed[0] + 1
+    return {"summary": f"-{span} +{span} bytes in 1 range, {changed[0]:08X}-{changed[-1]:08X}",
+            "ranges": 1, "changed_bytes": str(span), "copied": True}
+
+
+def library_rows(raw: bytes) -> list[tuple[str, int]]:
+    """Each public symbol of the second linker member and the file offset of its code."""
+    if raw[:8] != b"!<arch>\n":
+        raise ValueError("not a COFF archive")
+    members, at = [], 8
+    while at + 60 <= len(raw):
+        size = int(raw[at + 48:at + 58].decode("ascii"))
+        members.append((at, raw[at + 60:at + 60 + size]))
+        at += 60 + size + size % 2
+    second = members[1][1]
+    count = int.from_bytes(second[:4], "little")
+    offsets = struct.unpack_from(f"<{count}I", second, 4)
+    symbols = int.from_bytes(second[4 + 4 * count:8 + 4 * count], "little")
+    indices = struct.unpack_from(f"<{symbols}H", second, 8 + 4 * count)
+    names = second[8 + 4 * count + 2 * symbols:].split(b"\0")[:symbols]
+    rows = []
+    for index, name in zip(indices, names):
+        member = offsets[index - 1]
+        obj = raw[member + 60:]
+        _, sections, _, table, total, optional, _ = struct.unpack_from("<HHIIIHH", obj)
+        strings = obj[table + 18 * total:]
+        for entry in range(total):
+            short, value, number = struct.unpack_from("<8sIh", obj, table + 18 * entry)
+            label = (short.rstrip(b"\0") if short[:4] != bytes(4)
+                     else strings[int.from_bytes(short[4:], "little"):].split(b"\0")[0])
+            if label == name:
+                break
+        else:
+            raise ValueError(f"{name!r} is not defined in its member")
+        header = 20 + optional + 40 * (number - 1)
+        raw_data, flags = struct.unpack_from("<I", obj, header + 20)[0], struct.unpack_from("<I", obj, header + 36)[0]
+        if not 0 < number <= sections or not flags & 0x20:
+            raise ValueError("the reference covers code symbols only")
+        rows.append((name.decode("ascii"), member + 60 + raw_data + value))
+    return rows
+
+
+def eltorito_menu(raw: bytes) -> tuple[list[str], list[tuple[str, str]]] | None:
+    """The boot catalog rows and where each row leads, or None without a boot record."""
+    record = raw[17 * SECTOR:18 * SECTOR]
+    if record[:7] != b"\0CD001\x01" or record[7:30] != b"EL TORITO SPECIFICATION":
+        return None
+    sector = int.from_bytes(record[0x47:0x4B], "little")
+    catalog = raw[sector * SECTOR:sector * SECTOR + 64]
+    boot, media, segment, system, _, count, rba = struct.unpack_from("<BBHBBHI", catalog, 32)
+    if catalog[1] != 0 or boot != 0x88 or media != 0:
+        raise ValueError("the reference covers one bootable no-emulation 80x86 entry")
+    identifier = catalog[4:28].rstrip(b"\0").decode("ascii")
+    rows = [f"BootCatalog = {sector}, 80x86, '{identifier}'",
+            "    Boot │ Emul │ Segment│ Type │Sectors│ RBA",
+            f" 0: boot │ None │ 0x{segment:04X} │ 0x{system:02X} │ {count:5} │ {rba}/{rba:08X}"]
+    return rows, [(f"{17 * SECTOR:X}", "hex"), (f"{sector * SECTOR:X}", "hex"), (f"{rba * SECTOR:X}", "code")]
+
+
+def navigation(case: Case) -> tuple[str | None, str | None]:
+    """The offset and mode a navigation answer must reach."""
+    if case.answer == "Esc":
+        return None, None
+    if case.module == "LibView.hem":
+        return f"{library_rows(INPUTS[case.input_name])[int(case.answer) - 1][1]:X}", "code"
+    if case.module == "ElTorito.hem":
+        menu = eltorito_menu(INPUTS[case.input_name])
+        return menu[1][int(case.answer) - 1] if menu else (None, None)
+    return None, None
+
+
 CASES = {case.name: case for case in (
     *block_cases("sub"), *block_cases("add"), *walker_cases(), *base64_cases(), *mbytes_cases(),
+    *checksum_cases(), *library_cases(), *eltorito_cases(),
 )}
 
 
@@ -203,6 +360,14 @@ def reference_matches(case: Case, report: dict, copy: bytes | None) -> bool:
     hiew = scenario("windows-hiew-comparison.json")
     output = copy if copy is not None else INPUTS[case.input_name]
     fields = ("result", "exchanges", "set_offset", "proposed_edit")
+    if case.module in ("LibView.hem", "ElTorito.hem"):
+        fields += ("set_mode",)
+    elif case.module == "CheckSumAdjust.hem":
+        # The Windows helper lets the module write the file itself; hiewbie
+        # proposes the same bytes for review, so compare the bytes instead.
+        fields = ("result", "exchanges")
+        if not native["report"].get("file_changed") or native["report"].get("proposed_edit") is not None:
+            return False
     return (hiew["agrees"] and hiew["hiew_status"] == "ok"
             and hiew["input_after"]["sha256"] == hashlib.sha256(output).hexdigest()
             and native["arguments"] == list(case.arguments) and native["input"] == case.input_name
@@ -220,6 +385,9 @@ def observations(case: Case, report: dict, copy: bytes | None, source_sha: str |
         expected_result, expected_error = -17, "the file is read-only (-17)"
     elif case.name == "hiew-mbytes2csrc-cancel":
         expected_result, expected_error = -1, "the module reported an error (-1)"
+    elif case.module == "CheckSumAdjust.hem":
+        expected_result = 111 if case.answer == "Esc" else 119
+    target, mode = navigation(case)
     publishes = case.module == "BASE64.HEM" or (case.module == "mbytes2csrc.hem" and case.answer != "Esc")
     edit = report.get("proposed_edit")
     offset = report.get("set_offset")
@@ -233,7 +401,7 @@ def observations(case: Case, report: dict, copy: bytes | None, source_sha: str |
         ("module result", report.get("result") == expected_result and error == expected_error,
          f"result {report.get('result')}, error {error}"),
         ("source unchanged", source_sha == hashlib.sha256(source).hexdigest(), str(source_sha)),
-        ("no external effects", not report.get("file_changed") and report.get("set_mode") is None
+        ("no external effects", not report.get("file_changed") and report.get("set_mode") == mode
          and (case.copy or (copy is None and not edit)) and (publishes or not report.get("clipboard")),
          "no input write, mode change or unexpected proposal"),
     ]
@@ -270,6 +438,30 @@ def observations(case: Case, report: dict, copy: bytes | None, source_sha: str |
         expected = c_array(source[start:end], case.answer) if publishes else None
         checks.append(("complete C source or no publication", clipboard == expected if can_observe else None,
                        f"{len(clipboard or '')} characters" if can_observe else "clipboard unavailable on this backend"))
+    elif case.module == "CheckSumAdjust.hem":
+        checks.append(("adjustment menu", exchange == {
+            "service": "Menu", "title": "PE CheckSum Adjuster", "text": ["  Adjust file to conform PE CheckSum"],
+            "answer": case.answer, "result": 0 if case.answer == "Esc" else int(case.answer),
+        } and offset is None, case.answer))
+        expected = checksum_adjusted(source, copy) if case.copy else None
+        checks.append(("only TimeDateStamp changes and the CheckSum matches",
+                       edit == expected and (expected is not None) == case.copy
+                       and bool(report.get("reload")) == case.copy, repr(edit)))
+    elif case.module == "LibView.hem":
+        rows = [f"    {index} {at:08X} CODE  {name}" for index, (name, at) in enumerate(library_rows(source))]
+        checks.append(("public symbols and code offsets", exchange == {
+            "service": "Menu", "title": "*", "text": rows, "answer": case.answer,
+            "result": 0 if case.answer == "Esc" else int(case.answer),
+        }, f"{len(exchange.get('text') or [])} rows"))
+        checks.append(("navigation", offset == target, f"offset {offset}, expected {target}"))
+    elif case.module == "ElTorito.hem":
+        menu = eltorito_menu(source)
+        expected = ({"service": "Menu", "title": " EL TORITO SPECIFICATION ", "text": menu[0],
+                     "answer": case.answer, "result": 0 if case.answer == "Esc" else int(case.answer)} if menu
+                    else {"service": "Message", "title": "", "text": ["No bootable disk"],
+                          "answer": case.answer, "result": 27})
+        checks.append(("boot catalog or refusal", exchange == expected, f"{len(exchange.get('text') or [])} rows"))
+        checks.append(("navigation", offset == target, f"offset {offset}, expected {target}"))
     elif case.module == "BASE64.HEM":
         start, end = (int(value, 16) for value in case.block.split(":"))
         expected = base64.b64encode(source[start:end]).decode("ascii")

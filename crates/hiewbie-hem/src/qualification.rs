@@ -13,6 +13,9 @@ pub enum QualifiedModule {
     FileWalker112,
     DosprogBase64100,
     Mbytes2Csrc100,
+    CheckSumAdjust133,
+    LibView101,
+    ElTorito100,
     XorBlock100,
     DosprogGoto001a,
     DosprogBlock100,
@@ -44,13 +47,16 @@ pub enum QualifiedModule {
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 37] = [
         Self::PeEntryPointHere105,
         Self::SubBlock100,
         Self::AddBlock100,
         Self::FileWalker112,
         Self::DosprogBase64100,
         Self::Mbytes2Csrc100,
+        Self::CheckSumAdjust133,
+        Self::LibView101,
+        Self::ElTorito100,
         Self::XorBlock100,
         Self::DosprogGoto001a,
         Self::DosprogBlock100,
@@ -98,6 +104,9 @@ impl QualifiedModule {
             Self::FileWalker112 => "FileWalker 1.12",
             Self::DosprogBase64100 => "dosprog BASE64 1.00",
             Self::Mbytes2Csrc100 => "mbytes2csrc 1.00",
+            Self::CheckSumAdjust133 => "CheckSumAdjust 1.33",
+            Self::LibView101 => "LibView 1.01",
+            Self::ElTorito100 => "ElTorito 1.00",
             Self::XorBlock100 => "XorBlock 1.00",
             Self::DosprogGoto001a => "dosprog GOTO 0.001a",
             Self::DosprogBlock100 => "dosprog BLOCK 1.00",
@@ -138,6 +147,9 @@ impl QualifiedModule {
             Self::FileWalker112 => "FileWalker.hem",
             Self::DosprogBase64100 => "BASE64.HEM",
             Self::Mbytes2Csrc100 => "mbytes2csrc.hem",
+            Self::CheckSumAdjust133 => "CheckSumAdjust.hem",
+            Self::LibView101 => "LibView.hem",
+            Self::ElTorito100 => "ElTorito.hem",
             Self::XorBlock100 => "XorBlock.hem",
             Self::DosprogGoto001a => "GOTO.HEM",
             Self::DosprogBlock100 => "BLOCK.HEM",
@@ -337,6 +349,21 @@ impl QualifiedModule {
                 0xB3, 0xC5, 0xBB, 0x66, 0x31, 0xF7, 0x51, 0xBD, 0x83, 0xC9, 0xDD, 0x1B, 0x60, 0x34,
                 0x14, 0xB5, 0x6D, 0x50,
             ],
+            Self::CheckSumAdjust133 => &[
+                0x34, 0xFF, 0x76, 0x52, 0xB7, 0x90, 0x4C, 0x29, 0x86, 0x67, 0x3F, 0x74, 0x18, 0xEF,
+                0x3C, 0x47, 0x06, 0xB3, 0xE0, 0xEB, 0x31, 0x93, 0x3A, 0xAD, 0x05, 0x94, 0x90, 0x78,
+                0x59, 0x2F, 0xEE, 0xED,
+            ],
+            Self::LibView101 => &[
+                0xD1, 0x60, 0x39, 0x0C, 0xB7, 0xCC, 0x40, 0xBB, 0x33, 0x1A, 0x5B, 0xAB, 0x83, 0xAD,
+                0xFB, 0x41, 0x6C, 0x5A, 0x49, 0x52, 0x3A, 0x96, 0xB7, 0xB0, 0xA4, 0xD4, 0x96, 0xA8,
+                0xDE, 0xC4, 0xC2, 0xFC,
+            ],
+            Self::ElTorito100 => &[
+                0x25, 0xE2, 0x36, 0x9E, 0x47, 0x85, 0x7E, 0xA9, 0x47, 0xA9, 0x85, 0x16, 0x97, 0x69,
+                0xD7, 0xAE, 0xEB, 0x1B, 0x76, 0xCD, 0x27, 0xF5, 0xDC, 0xF6, 0xFD, 0x81, 0xF5, 0x61,
+                0x19, 0xC9, 0x6F, 0x5F,
+            ],
             Self::DosprogPeAslr100 => &[
                 0x58, 0xD6, 0x38, 0xE1, 0xD4, 0x9F, 0x47, 0xE4, 0x52, 0xD2, 0xC4, 0x95, 0x37, 0x90,
                 0xE5, 0x46, 0xBA, 0x1A, 0xF0, 0x5A, 0x49, 0x50, 0x88, 0x1C, 0x4B, 0x43, 0xC5, 0x54,
@@ -436,5 +463,15 @@ mod tests {
             Qualification::from_digest(pe_aslr.digest()),
             Qualification::Qualified(pe_aslr)
         );
+        for catalog in [
+            QualifiedModule::CheckSumAdjust133,
+            QualifiedModule::LibView101,
+            QualifiedModule::ElTorito100,
+        ] {
+            assert_eq!(
+                Qualification::from_digest(catalog.digest()),
+                Qualification::Qualified(catalog)
+            );
+        }
     }
 }

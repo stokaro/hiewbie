@@ -177,7 +177,8 @@ class ReduceTests(unittest.TestCase):
                                             "answer": "text:C:\\probe\\work\\goto\\orig.bin"}]}
         record = self.reduce(report)
         text = json.dumps(record)
-        self.assertNotIn("probe", text)
+        # probe.lib is an input name; only the run folder must not appear.
+        self.assertNotIn("C:\\probe", text.replace("\\\\", "\\"))
         self.assertNotIn("root", record["environment"])
         self.assertEqual(self.variant(record)["scenarios"][0]["exchanges"][0]["answer"],
                          "text:KIT\\work\\goto\\orig.bin")

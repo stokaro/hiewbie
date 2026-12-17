@@ -2341,6 +2341,236 @@
         "readme.txt"
       ],
       "license": "none found"
+    },
+    {
+      "id": "hiew-checksumadjust",
+      "plugin": "checksumadjust",
+      "name": "CheckSumAdjust.hem",
+      "collection": "official-catalog",
+      "author": "Jupiter",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.33",
+      "declared_version_source": "the version reported by the module in the Windows helper reference",
+      "url": "https://www.hiew.ru/files/CheckSumAdjust133.zip",
+      "support": "included",
+      "archive": {
+        "name": "CheckSumAdjust133.zip",
+        "format": "zip",
+        "size": 3663,
+        "sha256": "54afa4a7cd8446bf4bb79ac2643776f6aa397704e7e377d69bad8c51a9a074ac"
+      },
+      "files": [
+        {
+          "path": "CheckSumAdjust.hem",
+          "size": 5632,
+          "sha256": "34ff7652b7904c2986673f7418ef3c4706b3e0eb31933aad05949078592feeed",
+          "kind": "module"
+        },
+        {
+          "path": "CheckSumAdjust_En.txt",
+          "size": 1197,
+          "sha256": "907319ae2a72cd94a51954658d4bb273614a33b92161d60e347d581382968f43",
+          "kind": "document"
+        },
+        {
+          "path": "File_iD.diz",
+          "size": 73,
+          "sha256": "06e08cfd18866363b2b3b63f583fd510ce67c4122f8e2ee317d40fb97131d9bd",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "CheckSumAdjust.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "kernel32.dll",
+            "user32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "PE CheckSum Adjuster",
+            "version": "1.33",
+            "sdk": "0.35",
+            "about": [
+              "Adjust file to conform PE CheckSum",
+              "(c) 2006-2009 by Jupiter"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "CheckSumAdjust_En.txt",
+        "File_iD.diz"
+      ],
+      "license": "none found"
+    },
+    {
+      "id": "hiew-libview",
+      "plugin": "libview",
+      "name": "LibView.hem",
+      "collection": "official-catalog",
+      "author": "FSC",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.01",
+      "declared_version_source": "the version reported by the module in the Windows helper reference",
+      "url": "https://www.hiew.ru/files/LibView101.zip",
+      "support": "included",
+      "archive": {
+        "name": "LibView101.zip",
+        "format": "zip",
+        "size": 50574,
+        "sha256": "09e2b48ec0429671188ba0f675a5e71afda4d60d6ec47abbb00445fc92c3b536"
+      },
+      "files": [
+        {
+          "path": "LibView.hem",
+          "size": 98304,
+          "sha256": "d160390cb7cc40bb331a5bab83adfb416c5a49523a96b7b0a4d496a8dec4c2fc",
+          "kind": "module"
+        },
+        {
+          "path": "readme.txt",
+          "size": 1173,
+          "sha256": "c774b5421bfd7b2e6fea02bfbbc323b58ea5bf5ccc55601142ae855ad8aafc69",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "LibView.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "SHLWAPI.dll",
+            "KERNEL32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".rsrc",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": true,
+          "file_version": null,
+          "reported": {
+            "name": "COFF Library Viewer",
+            "version": "1.01",
+            "sdk": "0.48",
+            "about": [
+              "*****************************************",
+              "* FSC (c) 2015. http://www.fsc-soft.com *",
+              "*****************************************"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "readme.txt"
+      ],
+      "license": "none found"
+    },
+    {
+      "id": "hiew-eltorito",
+      "plugin": "eltorito",
+      "name": "ElTorito.hem",
+      "collection": "official-catalog",
+      "author": "SEN",
+      "author_source": "the about text the module reports",
+      "rebuild": null,
+      "declared_version": "1.00",
+      "declared_version_source": "the version reported by the module in the Windows helper reference",
+      "url": "https://www.hiew.ru/files/ElTorito100.zip",
+      "support": "included",
+      "archive": {
+        "name": "ElTorito100.zip",
+        "format": "zip",
+        "size": 3036,
+        "sha256": "241fcdd3373af61c11b2d88cf4f3cfd3c88c64011b6ae708ebfc708274b3f4ae"
+      },
+      "files": [
+        {
+          "path": "ElTorito.asc",
+          "size": 470,
+          "sha256": "35155f5d89843a8e26545c0827c41bf00c8a3984f85a0c571f72cbf4191f5140",
+          "kind": "file"
+        },
+        {
+          "path": "ElTorito.hem",
+          "size": 12288,
+          "sha256": "25e2369e47857ea947a985169769d7aeeb1b76cd27f5dcf6fd81f56119c96f5f",
+          "kind": "module"
+        },
+        {
+          "path": "ElTorito.txt",
+          "size": 463,
+          "sha256": "103b472006e1d7990f59b073dd7fdfefd6a8a28e1b1a5492313f42d5c69f4912",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "ElTorito.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "USER32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": false,
+          "file_version": null,
+          "reported": {
+            "name": "El Torito",
+            "version": "1.00",
+            "sdk": "0.46",
+            "about": [
+              "El Torito (c)SEN"
+            ],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "ElTorito.txt"
+      ],
+      "license": "none found"
     }
   ]
 }

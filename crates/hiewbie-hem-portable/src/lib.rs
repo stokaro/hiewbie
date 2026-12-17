@@ -21,7 +21,7 @@ use hiewbie_hem::wire::{
     self, KeyRecord, MAX_CLIPBOARD_BYTES, MAX_CONSOLE_KEYS, MAX_EXTERNAL_FILE_BYTES, Reply, Request,
 };
 use retrowin32::host;
-use retrowin32::{GuestCall, Machine, MachineLimits, Status};
+use retrowin32::{FileMappingLimits, GuestCall, Machine, MachineLimits, Status};
 use sha2::{Digest, Sha256};
 
 const MODULE_HANDLE: i32 = 1;
@@ -56,6 +56,7 @@ const DEFAULT_GUEST_MEMORY_BYTES: usize = portable::DEFAULT_MEMORY_BYTES as usiz
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "DecodePointer",
     "DeleteCriticalSection",
+    "DisableThreadLibraryCalls",
     "EncodePointer",
     "EnterCriticalSection",
     "FreeEnvironmentStringsW",
@@ -64,6 +65,7 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "GetCommandLineA",
     "GetCurrentThreadId",
     "GetEnvironmentStringsW",
+    "GetFileAttributesA",
     "GetFileType",
     "GetKeyNameTextA",
     "GetModuleFileNameA",
@@ -81,6 +83,8 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "HeapSize",
     "InitializeCriticalSection",
     "InitializeCriticalSectionAndSpinCount",
+    "IsBadCodePtr",
+    "IsBadReadPtr",
     "LeaveCriticalSection",
     "SetHandleCount",
     "TlsAlloc",
@@ -134,6 +138,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "CloseHandle",
     "CloseClipboard",
     "CreateFileA",
+    "CreateFileMappingA",
     "DeleteFileA",
     "EmptyClipboard",
     "ExitProcess",
@@ -147,6 +152,7 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "GlobalUnlock",
     "LoadLibraryA",
     "LoadLibraryExA",
+    "MapViewOfFile",
     "OpenClipboard",
     "ReadConsoleInputA",
     "ReadFile",
@@ -155,11 +161,13 @@ const DOSPROG_WIN32_SERVICES: &[&str] = &[
     "SetFilePointer",
     "SetFileTime",
     "UnlockFile",
+    "UnmapViewOfFile",
     "VirtualAlloc",
     "VirtualFree",
     "VirtualProtect",
     "WriteConsoleOutputW",
     "WriteFile",
+    "wsprintfA",
 ];
 const KIEWTAI_WIN32_SERVICES: &[&str] = &[
     "FlsAlloc",
@@ -342,6 +350,18 @@ const MBYTES2CSRC_SERVICES: &[Service] = &[
     Service::Read,
     Service::Menu,
 ];
+#[cfg(test)]
+const CHECKSUM_ADJUST_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::KeyBreak,
+    Service::Menu,
+    Service::WaitOpen,
+    Service::WaitClose,
+];
+#[cfg(test)]
+const LIBVIEW_SERVICES: &[Service] = &[Service::GetData, Service::Menu];
+#[cfg(test)]
+const ELTORITO_SERVICES: &[Service] = &[Service::Read, Service::Menu, Service::Message];
 #[cfg(test)]
 const XOR_BLOCK_SERVICES: &[Service] = &[
     Service::GetData,
@@ -530,6 +550,9 @@ pub enum OriginalModule {
     FileWalker112,
     DosprogBase64100,
     Mbytes2Csrc100,
+    CheckSumAdjust133,
+    LibView101,
+    ElTorito100,
     XorBlock100,
     DosprogGoto001a,
     DosprogBlock100,
@@ -562,13 +585,16 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 34] = [
+    const ALL: [Self; 37] = [
         Self::PeEntryPointHere105,
         Self::SubBlock100,
         Self::AddBlock100,
         Self::FileWalker112,
         Self::DosprogBase64100,
         Self::Mbytes2Csrc100,
+        Self::CheckSumAdjust133,
+        Self::LibView101,
+        Self::ElTorito100,
         Self::XorBlock100,
         Self::DosprogGoto001a,
         Self::DosprogBlock100,
@@ -630,6 +656,9 @@ impl OriginalModule {
             Self::FileWalker112 => QualifiedModule::FileWalker112,
             Self::DosprogBase64100 => QualifiedModule::DosprogBase64100,
             Self::Mbytes2Csrc100 => QualifiedModule::Mbytes2Csrc100,
+            Self::CheckSumAdjust133 => QualifiedModule::CheckSumAdjust133,
+            Self::LibView101 => QualifiedModule::LibView101,
+            Self::ElTorito100 => QualifiedModule::ElTorito100,
             Self::XorBlock100 => QualifiedModule::XorBlock100,
             Self::DosprogGoto001a => QualifiedModule::DosprogGoto001a,
             Self::DosprogBlock100 => QualifiedModule::DosprogBlock100,
@@ -669,6 +698,9 @@ impl OriginalModule {
             QualifiedModule::FileWalker112 => Self::FileWalker112,
             QualifiedModule::DosprogBase64100 => Self::DosprogBase64100,
             QualifiedModule::Mbytes2Csrc100 => Self::Mbytes2Csrc100,
+            QualifiedModule::CheckSumAdjust133 => Self::CheckSumAdjust133,
+            QualifiedModule::LibView101 => Self::LibView101,
+            QualifiedModule::ElTorito100 => Self::ElTorito100,
             QualifiedModule::XorBlock100 => Self::XorBlock100,
             QualifiedModule::DosprogGoto001a => Self::DosprogGoto001a,
             QualifiedModule::DosprogBlock100 => Self::DosprogBlock100,
@@ -708,6 +740,9 @@ impl OriginalModule {
             Self::FileWalker112 => FILE_WALKER_SERVICES,
             Self::DosprogBase64100 => BASE64_SERVICES,
             Self::Mbytes2Csrc100 => MBYTES2CSRC_SERVICES,
+            Self::CheckSumAdjust133 => CHECKSUM_ADJUST_SERVICES,
+            Self::LibView101 => LIBVIEW_SERVICES,
+            Self::ElTorito100 => ELTORITO_SERVICES,
             Self::XorBlock100 => XOR_BLOCK_SERVICES,
             Self::DosprogGoto001a => DOSPROG_GOTO_SERVICES,
             Self::DosprogBlock100 => DOSPROG_BLOCK_SERVICES,
@@ -747,6 +782,9 @@ impl OriginalModule {
             | Self::XorBlock100
             | Self::DosprogPeWin9x100 => Win32Profile::RecordedOriginalModules,
             Self::Mbytes2Csrc100
+            | Self::CheckSumAdjust133
+            | Self::LibView101
+            | Self::ElTorito100
             | Self::DosprogBase64100
             | Self::DosprogGoto001a
             | Self::DosprogBlock100
@@ -1582,6 +1620,8 @@ impl FileAuthority {
         Ok(Box::new(GrantedMemoryFile {
             file,
             position: 0,
+            readable: options.read,
+            writable: options.write,
             state,
         }))
     }
@@ -1684,7 +1724,55 @@ impl FileAuthority {
 struct GrantedMemoryFile {
     file: Rc<RefCell<GrantedFile>>,
     position: u64,
+    readable: bool,
+    writable: bool,
     state: Rc<HostState>,
+}
+
+/// A fixed-size view of a grant. No pathname is resolved at map or unmap.
+struct GrantedMapping {
+    file: Rc<RefCell<GrantedFile>>,
+    writable: bool,
+}
+
+impl GrantedMapping {
+    fn range(offset: u64, length: usize) -> Result<std::ops::Range<usize>, host::ERROR> {
+        let start = usize::try_from(offset).map_err(|_| host::ERROR::INVALID_PARAMETER)?;
+        let end = start
+            .checked_add(length)
+            .ok_or(host::ERROR::INVALID_PARAMETER)?;
+        Ok(start..end)
+    }
+}
+
+impl host::FileMapping for GrantedMapping {
+    fn read_at(&self, offset: u64, buffer: &mut [u8]) -> Result<(), host::ERROR> {
+        let file = self.file.borrow();
+        let range = Self::range(offset, buffer.len())?;
+        let bytes = file
+            .bytes
+            .get(range)
+            .ok_or(host::ERROR::INVALID_PARAMETER)?;
+        buffer.copy_from_slice(bytes);
+        Ok(())
+    }
+
+    fn write_at(&self, offset: u64, buffer: &[u8]) -> Result<(), host::ERROR> {
+        let mut file = self.file.borrow_mut();
+        if !self.writable || !file.writable || !file.existed {
+            return Err(host::ERROR::ACCESS_DENIED);
+        }
+        let range = Self::range(offset, buffer.len())?;
+        let bytes = file
+            .bytes
+            .get_mut(range)
+            .ok_or(host::ERROR::INVALID_PARAMETER)?;
+        if bytes != buffer {
+            bytes.copy_from_slice(buffer);
+            file.dirty = true;
+        }
+        Ok(())
+    }
 }
 
 impl Read for GrantedMemoryFile {
@@ -1746,6 +1834,21 @@ impl Seek for GrantedMemoryFile {
 }
 
 impl host::File for GrantedMemoryFile {
+    fn mapping(&self, writable: bool) -> Result<Box<dyn host::FileMapping>, host::ERROR> {
+        let file = self.file.borrow();
+        if file.derived || !file.existed {
+            return Err(host::ERROR::NOT_SUPPORTED);
+        }
+        if !self.readable || (writable && (!file.writable || !self.writable)) {
+            self.state.deny("file mapping access");
+            return Err(host::ERROR::ACCESS_DENIED);
+        }
+        Ok(Box::new(GrantedMapping {
+            file: Rc::clone(&self.file),
+            writable,
+        }))
+    }
+
     fn stat(&self) -> Result<host::Stat, host::ERROR> {
         let file = self.file.borrow();
         let mut stat = file_stat(file.bytes.len());
@@ -2522,6 +2625,9 @@ impl Runtime {
                 instructions: Some(limits.instructions),
                 host_calls: Some(limits.host_calls),
                 bulk_memory_bytes: Some(limits.bulk_memory_bytes),
+                // A granted file holds at most MAX_EXTERNAL_FILE_BYTES, so the
+                // view bounds never bind before guest memory and the copy budget.
+                file_mappings: FileMappingLimits::DEFAULT,
             },
         )
         .map_err(|error| Error::Create(error.to_string()))?;
@@ -4007,6 +4113,61 @@ mod tests {
         );
         assert!(files.take_outputs().is_empty());
         assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
+    }
+
+    #[test]
+    fn mapped_files_require_both_a_grant_and_a_compatible_open_handle() {
+        let files = FileAuthority::default();
+        let path = r"C:\work\snapshot.bin";
+        files
+            .grant(path.into(), vec![1, 2, 3, 4], true, true)
+            .unwrap();
+        let state = Rc::new(HostState::default());
+        let open = |options| files.open(host::WindowsPath::new(path), options, Rc::clone(&state));
+        let read = host::FileOptions::read();
+        let mut both = read.clone();
+        both.write = true;
+        let mut input = open(read).unwrap();
+        assert!(input.mapping(true).is_err());
+        let view = input.mapping(false).unwrap();
+        let mut bytes = [0; 2];
+        view.read_at(1, &mut bytes).unwrap();
+        assert_eq!(bytes, [2, 3]);
+        assert_eq!(input.stream_position().unwrap(), 0);
+        assert!(view.read_at(3, &mut bytes).is_err());
+        assert!(view.write_at(0, &[9]).is_err());
+        assert!(files.take_outputs().is_empty());
+
+        let writer = open(both.clone()).unwrap();
+        let view = writer.mapping(true).unwrap();
+        drop(writer);
+        view.write_at(1, &[2, 3]).unwrap();
+        assert!(view.write_at(3, &[5, 6]).is_err());
+        assert!(view.write_at(u64::MAX, &[9]).is_err());
+        assert!(files.take_outputs().is_empty());
+        view.write_at(2, &[8, 7]).unwrap();
+        assert_eq!(
+            files.take_outputs(),
+            [FileOutput {
+                path: path.into(),
+                bytes: vec![1, 2, 8, 7]
+            }]
+        );
+        assert!(files.take_outputs().is_empty());
+
+        let readonly = FileAuthority::default();
+        readonly.grant(path.into(), vec![1], false, true).unwrap();
+        let state = Rc::new(HostState::default());
+        let granted = readonly
+            .open(host::WindowsPath::new(path), both, Rc::clone(&state))
+            .unwrap();
+        assert!(granted.mapping(false).is_ok());
+        assert!(granted.mapping(true).is_err());
+        assert_eq!(
+            state.denied.borrow().as_deref(),
+            Some("file mapping access")
+        );
+        assert!(readonly.take_outputs().is_empty());
     }
 
     #[test]
