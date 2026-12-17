@@ -1,0 +1,455 @@
+{
+ "schema_version": 1,
+ "purpose": "How licensed HIEW 8.63 shows and scrolls a HEM Window (the Window service of the HEM gateway) that has more lines than fit, for #877",
+ "reproduction": "scripts/hem_hiew_reference.py kit for the verinfox-dll scenario of windows-helper-reference.json, with the plan's keys replaced by the keys below and drive.ps1's ConPTY set to the size below. long.exe is version.exe of scripts/hem_desktop_qualification.py with the 40 strings Key01 to Key40 set to value 01 to value 40. top and current are 0-based line numbers of the module's text: the first visible line and the highlighted one.",
+ "observed": "2026-12-17",
+ "reference": {
+  "product": "HIEW 8.63, registered",
+  "host": "Windows Server 2022, Hyper-V isolated container",
+  "terminal": "ConPTY",
+  "privacy": "the HIEW executable, license, screens and their fingerprints are not retained"
+ },
+ "modules": {
+  "VerInfoX": {
+   "file": "verinfox.hem",
+   "version": "1.00",
+   "sha256": "7b87fe9b55f20587a9f362e1b1bd2112c81e181ff5588df174812804e2f4081f"
+  }
+ },
+ "inputs": {
+  "version.dll": {
+   "source": "%SystemRoot%\\SysWOW64\\version.dll of the container; its window has 28 lines"
+  },
+  "long.exe": {
+   "size": 5632,
+   "sha256": "72bdf52bffceb157affb29ecbcfb38c0f97ee5a22e732e22e0a9397f288311a9"
+  }
+ },
+ "layout": {
+  "visible_lines": "the screen rows less 8, or fewer when the text is shorter: 17 at 80x25, 27 at 100x35",
+  "80x25": {
+   "panel": "columns 4-75, rows 2-22",
+   "frame": "columns 6-73, rows 3-21",
+   "close_mark": "[x] at columns 73-75 of row 2",
+   "shadow": "columns 76-77 of rows 3-23 and columns 6-77 of row 23",
+   "current_line": "columns 8-71"
+  },
+  "100x35": {
+   "panel": "columns 7-92, rows 2-32",
+   "frame": "columns 9-90, rows 3-31",
+   "close_mark": "[x] at columns 90-92 of row 2"
+  },
+  "width": "the longest line, with the panel at most the screen width less 8",
+  "title": "centered in the top border",
+  "attributes": {
+   "panel": "0x70",
+   "current_line": "0x7F",
+   "close_mark": "0x78"
+  },
+  "clipped_line": "a line wider than the frame ends at the frame and ► fills the right margin",
+  "indicator": "none: the frame shows no position or scroll mark",
+  "bottom_bar": "the module's function keys; the window has no footer of its own",
+  "left_right": "no effect"
+ },
+ "runs": [
+  {
+   "input": "version.dll",
+   "columns": 80,
+   "rows": 25,
+   "lines": 28,
+   "visible": 17,
+   "steps": [
+    {
+     "key": "Enter",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 1
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 2
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 3
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 4
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 5
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 6
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 7
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 8
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 9
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 10
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 11
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 12
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 13
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 14
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 15
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 16
+    },
+    {
+     "key": "Down",
+     "top": 1,
+     "current": 17
+    },
+    {
+     "key": "Down",
+     "top": 2,
+     "current": 18
+    },
+    {
+     "key": "Down",
+     "top": 3,
+     "current": 19
+    },
+    {
+     "key": "Down",
+     "top": 4,
+     "current": 20
+    },
+    {
+     "key": "End",
+     "top": 11,
+     "current": 27
+    },
+    {
+     "key": "Home",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "End",
+     "top": 11,
+     "current": 27
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 26
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 25
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 24
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 23
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 22
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 21
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 20
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 19
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 18
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 17
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 16
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 15
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 14
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 13
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 12
+    },
+    {
+     "key": "Up",
+     "top": 11,
+     "current": 11
+    },
+    {
+     "key": "Up",
+     "top": 10,
+     "current": 10
+    },
+    {
+     "key": "Up",
+     "top": 9,
+     "current": 9
+    },
+    {
+     "key": "Up",
+     "top": 8,
+     "current": 8
+    },
+    {
+     "key": "Up",
+     "top": 7,
+     "current": 7
+    },
+    {
+     "key": "Home",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "PageDown",
+     "top": 11,
+     "current": 27
+    },
+    {
+     "key": "PageDown",
+     "top": 11,
+     "current": 27
+    },
+    {
+     "key": "PageUp",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "Escape",
+     "window": "closed"
+    }
+   ]
+  },
+  {
+   "input": "version.dll",
+   "columns": 100,
+   "rows": 35,
+   "lines": 28,
+   "visible": 27,
+   "steps": [
+    {
+     "key": "Enter",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 1
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 2
+    },
+    {
+     "key": "PageDown",
+     "top": 1,
+     "current": 27
+    },
+    {
+     "key": "End",
+     "top": 1,
+     "current": 27
+    },
+    {
+     "key": "Right",
+     "top": 1,
+     "current": 27
+    },
+    {
+     "key": "Left",
+     "top": 1,
+     "current": 27
+    },
+    {
+     "key": "Up",
+     "top": 1,
+     "current": 26
+    },
+    {
+     "key": "PageUp",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "Home",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "Escape",
+     "window": "closed"
+    }
+   ]
+  },
+  {
+   "input": "long.exe",
+   "columns": 80,
+   "rows": 25,
+   "lines": 60,
+   "visible": 17,
+   "steps": [
+    {
+     "key": "Enter",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 1
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 2
+    },
+    {
+     "key": "Down",
+     "top": 0,
+     "current": 3
+    },
+    {
+     "key": "PageDown",
+     "top": 17,
+     "current": 33
+    },
+    {
+     "key": "PageDown",
+     "top": 34,
+     "current": 50
+    },
+    {
+     "key": "PageDown",
+     "top": 43,
+     "current": 59
+    },
+    {
+     "key": "PageUp",
+     "top": 26,
+     "current": 26
+    },
+    {
+     "key": "PageUp",
+     "top": 9,
+     "current": 9
+    },
+    {
+     "key": "End",
+     "top": 43,
+     "current": 59
+    },
+    {
+     "key": "PageUp",
+     "top": 26,
+     "current": 26
+    },
+    {
+     "key": "Up",
+     "top": 25,
+     "current": 25
+    },
+    {
+     "key": "Home",
+     "top": 0,
+     "current": 0
+    },
+    {
+     "key": "PageDown",
+     "top": 17,
+     "current": 33
+    },
+    {
+     "key": "Escape",
+     "window": "closed"
+    }
+   ]
+  }
+ ]
+}

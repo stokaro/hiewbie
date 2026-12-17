@@ -906,7 +906,8 @@ def verinfox_plans(files: dict[str, bytes]) -> list[Scenario]:
     name, hem = "VERSIONINFO Resource Viewer (Extended Version)", "verinfox.hem"
     title = f"Version Info Resource @ 0x{0xE00 + VERSION_DATA:08X}"
     address = f".{0x400000 + RSRC_RVA + VERSION_DATA:08X}"
-    steps = flow("version.exe", hem, name, [f"wait 20 {title}", "sleep 400", "snap 03-result", "shot 03-result.png"],
+    steps = flow("version.exe", hem, name, [f"wait 20 {title}", "sleep 400", "snap 03-result", "shot 03-result.png",
+                                            "keys End", "sleep 400", "snap 03-end", "shot 03-end.png"],
                  ["keys F5"], again=[f"wait 20 {title}", "sleep 300", "snap 06-again"], leave_again=["keys Esc"])
     checks = flow_checks("version.exe", name, again=True) + [
         Check("screen", "03-result", title, "the resource data starts at file offset E60 of the generated PE"),
@@ -916,6 +917,11 @@ def verinfox_plans(files: dict[str, bytes]) -> list[Scenario]:
         Check("screen", "03-result", 'BLOCK "040904B0"', "the generated string table"),
         Check("screen", "03-result", f'VALUE "{VERSION_STRINGS[0][0]}", "{VERSION_STRINGS[0][1]}"',
               "the first generated string"),
+        Check("absent", "03-result", 'BLOCK "VarFileInfo"', "the window shows its first 17 lines"),
+        Check("screen", "03-end", f'VALUE "{VERSION_STRINGS[-1][0]}", "{VERSION_STRINGS[-1][1]}"',
+              "End scrolls to the last generated string"),
+        Check("screen", "03-end", 'BLOCK "VarFileInfo"', "and to the VarFileInfo block"),
+        Check("screen", "03-end", 'VALUE "Translation", 0x409', "with the generated translation"),
         Check("header", "05-editor", address, "F5 goes to the resource data, RVA 5060"),
         Check("header", "07-editor", address, "Escape leaves the cursor where it was"),
     ]
@@ -927,7 +933,8 @@ def verinfox_plans(files: dict[str, bytes]) -> list[Scenario]:
     return [
         Scenario(name="verinfox", input="version.exe", steps=steps, checks=checks,
                  summary="A PE with a generated version resource; F5 goes to it",
-                 shots=result_shots(("03-result.png", "The version resource as a resource script")), **common),
+                 shots=result_shots(("03-result.png", "The version resource as a resource script"),
+                                    ("03-end.png", "The end of the resource script after End")), **common),
         Scenario(name="verinfox-none", input="pe.exe", steps=none,
                  checks=[Check("screen", "03-result", "Current file does not contain any VS_VERSIONINFO resources",
                                "the generated PE has no resources"),
@@ -2005,10 +2012,9 @@ MODULES_INFO = {
                  "and sections, or an empty window when it finds nothing."),
     "verinfox": (849, "VerInfoX 1.00 (VERSIONINFO Resource Viewer, Extended Version)",
                  "F11 runs VerInfoX on a PE. It shows the version resource as a resource script; F5 in its "
-                 "window moves the cursor to the resource data. hiewbie shows only the first 14 lines of the "
-                 "window and cannot scroll it, so the later string values and the VarFileInfo block stay hidden; "
-                 "[#877](https://github.com/stokaro/hiewbie/issues/877) tracks that. The checks cover the lines "
-                 "that show."),
+                 "window moves the cursor to the resource data. The window shows 17 of its lines at 80x25, as "
+                 "in HIEW 8.63; End scrolls to the VarFileInfo block "
+                 "([#877](https://github.com/stokaro/hiewbie/issues/877))."),
     "namespemap": (850, "Names PE (map) 1.30",
                    "F11 runs NamesPeMap on pe.exe. It asks for the map file, offering pe.map next to the file, "
                    "and reports what it could not use. The names show in the code at once; F4 in the review "
