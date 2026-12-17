@@ -2141,6 +2141,34 @@ fn pe_summary_matches_hiew_rows_and_aligned_overlay_start() {
 }
 
 #[test]
+fn pe_summary_grays_import_and_export_without_their_directories() {
+    // HIEW 8.63 at 80x25 grays F7 Import and F9 Export when both fields of
+    // the matching data directory are zero, and enables them otherwise.
+    let table = 0x98 + 96;
+    let empty = pe_directories::resource_store_sample(0x14c);
+    let mut declared = empty.clone();
+    pe_directories::dword(&mut declared, table, 0x1100);
+    pe_directories::dword(&mut declared, table + 4, 0x28);
+    pe_directories::dword(&mut declared, table + 8, 0x1100);
+    pe_directories::dword(&mut declared, table + 12, 0x14);
+    for (image, enabled) in [(empty, false), (declared, true)] {
+        let mut ui = ui(&image);
+        key(&mut ui, KeyCode::F(8));
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        for (slot, caption) in [(7, "Import"), (9, "Export")] {
+            let x = (slot - 1) * 8 + 2;
+            let text: String = (x..x + 6).map(|x| cells[(x, 24)].symbol()).collect();
+            assert_eq!(text, caption);
+            let expected = if enabled { Color::Black } else { Color::Gray };
+            assert_eq!(cells[(x, 24)].fg, expected, "{caption} {enabled}");
+        }
+        assert_unchanged(&mut ui, &image);
+    }
+}
+
+#[test]
 fn pe_resource_store_uses_sorted_checked_selection_and_returns_to_the_list() {
     for machine in [0x14c, 0x8664] {
         let original = pe_directories::resource_store_sample(machine);
