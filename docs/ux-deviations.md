@@ -275,7 +275,7 @@ messages.
 
 ## VIEW-01
 
-**Pending.** Load an HXE plugin with `contributes=format-view@1`, such as
+**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=format-view@1`, such as
 [`header-fields`](../examples/plugins/header-fields/README.md), open a file
 that its view applies to, and press F8 in Hex at 80×25. HIEW 8.63 has no format
 views from extensions; its F8 shows only its own executable information. The
@@ -330,7 +330,7 @@ and their keys line, and Esc returning to the parent page.
 
 ## VIEW-02
 
-**Pending.** In the same state, select *Load address* and press F3. HIEW 8.63
+**Approved by the owner on 2026-12-17.** In the same state, select *Load address* and press F3. HIEW 8.63
 has no fields from extensions. The candidate labels F3 `Edit` in the function
 bar and in the keys line of a page that has editable fields, in place of
 `Mark`, which these pages do not offer. F3 opens a form, 62 cells wide:
