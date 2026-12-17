@@ -5821,6 +5821,34 @@ try {
     assert.deepEqual(await readFile(chip8Fixture), chip8Program);
     console.log("PASS: Chromium listed and decoded CHIP-8 with the decoder of a Wasm module.");
 
+    // The address map of a module resolves dotted Goto and switches banks.
+    const bankedExample = fileURLToPath(new URL("../examples/plugins/banked-map/", import.meta.url));
+    await writeFile(join(pluginDirectory, "banked-map.hxe"),
+        await readFile(join(bankedExample, "banked-map.hxe")));
+    const bankedFixture = join(directory, "demo.bnk");
+    const bankedCartridge = Buffer.alloc(0x3010, 0xea);
+    bankedCartridge.fill(0, 0, 0x10);
+    bankedCartridge.write("BNK1\x02", 0, "latin1");
+    Buffer.from([0xa9, 0x01, 0x20, 0x00, 0x80, 0x4c, 0x05, 0xf0, 0x40]).copy(bankedCartridge, 0x10);
+    Buffer.from([0x08, 0xf0, 0x00, 0xf0, 0x08, 0xf0]).copy(bankedCartridge, 0x100a);
+    Buffer.from([0xa2, 0x00, 0x60]).copy(bankedCartridge, 0x1010);
+    Buffer.from([0xa0, 0x01, 0xea, 0x60]).copy(bankedCartridge, 0x2010);
+    await writeFile(bankedFixture, bankedCartridge);
+    await selectFile("#file", bankedFixture);
+    await loadPlugin("banked-map.hxe");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await openGoto();
+    await submit(".8000");
+    await waitPosition("0000000000001010");
+    assert.equal(await runNamed("analysis.select-bank", '{"slot":0,"bank":1}'), "completed");
+    await waitPosition("0000000000002010");
+    assert.equal(await runNamed("analysis.select-bank", '{"slot":0,"bank":2}'), "failed");
+    assert((await text('#dialog-form [role="alert"]')).includes("has banks 0 to 1"));
+    await key("Escape");
+    assert.deepEqual(await readFile(bankedFixture), bankedCartridge);
+    console.log("PASS: Chromium went to a dotted address and switched a bank through the address map of a Wasm module.");
+
     // The browser ran every checked-in module, byte for byte the same file that
     // `build/extension-check.sh` runs in the native editor.
     const examples = fileURLToPath(new URL("../examples/plugins/", import.meta.url));

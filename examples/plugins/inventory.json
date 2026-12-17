@@ -3,6 +3,17 @@
   "issue": 503,
   "plugins": [
     {
+      "id": "banked-map",
+      "role": "command",
+      "commands": ["extension.banked-map.layout"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::banked_map",
+      "readme": "examples/plugins/banked-map/README.md",
+      "recordings": ["examples/plugins/banked-map/native-demo.cast", "examples/plugins/banked-map/native-demo.gif", "examples/plugins/banked-map/native-demo.json"]
+    },
+    {
       "id": "base64-decoder",
       "role": "service",
       "commands": [],

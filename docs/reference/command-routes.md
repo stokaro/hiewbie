@@ -27,7 +27,9 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `analysis.reference-list` | — | editor |
 | `analysis.reference-page` | — | editor |
 | `analysis.resynchronize` | — | editor |
+| `analysis.select-bank` | — | editor |
 | `analysis.select-slice` | — | editor |
+| `analysis.set-address-map` | — | editor |
 | `analysis.set-architecture` | — | editor |
 | `analysis.set-arm-revision` | — | editor |
 | `analysis.set-cpu-profile` | — | editor |
@@ -115,6 +117,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `analysis.choose-profile` | Shift+F1 | analysis |
 | `analysis.cycle-x86-width` | Ctrl+F1 | analysis |
 | `analysis.narrow-opcode-column` | — | The browser uses its own Decode presentation. |
+| `analysis.open-address-map` | — | The browser switches banks with analysis.select-bank in Advanced commands. |
 | `analysis.open-header` | F8 | analysis |
 | `analysis.toggle-import-names` | Alt+F11 | The browser uses its own Decode presentation. |
 | `analysis.toggle-ne-ordinals` | Alt+F5 | The browser uses its own Decode presentation. |

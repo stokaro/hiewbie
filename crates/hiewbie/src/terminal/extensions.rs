@@ -2328,7 +2328,7 @@ impl<S: ByteSource> Ui<S> {
             .map_err(|error| error.to_string())?;
         let id = descriptor.id();
         self.extension_plugins.retain(|loaded| loaded.id != id);
-        self.install_decoders();
+        self.install_contributions();
         self.extension_grants.revoke(id);
         self.editor.clear_extension_marks(Some(id));
         if self
@@ -2376,27 +2376,30 @@ impl<S: ByteSource> Ui<S> {
             plugin: Arc::new(plugin),
             arguments: None,
         });
-        self.install_decoders();
+        self.install_contributions();
         Ok(index)
     }
 
-    /// Give Code the decoders of the loaded plugins (ADR 0015). An
-    /// architecture disappears from the lists with its plugin.
-    pub(super) fn install_decoders(&mut self) {
-        let decoders = hiewbie_plugin::PluginDecoders::new(
+    /// Give the editor the decoders and address maps of the loaded plugins
+    /// (ADR 0015). An architecture or a map disappears with its plugin.
+    pub(super) fn install_contributions(&mut self) {
+        let plugins = || {
             self.extension_plugins
                 .iter()
-                .map(|loaded| Arc::clone(&loaded.plugin)),
-            hiewbie_plugin::monotonic,
-        );
-        if decoders.is_none() && self.editor.contributed_architectures().is_empty() {
-            return;
-        }
-        self.editor.set_decoders(
-            decoders.map(|decoders| {
+                .map(|loaded| Arc::clone(&loaded.plugin))
+        };
+        let decoders = hiewbie_plugin::PluginDecoders::new(plugins(), hiewbie_plugin::monotonic);
+        let maps = hiewbie_plugin::PluginAddressMaps::new(plugins(), hiewbie_plugin::monotonic);
+        if decoders.is_some() || !self.editor.contributed_architectures().is_empty() {
+            self.editor.set_decoders(decoders.map(|decoders| {
                 Arc::new(decoders) as Arc<dyn hiewbie_core::instructions::Decoders>
-            }),
-        );
+            }));
+        }
+        if maps.is_some() || !self.editor.address_spaces().is_empty() {
+            self.editor.set_address_maps(
+                maps.map(|maps| Arc::new(maps) as Arc<dyn hiewbie_core::address_map::AddressMaps>),
+            );
+        }
     }
 
     /// Invoke a contributed command through the same analysis runner as F11.

@@ -534,6 +534,9 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
             picker.pointer = ListPointer::default();
         }
+        if let Some(Dialog::AddressMap(picker)) = &mut self.dialog {
+            picker.pointer = ListPointer::default();
+        }
         if let Some(Dialog::CursorOffsets(dialog)) = &mut self.dialog {
             dialog.pointer.reset();
         }
@@ -617,6 +620,9 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(self.dialog, Some(Dialog::Base(_))) {
             return self.base_mouse(event, now);
+        }
+        if matches!(self.dialog, Some(Dialog::AddressMap(_))) {
+            return self.address_map_mouse(event, now);
         }
         let Some(Dialog::Mode(picker)) = &mut self.dialog else {
             return None;

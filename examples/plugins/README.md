@@ -6,7 +6,9 @@ and contribute ordinary editor commands. `byte-map`, `entropy-map`, and
 `same-bytes` use plugin ABI 2 for resident views. `chip8-decoder` uses plugin
 ABI 2 for the `decoder` contribution point of
 [ADR 0015](../../docs/adr/0015-extension-contribution-points.md): it adds an
-instruction set to Code view. The `base64-decoder` service
+instruction set to Code view. `banked-map` uses the `address-map` point of the
+same ADR: it gives the editor the CPU addresses of a cartridge. The
+`base64-decoder` service
 has no standalone user action; its consumer contributes the command. The
 integrated contract is specified by
 [ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each directory
@@ -19,12 +21,13 @@ do and what it still cannot.
 step-by-step native and browser instructions, and command-line examples.** The
 modules are already built; you do not need Rust to try them. The browser's
 initial Extensions list does not include these examples: load the ones you want.
-Each of the 26 guides also includes a native terminal GIF and its original
+Each of the 27 guides also includes a native terminal GIF and its original
 asciicast recording. [Recording instructions](../../docs/plugin-demos.md)
 describe the generated inputs, checks, and how to regenerate the complete set.
 
 | Plugin | Input | Reports |
 | --- | --- | --- |
+| [banked-map](banked-map) | The whole file | The CPU addresses of BNK1, a toy cartridge format, for Goto with a leading dot, Entry, the branch targets of Code and the history: a fixed bank, a switchable slot with its banks, a mirror and the NMI, RESET and IRQ vectors. Its manifest has `contributes=address-map@1` and an `address-space=` line. Shift+F8 lists the banks and vectors; `analysis.select-bank` shows another bank. The `extension.banked-map.layout` command lists the map as rows |
 | [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
 | [base64-text](base64-text) | 64 KiB from the cursor | The `extension.base64-text.inspect` command lists Base64 text and what it decodes to, with the service of `base64-decoder`; `ready` applicability disables it until that dependency is loaded |
 | [block-sum](block-sum) | The marked block | The `extension.block-sum.checksum` command opens a choice of CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes |
@@ -156,7 +159,7 @@ these and other plugin-specific limits.
 
 ![MZ and PE headers in native Hiewbie](mz-header/native-demo.gif)
 
-This example is one of the 26 native Linux x86_64 PTY recordings. The
+This example is one of the 27 native Linux x86_64 PTY recordings. The
 application was built from
 [`1baa472`](https://github.com/stokaro/hiewbie/commit/1baa472866b492997113ecf93710fcbff73cbece).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
@@ -223,6 +226,11 @@ press Ctrl+A, choose `chip8-decoder.chip8` with **8**, press **V** and enter
 `200` as the raw base, then press Enter. The architecture leaves the list when
 the plugin unloads.
 
+To read a banked cartridge with its own addresses, open a BNK1 file, load
+`banked-map/banked-map.hxe`, press F5 and enter `.F000`. Shift+F8 lists the
+banks; Enter on one shows it at 8000. Unloading the plugin makes the file raw
+again.
+
 To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
 **Entropy of sections**.
 
@@ -272,6 +280,7 @@ hiewbie --run-extension known-file/known-file.hxe \
     --extension-allow https://hashlookup.circl.lu program.exe
 hiewbie --run-extension file-type/file-type.hxe --extension-allow file program.exe
 hiewbie --run-extension chip8-decoder/chip8-decoder.hxe --extension-block 0:11 demo.ch8
+hiewbie --run-extension banked-map/banked-map.hxe demo.bnk
 ```
 
 ## Build

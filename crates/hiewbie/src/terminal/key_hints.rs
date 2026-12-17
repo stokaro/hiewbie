@@ -426,6 +426,11 @@ impl<S: ByteSource> Ui<S> {
                 Transfer(BlockTransfer::Move),
             ),
             (Shift, 7) if !editing => self.view_binding("NextSr", ViewControl::RepeatSearch),
+            // HIEW 8.63 leaves Shift+F8 unbound; MAP-01 uses it only while
+            // an extension's address map applies.
+            (Shift, 8) if !editing && non_text && self.editor.address_map().is_some() => {
+                self.view_binding("Banks", ViewControl::AddressMap)
+            }
             (Shift, 9) if !editing && non_text => Binding::command(
                 "OffTbl",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Table),
@@ -646,6 +651,7 @@ impl<S: ByteSource> Ui<S> {
                 return super::UiAction::FileInformation;
             }
             RecordMacro => self.toggle_recording(),
+            AddressMap => self.open_address_map(),
             Macros => {
                 self.dialog = Some(super::Dialog::Macro(super::macros::MacroPanel::manage()));
             }

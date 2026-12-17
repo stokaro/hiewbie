@@ -5,8 +5,10 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
+use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
-    Analysis, CodeWindow, Interpretation, Location, LocationKind, PreparedAnalysis, analysis_error,
+    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, PreparedAnalysis,
+    analysis_error,
 };
 
 use crate::annotations::{
@@ -338,6 +340,13 @@ pub enum Command {
     GotoStructureRecord(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
+    /// Choose the address map of an extension, or the automatic choice.
+    SetAddressMap(MapChoice),
+    /// Show a bank in a slot of the extension's address map.
+    SelectBank {
+        slot: usize,
+        bank: usize,
+    },
     SetCpuProfile(Option<CpuProfile>),
     SetArmRevision(Option<ArmRevision>),
     SetEndian(Option<Endian>),
@@ -404,6 +413,8 @@ pub enum ViewControl {
     /// Start recording the commands of the user, or stop it.
     RecordMacro,
     Macros,
+    /// List the slots, banks and vectors of an extension's address map.
+    AddressMap,
 }
 
 /// View-mode actions for documents retained by a frontend session.
@@ -938,6 +949,55 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.problem(name)
     }
 
+    /// Give the analysis the address maps of the loaded extensions (ADR 0015).
+    /// Without them, the document uses its built-in or raw mapping.
+    pub fn set_address_maps(
+        &mut self,
+        maps: Option<std::sync::Arc<dyn crate::address_map::AddressMaps>>,
+    ) {
+        self.analysis.set_address_maps(maps);
+    }
+
+    /// The address spaces of the loaded extensions, `<plugin>.<space>`.
+    #[must_use]
+    pub fn address_spaces(&self) -> &[ContributedAddressSpace] {
+        self.analysis.maps.spaces()
+    }
+
+    /// Which extension map the user chose.
+    #[must_use]
+    pub const fn address_map_choice(&self) -> MapChoice {
+        self.analysis.interpretation.map
+    }
+
+    /// The extension's address map that applies to the document as of the
+    /// last refresh, with its space.
+    #[must_use]
+    pub fn address_map(&self) -> Option<(&ContributedAddressSpace, &AddressMap)> {
+        self.analysis
+            .active_map()
+            .map(|active| (&active.space, active.map.as_ref()))
+    }
+
+    /// The bank the user selected for a slot, `None` for the plugin's choice.
+    #[must_use]
+    pub fn selected_bank(&self, slot: usize) -> Option<usize> {
+        self.analysis
+            .map_view
+            .banks
+            .get(slot)
+            .copied()
+            .flatten()
+            .map(usize::from)
+    }
+
+    /// Why the extension's map that would apply does not, such as a plugin
+    /// that stopped for this document.
+    #[must_use]
+    pub fn address_map_problem(&self) -> Option<&str> {
+        self.analysis.maps.problem()
+    }
+
     /// Retained while another ISA is selected. DecodeContext reports only active profiles.
     #[must_use]
     pub const fn cpu_profile_override(&self) -> Option<CpuProfile> {
@@ -1017,6 +1077,42 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// Show `bank` in `slot` of the extension's map. The cursor keeps its
+    /// address when the slot shows it, so the same window shows the new bank.
+    fn select_bank(&mut self, slot: usize, bank: usize) -> Result<Effect, Error> {
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        self.refresh_analysis();
+        let origin = self.navigation_position();
+        let address = self.analysis.active_map().and_then(|active| {
+            let address = self.analysis.map_address(active, self.cursor)?;
+            let shown = active.map.window_slot(address) == Some(slot);
+            shown.then_some(address)
+        });
+        self.analysis.select_bank(slot, bank)?;
+        self.analysis.reference_revision = self.analysis.reference_revision.saturating_add(1);
+        self.refresh_analysis();
+        let active = self.analysis.active_map().ok_or_else(|| {
+            analysis_error(
+                self.analysis
+                    .maps
+                    .problem()
+                    .unwrap_or("the extension's address map no longer applies"),
+            )
+        })?;
+        if let Some(address) = address
+            && let Ok(offset) =
+                self.analysis
+                    .map_offset(active, VirtualAddress::new(address), self.document.len())
+        {
+            self.cursor = offset;
+        }
+        self.analysis.reset_code_window();
+        self.remember_navigation(origin);
+        Ok(Effect::PositionViewport(self.cursor))
+    }
+
     pub fn set_nes_cpu_window(&mut self, address: u16) {
         self.analysis.nes_upper_window = address >= 0xC000;
         self.analysis.reset_code_window();
@@ -1047,8 +1143,13 @@ impl<S: ByteSource> Editor<S> {
             {
                 Some("Available in Text view")
             }
+            AddressMap if self.mode == ViewMode::Text => Some("Available in Hex or Decode"),
+            AddressMap if self.analysis.active_map().is_none() => {
+                Some("No extension address map applies to this document")
+            }
             Mode | Goto | CopyAddress | Search | RepeatSearch | ReverseSearch
             | FindDifferentByte | Header | Profiles | Bitness | Quit | FileInformation
+            | AddressMap
                 if self.is_editing() =>
             {
                 Some("Finish the edit transaction first")
@@ -1127,7 +1228,7 @@ impl<S: ByteSource> Editor<S> {
     /// Virtual display hides a saved Base until file offsets are shown again.
     #[must_use]
     pub fn display_base(&self) -> DisplayBase {
-        if self.show_file_offsets || self.executable().is_none() {
+        if self.show_file_offsets || !self.has_address_mapping() {
             self.display_base
         } else {
             DisplayBase::default()
@@ -1137,7 +1238,12 @@ impl<S: ByteSource> Editor<S> {
     /// Whether the viewer is presenting file offsets for the interpreted image.
     #[must_use]
     pub fn shows_file_offsets(&self) -> bool {
-        self.show_file_offsets && self.executable().is_some()
+        self.show_file_offsets && self.has_address_mapping()
+    }
+
+    /// A built-in format or an extension's map gives the file addresses.
+    fn has_address_mapping(&self) -> bool {
+        self.executable().is_some() || self.analysis.active_map().is_some()
     }
 
     /// Return the underlying coordinate and whether the active viewport uses
@@ -1147,7 +1253,8 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() || self.mode == ViewMode::Text || self.shows_file_offsets() {
             return (offset.get(), false);
         }
-        if self.executable().is_some_and(|image| image.nes.is_some())
+        if (self.analysis.active_map().is_some()
+            || self.executable().is_some_and(|image| image.nes.is_some()))
             && let Ok((address, true)) = self.analysis.address_at(offset)
         {
             return (address.get(), true);
@@ -2609,6 +2716,7 @@ impl<S: ByteSource> Editor<S> {
             && matches!(
                 command,
                 Command::SetDecodeMode(_)
+                    | Command::SetAddressMap(_)
                     | Command::SetCpuProfile(_)
                     | Command::SetArmRevision(_)
                     | Command::SetEndian(_)
@@ -3043,6 +3151,8 @@ impl<S: ByteSource> Editor<S> {
                 self.refresh_analysis();
                 let offset = self.analysis.virtual_offset(address, self.document.len())?;
                 let effect = self.dispatch(Command::Goto(offset))?;
+                // A mirror keeps its own addresses.
+                self.analysis.set_map_alias(address.get());
                 if self.analysis.uses_nes_mapping() {
                     self.analysis.nes_upper_window = address.get() >= 0xC000;
                     self.analysis.reset_code_window();
@@ -3053,6 +3163,7 @@ impl<S: ByteSource> Editor<S> {
                 self.refresh_analysis();
                 let offset = self.analysis.dotted_offset(value, self.document.len())?;
                 let effect = self.dispatch(Command::Goto(offset))?;
+                self.analysis.set_map_alias(value);
                 if self.analysis.uses_nes_mapping() {
                     self.analysis.nes_upper_window = value >= 0xC000;
                     self.analysis.reset_code_window();
@@ -3087,6 +3198,21 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoEntry => {
                 self.refresh_analysis();
+                if let Some(active) = self.analysis.active_map() {
+                    // The entry vector of an extension's map, in the current mode.
+                    let entry =
+                        active
+                            .map
+                            .entry()
+                            .map(|vector| vector.address)
+                            .ok_or_else(|| {
+                                analysis_error(format!(
+                                    "the address map of {} names no entry vector",
+                                    active.space.label()
+                                ))
+                            })?;
+                    return self.apply_command(Command::GotoVirtual(VirtualAddress::new(entry)));
+                }
                 if self.analysis.uses_nes_mapping()
                     && let Some(cart) = self
                         .analysis
@@ -3288,6 +3414,25 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.symbol_mode = None;
                 self.analysis.reset_code_window();
             }
+            Command::SetAddressMap(choice) => {
+                if let MapChoice::Selected(name) = choice
+                    && !self
+                        .analysis
+                        .maps
+                        .spaces()
+                        .iter()
+                        .any(|space| space.name == name)
+                {
+                    return Err(analysis_error(format!("No loaded extension maps {name}")));
+                }
+                if self.analysis.interpretation.map != choice {
+                    self.analysis.interpretation.map = choice;
+                    self.analysis.map_view = MapView::default();
+                    self.analysis.maps.forget_active();
+                    self.analysis.reset_code_window();
+                }
+            }
+            Command::SelectBank { slot, bank } => return self.select_bank(slot, bank),
             Command::SetCpuProfile(cpu) => {
                 if let Some(CpuProfile::Contributed(profile)) = cpu
                     && !self
@@ -3334,7 +3479,7 @@ impl<S: ByteSource> Editor<S> {
                     ));
                 }
                 self.refresh_analysis();
-                if self.executable().is_some() {
+                if self.has_address_mapping() {
                     self.show_file_offsets = !self.show_file_offsets;
                 }
             }
@@ -4194,6 +4339,9 @@ impl<S: ByteSource> Editor<S> {
             self.analysis.nes_upper_window = branch.address.get() >= 0xC000;
             self.analysis.reset_code_window();
         }
+        if let Some(branch) = row.branch_target() {
+            self.analysis.set_map_alias(branch.address.get());
+        }
         self.cursor = offset;
         Ok(if position_viewport {
             Effect::PositionViewport(offset)
@@ -4292,6 +4440,7 @@ impl<S: ByteSource> Editor<S> {
             interpretation: self.analysis.interpretation,
             nes_context: self.analysis.nes_context,
             nes_upper_window: self.analysis.nes_upper_window,
+            map_view: self.analysis.map_view,
             show_file_offsets: self.show_file_offsets,
             symbol_mode: self.analysis.symbol_mode,
             generation: self.document.generation(),
@@ -4369,6 +4518,7 @@ impl<S: ByteSource> Editor<S> {
             mode: self.mode,
             viewport,
             nes_upper_window: self.analysis.nes_upper_window,
+            map_view: self.analysis.map_view,
             interpretation: self.analysis.interpretation,
             symbol_mode: self
                 .analysis
@@ -4384,6 +4534,7 @@ impl<S: ByteSource> Editor<S> {
             || origin.mode != self.mode
             || origin.symbol_mode != self.analysis.symbol_mode
             || origin.nes_upper_window != self.analysis.nes_upper_window
+            || origin.map_view != self.analysis.map_view
         {
             self.remember_navigation_origin(origin);
         }
@@ -4438,6 +4589,8 @@ impl<S: ByteSource> Editor<S> {
             self.analysis.interpretation = origin.interpretation;
             self.analysis.invalidate();
         }
+        // The banks of the origin decide its addresses.
+        self.analysis.map_view = origin.map_view;
         self.refresh_analysis();
         self.analysis.symbol_mode = origin.symbol_mode;
         self.analysis.nes_upper_window = origin.nes_upper_window;
@@ -4480,6 +4633,7 @@ impl<S: ByteSource> Editor<S> {
         } else {
             self.analysis.invalidate();
         }
+        self.analysis.map_view = location.map_view;
         self.refresh_analysis();
         self.analysis.set_nes_context(location.nes_context);
         self.analysis.nes_upper_window = location.nes_upper_window;

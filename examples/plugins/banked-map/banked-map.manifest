@@ -1,0 +1,27 @@
+hiewbie-extension 4
+kind=plugin
+id=banked-map
+name=Banked cartridge map
+version=1.0.0
+input=document
+format=0:424E4B31
+contributes=address-map@1
+address-space=cpu:BNK1 CPU:16
+command=layout:-:Cartridge layout:List the ranges, banks and vectors of a BNK1 cartridge
+placement=layout:index,main,context
+applies=layout:document,idle
+help=Maps the CPU addresses of a BNK1 cartridge, a toy format made
+help=up for this example. While the plugin is loaded, Goto with a
+help=leading dot, F5 Entry and the branch targets of Code use the
+help=cartridge's addresses:
+help=
+help=  0000-07FF  RAM, no file bytes
+help=  8000-8FFF  the switchable slot, bank 0 at first
+help=  E000-EFFF  a mirror of F000-FFFF
+help=  F000-FFFF  the fixed bank
+help=
+help=Shift+F8 lists the banks and the vectors. Enter on a bank
+help=shows it at 8000; Enter on a vector goes to its address. The
+help=code is 6502: choose 2a03 with Ctrl+A for Code.
+help=
+help=The layout command lists the same map as rows.

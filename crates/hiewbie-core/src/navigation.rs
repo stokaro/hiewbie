@@ -1,4 +1,4 @@
-use crate::analysis::{Interpretation, MAX_NAVIGATION_HISTORY};
+use crate::analysis::{Interpretation, MAX_NAVIGATION_HISTORY, MapView};
 use crate::instructions::DecodeMode;
 use crate::{BookmarkViewport, FileOffset, ViewMode};
 
@@ -18,6 +18,8 @@ pub(crate) struct NavigationPosition {
     pub interpretation: Interpretation,
     pub symbol_mode: Option<DecodeMode>,
     pub nes_upper_window: bool,
+    /// The banks and the mirror of an extension's address map.
+    pub map_view: MapView,
     pub generation: u64,
     pub kind: NavigationKind,
 }
@@ -27,6 +29,7 @@ impl NavigationPosition {
         self.offset == other.offset
             && self.mode == other.mode
             && self.nes_upper_window == other.nes_upper_window
+            && self.map_view == other.map_view
             && self.interpretation == other.interpretation
             && self.symbol_mode == other.symbol_mode
             && self.generation == other.generation

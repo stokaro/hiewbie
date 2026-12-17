@@ -193,6 +193,53 @@ plugin is loaded, so a file without such a plugin looks as before. Approval
 covers the picker rows, the short Code title and the profile names in the CPU
 field.
 
+## MAP-01
+
+**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=address-map@1`, such as
+[`banked-map`](../examples/plugins/banked-map/README.md), open a file that its
+map applies to, and hold Shift in Hex or Code at 80×25. HIEW 8.63 has no
+address maps from extensions and leaves Shift+F8 unbound in these views. The
+candidate labels slot 8 of the Shift bar `Banks` only while a map applies, so
+other files show the bar as before. Shift+F8 opens a centered list, 54 cells
+wide, with the close mark `[x]` above its top right corner:
+
+```text
+╔════════════ BNK1 CPU (banked-map.cpu) ═════════════╗
+║ Slot 0  Switchable                                 ║
+║  *    0  Bank 0                   1010+1000        ║
+║       1  Bank 1                   2010+1000        ║
+║ Vectors                                            ║
+║    .F008  NMI                                      ║
+║    .F000  RESET            entry                   ║
+║    .F008  IRQ                                      ║
+╚════════════════════════════════════════════════════╝
+```
+
+The title is the plugin's address-space name and `<plugin>.<id>`. Each slot
+has a heading with its number and name, then one row per bank with `*` at the
+shown bank, the bank number, the plugin's bank name and its file offset and
+length. The vectors follow with their dotted address, name and `entry`. The
+selection starts on the shown bank and skips the headings; Up, Down, Page Up,
+Page Down, Home, End, the mouse and Enter work as in the other lists. Enter on
+a bank shows it in its slot and hints `Slot 0 shows bank 1`; Enter on a vector
+goes to it; Esc closes. The decision covers the Shift bar label, the list and
+its row texts.
+
+## MAP-02
+
+**Approved by the owner on 2026-12-17.** In the same state, without holding Shift, look at Hex and Code.
+HIEW 8.63 shows file offsets for a file that it does not recognize. The
+candidate shows the plugin's addresses instead, as for a PE image: Hex shows
+`.0000F000` for the first byte of the fixed bank, and Code shows `0000F000`
+with branch targets such as `JSR $8000 --↑1`. Bytes outside the map, such as
+the 16-byte header, keep their file offsets in Hex and are data rows in Code
+with the comment `; not in the address map of BNK1 CPU`, or `; Switchable
+bank 0 is not selected` for a bank that its slot does not show. F5 Goto
+refuses a dotted address outside the map with `address 4000 is not in the
+address map of BNK1 CPU (banked-map.cpu)`. The decision covers the mapped
+addresses of a file that no built-in format claims and these comments and
+messages.
+
 ## F11 catalog comparisons
 
 These [paired observations](evidence/extension-discovery.md#f11-comparison)

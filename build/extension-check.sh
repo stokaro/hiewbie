@@ -68,6 +68,17 @@ printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
 } >checked.bin
 # A CHIP-8 program: CLS, LD I, LD V0, LD V1, DRW, JP and a sprite.
 printf '\000\340\242\014\140\014\141\010\320\025\022\012\360\220\220\220\360' >chip8.bin
+# A BNK1 cartridge: the header, a fixed bank with vectors, two switchable banks.
+{
+    printf 'BNK1\002\000\000\000\000\000\000\000\000\000\000\000'
+    printf '\251\001\040\000\200\114\005\360\100'
+    dd if=/dev/zero bs=4081 count=1 2>/dev/null | LC_ALL=C tr '\000' '\352'
+    printf '\010\360\000\360\010\360'
+    printf '\242\000\140'
+    dd if=/dev/zero bs=4093 count=1 2>/dev/null | LC_ALL=C tr '\000' '\352'
+    printf '\240\001\352\140'
+    dd if=/dev/zero bs=4092 count=1 2>/dev/null | LC_ALL=C tr '\000' '\352'
+} >banked.bin
 before=$(cksum ./*.bin program.elf archive.zip library.a empty.png)
 
 run() {
@@ -118,6 +129,8 @@ run known-file code.bin
 run file-type code.bin
 # The listing command of a decoder; Code uses the decoder itself.
 run chip8-decoder --extension-block 0:11 chip8.bin
+# The layout command of an address map; Goto and Code use the map itself.
+run banked-map banked.bin
 cat block.c >>report.txt
 
 diff "$expected" report.txt

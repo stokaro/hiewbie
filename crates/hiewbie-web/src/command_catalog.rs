@@ -99,6 +99,9 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.toggle-ne-ordinals" => {
             Unsupported("The browser uses its own Decode presentation.")
         }
+        "analysis.open-address-map" => Unsupported(
+            "The browser switches banks with analysis.select-bank in Advanced commands.",
+        ),
         "view.quit" => Unsupported("Close the browser tab to leave this session."),
         "text.toggle-wrap"
         | "text.choose-line-feed"
@@ -159,6 +162,8 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.structure-record"
         | "analysis.select-slice"
         | "analysis.set-architecture"
+        | "analysis.set-address-map"
+        | "analysis.select-bank"
         | "analysis.set-cpu-profile"
         | "analysis.set-arm-revision"
         | "analysis.set-endian"

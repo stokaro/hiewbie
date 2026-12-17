@@ -1028,6 +1028,8 @@ fn every_command() -> Vec<Command> {
         Command::GotoStructureRecord(structure),
         Command::SelectSlice(0),
         Command::SetDecodeMode(None),
+        Command::SetAddressMap(crate::address_map::MapChoice::Auto),
+        Command::SelectBank { slot: 0, bank: 1 },
         Command::SetCpuProfile(Some(crate::instructions::CpuProfile::IntelX87)),
         Command::SetArmRevision(Some(crate::instructions::ArmRevision::V6)),
         Command::SetEndian(None),
@@ -1085,6 +1087,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::FileInformation),
         Command::ViewControl(ViewControl::RecordMacro),
         Command::ViewControl(ViewControl::Macros),
+        Command::ViewControl(ViewControl::AddressMap),
         Command::OpenIntegerEdit(crate::IntegerEditor::ByteBits),
         Command::WriteInteger {
             target: crate::IntegerTarget {

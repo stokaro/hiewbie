@@ -1,5 +1,6 @@
 //! Thin native terminal adapter over the portable document and command model.
 
+mod address_map;
 mod analysis;
 mod annotations;
 mod assembly;
@@ -1937,6 +1938,7 @@ enum Dialog {
     Analysis(AnalysisDialog),
     Nes(Box<nes::Panel>),
     LogicalSection(Box<logical_section::LogicalSectionDialog>),
+    AddressMap(address_map::MapPicker),
 }
 
 impl Dialog {
@@ -4027,6 +4029,7 @@ impl<S: ByteSource> Ui<S> {
                 self.text_line_feed_key(selected, key);
                 UiAction::Continue
             }
+            Dialog::AddressMap(picker) => self.address_map_key(picker, key),
             Dialog::Mode(mut picker) => {
                 picker.pointer.reset();
                 if key.modifiers.is_empty() {

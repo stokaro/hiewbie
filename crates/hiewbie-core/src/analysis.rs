@@ -18,8 +18,11 @@ use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable};
 
+mod address_map;
 mod contributed;
 mod thumb_it;
+
+pub(crate) use address_map::MapView;
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;
@@ -164,6 +167,8 @@ pub(crate) struct Interpretation {
     pub slice: Option<usize>,
     /// A far jump establishes a DOS code segment only for the decoded revision.
     pub dos_code_segment: Option<(u16, u64)>,
+    /// Which extension's address map applies (ADR 0015).
+    pub map: crate::address_map::MapChoice,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -172,6 +177,8 @@ pub(crate) struct Location {
     pub interpretation: Interpretation,
     pub nes_context: BankContext,
     pub nes_upper_window: bool,
+    /// The banks and the mirror of an extension's address map.
+    pub map_view: MapView,
     pub show_file_offsets: bool,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
@@ -248,6 +255,10 @@ pub(crate) struct Analysis {
     thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,
     /// Decoders that extensions contribute, and what they decoded.
     pub(crate) contributed: contributed::Contributed,
+    /// Address maps that extensions contribute, and the one that applies.
+    pub(crate) maps: address_map::ContributedMaps,
+    /// The banks and the mirror the user looks through in that map.
+    pub(crate) map_view: MapView,
 }
 
 fn check_analysis_canceled(canceled: Option<&AtomicBool>) -> Result<(), Error> {
@@ -387,6 +398,7 @@ impl Analysis {
     pub fn uses_nes_mapping(&self) -> bool {
         matches!(self.interpretation.mode, None | Some(DecodeMode::Nes2a03))
             && !self.interpretation.raw
+            && self.maps.active().is_none()
             && self
                 .executable
                 .as_ref()
@@ -404,6 +416,7 @@ impl Analysis {
             self.invalidate();
             self.problem = Some(error.to_string());
         }
+        self.refresh_map(document);
     }
 
     pub(crate) fn prepare_cancellable<S: ByteSource>(
@@ -933,6 +946,7 @@ impl Analysis {
             self.invalidate();
             self.problem = Some(error.to_string());
         }
+        self.refresh_map(document);
         if self.arm_reference_mappings_needed() && self.elf_mapping_load.is_none() {
             self.refresh_symbols(document);
         }
@@ -1166,6 +1180,12 @@ impl Analysis {
         offset: FileOffset,
         map: impl Fn(&Executable, FileOffset) -> Result<VirtualAddress, formats::AddressError>,
     ) -> Result<(VirtualAddress, bool), Error> {
+        if let Some(active) = self.active_map() {
+            return Ok(match self.map_address(active, offset) {
+                Some(address) => (VirtualAddress::new(address), true),
+                None => (VirtualAddress::new(offset.get()), false),
+            });
+        }
         if let Some(image) = &self.executable {
             if self.uses_nes_mapping()
                 && let Some(cartridge) = &image.nes
@@ -1190,6 +1210,18 @@ impl Analysis {
     }
 
     pub fn virtual_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
+        if let Some(active) = self.active_map() {
+            return self.map_offset(active, address, len);
+        }
+        // The user chose a map that does not apply: say why, instead of
+        // resolving the address some other way.
+        if matches!(
+            self.interpretation.map,
+            crate::address_map::MapChoice::Selected(_)
+        ) && let Some(problem) = self.maps.problem()
+        {
+            return Err(Error::Analysis(problem.to_owned()));
+        }
         let offset = if let Some(image) = &self.executable {
             if self.uses_nes_mapping()
                 && let Some(cartridge) = &image.nes
@@ -1207,9 +1239,11 @@ impl Analysis {
                 && self.interpretation.mode.is_none()
                 && self.interpretation.base.is_none()
             {
-                return Err(Error::Analysis(
-                    "no virtual mapping; select a raw architecture/base explicitly".into(),
-                ));
+                // A map that stopped for this document is the likelier reason.
+                return Err(Error::Analysis(self.maps.problem().map_or_else(
+                    || "no virtual mapping; select a raw architecture/base explicitly".into(),
+                    str::to_owned,
+                )));
             }
             let offset = address
                 .get()
@@ -1223,6 +1257,9 @@ impl Analysis {
     }
 
     pub fn dotted_offset(&self, value: u64, len: u64) -> Result<FileOffset, Error> {
+        if let Some(active) = self.active_map() {
+            return self.map_offset(active, VirtualAddress::new(value), len);
+        }
         let Some(image) = self
             .executable
             .as_ref()
@@ -1262,6 +1299,9 @@ impl Analysis {
     ) -> Result<FileOffset, Error> {
         let address = branch.address;
         let len = document.len();
+        if let Some(active) = self.active_map() {
+            return self.map_offset(active, address, len);
+        }
         if branch.mode == DecodeMode::Nes2a03 {
             return self.virtual_offset(address, len);
         }
@@ -1297,6 +1337,9 @@ impl Analysis {
     /// branches on raw files only, so executable images keep their numbered
     /// destination and its precise follow error.
     fn raw_x86_destination_outside_file(&self, address: VirtualAddress, len: u64) -> bool {
+        if let Some(active) = self.active_map() {
+            return self.map_offset(active, address, len).is_err();
+        }
         if self.executable.is_some() {
             return false;
         }
@@ -2056,6 +2099,15 @@ impl Analysis {
     }
 
     pub fn entry_offset(&self, len: u64) -> Result<FileOffset, Error> {
+        if let Some(active) = self.active_map() {
+            let entry = active.map.entry().ok_or_else(|| {
+                analysis_error(format!(
+                    "the address map of {} names no entry vector",
+                    active.space.label()
+                ))
+            })?;
+            return self.map_offset(active, VirtualAddress::new(entry.address), len);
+        }
         let image = self
             .executable
             .as_ref()
@@ -2291,9 +2343,7 @@ impl Analysis {
         } else {
             Executable::unique_file_to_va
         };
-        let raw_end = self
-            .executable
-            .is_none()
+        let raw_end = (self.executable.is_none() && self.active_map().is_none())
             .then(|| self.raw_addressable_end());
         let mut previous_mapping = None;
         let mut thumb_state = None;
@@ -2307,7 +2357,12 @@ impl Analysis {
             let data_reason = mapping
                 .data
                 .or(raw_overflow.then_some(RAW_ADDRESS_OVERFLOW));
-            let data = data_reason.is_some();
+            // An extension's map shows bytes outside it as data.
+            let unmapped = self
+                .active_map()
+                .filter(|active| self.map_address(active, offset).is_none())
+                .map(|active| Self::unmapped_reason(active, offset));
+            let data = data_reason.is_some() || unmapped.is_some();
             let thumb =
                 !data && mode == DecodeMode::Thumb && profile.arm_revision != Some(ArmRevision::V6);
             if previous_mapping != Some(mapping) {
@@ -2332,7 +2387,20 @@ impl Analysis {
             if let Some(end) = mapping.end {
                 read_len = read_len.min((end.get() - offset.get()).min(read_len as u64) as usize);
             }
-            if let Some(image) = &self.executable {
+            if let Some(active) = self.active_map() {
+                // A row stays inside one range of the map, or outside all.
+                let room = if unmapped.is_some() {
+                    active
+                        .map
+                        .next_mapped_offset(offset.get())
+                        .map(|next| next - offset.get())
+                } else {
+                    active.map.room(address.get())
+                };
+                if let Some(room) = room {
+                    read_len = read_len.min(room.min(read_len as u64) as usize).max(1);
+                }
+            } else if let Some(image) = &self.executable {
                 ambiguous_source =
                     !mapped && map_address(image, offset) == Err(formats::AddressError::Ambiguous);
                 // Decode only a contiguous VA span. File-adjacent regions can
@@ -2398,6 +2466,8 @@ impl Analysis {
             let state_at_row = thumb_state;
             let mut instruction = if let Some(reason) = data_reason {
                 mapped_data(&buffer[..count], address, reason)
+            } else if let Some(reason) = &unmapped {
+                mapped_data(&buffer[..count], address, reason)
             } else if thumb_boundary {
                 decode_thumb_with_it(
                     &buffer[..count],
@@ -2461,6 +2531,13 @@ impl Analysis {
                 instruction.direct_branch = instruction
                     .direct_branch
                     .filter(|target| self.operand_offset(target.address, document.len()).is_ok());
+            }
+            if let Some(active) = self.active_map() {
+                // Only a target with file bytes in the map gets a key.
+                let len = document.len();
+                instruction.direct_branch = instruction
+                    .direct_branch
+                    .filter(|target| self.map_offset(active, target.address, len).is_ok());
             }
             if netware {
                 instruction.address_operand = None;
