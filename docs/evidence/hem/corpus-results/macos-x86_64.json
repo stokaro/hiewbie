@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "Results of the HEM corpus run on one backend (#586)",
   "reproduction": "scripts/hem_corpus_run.py",
-  "source_commit": "b97ac3f0260f46b07a754c3a4d3a16a18253e046",
+  "source_commit": "6c9d16eb6487b8cbb1e4301e72ec2b1ad238eaec",
   "backend": {
     "id": "macos-x86_64",
     "title": "macOS x86-64",
@@ -12,8 +12,8 @@
     "os": "Darwin 27.2.0, x86_64",
     "desktop": false,
     "programs": {
-      "hiewbie": "33cdc04179a7920d75ec7024d5dd2c1972fc5668deb4bf5074370f37487adc86",
-      "hiewbie-hem-portable-host": "213a166893f035dfd47a0d5ae6d0d980a1186df5c5525fab9ca05e92df41b662"
+      "hiewbie": "56df0755dbd0ae42e662748b18a005b20fae7a7d6e842051d758faf73d1173ad",
+      "hiewbie-hem-portable-host": "2e3c56a0ad6c77715a79b9cae3ae87adebc8834353f7e50bef2f797b4989b091"
     },
     "capabilities": {
       "clipboard_without_window": true
@@ -4777,7 +4777,7 @@
           "stage": 7,
           "name": "its result was verified",
           "status": "passed",
-          "detail": "pinned original; module result; source unchanged; no external effects; Windows helper and licensed HIEW; public symbols and code offsets; navigation; no extra files | pinned original; module result; source unchanged; no external effects; public symbols and code offsets; navigation; no extra files"
+          "detail": "pinned original; module result; source unchanged; no external effects; Windows helper and licensed HIEW; public symbols and code offsets; navigation; no extra files | pinned original; module result; source unchanged; no external effects; public symbols and code offsets; navigation; no extra files | pinned original; module result; source unchanged; no external effects; refusal of input that is not a library; navigation; no extra files"
         }
       ],
       "scenarios": [
@@ -4893,6 +4893,66 @@
               "name": "navigation",
               "passed": true,
               "detail": "offset 150, expected 150"
+            },
+            {
+              "name": "no extra files",
+              "passed": true,
+              "detail": "0 files"
+            }
+          ]
+        },
+        {
+          "name": "hiew-libview-invalid",
+          "arguments": [
+            "--mode",
+            "hex",
+            "--hem-answer",
+            "Esc"
+          ],
+          "input": "data.bin",
+          "exit_code": 0,
+          "result": 0,
+          "error": null,
+          "exchanges": [
+            {
+              "service": "Message",
+              "title": "LibView Error",
+              "answer": "Esc"
+            }
+          ],
+          "set_offset": null,
+          "file_changed": null,
+          "files": [],
+          "checks": [
+            {
+              "name": "pinned original",
+              "passed": true,
+              "detail": "LibView.hem"
+            },
+            {
+              "name": "module result",
+              "passed": true,
+              "detail": "result 0, error None"
+            },
+            {
+              "name": "source unchanged",
+              "passed": true,
+              "detail": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+            },
+            {
+              "name": "no external effects",
+              "passed": true,
+              "detail": "no input write, mode change or unexpected proposal"
+            },
+            {
+              "name": "refusal of input that is not a library",
+              "passed": true,
+              "detail": "['This is not a valid LIB file']"
+            },
+            {
+              "name": "navigation",
+              "passed": true,
+              "detail": "offset None"
             },
             {
               "name": "no extra files",

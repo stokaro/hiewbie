@@ -113,6 +113,15 @@ class CatalogTests(unittest.TestCase):
                          exchanges=[dict(report["exchanges"][0], answer="Esc", result=0)])
         self.assertEqual(self.verify(cancel, dismissed), [])
         self.assertIn("navigation", self.verify(cancel, dict(dismissed, set_offset="150", set_mode="code")))
+        invalid = cases.CASES["hiew-libview-invalid"]
+        refusal = {"service": "Message", "title": "LibView Error", "text": ["This is not a valid LIB file"],
+                   "answer": "Esc", "result": 27}
+        quiet = dict(report, set_offset=None, set_mode=None, exchanges=[refusal])
+        self.assertFalse(cases.is_library(cases.INPUTS["data.bin"]))
+        self.assertEqual(self.verify(invalid, quiet), [])
+        self.assertIn("refusal of input that is not a library",
+                      self.verify(invalid, dict(quiet, exchanges=[dict(refusal, title="")])))
+        self.assertIn("navigation", self.verify(invalid, dict(quiet, set_offset="150", set_mode="code")))
 
     def test_boot_catalog_rows_and_refusals_come_from_the_image(self):
         case, report = self.oracle("hiew-eltorito")

@@ -22,7 +22,7 @@ hiewbie-core.workspace = true
 # The raw browser worker has no wasm-bindgen glue; keep Chrono's clock and
 # wasmbind defaults out of this shared runtime.
 chrono = { version = "=0.4.46", default-features = false, features = ["std"] }
-retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "c06628d437ec360509fbc41f2ea3ce64993da3a7", default-features = false, features = ["x86-emu"] }
+retrowin32 = { package = "win32", git = "https://github.com/stokaro/retrowin32", rev = "f89fe9f28d0a99267f5f2fd3983a7e48c613823b", default-features = false, features = ["x86-emu"] }
 sha2 = "=0.11.3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

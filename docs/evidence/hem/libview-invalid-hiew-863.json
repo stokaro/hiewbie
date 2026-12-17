@@ -1,0 +1,78 @@
+{
+ "schema_version": 1,
+ "purpose": "LibView 1.01 on input that is not a COFF library in licensed HIEW 8.63, for issue #866",
+ "reproduction": "scripts/hem_hiew_reference.py kit for a libview-invalid scenario cloned from libview-lib in windows-helper-reference.json, with data.bin as the input and Esc as the answer. drive.ps1 ran it once.",
+ "observed": "2026-12-17",
+ "reference": {
+  "product": "HIEW 8.63, registered",
+  "host": "Windows Server 2022, Hyper-V isolated container",
+  "terminal": "ConPTY, 80x25",
+  "privacy": "the HIEW executable, license, screens and their fingerprints are not retained"
+ },
+ "modules": {
+  "LibView": {
+   "file": "LibView.hem",
+   "version": "1.01",
+   "sha256": "d160390cb7cc40bb331a5bab83adfb416c5a49523a96b7b0a4d496a8dec4c2fc"
+  }
+ },
+ "inputs": {
+  "data.bin": {
+   "description": "bytes 00..FF",
+   "size": 256,
+   "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+  }
+ },
+ "scenarios": [
+  {
+   "name": "libview-invalid",
+   "start_mode": "Hex",
+   "actions": [
+    "F5",
+    "0",
+    "Enter",
+    "F11",
+    "Enter",
+    "Escape"
+   ],
+   "status": "ok",
+   "exit_code": 0,
+   "input_before": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+   "input_after": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
+   "written_files": [
+    "data.bin"
+   ],
+   "module_message": {
+    "title": "LibView Error",
+    "text": [
+     "This is not a valid LIB file"
+    ]
+   }
+  }
+ ],
+ "candidate": {
+  "scenario": "hiew-libview-invalid",
+  "host": "macOS, portable helper",
+  "arguments": [
+   "--mode",
+   "hex",
+   "--hem-answer",
+   "Esc"
+  ],
+  "result": 0,
+  "exchanges": [
+   {
+    "service": "Message",
+    "title": "LibView Error",
+    "text": [
+     "This is not a valid LIB file"
+    ],
+    "answer": "Esc",
+    "result": 27
+   }
+  ],
+  "set_offset": null,
+  "proposed_edit": null,
+  "agrees": true
+ }
+}

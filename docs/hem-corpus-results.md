@@ -62,13 +62,13 @@ Variants missing from this run: 10 (`not_run`).
 
 ## macOS arm64
 
-hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `b97ac3f0260f`.
+hiewbie for macOS on Apple silicon with the restricted portable emulated HEM runtime. Darwin 27.2.0, arm64; source commit `6c9d16eb6487`.
 
 34 of 34 supported variants passed.
 
 ## macOS x86-64
 
-hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, x86_64 (Rosetta 2 on Apple silicon); source commit `b97ac3f0260f`.
+hiewbie for macOS x86-64 with the restricted portable emulated HEM runtime. Darwin 27.2.0, x86_64 (Rosetta 2 on Apple silicon); source commit `6c9d16eb6487`.
 
 34 of 34 supported variants passed.
 

@@ -407,7 +407,7 @@ document and changes only the entry point from RVA `0x1000` to `0x1040`.
 The production [corpus records](../hem-corpus-results.md) have all 34 included
 variants passing on macOS arm64 and with x86-64 binaries under Rosetta 2 on
 Apple silicon; SECTOR is excluded. The [qualification record](../evidence/hem/portable-qualified-traces.json)
-binds 37 exact public artifacts and 69 behavioral scenarios to their digests,
+binds 37 exact public artifacts and 70 behavioral scenarios to their digests,
 reached services, and resource profiles. The [catalog replay](../evidence/hem/macos-catalog.md)
 checks SubBlock, AddBlock, FileWalker, mbytes2csrc, BASE64, CheckSumAdjust,
 LibView and ElTorito through the CLI and F11. The catalog mbytes2csrc artifact has a different identity and menu
@@ -421,9 +421,11 @@ handle opened for writing, and its bytes return as a proposal for review.
 HIEW lets CheckSumAdjust write the file itself. With a read-only document
 hiewbie denies the writable view and stops the module, which is stricter than
 HIEW. The dialog names the module and the refused change; the owner approved
-this difference as [HEM-01](../ux-deviations.md#hem-01). LibView stops at an unsupported `RaiseException` on input that is not a
-COFF library; [#866](https://github.com/stokaro/hiewbie/issues/866) owns guest
-exception dispatch. GOTO,
+this difference as [HEM-01](../ux-deviations.md#hem-01). On input that is not
+a COFF library LibView throws a C++ exception. The fork dispatches it through
+the guest's own handler chain with `RaiseException` and `RtlUnwind`, and the
+module reports "This is not a valid LIB file" as
+[licensed HIEW 8.63](../evidence/hem/libview-invalid-hiew-863.json) does. GOTO,
 BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
 on the same generated input while leaving the source unchanged.

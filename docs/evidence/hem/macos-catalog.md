@@ -33,7 +33,10 @@ ElTorito at `b97ac3f0260f46b07a754c3a4d3a16a18253e046`, the
 included variants. ARM64 ran natively on Apple silicon. The x86-64 editor
 and child ran under Rosetta 2 on Apple silicon. Intel Mac hardware remains
 untested. SECTOR is excluded. Both target builds also replayed all 69
-recorded scenarios and eight F11 tests. Qualification labels describe this
+recorded scenarios and eight F11 tests. After adding the LibView
+invalid-input case at `6c9d16eb` with the fork at `f89fe9f2`, both
+targets again passed all 34 included variants, all 70 recorded scenarios
+and the eight F11 tests. Qualification labels describe this
 evidence. They grant no additional services or access to the host.
 
 ### Original mbytes2csrc 1.00
@@ -71,17 +74,24 @@ handle opened for writing. Any other request is a recorded denial.
 | --- | --- | ---: | ---: |
 | CheckSumAdjust 1.33 | `hiew-checksumadjust` | 5 | 15 |
 | LibView 1.01 | `hiew-libview` | 2 | 49 |
+| LibView 1.01, invalid input | `hiew-libview-invalid` | 2 | 51 |
 | ElTorito 1.00 | `hiew-eltorito` | 2 | 1 |
 
 On Windows the module writes the file itself, and the native helper
 reports it as an outside change. In hiewbie the view is a copy. Unmapping
 it turns the new bytes into a proposal that the user reviews. In read-only
 mode hiewbie refuses the writable view and stops the module before it
-changes anything. HIEW has no such refusal. LibView stops at an
-unsupported `RaiseException` when the input is not a COFF library. The
-editor stays usable and the file is unchanged, but the module cannot show
-its own response. [#866](https://github.com/stokaro/hiewbie/issues/866)
-owns guest exception dispatch.
+changes anything. HIEW has no such refusal.
+
+When the input is not a COFF library, LibView throws a C++ exception and
+its own catch block reports the input. The fork at `f89fe9f2` dispatches
+`RaiseException` through the guest's `fs:[0]` handler chain and unwinds
+with `RtlUnwind`; the portable child allows both services for this
+profile. `hiew-libview-invalid` checks that the input lacks the archive
+signature, that the only exchange is the module's "LibView Error"
+message and that nothing moves or changes. Licensed HIEW 8.63 shows the
+same title and text for the same 256 bytes and leaves them unchanged
+([record](libview-invalid-hiew-863.json)).
 
 ## Independent checks
 

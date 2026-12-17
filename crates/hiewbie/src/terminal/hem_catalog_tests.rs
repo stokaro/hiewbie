@@ -366,6 +366,15 @@ fn lib_view() {
     assert_eq!(ui.editor.cursor().get(), 0x150);
     assert_eq!(ui.editor.mode(), ViewMode::Code);
     clean(&mut ui, &data);
+    // The module throws a C++ exception on other input and its own handler
+    // reports it, as in HIEW 8.63.
+    let (_directory, mut ui, data) = open(&root, QualifiedModule::LibView101, "data.bin", false);
+    run(&mut ui, "This is not a valid LIB file");
+    assert!(screen(&mut ui, 120, 30).contains("LibView Error"));
+    dismiss(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    clean(&mut ui, &data);
 }
 
 #[test]

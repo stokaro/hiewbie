@@ -19,7 +19,7 @@ class ReplayContractTests(unittest.TestCase):
     def test_profiles_cover_all_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 69)
+        self.assertEqual(len(profiles), 70)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
