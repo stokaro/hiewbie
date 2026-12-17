@@ -1,7 +1,7 @@
 # Paired HIEW 8.63 and hiewbie screen captures for the issue #667 areas:
 # the Search footer and shadow, Decode rows under Search and at a truncated
-# instruction at EOF, the PE summary and object table, and the console caret
-# before, during and after Help.
+# instruction at EOF, the PE summary and object table, the title's file name
+# field, and the console caret before, during and after Help.
 #
 # Each run starts one program in its own ConPTY at 80x25 and 100x35 with a
 # generated input, a private INI or profile and a private state file. Raw
@@ -62,6 +62,12 @@ $tails = [ordered]@{
 foreach ($tail in $tails.GetEnumerator()) {
     Write-Fixture "tail-$($tail.Key).bin" ([byte[]]((Repeat @(0x90) 64) + [byte[]]$tail.Value))
 }
+# NOP files whose names fill the title's name field at 80 and 100 columns
+# up to, at and past the cut.
+$titleLengths = 15, 16, 17, 22, 35, 36, 45
+foreach ($length in $titleLengths) {
+    Write-Fixture (('n' * ($length - 4)) + '.bin') (Repeat @(0x90) 64)
+}
 
 # PE inputs from the generator, plus two private variants of coverage-32.exe:
 # distinct stack and heap sizes, and a 0E10h-byte section with 100h file
@@ -104,6 +110,9 @@ $plan = @(
 )
 foreach ($tail in $tails.Keys) {
     $plan += @{ name = "eof-tail-$tail"; fixture = "tail-$tail.bin"; start = '/Oh=0'; actions = $endKeys }
+}
+foreach ($length in $titleLengths) {
+    $plan += @{ name = "title-$length"; fixture = (('n' * ($length - 4)) + '.bin'); start = '/Oh=0'; actions = 'Home' }
 }
 
 # The distribution settings with keyboard flushing off for injected input.
