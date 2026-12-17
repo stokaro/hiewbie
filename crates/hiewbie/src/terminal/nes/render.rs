@@ -392,13 +392,7 @@ impl Panel {
         area: Rect,
         modifiers: KeyModifiers,
     ) {
-        modal_keys::render_layer(
-            frame,
-            area,
-            &self.functions(),
-            Bar::WideWithGrayInactive,
-            modifiers,
-        );
+        modal_keys::render_layer(frame, area, &self.functions(), Bar::Wide, modifiers);
     }
 
     pub(in crate::terminal) fn render(

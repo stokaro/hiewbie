@@ -23,6 +23,9 @@ $ErrorActionPreference = 'Stop'
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
 $Fixture = (Resolve-Path -LiteralPath $Fixture).Path
 $Actions = @($Actions | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+# powershell -File passes each parameter as one string, so '|', which no
+# Windows path contains, separates several program arguments.
+$Arguments = @($Arguments | ForEach-Object { $_ -split '\|' } | Where-Object { $_ })
 
 if (-not ('HiewReferenceConsole' -as [type])) {
 Add-Type -TypeDefinition @'
@@ -41,6 +44,8 @@ public static class HiewReferenceConsole {
     struct BufferInfo {
         public Point size, cursor; public ushort attributes; public Rect window; public Point max;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    struct CursorInfo { public uint size; public int visible; }
     [StructLayout(LayoutKind.Explicit, Size = 20)]
     struct InputRecord {
         [FieldOffset(0)] public ushort type;
@@ -57,6 +62,8 @@ public static class HiewReferenceConsole {
         IntPtr security, uint disposition, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleScreenBufferInfo(SafeFileHandle output, out BufferInfo info);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetConsoleCursorInfo(SafeFileHandle output, out CursorInfo info);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool ReadConsoleOutputCharacter(SafeFileHandle output, [Out] ushort[] text,
         uint length, Point start, out uint read);
@@ -88,13 +95,18 @@ public static class HiewReferenceConsole {
     }
 
     public static int[] Geometry() {
-        using (var output = Open("CONOUT$", 0x80000000)) {
+        // The console reports caret state only through a writable handle.
+        using (var output = Open("CONOUT$", 0xC0000000)) {
             BufferInfo info = Info(output);
+            CursorInfo cursor;
+            if (!GetConsoleCursorInfo(output, out cursor)) throw LastError();
             return new int[] {
                 info.window.right - info.window.left + 1,
                 info.window.bottom - info.window.top + 1,
                 info.cursor.x - info.window.left,
                 info.cursor.y - info.window.top,
+                cursor.visible != 0 ? 1 : 0,
+                (int)cursor.size,
             };
         }
     }
@@ -298,6 +310,9 @@ function Snapshot([string] $Action, [string] $Screen) {
         columns = $geometry[0]
         rows = $geometry[1]
         cursor = @($geometry[2], $geometry[3])
+        # The console's caret state, not the shape a terminal draws for it.
+        cursor_visible = [bool]$geometry[4]
+        cursor_size_percent = $geometry[5]
         screen = $Screen
         attributes_base64 = [Convert]::ToBase64String(
             [byte[]]([HiewReferenceConsole]::Attributes() | ForEach-Object {

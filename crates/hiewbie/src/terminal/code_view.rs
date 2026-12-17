@@ -12,7 +12,10 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::hex_view::{BYTE_BODY, address_digits, display_address, pc_glyph, wide_display_address};
+use super::hex_view::{
+    BYTE_BODY, address_digits, byte_percentbar_fill, display_address, pc_glyph,
+    wide_display_address,
+};
 use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
 use super::{EntryColumn, Ui, UiAction, escaped_text};
 use crate::hiew_ini::CodeColors;
@@ -393,7 +396,10 @@ impl<S: ByteSource> Ui<S> {
                 .unwrap_or(if eof { rows.len() } else { 0 }),
         };
         frame.render_widget(Paragraph::new(lines).style(BYTE_BODY), body);
-        self.render_scrollbar(frame, body, self.top, length, end.saturating_sub(self.top));
+        // Like Hex and Text, Decode fills the bar from the top through the
+        // last byte of a 16-byte window after the displayed rows.
+        let filled = byte_percentbar_fill(body, end.saturating_add(15), length);
+        self.draw_scrollbar(frame, body, 0..filled);
     }
 
     fn decode_code_viewport(

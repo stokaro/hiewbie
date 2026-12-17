@@ -158,6 +158,39 @@ next hit at 2Ch agree. The [Unicode OEM case](evidence/search-cross-mode.md)
 also distinguishes the selected offset from the line origin. Keep the
 match address visible so the title identifies the byte used for repeat.
 
+## H01 Search and Goto keys
+
+The [paired screen comparison](evidence/hiew-8.63-windows-screen-differences.json)
+for [#667](https://github.com/stokaro/hiewbie/issues/667) uses registered 8.63
+in a Windows console at 80×25 and 100×35 against candidate `edad774c`. The
+paired views were shown privately. These decisions add bindings to slots that
+HIEW leaves blank; other Search and Goto keys keep the HIEW bindings.
+
+### H01-01
+
+**Approved by the owner on 2026-12-17.** Press F7 in Hex and move to the
+ASCII field. HIEW leaves slot 3 of the footer blank and ignores F3. Hiewbie
+labels it `Case` and F3 switches case-sensitive matching for the text query.
+This makes the case policy visible and reachable without leaving the dialog.
+Approval covers the caption and the binding in the ASCII field. The regression
+is [`text_search_uses_the_selected_dos_encoding_and_retains_its_case_policy`](../crates/hiewbie/src/terminal/tests.rs).
+
+### H01-02
+
+**Approved by the owner on 2026-12-17.** In the same Search dialog, HIEW
+leaves slot 10 blank. Hiewbie labels it `Files` and F10 opens the file-set
+search over several files. Approval covers the caption and the binding in
+Search. The regression is
+[`search_help_and_footer_share_the_active_function_bindings`](../crates/hiewbie/src/terminal/tests.rs).
+
+### H01-03
+
+**Approved by the owner on 2026-12-17.** Press F5 in Hex and then F1. HIEW
+ignores F1 in Goto and keeps the caret at the first field cell. Hiewbie opens
+Help, as in its other dialogs, and Esc returns to Goto with the caret in the
+same cell. Approval covers F1 Help from Goto. The regression is
+[`caret_returns_to_its_cell_after_help_in_edit_search_and_goto`](../crates/hiewbie/src/terminal/tests.rs).
+
 ## NES-01
 
 **Declined by the owner on 2026-12-16.** Enter the header in Hex and press F5 Entry.

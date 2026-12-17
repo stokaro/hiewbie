@@ -498,7 +498,15 @@ const fn unavailable(
         .disabled_if(true, reason)
 }
 
-fn pe_summary_bindings(has_tls: bool, has_stub: bool) -> [Binding<AnalysisAction>; 14] {
+/// Whether any listed PE data directory stores a nonzero address or size.
+fn pe_directory_declared(image: &Executable, wanted: &[usize]) -> bool {
+    image.records.iter().any(|record| {
+        matches!(record.kind, StructureKind::PeDirectory { index, address, size, .. }
+            if wanted.contains(&index) && (address != 0 || size != 0))
+    })
+}
+
+fn pe_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 14] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
     [
@@ -508,15 +516,33 @@ fn pe_summary_bindings(has_tls: bool, has_stub: bool) -> [Binding<AnalysisAction
         Binding::new(4, "GoHdr", Header).documented("Go to the PE signature"),
         Binding::new(5, "Entry", Entry).documented("Follow the file-backed entry point"),
         Binding::new(6, "ObjTbl", Page(Regions)).documented("Inspect sections"),
-        Binding::new(7, "Import", Page(Imports)).documented("Inspect import records"),
+        // HIEW 8.63 grays Import and Export when their directory is all zero.
+        // Import also lists bound, address-table and delay-load records.
+        Binding::new(7, "Import", Page(Imports))
+            .documented("Inspect import records")
+            .disabled_if(
+                !pe_directory_declared(image, &[1, 11, 12, 13]),
+                "The image declares no imports",
+            ),
         Binding::new(8, "OldHdr", Page(DosStubHeader))
             .documented("Inspect the checked DOS stub header")
-            .disabled_if(!has_stub, "No valid DOS stub header is available"),
-        Binding::new(9, "Export", Page(Exports)).documented("Inspect export records"),
+            .disabled_if(
+                image.dos_stub.is_none(),
+                "No valid DOS stub header is available",
+            ),
+        Binding::new(9, "Export", Page(Exports))
+            .documented("Inspect export records")
+            .disabled_if(
+                !pe_directory_declared(image, &[0]),
+                "The image declares no exports",
+            ),
         Binding::new(10, "Dir", Page(PeDirectories)).documented("Inspect PE data directories"),
         Binding::new(11, "Tls", Tls)
             .documented("Go to the first stored TLS callback")
-            .disabled_if(!has_tls, "No stored TLS callback is available"),
+            .disabled_if(
+                pe_tls_callback(image).is_none(),
+                "No stored TLS callback is available",
+            ),
         Binding::new(12, "Resour", Page(PeResources))
             .documented("Inspect resource payload records"),
         Binding::new(6, "StrRes", Page(AnalysisPage::PeResourceStrings))
@@ -1605,13 +1631,13 @@ impl<S: ByteSource> Ui<S> {
                         Binding::new(8, "Header", AnalysisAction::Page(AnalysisPage::Overview))
                             .documented("Return to the cartridge header"),
                     ],
-                    Bar::WideWithGrayInactive,
+                    Bar::Wide,
                     HelpTopic::Nes,
                 ));
             }
             return Some(use_bindings(
                 &nes_bindings(self.viewport_area.width),
-                Bar::WideWithGrayInactive,
+                Bar::Wide,
                 HelpTopic::Nes,
             ));
         }
@@ -1646,10 +1672,7 @@ impl<S: ByteSource> Ui<S> {
         if pe_header::is_pe(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
-                    &pe_summary_bindings(
-                        pe_tls_callback(image).is_some(),
-                        image.dos_stub.is_some(),
-                    ),
+                    &pe_summary_bindings(image),
                     Bar::TwelveSlots,
                     HelpTopic::PeHeader,
                 )),

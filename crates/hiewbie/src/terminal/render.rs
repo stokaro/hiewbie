@@ -718,26 +718,19 @@ impl<S: ByteSource> Ui<S> {
             self.render_analysis_dialog(frame, area, dialog);
         }
         self.render_text_encoding(frame, area);
-        let text_picker = matches!(self.dialog, Some(Dialog::TextEncoding(_)));
         if let Some(help) = self.active_help() {
-            render_wide_function_bar(
-                frame,
-                row(area, area.height - 1),
-                &[""; 12],
-                &[],
-                text_picker,
-            );
+            render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
             help.render(frame, area);
             return;
         }
         let shortcut_close = match self.dialog.as_ref() {
             Some(Dialog::KeyHints(hints)) => Some(self.render_key_hints(frame, area, hints)),
             Some(Dialog::CommandIndex(index)) => {
-                render_wide_function_bar(frame, row(area, area.height - 1), &[""; 12], &[], false);
+                render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
                 Some(self.render_command_index(frame, area, index))
             }
             Some(Dialog::Macro(panel)) => {
-                render_wide_function_bar(frame, row(area, area.height - 1), &[""; 12], &[], false);
+                render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
                 Some(self.render_macros(frame, area, panel))
             }
             Some(Dialog::License(_)) => Some(super::key_hints::render_license(frame, area)),
@@ -1537,7 +1530,7 @@ impl<S: ByteSource> Ui<S> {
                         self.search_assembly_available(),
                     );
                     let style = if search.is_legacy_unicode() {
-                        Bar::WideWithGrayInactive
+                        Bar::Wide
                     } else {
                         Bar::TwelveSlots
                     };
@@ -1553,7 +1546,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog,
             Some(Dialog::SearchMiss(_) | Dialog::OtherMiss(_))
         ) {
-            render_function_slot_colors(frame, area, &[""; 10], &[], true, None);
+            render_function_slot_colors(frame, area, &[""; 10], &[], None);
             return;
         }
         let labels = if self.editor.is_searching()
@@ -1600,17 +1593,7 @@ pub(super) fn render_full_function_bar(
     labels: &[&str; 12],
     disabled: &[usize],
 ) {
-    render_wide_function_bar(frame, area, labels, disabled, false);
-}
-
-pub(super) fn render_wide_function_bar(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    labels: &[&str; 12],
-    disabled: &[usize],
-    gray_inactive: bool,
-) {
-    render_function_slot_colors(frame, area, labels, disabled, gray_inactive, None);
+    render_function_slot_colors(frame, area, labels, disabled, None);
 }
 
 pub(super) fn render_function_slots(
@@ -1629,7 +1612,7 @@ pub(super) fn render_function_slots_with_key(
     disabled: &[usize],
     caption: Option<(usize, &str)>,
 ) {
-    render_function_slot_colors(frame, area, labels, disabled, false, caption);
+    render_function_slot_colors(frame, area, labels, disabled, caption);
 }
 
 #[derive(Clone, Copy)]
@@ -1676,7 +1659,6 @@ fn render_function_slot_colors(
     area: Rect,
     labels: &[&str],
     disabled: &[usize],
-    gray_inactive: bool,
     caption: Option<(usize, &str)>,
 ) {
     let slots = FunctionSlots::new(area.width, labels.len());
@@ -1696,9 +1678,10 @@ fn render_function_slot_colors(
             Style::new().fg(Color::Gray).bg(Color::Black),
         ));
         let disabled = disabled.contains(&(index + 1));
-        let style = if gray_inactive && (label.is_empty() || disabled) {
+        // HIEW 8.63 draws blank and inactive captions gray on cyan (37h).
+        let style = if label.is_empty() || disabled {
             HEADER.fg(Color::Gray)
-        } else if label.contains('-') || disabled {
+        } else if label.contains('-') {
             HEADER.fg(Color::DarkGray)
         } else {
             HEADER
@@ -2485,10 +2468,11 @@ fn render_search(
         if unicode { 5 } else { 7 },
         title.into(),
         panel,
+        // HIEW 8.63 keeps the dimmed document under the two-field shadow.
         if unicode {
             DialogFrame::LowerCenterCyanShadow
         } else {
-            DialogFrame::LowerCenter
+            DialogFrame::LowerCenterDimShadow
         },
     )
     .content;

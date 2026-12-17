@@ -1381,22 +1381,22 @@ impl<S: ByteSource> Ui<S> {
         picker: &EncodingPicker,
     ) {
         if picker.help.is_some() || picker.detection.is_some() {
-            modal_keys::render::<()>(frame, area, &[], Bar::WideWithGrayInactive);
+            modal_keys::render::<()>(frame, area, &[], Bar::Wide);
         } else if let Some(input) = &picker.code_page {
             let bindings = if input.error.is_none() {
                 modal_keys::HELP_KEYS
             } else {
                 &[]
             };
-            modal_keys::render(frame, area, bindings, Bar::WideWithGrayInactive);
+            modal_keys::render(frame, area, bindings, Bar::Wide);
         } else if picker.chart.is_some() {
-            modal_keys::render(frame, area, CHART_KEYS, Bar::WideWithGrayInactive);
+            modal_keys::render(frame, area, CHART_KEYS, Bar::Wide);
         } else {
             modal_keys::render(
                 frame,
                 area,
                 &self.text_encoding_functions(picker),
-                Bar::WideWithGrayInactive,
+                Bar::Wide,
             );
         }
     }

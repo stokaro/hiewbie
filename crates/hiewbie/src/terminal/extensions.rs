@@ -782,7 +782,7 @@ impl ExtensionPicker {
         let bar = if self.hem.is_some() {
             modal_keys::Bar::TwelveSlots
         } else if self.results.as_ref().is_some_and(|r| r.image_index) {
-            modal_keys::Bar::WideWithGrayInactive
+            modal_keys::Bar::Wide
         } else {
             modal_keys::Bar::Compact
         };

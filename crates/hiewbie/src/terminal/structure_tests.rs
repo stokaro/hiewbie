@@ -1238,11 +1238,7 @@ fn dos_overlay_keys_select_headers_without_moving_hex_and_rebase_each_jump() {
             let column = bar.find(caption).unwrap() as u16;
             assert_eq!(
                 cells[(column, 34)].fg,
-                if enabled {
-                    Color::Black
-                } else {
-                    Color::DarkGray
-                }
+                if enabled { Color::Black } else { Color::Gray }
             );
         }
     }
@@ -2076,6 +2072,100 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x504);
     assert_unchanged(&mut ui, &original);
+}
+
+#[test]
+fn pe_summary_matches_hiew_rows_and_aligned_overlay_start() {
+    // HIEW 8.63 cells at 80x25 on the generated resource-store images.
+    let summary = |image: &[u8]| {
+        let mut ui = ui(image);
+        key(&mut ui, KeyCode::F(8));
+        let frame = screen(&mut ui, 80, 25);
+        assert_unchanged(&mut ui, image);
+        frame
+            .lines()
+            .map(|line| line.chars().skip(5).take(70).collect::<String>())
+            .collect::<Vec<_>>()
+    };
+    let rows = summary(&pe_directories::resource_store_sample(0x14c));
+    assert!(rows[5].starts_with("╔═"), "{rows:#?}");
+    assert_eq!(
+        rows[6],
+        "║ Count of sections              1 │ Machine                Intel386 ║"
+    );
+    assert_eq!(
+        rows[17],
+        "║ Stack          00000000/00000000 │ Heap          00000000/00000000 ║"
+    );
+    assert!(rows[18].starts_with("║ Checksum"));
+    assert!(rows[19].starts_with("╚═"), "{rows:#?}");
+
+    let mut stack = pe_directories::resource_store_sample(0x14c);
+    for (field, value) in [
+        (72, 0x0010_0000_u32),
+        (76, 0x1000),
+        (80, 0x0020_0000),
+        (84, 0x2000),
+    ] {
+        stack[0x98 + field..0x98 + field + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    assert_eq!(
+        summary(&stack)[17],
+        "║ Stack          00100000/00001000 │ Heap          00200000/00002000 ║"
+    );
+
+    // The stored section ends at 700h, but HIEW rounds its 500h bytes up to
+    // the 200h file alignment and reports no overlay in this 800h-byte file.
+    let wide = summary(&pe_directories::resource_store_sample(0x8664));
+    assert!(wide[5].starts_with("╔═"), "{wide:#?}");
+    assert_eq!(
+        wide[17],
+        "║ Stack          00000000`00000000 │ Heap          00000000`00000000 ║"
+    );
+    assert_eq!(
+        wide[18],
+        "║ Stack commit   00000000`00000000 │ Heap commit   00000000`00000000 ║"
+    );
+    assert!(wide[20].starts_with("╚═"), "{wide:#?}");
+    let mut aligned = pe_directories::resource_store_sample(0x14c);
+    let section = 0x98 + 0xe8;
+    aligned[section + 16..section + 20].copy_from_slice(&0x410_u32.to_le_bytes());
+    aligned[0x98 + 36..0x98 + 40].copy_from_slice(&0x100_u32.to_le_bytes());
+    let rows = summary(&aligned);
+    assert!(rows[5].starts_with("╔═"), "{rows:#?}");
+    assert_eq!(
+        rows[19],
+        "║ Overlay        00000700[00000100/256/0,250 Kb]                     ║"
+    );
+    assert!(rows.iter().all(|row| !row.contains("Stack commit")));
+}
+
+#[test]
+fn pe_summary_grays_import_and_export_without_their_directories() {
+    // HIEW 8.63 at 80x25 grays F7 Import and F9 Export when both fields of
+    // the matching data directory are zero, and enables them otherwise.
+    let table = 0x98 + 96;
+    let empty = pe_directories::resource_store_sample(0x14c);
+    let mut declared = empty.clone();
+    pe_directories::dword(&mut declared, table, 0x1100);
+    pe_directories::dword(&mut declared, table + 4, 0x28);
+    pe_directories::dword(&mut declared, table + 8, 0x1100);
+    pe_directories::dword(&mut declared, table + 12, 0x14);
+    for (image, enabled) in [(empty, false), (declared, true)] {
+        let mut ui = ui(&image);
+        key(&mut ui, KeyCode::F(8));
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        for (slot, caption) in [(7, "Import"), (9, "Export")] {
+            let x = (slot - 1) * 8 + 2;
+            let text: String = (x..x + 6).map(|x| cells[(x, 24)].symbol()).collect();
+            assert_eq!(text, caption);
+            let expected = if enabled { Color::Black } else { Color::Gray };
+            assert_eq!(cells[(x, 24)].fg, expected, "{caption} {enabled}");
+        }
+        assert_unchanged(&mut ui, &image);
+    }
 }
 
 #[test]

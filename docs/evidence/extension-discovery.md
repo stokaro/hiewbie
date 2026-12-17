@@ -37,7 +37,7 @@ including attributes. All eight input files remained byte-identical.
 The console cursor stayed at (0,0) in the reference. In the 80-column
 candidate the recorded position went from (79,24) to (78,24) on return.
 At 100 columns it returned to (99,34). This measures the console write
-position. Visible caret appearance remains open in [#667](https://github.com/stokaro/hiewbie/issues/667).
+position. Visible caret appearance remains open in [#889](https://github.com/stokaro/hiewbie/issues/889).
 The [decision register](../ux-deviations.md#f11-catalog-comparisons)
 keeps the existing differences pending.
 

@@ -1,0 +1,424 @@
+{
+  "schema_version": 1,
+  "issue": 667,
+  "scenarios": [
+    "H01",
+    "H10",
+    "H21",
+    "H25"
+  ],
+  "requirements": [
+    "UI-008",
+    "UI-011"
+  ],
+  "reference": "Registered HIEW 8.63",
+  "windows_build": 20348,
+  "console_transport": "ConPTY with Win32 console key records",
+  "reference_process": "x86 under WoW64",
+  "candidate_process": "native x64",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "baseline_candidate_source_commit": "3a260c0457833909dd9ed7ec9b1f312cbc6fbf6d",
+  "fixed_candidate_source_commit": "edad774c07a747fb073ec9417d77bdccd43ca781",
+  "replay_script": "scripts/windows_screen_comparison.ps1",
+  "comparison_script": "scripts/compare_probe_reports.py",
+  "probe": "scripts/hiew_reference_probe.ps1 reads screen cells, attributes, the cursor position and GetConsoleCursorInfo after each key",
+  "settings": {
+    "reference": "Distribution hiew8.ini with KbdFlush=Off, passed with /INI= and a fresh /SAV= file per run",
+    "candidate": "--profile hiew-8.63 --kbd-flush off and a fresh /SAV= file per run",
+    "start_mode": "/Oh=0 (Hex) except the Text Search scenario, which starts with /Ot=0"
+  },
+  "consoles": [
+    [
+      80,
+      25
+    ],
+    [
+      100,
+      35
+    ]
+  ],
+  "fixtures": {
+    "raw": {
+      "nop-1800.bin": "1,800 bytes of 90h",
+      "nop41-1800.bin": "1,800 bytes of 90h with 41h at 2BCh",
+      "cd21-1800.bin": "900 repetitions of CD 21",
+      "mixed-1799.bin": "The pattern 90 CD 21 83 C0 01 repeated and cut to 1,799 bytes, so the file ends with 83 C0",
+      "tail-*.bin": "64 bytes of 90h followed by one tail: 21 90, 21 90 90, CD, E8 01 00, 0F or 66",
+      "title names": "64 bytes of 90h named with 'n' characters and .bin, 15, 16, 17, 22, 35, 36 and 45 cells long"
+    },
+    "pe": {
+      "generator": "tests/fixtures/pe_workflows.rs",
+      "files": [
+        "coverage-32.exe",
+        "coverage-64.exe",
+        "resource-store-32.exe",
+        "resource-store-64.exe"
+      ],
+      "stack-distinct-32.exe": "coverage-32.exe with stack reserve/commit 100000h/1000h and heap reserve/commit 200000h/2000h",
+      "overlay-e10-fa100.exe": "coverage-32.exe with the section raw size E10h and FileAlignment 100h"
+    },
+    "bytes_and_mtime_unchanged_in_every_run": true
+  },
+  "search_dialog": {
+    "contexts": [
+      "Hex",
+      "Decode",
+      "Text",
+      "PE32+ Decode"
+    ],
+    "double_border_xywh": {
+      "80x25": [
+        4,
+        10,
+        71,
+        5
+      ],
+      "100x35": [
+        14,
+        15,
+        71,
+        5
+      ]
+    },
+    "caret_xy": {
+      "hex_field": {
+        "80x25": [
+          13,
+          13
+        ],
+        "100x35": [
+          23,
+          18
+        ]
+      },
+      "ascii_field": {
+        "80x25": [
+          13,
+          11
+        ],
+        "100x35": [
+          23,
+          16
+        ]
+      }
+    },
+    "shadow": {
+      "cells": 87,
+      "glyphs": "The document glyphs stay visible",
+      "attribute": "The original attribute AND 07h: 1Bh became 03h, 1Ah became 02h and 17h became 07h"
+    },
+    "footer_caption_attributes_80x25": {
+      "reference": {
+        "1": "30",
+        "2": "30",
+        "3": "37",
+        "4": "30",
+        "5": "37",
+        "6": "37",
+        "7": "30",
+        "8": "37",
+        "9": "37",
+        "10": "37"
+      },
+      "candidate_after_fix": {
+        "1": "30",
+        "2": "30",
+        "3": "37",
+        "4": "30",
+        "5": "37",
+        "6": "37",
+        "7": "30",
+        "8": "37",
+        "9": "37",
+        "10": "30"
+      },
+      "note": "Blank and inactive captions are 37h in every captured HIEW bar. Before the fix hiewbie drew them 38h or 30h."
+    },
+    "matched_after_fix": [
+      "border",
+      "title",
+      "padding",
+      "field positions",
+      "caret",
+      "shadow glyphs and attributes",
+      "document cells outside the dialog and shadow",
+      "inactive caption color"
+    ],
+    "owner_decision": "Approved on 2026-12-17 as H01-01 (F3 Case) and H01-02 (F10 Files) in docs/ux-deviations.md",
+    "remaining": [
+      "Hiewbie shows F10 Files; HIEW leaves slot 10 blank.",
+      "In the ASCII field hiewbie shows F3 Case; HIEW leaves slot 3 blank."
+    ]
+  },
+  "decode_scrollbar": {
+    "fixture": "nop41-1800.bin, Decode, search for 41h",
+    "rule": "The Hex percent bar: filled from the top through the last byte of a 16-byte window after the displayed rows",
+    "filled_cells": {
+      "80x25": {
+        "first_row_0": 2,
+        "first_row_217h": 9,
+        "at_end": 20,
+        "track": 20
+      },
+      "100x35": {
+        "first_row_0": 7,
+        "first_row_1CCh": 16,
+        "at_end": 30,
+        "track": 30
+      }
+    },
+    "matched_after_fix": true,
+    "before_fix": "Hiewbie drew a moving thumb"
+  },
+  "decode_eof": {
+    "rule": "An instruction cut off by the end of the file decodes as if zero bytes followed it. The row keeps only the stored bytes, and Ctrl+End selects its last byte.",
+    "rows_at_40h_after_64_nops": [
+      {
+        "stored": "21 90",
+        "x86_16": "and [bx][si][0],dx",
+        "x86_32": "and [eax][0],edx"
+      },
+      {
+        "stored": "21 90 90",
+        "x86_16": "and [bx][si][00090],dx",
+        "x86_32": "and [eax][000000090],edx"
+      },
+      {
+        "stored": "CD",
+        "x86_16": "int 0",
+        "x86_32": "int 0"
+      },
+      {
+        "stored": "E8 01 00",
+        "x86_16": "call 000000044 --X",
+        "x86_32": "call 000000046 --X"
+      },
+      {
+        "stored": "0F",
+        "x86_16": "sldt [bx][si]",
+        "x86_32": "sldt [eax]"
+      },
+      {
+        "stored": "66",
+        "x86_16": "add [bx][si],al",
+        "x86_32": "add [eax],al"
+      }
+    ],
+    "mixed_1799_last_row": {
+      "offset": "705h",
+      "stored": "83 C0",
+      "x86_16": "add ax,0",
+      "x86_32": "add eax,0"
+    },
+    "before_fix": "Hiewbie showed the stored bytes as a truncated row followed by separate rows",
+    "after_first_fix": "An intermediate build read 83 C0 as add ax,0C0 with a character note, because the padded immediate width took the ModRM byte as its value",
+    "matched_after_fix": true
+  },
+  "pe_summary": {
+    "panel_box_xywh": {
+      "pe32_with_overlay": {
+        "80x25": [
+          5,
+          5,
+          70,
+          16
+        ],
+        "100x35": [
+          15,
+          10,
+          70,
+          16
+        ]
+      },
+      "pe32_without_overlay": {
+        "80x25": [
+          5,
+          5,
+          70,
+          15
+        ],
+        "100x35": [
+          15,
+          10,
+          70,
+          15
+        ]
+      },
+      "pe32_plus_with_overlay": {
+        "80x25": [
+          5,
+          4,
+          70,
+          17
+        ],
+        "100x35": [
+          15,
+          9,
+          70,
+          17
+        ]
+      },
+      "pe32_plus_without_overlay": {
+        "80x25": [
+          5,
+          5,
+          70,
+          16
+        ],
+        "100x35": [
+          15,
+          10,
+          70,
+          16
+        ]
+      }
+    },
+    "pe32": {
+      "machine_14Ch": "Intel386",
+      "stack_and_heap": "One reserve/commit row each, for example 00100000/00001000 and 00200000/00002000",
+      "rows_compared_to_pe32_plus": "One row fewer"
+    },
+    "overlay_start": {
+      "rule": "End of the last section's stored data, with each stored size rounded up to FileAlignment",
+      "raw_F00h_alignment_200h": "00001200[00000120/288/0,281 Kb]",
+      "raw_E10h_alignment_100h": "00001100[00000220/544/0,531 Kb]"
+    },
+    "objtbl_body_cells_matched": true,
+    "footer_80x25": {
+      "summary_reference_active": [
+        "Help",
+        "Flags",
+        "Edit",
+        "GoHdr",
+        "Entry",
+        "ObjTbl",
+        "OldHdr",
+        "Dir"
+      ],
+      "summary_reference_import_and_export": "Active on coverage images; inactive (37h) on resource-store images, whose import and export directories are zero",
+      "objtbl_reference_active": [
+        "Help",
+        "Flags",
+        "Edit",
+        "Add",
+        "RVA",
+        "Offset",
+        "Clear",
+        "Delete"
+      ],
+      "objtbl_reference_inactive": [
+        "Update",
+        "slot 10"
+      ]
+    },
+    "matched_after_fix": [
+      "panel geometry",
+      "rows",
+      "machine name",
+      "stack and heap rows",
+      "overlay row",
+      "ObjTbl spacing",
+      "Import and Export caption state"
+    ],
+    "remaining": [
+      "HIEW enables summary F2 Flags and F3 Edit and ObjTbl F2 to F8 editing actions; hiewbie shows them inactive because it does not implement them.",
+      "HIEW enables F8 OldHdr for these stubs; hiewbie shows it only for a stub that DOS could load."
+    ],
+    "not_measured": [
+      "Machines 1C4h, AA64h and 200h",
+      "Import with only bound, address-table or delay-load directories"
+    ]
+  },
+  "title_name": {
+    "rule": "A name shows in full up to two cells short of the status. A longer name keeps one cell fewer and ends with a mark.",
+    "field_cells": {
+      "80x25": 17,
+      "100x35": 37
+    },
+    "full_name_up_to": {
+      "80x25": 15,
+      "100x35": 35
+    },
+    "name_lengths_probed": {
+      "80x25": [
+        15,
+        16,
+        17,
+        22,
+        35,
+        36,
+        45
+      ],
+      "100x35": [
+        15,
+        16,
+        17,
+        22,
+        35,
+        36,
+        45
+      ]
+    },
+    "matched_after_fix": null,
+    "after_fix": "Not recaptured against HIEW; the cell regression asserts the measured rule at 80 and 100 columns",
+    "candidate_before_fix": "Hiewbie showed up to 17 or 37 cells and clipped the rest without a mark",
+    "fix": "The title applies the same rule; the native PTY and Windows console replays expect the cut name",
+    "regression": "title_cuts_a_long_name_like_hiew",
+    "frames": "Title cells before the product label matched for names up to 15 cells at 80 columns and 35 at 100, and differed for every longer name at that width"
+  },
+  "console_caret": {
+    "reference_visible_size_percent": 12,
+    "positions": {
+      "hex_view": "hidden",
+      "hex_edit": [
+        13,
+        1
+      ],
+      "decode_edit": [
+        12,
+        1
+      ],
+      "search_hex_field": {
+        "80x25": [
+          13,
+          13
+        ],
+        "100x35": [
+          23,
+          18
+        ]
+      },
+      "goto": [
+        1,
+        1
+      ]
+    },
+    "help": "HIEW hides the caret while the Help alert covers the screen and shows it in the same cell after Escape. Leaving the edit or dialog hides it.",
+    "goto_f1_decision": "Approved on 2026-12-17 as H01-03 in docs/ux-deviations.md",
+    "goto_f1": "HIEW ignores F1 in Goto and keeps the caret at (1,1); hiewbie opens Help and restores (1,1) after Escape.",
+    "candidate_positions_matched": true,
+    "candidate_visibility": "The console reports hiewbie's caret as visible at 25% in every frame because hiewbie hides it with VT sequences. The cell regression asserts visibility instead.",
+    "reference_help_content": "This reference installation has no Help file, so HIEW shows an alert; Help content was not compared."
+  },
+  "frame_counts": {
+    "runs": 124,
+    "reference_frames": 330,
+    "baseline": {
+      "search_body": "20 of 58",
+      "decode_eof_body": "32 of 144",
+      "caret_body_without_help": "26 of 38"
+    },
+    "after_fix": {
+      "search_body": "58 of 58",
+      "decode_eof_body": "144 of 144",
+      "pe_body": "52 of 52",
+      "caret_body_without_help": "34 of 38",
+      "title_name_frames": "12 of 28"
+    },
+    "remaining_caret_frames": "The four Goto frames after F1",
+    "remaining_footer_frames": "Search F3 and F10, PE editing actions, the HIEW Ctrl layer that stays after a scripted Ctrl chord without a separate Ctrl release, and the 100-column layout recorded as BAR-01"
+  },
+  "graphical_observations_missing": "Caret shape, fonts and colors in native terminal applications were not captured.",
+  "distribution_and_raw_capture_in_repository": false,
+  "scope": "This records positions, widths, attribute codes, counts and short decoded values. Raw captures and screen text stay outside the repository."
+}

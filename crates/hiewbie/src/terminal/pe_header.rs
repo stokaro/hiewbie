@@ -11,8 +11,9 @@ use super::escaped_text;
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_with_dimmed_shadow};
 
 // HIEW 8.63 draws the summary as a 70-cell frame in a 74-cell panel with a dimmed shadow.
+// The panel adds a border and a blank row above and below the summary rows.
 const SUMMARY_WIDTH: u16 = 74;
-const SUMMARY_HEIGHT: u16 = 18;
+const SUMMARY_FRAME_ROWS: u16 = 4;
 const LEFT_WIDTH: u16 = 32;
 const RIGHT_WIDTH: u16 = 31;
 const OVERLAY_LABEL_WIDTH: usize = 15;
@@ -29,7 +30,7 @@ pub(super) fn header_address(image: &Executable) -> Option<u64> {
         .map(|field| field.value)
 }
 
-fn summary_rows(image: &Executable, utc: bool) -> [[(&'static str, String); 2]; 14] {
+fn summary_rows(image: &Executable, utc: bool) -> Vec<[(&'static str, String); 2]> {
     let fields = image
         .fields
         .iter()
@@ -52,7 +53,7 @@ fn summary_rows(image: &Executable, utc: bool) -> [[(&'static str, String); 2]; 
         }
     };
     let machine = match value("COFF.Machine") {
-        0x014c => "I386".into(),
+        0x014c => "Intel386".into(),
         0x8664 => "AMD64".into(),
         0x01c0 => "ARM".into(),
         0x01c2 => "THUMB".into(),
@@ -74,12 +75,14 @@ fn summary_rows(image: &Executable, utc: bool) -> [[(&'static str, String); 2]; 
         13 => "EFI ROM".into(),
         subsystem => format!("({subsystem})"),
     };
+    // PE32 shows each reserve and commit pair on one row; PE32+ splits them.
+    let reserve_commit = |reserve, commit| format!("{}/{}", hex(reserve, 8), hex(commit, 8));
     let base_of_data = if image.format == BinaryFormat::Pe32 {
         ("Base of data", hex("Optional.BaseOfData", 8))
     } else {
         ("", String::new())
     };
-    [
+    let mut rows = vec![
         [
             ("Count of sections", decimal("COFF.NumberOfSections")),
             ("Machine", machine),
@@ -161,32 +164,49 @@ fn summary_rows(image: &Executable, utc: bool) -> [[(&'static str, String); 2]; 
             ("Section alignment", hex("Optional.SectionAlignment", 8)),
             ("File alignment", hex("Optional.FileAlignment", 8)),
         ],
-        [
-            ("Stack", pointer("Optional.SizeOfStackReserve")),
-            ("Heap", pointer("Optional.SizeOfHeapReserve")),
-        ],
-        [
-            ("Stack commit", pointer("Optional.SizeOfStackCommit")),
-            ("Heap commit", pointer("Optional.SizeOfHeapCommit")),
-        ],
-        [
-            ("Checksum", hex("Optional.CheckSum", 8)),
-            ("Number of dirs", decimal("Optional.NumberOfRvaAndSizes")),
-        ],
-    ]
+    ];
+    if image.format == BinaryFormat::Pe64 {
+        rows.extend([
+            [
+                ("Stack", pointer("Optional.SizeOfStackReserve")),
+                ("Heap", pointer("Optional.SizeOfHeapReserve")),
+            ],
+            [
+                ("Stack commit", pointer("Optional.SizeOfStackCommit")),
+                ("Heap commit", pointer("Optional.SizeOfHeapCommit")),
+            ],
+        ]);
+    } else {
+        rows.push([
+            (
+                "Stack",
+                reserve_commit("Optional.SizeOfStackReserve", "Optional.SizeOfStackCommit"),
+            ),
+            (
+                "Heap",
+                reserve_commit("Optional.SizeOfHeapReserve", "Optional.SizeOfHeapCommit"),
+            ),
+        ]);
+    }
+    rows.push([
+        ("Checksum", hex("Optional.CheckSum", 8)),
+        ("Number of dirs", decimal("Optional.NumberOfRvaAndSizes")),
+    ]);
+    rows
 }
 
 pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executable, utc: bool) {
     let overlay = overlay_row(image);
+    let rows = summary_rows(image, utc);
+    let row_count = rows.len() as u16;
     let body = dialog_surface_with_dimmed_shadow(
         frame,
         area,
         SUMMARY_WIDTH,
-        SUMMARY_HEIGHT + u16::from(overlay.is_some()),
+        SUMMARY_FRAME_ROWS + row_count + u16::from(overlay.is_some()),
         "",
         PANEL,
     );
-    let rows = summary_rows(image, utc);
     if body.width >= 1 + LEFT_WIDTH + 3 + RIGHT_WIDTH {
         for (index, [(left, left_value), (right, right_value)]) in
             rows.into_iter().take(usize::from(body.height)).enumerate()
@@ -207,11 +227,11 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
             );
         }
         if let Some(overlay) = overlay
-            && body.height > 14
+            && body.height > row_count
         {
             frame.render_widget(
                 Paragraph::new(overlay).style(PANEL),
-                Rect::new(body.x + 1, body.y + 14, body.width - 1, 1),
+                Rect::new(body.x + 1, body.y + row_count, body.width - 1, 1),
             );
         }
     } else {
@@ -237,12 +257,26 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
 }
 
 /// The bytes after the last stored section, as HIEW 8.63 reports them.
+/// HIEW rounds each stored size up to the file alignment first.
 fn overlay_row(image: &Executable) -> Option<String> {
+    let alignment = image
+        .fields
+        .iter()
+        .take_while(|field| !field.name.starts_with("Section["))
+        .find(|field| field.name == "Optional.FileAlignment")
+        .map_or(0, |field| field.value);
     let end = image
         .pe_sections()
         .iter()
         .filter(|section| section.raw_size != 0)
-        .filter_map(|section| section.raw_offset.get().checked_add(section.raw_size))
+        .filter_map(|section| {
+            let size = if alignment > 1 {
+                section.raw_size.checked_next_multiple_of(alignment)?
+            } else {
+                section.raw_size
+            };
+            section.raw_offset.get().checked_add(size)
+        })
         .max()?;
     let file_end = image.slice.offset.get().checked_add(image.slice.len)?;
     let len = file_end.checked_sub(end).filter(|len| *len != 0)?;

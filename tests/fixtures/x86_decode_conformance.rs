@@ -417,8 +417,22 @@ pub fn check_hiew_special_register_moves() -> usize {
             .with_hiew_x86_decode();
         editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
         let rows = editor.code_rows(1).unwrap();
-        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
-        assert_eq!(rows[0].instruction.bytes(), &[0x0f]);
+        // HIEW 8.63 decodes an instruction cut off by the end of the file as
+        // if zero bytes followed it, and the row keeps the stored bytes.
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Decoded);
+        assert_eq!(rows[0].instruction.bytes(), &bytes);
+        assert!(rows[0].instruction.text.contains("cr0"));
+        cases += 1;
+
+        // A cut-off immediate is padding, so no stored byte becomes its value.
+        let bytes = [0x83, 0xc0];
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Decoded);
+        assert_eq!(rows[0].instruction.bytes(), &bytes);
+        assert_eq!(rows[0].instruction.x86_immediate_bytes, 0);
         cases += 1;
 
         for (prefix, branch) in [

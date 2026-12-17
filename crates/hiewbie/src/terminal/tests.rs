@@ -2099,6 +2099,131 @@ fn byte_restore_keys_preserve_other_edits_and_support_undo_redo() {
 }
 
 #[test]
+fn title_cuts_a_long_name_like_hiew() {
+    // HIEW 8.63 at 80x25 and 100x35 (#667): a name shows in full up to two
+    // cells short of the status, and a longer one ends with a mark there.
+    for (width, length, expected) in [
+        (80, 15, "nnnnnnnnnnn.bin  ↓FRO"),
+        (80, 16, "nnnnnnnnnnnn.b►  ↓FRO"),
+        (80, 17, "nnnnnnnnnnnnn.►  ↓FRO"),
+        (80, 30, "nnnnnnnnnnnnnn►  ↓FRO"),
+        (100, 35, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.bin  ↓FRO"),
+        (100, 36, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.b►  ↓FRO"),
+        (100, 45, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn►  ↓FRO"),
+    ] {
+        let name = format!("{}.bin", "n".repeat(length - 4));
+        let document = Document::new(MemorySource::new(vec![0x90; 64]));
+        let mut ui = Ui::new(
+            Editor::new(document, false),
+            Path::new("folder").join(name).into_os_string(),
+        );
+        let title = screen(&mut ui, width, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            title
+                .chars()
+                .skip(5)
+                .collect::<String>()
+                .split_once("FRO")
+                .unwrap()
+                .0,
+            expected.strip_suffix("FRO").unwrap(),
+            "{width} {length}"
+        );
+    }
+}
+
+#[test]
+fn caret_returns_to_its_cell_after_help_in_edit_search_and_goto() {
+    // HIEW 8.63 console reports at 80x25 and 100x35: the caret is hidden in
+    // Hex view and while Help covers the screen, and it returns to the same
+    // cell. Goto ignores F1 in HIEW; hiewbie opens Help there as well.
+    let original = vec![0x90; 1800];
+    for (width, height, search) in [(80, 25, (13, 13)), (100, 35, (23, 18))] {
+        for (opening, caret) in [
+            (&[KeyCode::F(3)][..], (13, 1)),
+            (&[KeyCode::Enter, KeyCode::F(3)], (12, 1)),
+            (&[KeyCode::F(7)], search),
+            (&[KeyCode::F(5)], (1, 1)),
+        ] {
+            let mut ui = ui(&original);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(!terminal.backend().cursor_visible());
+            for &code in opening {
+                key(&mut ui, code);
+            }
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(terminal.backend().cursor_visible(), "{opening:?}");
+            terminal.backend_mut().assert_cursor_position(caret);
+            let before = terminal.backend().buffer().clone();
+            key(&mut ui, KeyCode::F(1));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(!terminal.backend().cursor_visible(), "{opening:?}");
+            key(&mut ui, KeyCode::Esc);
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(terminal.backend().cursor_visible(), "{opening:?}");
+            terminal.backend_mut().assert_cursor_position(caret);
+            assert_eq!(terminal.backend().buffer(), &before);
+            key(&mut ui, KeyCode::Esc);
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(!terminal.backend().cursor_visible(), "{opening:?}");
+            assert_unchanged(&mut ui, &original);
+        }
+    }
+}
+
+#[test]
+fn search_dims_the_document_under_its_shadow_and_grays_inactive_captions() {
+    use ratatui::style::Color;
+
+    // HIEW 8.63 at 80x25 keeps the glyphs under the two-field Search shadow
+    // in color 03h and draws blank and inactive captions in color 37h.
+    let original = vec![0x90; 1800];
+    let mut ui = ui(&original);
+    let view = screen_cells(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(7));
+    let search = screen_cells(&mut ui, 80, 25);
+    let shadow = (4..79)
+        .map(|x| (x, 16))
+        .chain((10..16).flat_map(|y| [(77, y), (78, y)]));
+    for (x, y) in shadow {
+        let (before, after) = (&view[(x, y)], &search[(x, y)]);
+        assert_eq!(after.symbol(), before.symbol(), "({x}, {y})");
+        assert_eq!(after.bg, Color::Black, "({x}, {y})");
+        let dimmed = match before.fg {
+            Color::LightCyan => Color::Cyan,
+            color => color,
+        };
+        assert_eq!(after.fg, dimmed, "({x}, {y})");
+    }
+    assert_eq!(search[(13, 16)].symbol(), "9");
+    assert_eq!(search[(13, 16)].fg, Color::Cyan);
+    assert_eq!(search[(3, 16)].bg, view[(3, 16)].bg);
+    for (slot, color) in [
+        (1, Color::Black),
+        (2, Color::Black),
+        (4, Color::Black),
+        (5, Color::Gray),
+        (6, Color::Gray),
+        (7, Color::Black),
+        (8, Color::Gray),
+        (9, Color::Gray),
+    ] {
+        for x in (slot - 1) * 8 + 2..slot * 8 {
+            assert_eq!(search[(x, 24)].fg, color, "F{slot} at {x}");
+            assert_eq!(search[(x, 24)].bg, Color::Cyan, "F{slot} at {x}");
+        }
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen_cells(&mut ui, 80, 25), view);
+    assert_unchanged(&mut ui, &original);
+}
+
+#[test]
 fn mode_and_search_dialogs_center_on_the_middle_row() {
     let mut ui = ui(b"0123456789");
     let sizes = [(80, 24), (80, 25), (81, 26), (100, 34), (160, 50)];
@@ -6922,7 +7047,8 @@ fn decode_end_places_the_exact_byte_in_the_last_page() {
         (&nops[..180], 80, 25, 0, 0xA5),
         (mixed.as_slice(), 80, 25, 0x6E1, 0x705),
         (interrupt.as_slice(), 80, 25, 0x6DC, 0x706),
-        (padded.as_slice(), 80, 25, 0x6DD, 0x708),
+        // From 6DDh, the final `21 90` decodes as one zero-padded `and`.
+        (padded.as_slice(), 80, 25, 0x6DD, 0x707),
     ] {
         let mut ui = ui(source);
         startup.apply(&mut ui.editor).unwrap();
@@ -8287,10 +8413,11 @@ fn pe32_summary_includes_the_data_base_and_32_bit_values() {
     let mut ui = ui(&fixture);
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Machine                    I386"));
+    assert!(output.contains("Machine                Intel386"));
     assert!(output.contains("Base of data           00002000"));
     assert!(output.contains("Image base              00400000"));
-    assert!(output.contains("Stack                   A0234567"));
+    assert!(output.contains("Stack          A0234567/"));
+    assert!(!output.contains("Stack commit"));
     key(&mut ui, KeyCode::F(6));
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
@@ -9518,6 +9645,120 @@ fn code_uses_encoded_x86_displacements_and_hides_implicit_fld_destination() {
 }
 
 #[test]
+fn code_scrollbar_fills_from_the_top_like_hex() {
+    // HIEW 8.63 filled these Decode scrollbar cells on 1,800 NOPs with 41h
+    // at 2BCh, before and after a Hex search for 41h and at the end.
+    let filled = |ui: &mut Ui<MemorySource>, width, height| {
+        let output = screen(ui, width, height);
+        let lines: Vec<_> = output.lines().collect();
+        let column: String = lines
+            .iter()
+            .filter_map(|line| line.chars().next())
+            .collect();
+        let top: String = lines[1].chars().skip(2).take(8).collect();
+        (top, column.matches('▓').count())
+    };
+    for (width, height, first, found, found_top) in
+        [(80, 25, 2, 9, "00000217"), (100, 35, 7, 16, "000001CC")]
+    {
+        let mut original = vec![0x90; 1800];
+        original[0x2bc] = 0x41;
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(filled(&mut ui, width, height), ("00000000".into(), first));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Tab);
+        key(&mut ui, KeyCode::Tab);
+        type_text(&mut ui, "41");
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x2bc));
+        assert_eq!(filled(&mut ui, width, height), (found_top.into(), found));
+        control(&mut ui, KeyCode::End);
+        assert_eq!(filled(&mut ui, width, height).1, usize::from(height) - 5);
+        assert_unchanged(&mut ui, &original);
+    }
+}
+
+#[test]
+fn code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file() {
+    // Rows observed in HIEW 8.63 at 80x25 after 64 NOPs and each tail.
+    for (tail, x86_16, x86_32) in [
+        (
+            &[0x21, 0x90][..],
+            "2190                           and          [bx][si][0],dx",
+            "2190                           and          [eax][0],edx",
+        ),
+        (
+            &[0x21, 0x90, 0x90],
+            "219090                         and          [bx][si][00090],dx",
+            "219090                         and          [eax][000000090],edx",
+        ),
+        (
+            &[0xcd],
+            "CD                             int          0",
+            "CD                             int          0",
+        ),
+        (
+            &[0xe8, 0x01, 0x00],
+            "E80100                         call         000000044 --X",
+            "E80100                         call         000000046 --X",
+        ),
+        (
+            &[0x0f],
+            "0F                             sldt         [bx][si]",
+            "0F                             sldt         [eax]",
+        ),
+        (
+            &[0x66],
+            "66                             add          [bx][si],al",
+            "66                             add          [eax],al",
+        ),
+        (
+            &[0x83, 0xc0],
+            "83C0                           add          ax,0",
+            "83C0                           add          eax,0",
+        ),
+    ] {
+        let mut original = vec![0x90; 64];
+        original.extend_from_slice(tail);
+        for (mode, expected) in [(DecodeMode::X86_16, x86_16), (DecodeMode::X86_32, x86_32)] {
+            let mut ui = ui(&original);
+            ui.editor
+                .dispatch(Command::SetDecodeMode(Some(mode)))
+                .unwrap();
+            key(&mut ui, KeyCode::Enter);
+            control(&mut ui, KeyCode::End);
+            let output = screen(&mut ui, 80, 25);
+            let rows: Vec<_> = output
+                .lines()
+                .skip(1)
+                .take(23)
+                .map(|line| line.chars().skip(1).collect::<String>())
+                .filter(|line| !line.trim().is_empty())
+                .collect();
+            let last = rows.last().unwrap();
+            assert_eq!(
+                last.trim_end(),
+                format!(" 00000040: {expected}"),
+                "{tail:02X?} {mode:?}"
+            );
+            assert_eq!(
+                rows[rows.len() - 2].trim_end(),
+                " 0000003C: 90909090                       nop"
+            );
+            assert_eq!(
+                ui.editor.cursor(),
+                FileOffset::new(original.len() as u64 - 1)
+            );
+            key(&mut ui, KeyCode::Up);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x3c));
+            assert_unchanged(&mut ui, &original);
+        }
+    }
+}
+
+#[test]
 fn code_matches_the_observed_32_and_64_bit_extension_rows() {
     for row in include_str!("../../../../tests/fixtures/x86-32-64-hiew-8.63.tsv").lines() {
         if row.starts_with('#') {
@@ -10079,7 +10320,8 @@ fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
     key(&mut ui, KeyCode::F(7));
     terminal.draw(|frame| ui.render(frame)).unwrap();
     assert_eq!(slot_color(&terminal, 4), Color::Black);
-    assert_eq!(slot_color(&terminal, 5), Color::DarkGray);
+    // HIEW 8.63 draws the inactive GoLast caption gray on cyan.
+    assert_eq!(slot_color(&terminal, 5), Color::Gray);
     let before = terminal.backend().buffer().clone();
     key(&mut ui, KeyCode::F(5));
     terminal.draw(|frame| ui.render(frame)).unwrap();
