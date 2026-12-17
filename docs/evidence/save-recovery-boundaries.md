@@ -86,7 +86,36 @@ and a Committed record. The second power cut **after** copy and Clear
 preserved the verified output and cleared state. This is distinct from the
 second process interruption **before** Clear above.
 
-These VM results apply to the stated ext4 configuration. APFS, NTFS, UFS,
-ZFS and other Linux filesystem restart results, including the fallback
-reservation interval, remain open under #678. The VM leaves the host
-running and cannot qualify loss of a physical device cache.
+Revision [`8b502cb1`](https://github.com/stokaro/hiewbie/commit/8b502cb13e956519f1d61e682b61055624ac44f7)
+adds XFS, Btrfs and the fallback publication. For each filesystem, a
+container of the `build/linux/Dockerfile` image received a `git archive` of
+that commit and ran
+`bash build/linux/restart.sh /dist/restart --filesystem <fs> --publication exchange --publication fallback`
+with AppArmor unconfined, as the workflow does. The three runs shared one
+x86_64 Docker host with 6 CPUs. Each passed all 13 cases: nine exchange
+boundaries and four fallback boundaries. A case took 21 to 49 seconds, and a
+run including the build 468 to 524 seconds. These are local runs; the
+workflow artifacts of that revision are not recorded here.
+
+The results agree with the
+[measured table](../adr/0001-document-storage.md#restart-qualification) on
+all three filesystems. Every exchange case that reached publication
+exchanged the entries, and every fallback case entered the reservation. The
+cut after an unsynced exchange recovered the original and a Prepared record.
+Before checkpoint publication, ext4 and XFS kept one orphan stage and one
+checkpoint scratch file; Btrfs kept only the checkpoint file, because its
+fsync of that file did not make the stage entry durable. At the fallback cut
+before the link, the original path was empty and the original was in the
+reservation. Recovery found a SourceChanged record, copied the exact staged
+bytes and cleared the record and stage. After the fallback link, recovery
+found the replacement and a Committed record. Clear removed the record, and
+the reservation and the stage name, a second link to the saved file,
+remained after the second power cut.
+
+These VM results apply to the stated configurations. They come from a QEMU
+kill, which loses the guest's memory but not writes already passed to the
+host. They are separate from the process interruptions and injected faults
+above. APFS, NTFS, UFS and ZFS restart results, other Linux filesystems and
+mount options, and a fallback that the filesystem itself forces remain open;
+see [#881](https://github.com/stokaro/hiewbie/issues/881). The VM leaves the host running and cannot qualify
+loss of a physical device cache.
