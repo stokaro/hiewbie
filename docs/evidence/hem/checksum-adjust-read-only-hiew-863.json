@@ -1,0 +1,76 @@
+{
+ "schema_version": 1,
+ "purpose": "CheckSumAdjust 1.33 on a file with the read-only attribute in licensed HIEW 8.63, for the HEM-01 decision",
+ "reproduction": "scripts/hem_hiew_reference.py kit for the checksum-adjust scenario of windows-helper-reference.json, run once as recorded and once with the drive script's readonly extra. drive.ps1 sets the attribute before HIEW starts and clears it after HIEW exits.",
+ "observed": "2026-12-17",
+ "reference": {
+  "product": "HIEW 8.63, registered",
+  "host": "Windows Server 2022, Hyper-V isolated container",
+  "terminal": "ConPTY, 80x25",
+  "privacy": "the HIEW executable, license, screens and their fingerprints are not retained",
+  "note": "HIEW 8.63 has no session like --read-only; the read-only attribute of the input is the closest state"
+ },
+ "modules": {
+  "CheckSumAdjust": {
+   "file": "CheckSumAdjust.hem",
+   "version": "1.33",
+   "sha256": "34ff7652b7904c2986673f7418ef3c4706b3e0eb31933aad05949078592feeed"
+  }
+ },
+ "inputs": {
+  "pe-checksum.exe": {
+   "size": 3584,
+   "sha256": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f"
+  }
+ },
+ "scenarios": [
+  {
+   "name": "checksum-adjust",
+   "read_only_attribute": false,
+   "start_mode": "Code",
+   "actions": [
+    "F5",
+    "0",
+    "Enter",
+    "F11",
+    "Enter",
+    "Home",
+    "Enter"
+   ],
+   "status": "ok",
+   "input_before": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f",
+   "input_after": "cd2a1b1c78352f7da6ab73e836ef5deb8c2aa0401e798e28389f254e17f67a62",
+   "module_message": "File successfully adjusted!   Delta value: FFFF7FED"
+  },
+  {
+   "name": "checksum-adjust-read-only",
+   "read_only_attribute": true,
+   "start_mode": "Code",
+   "actions": [
+    "F5",
+    "0",
+    "Enter",
+    "F11",
+    "Enter",
+    "Home",
+    "Enter"
+   ],
+   "status": "ok",
+   "input_before": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f",
+   "input_after": "cd2a1b1c78352f7da6ab73e836ef5deb8c2aa0401e798e28389f254e17f67a62",
+   "module_message": "File successfully adjusted!   Delta value: FFFF7FED"
+  }
+ ],
+ "candidate": {
+  "revision": "9ce2e048",
+  "host": "macOS arm64, portable helper",
+  "arguments": [
+   "--read-only",
+   "--mode",
+   "code"
+  ],
+  "input_after": "4073593170032c62d3088e9a26c57e2d510e3bd9b96e8ca145698894940ca08f",
+  "dialog": "PE CheckSum Adjuster: Stopped: CheckSumAdjust.hem tried to change a read-only file; the change was refused",
+  "test": "crates/hiewbie/src/terminal/hem_catalog_tests.rs checksum_adjust"
+ }
+}
