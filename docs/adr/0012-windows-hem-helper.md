@@ -310,8 +310,8 @@ there. The package has no signature of its own; the record has the one of its
 | EntropyAnalyzer 1.02 | With a console window, it finds the editor's window and starts its .NET viewer. Windows Forms then refuses a modal form outside an interactive desktop, and Server Core has no TrueType fonts, so the viewer reports "an [un]expected exception in managed code" in a message box. The record lists those exceptions from an ETW trace of the helper. Without a console window, it reports "Could not find Hiew console window handle", its own message for that case |
 | PInvoker 1.00 | With a console window, it finds the editor's window and shows its warning about loading assemblies, owned by that window. A manual run with the warning turned off read a .NET assembly and failed to create its viewer: Server Core has no WebBrowser control |
 
-No interactive Windows desktop was available, so the viewers themselves have not
-been seen working.
+At the time of this record no interactive Windows desktop was available. The
+[desktop qualification](#desktop-qualification) later ran both viewers there.
 
 ### Packaged Windows ARM64 replay
 
@@ -334,6 +334,19 @@ the job. This comparison uses the recorded HIEW outputs on the same inputs.
 It does not establish a licensed HIEW run on ARM64 or desktop module support.
 The [first hosted run at `84373d01`](https://github.com/stokaro/hiewbie/actions/runs/49938749785/job/153940669871) passed all six scenarios on
 Windows build 26200.
+
+### Desktop qualification
+
+The [Windows qualification ledger](../evidence/hem/windows-qualification/README.md)
+records original modules run from F11 on an interactive Windows 10 desktop, in a
+console window of the editor's own, by
+[`hem_desktop_qualification.py`](../../scripts/hem_desktop_qualification.py).
+Each module has a report, a machine-readable result, screenshots and a
+screencast. The checks compare the module's output with values computed from
+generated inputs, check cancellation in the consent dialog and a second run in
+the same session, and check that the input file keeps its bytes. Elevate's run
+denies the Windows UAC prompt. SECTOR ran on a disposable test machine, with
+the owner's approval, as a standard user who cannot read raw drives.
 
 ## Comparison with HIEW 8.63
 
