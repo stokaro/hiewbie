@@ -33,7 +33,7 @@ pub(super) struct AssemblyInput {
 enum Stage {
     Input,
     Choice(Choices),
-    Review(Review),
+    Review(Box<Review>),
 }
 
 pub(super) struct Choices {
@@ -377,14 +377,14 @@ impl<S: ByteSource> Ui<S> {
             AssemblySpan::CurrentInstruction,
             AssemblyPadding::Preserve,
         );
-        input.stage = Stage::Review(Review {
+        input.stage = Stage::Review(Box::new(Review {
             candidate,
             bytes,
             span: input.length,
             padding: AssemblyPadding::Preserve,
             patch,
             first_byte: 0,
-        });
+        }));
     }
 }
 

@@ -668,32 +668,41 @@ fn cpu_catalog_prints_a_note_only_for_a_complete_selected_instruction() {
 
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("x87.bin");
-    let output = directory.path().join("x87.txt");
     let original = [0xdf, 0xc3, 0xdd, 0xc9];
     fs::write(&source, original).unwrap();
     let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), true);
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-    editor
-        .dispatch(Command::SetCpuProfile(Some(CpuProfile::IntelX87)))
+    for (profile, expected) in [
+        (
+            CpuProfile::IntelX87,
+            &b" 00000000: DF C3  ffreep st(3) ; Intel free + pop\r\n 00000002: DD  [partial instruction]\r\n"[..],
+        ),
+        (
+            CpuProfile::AMD_PICKER,
+            b" 00000000: DF C3  db 0xdf, 0xc3 ; AMD reserved x87\r\n 00000002: DD  [partial instruction]\r\n",
+        ),
+    ] {
+        editor
+            .dispatch(Command::SetCpuProfile(Some(profile)))
+            .unwrap();
+        // A new destination each time; an existing file needs confirmation.
+        let output = directory.path().join(format!("{profile}.txt"));
+        let mut operation = BlockExport::begin_with_format(
+            editor.document(),
+            range(0, 3),
+            &output,
+            absolute(0),
+            false,
+            ExportFormat::PrintCode,
+        )
+        .unwrap()
         .unwrap();
-    let mut operation = BlockExport::begin_with_format(
-        editor.document(),
-        range(0, 3),
-        &output,
-        absolute(0),
-        false,
-        ExportFormat::PrintCode,
-    )
-    .unwrap()
-    .unwrap();
-    while !operation.is_staged() {
-        operation.step_with_editor(&mut editor).unwrap();
+        while !operation.is_staged() {
+            operation.step_with_editor(&mut editor).unwrap();
+        }
+        operation.publish(editor.document()).unwrap();
+        assert_eq!(fs::read(&output).unwrap(), expected, "{profile}");
     }
-    operation.publish(editor.document()).unwrap();
-    assert_eq!(
-        fs::read(&output).unwrap(),
-        b" 00000000: DF C3  ffreep st(3) ; Intel free + pop\r\n 00000002: DD  [partial instruction]\r\n"
-    );
     assert_eq!(fs::read(&source).unwrap(), original);
     assert!(!editor.document().is_dirty());
 }

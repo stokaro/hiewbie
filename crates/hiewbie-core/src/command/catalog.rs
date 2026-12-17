@@ -446,10 +446,26 @@ choices!(MarkColor, "mark-color", {
 choices!(ViewMode, "view-mode", {
     "text" => ViewMode::Text, "hex" => ViewMode::Hex, "code" => ViewMode::Code,
 });
-choices!(CpuProfile, "cpu-profile", {
-    "intel-x87" => CpuProfile::IntelX87, "intel-90672" => CpuProfile::Intel90672,
-    "x86-strict" => CpuProfile::X86Strict,
-});
+/// The listed names are the picker profiles. Any other valid AMD signature,
+/// such as `amd-830f10` or `amd-f17-m31-s0`, is accepted as well.
+impl Argument for CpuProfile {
+    const KIND: &'static str = "cpu-profile";
+    const CHOICES: &'static [&'static str] = &[
+        "intel-x87",
+        "intel-90672",
+        "amd-x87",
+        "amd-800f12",
+        "x86-strict",
+    ];
+
+    fn decode(value: &Value) -> Option<Self> {
+        value.as_str()?.parse().ok()
+    }
+
+    fn encode(self) -> Value {
+        Value::String(self.to_string())
+    }
+}
 choices!(ArmRevision, "arm-revision", {
     "armv6" => ArmRevision::V6, "armv6t2" => ArmRevision::V6T2,
 });

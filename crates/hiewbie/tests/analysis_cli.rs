@@ -459,7 +459,7 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
             &path,
             &["--disassemble", "--arch", mode, "--cpu=intel-x87"],
         ));
-        assert!(report.contains("CPU: intel-x87 (catalog v1)"), "{report}");
+        assert!(report.contains("CPU: intel-x87 (catalog v2)"), "{report}");
         assert!(report.contains("DCD1  fcom st(1) ; Intel reserved alias"));
         assert!(report.contains("DFC7  ffreep st(7) ; Intel free + pop"));
         assert!(report.contains("0000000000000006  DF  db 0xdf ; truncated instruction"));
@@ -474,11 +474,32 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
         ));
         assert_eq!(model.contains(" ; real/v86 FDP risk"), mode == "x86-16");
         assert!(!model.contains("ffreep"));
+        for amd in ["amd-x87", "amd-800f12", "amd-f17-m31-s0"] {
+            let report = text(&invoke(
+                &path,
+                &["--disassemble", "--arch", mode, "--cpu", amd],
+            ));
+            assert!(
+                report.contains("DFC7  db 0xdf, 0xc7 ; AMD reserved x87"),
+                "{report}"
+            );
+            assert!(report.contains("DCD1  db 0xdc, 0xd1 ; AMD reserved x87"));
+            assert!(!report.contains("FDP risk") && !report.contains("Intel"));
+        }
+        let rome = text(&invoke(
+            &path,
+            &["--disassemble", "--arch", mode, "--cpu=amd-f17-m31-s0"],
+        ));
+        assert!(rome.contains("CPU: amd-830f10 (catalog v2)"), "{rome}");
     }
     for bad in [
         &["--disassemble", "--cpu=intel-90673"][..],
         &["--disassemble", "--arch=arm", "--cpu=intel-x87"],
+        &["--disassemble", "--arch=arm", "--cpu=amd-x87"],
         &["--disassemble", "--cpu=intel-x87", "--cpu=x86-strict"],
+        &["--disassemble", "--cpu=amd-10800f12"],
+        &["--disassemble", "--cpu=amd-f17-m100-s2"],
+        &["--disassemble", "--cpu=amd-x86"],
     ] {
         assert!(!invoke(&path, bad).status.success());
     }

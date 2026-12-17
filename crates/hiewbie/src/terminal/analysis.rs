@@ -2719,7 +2719,10 @@ impl<S: ByteSource> Ui<S> {
                 let profile = match self.editor.cpu_profile_override() {
                     None => Some(CpuProfile::IntelX87),
                     Some(CpuProfile::IntelX87) => Some(CpuProfile::Intel90672),
-                    Some(CpuProfile::Intel90672) => Some(CpuProfile::X86Strict),
+                    Some(CpuProfile::Intel90672) => Some(CpuProfile::AmdX87),
+                    Some(CpuProfile::AmdX87) => Some(CpuProfile::AMD_PICKER),
+                    // A signature from --cpu or a recording also moves on.
+                    Some(CpuProfile::Amd(_)) => Some(CpuProfile::X86Strict),
                     Some(CpuProfile::X86Strict) => None,
                 };
                 self.analysis_dispatch(Command::SetCpuProfile(profile), "x86 CPU profile updated");

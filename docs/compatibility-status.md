@@ -537,9 +537,11 @@ runtime evidence remain distinct.
 
 ## ISA
 
-[CPU encoding catalog v1](cpu-encodings.md) adds opt-in x86-16/32/64 notes
+[CPU encoding catalog v2](cpu-encodings.md) adds opt-in x86-16/32/64 notes
 under ISA-010. Generated cases cover nine reserved register ranges, the
 conditional ADL001 store diagnostic, unknown recovery and F6 boundaries.
+AMD profiles read all 72 cells as reserved, as AMD's opcode map does, and
+add the conditional AMD-1049 FCMOV note for three Family 17h signatures.
 These static interpretations leave the whole-ISA and reference parity
 requirements open.
 

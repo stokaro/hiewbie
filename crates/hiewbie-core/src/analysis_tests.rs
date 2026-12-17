@@ -264,6 +264,67 @@ fn cpu_catalog_changes_retire_references_and_redecode_edited_bytes() {
 }
 
 #[test]
+fn amd_profiles_retire_searches_and_follow_edited_fcmov_bytes() {
+    use crate::instructions::CpuProfile;
+    let data = vec![0xda, 0xc1, 0xeb, 0x00, 0xc3];
+    let mut editor = raw(data.clone(), DecodeMode::X86_32).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::SetCpuProfile(Some(CpuProfile::AmdX87)))
+        .unwrap();
+    assert!(
+        editor.code_rows(1).unwrap()[0]
+            .instruction
+            .cpu_note
+            .is_none()
+    );
+    editor.dispatch(Command::Goto(FileOffset::new(4))).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.scan_search(64).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(2)))
+    );
+    editor
+        .dispatch(Command::SetCpuProfile(Some(CpuProfile::AMD_PICKER)))
+        .unwrap();
+    assert!(editor.accept_search_result().is_err());
+    assert_eq!(editor.cursor().get(), 4);
+    editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+    let rows = editor.code_rows(2).unwrap();
+    let original = rows[0].instruction.clone();
+    assert_eq!(original.cpu_note.unwrap().entry, "AMD-1049");
+    assert!(original.display_text().ends_with(" ; FCOMI/FCMOV risk"));
+    assert_eq!((rows[1].offset.get(), rows[1].branch_number), (2, Some(1)));
+    editor.dispatch(Command::BeginEdit).unwrap();
+    // FCMOVB becomes FCOMI with the same length and loses the note.
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), &[0xdb, 0xf1])
+        .unwrap();
+    let changed = editor.code_rows(1).unwrap().remove(0).instruction;
+    assert_eq!(changed.bytes(), &[0xdb, 0xf1]);
+    assert!(changed.cpu_note.is_none());
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(editor.code_rows(1).unwrap()[0].instruction, original);
+    assert!(!editor.document().is_dirty());
+    editor
+        .dispatch(Command::SetCpuProfile(Some("amd-830f10".parse().unwrap())))
+        .unwrap();
+    assert!(
+        editor.code_rows(1).unwrap()[0]
+            .instruction
+            .cpu_note
+            .is_none()
+    );
+    let mut bytes = vec![0; data.len()];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, data);
+}
+
+#[test]
 fn hiew_16_branch_navigation_and_aligned_search_share_instruction_boundaries() {
     // HIEW sees C5, F8, then JA at byte 2. The portable decoder reads
     // C5F877 as one VEX instruction and skips the overlapping branch.

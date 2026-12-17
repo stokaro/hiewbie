@@ -10525,6 +10525,32 @@ mod tests {
         );
         assert!(frame.lines[1][1].text.contains(" ; real/v86 FDP risk"));
         assert!(!frame.dirty);
+        for (requested, shown) in [
+            ("amd-x87", "amd-x87"),
+            ("amd-800f12", "amd-800f12"),
+            ("amd-f17-m31-s0", "amd-830f10"),
+        ] {
+            request(
+                &mut session,
+                &format!(
+                    r#"{{"action":"named","id":"analysis.set-cpu-profile","arguments":{{"profile":"{requested}"}}}}"#
+                ),
+            );
+            let frame = session.frame();
+            assert_eq!(frame.profile, format!("x86-16 {shown}"));
+            assert_eq!(frame.analysis.unwrap().cpu_profile.as_deref(), Some(shown));
+            assert!(
+                frame.lines[0][1]
+                    .text
+                    .contains("db 0xdc, 0xd1 ; AMD reserved x87")
+            );
+            assert!(!frame.lines[1][1].text.contains(" ; "));
+        }
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"amd-10800f12"}}"#,
+        );
+        assert_eq!(session.frame().profile, "x86-16 amd-830f10");
         request(
             &mut session,
             r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":null}}"#,
