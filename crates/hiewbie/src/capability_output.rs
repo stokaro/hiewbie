@@ -166,7 +166,7 @@ const NATIVE_DEVICE: Capability<'static> = Capability {
 };
 
 #[cfg(windows)]
-const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie.exe, and --run-hem runs one without a terminal. A 32-bit helper process, hiewbie-hem-host.exe, loads each original x86 DLL and serves its gateway calls. The Windows x64 archive carries the helper.";
+const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie.exe, and --run-hem runs one without a terminal. The Windows x64 and ARM64 archives include hiewbie-hem-host.exe. This 32-bit helper loads each original x86 DLL and serves its gateway calls.";
 
 #[cfg(not(windows))]
 const HEM_SCOPE: &str = "F11 lists the modules in the Hem folder next to hiewbie, and --run-hem runs one without a terminal. The hiewbie-hem-portable-host child interprets each original x86 DLL and serves its gateway calls. Qualified macOS, GNU/Linux, and FreeBSD packages carry the same-target helper next to the editor.";
@@ -178,7 +178,7 @@ const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-25
 const HEM_AUTHORIZATION: &str = "A module runs only after a grant for its SHA-256. Every validated PE32 x86 HEM gets the same generic restricted policy: checked editor operations and safe compiler-runtime shims, without arbitrary file, network, process, device, console, GUI, or dynamic-dependency authority. A qualified digest carries recorded evidence; another artifact runs best effort without a parity or support claim. The child is a failure boundary, not an operating-system sandbox; document edits still wait for review.";
 
 #[cfg(windows)]
-const HEM_COVERAGE: &str = "Tests run the fixture and the public modules that ADR 0012 lists in Hyper-V isolated Windows Server 2022 containers. Modules that need an interactive desktop and Windows ARM64 (#572) are not verified. A run notes the services it asked for that hiewbie does not provide.";
+const HEM_COVERAGE: &str = "The Windows x64 reference covers the modules listed in ADR 0012. The ARM64 package replay covers the ABI fixture, XorBlock 1.00 and PeEntryPointHere 1.05. Modules that need an interactive desktop have separate requirements. A run notes the services it asked for that hiewbie does not provide.";
 
 #[cfg(not(windows))]
 const HEM_QUALIFICATION: &str = "Thirty-seven exact SHA-256-bound artifacts are qualified: PeEntryPointHere 1.05, XorBlock 1.00, SubBlock 1.00, AddBlock 1.00, FileWalker 1.12, mbytes2csrc 1.00, CheckSumAdjust 1.33, LibView 1.01, ElTorito 1.00, 19 dosprog modules, Kiewtai 0.5, SDK Sample1 1.20 and Sample2 1.01, Merces CopyAs 2.00 and Hashes 2.00, SVD CopyAs 1.00, SVD Hashes 1.02, SVD Keyhelp, and Taviso hiewkey. CI compares reached calls; a new safe call does not block the user's run. See docs/evidence/hem/portable-qualified-traces.json.";
@@ -190,6 +190,7 @@ const HEM_COVERAGE: &str = "Thirty-four included public-corpus variants pass on 
 const HEM_EVIDENCE: &[&str] = &[
     "docs/adr/0012-windows-hem-helper.md",
     "docs/evidence/hem/windows-helper-reference.json",
+    "scripts/qualify_windows_hem.py",
     "crates/hiewbie/tests/hem_cli.rs",
     "crates/hiewbie/src/terminal/hem_tests.rs",
 ];
@@ -218,7 +219,7 @@ const HEM_BACKEND: &str = "hiewbie-hem-host";
 const HEM_BACKEND: &str = "hiewbie-hem-portable-host";
 
 #[cfg(windows)]
-const HEM_MISSING: &str = "hiewbie-hem-host.exe is not next to hiewbie.exe, so original HEM DLLs cannot run in this installation. Only the Windows x64 archive carries the helper.";
+const HEM_MISSING: &str = "hiewbie-hem-host.exe is not next to hiewbie.exe. Restore it from the same Windows package to run original HEM DLLs.";
 
 #[cfg(not(windows))]
 const HEM_MISSING: &str = "hiewbie-hem-portable-host is not next to hiewbie, so original HEM DLLs cannot run in this installation. Reinstall the native package for this platform.";
