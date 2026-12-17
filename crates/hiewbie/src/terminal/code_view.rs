@@ -25,6 +25,7 @@ const BRANCH: Style = BYTE_BODY.fg(Color::Yellow);
 struct InstructionLayout {
     wide_address: bool,
     compact: bool,
+    max_labeled_width: Option<usize>,
 }
 
 #[derive(Default)]
@@ -136,7 +137,8 @@ impl<S: ByteSource> Ui<S> {
         let base = self.editor.display_base();
         let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
-        let mapped_names = !editing && !file_offsets && !based && !context.raw;
+        let show_virtual = !editing && !file_offsets && !based;
+        let mapped_names = show_virtual && !context.raw;
         if mapped_names
             && self
                 .editor
@@ -179,18 +181,71 @@ impl<S: ByteSource> Ui<S> {
                 && rows
                     .iter()
                     .any(|row| wide_display_address(base.apply(position(row)))));
-        let layout = InstructionLayout {
-            wide_address: wide,
-            compact: body.width < 63,
-        };
         let wide_row = wide && body.width >= 36;
         let op_column = if wide_row { 21 } else { 12 };
-        let opcode_bytes = if layout.compact {
-            let space = usize::from(body.width).saturating_sub(op_column + 1 + 12);
-            requested_opcode_bytes.min((space / 2).max(1))
+        // One cell between the opcode and mnemonic holds the incoming label.
+        let space = usize::from(body.width).saturating_sub(op_column + 1);
+        let compact = body.width < 63;
+        let mut opcode_bytes = if compact {
+            requested_opcode_bytes.min((space.saturating_sub(12) / 2).max(1))
         } else {
             requested_opcode_bytes
         };
+        let layout = InstructionLayout {
+            wide_address: wide,
+            compact,
+            // Reserve at least the selected byte unless the user hid all bytes.
+            max_labeled_width: (!editing).then_some(space.saturating_sub(2 * opcode_bytes.min(1))),
+        };
+        // Format operands once, including resolved names, before placing bytes.
+        // Share one column across the viewport without changing the user's setting.
+        let mut instructions = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let mapped = row.mapped && show_virtual && (!context.raw || context.base.get() != 0);
+            let import = if import_names && mapped && row.mode.is_some_and(DecodeMode::is_x86) {
+                match row.operand {
+                    Some(
+                        AddressOperand::Memory(address)
+                        | AddressOperand::Indirect { slot: address, .. },
+                    ) => self.editor.code_import_name(address),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let ne_label = if mapped_names && mapped {
+                image
+                    .and_then(|image| row.ne_ordinal_import(image))
+                    .map(|(module, ordinal)| {
+                        self.ne_ordinals.name(module, ordinal).map_or_else(
+                            || format!("{}.{ordinal}", escaped_text(module)),
+                            escaped_text,
+                        )
+                    })
+            } else {
+                None
+            };
+            let operand_label = ne_label
+                .map(OperandLabel::Ne)
+                .or_else(|| import.map(OperandLabel::Pe));
+            let mut instruction = instruction_spans(
+                row,
+                mapped,
+                layout,
+                base,
+                self.code_colors,
+                offsets,
+                operand_label,
+            );
+            if context.mode.is_some_and(DecodeMode::is_x86) && ends_procedure(&row.instruction) {
+                instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
+            }
+            let width = instruction.iter().map(Span::width).sum::<usize>();
+            if !editing && row.branch_label.is_some() {
+                opcode_bytes = opcode_bytes.min(space.saturating_sub(width) / 2);
+            }
+            instructions.push((row, mapped, instruction, width));
+        }
         let mnemonic_column = op_column + 2 * opcode_bytes + 1;
         let block = self
             .editor
@@ -199,14 +254,11 @@ impl<S: ByteSource> Ui<S> {
         let search_match = self.editor.highlighted_search_match();
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
-        for (row_index, row) in rows.iter().enumerate() {
+        for (row_index, (row, mapped, mut instruction, width)) in
+            instructions.into_iter().enumerate()
+        {
             self.mouse_map.add_instruction(row.offset);
             let offset = row.offset.get();
-            let mapped = row.mapped
-                && !editing
-                && !file_offsets
-                && !based
-                && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
             let export = if mapped_names && mapped {
                 image.and_then(|image| image.linear_export_name_at(row.offset))
@@ -304,47 +356,9 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
-            let import = if import_names && mapped && row.mode.is_some_and(DecodeMode::is_x86) {
-                match row.operand {
-                    Some(
-                        AddressOperand::Memory(address)
-                        | AddressOperand::Indirect { slot: address, .. },
-                    ) => self.editor.code_import_name(address),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            let ne_label = if mapped_names && mapped {
-                image
-                    .and_then(|image| row.ne_ordinal_import(image))
-                    .map(|(module, ordinal)| {
-                        self.ne_ordinals.name(module, ordinal).map_or_else(
-                            || format!("{}.{ordinal}", escaped_text(module)),
-                            escaped_text,
-                        )
-                    })
-            } else {
-                None
-            };
-            let operand_label = ne_label
-                .map(OperandLabel::Ne)
-                .or_else(|| import.map(OperandLabel::Pe));
-            let mut instruction = instruction_spans(
-                row,
-                mapped,
-                layout,
-                base,
-                self.code_colors,
-                offsets,
-                operand_label,
-            );
-            if context.mode.is_some_and(DecodeMode::is_x86) && ends_procedure(&row.instruction) {
-                instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
-            }
             // Keep operand labels, immediate comments and navigation ahead of
             // optional CPU notes. Never leave a partial qualification on screen.
-            let mut end = mnemonic_column + instruction.iter().map(Span::width).sum::<usize>();
+            let mut end = mnemonic_column + width;
             if let Some(note) = row.instruction.cpu_note
                 && end + 3 + note.comment.len() <= usize::from(body.width)
             {
@@ -497,7 +511,7 @@ fn instruction_spans(
             spans.push(Span::styled("IT? ", MODIFIED_BYTE));
         }
         spans.push(Span::raw(escaped_text(&instruction.text)));
-        append_branch_indicator(&mut spans, row);
+        append_branch_indicator(&mut spans, row, layout.max_labeled_width);
         return spans;
     }
     let text = instruction.text.as_str();
@@ -798,7 +812,7 @@ fn instruction_spans(
         }
     }
     if !matches!(offsets, CodeOffsets::Edit(_)) {
-        append_branch_indicator(&mut spans, row);
+        append_branch_indicator(&mut spans, row, layout.max_labeled_width);
     }
     spans
 }
@@ -858,7 +872,7 @@ fn import_label(symbol: &Symbol) -> String {
     }
 }
 
-fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
+fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow, width: Option<usize>) {
     if let Some(label) = row.branch_label
         && let Some(address) = row
             .branch_target()
@@ -870,10 +884,45 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
         } else {
             '↓'
         };
-        spans.push(Span::raw(format!(" --{arrow}")));
-        spans.push(Span::styled(label.to_string(), BRANCH));
+        let arrow = Span::raw(format!(" --{arrow}"));
+        let key = Span::styled(label.to_string(), BRANCH);
+        if let Some(width) = width {
+            fit_operand(spans, width.saturating_sub(arrow.width() + key.width()));
+        }
+        spans.extend([arrow, key]);
     } else if row.branch_outside_file {
         spans.push(Span::raw(" --X"));
+    }
+}
+
+// If even a one-byte column cannot fit the operand, mark the cut explicitly
+// and keep the shortcut intact. Never split a wide or combining character.
+fn fit_operand(spans: &mut Vec<Span<'static>>, width: usize) {
+    use unicode_segmentation::UnicodeSegmentation;
+
+    if spans.iter().map(Span::width).sum::<usize>() <= width {
+        return;
+    }
+    let mut remaining = width.saturating_sub(1);
+    for (index, span) in spans.iter_mut().enumerate() {
+        let cells = span.width();
+        if cells <= remaining {
+            remaining -= cells;
+            continue;
+        }
+        let mut end = 0;
+        for grapheme in span.content.graphemes(true) {
+            let cells = Span::raw(grapheme).width();
+            if cells > remaining {
+                break;
+            }
+            remaining -= cells;
+            end += grapheme.len();
+        }
+        span.content.to_mut().truncate(end);
+        spans.truncate(index + 1);
+        spans.push(Span::raw("…"));
+        break;
     }
 }
 

@@ -2575,6 +2575,15 @@ zero to 15 bytes. Short rows stay aligned, and longer instructions show only
 the bytes that fit. The selected file byte, decoded instruction span, and
 branch targets stay in place. The command catalog also provides both controls.
 
+In view mode the requested byte count is an upper limit. Decode can narrow
+the column for the whole viewport to keep a numbered destination visible.
+For example, at 80 columns a 64-bit Mach-O `lea` can show all seven bytes,
+the full operand address and `--↓1` with an eight-byte column. A wider window
+restores the requested width when the rows fit. If you hid the opcode bytes,
+they stay hidden. When even the narrowest column leaves too little room for
+the operand, `…` marks the cut before the arrow and key. The key still follows
+the full address.
+
 F3 opens editing with a 15-byte column where it fits. Ctrl+Left and Ctrl+Right
 leave the edit width in place. On return to view, the previous width applies
 again. The native session retains the setting across views and files.
@@ -3522,9 +3531,10 @@ their reason in the catalog.
 `--run-hem` runs one original HIEW external module (a 32-bit `.hem` DLL) on one
 file without a terminal and prints its report. The editor looks next to itself
 for the platform helper, or uses the path in `HIEWBIE_HEM_HOST`. The Windows
-x64 and ARM64 archives carry the native 32-bit `hiewbie-hem-host.exe`. ARM64
-execution has passed the generated fixture in CI; original public modules on
-ARM64 remain unqualified under [#572](https://github.com/stokaro/hiewbie/issues/572).
+x64 and ARM64 archives carry the 32-bit `hiewbie-hem-host.exe`. The
+[ARM64 package replay](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay)
+checks the generated fixture, XorBlock 1.00 and PeEntryPointHere 1.05 in F11
+and the CLI. Other Windows ARM64 modules have no result from that replay.
 Qualified macOS, GNU/Linux, and FreeBSD packages carry
 `hiewbie-hem-portable-host`, which
 interprets validated PE32 x86 HEM images under one generic restricted policy.

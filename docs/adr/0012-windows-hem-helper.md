@@ -16,8 +16,8 @@ The published HEM modules are 32-bit DLLs. They use the cdecl convention and
 them. No native 32-bit Windows build of hiewbie exists, and
 [build/targets.json](../../build/targets.json) has no such target. Windows x64
 runs 32-bit programs through WOW64, so a small 32-bit program can host the DLL
-next to the 64-bit editor. Windows on ARM64 also runs x86 programs through
-emulation; the helper has not been tested there yet.
+next to the 64-bit editor. Windows on ARM64 runs the same x86 helper through
+Windows emulation alongside a native ARM64 editor.
 
 The helper process has further benefits:
 
@@ -161,10 +161,10 @@ the watch shows that the file did not change.
 The `hiewbie-hem-fixture` crate is an MIT module written for these tests. It
 uses document data, reads and writes, host memory, menus with function keys,
 windows, text and byte input, find with continuation, block marking, address
-conversion, errors and the wait loop. The Windows x64 CI job builds the helper
-and the fixture for i686 and runs `crates/hiewbie/tests/hem_cli.rs` against
+conversion, errors and the wait loop. The Windows x64 and ARM64 CI jobs build the helper
+and the fixture for i686 and run `crates/hiewbie/tests/hem_cli.rs` against
 the release builds and again against debug builds, which check the
-preconditions of the helper's unsafe copies; it also runs the 32-bit unit
+preconditions of the helper's unsafe copies. They also run the 32-bit unit
 tests. A renamed copy of the fixture plays a peer: it answers through its own
 handle, and without `--hem-peer` the request is "not found". The fixture also
 adds, reads, finds and deletes names and comments at file offsets and local
@@ -183,11 +183,14 @@ including a file that was not watched, on every platform.
 The F11 tests in `crates/hiewbie/src/terminal/hem_tests.rs` drive the terminal
 editor with keys. Windows CI runs them with the helper and the fixture: the
 grant, the menu, byte input, the review, the edit as one undo step, and a stop
-followed by a new run. Two more tests run a module the user supplies, named in
-`HIEWBIE_HEM_XORBLOCK` or `HIEWBIE_HEM_PEENTRY` and checked against the hash in
-the reference record. In the reference container, XorBlock 1.00 changed the
-marked 16 bytes with mask FF, and PeEntryPointHere 1.05 changed three header
-bytes of a copy of the helper, both from F11. A renamed copy of the fixture
+followed by a new run. Four tests use `HIEWBIE_HEM_XORBLOCK` and
+`HIEWBIE_HEM_PEENTRY`, checked against the hashes in the reference record.
+The portable macOS arm64 job supplies the modules and sets `HIEWBIE_HEM_PE_INPUT`
+to the generated PE32 from `hem_windows_reference.pe_input()`. XorBlock 1.00
+inverts 16 marked bytes with mask FF. PeEntryPointHere 1.05 changes the entry
+RVA from 1000h to 1100h, changing just byte A9h. The tests check the original
+bytes before review, the staged document, Undo, Redo and both cancel paths.
+A renamed copy of the fixture
 in the `Hem` folder plays a peer that F11 loads on request: refused, once, and
 always allowed. With `HIEWBIE_HEM_CALCLUATOR`, `HIEWBIE_HEM_SCIVIEW` and
 `HIEWBIE_HEM_HIEWLUA`, CalcLuator 1.02 runs from F11 with SciView and HiewLua
@@ -200,8 +203,9 @@ has no color. Closing the review keeps nothing, and F4 in a second run keeps the
 colors, which then show without underline. The fixture's names and colors show,
 stay after closing, are kept by F4, and go with F4 and F3 again.
 
-Public third-party modules may not be redistributed, so they are not in the
-repository or CI. The records are reference runs of hiewbie.
+The repository, packages and retained test artifacts exclude third-party
+modules. The replay jobs fetch public inputs from the authors and check their
+digests. The records are reference runs of hiewbie.
 [Comparison with HIEW 8.63](#comparison-with-hiew-863) replays most of their
 scenarios in licensed HIEW; other statements about what HIEW does with a module
 are inferences from the module, its notes and the HEM SDK. [scripts/hem_windows_reference.py](../../scripts/hem_windows_reference.py)
@@ -308,6 +312,28 @@ there. The package has no signature of its own; the record has the one of its
 
 No interactive Windows desktop was available, so the viewers themselves have not
 been seen working.
+
+### Packaged Windows ARM64 replay
+
+The [ARM64 replay](../../scripts/qualify_windows_hem.py) runs on a separate
+GitHub-hosted Windows ARM64 VM. It checks the guest and processor before
+fetching either module. It verifies the archive checksum, build commit,
+manifest digests and PE machine types for the ARM64 editor and i686 helper.
+The test DLL travels separately. The editor must report HEM as unavailable
+alone and limited after the helper is placed beside it, with no helper override.
+
+The CLI must report the fixture crash and then produce a correct copy on the
+next invocation. For XorBlock and PeEntryPointHere, the replay checks the
+dialog exchanges and the entire output against the x64 helper record and the
+previous licensed [HIEW 8.63 comparison](../evidence/hem/windows-hiew-comparison.json).
+ConPTY drives F11 with real key records. Separate saves after Undo and Redo
+must preserve or change exactly the expected bytes. Denying a grant, canceling
+the mask or declining a new entry point must leave the file untouched. No
+helper may remain after the editor exits. Only the structured results survive
+the job. This comparison uses the recorded HIEW outputs on the same inputs.
+It does not establish a licensed HIEW run on ARM64 or desktop module support.
+The [first hosted run at `84373d01`](https://github.com/stokaro/hiewbie/actions/runs/49938749785/job/153940669871) passed all six scenarios on
+Windows build 26200.
 
 ## Comparison with HIEW 8.63
 
@@ -745,8 +771,8 @@ a stop drops the module's writes, and the next run starts a new helper.
   `hiewbie.exe`; each manifest row names it, and packaging checks its header
   and imports and records its notices. The native ARM64 runner builds and
   executes the helper with the generated HEM fixture through the ARM64 editor.
-  Qualified public modules and same-input licensed-HIEW comparisons on ARM64
-  remain open under [#572](https://github.com/stokaro/hiewbie/issues/572).
+  The [packaged replay](#packaged-windows-arm64-replay) exercises the unchanged
+  XorBlock and PeEntryPointHere binaries under [#572](https://github.com/stokaro/hiewbie/issues/572).
 - F11 loads a Hem2Hem peer only when a module asks for it, and only a file with
   a grant or the user's answer. Loading every granted module as a peer, as HIEW
   loads its folder, would run each one's load code on every run.
