@@ -273,6 +273,104 @@ address map of BNK1 CPU (banked-map.cpu)`. The decision covers the mapped
 addresses of a file that no built-in format claims and these comments and
 messages.
 
+## VIEW-01
+
+**Pending.** Load an HXE plugin with `contributes=format-view@1`, such as
+[`header-fields`](../examples/plugins/header-fields/README.md), open a file
+that its view applies to, and press F8 in Hex at 80×25. HIEW 8.63 has no format
+views from extensions; its F8 shows only its own executable information. The
+candidate opens the plugin's header page in the box that extension results
+already use, 74 cells wide, with the close mark `[x]` above its top right
+corner:
+
+```text
+╔══════════════════════════════ Extensions ══════════════════════════════╗
+║ 00000000 Magic           HDF1                                          ║
+║ 00000004 Version         1                                             ║
+║ 00000005 Flags           00000101                                      ║
+║ 00000006 Load address    8000                                          ║
+║ 00000008 Title           DEMO                                          ║
+║ 00000018 Region          Europe                                        ║
+║ 0000001C Payload length  0020                                          ║
+║ 0000001E Checksum        02D1 correct                                  ║
+║          Flag bits                                                     ║
+║          Checksum                                                      ║
+║                                                                        ║
+║ HDF1 header, version 1                                                 ║
+║ Enter goes to the address | F3 Edit | Esc returns                      ║
+╚════════════════════════════════════════════════════════════════════════╝
+```
+
+Rows with a range start with its file offset; Enter goes there, as in other
+extension views. A row without an offset that the plugin marks with `P`, such
+as *Flag bits*, opens a child page: on it the keys line says `Enter opens the
+page`. The child page replaces the rows in the same box, and Esc returns to
+the page before it with the same row selected; Esc on the header page closes
+the box:
+
+```text
+╔══════════════════════════════ Extensions ══════════════════════════════╗
+║ 00000005 Bit 0     Payload checksum  set                               ║
+║ 00000005 Bit 1     Read-only         clear                             ║
+║ 00000005 Bit 2     Debug build       set                               ║
+║ 00000005 Bits 3-7  Reserved          zero                              ║
+║                                                                        ║
+║ Flags 00000101                                                         ║
+║ Enter goes to the address | Esc returns                                ║
+╚════════════════════════════════════════════════════════════════════════╝
+```
+
+The view applies only where an address map would (MAP-02): to a file that no
+built-in format claims and that matches the plugin's signature, or to any file
+after `analysis.set-format-view` names the plugin. Other files keep F8 as
+before. The browser shows the same rows in its extension panel, a child-page
+row ends with `· opens the page`, and the close button reads **Esc Back** on a
+child page. The decision covers F8 opening the plugin's pages, child-page rows
+and their keys line, and Esc returning to the parent page.
+
+## VIEW-02
+
+**Pending.** In the same state, select *Load address* and press F3. HIEW 8.63
+has no fields from extensions. The candidate labels F3 `Edit` in the function
+bar and in the keys line of a page that has editable fields, in place of
+`Mark`, which these pages do not offer. F3 opens a form, 62 cells wide:
+
+```text
+╔════════════════════════ Extensions ════════════════════════╗
+║ HDF1 header: the new value of a field                      ║
+║ Load address: 2 bytes at 00000006, uint-be                 ║
+║ Now: 8000                                                  ║
+║ New: 8000                                                  ║
+║ Enter a hexadecimal number, or decimal with the suffix t   ║
+║ Enter asks the extension | Esc returns                     ║
+╚════════════════════════════════════════════════════════════╝
+```
+
+The first typed character replaces the value. A choice
+field shows `New: < Europe >` and the hint `Left and Right choose a value,
+4 of 4`. Enter passes the value to the plugin, and its proposal opens the
+review that other extension edits already use:
+
+```text
+╔════════════════════════ Extensions ════════════════════════╗
+║ HDF1 header proposes changes                               ║
+║ 3 bytes in 2 ranges, 00000006-0000001E                     ║
+║ 00000006: 80 00 → 12 34                                    ║
+║ Load address changed; the checksum follows it              ║
+║                                                            ║
+║ F5/F8 decide until unload; Alt+F5/Alt+F8 save the decision ║
+║ Applied bytes stay pending until F9 saves; Ctrl+Z undoes   ║
+╚═Enter applies once | F5 Allow | F8 Deny | Esc discards═════╝
+```
+
+After Enter or F5 the page stays open and shows the new values, with
+`Staged 3 changed bytes; F9 saves, Ctrl+Z undoes` in place of the plugin's
+message. Esc in the review discards the proposal and returns to the page. A
+value that does not fit the field, or one the plugin refuses, shows the
+reason and changes nothing. In the browser, **F3 Edit** opens the same form
+with **Ask the extension**, and the review keeps the page. The decision covers
+the F3 label, the form and the page staying open after a reviewed change.
+
 ## F11 catalog comparisons
 
 These [paired observations](evidence/extension-discovery.md#f11-comparison)

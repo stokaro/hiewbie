@@ -4402,3 +4402,271 @@ fn a_plugin_address_map_drives_goto_entry_branches_and_the_bank_list() {
     );
     assert!(!ui.editor.document().is_dirty());
 }
+
+/// An HDF1 file of the header-fields example: version 1, flags 101b, load
+/// address 8000, title DEMO, region Europe and a 32-byte payload.
+fn hdf1() -> Vec<u8> {
+    let mut bytes = b"HDF1\x01\x05\x80\x00DEMO".to_vec();
+    bytes.resize(24, 0);
+    bytes.extend([3, 0, 0, 0, 32, 0]);
+    let sum = bytes
+        .iter()
+        .fold(0u16, |sum, byte| sum.wrapping_add(u16::from(*byte)));
+    bytes.extend(sum.to_le_bytes());
+    bytes.extend(0..32);
+    bytes
+}
+
+fn header_fields() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/header-fields/header-fields.hxe")
+}
+
+/// The editor with the header-fields example loaded, in Hex.
+fn with_header_fields(bytes: &[u8]) -> Ui<MemorySource> {
+    opened_with_header_fields(ui(bytes))
+}
+
+fn opened_with_header_fields(mut ui: Ui<MemorySource>) -> Ui<MemorySource> {
+    load(&mut ui, &header_fields());
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(
+        catalog.contains("· proposes edits · shows F8 pages"),
+        "{catalog}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui
+}
+
+/// Select the row of the page whose text starts with `start`.
+fn select_row<S: ByteSource>(ui: &mut Ui<S>, start: &str) {
+    key(ui, KeyCode::Home);
+    for _ in 0..16 {
+        if screen_row(ui).starts_with(start) {
+            return;
+        }
+        key(ui, KeyCode::Down);
+    }
+    panic!("no row starts with {start}");
+}
+
+/// The text of the selected view row.
+fn screen_row<S: ByteSource>(ui: &Ui<S>) -> String {
+    let Some(Dialog::Extensions(picker)) = &ui.dialog else {
+        return String::new();
+    };
+    picker.selected_view_row().unwrap_or_default()
+}
+
+#[test]
+fn a_format_view_opens_its_pages_and_reviews_field_edits() {
+    let sample = hdf1();
+    let mut ui = with_header_fields(&sample);
+    key(&mut ui, KeyCode::F(8));
+    assert!(ui.run_pending_extension());
+    let header = screen(&mut ui, 80, 25);
+    for text in [
+        "Version         1",
+        "Flags           00000101",
+        "Region          Europe",
+        "Checksum        02D1 correct",
+        "Flag bits",
+        "HDF1 header, version 1",
+        "3Edit",
+        "8Header",
+    ] {
+        assert!(header.contains(text), "{text}: {header}");
+    }
+    assert!(!header.contains("3Mark"), "{header}");
+
+    // Enter on a child page row opens it; Escape returns to the row.
+    select_row(&mut ui, "Flag bits");
+    assert!(screen(&mut ui, 80, 25).contains("Enter opens the page"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let flags = screen(&mut ui, 80, 25);
+    assert!(flags.contains("Bit 0     Payload checksum  set"), "{flags}");
+    assert!(!flags.contains("3Edit"), "{flags}");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.run_pending_extension());
+    assert_eq!(screen_row(&ui), "Flag bits");
+
+    // F3 asks for the value; the module proposes the field and the checksum.
+    select_row(&mut ui, "Version");
+    key(&mut ui, KeyCode::F(3));
+    let form = screen(&mut ui, 80, 25);
+    assert!(
+        form.contains("Version: 1 byte at 00000004, uint-le"),
+        "{form}"
+    );
+    assert!(form.contains("Now: 01"), "{form}");
+    type_text(&mut ui, "2");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let review = screen(&mut ui, 80, 25);
+    assert!(review.contains("HDF1 header proposes changes"), "{review}");
+    assert!(
+        review.contains("Version changed; the checksum follows it"),
+        "{review}"
+    );
+    assert_unchanged(&mut ui, &sample);
+    // Escape discards, and the page stays.
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Changes discarded"));
+    assert_unchanged(&mut ui, &sample);
+
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "2");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    key(&mut ui, KeyCode::Enter);
+    // The page shows the staged bytes.
+    assert!(ui.run_pending_extension());
+    let staged = screen(&mut ui, 80, 25);
+    assert!(staged.contains("Version         2"), "{staged}");
+    assert!(staged.contains("Checksum        02D2 correct"), "{staged}");
+    assert!(staged.contains("Staged 2 changed bytes"), "{staged}");
+    let mut expected = sample.clone();
+    (expected[4], expected[30]) = (2, 0xd2);
+    assert_eq!(bytes(&mut ui), expected);
+
+    // A choice field cycles its options; a second field joins the edit.
+    select_row(&mut ui, "Region");
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("< Europe >"));
+    key(&mut ui, KeyCode::Left);
+    assert!(screen(&mut ui, 80, 25).contains("< Americas >"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    let allowed = screen(&mut ui, 80, 25);
+    assert!(allowed.contains("Region          Americas"), "{allowed}");
+    assert!(allowed.contains("edits allowed until unload"), "{allowed}");
+    (expected[24], expected[30]) = (2, 0xd1);
+    assert_eq!(bytes(&mut ui), expected);
+
+    // Allowed edits apply at once; a refusal changes nothing.
+    select_row(&mut ui, "Load address");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "1234");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(ui.run_pending_extension());
+    (expected[6], expected[7]) = (0x12, 0x34);
+    let sum = expected[..30]
+        .iter()
+        .fold(0u16, |sum, byte| sum.wrapping_add(u16::from(*byte)));
+    expected[30..32].copy_from_slice(&sum.to_le_bytes());
+    assert_eq!(bytes(&mut ui), expected);
+    select_row(&mut ui, "Version");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "0");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("Version 0 is not valid; nothing changed"));
+    assert_eq!(bytes(&mut ui), expected);
+    // A value that does not fit is refused before the module sees it.
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "100");
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("Version takes at most FF in 1 byte"));
+    key(&mut ui, KeyCode::Esc);
+
+    // Each applied proposal is one undo step.
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    for _ in 0..3 {
+        ui.dispatch(Command::Undo);
+    }
+    assert_eq!(bytes(&mut ui), sample);
+}
+
+#[test]
+fn a_failed_field_call_leaves_the_bytes_and_ends_the_view() {
+    let sample = hdf1();
+    let mut ui = with_header_fields(&sample);
+    key(&mut ui, KeyCode::F(8));
+    assert!(ui.run_pending_extension());
+    select_row(&mut ui, "Version");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "2");
+    key(&mut ui, KeyCode::Enter);
+    let run = ui.take_extension_run().unwrap();
+    ui.finish_extension_run(run, None, None);
+    let stopped = screen(&mut ui, 80, 25);
+    assert!(
+        stopped.contains("Canceled; the view no longer takes keys"),
+        "{stopped}"
+    );
+    assert_unchanged(&mut ui, &sample);
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("The view no longer takes keys"));
+    select_row(&mut ui, "Flag bits");
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    assert_unchanged(&mut ui, &sample);
+
+    // A read-only document cannot take a field.
+    let document = Document::new(MemorySource::new(sample.clone()));
+    let mut read_only =
+        opened_with_header_fields(Ui::new(Editor::new(document, true), "fixture.bin".into()));
+    key(&mut read_only, KeyCode::F(8));
+    assert!(read_only.run_pending_extension());
+    select_row(&mut read_only, "Version");
+    key(&mut read_only, KeyCode::F(3));
+    let refused = screen(&mut read_only, 80, 25);
+    assert!(
+        refused.contains("The field cannot change: the document is open read-only"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_format_view_applies_by_the_rules_of_address_maps() {
+    let own_page = |ui: &Ui<MemorySource>| matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Overview);
+    let named = || Command::SetFormatView("header-fields".parse().unwrap());
+    // Another raw file keeps the editor's page until the user names the view.
+    let mut plain = with_header_fields(b"plain bytes");
+    key(&mut plain, KeyCode::F(8));
+    assert!(own_page(&plain) && !plain.run_pending_extension());
+    key(&mut plain, KeyCode::Esc);
+    plain.dispatch(named());
+    key(&mut plain, KeyCode::F(8));
+    assert!(plain.run_pending_extension());
+    assert!(screen(&mut plain, 80, 25).contains("This file is not an HDF1 file"));
+    key(&mut plain, KeyCode::Esc);
+
+    // An executable keeps its own header unless the user names the view.
+    let mut header = vec![0; 0x200];
+    header[..2].copy_from_slice(b"MZ");
+    (header[4], header[8], header[0x18]) = (1, 4, 0x40);
+    let mut program = with_header_fields(&header);
+    key(&mut program, KeyCode::F(8));
+    assert!(program.editor.executable().is_some());
+    assert!(own_page(&program) && !program.run_pending_extension());
+    key(&mut program, KeyCode::Esc);
+    program.dispatch(named());
+    key(&mut program, KeyCode::F(8));
+    assert!(program.run_pending_extension());
+    // F8 in the view still shows the editor's own page.
+    key(&mut program, KeyCode::F(8));
+    assert!(own_page(&program));
+    key(&mut program, KeyCode::Esc);
+
+    // None turns the view off for an HDF1 file too.
+    let mut off = with_header_fields(&hdf1());
+    off.dispatch(Command::SetFormatView(
+        hiewbie_core::format_view::ViewChoice::Off,
+    ));
+    key(&mut off, KeyCode::F(8));
+    assert!(own_page(&off) && !off.run_pending_extension());
+
+    // Without the plugin, F8 is the editor's own page.
+    let mut absent = ui(&hdf1());
+    absent.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut absent, KeyCode::F(8));
+    assert!(own_page(&absent) && !absent.run_pending_extension());
+}

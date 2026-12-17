@@ -23,6 +23,7 @@ mod document;
 pub mod encoding;
 mod error;
 pub mod extensions;
+pub mod format_view;
 pub mod formats;
 pub mod instructions;
 mod jump_table;

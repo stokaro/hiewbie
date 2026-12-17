@@ -4,6 +4,7 @@ use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 
 mod address_map;
 mod decoder;
+mod format_view;
 mod probe;
 
 const INPUT: i32 = 32768;
@@ -92,6 +93,8 @@ struct Guest {
     decode: Option<Vec<u8>>,
     /// The body of `hiewbie_map(length)`, when exported.
     map: Option<Vec<u8>>,
+    /// The body of `hiewbie_page(length, page)`, when exported.
+    page: Option<Vec<u8>>,
     manifest_contributions: hiewbie_core::extensions::Contributions,
     manifest_formats: Vec<hiewbie_core::extensions::Signature>,
 }
@@ -132,6 +135,7 @@ impl Guest {
             update: None,
             decode: None,
             map: None,
+            page: None,
             manifest_contributions: hiewbie_core::extensions::Contributions::default(),
             manifest_formats: Vec::new(),
         }
@@ -187,8 +191,8 @@ impl Guest {
         // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
         // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> (),
         // (i32, i64, i32, i32) -> i32, (i32) -> i64,
-        // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32.
-        let mut types = vec![13, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32, (i64, i32) -> i32.
+        let mut types = vec![14, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
@@ -198,6 +202,7 @@ impl Guest {
         types.extend([0x60, 1, 0x7f, 1, 0x7e]);
         types.extend([0x60, 5, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 1, 0x7e, 1, 0x7f]);
+        types.extend([0x60, 2, 0x7e, 0x7f, 1, 0x7f]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -229,6 +234,10 @@ impl Guest {
         if self.map.is_some() {
             functions.push(12);
         }
+        let page = base + functions.len() as u8;
+        if self.page.is_some() {
+            functions.push(13);
+        }
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);
         section(3, &declared, &mut module);
@@ -258,7 +267,8 @@ impl Guest {
             5 + u8::from(self.event.is_some())
                 + u8::from(self.update.is_some())
                 + u8::from(self.decode.is_some())
-                + u8::from(self.map.is_some()),
+                + u8::from(self.map.is_some())
+                + u8::from(self.page.is_some()),
         ];
         name("memory", &mut exports);
         exports.extend([2, 0]);
@@ -289,6 +299,10 @@ impl Guest {
         if self.map.is_some() {
             name("hiewbie_map", &mut exports);
             exports.extend([0, map]);
+        }
+        if self.page.is_some() {
+            name("hiewbie_page", &mut exports);
+            exports.extend([0, page]);
         }
         section(7, &exports, &mut module);
         if self.start {
@@ -322,6 +336,9 @@ impl Guest {
         }
         if let Some(map) = &self.map {
             bodies.push((0, map.clone()));
+        }
+        if let Some(page) = &self.page {
+            bodies.push((0, page.clone()));
         }
         let mut code = vec![bodies.len() as u8];
         for (locals, mut instructions) in bodies {

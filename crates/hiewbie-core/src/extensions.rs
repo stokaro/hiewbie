@@ -19,7 +19,7 @@ use crate::instructions::{
 use crate::patch::hex;
 use crate::{
     BookmarkCommand, ByteSource, Command, Document, DocumentRevision, Error, FileNavigation,
-    FileOffset, LiteralReplacement, ViewControl, ViewMode,
+    FileOffset, LiteralReplacement, MAX_EDIT_BYTES, ViewControl, ViewMode,
 };
 
 pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision, SavedProgram};
@@ -578,6 +578,8 @@ pub enum ContributionPoint {
     Decoder,
     /// Addresses, banks and vectors: `contributes=address-map@1`.
     AddressMap,
+    /// F8 pages with editable fields: `contributes=format-view@1`.
+    FormatView,
 }
 
 impl ContributionPoint {
@@ -586,6 +588,7 @@ impl ContributionPoint {
         match self {
             Self::Decoder => "decoder",
             Self::AddressMap => "address-map",
+            Self::FormatView => "format-view",
         }
     }
 
@@ -593,14 +596,14 @@ impl ContributionPoint {
     #[must_use]
     pub const fn versions(self) -> &'static [u16] {
         match self {
-            Self::Decoder | Self::AddressMap => &[1],
+            Self::Decoder | Self::AddressMap | Self::FormatView => &[1],
         }
     }
 }
 
 /// Points that ADR 0015 proposes and that a later version of the host
 /// implements. A manifest that names one fails to load with its own message.
-const PROPOSED_POINTS: [&str; 2] = ["format-view", "pixels"];
+const PROPOSED_POINTS: [&str; 1] = ["pixels"];
 
 /// One `contributes=<point>@<version>` line.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1245,6 +1248,20 @@ impl AnalysisManifest {
             .collect()
     }
 
+    /// The F8 view of `contributes=format-view@1`, named by the plugin id,
+    /// with the plugin's `format=` signatures.
+    #[must_use]
+    pub fn format_view(&self) -> Option<crate::format_view::ContributedFormatView> {
+        if !self.contributions.declares(ContributionPoint::FormatView) {
+            return None;
+        }
+        Some(crate::format_view::ContributedFormatView {
+            plugin: ContributedName::plugin_id(&self.id)?,
+            title: self.name.clone(),
+            signatures: self.formats.clone(),
+        })
+    }
+
     /// What a run does besides analyzing, for the catalog: ` · ` and a list,
     /// or nothing.
     #[must_use]
@@ -1252,7 +1269,11 @@ impl AnalysisManifest {
         let traits: Vec<&str> = [
             (!self.contributions.decoders.is_empty(), "decodes code"),
             (self.contributions.address_space.is_some(), "maps addresses"),
-            (!self.formats.is_empty(), "opens with F8"),
+            (self.format_view().is_some(), "shows F8 pages"),
+            (
+                !self.formats.is_empty() && self.format_view().is_none(),
+                "opens with F8",
+            ),
             (self.names, "reads names"),
             (self.image, "reads sections"),
             (self.view, "fits the window"),
@@ -1742,6 +1763,12 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             "contributes=address-map@1 needs input=document: the map reads the document",
         ));
     }
+    let format_view = contributions.declares(ContributionPoint::FormatView);
+    if format_view && input != Input::Document {
+        return Err(manifest_error(
+            "contributes=format-view@1 needs input=document: the pages read the document",
+        ));
+    }
     let mut reads = |kind| {
         let present = line.and_then(|line| line.strip_prefix("reads=")) == Some(kind);
         if present {
@@ -1854,6 +1881,11 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     }
     let mut actions = Vec::<Action>::new();
     while let Some(action) = line.and_then(|line| line.strip_prefix("key=")) {
+        if format_view {
+            return Err(manifest_error(
+                "a format view takes no key= lines: its pages use Enter, F3 and Esc",
+            ));
+        }
         line = lines.next();
         let action = Action::parse(action)
             .filter(|action| actions.iter().all(|other| other.key != action.key))
@@ -2026,9 +2058,16 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     let asks = !origins.is_empty() || !programs.is_empty();
     let edits = match line {
         None => None,
-        Some("capability=edit") if input == Input::Document => {
+        // The fields of a format view propose their edits in an event of
+        // their own, not through a copy of the input.
+        Some("capability=edit") if input == Input::Document && !format_view => {
             return Err(manifest_error(
-                "capability=edit needs input=block or input=window",
+                "capability=edit needs input=block or input=window, or contributes=format-view@1",
+            ));
+        }
+        Some("capability=resize") if format_view => {
+            return Err(manifest_error(
+                "a format view proposes same-length edits: use capability=edit",
             ));
         }
         Some("capability=edit" | "capability=resize") if output.is_some() => {
@@ -2056,7 +2095,9 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         ));
     }
     // The header command only shows a file, at once and without a question.
-    if !formats.is_empty() && (edits.is_some() || !arguments.is_empty() || asks) {
+    // A format view asks only when the user edits one of its fields.
+    let opening_edits = edits.is_some() && !format_view;
+    if (!formats.is_empty() || format_view) && (opening_edits || !arguments.is_empty() || asks) {
         return Err(manifest_error(
             "a module that opens a format cannot ask for values or do what the user decides about",
         ));
@@ -2132,6 +2173,7 @@ fn parse_contributions<'a>(
         let point = match point {
             "decoder" => ContributionPoint::Decoder,
             "address-map" => ContributionPoint::AddressMap,
+            "format-view" => ContributionPoint::FormatView,
             point if PROPOSED_POINTS.contains(&point) => {
                 return Err(manifest_error(&format!(
                     "{named}: this version of hiewbie does not implement the {point} point yet"
@@ -2139,7 +2181,7 @@ fn parse_contributions<'a>(
             }
             _ => {
                 return Err(manifest_error(&format!(
-                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1 and address-map@1"
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@1 and format-view@1"
                 )));
             }
         };
@@ -2336,6 +2378,9 @@ pub enum Edited {
     /// Ranges and the bytes to put there, relative to the start of the input,
     /// in order and apart.
     Ranges(Vec<LiteralReplacement>),
+    /// Bytes to put over the document at these offsets, as many as they
+    /// replace, in order and apart: what a field of a format view proposes.
+    Fields(Vec<(FileOffset, Vec<u8>)>),
 }
 
 /// A change an extension proposes, bound to the document revision it read.
@@ -2384,6 +2429,12 @@ impl ProposedEdit {
                 }
                 Self::replacing(document, base, ranges)?
             }
+            Edited::Fields(patches) => {
+                if !revision.matches(document) {
+                    return Err(changed_document());
+                }
+                Self::patching(document, &patches)?
+            }
         };
         Ok(change.map(|change| Self { revision, change }))
     }
@@ -2409,6 +2460,41 @@ impl ProposedEdit {
             edited,
             span: (first, last + 1),
         }))
+    }
+
+    /// The smallest overwrite that covers same-length patches, with the
+    /// document's own bytes between them.
+    fn patching<S: ByteSource>(
+        document: &mut Document<S>,
+        patches: &[(FileOffset, Vec<u8>)],
+    ) -> Result<Option<Change>, Error> {
+        let invalid = |reason: &str| Err(Error::Analysis(format!("The proposal {reason}")));
+        let (Some((first, _)), Some((last, last_bytes))) = (patches.first(), patches.last()) else {
+            return Ok(None);
+        };
+        let mut end = first.get();
+        for (offset, bytes) in patches {
+            if bytes.is_empty() || offset.get() < end {
+                return invalid("has an empty range or ranges out of order");
+            }
+            end = offset.get().saturating_add(bytes.len() as u64);
+        }
+        let span = last
+            .get()
+            .checked_add(last_bytes.len() as u64)
+            .map(|end| end - first.get())
+            .filter(|span| *span <= MAX_EDIT_BYTES as u64)
+            .and_then(|span| usize::try_from(span).ok());
+        let Some(span) = span else {
+            return invalid("spans more than 64 KiB");
+        };
+        let original = read_exact(document, *first, span)?;
+        let mut edited = original.clone();
+        for (offset, bytes) in patches {
+            let at = (offset.get() - first.get()) as usize;
+            edited[at..at + bytes.len()].copy_from_slice(bytes);
+        }
+        Self::overwriting(*first, original, edited)
     }
 
     fn replacing<S: ByteSource>(
@@ -2894,15 +2980,20 @@ impl Catalog {
             .unwrap_or(key)
     }
 
-    /// The first module whose manifest has a signature that matches.
+    /// The first module whose manifest has a signature that matches. A
+    /// module with a format view is not one: F8 opens its pages by the rules
+    /// of [`crate::format_view::ViewChoice`].
     pub fn format_reader<S: ByteSource>(&self, document: &mut Document<S>) -> Option<usize> {
         self.local
             .iter()
             .position(|entry| match entry {
-                Descriptor::Analysis(manifest) => manifest
-                    .formats
-                    .iter()
-                    .any(|signature| signature.matches(document)),
+                Descriptor::Analysis(manifest) => {
+                    manifest.format_view().is_none()
+                        && manifest
+                            .formats
+                            .iter()
+                            .any(|signature| signature.matches(document))
+                }
                 Descriptor::Operation(_) | Descriptor::Keys(_) => false,
             })
             .map(|index| BUNDLED.len() + index)
@@ -3373,6 +3464,57 @@ mod tests {
     }
 
     #[test]
+    fn a_format_view_reads_the_document_and_may_edit_its_fields() {
+        let manifest = document_plugin(
+            "format=0:48444631\n\
+             contributes=format-view@1\n\
+             capability=edit\n",
+        )
+        .unwrap();
+        assert_eq!(manifest.edits, Some(EditCapability::Overwrite));
+        let view = manifest.format_view().unwrap();
+        assert_eq!(view.plugin.as_str(), "int3-runs");
+        assert_eq!(view.title, "Int3 padding runs");
+        assert_eq!(view.signatures, manifest.formats);
+        assert!(manifest.traits().contains("shows F8 pages"));
+        assert!(!manifest.traits().contains("opens with F8"));
+        // Without signatures the view opens only when the user names it.
+        let named = document_plugin("contributes=format-view@1\n").unwrap();
+        assert!(named.format_view().unwrap().signatures.is_empty());
+        assert!(parsed("").unwrap().format_view().is_none());
+        for (lines, expected) in [
+            (
+                "format=0:48444631\ncontributes=format-view@1\ncapability=resize\n",
+                "a format view proposes same-length edits: use capability=edit",
+            ),
+            // Without the point a format reader still cannot edit, and a
+            // document module cannot use capability=edit.
+            (
+                "format=0:48444631\ncapability=edit\n",
+                "capability=edit needs input=block or input=window, or contributes=format-view@1",
+            ),
+            // F8 opens the pages at once, without a form.
+            (
+                "contributes=format-view@1\nargument=a:text:A:\n",
+                "a module that opens a format cannot ask for values",
+            ),
+            // The pages have their own keys.
+            (
+                "contributes=format-view@1\nkey=F5:Again:Ask again\n",
+                "a format view takes no key= lines: its pages use Enter, F3 and Esc",
+            ),
+        ] {
+            let error = document_plugin(lines).unwrap_err();
+            assert!(error.contains(expected), "{lines:?}: {error}");
+        }
+        let error = parsed("contributes=format-view@1\n").unwrap_err();
+        assert!(
+            error.contains("contributes=format-view@1 needs input=document"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn contribution_lines_are_checked_and_errors_name_the_line() {
         let decoder = "decoder=chip8:CHIP-8:2:2:12\n";
         for (lines, expected) in [
@@ -3393,7 +3535,10 @@ mod tests {
                 "contributes=pixels@1\n",
                 "contributes=pixels@1: this version of hiewbie does not implement the pixels point yet",
             ),
-            ("contributes=format-view@1\n", "the format-view point yet"),
+            (
+                "contributes=format-view@2\n",
+                "contributes=format-view@2: this version of hiewbie implements format-view@1",
+            ),
             (
                 "contributes=address-map@2\n",
                 "contributes=address-map@2: this version of hiewbie implements address-map@1",

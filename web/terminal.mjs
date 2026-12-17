@@ -605,6 +605,10 @@ let hemPanel = null;
 let extensionViewColumn = 0;
 // The row that had the focus last, for a key or a button of the view.
 let extensionViewRow = 0;
+// The rows of a format view that opened the child pages shown, so that Escape
+// returns to the row it left.
+const extensionPageRows = [];
+let extensionReturnRow = null;
 // What the module was told last, so that one size is sent once.
 let extensionViewSize = "";
 let extensionOutputUrl;
@@ -3198,7 +3202,14 @@ function renderLogical(data) {
 
 // Show the header of the file: the view of an extension that names its format,
 // or the executable inspection.
-function showHeader() {
+// The pages of an extension's format view come first (ADR 0015); when the view
+// the user named cannot open, the status says why and the inspection opens.
+async function showHeader() {
+    if (frame?.format_view && !operationBusy() && !frame.editing) {
+        const next = await send("extension_format_view");
+        if (next?.request_failed) showAnalysis();
+        return;
+    }
     const reader = frame?.extensions[frame.format_reader ?? -1];
     if (!reader || operationBusy() || frame.editing) showAnalysis();
     else runExtension(reader, frame.format_reader);
@@ -4199,6 +4210,53 @@ function askExtensionValue(data, { key, label, description, asks }, index) {
     };
 }
 
+// Opens over the page of a format view, so Cancel returns there. The worker
+// checks the value; the module answers with a proposal to review.
+function askExtensionField(data, field) {
+    const note = extensionNote();
+    const lines = [`${field.name}: ${field.length} byte${field.length === 1 ? "" : "s"} at ${field.offset}, ${field.kind}`,
+        `Now: ${field.value}`].map((text) => {
+        const line = document.createElement("p");
+        line.textContent = text;
+        return line;
+    });
+    let entry;
+    if (field.options.length) {
+        const wrapper = document.createElement("label");
+        const choice = document.createElement("select");
+        choice.replaceChildren(...field.options.map((label) => new Option(label, label)));
+        if (field.options.includes(field.value)) choice.value = field.value;
+        wrapper.append("New", choice);
+        entry = { wrapper, field: choice };
+    } else {
+        entry = input("New", field.value);
+        entry.field.maxLength = 256;
+        entry.field.placeholder = field.hint;
+        entry.field.title = `Enter ${field.hint}`;
+        bindDataOnlyPaste(entry.field, note);
+    }
+    const pass = button("Ask the extension", null, "submit");
+    openPanel(`${data.name}: the new value of a field`, [...lines, entry.wrapper, note, pass,
+        button("Cancel", closePanel)]);
+    entry.field.focus();
+    entry.field.select?.();
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (pass.disabled) return;
+        pass.disabled = true;
+        const next = await send("extension_field", { ticket: data.ticket, index: field.row, value: entry.field.value });
+        // The answer of the module can be there before this one.
+        if (!dialogForm.contains(pass)) return;
+        if (next && !next.request_failed) {
+            closePanel();
+            return;
+        }
+        note.textContent = next?.status ?? "The extension did not get the value.";
+        note.hidden = false;
+        pass.disabled = false;
+    };
+}
+
 // Opens over the catalog, so Cancel returns there. The worker checks the text.
 function showExtensionArguments(extension, index, commandId = null) {
     const note = extensionNote();
@@ -4371,6 +4429,12 @@ function closeExtensionResults() {
         cancelOperation();
         return;
     }
+    // A child page of a format view goes back to the page that opened it.
+    if (extensionResultsPanel?.back) {
+        extensionReturnRow = extensionPageRows.pop() ?? 0;
+        send("extension_page_back", { ticket: extensionResultsPanel.ticket });
+        return;
+    }
     releaseExtensionOutput();
     extensionResultsPanel = null;
     send("extension_results_close");
@@ -4391,8 +4455,10 @@ function renderExtensionResults(data) {
     const shown = {
         ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive,
         kept: data.kept, markAvailable: data.mark_available, keepAvailable: data.keep_available,
-        live: data.live, earlier: data.earlier,
+        live: data.live, earlier: data.earlier, back: Boolean(data.page?.back),
     };
+    // A child page of a format view has its title after the name.
+    const title = `Extensions · ${data.name}${data.page?.title ? ` · ${data.page.title}` : ""}`;
     const problem = [];
     if (data.problem) {
         problem.push(document.createElement("p"));
@@ -4403,12 +4469,15 @@ function renderExtensionResults(data) {
     if (extensionResultsPanel && ((frame?.extension_run && !data.live)
         || Object.entries(shown).every(([name, value]) => extensionResultsPanel[name] === value))) return;
     const opened = !extensionResultsPanel;
-    if (opened) extensionViewColumn = extensionViewRow = 0;
+    if (opened) {
+        extensionViewColumn = extensionViewRow = 0;
+        extensionPageRows.length = 0;
+    }
     // The question of a function key can still cover the view it is about.
     else while (panelStack.length) closePanel();
     const previous = extensionResultsPanel && dialogForm.querySelector(".extension-view");
     const position = previous && {
-        row: [...previous.children].indexOf(document.activeElement),
+        row: extensionReturnRow ?? [...previous.children].indexOf(document.activeElement),
         // New rows of a running analysis come into view, unless the user
         // scrolled away from the end.
         scrollTop: data.live && previous.scrollTop + previous.clientHeight >= previous.scrollHeight - 1
@@ -4416,6 +4485,7 @@ function renderExtensionResults(data) {
         scrollLeft: previous.scrollLeft,
         action: document.activeElement?.dataset.extensionKey,
     };
+    extensionReturnRow = null;
     if (extensionResultsPanel) {
         // Replace the review with the findings instead of stacking them.
         panelStack.length = 0;
@@ -4447,7 +4517,7 @@ function renderExtensionResults(data) {
         const never = button("Never",
             () => send("extension_discard", { ticket: data.ticket, session: true, save: true }));
         never.title = "Discard, and save the decision to discard this module's proposals";
-        openPanel(`Extensions · ${data.name}`, [...lines, summary, ...problem, note,
+        openPanel(title, [...lines, summary, ...problem, note,
             button("Apply", () => send("extension_apply", { ticket: data.ticket })),
             allow, deny, always, never, button("Esc Discard", discardExtensionProposal)]);
         return;
@@ -4546,8 +4616,19 @@ function renderExtensionResults(data) {
             });
             return entry;
         };
+        const links = new Set(data.page?.links ?? []);
         for (const [index, row] of data.view.entries()) {
-            if (row.parts) {
+            if (links.has(index)) {
+                // A row of a format view that opens a child page.
+                const entry = fill(button("", async () => {
+                    const next = await send("extension_page", { ticket: data.ticket, index });
+                    if (next && !next.request_failed) extensionPageRows.push(index);
+                }), row);
+                const opens = document.createElement("small");
+                opens.textContent = " · opens the page";
+                entry.append(opens);
+                list.append(entry);
+            } else if (row.parts) {
                 const entry = partRow(index, row);
                 entry.disabled = data.live;
                 list.append(entry);
@@ -4608,8 +4689,20 @@ function renderExtensionResults(data) {
         entry.dataset.extensionKey = key;
         return entry;
     });
+    // F3 changes the field of the selected row of a format view page.
+    const fields = data.page?.fields ?? [];
+    if (fields.length) {
+        const edit = button("F3 Edit", () => {
+            const field = fields.find(({ row }) => row === extensionViewRow);
+            if (field) askExtensionField(data, field);
+            else status.textContent = "This row has no field";
+        });
+        edit.title = "Enter a new value for the field of the selected row; the change is reviewed";
+        edit.dataset.extensionKey = "F3";
+        actions.push(edit);
+    }
     const findingActions = [];
-    if (data.mark_available) {
+    if (data.mark_available && !fields.length) {
         const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
             () => send("extension_mark", { ticket: data.ticket }));
         mark.title = data.marked
@@ -4640,7 +4733,7 @@ function renderExtensionResults(data) {
     }
     if (data.live) {
         // The run owns the session. Escape stops it and keeps these rows.
-        openPanel(`Extensions · ${data.name}`, [summary, ...view, ...rows, button("Esc Stop", closeExtensionResults)]);
+        openPanel(title, [summary, ...view, ...rows, button("Esc Stop", closeExtensionResults)]);
         if (view.length) view[0].scrollTo(position?.scrollLeft ?? 0, position?.scrollTop ?? Number.MAX_SAFE_INTEGER);
         return;
     }
@@ -4650,9 +4743,9 @@ function renderExtensionResults(data) {
         header[0].title = "Show the editor's own page for this file";
     }
     const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
-    openPanel(`Extensions · ${data.name}`,
+    openPanel(title,
         [summary, ...problem, ...view, ...actions, ...rows, ...save, ...findingActions, ...header, ...help,
-            button("Esc", closeExtensionResults)]);
+            button(data.page?.back ? "Esc Back" : "Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {

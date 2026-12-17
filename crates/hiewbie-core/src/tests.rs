@@ -3934,6 +3934,185 @@ fn a_confirmed_extension_edit_stages_one_undoable_overwrite() {
 }
 
 #[test]
+fn a_field_proposal_overwrites_its_ranges_in_one_undo_step() {
+    let mut editor = Editor::new(memory(&[0x11; 32]), false);
+    let revision = editor.document().revision().unwrap();
+    let propose = |editor: &mut Editor<MemorySource>, revision, patches: Vec<(u64, &[u8])>| {
+        let patches = patches
+            .into_iter()
+            .map(|(at, bytes)| (offset(at), bytes.to_vec()))
+            .collect();
+        ProposedEdit::new(
+            editor.document_mut(),
+            offset(0),
+            revision,
+            Vec::new(),
+            Edited::Fields(patches),
+        )
+    };
+    // A field and a checksum far from it, with an unchanged byte between.
+    let edit = propose(
+        &mut editor,
+        revision.clone(),
+        vec![(4, &[0x22, 0x11]), (30, &[0x33, 0x44])],
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(edit.changed_bytes(), 3);
+    assert_eq!(edit.ranges(), 2);
+    assert_eq!(edit.summary(), "3 bytes in 2 ranges, 00000004-0000001F");
+    assert_eq!(edit.movement(), None);
+    editor.apply_extension_edit(&edit).unwrap();
+    let bytes = logical(editor.document_mut());
+    assert_eq!(&bytes[3..6], &[0x11, 0x22, 0x11]);
+    assert_eq!(&bytes[30..], &[0x33, 0x44]);
+    assert!(!editor.document().is_byte_modified(offset(5)));
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(editor.document_mut()), [0x11; 32]);
+    editor.dispatch(Command::DiscardEdit).unwrap();
+
+    let revision = editor.document().revision().unwrap();
+    // The same bytes propose nothing.
+    assert!(
+        propose(&mut editor, revision.clone(), vec![(0, &[0x11])])
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        propose(&mut editor, revision.clone(), Vec::new())
+            .unwrap()
+            .is_none()
+    );
+    for patches in [
+        vec![(4, &[1u8, 2][..]), (5, &[3][..])],
+        vec![(8, &[1][..]), (4, &[2][..])],
+        vec![(4, &[][..])],
+        vec![(31, &[1, 2][..])],
+    ] {
+        assert!(propose(&mut editor, revision.clone(), patches).is_err());
+    }
+    let mut large = Editor::new(memory(&vec![0; 0x2_0000]), false);
+    let revision = large.document().revision().unwrap();
+    let error = propose(&mut large, revision, vec![(0, &[1]), (0x1_0000, &[1])]).unwrap_err();
+    assert!(
+        error.to_string().contains("spans more than 64 KiB"),
+        "{error}"
+    );
+    // A proposal for an older revision does not apply.
+    let old = editor.document().revision().unwrap();
+    let edit = propose(&mut editor, old.clone(), vec![(0, &[9])])
+        .unwrap()
+        .unwrap();
+    editor.apply_extension_edit(&edit).unwrap();
+    assert!(propose(&mut editor, old, vec![(4, &[1])]).is_err());
+
+    // A second field joins the open transaction as one more undo step,
+    // as the editor's own header fields do.
+    let second = editor.document().revision().unwrap();
+    let edit = propose(&mut editor, second.clone(), vec![(1, &[7])])
+        .unwrap()
+        .unwrap();
+    assert!(editor.apply_extension_edit(&edit).is_err());
+    editor.apply_extension_field_edit(&edit).unwrap();
+    assert!(editor.apply_extension_field_edit(&edit).is_err());
+    assert_eq!(&logical(editor.document_mut())[..2], &[9, 7]);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(&logical(editor.document_mut())[..2], &[9, 0x11]);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(editor.document_mut()), [0x11; 32]);
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    // Text view and a read-only document refuse it.
+    let current = editor.document().revision().unwrap();
+    let edit = propose(&mut editor, current, vec![(1, &[7])])
+        .unwrap()
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+    assert!(editor.apply_extension_field_edit(&edit).is_err());
+    let mut read_only = Editor::new(memory(&[0x11; 32]), true);
+    let revision = read_only.document().revision().unwrap();
+    let edit = propose(&mut read_only, revision, vec![(1, &[7])])
+        .unwrap()
+        .unwrap();
+    assert!(read_only.apply_extension_field_edit(&edit).is_err());
+}
+
+#[test]
+fn f8_opens_an_extension_view_by_the_rules_of_address_maps() {
+    use crate::format_view::{ContributedFormatView, ViewChoice};
+    let mut bytes = b"HDF1".to_vec();
+    bytes.resize(64, 0);
+    let view = |plugin: &str, signature: &str| {
+        let manifest = format!(
+            "hiewbie-extension 4\nkind=plugin\nid={plugin}\nname=Fields\nversion=1.0.0\n\
+             input=document\nformat=0:{signature}\ncontributes=format-view@1\n"
+        );
+        let Ok(crate::extensions::Descriptor::Analysis(manifest)) =
+            crate::extensions::Descriptor::parse(&manifest)
+        else {
+            panic!("the manifest parses");
+        };
+        manifest.format_view().unwrap()
+    };
+    let views: Vec<ContributedFormatView> =
+        vec![view("other", "4F544852"), view("header-fields", "48444631")];
+    let mut editor = Editor::new(memory(&bytes), false);
+    assert_eq!(editor.format_view(), Ok(None));
+    editor.set_format_views(views.clone());
+    let opened = |editor: &mut Editor<MemorySource>| {
+        editor
+            .format_view()
+            .map(|view| view.map(|view| view.plugin.to_string()))
+    };
+    assert_eq!(
+        opened(&mut editor).unwrap().as_deref(),
+        Some("header-fields")
+    );
+    // Forced raw addressing keeps the editor's own page.
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    assert_eq!(opened(&mut editor), Ok(None));
+    editor.dispatch(Command::SetRaw(false)).unwrap();
+    assert_eq!(
+        opened(&mut editor).unwrap().as_deref(),
+        Some("header-fields")
+    );
+    editor
+        .dispatch(Command::SetFormatView(ViewChoice::Off))
+        .unwrap();
+    assert_eq!(opened(&mut editor), Ok(None));
+    let other = ViewChoice::Selected(views[0].plugin);
+    editor.dispatch(Command::SetFormatView(other)).unwrap();
+    assert_eq!(editor.format_view_choice(), other);
+    assert_eq!(opened(&mut editor).unwrap().as_deref(), Some("other"));
+    // A view that is no longer loaded says so.
+    editor.set_format_views(Vec::new());
+    assert_eq!(
+        opened(&mut editor),
+        Err("No loaded extension shows the format view other".into())
+    );
+    let unknown = "unknown".parse().unwrap();
+    assert!(editor.dispatch(Command::SetFormatView(unknown)).is_err());
+    assert_eq!(editor.format_view_choice(), other);
+
+    // A built-in format claims a cartridge, even when a signature matches;
+    // the view opens there only by name.
+    let mut image = Editor::new(memory(&crate::nes_images::homebrew()), false);
+    let mut claimed = views[1].clone();
+    claimed.signatures = vec![crate::extensions::Signature {
+        offset: offset(0),
+        bytes: b"NES".to_vec(),
+    }];
+    image.set_format_views(vec![claimed.clone()]);
+    assert_eq!(opened(&mut image), Ok(None));
+    image
+        .dispatch(Command::SetFormatView(ViewChoice::Selected(claimed.plugin)))
+        .unwrap();
+    assert_eq!(
+        opened(&mut image).unwrap().as_deref(),
+        Some("header-fields")
+    );
+}
+
+#[test]
 fn a_confirmed_resize_replaces_ranges_as_one_undoable_command() {
     let mut editor = Editor::new(memory(b"0123456789"), false);
     editor.dispatch(Command::Goto(offset(9))).unwrap();

@@ -7,7 +7,9 @@ and contribute ordinary editor commands. `byte-map`, `entropy-map`, and
 ABI 2 for the `decoder` contribution point of
 [ADR 0015](../../docs/adr/0015-extension-contribution-points.md): it adds an
 instruction set to Code view. `banked-map` uses the `address-map` point of the
-same ADR: it gives the editor the CPU addresses of a cartridge. The
+same ADR: it gives the editor the CPU addresses of a cartridge.
+`header-fields` uses its `format-view` point: F8 shows its pages of a header,
+and F3 changes a field through a reviewed edit. The
 `base64-decoder` service
 has no standalone user action; its consumer contributes the command. The
 integrated contract is specified by
@@ -21,7 +23,7 @@ do and what it still cannot.
 step-by-step native and browser instructions, and command-line examples.** The
 modules are already built; you do not need Rust to try them. The browser's
 initial Extensions list does not include these examples: load the ones you want.
-Each of the 27 guides also includes a native terminal GIF and its original
+Each of the 28 guides also includes a native terminal GIF and its original
 asciicast recording. [Recording instructions](../../docs/plugin-demos.md)
 describe the generated inputs, checks, and how to regenerate the complete set.
 
@@ -38,6 +40,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | The `extension.dwords-in-range.find` command finds 32-bit values between two entered bounds, for example addresses that point into one section; its manifest has two `argument=` lines |
 | [entropy-map](entropy-map) | The whole file | The `extension.entropy-map.open` command opens a resident entropy map whose rows recalculate after document edits or resize. Its initial `run=long` invocation reports progress and early rows |
 | [file-diff](file-diff) | The whole file | The `extension.file-diff.compare` command compares another selected file at the same offsets, with navigable differences and F3 marks. The other file can have 64 MiB; its manifest has a `large-file` argument and reads both files in parts |
+| [header-fields](header-fields) | The header of the whole file | F8 pages of HDF1, a toy header format: the fields with their offsets, a page of flag bits and a checksum page. F3 enters a new value for a number, bits, text or choice field; the module proposes the field and the checksum, which you review as one edit. Its manifest has `contributes=format-view@1` and `capability=edit`. The `extension.header-fields.fields` command lists the fields as rows |
 | [hex-to-bytes](hex-to-bytes) | The marked block | The `extension.hex-to-bytes.decode` command proposes the bytes spelled by hexadecimal text in place of the block, making the file shorter; its manifest declares `capability=resize` |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | The `extension.int3-runs.find` command reports runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The `extension.int3-to-nop.replace` command proposes 0x90 (NOP) in place of Int3 padding runs; its manifest declares `capability=edit` |
@@ -159,7 +162,7 @@ these and other plugin-specific limits.
 
 ![MZ and PE headers in native Hiewbie](mz-header/native-demo.gif)
 
-This example is one of the 27 native Linux x86_64 PTY recordings. The
+This example is one of the 28 native Linux x86_64 PTY recordings. The
 application was built from
 [`1baa472`](https://github.com/stokaro/hiewbie/commit/1baa472866b492997113ecf93710fcbff73cbece).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
@@ -231,6 +234,11 @@ To read a banked cartridge with its own addresses, open a BNK1 file, load
 banks; Enter on one shows it at 8000. Unloading the plugin makes the file raw
 again.
 
+To change a field of a header through its plugin, open an HDF1 file, load
+`header-fields/header-fields.hxe` and press F8. Enter on *Flag bits* opens that
+page and Esc returns. F3 on *Load address* asks for the new value; the module
+proposes the field and its checksum, and Enter stages them as one undo step.
+
 To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
 **Entropy of sections**.
 
@@ -281,6 +289,7 @@ hiewbie --run-extension known-file/known-file.hxe \
 hiewbie --run-extension file-type/file-type.hxe --extension-allow file program.exe
 hiewbie --run-extension chip8-decoder/chip8-decoder.hxe --extension-block 0:11 demo.ch8
 hiewbie --run-extension banked-map/banked-map.hxe demo.bnk
+hiewbie --run-extension header-fields/header-fields.hxe demo.hdf
 ```
 
 ## Build

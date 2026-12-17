@@ -66,6 +66,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, AArch64, or 2A03, or `<plugin>.<decoder>` for the decoder of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)); `None` restores inferred architecture. An extension's name is refused while its plugin is not loaded |
 | `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode, or an Arm core revision such as `cortex-a9-r2p0` for ARM and Thumb or `cortex-a53-r0p4` and `cortex-a710-r2p1` for AArch64. For an extension's decoder, use `<plugin>.<decoder>.<profile>` from its `cpu=` lines. Use `null` to restore the backend default. |
 | `analysis.set-address-map` | `auto`, `none` or `<plugin>.<space>` | Choose the address map of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, applies a map only to a file that no built-in format claims and that matches the plugin's `format=` signature; `<plugin>.<space>` applies it to any file; `none` turns maps off |
+| `analysis.set-format-view` | `auto`, `none` or `<plugin>` | Choose the F8 pages of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, opens a plugin's pages only for a file that no built-in format claims and that matches the plugin's `format=` signature; a plugin id opens its pages for any file; `none` keeps F8 on the editor's own views. A plugin id that is not loaded makes F8 say so |
 | `analysis.select-bank` | `slot`, `bank` | Show a bank in a switchable slot of the extension's address map; refused when no map applies or the slot has no such bank |
 | `analysis.open-address-map` | None | List the slots, banks and vectors of the extension's address map (Shift+F8 in Hex and Code while a map applies) |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
@@ -2465,6 +2466,16 @@ entries. `analysis.select-bank`, `analysis.set-address-map` and
 Built-in formats keep their own addresses unless a map is chosen by name. The
 [`banked-map` example](../examples/plugins/banked-map/README.md) shows the
 workflow.
+
+A loaded extension with `contributes=format-view@1` gives F8 its own pages by
+the same rule: for a file that no built-in format claims and that matches the
+plugin's signature, or for any file after `analysis.set-format-view` names the
+plugin. Enter on a row that opens a page shows the child page, and Esc returns
+to the page before it. F3 on a field row asks for a new value; the plugin
+proposes the bytes, which go through the usual review and become one undo
+step. Without such a plugin F8 is unchanged. The
+[`header-fields` example](../examples/plugins/header-fields/README.md) shows
+the workflow.
 An explicit big-endian override is supported for ARM and Thumb. For x86 and
 AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
 little-endian instruction bytes with either executable data order.
