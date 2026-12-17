@@ -10,7 +10,7 @@ RUN sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list \
     && apt-get update -o Acquire::Retries=2 \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates curl cpio gcc libc6-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
-        qemu-system-x86 qemu-system-arm python3
+        qemu-system-x86 qemu-system-arm python3 xfsprogs btrfs-progs
 
 RUN curl --fail --location --retry 3 --silent --show-error \
         https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init \

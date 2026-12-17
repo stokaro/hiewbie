@@ -147,6 +147,16 @@ const RESTART_BOUNDARIES: &[&str] = &[
     "after-copy",
 ];
 
+/// Boundaries run again with the exchange disabled, so that publication takes
+/// the fallback reservation. At `before-link` the original path is vacant.
+#[cfg(target_os = "linux")]
+const FALLBACK_RESTART_BOUNDARIES: &[&str] = &[
+    "before-link",
+    "before-replaced-sync",
+    "before-reopen",
+    "after-save",
+];
+
 /// Prepare, verify, or check one restart case. Without the guest's
 /// environment this test does nothing. The VM loses power after the prepare
 /// and verify phases.
@@ -158,10 +168,19 @@ fn restart_durability_case() {
     };
     let directory = PathBuf::from(directory);
     let boundary = std::env::var("HIEWBIE_TEST_RESTART_BOUNDARY").unwrap();
-    assert!(
-        RESTART_BOUNDARIES.contains(&boundary.as_str()),
-        "{boundary}"
-    );
+    let publication =
+        std::env::var("HIEWBIE_TEST_RESTART_PUBLICATION").unwrap_or_else(|_| "exchange".to_owned());
+    let fallback = match publication.as_str() {
+        "exchange" => false,
+        "fallback" => true,
+        other => panic!("unknown restart publication {other}"),
+    };
+    let boundaries = if fallback {
+        FALLBACK_RESTART_BOUNDARIES
+    } else {
+        RESTART_BOUNDARIES
+    };
+    assert!(boundaries.contains(&boundary.as_str()), "{boundary}");
     let source = directory.join("source.bin");
     let original = if boundary == "during-staging" {
         SOURCE.repeat(MAX_READ_BYTES / SOURCE.len() + 1)
@@ -185,12 +204,64 @@ fn restart_durability_case() {
             sync_directory(&source).unwrap();
             sync_directory(&directory).unwrap();
             sync_directory(&directory.join("copies").join("entry")).unwrap();
-            pause_save(&directory, &boundary);
+            // Report the fallback reservation, so that the host can record
+            // which publication path reached the boundary.
+            let reserved = || println!("HIEWBIE_RESTART_PUBLICATION fallback");
+            crate::file::save_faults::with_action(Fault::BeforeCapture, reserved, || {
+                // `pause_save` disables the exchange itself before linking.
+                if fallback && boundary != "before-link" {
+                    crate::file::save_faults::without_exchange(|| {
+                        pause_save(&directory, &boundary);
+                    });
+                } else {
+                    pause_save(&directory, &boundary);
+                }
+            });
         }
-        "verify" => verify_restart(&directory, &boundary, &original, &staged),
-        "check" => check_restart(&directory, &boundary, &original, &staged),
+        "verify" => verify_restart(&directory, &boundary, fallback, &original, &staged),
+        "check" => check_restart(&directory, &boundary, fallback, &original, &staged),
         other => panic!("unknown restart phase {other}"),
     }
+}
+
+/// Which version the source path holds. While the fallback reservation holds
+/// the original, the path is vacant.
+#[cfg(target_os = "linux")]
+fn restart_source(
+    directory: &Path,
+    boundary: &str,
+    original: &[u8],
+    staged: &[u8],
+) -> &'static str {
+    match fs::read(directory.join("source.bin")) {
+        Ok(bytes) if bytes == original => "original",
+        Ok(bytes) if bytes == staged => "replacement",
+        Ok(_) => panic!("{boundary}: the source holds neither the original nor the replacement"),
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                && reservations(directory).iter().any(|reservation| {
+                    fs::read(reservation.join("original")).is_ok_and(|bytes| bytes == original)
+                }) =>
+        {
+            "reserved"
+        }
+        Err(error) => panic!("{boundary}: the source cannot be read: {error}"),
+    }
+}
+
+/// Fallback reservation directories in the case directory.
+#[cfg(target_os = "linux")]
+fn reservations(directory: &Path) -> Vec<PathBuf> {
+    fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(".hiewbie-reserve-")
+        })
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -199,19 +270,19 @@ fn recovered_path(directory: &Path) -> PathBuf {
 }
 
 #[cfg(target_os = "linux")]
-fn verify_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u8]) {
+fn verify_restart(
+    directory: &Path,
+    boundary: &str,
+    fallback: bool,
+    original: &[u8],
+    staged: &[u8],
+) {
     let source = directory.join("source.bin");
-    let on_disk = fs::read(&source).unwrap();
     // A record that was never published cannot name its scratch files, so a
     // cut before publication can leave them behind for the user to delete.
     let (stages, checkpoints, _) = scratch(directory);
-    let side = if on_disk == original {
-        "original"
-    } else if on_disk == staged {
-        "replacement"
-    } else {
-        panic!("{boundary}: the source holds neither the original nor the replacement");
-    };
+    let reserved = reservations(directory);
+    let side = restart_source(directory, boundary, original, staged);
     let recovery = match Recovery::open(&source) {
         Ok(recovery) => Some(recovery),
         Err(SaveError::Io(error)) if error.kind() == io::ErrorKind::NotFound => None,
@@ -219,22 +290,27 @@ fn verify_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u
     };
     let state = recovery.as_ref().map(|recovery| recovery.state().unwrap());
     // What each boundary has made durable before the power cut.
-    let allowed: &[(&str, Option<RecoveryState>)] = match boundary {
-        "before-checkpoint-sync" | "before-checkpoint-publish" => &[("original", None)],
-        "after-checkpoint" | "during-staging" => {
+    let allowed: &[(&str, Option<RecoveryState>)] = match (fallback, boundary) {
+        (false, "before-checkpoint-sync" | "before-checkpoint-publish") => &[("original", None)],
+        (false, "after-checkpoint" | "during-staging") => {
             &[("original", Some(RecoveryState::CheckpointReady))]
         }
-        "before-replace" => &[("original", Some(RecoveryState::Prepared))],
-        // The rename is not durable until the next sync.
-        "before-replaced-sync" => &[
+        (false, "before-replace") => &[("original", Some(RecoveryState::Prepared))],
+        // The exchange is not durable until the next sync.
+        (false, "before-replaced-sync") => &[
             ("original", Some(RecoveryState::Prepared)),
             ("replacement", Some(RecoveryState::Committed)),
         ],
-        "before-reopen" => &[("replacement", Some(RecoveryState::Committed))],
+        // The reservation and its directory syncs precede the link.
+        (true, "before-link") => &[("reserved", Some(RecoveryState::SourceChanged))],
+        // The fallback syncs the directory after the link, before it returns.
+        (_, "before-reopen") | (true, "before-replaced-sync") => {
+            &[("replacement", Some(RecoveryState::Committed))]
+        }
         // A completed save has removed its record durably.
-        "after-save" => &[("replacement", None)],
-        "after-copy" => &[("original", None)],
-        other => panic!("unknown restart boundary {other}"),
+        (_, "after-save") => &[("replacement", None)],
+        (false, "after-copy") => &[("original", None)],
+        (_, other) => panic!("unknown restart boundary {other}"),
     };
     assert!(
         allowed.contains(&(side, state)),
@@ -258,24 +334,28 @@ fn verify_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u
         assert_eq!(recovery.clear().unwrap(), state.unwrap());
     }
     assert!(!recovery_pending(&source).unwrap());
-    assert_eq!(fs::read(&source).unwrap(), on_disk);
+    assert_eq!(restart_source(directory, boundary, original, staged), side);
     println!(
         "HIEWBIE_RESTART_RESULT boundary={boundary} source={side} record={record} \
-         stages={} checkpoints={}",
+         stages={} checkpoints={} reservations={}",
         stages.len(),
-        checkpoints.len()
+        checkpoints.len(),
+        reserved.len()
     );
 }
 
 /// After a second power cut, the recovery copy and the cleared record from
 /// the verify phase must both be durable.
 #[cfg(target_os = "linux")]
-fn check_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u8]) {
+fn check_restart(directory: &Path, boundary: &str, fallback: bool, original: &[u8], staged: &[u8]) {
     let note = fs::read_to_string(directory.join("verified")).unwrap();
     let (side, record) = note.split_once(' ').unwrap();
     let source = directory.join("source.bin");
-    let expected = if side == "original" { original } else { staged };
-    assert_eq!(fs::read(&source).unwrap(), expected, "{boundary}");
+    assert_eq!(
+        restart_source(directory, boundary, original, staged),
+        side,
+        "{boundary}"
+    );
     assert!(
         !recovery_pending(&source).unwrap(),
         "{boundary}: the cleared record returned"
@@ -291,12 +371,38 @@ fn check_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u8
             staged,
             "{boundary}: the recovery copy was lost"
         );
-        assert!(stages.is_empty(), "{boundary}: the cleared stage returned");
+        // Clear of a Committed record removes only the record. If the cut
+        // lost the fallback's unlink, the stage name remains as a second link
+        // to the published file; no other stage may survive.
+        let source_id = Handle::from_path(&source).ok();
+        for stage in &stages {
+            let linked = fallback
+                && record == "Committed"
+                && source_id.is_some()
+                && Handle::from_path(directory.join(stage)).ok() == source_id;
+            assert!(linked, "{boundary}: the cleared stage {stage} returned");
+        }
+    }
+    // Recovery does not touch a reservation. It may only hold the original
+    // and a link to the staged bytes.
+    let reserved = reservations(directory);
+    assert!(fallback || reserved.is_empty(), "{boundary}: {reserved:?}");
+    for reservation in &reserved {
+        for entry in fs::read_dir(reservation).unwrap() {
+            let entry = entry.unwrap();
+            let expected = match entry.file_name().to_str() {
+                Some("original") => original,
+                Some("ready") => staged,
+                _ => panic!("{boundary}: unexpected {}", entry.path().display()),
+            };
+            assert_eq!(fs::read(entry.path()).unwrap(), expected, "{boundary}");
+        }
     }
     println!(
-        "HIEWBIE_RESTART_CHECK boundary={boundary} stages={} checkpoints={}",
+        "HIEWBIE_RESTART_CHECK boundary={boundary} stages={} checkpoints={} reservations={}",
         stages.len(),
-        checkpoints.len()
+        checkpoints.len(),
+        reserved.len()
     );
 }
 

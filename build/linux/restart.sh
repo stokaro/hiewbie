@@ -4,7 +4,8 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-    echo "Usage: bash build/linux/restart.sh <new-output-dir> [--boundary <name>]..." >&2
+    echo "Usage: bash build/linux/restart.sh <new-output-dir> [--filesystem ext4|xfs|btrfs]" \
+        "[--publication exchange|fallback]... [--boundary <name>]..." >&2
     exit 2
 fi
 out=$(realpath -m "$1")
@@ -29,8 +30,10 @@ kernel_version=5.15.0-203-generic
     dpkg-deb -x ./linux-modules-*.deb "$work/kernel"
     dpkg-deb -x ./busybox-static_*.deb "$work/busybox"
 )
-# Ubuntu builds the virtio disk driver as a module. Copy it and its
-# dependencies, and list them in load order for the guest init.
+# Ubuntu builds the virtio disk driver, XFS and Btrfs as modules; ext4 is built
+# in. Copy them with their dependencies, and list each set in load order for
+# the guest init. The guest loads the virtio set and then only the set of the
+# filesystem under test.
 python3 - "$work/kernel/lib/modules/$kernel_version" "$guest" <<'PYTHON'
 import re
 import shutil
@@ -40,28 +43,34 @@ from pathlib import Path
 modules, guest = Path(sys.argv[1]), Path(sys.argv[2])
 # The package has no modules.dep, so read each module's own depends= field.
 by_name = {path.stem.replace("-", "_"): path for path in modules.rglob("*.ko")}
-order = []
 
-def load(name):
+def load(name, order):
     path = by_name[name]
     found = re.search(rb"(?:^|\0)depends=([^\0]*)\0", path.read_bytes())
     for need in filter(None, (found[1].decode() if found else "").split(",")):
-        load(need.replace("-", "_"))
+        load(need.replace("-", "_"), order)
     if path not in order:
         order.append(path)
 
-for name in ("virtio_pci", "virtio_blk"):
-    # A driver missing here is built into the kernel.
-    if name in by_name:
-        load(name)
-lines = []
-for path in order:
-    target = guest / "lib" / "modules" / path.name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(path, target)
-    lines.append(f"/lib/modules/{path.name}\n")
-(guest / "probe" / "modules").write_text("".join(lines))
-print("guest modules:", " ".join(path.name for path in order))
+base = []
+for listing, names in (("modules", ("virtio_pci", "virtio_blk")), ("modules-xfs", ("xfs",)),
+                       ("modules-btrfs", ("btrfs",))):
+    order = []
+    for name in names:
+        # A driver missing here is built into the kernel.
+        if name in by_name:
+            load(name, order)
+    # Every boot loads the virtio set first.
+    order = [path for path in order if path not in base]
+    base = base or order
+    lines = []
+    for path in order:
+        target = guest / "lib" / "modules" / path.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        lines.append(f"/lib/modules/{path.name}\n")
+    (guest / "probe" / listing).write_text("".join(lines))
+    print(f"guest {listing}:", " ".join(path.name for path in order))
 PYTHON
 install -m 755 "$work/busybox/bin/busybox" "$guest/bin/busybox"
 

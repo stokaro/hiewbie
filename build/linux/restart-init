@@ -1,7 +1,9 @@
 #!/bin/busybox sh
 # Guest init for build/linux/restart.sh. The host kills this VM at a save
-# boundary, boots it again from the same ext4 disk to verify and recover, cuts
-# power once more, and boots a third time to check what recovery left behind.
+# boundary, boots it again from the same disk to verify and recover, cuts power
+# once more, and boots a third time to check what recovery left behind. The
+# kernel command line names the filesystem, its mount options and an optional
+# sysctl that the host chose for the run.
 /bin/busybox --install -s /bin
 mount -t proc proc /proc
 mount -t sysfs sys /sys
@@ -14,18 +16,37 @@ fail() {
 
 phase=
 boundary=
+filesystem=ext4
+options=commit=60
+sysctl=
+publication=exchange
 for argument in $(cat /proc/cmdline); do
     case "$argument" in
         hiewbie.phase=*) phase=${argument#*=} ;;
         hiewbie.boundary=*) boundary=${argument#*=} ;;
+        hiewbie.filesystem=*) filesystem=${argument#*=} ;;
+        hiewbie.options=*) options=${argument#*=} ;;
+        hiewbie.sysctl=*) sysctl=${argument#*=} ;;
+        hiewbie.publication=*) publication=${argument#*=} ;;
     esac
 done
 [ -n "$phase" ] && [ -n "$boundary" ] || fail arguments
 
 mkdir -p /mnt
-while read -r module; do
-    insmod "$module" || fail "insmod $module"
-done < /probe/modules
+for listing in /probe/modules "/probe/modules-$filesystem"; do
+    [ -e "$listing" ] || continue
+    while read -r module; do
+        insmod "$module" || fail "insmod $module"
+        echo "HIEWBIE_RESTART_MODULE $module"
+    done < "$listing"
+done
+if [ -n "$sysctl" ]; then
+    # The value replaces a periodic flush that would otherwise make unsynced
+    # metadata durable during a case.
+    key=${sysctl%%=*}
+    echo "${sysctl#*=}" > "/proc/sys/$(echo "$key" | tr . /)" || fail "sysctl $key"
+    echo "HIEWBIE_RESTART_SYSCTL $key=$(cat "/proc/sys/$(echo "$key" | tr . /)")"
+fi
 waited=0
 while [ ! -b /dev/vda ]; do
     waited=$((waited + 1))
@@ -34,13 +55,19 @@ while [ ! -b /dev/vda ]; do
 done
 # A long commit interval keeps unsynced metadata out of the journal, so the
 # power cut deterministically loses everything the save has not synced.
-mount -t ext4 -o commit=60 /dev/vda /mnt || fail mount
+mount -t "$filesystem" -o "$options" /dev/vda /mnt || fail mount
 echo "HIEWBIE_RESTART_MOUNT $(grep ' /mnt ' /proc/mounts)"
 echo "HIEWBIE_RESTART_KERNEL $(uname -r)"
+# The host checks that no periodic commit interval elapsed before each cut.
+report_uptime() {
+    echo "HIEWBIE_RESTART_UPTIME $1=$(cut -d ' ' -f 1 /proc/uptime)"
+}
+report_uptime mounted
 
 export HIEWBIE_TEST_RESTART_DIRECTORY=/mnt/case
 export HIEWBIE_TEST_RESTART_BOUNDARY="$boundary"
 export HIEWBIE_TEST_RESTART_PHASE="$phase"
+export HIEWBIE_TEST_RESTART_PUBLICATION="$publication"
 case "$phase" in
     prepare)
         /probe/hiewbie-tests --exact file::recovery::tests::restart_durability_case \
@@ -51,6 +78,7 @@ case "$phase" in
             [ "$waited" -le 1200 ] || fail ready
             sleep 0.1
         done
+        report_uptime cut
         echo HIEWBIE_RESTART_READY
         sleep 120
         fail kill
@@ -60,7 +88,9 @@ case "$phase" in
         # after this, so neither result may depend on a later sync.
         /probe/hiewbie-tests --exact file::recovery::tests::restart_durability_case \
             --nocapture --test-threads=1
-        echo "HIEWBIE_RESTART_EXIT=$?"
+        status=$?
+        report_uptime cut
+        echo "HIEWBIE_RESTART_EXIT=$status"
         sleep 120
         fail kill
         ;;
