@@ -198,11 +198,15 @@ def actions(licensed: dict, outcome: str, fixture: bool = False) -> list[str]:
     result += ["WaitFor=Proposed edit", "F5", "WaitFor=Staged ", "Ctrl+Z"]
     if outcome == "redo":
         result.append("Ctrl+Y")
-    return [*result, "F9"]
+    # A stable frame after F9 can still show EDITMODE while the save runs.
+    # The normal F11 binding returns only after the transaction ends. Never
+    # let the probe's cleanup Escape cancel a pending write.
+    return [*result, "F9", "WaitFor=11Hem"]
 
 
 def check_console(frames: dict, keys: list[str], proposal: dict | None) -> None:
-    require(frames["exit_code"] == 0 and not frames["forced_termination"], "unclean editor exit")
+    require(frames["exit_code"] == 0 and not frames["forced_termination"],
+            f"unclean editor exit (code={frames['exit_code']}, forced={frames['forced_termination']})")
     snapshots = frames["frames"]
     require([row["action"] for row in snapshots] == ["Initial", *keys], "incomplete console replay")
     require("Using built-in settings" not in snapshots[0]["screen"], "replay settings were rejected")

@@ -133,8 +133,8 @@ class WindowsHemQualification(unittest.TestCase):
                 continue
             undo = replay.actions(row, "undo")
             redo = replay.actions(row, "redo")
-            self.assertEqual(undo[-2:], ["Ctrl+Z", "F9"])
-            self.assertEqual(redo[-3:], ["Ctrl+Z", "Ctrl+Y", "F9"])
+            self.assertEqual(undo[-3:], ["Ctrl+Z", "F9", "WaitFor=11Hem"])
+            self.assertEqual(redo[-4:], ["Ctrl+Z", "Ctrl+Y", "F9", "WaitFor=11Hem"])
             self.assertLess(redo.index("WaitFor=F5 run once"), redo.index("WaitFor=Proposed edit"))
 
     def test_f11_supplies_a_versioned_ini_with_the_reference_start_mode(self):
