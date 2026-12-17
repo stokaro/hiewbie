@@ -2099,6 +2099,46 @@ fn byte_restore_keys_preserve_other_edits_and_support_undo_redo() {
 }
 
 #[test]
+fn caret_returns_to_its_cell_after_help_in_edit_search_and_goto() {
+    // HIEW 8.63 console reports at 80x25 and 100x35: the caret is hidden in
+    // Hex view and while Help covers the screen, and it returns to the same
+    // cell. Goto ignores F1 in HIEW; hiewbie opens Help there as well.
+    let original = vec![0x90; 1800];
+    for (width, height, search) in [(80, 25, (13, 13)), (100, 35, (23, 18))] {
+        for (opening, caret) in [
+            (&[KeyCode::F(3)][..], (13, 1)),
+            (&[KeyCode::Enter, KeyCode::F(3)], (12, 1)),
+            (&[KeyCode::F(7)], search),
+            (&[KeyCode::F(5)], (1, 1)),
+        ] {
+            let mut ui = ui(&original);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(!terminal.backend().cursor_visible());
+            for &code in opening {
+                key(&mut ui, code);
+            }
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(terminal.backend().cursor_visible(), "{opening:?}");
+            terminal.backend_mut().assert_cursor_position(caret);
+            let before = terminal.backend().buffer().clone();
+            key(&mut ui, KeyCode::F(1));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(!terminal.backend().cursor_visible(), "{opening:?}");
+            key(&mut ui, KeyCode::Esc);
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(terminal.backend().cursor_visible(), "{opening:?}");
+            terminal.backend_mut().assert_cursor_position(caret);
+            assert_eq!(terminal.backend().buffer(), &before);
+            key(&mut ui, KeyCode::Esc);
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert!(!terminal.backend().cursor_visible(), "{opening:?}");
+            assert_unchanged(&mut ui, &original);
+        }
+    }
+}
+
+#[test]
 fn search_dims_the_document_under_its_shadow_and_grays_inactive_captions() {
     use ratatui::style::Color;
 
