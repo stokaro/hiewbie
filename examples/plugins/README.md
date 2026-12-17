@@ -165,7 +165,7 @@ these and other plugin-specific limits.
 
 ![MZ and PE headers in native Hiewbie](mz-header/native-demo.gif)
 
-This example is one of the 28 native Linux x86_64 PTY recordings. The
+This example is one of the 29 native Linux x86_64 PTY recordings. The
 application was built from
 [`1baa472`](https://github.com/stokaro/hiewbie/commit/1baa472866b492997113ecf93710fcbff73cbece).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
