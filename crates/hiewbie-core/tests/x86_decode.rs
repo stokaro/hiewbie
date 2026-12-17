@@ -59,7 +59,7 @@ fn hiew_invalidation_rows_preserve_following_references_and_portable_shapes() {
 
 #[test]
 fn hiew_special_registers_preserve_operands_and_following_references() {
-    assert_eq!(conformance::check_hiew_special_register_moves(), 461);
+    assert_eq!(conformance::check_hiew_special_register_moves(), 464);
 }
 
 #[test]

@@ -9676,6 +9676,11 @@ fn code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file() {
             "66                             add          [bx][si],al",
             "66                             add          [eax],al",
         ),
+        (
+            &[0x83, 0xc0],
+            "83C0                           add          ax,0",
+            "83C0                           add          eax,0",
+        ),
     ] {
         let mut original = vec![0x90; 64];
         original.extend_from_slice(tail);

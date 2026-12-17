@@ -2778,6 +2778,9 @@ fn zero_padded_x86(
     match decode_in_profile(window, address, profile, Endian::Little) {
         Some(mut padded) if padded.status == DecodeStatus::Decoded && padded.length > stored => {
             padded.length = stored;
+            // The immediate ends the encoding, so it is at least partly
+            // padding. Its width must not select stored bytes as its value.
+            padded.x86_immediate_bytes = 0;
             padded
         }
         _ => instruction,
