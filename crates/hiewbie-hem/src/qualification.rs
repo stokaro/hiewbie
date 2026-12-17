@@ -12,6 +12,7 @@ pub enum QualifiedModule {
     AddBlock100,
     FileWalker112,
     DosprogBase64100,
+    Mbytes2Csrc100,
     XorBlock100,
     DosprogGoto001a,
     DosprogBlock100,
@@ -43,12 +44,13 @@ pub enum QualifiedModule {
 }
 
 impl QualifiedModule {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::PeEntryPointHere105,
         Self::SubBlock100,
         Self::AddBlock100,
         Self::FileWalker112,
         Self::DosprogBase64100,
+        Self::Mbytes2Csrc100,
         Self::XorBlock100,
         Self::DosprogGoto001a,
         Self::DosprogBlock100,
@@ -95,6 +97,7 @@ impl QualifiedModule {
             Self::AddBlock100 => "AddBlock 1.00",
             Self::FileWalker112 => "FileWalker 1.12",
             Self::DosprogBase64100 => "dosprog BASE64 1.00",
+            Self::Mbytes2Csrc100 => "mbytes2csrc 1.00",
             Self::XorBlock100 => "XorBlock 1.00",
             Self::DosprogGoto001a => "dosprog GOTO 0.001a",
             Self::DosprogBlock100 => "dosprog BLOCK 1.00",
@@ -134,6 +137,7 @@ impl QualifiedModule {
             Self::AddBlock100 => "AddBlock.hem",
             Self::FileWalker112 => "FileWalker.hem",
             Self::DosprogBase64100 => "BASE64.HEM",
+            Self::Mbytes2Csrc100 => "mbytes2csrc.hem",
             Self::XorBlock100 => "XorBlock.hem",
             Self::DosprogGoto001a => "GOTO.HEM",
             Self::DosprogBlock100 => "BLOCK.HEM",
@@ -192,6 +196,11 @@ impl QualifiedModule {
                 0x74, 0x64, 0x1E, 0x64, 0x23, 0x16, 0x2B, 0xE8, 0x0C, 0x93, 0x42, 0xC9, 0xDB, 0x90,
                 0x18, 0xF7, 0xBB, 0x56, 0x17, 0xA4, 0x3E, 0x3F, 0xEB, 0xD9, 0x16, 0xB8, 0x78, 0x8F,
                 0x41, 0xDD, 0x14, 0x53,
+            ],
+            Self::Mbytes2Csrc100 => &[
+                0x80, 0x5D, 0x73, 0x27, 0x04, 0xAA, 0x41, 0x4C, 0x42, 0xB8, 0x46, 0xF5, 0x52, 0xB7,
+                0x8A, 0xA5, 0xE3, 0x10, 0x99, 0x01, 0xEB, 0x22, 0xC9, 0x06, 0x50, 0x6C, 0x92, 0xA3,
+                0xC0, 0x6D, 0xDC, 0x69,
             ],
             Self::XorBlock100 => &[
                 0xB1, 0x1F, 0x24, 0x22, 0xF3, 0xF3, 0x26, 0xAF, 0xB1, 0x27, 0x46, 0x15, 0xAA, 0x7D,

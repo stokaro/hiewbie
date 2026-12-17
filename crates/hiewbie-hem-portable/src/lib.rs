@@ -54,7 +54,9 @@ const DEFAULT_PHASE_STEPS: usize = DEFAULT_INSTRUCTION_LIMIT + DEFAULT_HOST_CALL
 const MAX_PHASE_STEPS: usize = KIEWTAI_INSTRUCTION_LIMIT + KIEWTAI_HOST_CALL_LIMIT + 1;
 const DEFAULT_GUEST_MEMORY_BYTES: usize = portable::DEFAULT_MEMORY_BYTES as usize;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
+    "DecodePointer",
     "DeleteCriticalSection",
+    "EncodePointer",
     "EnterCriticalSection",
     "FreeEnvironmentStringsW",
     "GetACP",
@@ -65,16 +67,20 @@ const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "GetFileType",
     "GetKeyNameTextA",
     "GetModuleFileNameA",
+    "GetModuleHandleW",
     "MapVirtualKeyA",
     "GetStartupInfoA",
     "GetStdHandle",
+    "GetTickCount",
     "GetVersion",
     "GetVersionExA",
     "HeapAlloc",
     "HeapCreate",
     "HeapDestroy",
     "HeapFree",
+    "HeapSize",
     "InitializeCriticalSection",
+    "InitializeCriticalSectionAndSpinCount",
     "LeaveCriticalSection",
     "SetHandleCount",
     "TlsAlloc",
@@ -329,6 +335,14 @@ const BASE64_SERVICES: &[Service] = &[
     Service::GetString,
 ];
 #[cfg(test)]
+const MBYTES2CSRC_SERVICES: &[Service] = &[
+    Service::GetData,
+    Service::GetMemory,
+    Service::FreeMemory,
+    Service::Read,
+    Service::Menu,
+];
+#[cfg(test)]
 const XOR_BLOCK_SERVICES: &[Service] = &[
     Service::GetData,
     Service::GetMemory,
@@ -515,6 +529,7 @@ pub enum OriginalModule {
     AddBlock100,
     FileWalker112,
     DosprogBase64100,
+    Mbytes2Csrc100,
     XorBlock100,
     DosprogGoto001a,
     DosprogBlock100,
@@ -547,12 +562,13 @@ pub enum OriginalModule {
 
 impl OriginalModule {
     #[cfg(test)]
-    const ALL: [Self; 33] = [
+    const ALL: [Self; 34] = [
         Self::PeEntryPointHere105,
         Self::SubBlock100,
         Self::AddBlock100,
         Self::FileWalker112,
         Self::DosprogBase64100,
+        Self::Mbytes2Csrc100,
         Self::XorBlock100,
         Self::DosprogGoto001a,
         Self::DosprogBlock100,
@@ -613,6 +629,7 @@ impl OriginalModule {
             Self::AddBlock100 => QualifiedModule::AddBlock100,
             Self::FileWalker112 => QualifiedModule::FileWalker112,
             Self::DosprogBase64100 => QualifiedModule::DosprogBase64100,
+            Self::Mbytes2Csrc100 => QualifiedModule::Mbytes2Csrc100,
             Self::XorBlock100 => QualifiedModule::XorBlock100,
             Self::DosprogGoto001a => QualifiedModule::DosprogGoto001a,
             Self::DosprogBlock100 => QualifiedModule::DosprogBlock100,
@@ -651,6 +668,7 @@ impl OriginalModule {
             QualifiedModule::AddBlock100 => Self::AddBlock100,
             QualifiedModule::FileWalker112 => Self::FileWalker112,
             QualifiedModule::DosprogBase64100 => Self::DosprogBase64100,
+            QualifiedModule::Mbytes2Csrc100 => Self::Mbytes2Csrc100,
             QualifiedModule::XorBlock100 => Self::XorBlock100,
             QualifiedModule::DosprogGoto001a => Self::DosprogGoto001a,
             QualifiedModule::DosprogBlock100 => Self::DosprogBlock100,
@@ -689,6 +707,7 @@ impl OriginalModule {
             Self::SubBlock100 | Self::AddBlock100 => BLOCK_ARITHMETIC_SERVICES,
             Self::FileWalker112 => FILE_WALKER_SERVICES,
             Self::DosprogBase64100 => BASE64_SERVICES,
+            Self::Mbytes2Csrc100 => MBYTES2CSRC_SERVICES,
             Self::XorBlock100 => XOR_BLOCK_SERVICES,
             Self::DosprogGoto001a => DOSPROG_GOTO_SERVICES,
             Self::DosprogBlock100 => DOSPROG_BLOCK_SERVICES,
@@ -727,7 +746,8 @@ impl OriginalModule {
             | Self::FileWalker112
             | Self::XorBlock100
             | Self::DosprogPeWin9x100 => Win32Profile::RecordedOriginalModules,
-            Self::DosprogBase64100
+            Self::Mbytes2Csrc100
+            | Self::DosprogBase64100
             | Self::DosprogGoto001a
             | Self::DosprogBlock100
             | Self::DosprogBlockMd5100

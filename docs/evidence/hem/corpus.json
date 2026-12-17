@@ -2264,6 +2264,83 @@
       ],
       "documents": [],
       "license": "none found"
+    },
+    {
+      "id": "hiew-mbytes2csrc",
+      "plugin": "mbytes2csrc",
+      "name": "mbytes2csrc.hem",
+      "collection": "official-catalog",
+      "author": null,
+      "author_source": "no author supplied in the module about text",
+      "rebuild": null,
+      "declared_version": "1.00",
+      "declared_version_source": "the version reported by the module in the Windows helper reference",
+      "url": "https://www.hiew.ru/files/mbytes2csrc.zip",
+      "support": "included",
+      "archive": {
+        "name": "mbytes2csrc.zip",
+        "format": "zip",
+        "size": 34147,
+        "sha256": "081549f91643d72c87f66734e0671ab3a30741a9641b2ffeecccabef0f581f4c"
+      },
+      "files": [
+        {
+          "path": "mbytes2csrc.cpp",
+          "size": 13006,
+          "sha256": "f57d0ac6b4bc79bcc54913cd3626ae46d5d535068148d654463c5c06509e6837",
+          "kind": "file"
+        },
+        {
+          "path": "mbytes2csrc.hem",
+          "size": 59904,
+          "sha256": "805d732704aa414c42b846f552b78aa5e3109901eb22c906506c92a3c06ddc69",
+          "kind": "module"
+        },
+        {
+          "path": "readme.txt",
+          "size": 881,
+          "sha256": "000d19a0a6fee79196cdbb3af84079b7ff3c6c9ae25282cf27f4afe4581713cc",
+          "kind": "document"
+        }
+      ],
+      "modules": [
+        {
+          "path": "mbytes2csrc.hem",
+          "kind": "module",
+          "machine": "x86",
+          "dll": true,
+          "hem_entry": true,
+          "exports": [
+            "Hem_Load"
+          ],
+          "imports": [
+            "KERNEL32.dll",
+            "USER32.dll"
+          ],
+          "sections": [
+            ".text",
+            ".rdata",
+            ".data",
+            ".rsrc",
+            ".reloc"
+          ],
+          "packer": null,
+          "dep_compatible": true,
+          "file_version": null,
+          "reported": {
+            "name": "Marked bytes to C-Source",
+            "version": "1.00",
+            "sdk": "0.46",
+            "about": [],
+            "about_version": null,
+            "source": "docs/evidence/hem/windows-helper-reference.json"
+          }
+        }
+      ],
+      "documents": [
+        "readme.txt"
+      ],
+      "license": "none found"
     }
   ]
 }

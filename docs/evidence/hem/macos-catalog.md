@@ -1,6 +1,6 @@
 # macOS qualification of original HEM catalog modules
 
-This record covers EXT-005 and issues #837, #838, #839 and #841. All four
+This record covers EXT-005 and issues #837 through #841. All five
 modules are unchanged x86 DLLs. The [manifest](corpus.json) pins download
 locations, archive and module SHA-256 values, versions, and entry paths.
 The AddBlock archive has two different entry points. The dosprog archive
@@ -23,19 +23,40 @@ The counts cover the named scenario only. Other inputs have separate traces.
 | FileWalker 1.12 | `hiew-filewalker-zip` | 7 | 25 | Passed | Passed |
 | BASE64 1.00 | `dosprog-base64-block` | 5 | 30 | Passed | Passed |
 
-At `043c6341cbdf78c91b79be4ebf4411d63acf57ce`, the
+At `043c6341cbdf78c91b79be4ebf4411d63acf57ce`, both targets passed the
+first 30 variants and 52 recorded scenarios. After adding mbytes2csrc at
+`dff3146efa3d67c0fdde23d185e17e6d6f9e8fcd`, the
 [ARM64](corpus-results/macos-arm64.json) and
-[x86-64](corpus-results/macos-x86_64.json) corpus runs passed all 30
+[x86-64](corpus-results/macos-x86_64.json) corpus runs passed all 31
 included variants. ARM64 ran natively on Apple silicon. The x86-64 editor
 and child ran under Rosetta 2 on Apple silicon. Intel Mac hardware remains
-untested. SECTOR is excluded. Both target builds also replayed all 52
-recorded scenarios. Qualification labels describe this evidence. They
+untested. SECTOR is excluded. Both target builds also replayed all 57
+recorded scenarios and five F11 tests. Qualification labels describe this evidence. They
 grant no additional services or access to the host.
+
+### Original mbytes2csrc 1.00
+
+The official catalog release has its own pinned identity, separate from
+the MBYTES2 rebuild. At the initial `dc8b8eaf` baseline on both targets,
+initialization stopped at `GetTickCount` before an HEM exchange or a complete
+trace. Enabling that guest service exposed further initialization calls.
+The portable child now permits the existing emulations of `GetTickCount`,
+`GetModuleHandleW`, `EncodePointer`, `DecodePointer`,
+`InitializeCriticalSectionAndSpinCount` and `HeapSize`. The clock, loaded
+modules, pointers, heap and single-processor synchronization stay in the guest.
+
+On both targets, `hiew-mbytes2csrc-byte` reached 49 distinct Win32 calls
+and five HEM services (`GetData`, `Menu`, `GetMemory`, `FileRead` and
+`FreeMemory`). The Windows helper record in #548 agrees on the module,
+arguments, Byte/Word/Dword menu, selection, return value and lack of an edit.
+The licensed comparison records unchanged file bytes. Those records do not
+contain a clipboard payload for this case. The expected text therefore comes
+from an independent formatter.
 
 ## Independent checks
 
 The [scenario definitions](../../../scripts/hem_catalog_cases.py) generate the
-inputs and check the full outputs. For the four reference cases, the
+inputs and check the full outputs. For the five reference cases, the
 [Windows helper](windows-helper-reference.json) records the same module
 identity, arguments, result, exchanges, navigation and proposed edit.
 The [licensed HIEW comparison](windows-hiew-comparison.json) agrees on the
@@ -66,6 +87,14 @@ expectations. No claim is made about screen colors or geometry.
   Declining execution or stopping the pending invocation before it returns
   publishes nothing. A successful retry reaches a private test sink in
   place of the desktop clipboard. No source bytes change.
+
+- **mbytes2csrc.** Byte mode over `10:20` produces 178 characters including
+  CRLF line breaks. The checks compare the complete C array, including the
+  declaration, indentation and hex padding. They also cover `80:91` in Byte
+  mode and `10:50` as little-endian words and double words. In F11 a missing
+  block prevents execution. Esc at the menu returns −1, leaves the clipboard
+  sink empty and keeps the file clean. The same session can then run Byte
+  mode and deliver exactly the independently generated text to the test sink.
 
 ## Reproduction
 
