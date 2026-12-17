@@ -406,6 +406,17 @@ Sample2 has no entry point of its own, and hiewbie refuses to run it alone for
 the same reason. Sample1's item 4 then reaches Sample2 by name, as through
 `--hem-peer`.
 
+A module's text window, the `Window` service, shows as many lines as the
+screen has rows less eight: 17 at 80×25 and 27 at 100×35. HIEW highlights the
+current line in bright white and scrolls only when it leaves the window. PgDn
+turns a page and puts the current line at the bottom; PgUp turns a page back
+and puts it at the top. Home and End go to the first and last lines, and Left
+and Right do nothing. The [window record](../evidence/hem/window-scroll-hiew-863.json)
+keeps the first visible and current line after each key for VerInfoX's
+28-line and 60-line windows, and the panel's geometry. hiewbie draws the window
+the same way, and a unit test replays those keys
+([#877](https://github.com/stokaro/hiewbie/issues/877)).
+
 The script does not replay scenarios that need a module's own dialogs (HashCalc,
 MSVC Demangler, TempLuator, CalcLuator with SciView), a runtime (EntropyAnalyzer,
 PInvoker, pyhiew), raw disk access (SECTOR), a process that the module starts

@@ -7,6 +7,7 @@
 //! become dialogs here, and what it proposes is reviewed when it returns: the
 //! edit as one undo step, its names and comments with Keep.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::fs;
 use std::io::Read;
@@ -631,7 +632,9 @@ enum Asking {
     Window {
         title: String,
         lines: Vec<String>,
+        width: i32,
         keys: Box<Keys>,
+        scroll: WindowScroll,
     },
     Menu {
         title: String,
@@ -660,6 +663,75 @@ enum Asking {
         file: HemFile,
         sha256: String,
     },
+}
+
+/// The current line of a HEM Window and its first visible line. HIEW 8.63
+/// highlights the current line and scrolls only when it leaves the window;
+/// PgDn and PgUp turn a page and put it on the last or first visible line.
+/// The renderer measures the page and keeps the first line in range.
+#[derive(Debug, Default)]
+struct WindowScroll {
+    current: usize,
+    top: Cell<usize>,
+    page: Cell<usize>,
+}
+
+impl WindowScroll {
+    /// Moves for a movement key; `false` for any other key.
+    fn key(&mut self, code: KeyCode, lines: usize) -> bool {
+        let last = lines.saturating_sub(1);
+        let page = self.page.get().max(1);
+        let last_top = lines.saturating_sub(page);
+        let top = self.top.get();
+        match code {
+            KeyCode::Down => {
+                self.current = (self.current + 1).min(last);
+                if self.current >= top + page {
+                    self.top.set(self.current + 1 - page);
+                }
+            }
+            KeyCode::Up => {
+                self.current = self.current.saturating_sub(1);
+                if self.current < top {
+                    self.top.set(self.current);
+                }
+            }
+            KeyCode::PageDown => {
+                let top = (top + page).min(last_top);
+                self.top.set(top);
+                self.current = (top + page - 1).min(last);
+            }
+            KeyCode::PageUp => {
+                let top = top.saturating_sub(page);
+                self.top.set(top);
+                self.current = top;
+            }
+            KeyCode::Home => {
+                self.top.set(0);
+                self.current = 0;
+            }
+            KeyCode::End => {
+                self.top.set(last_top);
+                self.current = last;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Records the page the renderer has and returns the first visible line.
+    fn fit(&self, page: usize, lines: usize) -> usize {
+        let page = page.max(1);
+        self.page.set(page);
+        let top = self
+            .top
+            .get()
+            .min(lines.saturating_sub(page))
+            .max((self.current + 1).saturating_sub(page))
+            .min(self.current);
+        self.top.set(top);
+        top
+    }
 }
 
 /// The reply that loads `file` as a peer.
@@ -734,8 +806,17 @@ impl Asking {
         Ok(match request {
             Request::Message { title, text } => Self::Message { title, text },
             Request::Window {
-                title, lines, keys, ..
-            } => Self::Window { title, lines, keys },
+                title,
+                lines,
+                width,
+                keys,
+            } => Self::Window {
+                title,
+                lines,
+                width,
+                keys,
+                scroll: WindowScroll::default(),
+            },
             Request::Menu {
                 title,
                 lines,
@@ -808,7 +889,12 @@ impl Asking {
                 ),
                 _ => None,
             }),
-            Self::Window { keys, .. } => Ok(match key_code(key) {
+            Self::Window {
+                lines,
+                keys,
+                scroll,
+                ..
+            } => Ok(match key_code(key) {
                 Some(code) if pressable(keys, code) => Some(Reply::Choice {
                     status: status::OK,
                     key: code,
@@ -817,7 +903,12 @@ impl Asking {
                     status: status::OK,
                     key: 0,
                 }),
-                _ => None,
+                _ => {
+                    if key.modifiers.is_empty() {
+                        scroll.key(key.code, lines.len());
+                    }
+                    None
+                }
             }),
             Self::Menu {
                 lines,
@@ -2055,26 +2146,6 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
     }
 }
 
-/// The function keys a module offers, as a footer line.
-fn key_labels(keys: &Keys) -> String {
-    let rows = [
-        (Modifiers::None, ""),
-        (Modifiers::Alt, "Alt+"),
-        (Modifiers::Control, "Ctrl+"),
-        (Modifiers::Shift, "Shift+"),
-    ];
-    let mut labels = Vec::new();
-    for ((_, prefix), row) in rows.iter().zip(keys.iter()) {
-        let Some(row) = row else { continue };
-        for (index, (pressable, label)) in row.keys.iter().enumerate() {
-            if *pressable && !label.trim().is_empty() {
-                labels.push(format!("{prefix}F{} {}", index + 1, label.trim()));
-            }
-        }
-    }
-    labels.join("  ")
-}
-
 /// Show the module's actual function keys while its menu or window owns input.
 /// The generic extension catalog has different actions and must not cover
 /// these labels.
@@ -2116,12 +2187,6 @@ fn named_module_keys(keys: &Keys) -> Vec<NamedKey> {
             })
         })
         .collect()
-}
-
-fn lines_window(lines: &[String], selected: usize) -> (usize, &[String]) {
-    let first = selected.saturating_sub(DIALOG_LINES - 1);
-    let last = (first + DIALOG_LINES).min(lines.len());
-    (first, &lines[first..last])
 }
 
 fn menu_window(lines: &[String], selected: usize, limit: usize) -> (usize, &[String]) {
@@ -2186,6 +2251,83 @@ fn render_menu(
     if let Some(error) = error {
         frame.render_widget(
             Paragraph::new(escaped_text(error)).style(HEM_MENU_PANEL),
+            row(body, shown.len() as u16),
+        );
+    }
+}
+
+/// HIEW 8.63 marks a line wider than its window with this sign in the right
+/// margin.
+const CLIPPED: &str = "\u{25ba}";
+
+/// A HEM Window as HIEW 8.63 draws it: a gray panel as wide as the longest
+/// line, as many lines as the screen has rows less eight, and the current line
+/// in bright white. The module's function keys are on the bottom bar.
+fn render_window(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &str,
+    lines: &[String],
+    width: i32,
+    scroll: &WindowScroll,
+    error: Option<&str>,
+) {
+    let visible = lines
+        .len()
+        .max(1)
+        .min(usize::from(area.height.saturating_sub(8)))
+        .saturating_sub(usize::from(error.is_some()))
+        .max(1);
+    let top = scroll.fit(visible, lines.len());
+    let shown = &lines[top.min(lines.len())..(top + visible).min(lines.len())];
+    let cells = |text: &str| ratatui::text::Span::raw(text).width();
+    let content_width = usize::try_from(width)
+        .ok()
+        .filter(|width| *width > 0)
+        .unwrap_or_else(|| {
+            lines
+                .iter()
+                .map(|line| cells(&escaped_text(line)))
+                .max()
+                .unwrap_or(0)
+        })
+        .max(cells(title.trim()) + 2);
+    let outer_width = u16::try_from(content_width.saturating_add(8))
+        .unwrap_or(u16::MAX)
+        .min(area.width.saturating_sub(8))
+        .max(12);
+    let outer_height = u16::try_from(visible.saturating_add(4 + usize::from(error.is_some())))
+        .unwrap_or(u16::MAX)
+        .min(area.height);
+    let surface = dialog_surface_layout(
+        frame,
+        area,
+        outer_width,
+        outer_height,
+        ratatui::text::Line::from(format!(" {} ", escaped_text(title.trim()))).centered(),
+        PANEL,
+    );
+    let body = surface.content.inner(Margin::new(1, 0));
+    let current = Style::new().fg(Color::White).bg(Color::Gray);
+    for (index, line) in shown.iter().enumerate() {
+        let style = if top + index == scroll.current {
+            current
+        } else {
+            PANEL
+        };
+        let text = escaped_text(line);
+        let target = row(body, index as u16);
+        frame.render_widget(Paragraph::new(text.as_str()).style(style), target);
+        if cells(&text) > usize::from(body.width) && target.right() < surface.content.right() {
+            frame.render_widget(
+                Paragraph::new(CLIPPED).style(PANEL),
+                Rect::new(target.right(), target.y, 1, 1),
+            );
+        }
+    }
+    if let Some(error) = error {
+        frame.render_widget(
+            Paragraph::new(escaped_text(error)).style(PANEL),
             row(body, shown.len() as u16),
         );
     }
@@ -2319,6 +2461,19 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
         }) = &run.asking
     {
         render_menu(frame, area, title, lines, *width, *selected, error);
+        return;
+    }
+    if let HemDialog::Running(run) = dialog
+        && !run.lends_console()
+        && let Some(Asking::Window {
+            title,
+            lines,
+            width,
+            scroll,
+            ..
+        }) = &run.asking
+    {
+        render_window(frame, area, title, lines, *width, scroll, error);
         return;
     }
     if let HemDialog::Running(run) = dialog
@@ -2469,16 +2624,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 (run.name.clone(), footer.to_owned())
             }
             Some(Asking::Message { .. }) => return,
-            Some(Asking::Window { title, lines, keys }) => {
-                let (_, shown) = lines_window(lines, 0);
-                body_lines.extend(shown.iter().map(|line| (escaped_text(line), false)));
-                let keys = key_labels(keys);
-                (
-                    title.clone(),
-                    format!("{keys}  Esc closes").trim().to_owned(),
-                )
-            }
-            Some(Asking::Menu { .. }) => return,
+            Some(Asking::Window { .. } | Asking::Menu { .. }) => return,
             Some(Asking::Text {
                 title, field: text, ..
             }) => {
@@ -2834,6 +2980,174 @@ mod tests {
         assert_eq!(buffer[(24, 22)].bg, Color::Cyan);
         assert_ne!(buffer[(24, 1)].bg, Color::Cyan);
         assert_ne!(buffer[(24, 23)].bg, Color::Cyan);
+    }
+
+    /// Replays every key of the licensed HIEW 8.63 runs in
+    /// `docs/evidence/hem/window-scroll-hiew-863.json` and expects the same
+    /// first visible and current lines after each one.
+    #[test]
+    fn window_keys_move_like_hiew_8_63() {
+        let record: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../docs/evidence/hem/window-scroll-hiew-863.json"
+        ))
+        .unwrap();
+        let runs = record["runs"].as_array().unwrap();
+        assert_eq!(runs.len(), 3);
+        for run in runs {
+            let lines = run["lines"].as_u64().unwrap() as usize;
+            let page = run["visible"].as_u64().unwrap() as usize;
+            let number =
+                |step: &serde_json::Value, field: &str| step[field].as_u64().unwrap() as usize;
+            let mut scroll = WindowScroll::default();
+            let steps = run["steps"].as_array().unwrap();
+            assert_eq!(steps[0]["key"], "Enter");
+            assert_eq!((scroll.current, scroll.fit(page, lines)), (0, 0));
+            for (index, step) in steps.iter().enumerate().skip(1) {
+                let code = match step["key"].as_str().unwrap() {
+                    "Down" => KeyCode::Down,
+                    "Up" => KeyCode::Up,
+                    "PageDown" => KeyCode::PageDown,
+                    "PageUp" => KeyCode::PageUp,
+                    "Home" => KeyCode::Home,
+                    "End" => KeyCode::End,
+                    "Left" => KeyCode::Left,
+                    "Right" => KeyCode::Right,
+                    "Escape" => {
+                        assert_eq!(step["window"], "closed");
+                        continue;
+                    }
+                    other => panic!("no key {other}"),
+                };
+                scroll.key(code, lines);
+                assert_eq!(
+                    (scroll.current, scroll.fit(page, lines)),
+                    (number(step, "current"), number(step, "top")),
+                    "{} at {}x{}, step {index} ({code:?})",
+                    run["input"],
+                    run["columns"],
+                    run["rows"]
+                );
+            }
+        }
+        // A window that fits does not scroll, and Left and Right do nothing.
+        let mut scroll = WindowScroll::default();
+        assert_eq!(scroll.fit(17, 5), 0);
+        for (code, current) in [(KeyCode::PageDown, 4), (KeyCode::Up, 3), (KeyCode::Home, 0)] {
+            scroll.key(code, 5);
+            assert_eq!((scroll.current, scroll.fit(17, 5)), (current, 0));
+        }
+        assert!(!scroll.key(KeyCode::Left, 5));
+        assert!(!scroll.key(KeyCode::Right, 5));
+    }
+
+    #[test]
+    fn window_scrolls_to_its_last_line_and_back_at_80_by_25() {
+        let mut lines: Vec<String> = (0..28).map(|index| format!(" line {index:02}")).collect();
+        lines[5] = format!(" wide {}", "x".repeat(70));
+        let mut row = KeyRow::default();
+        row.keys[1] = (true, "Copy".into());
+        let mut asking = Asking::new(Request::Window {
+            title: " Fixture window ".into(),
+            lines,
+            width: 0,
+            keys: Box::new([Some(row), None, None, None]),
+        })
+        .unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        let mut draw = |asking: &Asking| {
+            let Asking::Window {
+                title,
+                lines,
+                width,
+                scroll,
+                ..
+            } = asking
+            else {
+                unreachable!()
+            };
+            terminal
+                .draw(|frame| {
+                    render_window(frame, frame.area(), title, lines, *width, scroll, None)
+                })
+                .unwrap();
+            let buffer = terminal.backend().buffer().clone();
+            let text = |y: u16| {
+                (0..80)
+                    .map(|x| buffer[(x, y)].symbol().to_owned())
+                    .collect::<String>()
+            };
+            let rows: Vec<String> = (4..21).map(text).collect();
+            let current: Vec<u16> = (4..21)
+                .filter(|&y| buffer[(8, y)].fg == Color::White)
+                .map(|y| y - 4)
+                .collect();
+            (text(3), text(2), rows, current, buffer)
+        };
+        let press = |asking: &mut Asking, code: KeyCode| {
+            asking.key(KeyEvent::new(code, KeyModifiers::NONE)).unwrap()
+        };
+
+        // HIEW 8.63 at 80×25: a gray panel at columns 4-75 and rows 2-22, the
+        // frame at 6-73, 17 lines and the first one current.
+        let (frame_top, close_row, rows, current, buffer) = draw(&asking);
+        assert!(frame_top.contains("╔") && frame_top.contains(" Fixture window "));
+        assert_eq!(buffer[(6, 3)].symbol(), "╔");
+        assert_eq!(buffer[(73, 3)].symbol(), "╗");
+        assert_eq!(&close_row[73..76], "[x]");
+        assert_eq!(
+            (buffer[(4, 2)].bg, buffer[(75, 22)].bg),
+            (Color::Gray, Color::Gray)
+        );
+        assert!(rows[0].contains("line 00") && rows[16].contains("line 16"));
+        assert_eq!(buffer[(72, 9)].symbol(), CLIPPED);
+        assert_eq!(current, [0]);
+
+        for _ in 0..17 {
+            assert_eq!(press(&mut asking, KeyCode::Down), None);
+        }
+        let (_, _, rows, current, _) = draw(&asking);
+        assert!(rows[0].contains("line 01") && rows[16].contains("line 17"));
+        assert_eq!(current, [16]);
+        assert_eq!(press(&mut asking, KeyCode::PageDown), None);
+        let (_, _, rows, current, _) = draw(&asking);
+        assert!(rows[16].contains("line 27"));
+        assert_eq!(current, [16]);
+        assert_eq!(press(&mut asking, KeyCode::Home), None);
+        assert_eq!(press(&mut asking, KeyCode::End), None);
+        let (_, _, rows, current, _) = draw(&asking);
+        assert!(rows[0].contains("line 11") && rows[16].contains("line 27"));
+        assert_eq!(current, [16]);
+        for _ in 0..17 {
+            assert_eq!(press(&mut asking, KeyCode::Up), None);
+        }
+        let (_, _, rows, current, _) = draw(&asking);
+        assert!(rows[0].contains("line 10"));
+        assert_eq!(current, [0]);
+        assert_eq!(press(&mut asking, KeyCode::PageUp), None);
+        let (_, _, rows, current, _) = draw(&asking);
+        assert!(rows[0].contains("line 00"));
+        assert_eq!(current, [0]);
+        assert_eq!(press(&mut asking, KeyCode::End), None);
+        assert_eq!(press(&mut asking, KeyCode::Home), None);
+        let (_, _, rows, current, _) = draw(&asking);
+        assert!(rows[0].contains("line 00"));
+        assert_eq!(current, [0]);
+
+        // The module's keys still go to the module, and Esc closes the window.
+        assert_eq!(
+            press(&mut asking, KeyCode::F(2)),
+            Some(Reply::Choice {
+                status: status::OK,
+                key: abi::function_key(Modifiers::None, 2).unwrap(),
+            })
+        );
+        assert_eq!(
+            press(&mut asking, KeyCode::Esc),
+            Some(Reply::Choice {
+                status: status::OK,
+                key: 0,
+            })
+        );
     }
 
     fn review(editor: &Editor<MemorySource>) -> HemReview {
