@@ -10561,6 +10561,69 @@ mod tests {
     }
 
     #[test]
+    fn browser_rows_use_the_shared_arm_core_profiles() {
+        // IT EQ; LDREX.W r0, [r1]; BX LR, then the same bytes as A64 words.
+        let mut session = Session::new(MemorySource::new(vec![
+            0x08, 0xbf, 0x51, 0xe8, 0x00, 0x0f, 0x70, 0x47, 0x3f, 0x23, 0x03, 0xd5,
+        ]));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"thumb"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let set = |session: &mut Session<MemorySource>, profile: &str| {
+            request(
+                session,
+                &format!(
+                    r#"{{"action":"named","id":"analysis.set-cpu-profile","arguments":{{"profile":{profile}}}}}"#
+                ),
+            );
+        };
+        set(&mut session, r#""cortex-a9-r2p0""#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "thumb cortex-a9-r2p0");
+        assert!(
+            frame.lines[1][1]
+                .text
+                .contains("ldrexeq r0, [r1] ; LDREXcc monitor risk")
+        );
+        set(&mut session, r#""cortex-a9-r3p0""#);
+        assert!(!session.frame().lines[1][1].text.contains(" ; "));
+        // A Cortex-A9 profile does not describe A64 rows.
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"aarch64"}}"#,
+        );
+        let frame = session.frame();
+        assert_eq!(frame.profile, "aarch64");
+        assert!(frame.lines[2][1].text.contains("paciasp"));
+        let text: String = frame
+            .lines
+            .iter()
+            .flatten()
+            .map(|span| span.text.as_str())
+            .collect();
+        assert!(
+            !text.contains("risk") && !text.contains("NOP without"),
+            "{text}"
+        );
+        set(&mut session, r#""cortex-a53-r0p4""#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "aarch64 cortex-a53-r0p4");
+        assert!(
+            frame.lines[2][1]
+                .text
+                .contains("paciasp ; NOP without PAuth")
+        );
+        set(&mut session, r#""cortex-a7-r0p0""#);
+        assert_eq!(session.frame().profile, "aarch64 cortex-a53-r0p4");
+        set(&mut session, "null");
+        let frame = session.frame();
+        assert_eq!(frame.profile, "aarch64");
+        assert!(!frame.dirty);
+    }
+
+    #[test]
     fn browser_uses_the_shared_arm_revision_profile() {
         let mut session = Session::new(MemorySource::new(vec![
             0x08, 0xba, 0x41, 0xf2, 0x34, 0x20, 0x70, 0x47,

@@ -1,7 +1,7 @@
 //! Shared ELF64 mapping-symbol checks for native and WASM replay.
 
 use hiewbie_core::formats::{Endian, FileRange};
-use hiewbie_core::instructions::{DecodeMode, DecodeStatus};
+use hiewbie_core::instructions::{CpuProfile, DecodeMode, DecodeStatus};
 use hiewbie_core::{
     ByteSource, Command, Document, Editor, FileOffset, InstructionSearchPart,
     InstructionSearchStep, MemorySource, ReferenceKind, ReferenceListProgress, ReferenceScope,
@@ -806,4 +806,91 @@ pub(super) fn check_bounded_compressed_preparation() -> usize {
         }
     }
     4
+}
+
+/// Arm core notes never reach `$d` data, keep four-byte rows and leave
+/// every PC-relative field to the decoder, in both ELF byte orders.
+pub(super) fn check_cpu_notes() -> usize {
+    let mut cases = 0;
+    let profile = |cpu: &str| Some(cpu.parse::<CpuProfile>().unwrap());
+    let unnoted = |row: &hiewbie_core::CodeRow| {
+        let mut instruction = row.instruction.clone();
+        instruction.cpu_note = None;
+        (
+            row.offset,
+            row.mode,
+            row.branch_number,
+            row.operand,
+            instruction,
+        )
+    };
+    for big in [false, true] {
+        let mut bytes = file(big, 2);
+        put(&mut bytes, DATA as usize, 0xd503_233f, 4, false); // paciasp as data
+        put(&mut bytes, DESTINATION as usize, 0xd503_245f, 4, false); // bti c
+        let rows = |cpu: Option<CpuProfile>| {
+            let mut editor = editor(bytes.clone());
+            editor.dispatch(Command::SetCpuProfile(cpu)).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            go(&mut editor, CODE);
+            let mut rows = editor.code_rows(16).unwrap();
+            rows.retain(|row| row.offset.get() < CODE + 0x1c);
+            rows
+        };
+        let plain = rows(None);
+        for (cpu, noted) in [("cortex-a53-r0p4", true), ("cortex-a710-r2p1", false)] {
+            let rows = rows(profile(cpu));
+            assert_eq!(rows.len(), plain.len());
+            for (row, plain) in rows.iter().zip(&plain) {
+                assert_eq!(unnoted(row), unnoted(plain), "{cpu} big={big}");
+                let expected =
+                    (noted && row.offset == FileOffset::new(DESTINATION)).then_some("A64-BTI-HINT");
+                assert_eq!(row.instruction.cpu_note.map(|note| note.entry), expected);
+            }
+            let data = rows
+                .iter()
+                .find(|row| row.offset == FileOffset::new(DATA))
+                .unwrap();
+            assert_eq!(data.instruction.status, DecodeStatus::Data);
+            assert_eq!(data.instruction.bytes(), &[0x3f, 0x23, 0x03, 0xd5]);
+            cases += 1;
+        }
+    }
+    // Move the code so that ADRP x1 sits at page offset 0xff8.
+    let base = ARM64_BASE - 0xc;
+    for big in [false, true] {
+        let mut bytes = arm64_elf(big);
+        for at in [24, 80, 88] {
+            put(&mut bytes, at, base, 8, big);
+        }
+        let rows = |cpu: Option<CpuProfile>| {
+            let mut editor = editor(bytes.clone());
+            editor.dispatch(Command::SetCpuProfile(cpu)).unwrap();
+            editor.dispatch(Command::GotoEntry).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            assert_eq!(editor.decode_context().endian, Endian::Little);
+            editor.code_rows(7).unwrap()
+        };
+        let plain = rows(None);
+        assert_eq!(plain[1].instruction.text, "adrp x1, 0x140001000");
+        for (cpu, affected) in [
+            ("cortex-a53-r0p4", true),
+            ("cortex-a53-r1p0", false),
+            ("cortex-a710-r2p0", false),
+        ] {
+            let rows = rows(profile(cpu));
+            for (index, (row, plain)) in rows.iter().zip(&plain).enumerate() {
+                assert_eq!(row.offset.get(), CODE + 4 * index as u64);
+                assert_eq!(unnoted(row), unnoted(plain), "{cpu} big={big}");
+                let expected = (affected && index == 1).then_some("A53-843419");
+                assert_eq!(
+                    row.instruction.cpu_note.map(|note| note.entry),
+                    expected,
+                    "{cpu}"
+                );
+            }
+            cases += 1;
+        }
+    }
+    cases
 }

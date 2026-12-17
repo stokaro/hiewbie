@@ -530,7 +530,16 @@ impl<S: ByteSource> Ui<S> {
             } else if self.editor.mode() == hiewbie_core::ViewMode::Code
                 && let Some(cpu) = self.editor.decode_context().cpu
             {
-                cpu_label = format!("CPU {cpu}");
+                // The caption cell holds 18 columns.
+                cpu_label = match cpu {
+                    hiewbie_core::instructions::CpuProfile::Arm(core) => format!(
+                        "CPU {} r{}p{}",
+                        core.part.short_name(),
+                        core.variant,
+                        core.revision
+                    ),
+                    _ => format!("CPU {cpu}"),
+                };
                 &cpu_label
             } else {
                 version

@@ -4016,3 +4016,123 @@ fn nes_code_at_header_shows_data_up_to_the_first_qualified_prg_byte() {
             .all(|r| !r.mapped && r.instruction.text.contains("CHR-ROM"))
     );
 }
+
+#[test]
+fn cortex_a9_notes_follow_elf_order_interworking_it_state_and_f6() {
+    use crate::instructions::CpuProfile;
+    // ARM: LDREXEQ, BLX to the Thumb code at 0x10010, LDREX, B 0x10000.
+    // Thumb: IT EQ, LDREX.W (conditional), LDREX.W, BX LR.
+    let a32 = [0x0191_0f9f_u32, 0xfa00_0001, 0xe191_0f9f, 0xeaff_fffb];
+    let thumb = [0xbf08_u16, 0xe851, 0x0f00, 0xe851, 0x0f00, 0x4770];
+    for (flags, order) in [(0x0500_0200, Endian::Big), (0x0580_0200, Endian::Little)] {
+        let mut code = Vec::new();
+        for word in a32 {
+            code.extend(match order {
+                Endian::Big => word.to_be_bytes(),
+                Endian::Little => word.to_le_bytes(),
+            });
+        }
+        for halfword in thumb {
+            code.extend(match order {
+                Endian::Big => halfword.to_be_bytes(),
+                Endian::Little => halfword.to_le_bytes(),
+            });
+        }
+        let mut editor = editor(arm_msb_elf(&code, flags, 0x10000, 2));
+        editor.dispatch(Command::GotoEntry).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        assert_eq!(editor.decode_context().endian, order);
+        let plain_arm = editor.code_rows(4).unwrap();
+        for (cpu, affected) in [
+            (Some("cortex-a9-r0p0"), true),
+            (Some("cortex-a9-r2p0"), true),
+            (Some("cortex-a9-r3p0"), false),
+            (Some("cortex-a53-r0p4"), false),
+            (None, false),
+        ] {
+            let profile = cpu.map(|cpu| cpu.parse::<CpuProfile>().unwrap());
+            editor.dispatch(Command::SetCpuProfile(profile)).unwrap();
+            editor
+                .dispatch(Command::Goto(FileOffset::new(0x100)))
+                .unwrap();
+            let rows = editor.code_rows(4).unwrap();
+            for (row, plain) in rows.iter().zip(&plain_arm) {
+                let mut unnoted = row.instruction.clone();
+                unnoted.cpu_note = None;
+                assert_eq!(unnoted, plain.instruction, "{cpu:?} {order:?}");
+                assert_eq!(row.branch_number, plain.branch_number);
+            }
+            assert_eq!(rows[0].instruction.text, "ldrexeq r0, [r1]");
+            assert_eq!(
+                rows[0].instruction.cpu_note.map(|note| note.entry),
+                affected.then_some("A9-751480"),
+                "{cpu:?} {order:?}"
+            );
+            assert!(rows[2].instruction.cpu_note.is_none());
+            assert_eq!(rows[1].instruction.text, "blx 0x10010");
+            let label = rows[1].branch_number.unwrap();
+            editor.dispatch(Command::FollowBranch(label)).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0x110));
+            let rows = editor.code_rows(4).unwrap();
+            assert!(rows.iter().all(|row| row.mode == Some(DecodeMode::Thumb)));
+            assert_eq!(rows[0].instruction.text, "it eq");
+            assert_eq!(rows[1].instruction.text, "ldrexeq r0, [r1]");
+            assert_eq!(
+                rows[1].instruction.cpu_note.map(|note| note.entry),
+                affected.then_some("A9-751480")
+            );
+            assert_eq!(rows[2].instruction.text, "ldrex r0, [r1]");
+            assert!(rows[2].instruction.cpu_note.is_none());
+            assert_eq!(rows[3].instruction.bytes(), &code[0x1a..0x1c]);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0x100));
+            assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+            // Aligned F6 from the noted row finds the branch back to it.
+            editor.dispatch(Command::FindReferences).unwrap();
+            let progress = (0..64)
+                .map(|_| editor.scan_search(256).unwrap())
+                .find(|progress| !matches!(progress, Some(SearchProgress::Pending { .. })));
+            assert_eq!(
+                progress,
+                Some(Some(SearchProgress::Found(FileOffset::new(0x10c)))),
+                "{cpu:?} {order:?}"
+            );
+            editor.accept_search_result().unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0x10c));
+            assert_eq!(
+                editor.code_rows(1).unwrap()[0].instruction.text,
+                "b 0x10000"
+            );
+        }
+    }
+}
+
+#[test]
+fn cortex_a9_profile_never_decodes_arm_mapping_data() {
+    use crate::instructions::CpuProfile;
+    for file_type in [1, 2] {
+        let mut plain = editor(arm_elf_with_mapping_symbols(file_type));
+        plain
+            .dispatch(Command::Goto(FileOffset::new(0x100)))
+            .unwrap();
+        let expected = plain.code_rows(14).unwrap();
+        let mut noted = editor(arm_elf_with_mapping_symbols(file_type));
+        noted
+            .dispatch(Command::SetCpuProfile(Some(
+                "cortex-a9-r2p0".parse::<CpuProfile>().unwrap(),
+            )))
+            .unwrap();
+        noted
+            .dispatch(Command::Goto(FileOffset::new(0x100)))
+            .unwrap();
+        let rows = noted.code_rows(14).unwrap();
+        assert_eq!(rows.len(), expected.len());
+        for (row, plain) in rows.iter().zip(&expected) {
+            assert_eq!(row.offset, plain.offset);
+            assert_eq!(row.mode, plain.mode);
+            assert_eq!(row.instruction, plain.instruction, "{:?}", row.offset);
+        }
+        assert_eq!(rows[11].instruction.status, DecodeStatus::Data);
+        assert!(rows[11].instruction.cpu_note.is_none());
+    }
+}

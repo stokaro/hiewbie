@@ -827,7 +827,7 @@ fn thumb_it_condition_and_mask_are_validated_with_or_without_context() {
                     };
                     let mut state = Some(ThumbItState::default());
                     let stateful =
-                        decode_thumb_with_it(&bytes, address, endian, revision, &mut state);
+                        decode_thumb_with_it(&bytes, address, endian, revision, None, &mut state);
                     let standalone = decode_in_profile(&bytes, address, profile, endian).unwrap();
                     for row in [standalone, stateful] {
                         assert_eq!(
@@ -857,6 +857,7 @@ fn thumb_it_condition_and_mask_are_validated_with_or_without_context() {
                             VirtualAddress::new(address.get() + 2 + 2 * u64::from(slot)),
                             endian,
                             revision,
+                            None,
                             &mut state,
                         );
                         let mnemonic = row.text.split_whitespace().next().unwrap();
@@ -2176,4 +2177,404 @@ fn cpu_catalog_adl001_needs_a_complete_environment_store_and_16_bit_context() {
             }
         }
     }
+}
+
+fn arm_profile(
+    mode: DecodeMode,
+    cpu: &str,
+    arm_revision: Option<ArmRevision>,
+) -> InstructionProfile {
+    InstructionProfile {
+        mode,
+        hiew_x86: false,
+        cpu: Some(cpu.parse().unwrap()),
+        arm_revision,
+    }
+}
+
+/// A note may only add a comment; every other field stays the backend's.
+fn without_note(mut row: DecodedInstruction) -> DecodedInstruction {
+    row.cpu_note = None;
+    row
+}
+
+#[test]
+fn cpu_catalog_a9_751480_marks_conditional_ldrex_in_both_word_orders() {
+    let address = VirtualAddress::new(0x8000);
+    let affected = [
+        "cortex-a9-r0p0",
+        "cortex-a9-r1p2",
+        "cortex-a9-r2p0",
+        "cortex-a9-r2p1",
+    ];
+    let unaffected = ["cortex-a9-r3p0", "cortex-a9-r4p1"];
+    let cases: [(u32, bool); 9] = [
+        (0x0191_0f9f, true),  // ldrexeq r0, [r1]
+        (0xc19c_cf9f, true),  // ldrexgt r12, [r12]
+        (0xe191_0f9f, false), // unconditional
+        (0x11d1_0f9f, false), // ldrexbne: 751480 names LDREX only
+        (0x01f1_0f9f, false), // ldrexheq
+        (0x01b1_0f9f, false), // ldrexdeq
+        (0x0181_0f92, false), // strexeq
+        (0x0191_0f9e, false), // reserved low bits
+        (0x0320_f001, false), // yieldeq
+    ];
+    for endian in [Endian::Little, Endian::Big] {
+        for (word, ldrex_cc) in cases {
+            let bytes = match endian {
+                Endian::Little => word.to_le_bytes(),
+                Endian::Big => word.to_be_bytes(),
+            };
+            let plain = decode_in_profile(
+                &bytes,
+                address,
+                InstructionProfile {
+                    mode: DecodeMode::Arm,
+                    hiew_x86: false,
+                    cpu: None,
+                    arm_revision: None,
+                },
+                endian,
+            )
+            .unwrap();
+            for cpu in affected.iter().chain(&unaffected) {
+                let row = decode_in_profile(
+                    &bytes,
+                    address,
+                    arm_profile(DecodeMode::Arm, cpu, None),
+                    endian,
+                )
+                .unwrap();
+                let noted = ldrex_cc && affected.contains(cpu);
+                assert_eq!(
+                    row.cpu_note.map(|note| note.entry),
+                    noted.then_some("A9-751480"),
+                    "{word:08X} {endian:?} {cpu}"
+                );
+                if noted {
+                    assert!(row.display_text().ends_with(" ; LDREXcc monitor risk"));
+                }
+                assert_eq!(without_note(row), plain, "{word:08X} {cpu}");
+            }
+        }
+    }
+    // A short final word keeps its raw bytes and gets no note.
+    let short = decode_in_profile(
+        &[0x9f, 0x0f, 0x91],
+        address,
+        arm_profile(DecodeMode::Arm, "cortex-a9-r2p0", None),
+        Endian::Little,
+    )
+    .unwrap();
+    assert_eq!(short.status, DecodeStatus::Truncated);
+    assert_eq!(short.bytes(), &[0x9f, 0x0f, 0x91]);
+    assert!(short.cpu_note.is_none());
+}
+
+#[test]
+fn cpu_catalog_a9_751480_needs_a_known_thumb_it_condition() {
+    let address = VirtualAddress::new(0x9000);
+    let halfwords = |values: &[u16], endian: Endian| -> Vec<u8> {
+        values
+            .iter()
+            .flat_map(|value| match endian {
+                Endian::Little => value.to_le_bytes(),
+                Endian::Big => value.to_be_bytes(),
+            })
+            .collect()
+    };
+    for endian in [Endian::Little, Endian::Big] {
+        let ldrex = halfwords(&[0xe851, 0x0f00], endian);
+        for (it, expected) in [
+            (0xbf08_u16, Some("ldrexeq r0, [r1]")), // IT EQ
+            (0xbf18, Some("ldrexne r0, [r1]")),     // IT NE
+            (0xbfe8, None),                         // IT AL is unconditional
+        ] {
+            for (cpu, affected) in [("cortex-a9-r2p0", true), ("cortex-a9-r3p0", false)] {
+                let profile: CpuProfile = cpu.parse().unwrap();
+                let mut state = Some(ThumbItState::default());
+                let block = decode_thumb_with_it(
+                    &halfwords(&[it], endian),
+                    address,
+                    endian,
+                    None,
+                    Some(profile),
+                    &mut state,
+                );
+                assert_eq!(block.status, DecodeStatus::Decoded);
+                assert!(block.cpu_note.is_none());
+                let row = decode_thumb_with_it(
+                    &ldrex,
+                    VirtualAddress::new(address.get() + 2),
+                    endian,
+                    None,
+                    Some(profile),
+                    &mut state,
+                );
+                assert_eq!(row.bytes(), ldrex, "{it:04X} {endian:?}");
+                if let Some(text) = expected {
+                    assert_eq!(row.text, text);
+                }
+                let noted = affected && expected.is_some();
+                assert_eq!(
+                    row.cpu_note.map(|note| note.entry),
+                    noted.then_some("A9-751480"),
+                    "{it:04X} {endian:?} {cpu}"
+                );
+                // The block has ended, so the next LDREX is unconditional.
+                let after = decode_thumb_with_it(
+                    &ldrex,
+                    VirtualAddress::new(address.get() + 6),
+                    endian,
+                    None,
+                    Some(profile),
+                    &mut state,
+                );
+                assert_eq!(after.text, "ldrex r0, [r1]");
+                assert!(after.cpu_note.is_none());
+            }
+        }
+        // Without IT context the row is not known to be conditional.
+        let profile = arm_profile(DecodeMode::Thumb, "cortex-a9-r2p0", None);
+        let standalone = decode_in_profile(&ldrex, address, profile, endian).unwrap();
+        assert_eq!(standalone.text, "ldrex r0, [r1]");
+        assert!(standalone.cpu_note.is_none());
+        let mut unknown = None;
+        let row = decode_thumb_with_it(&ldrex, address, endian, None, profile.cpu, &mut unknown);
+        assert!(row.cpu_note.is_none());
+        // A detached second halfword and a truncated wide instruction
+        // keep their own width and raw bytes.
+        let detached = decode_in_profile(&ldrex[2..], address, profile, endian).unwrap();
+        assert_eq!(detached.length, 2);
+        assert!(detached.cpu_note.is_none());
+        let truncated = decode_in_profile(&ldrex[..2], address, profile, endian).unwrap();
+        assert_eq!(truncated.status, DecodeStatus::Truncated);
+        assert_eq!(truncated.bytes(), &ldrex[..2]);
+        assert!(truncated.cpu_note.is_none());
+    }
+}
+
+#[test]
+fn armv6t2_executes_allocated_a32_and_thumb_hints_as_nop() {
+    let address = VirtualAddress::new(0x1000);
+    // YIELD, WFE, WFI, SEV and DBG #1, A32 then Thumb.
+    let a32 = [
+        0xe320_f001_u32,
+        0xe320_f002,
+        0xe320_f003,
+        0xe320_f004,
+        0xe320_f0f1,
+    ];
+    let thumb = [0xbf10_u16, 0xbf20, 0xbf30, 0xbf40];
+    for endian in [Endian::Little, Endian::Big] {
+        for word in a32 {
+            let bytes = match endian {
+                Endian::Little => word.to_le_bytes(),
+                Endian::Big => word.to_be_bytes(),
+            };
+            let decode = |revision| {
+                decode_in_profile(
+                    &bytes,
+                    address,
+                    InstructionProfile {
+                        mode: DecodeMode::Arm,
+                        hiew_x86: false,
+                        cpu: None,
+                        arm_revision: revision,
+                    },
+                    endian,
+                )
+                .unwrap()
+            };
+            assert_eq!(decode(Some(ArmRevision::V6T2)).text, "nop", "{word:08X}");
+            assert_ne!(decode(None).text, "nop", "{word:08X}");
+            assert_ne!(decode(Some(ArmRevision::V6)).status, DecodeStatus::Decoded);
+        }
+        let conditional = match endian {
+            Endian::Little => 0x0320_f001_u32.to_le_bytes(),
+            Endian::Big => 0x0320_f001_u32.to_be_bytes(),
+        };
+        let row = decode_in_profile(
+            &conditional,
+            address,
+            InstructionProfile {
+                mode: DecodeMode::Arm,
+                hiew_x86: false,
+                cpu: None,
+                arm_revision: Some(ArmRevision::V6T2),
+            },
+            endian,
+        )
+        .unwrap();
+        assert_eq!(row.text, "nopeq");
+        for halfword in thumb {
+            let bytes = match endian {
+                Endian::Little => halfword.to_le_bytes(),
+                Endian::Big => halfword.to_be_bytes(),
+            };
+            let row = decode_in_profile(
+                &bytes,
+                address,
+                InstructionProfile {
+                    mode: DecodeMode::Thumb,
+                    hiew_x86: false,
+                    cpu: None,
+                    arm_revision: Some(ArmRevision::V6T2),
+                },
+                endian,
+            )
+            .unwrap();
+            assert_eq!(row.text, "nop", "{halfword:04X}");
+        }
+    }
+}
+
+#[test]
+fn cpu_catalog_a64_hint_notes_follow_the_core_extensions() {
+    let address = VirtualAddress::new(0x4_0000);
+    let pauth = [7_u32, 8, 10, 12, 14, 24, 25, 26, 27, 28, 29, 30, 31];
+    let bti = [32_u32, 34, 36, 38];
+    for imm in 0_u32..=127 {
+        let word = 0xd503_201f | (imm << 5);
+        let bytes = word.to_le_bytes();
+        let plain = decode_in_profile(
+            &bytes,
+            address,
+            InstructionProfile {
+                mode: DecodeMode::Aarch64,
+                hiew_x86: false,
+                cpu: None,
+                arm_revision: None,
+            },
+            Endian::Little,
+        )
+        .unwrap();
+        for cpu in ["cortex-a53-r0p0", "cortex-a53-r0p4", "cortex-a53-r1p0"] {
+            let row = decode_in_profile(
+                &bytes,
+                address,
+                arm_profile(DecodeMode::Aarch64, cpu, None),
+                Endian::Little,
+            )
+            .unwrap();
+            let expected = if pauth.contains(&imm) {
+                Some(("A64-PAUTH-HINT", "NOP without PAuth"))
+            } else if bti.contains(&imm) {
+                Some(("A64-BTI-HINT", "NOP without BTI"))
+            } else {
+                None
+            };
+            assert_eq!(
+                row.cpu_note.map(|note| (note.entry, note.comment)),
+                expected,
+                "hint #{imm} {cpu}"
+            );
+            assert_eq!(without_note(row), plain, "hint #{imm}");
+        }
+        // The Cortex-A710 implements PAuth and BTI; only TSB CSYNC is noted.
+        for cpu in ["cortex-a710-r0p0", "cortex-a710-r1p0", "cortex-a710-r2p0"] {
+            let row = decode_in_profile(
+                &bytes,
+                address,
+                arm_profile(DecodeMode::Aarch64, cpu, None),
+                Endian::Little,
+            )
+            .unwrap();
+            assert_eq!(
+                row.cpu_note.map(|note| note.entry),
+                (imm == 18).then_some("A710-2054223"),
+                "hint #{imm} {cpu}"
+            );
+        }
+        for cpu in ["cortex-a710-r2p1", "cortex-a710-r0p1", "cortex-a9-r2p0"] {
+            let row = decode_in_profile(
+                &bytes,
+                address,
+                arm_profile(DecodeMode::Aarch64, cpu, None),
+                Endian::Little,
+            )
+            .unwrap();
+            assert!(row.cpu_note.is_none(), "hint #{imm} {cpu}");
+        }
+    }
+    let tsb = decode_in_profile(
+        &0xd503_225f_u32.to_le_bytes(),
+        address,
+        arm_profile(DecodeMode::Aarch64, "cortex-a710-r2p0", None),
+        Endian::Little,
+    )
+    .unwrap();
+    assert_eq!(tsb.display_text(), "tsb csync ; TSB trace risk");
+    let paciasp = decode_in_profile(
+        &0xd503_233f_u32.to_le_bytes(),
+        address,
+        arm_profile(DecodeMode::Aarch64, "cortex-a53-r0p4", None),
+        Endian::Little,
+    )
+    .unwrap();
+    assert_eq!(paciasp.display_text(), "paciasp ; NOP without PAuth");
+}
+
+#[test]
+fn cpu_catalog_a53_843419_marks_adrp_in_the_last_two_page_words() {
+    // ADRP x1, ADRP x16 with an immediate, and ADR x0 as a neighbor.
+    let words = [
+        (0x9000_0001_u32, true),
+        (0xb000_0010, true),
+        (0x1000_0000, false),
+    ];
+    for page in [0_u64, 0x1000, 0x1_4000_1000, 0xffff_ffff_ffff_e000] {
+        for offset in (0xfe0_u64..0x1000).step_by(4) {
+            let address = VirtualAddress::new(page + offset);
+            for (word, adrp) in words {
+                let bytes = word.to_le_bytes();
+                let plain = decode_in_profile(
+                    &bytes,
+                    address,
+                    InstructionProfile {
+                        mode: DecodeMode::Aarch64,
+                        hiew_x86: false,
+                        cpu: None,
+                        arm_revision: None,
+                    },
+                    Endian::Little,
+                )
+                .unwrap();
+                for (cpu, affected) in [
+                    ("cortex-a53-r0p0", true),
+                    ("cortex-a53-r0p3", true),
+                    ("cortex-a53-r0p4", true),
+                    ("cortex-a53-r1p0", false),
+                    ("cortex-a710-r2p0", false),
+                ] {
+                    let row = decode_in_profile(
+                        &bytes,
+                        address,
+                        arm_profile(DecodeMode::Aarch64, cpu, None),
+                        Endian::Little,
+                    )
+                    .unwrap();
+                    let noted = adrp && affected && matches!(offset, 0xff8 | 0xffc);
+                    assert_eq!(
+                        row.cpu_note.map(|note| note.entry),
+                        noted.then_some("A53-843419"),
+                        "{word:08X} at {:X} {cpu}",
+                        address.get()
+                    );
+                    // The PC-relative operand is the backend's, unchanged.
+                    assert_eq!(without_note(row), plain);
+                }
+            }
+        }
+    }
+    // A short final word is truncated and carries no note.
+    let short = decode_in_profile(
+        &[0x01, 0x00, 0x00],
+        VirtualAddress::new(0xff8),
+        arm_profile(DecodeMode::Aarch64, "cortex-a53-r0p4", None),
+        Endian::Little,
+    )
+    .unwrap();
+    assert_eq!(short.status, DecodeStatus::Truncated);
+    assert!(short.cpu_note.is_none());
 }

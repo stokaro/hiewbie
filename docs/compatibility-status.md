@@ -537,11 +537,15 @@ runtime evidence remain distinct.
 
 ## ISA
 
-[CPU encoding catalog v2](cpu-encodings.md) adds opt-in x86-16/32/64 notes
+[CPU encoding catalog v3](cpu-encodings.md) adds opt-in x86-16/32/64 notes
 under ISA-010. Generated cases cover nine reserved register ranges, the
 conditional ADL001 store diagnostic, unknown recovery and F6 boundaries.
 AMD profiles read all 72 cells as reserved, as AMD's opcode map does, and
 add the conditional AMD-1049 FCMOV note for three Family 17h signatures.
+Arm core profiles add notes for A64 PAuth and BTI hints on the Armv8.0-A
+Cortex-A53, Cortex-A53 erratum 843419 at ADRP page offsets, Cortex-A710
+erratum 2054223 on TSB CSYNC and Cortex-A9 erratum 751480 on conditional
+LDREX, under ISA-003, ISA-004 and ISA-010.
 These static interpretations leave the whole-ISA and reference parity
 requirements open.
 

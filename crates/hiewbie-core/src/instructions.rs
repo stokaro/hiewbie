@@ -16,7 +16,7 @@ pub(crate) use arm::{
     ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
     thumb_encoded_width,
 };
-pub use cpu::{CPU_CATALOG_VERSION, CpuNote, CpuProfile};
+pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
 
 pub(crate) use x86::{
@@ -318,13 +318,18 @@ pub(crate) fn decode_in_profile(
                 }),
             )
         }
-        (DecodeMode::Arm | DecodeMode::Thumb, _) => {
-            arm::decode_arm(bytes, address, mode, endian, profile.arm_revision)
-        }
+        (DecodeMode::Arm | DecodeMode::Thumb, _) => arm::decode_arm(
+            bytes,
+            address,
+            mode,
+            endian,
+            profile.arm_revision,
+            profile.cpu,
+        ),
         (DecodeMode::X86_16 | DecodeMode::X86_32 | DecodeMode::X86_64, Endian::Little) => {
             x86::decode(bytes, address, profile)
         }
-        (DecodeMode::Aarch64, Endian::Little) => arm::decode_aarch64(bytes, address),
+        (DecodeMode::Aarch64, Endian::Little) => arm::decode_aarch64(bytes, address, profile.cpu),
         (_, Endian::Big) => fallback(bytes, address, mode, DecodeStatus::Unsupported),
     })
 }

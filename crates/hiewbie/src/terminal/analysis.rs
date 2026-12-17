@@ -2716,16 +2716,15 @@ impl<S: ByteSource> Ui<S> {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
             KeyCode::Char('c' | 'C') if dialog.page == AnalysisPage::Profiles => {
-                let profile = match self.editor.cpu_profile_override() {
-                    None => Some(CpuProfile::IntelX87),
-                    Some(CpuProfile::IntelX87) => Some(CpuProfile::Intel90672),
-                    Some(CpuProfile::Intel90672) => Some(CpuProfile::AmdX87),
-                    Some(CpuProfile::AmdX87) => Some(CpuProfile::AMD_PICKER),
-                    // A signature from --cpu or a recording also moves on.
-                    Some(CpuProfile::Amd(_)) => Some(CpuProfile::X86Strict),
-                    Some(CpuProfile::X86Strict) => None,
-                };
-                self.analysis_dispatch(Command::SetCpuProfile(profile), "x86 CPU profile updated");
+                // The stops follow the selected row, or the code at the cursor.
+                let mode = PROFILES[dialog.selected].or_else(|| {
+                    self.editor
+                        .code_rows(1)
+                        .ok()
+                        .and_then(|rows| rows.first().and_then(|row| row.mode))
+                });
+                let profile = CpuProfile::next_for(self.editor.cpu_profile_override(), mode);
+                self.analysis_dispatch(Command::SetCpuProfile(profile), "CPU profile updated");
             }
             KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
                 let revision = match self.editor.arm_revision_override() {
@@ -3585,7 +3584,7 @@ impl<S: ByteSource> Ui<S> {
                 .cpu_profile_override()
                 .map_or_else(|| "off".to_owned(), |cpu| cpu.to_string());
             lines.push(Line::raw(format!(
-                "V raw base / A ARM revision: {revision} / C x86 CPU: {cpu}"
+                "V raw base / A ARM revision: {revision} / C CPU: {cpu}"
             )));
         } else {
             lines.push(Line::raw(

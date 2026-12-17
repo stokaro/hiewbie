@@ -65,6 +65,7 @@ impl Analysis {
                 VirtualAddress::new(base + at as u64),
                 endian,
                 self.interpretation.arm_revision,
+                None,
                 &mut next_state,
             );
             let Some(next) = next_state else {

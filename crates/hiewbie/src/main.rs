@@ -116,7 +116,8 @@ Options:
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
       --arch MODE     auto, 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64
       --cpu PROFILE   Qualify x86 Decode: intel-x87, intel-90672, amd-x87,
-                      amd-SIGNATURE, amd-fFAMILY-mMODEL-sSTEPPING, or x86-strict
+                      amd-SIGNATURE, amd-fFAMILY-mMODEL-sSTEPPING, or x86-strict;
+                      Arm Decode: cortex-a9, cortex-a53, or cortex-a710 + -rNpM
       --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
@@ -1238,10 +1239,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if mode_requested && output.is_some() && !matches!(output, Some(OutputMode::Hem(_))) {
         return Err("--mode and /O startup options apply to interactive viewing".into());
     }
-    if cpu.is_some()
-        && (arm_revision.is_some() || architecture.flatten().is_some_and(|mode| !mode.is_x86()))
+    if let Some(cpu) = cpu
+        && (arm_revision.is_some()
+            || architecture
+                .flatten()
+                .is_some_and(|mode| !cpu.applies_to(mode)))
     {
-        return Err("--cpu applies to x86 Decode".into());
+        return Err(cpu_scope_error(cpu).into());
     }
     if arm_revision.is_some()
         && architecture
@@ -1919,6 +1923,20 @@ fn write_assembly<S: ByteSource>(
     Ok(())
 }
 
+/// `--cpu` names one architecture, and Cortex-A9 notes assume ARMv7-A
+/// decoding, so an ARMv6 revision filter is rejected with every profile.
+fn cpu_scope_error(cpu: CpuProfile) -> &'static str {
+    match cpu {
+        CpuProfile::Arm(core) if core.part.is_aarch64() => {
+            "--cpu cortex-a53 and cortex-a710 apply to AArch64 Decode"
+        }
+        CpuProfile::Arm(_) => {
+            "--cpu cortex-a9 applies to ARM and Thumb Decode without --arm-revision"
+        }
+        _ => "--cpu applies to x86 Decode",
+    }
+}
+
 fn write_disassembly<S: ByteSource>(
     editor: &mut Editor<S>,
     output: &mut impl Write,
@@ -1927,8 +1945,10 @@ fn write_disassembly<S: ByteSource>(
         .code_rows(MAX_DISASSEMBLY_ROWS)
         .map_err(io::Error::other)?;
     let context = editor.decode_context();
-    if editor.cpu_profile_override().is_some() && context.cpu.is_none() {
-        return Err(io::Error::other("--cpu applies to x86 Decode"));
+    if let Some(cpu) = editor.cpu_profile_override()
+        && context.cpu.is_none()
+    {
+        return Err(io::Error::other(cpu_scope_error(cpu)));
     }
     if editor.arm_revision_override().is_some() && context.arm_revision.is_none() {
         return Err(io::Error::other("--arm-revision applies to ARM and Thumb"));
