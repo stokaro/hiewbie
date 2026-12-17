@@ -79,6 +79,12 @@ printf '\000\340\242\014\140\014\141\010\320\025\022\012\360\220\220\220\360' >c
     printf '\240\001\352\140'
     dd if=/dev/zero bs=4092 count=1 2>/dev/null | LC_ALL=C tr '\000' '\352'
 } >banked.bin
+# An HDF1 file: the header with its checksum, then a payload of 32 bytes.
+{
+    printf 'HDF1\001\005\200\000DEMO\000\000\000\000\000\000\000\000\000\000\000\000'
+    printf '\003\000\000\000\040\000\321\002'
+    dd if=/dev/zero bs=32 count=1 2>/dev/null
+} >fields.bin
 before=$(cksum ./*.bin program.elf archive.zip library.a empty.png)
 
 run() {
@@ -131,6 +137,8 @@ run file-type code.bin
 run chip8-decoder --extension-block 0:11 chip8.bin
 # The layout command of an address map; Goto and Code use the map itself.
 run banked-map banked.bin
+# The fields command of a format view; F8 shows the pages and edits them.
+run header-fields fields.bin
 cat block.c >>report.txt
 
 diff "$expected" report.txt

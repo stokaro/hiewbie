@@ -1285,3 +1285,57 @@ fn the_banked_map_layout_runs_headless_and_refuses_other_files() {
     ));
     assert_eq!(json["message"], "Not a BNK1 cartridge", "{json}");
 }
+
+/// The HDF1 file of the header-fields README: version 1, flags 101b, load
+/// address 8000, title DEMO, region Europe and a 32-byte payload.
+fn hdf1_file() -> Vec<u8> {
+    let mut bytes = b"HDF1\x01\x05\x80\x00DEMO".to_vec();
+    bytes.resize(24, 0);
+    bytes.extend([3, 0, 0, 0, 32, 0, 0xd1, 0x02]);
+    bytes.extend([0; 32]);
+    bytes
+}
+
+#[test]
+fn the_header_fields_command_runs_headless_and_changes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let file = hdf1_file();
+    fs::write(root.join("demo.hdf"), &file).unwrap();
+    let plugin = example("header-fields");
+    let plugin = plugin.to_str().unwrap();
+    let json = report(&invoke(
+        root,
+        &["--run-extension", plugin, "--json", "demo.hdf"],
+    ));
+    assert_eq!(json["message"], "HDF1 header, version 1", "{json}");
+    let rows: Vec<&str> = json["view"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "Version         1",
+            "Flags           00000101",
+            "Load address    8000",
+            "Title           DEMO",
+            "Region          Europe",
+            "Payload length  0020",
+            "Checksum        02D1 correct",
+        ],
+        "{json}"
+    );
+    assert_eq!(json["view"][3]["target"]["offset"], "8");
+    // The command reads the document; the pages and their edits need F8.
+    assert_eq!(fs::read(root.join("demo.hdf")).unwrap(), file);
+
+    fs::write(root.join("other.bin"), b"plain bytes").unwrap();
+    let json = report(&invoke(
+        root,
+        &["--run-extension", plugin, "--json", "other.bin"],
+    ));
+    assert_eq!(json["message"], "Not an HDF1 file", "{json}");
+}

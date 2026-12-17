@@ -511,6 +511,20 @@ impl Argument for crate::address_map::MapChoice {
         Value::String(self.to_string())
     }
 }
+/// `auto` and `none` are listed. A loaded extension with a format view adds
+/// its id, which the editor accepts only while it is loaded.
+impl Argument for crate::format_view::ViewChoice {
+    const KIND: &'static str = "format-view";
+    const CHOICES: &'static [&'static str] = &["auto", "none"];
+
+    fn decode(value: &Value) -> Option<Self> {
+        value.as_str()?.parse().ok()
+    }
+
+    fn encode(self) -> Value {
+        Value::String(self.to_string())
+    }
+}
 choices!(Endian, "endian", {"little" => Endian::Little, "big" => Endian::Big});
 choices!(AssemblyPadding, "assembly-padding", {
     "preserve" => AssemblyPadding::Preserve, "nop" => AssemblyPadding::Nop,
@@ -789,6 +803,8 @@ command_catalog! {
         [map: crate::address_map::MapChoice => map] => Command::SetAddressMap(map);
     Command::SelectBank { slot, bank } => "analysis.select-bank", "Show a bank in a slot of the extension's address map", Editor,
         [slot: usize => slot, bank: usize => bank] => Command::SelectBank { slot, bank };
+    Command::SetFormatView(view) => "analysis.set-format-view", "Use an extension's F8 pages, none, or the automatic choice", Editor,
+        [view: crate::format_view::ViewChoice => view] => Command::SetFormatView(view);
     Command::ViewControl(ViewControl::AddressMap) => "analysis.open-address-map", "List the slots, banks, and vectors of the extension's address map", Frontend,
         [] => Command::ViewControl(ViewControl::AddressMap);
     Command::SetCpuProfile(profile) => "analysis.set-cpu-profile", "Qualify Decode rows with a CPU profile or restore backend defaults", Editor,

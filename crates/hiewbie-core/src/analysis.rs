@@ -259,6 +259,8 @@ pub(crate) struct Analysis {
     pub(crate) maps: address_map::ContributedMaps,
     /// The banks and the mirror the user looks through in that map.
     pub(crate) map_view: MapView,
+    /// Format views that extensions contribute, and which one F8 opens.
+    pub(crate) format_views: crate::format_view::FormatViews,
 }
 
 fn check_analysis_canceled(canceled: Option<&AtomicBool>) -> Result<(), Error> {

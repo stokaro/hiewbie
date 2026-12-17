@@ -347,6 +347,8 @@ pub enum Command {
         slot: usize,
         bank: usize,
     },
+    /// Choose the F8 view of an extension, or the automatic choice.
+    SetFormatView(crate::format_view::ViewChoice),
     SetCpuProfile(Option<CpuProfile>),
     SetArmRevision(Option<ArmRevision>),
     SetEndian(Option<Endian>),
@@ -996,6 +998,67 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn address_map_problem(&self) -> Option<&str> {
         self.analysis.maps.problem()
+    }
+
+    /// Give the editor the format views of the loaded extensions (ADR 0015).
+    /// A choice of a view that is no longer loaded stays, and F8 says why it
+    /// does not apply.
+    pub fn set_format_views(&mut self, views: Vec<crate::format_view::ContributedFormatView>) {
+        self.analysis.format_views.views = views;
+    }
+
+    /// The format views of the loaded extensions.
+    #[must_use]
+    pub fn format_views(&self) -> &[crate::format_view::ContributedFormatView] {
+        &self.analysis.format_views.views
+    }
+
+    /// Which extension's view the user chose for F8.
+    #[must_use]
+    pub const fn format_view_choice(&self) -> crate::format_view::ViewChoice {
+        self.analysis.format_views.choice
+    }
+
+    /// The extension's view that F8 opens now, or why the one the user chose
+    /// cannot open. With the automatic choice a view applies by the rule of
+    /// address maps: to a file that no built-in format claims, without raw
+    /// addressing, a raw base or a DOS `.COM` choice, whose bytes match one of
+    /// the plugin's `format=` signatures.
+    pub fn format_view(
+        &mut self,
+    ) -> Result<Option<crate::format_view::ContributedFormatView>, String> {
+        use crate::format_view::ViewChoice;
+        self.refresh_analysis();
+        let views = &self.analysis.format_views;
+        match views.choice {
+            ViewChoice::Off => Ok(None),
+            ViewChoice::Selected(plugin) => views
+                .views
+                .iter()
+                .find(|view| view.plugin == plugin)
+                .cloned()
+                .map(Some)
+                .ok_or_else(|| format!("No loaded extension shows the format view {plugin}")),
+            ViewChoice::Auto => {
+                let interpretation = &self.analysis.interpretation;
+                if !self.analysis.automatic_raw()
+                    || interpretation.base.is_some()
+                    || interpretation.dos_com
+                {
+                    return Ok(None);
+                }
+                let document = &mut self.document;
+                Ok(views
+                    .views
+                    .iter()
+                    .find(|view| {
+                        view.signatures
+                            .iter()
+                            .any(|signature| signature.matches(document))
+                    })
+                    .cloned())
+            }
+        }
     }
 
     /// Retained while another ISA is selected. DecodeContext reports only active profiles.
@@ -3433,6 +3496,21 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
             Command::SelectBank { slot, bank } => return self.select_bank(slot, bank),
+            Command::SetFormatView(choice) => {
+                if let crate::format_view::ViewChoice::Selected(plugin) = choice
+                    && !self
+                        .analysis
+                        .format_views
+                        .views
+                        .iter()
+                        .any(|view| view.plugin == plugin)
+                {
+                    return Err(analysis_error(format!(
+                        "No loaded extension shows the format view {plugin}"
+                    )));
+                }
+                self.analysis.format_views.choice = choice;
+            }
             Command::SetCpuProfile(cpu) => {
                 if let Some(CpuProfile::Contributed(profile)) = cpu
                     && !self
@@ -4160,6 +4238,33 @@ impl<S: ByteSource> Editor<S> {
             self.structure_changed();
         }
         self.edit_session = Some(Arc::new(()));
+        self.insert_mode = false;
+        Ok(())
+    }
+
+    /// Stage a reviewed change to the fields of an extension's format view.
+    /// Like the editor's own header fields, it may join the open edit
+    /// transaction of an earlier field; it is still one undoable command, and
+    /// a change to the document since the page was read rejects it.
+    pub fn apply_extension_field_edit(&mut self, edit: &ProposedEdit) -> Result<(), Error> {
+        if self.is_searching() || self.block_fill.is_some() || self.block_transfer.is_some() {
+            return Err(Error::Analysis(
+                "Finish or cancel the active operation first".into(),
+            ));
+        }
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        if self.mode == ViewMode::Text {
+            return Err(Error::Unavailable(
+                "Switch to Hex or Decode to apply extension edits",
+            ));
+        }
+        if edit.moves_bytes() || edit.length_change() != 0 {
+            return Err(Error::Unavailable("A format view changes bytes in place"));
+        }
+        edit.stage(&mut self.document)?;
+        self.edit_session.get_or_insert_with(|| Arc::new(()));
         self.insert_mode = false;
         Ok(())
     }

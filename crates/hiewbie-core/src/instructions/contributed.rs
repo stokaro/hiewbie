@@ -79,6 +79,13 @@ impl ContributedName {
         Some(())
     }
 
+    /// A plugin id alone, for a contribution without a local id, such as
+    /// a format view.
+    #[must_use]
+    pub fn plugin_id(plugin: &str) -> Option<Self> {
+        Self::join(&[plugin])
+    }
+
     /// `<plugin>.<decoder>`.
     #[must_use]
     pub fn architecture(plugin: &str, decoder: &str) -> Option<Self> {

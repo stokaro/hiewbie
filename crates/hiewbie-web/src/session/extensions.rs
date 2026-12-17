@@ -11,6 +11,7 @@ use hiewbie_core::extensions::{
     ActionKey, AnalysisManifest, Artifact, CommandPlacement, Decision, Descriptor, Entry, Input,
     Permission, ProposedEdit, ResidentView, RowCommand, SavedDecision,
 };
+use hiewbie_core::format_view::{FormatPage, MAX_PAGE_DEPTH};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{
     ByteSource, Command, DocumentRevision, Error, ExtensionFindingActions, FileOffset,
@@ -110,6 +111,49 @@ pub(super) struct ExtensionResults {
     earlier: u32,
     /// Why the last request of the module had no answer.
     problem: Option<String>,
+    /// The pages of a format view, when the results are one of them.
+    pages: Option<Pages>,
+}
+
+/// The pages of a format view (ADR 0015), as in the native editor.
+struct Pages {
+    /// Each page from the header to the one shown: its number and title.
+    trail: Vec<(u16, String)>,
+    /// The links and fields of the page shown.
+    page: FormatPage,
+    /// The value of each field when the page came, as the field shows it.
+    values: Vec<String>,
+    /// The page the module was asked for, until it answers.
+    going: Option<PageMove>,
+    /// A field went to the module, which has not answered yet.
+    field: bool,
+    /// The module may propose changes to fields: `capability=edit`.
+    edits: bool,
+    /// What the status line says once the page is there again.
+    notice: Option<String>,
+}
+
+enum PageMove {
+    Open(u16, String),
+    Back,
+    Reload,
+}
+
+impl Pages {
+    fn current(&self) -> u16 {
+        self.trail.last().map_or(0, |(page, _)| *page)
+    }
+
+    fn arrive(&mut self, page: FormatPage) {
+        self.page = page;
+        match self.going.take() {
+            Some(PageMove::Open(number, title)) => self.trail.push((number, title)),
+            Some(PageMove::Back) if self.trail.len() > 1 => {
+                self.trail.pop();
+            }
+            _ => {}
+        }
+    }
 }
 
 impl ExtensionResults {
@@ -309,6 +353,38 @@ pub(super) struct ExtensionResultsFrame {
     /// How many reports the run has shown before this one.
     pub(super) earlier: u32,
     pub(super) problem: Option<String>,
+    /// The page of a format view, when the results are one.
+    pub(super) page: Option<ExtensionPageFrame>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionPageFrame {
+    /// Empty on the header page.
+    pub(super) title: String,
+    /// Escape goes back to the page that opened this one; see
+    /// `extension_page_back`.
+    pub(super) back: bool,
+    /// The view rows that open a child page; see `extension_page`.
+    pub(super) links: Vec<usize>,
+    /// The fields that F3 changes; see `extension_field`. Empty when the
+    /// module may not propose edits.
+    pub(super) fields: Vec<ExtensionFieldFrame>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionFieldFrame {
+    pub(super) row: usize,
+    pub(super) name: String,
+    /// `uint-le`, `uint-be`, `bits`, `text` or `choice`.
+    pub(super) kind: &'static str,
+    pub(super) offset: String,
+    pub(super) length: u8,
+    /// The value when the page came, as the field shows it.
+    pub(super) value: String,
+    /// The labels of a choice field.
+    pub(super) options: Vec<String>,
+    /// What to enter.
+    pub(super) hint: &'static str,
 }
 
 #[derive(Serialize, Debug)]
@@ -708,6 +784,12 @@ impl<S: ByteSource> Session<S> {
                     as std::sync::Arc<dyn hiewbie_core::address_map::AddressMaps>
             }));
         }
+        let views = self
+            .extension_plugins
+            .iter()
+            .filter_map(|loaded| loaded.plugin.format_view().cloned())
+            .collect();
+        self.editor.set_format_views(views);
     }
 
     /// Keep the bytes of a file the user chose for an argument, until the next
@@ -750,6 +832,44 @@ impl<S: ByteSource> Session<S> {
         texts: Vec<String>,
         invocation: String,
         resident: Option<ResidentView>,
+    ) -> Result<(), Error> {
+        self.start_extension_run(manifest, texts, invocation, resident, None)
+    }
+
+    /// Whether F8 opens the format view of an extension, by the rules of
+    /// ADR 0015, or names one that cannot open. The page asks for it with
+    /// `extension_format_view`.
+    pub(super) fn format_view(&mut self) -> bool {
+        !matches!(self.editor.format_view(), Ok(None))
+    }
+
+    /// Show the header page of the format view that F8 opens.
+    pub(super) fn open_format_view(&mut self) -> Result<(), Error> {
+        let view =
+            self.editor
+                .format_view()
+                .map_err(Error::Analysis)?
+                .ok_or(Error::Unavailable(
+                    "No extension shows the format of this file",
+                ))?;
+        let manifest = (0..self.extensions.len())
+            .find_map(|index| match self.extensions.entry(index) {
+                Some(Entry::Analysis(manifest)) if manifest.id == view.plugin.as_str() => {
+                    Some(manifest.clone())
+                }
+                _ => None,
+            })
+            .ok_or(Error::Unavailable("The extension is no longer loaded"))?;
+        self.start_extension_run(&manifest, Vec::new(), String::new(), None, Some(0))
+    }
+
+    fn start_extension_run(
+        &mut self,
+        manifest: &AnalysisManifest,
+        texts: Vec<String>,
+        invocation: String,
+        resident: Option<ResidentView>,
+        page: Option<u16>,
     ) -> Result<(), Error> {
         if self.extension_run.is_some() {
             return Err(Error::Analysis("An extension is already running".into()));
@@ -806,6 +926,7 @@ impl<S: ByteSource> Session<S> {
                 view: self.extension_view,
                 invocation,
                 context: Some(initial_context),
+                page,
             },
         )
         .map_err(|error| match error {
@@ -878,6 +999,7 @@ impl<S: ByteSource> Session<S> {
                     live: true,
                     earlier,
                     problem: None,
+                    pages: None,
                 });
             }
             self.check_extension_request();
@@ -907,20 +1029,46 @@ impl<S: ByteSource> Session<S> {
             );
         }
         let Some(run) = source else {
+            let pages = self
+                .extension_results
+                .as_mut()
+                .and_then(|results| results.pages.as_mut());
+            let field = pages.as_ref().is_some_and(|pages| pages.field);
+            if let Some(pages) = pages {
+                pages.field = false;
+                if result.is_err() {
+                    pages.going = None;
+                }
+            }
             let report = result.map_err(|rejection| {
                 Error::Analysis(format!("Extension: {rejection}; {VIEW_STOPPED}"))
             })?;
             self.status.clear();
+            if field {
+                return self.finish_field_reply(ticket, analysis, report);
+            }
+            if let Some(notice) = self
+                .extension_results
+                .as_mut()
+                .and_then(|results| results.pages.as_mut())
+                .and_then(|pages| pages.notice.take())
+            {
+                self.status = notice;
+            }
             if let Some(results) = &mut self.extension_results {
                 results.ticket = ticket;
-                results.guest = report.interactive.then_some(analysis);
+                results.guest = (report.interactive || analysis.paged()).then_some(analysis);
                 results.unavailable = report.unavailable;
                 results.message = report.message;
                 results.findings = report.findings;
                 results.view = report.view;
                 results.derived = report.derived;
                 results.problem = report.problem;
+                if let (Some(pages), Some(page)) = (&mut results.pages, report.page) {
+                    pages.arrive(page);
+                }
             }
+            self.read_field_values();
             return Ok(());
         };
         let earlier = self.extension_results.take();
@@ -979,6 +1127,7 @@ impl<S: ByteSource> Session<S> {
                     live: false,
                     earlier: 0,
                     problem: report.problem,
+                    pages: None,
                 });
                 return staged;
             }
@@ -992,6 +1141,15 @@ impl<S: ByteSource> Session<S> {
             }
             _ => {}
         }
+        let pages = report.page.map(|page| Pages {
+            trail: vec![(0, String::new())],
+            page,
+            values: Vec::new(),
+            going: None,
+            field: false,
+            edits: analysis.paged() && manifest.edits.is_some(),
+            notice: None,
+        });
         self.extension_results = Some(ExtensionResults {
             ticket,
             manifest,
@@ -1002,12 +1160,257 @@ impl<S: ByteSource> Session<S> {
             view: report.view,
             derived: report.derived,
             proposal,
-            guest: report.interactive.then_some(analysis),
+            guest: (report.interactive || analysis.paged()).then_some(analysis),
             unavailable: report.unavailable,
             live: false,
             earlier: 0,
             problem: report.problem,
+            pages,
         });
+        self.read_field_values();
+        Ok(())
+    }
+
+    /// The value of each field of the page shown, for the page to prefill.
+    fn read_field_values(&mut self) {
+        let Some(results) = &mut self.extension_results else {
+            return;
+        };
+        let Some(pages) = &mut results.pages else {
+            return;
+        };
+        pages.values = pages
+            .page
+            .fields
+            .iter()
+            .map(|row| {
+                let field = &row.field;
+                let mut bytes = vec![0; usize::from(field.len)];
+                match self
+                    .editor
+                    .read_for_extension(&results.revision, field.offset, &mut bytes)
+                {
+                    Ok(()) => field.shown(&bytes),
+                    Err(_) => String::new(),
+                }
+            })
+            .collect();
+    }
+
+    /// Start a call of the guest behind the open pages: another page or an
+    /// edited field.
+    fn start_page_call(
+        &mut self,
+        ticket: u32,
+        call: impl FnOnce(&mut Analysis) -> bool,
+    ) -> Result<(), Error> {
+        if self.extension_run.is_some() {
+            return Err(Error::Analysis("An extension is already running".into()));
+        }
+        let results = self
+            .extension_results
+            .as_mut()
+            .filter(|results| {
+                results.ticket == ticket && results.proposal.is_none() && results.pages.is_some()
+            })
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        let mut analysis = results
+            .guest
+            .take()
+            .ok_or(Error::Unavailable("This view does not take keys"))?;
+        analysis.set_view(self.extension_view);
+        if !call(&mut analysis) {
+            results.guest = Some(analysis);
+            return Err(Error::Unavailable("This view does not take keys"));
+        }
+        self.extension_ticket = self.extension_ticket.wrapping_add(1);
+        self.extension_run = Some(ExtensionRun {
+            ticket: self.extension_ticket,
+            manifest: results.manifest.clone(),
+            revision: results.revision.clone(),
+            source: None,
+            resident: None,
+            analysis,
+            requests: Requests::default(),
+        });
+        Ok(())
+    }
+
+    /// Open the child page of view row `index`.
+    pub(super) fn open_extension_page(&mut self, ticket: u32, index: usize) -> Result<(), Error> {
+        let (page, title, depth) = self
+            .extension_results
+            .as_ref()
+            .and_then(|results| {
+                let pages = results.pages.as_ref()?;
+                let page = pages.page.link(index)?;
+                Some((
+                    page,
+                    results.view.get(index)?.text.clone(),
+                    pages.trail.len(),
+                ))
+            })
+            .ok_or(Error::Unavailable("This row opens no page"))?;
+        if depth >= MAX_PAGE_DEPTH {
+            return Err(Error::Unavailable("Pages open at most 16 deep"));
+        }
+        self.start_page_call(ticket, |analysis| analysis.page(page))?;
+        self.set_page_move(PageMove::Open(page, title));
+        Ok(())
+    }
+
+    /// Go back to the page that opened the one shown.
+    pub(super) fn extension_page_back(&mut self, ticket: u32) -> Result<(), Error> {
+        let parent = self
+            .extension_results
+            .as_ref()
+            .and_then(|results| results.pages.as_ref())
+            .filter(|pages| pages.trail.len() > 1)
+            .map(|pages| pages.trail[pages.trail.len() - 2].0)
+            .ok_or(Error::Unavailable("This is the first page"))?;
+        self.start_page_call(ticket, |analysis| analysis.page(parent))?;
+        self.set_page_move(PageMove::Back);
+        Ok(())
+    }
+
+    fn set_page_move(&mut self, going: PageMove) {
+        if let Some(pages) = self
+            .extension_results
+            .as_mut()
+            .and_then(|results| results.pages.as_mut())
+        {
+            pages.going = Some(going);
+        }
+    }
+
+    /// Pass the value the user entered for the field of view row `index` to
+    /// the module. Its proposal comes as the review of an ordinary edit.
+    pub(super) fn edit_extension_field(
+        &mut self,
+        ticket: u32,
+        index: usize,
+        value: &str,
+    ) -> Result<(), Error> {
+        let results = self
+            .extension_results
+            .as_ref()
+            .filter(|results| results.ticket == ticket)
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        let pages = results
+            .pages
+            .as_ref()
+            .filter(|pages| pages.edits)
+            .ok_or(Error::Unavailable("This view has no fields to change"))?;
+        let field = pages
+            .page
+            .field(index)
+            .ok_or(Error::Unavailable("This row has no field"))?;
+        if let Some(reason) = self.editor.extension_edit_blocker(&results.manifest) {
+            return Err(Error::Analysis(format!(
+                "The field cannot change: {reason}"
+            )));
+        }
+        let bytes = field.encode(value).map_err(Error::Analysis)?;
+        let id = field.id;
+        self.start_page_call(ticket, |analysis| analysis.edit_field(id, bytes))?;
+        if let Some(pages) = self
+            .extension_results
+            .as_mut()
+            .and_then(|results| results.pages.as_mut())
+        {
+            pages.field = true;
+        }
+        Ok(())
+    }
+
+    /// The module answered an edited field with a proposal, or with why there
+    /// is none.
+    fn finish_field_reply(
+        &mut self,
+        ticket: u32,
+        analysis: Analysis,
+        report: Report,
+    ) -> Result<(), Error> {
+        let Some(results) = &mut self.extension_results else {
+            return Ok(());
+        };
+        results.ticket = ticket;
+        results.guest = Some(analysis);
+        let message = report.message;
+        let Some(edited) = report.edited else {
+            self.status = message.unwrap_or_else(|| "The extension proposes no change".into());
+            return Ok(());
+        };
+        if let Some(reason) = self.editor.extension_edit_blocker(&results.manifest) {
+            self.status = format!("Proposed changes discarded: {reason}");
+            return Ok(());
+        }
+        let proposal = match ProposedEdit::new(
+            self.editor.document_mut(),
+            FileOffset::new(0),
+            results.revision.clone(),
+            Vec::new(),
+            edited,
+        ) {
+            Ok(Some(proposal)) => proposal,
+            Ok(None) => {
+                self.status = message.unwrap_or_else(|| "The value is already there".into());
+                return Ok(());
+            }
+            Err(error) => {
+                self.status = format!("Proposed changes discarded: {error}");
+                return Ok(());
+            }
+        };
+        let manifest = results.manifest.clone();
+        match self.extension_grants.decision(&manifest, Permission::Edits) {
+            Some(Decision::Allow) => {
+                let staged = format!(
+                    "{}; {} edits allowed · F9 saves · Undo reverts",
+                    proposal.staged(),
+                    manifest.name
+                );
+                self.stage_field_edit(&proposal, staged)?;
+            }
+            Some(Decision::Deny) => {
+                self.status = "Proposed changes discarded: edits denied".into();
+            }
+            None => {
+                results.message = message;
+                results.proposal = Some(proposal);
+            }
+        }
+        Ok(())
+    }
+
+    /// Stage a reviewed field change and ask for the page again, so that it
+    /// shows the change.
+    fn stage_field_edit(&mut self, proposal: &ProposedEdit, staged: String) -> Result<(), Error> {
+        self.capture_viewport();
+        self.editor.apply_extension_field_edit(proposal)?;
+        self.low_nibble = false;
+        self.ascii_input = false;
+        let revision = self.editor.document().revision()?;
+        let context = plugin_context(&self.editor, 1, abi2::FOCUS_EDITOR, self.extension_view);
+        let Some(results) = &mut self.extension_results else {
+            return Ok(());
+        };
+        results.revision = revision;
+        if let Some(guest) = &mut results.guest {
+            guest.set_context(context);
+        }
+        let ticket = results.ticket;
+        let current = results.pages.as_ref().map_or(0, Pages::current);
+        self.status.clone_from(&staged);
+        self.start_page_call(ticket, |analysis| analysis.page(current))?;
+        self.set_page_move(PageMove::Reload);
+        if let Some(pages) = self
+            .extension_results
+            .as_mut()
+            .and_then(|results| results.pages.as_mut())
+        {
+            pages.notice = Some(staged);
+        }
         Ok(())
     }
 
@@ -1115,10 +1518,16 @@ impl<S: ByteSource> Session<S> {
         let manifest = self.pending_proposal_manifest(ticket)?;
         self.record_decision(&manifest, Permission::Edits, Decision::Allow, scope)?;
         let (proposal, _) = self.take_proposal(ticket)?;
-        self.stage_extension_edit(&proposal)?;
+        let paged = self
+            .extension_results
+            .as_ref()
+            .is_some_and(|results| results.pages.is_some());
+        if !paged {
+            self.stage_extension_edit(&proposal)?;
+        }
         let staged = proposal.staged();
         let name = &manifest.name;
-        self.status = match scope {
+        let status = match scope {
             DecisionScope::Once => {
                 format!("{staged} · F9 saves the browser session · Undo reverts")
             }
@@ -1129,6 +1538,11 @@ impl<S: ByteSource> Session<S> {
                 format!("{staged}; {name} edits always allowed · F9 saves")
             }
         };
+        if paged {
+            // The view stays, and shows its page again with the change.
+            return self.stage_field_edit(&proposal, status);
+        }
+        self.status = status;
         Ok(())
     }
 
@@ -1488,7 +1902,10 @@ impl<S: ByteSource> Session<S> {
     ) -> Result<(), Error> {
         let changed = std::mem::replace(&mut self.extension_view, size) != size;
         let answers = self.extension_results.as_ref().is_some_and(|results| {
-            results.ticket == ticket && results.manifest.view && results.guest.is_some()
+            results.ticket == ticket
+                && results.manifest.view
+                && results.guest.is_some()
+                && results.pages.is_none()
         });
         if !changed || !answers {
             return Ok(());
@@ -1516,6 +1933,11 @@ impl<S: ByteSource> Session<S> {
             .as_mut()
             .filter(|results| results.ticket == ticket && results.proposal.is_none())
             .ok_or(Error::Unavailable("Run the extension again"))?;
+        if results.pages.is_some() {
+            return Err(Error::Unavailable(
+                "The pages of a format view take Enter, F3 and Esc",
+            ));
+        }
         if event.row >= results.view.len() {
             return Err(Error::Unavailable("The row is no longer listed"));
         }
@@ -1902,9 +2324,13 @@ impl<S: ByteSource> Session<S> {
                     })
                     .collect(),
                 view: extension_view_frames(results.base, &results.view),
-                interactive: results.guest.is_some(),
-                actions: results.actions(&self.argument_frames(&results.manifest)),
-                sized: results.guest.is_some() && results.manifest.view,
+                interactive: results.guest.is_some() && results.pages.is_none(),
+                actions: if results.pages.is_some() {
+                    Vec::new()
+                } else {
+                    results.actions(&self.argument_frames(&results.manifest))
+                },
+                sized: results.guest.is_some() && results.manifest.view && results.pages.is_none(),
                 live: results.live,
                 earlier: results.earlier,
                 problem: results.problem.clone(),
@@ -1926,6 +2352,42 @@ impl<S: ByteSource> Session<S> {
                         movement: proposal.movement(),
                         preview: proposal.preview(PREVIEW_BYTES),
                     }),
+                page: results.pages.as_ref().map(|pages| ExtensionPageFrame {
+                    title: pages
+                        .trail
+                        .last()
+                        .map(|(_, title)| title.clone())
+                        .unwrap_or_default(),
+                    back: pages.trail.len() > 1,
+                    links: pages.page.links.iter().map(|link| link.row).collect(),
+                    fields: if pages.edits {
+                        pages
+                            .page
+                            .fields
+                            .iter()
+                            .enumerate()
+                            .map(|(index, row)| {
+                                let field = &row.field;
+                                ExtensionFieldFrame {
+                                    row: row.row,
+                                    name: field.name.clone(),
+                                    kind: field.kind.name(),
+                                    offset: format!("{:08X}", field.offset.get()),
+                                    length: field.len,
+                                    value: pages.values.get(index).cloned().unwrap_or_default(),
+                                    options: field
+                                        .options
+                                        .iter()
+                                        .map(|option| option.label.clone())
+                                        .collect(),
+                                    hint: field.kind.hint(),
+                                }
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
+                }),
             }
         })
     }

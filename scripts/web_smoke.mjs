@@ -5849,6 +5849,60 @@ try {
     assert.deepEqual(await readFile(bankedFixture), bankedCartridge);
     console.log("PASS: Chromium went to a dotted address and switched a bank through the address map of a Wasm module.");
 
+    // The format view of a module opens on F8, goes to a child page and back,
+    // and proposes field edits that wait for review.
+    const fieldsExample = fileURLToPath(new URL("../examples/plugins/header-fields/", import.meta.url));
+    await writeFile(join(pluginDirectory, "header-fields.hxe"),
+        await readFile(join(fieldsExample, "header-fields.hxe")));
+    const fieldsFixture = join(directory, "demo.hdf");
+    const fieldsHeader = Buffer.alloc(30);
+    fieldsHeader.write("HDF1\x01\x05\x80\x00DEMO", 0, "latin1");
+    fieldsHeader[24] = 3;
+    fieldsHeader[28] = 32;
+    const fieldsSum = Buffer.alloc(2);
+    fieldsSum.writeUInt16LE(fieldsHeader.reduce((sum, byte) => (sum + byte) & 0xffff, 0));
+    const fieldsFile = Buffer.concat([fieldsHeader, fieldsSum, Buffer.from(Array.from({ length: 32 }, (_, at) => at))]);
+    await writeFile(fieldsFixture, fieldsFile);
+    await selectFile("#file", fieldsFixture);
+    await loadPlugin("header-fields.hxe");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the format view", async () => (await text("#dialog-title")) === "Extensions · HDF1 header"
+        && (await text("#dialog-form")).includes("Load address    8000"));
+    const viewButton = (start) => `[...document.querySelectorAll("#dialog-form .extension-view button")]
+        .find((button) => button.textContent.slice(9).startsWith(${JSON.stringify(start)}))`;
+    await evaluate(`${viewButton("Flag bits")}.click()`);
+    await poll("the child page", async () => (await text("#dialog-title")) === "Extensions · HDF1 header · Flag bits"
+        && (await text("#dialog-form")).includes("Payload checksum"));
+    await key("Escape");
+    await poll("the header page again, on the row that opened the child page", async () =>
+        (await text("#dialog-title")) === "Extensions · HDF1 header"
+        && await evaluate('document.activeElement?.textContent.slice(9).startsWith("Flag bits")'));
+    await evaluate(`${viewButton("Version")}.focus()`);
+    await key("F3");
+    await poll("the field form", async () => (await text("#dialog-title")) === "HDF1 header: the new value of a field"
+        && (await text("#dialog-form")).includes("Version: 1 byte at 00000004, uint-le"));
+    await evaluate(`(() => {
+        const field = document.querySelector("#dialog-form input");
+        field.value = "2";
+        [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Ask the extension").click();
+    })()`);
+    await poll("the field proposal", async () => (await text("#dialog-form")).includes("HDF1 header proposes changes"));
+    assert((await text("#dialog-form")).includes("Version changed; the checksum follows it"));
+    assert.deepEqual(await readFile(fieldsFixture), fieldsFile);
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Apply").click()`);
+    await poll("the staged field", async () => (await text("#dialog-form")).includes("Version         2")
+        && (await text("#dialog-form")).includes("02D2 correct"));
+    assert((await text("#status")).includes("F9 saves"), await text("#status"));
+    await key("Escape");
+    await poll("the closed format view", () => evaluate('document.querySelector("#popup").hidden'));
+    await discardEdits();
+    assert.deepEqual(await readFile(fieldsFixture), fieldsFile);
+    console.log("PASS: Chromium opened the F8 pages of a Wasm module and staged a reviewed field edit.");
+
     // The browser ran every checked-in module, byte for byte the same file that
     // `build/extension-check.sh` runs in the native editor.
     const examples = fileURLToPath(new URL("../examples/plugins/", import.meta.url));

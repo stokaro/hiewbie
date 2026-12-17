@@ -16,6 +16,9 @@ use hiewbie_core::extensions::{
     Descriptor, Entry, Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
     ResidentView, RowCommand,
 };
+use hiewbie_core::format_view::{
+    ContributedFormatView, FieldKind, FormatField, FormatPage, MAX_PAGE_DEPTH, ViewChoice,
+};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionFindingActions, FileOffset};
 use hiewbie_plugin::{
@@ -70,6 +73,7 @@ pub(super) enum ExtensionAction {
     Save,
     Append,
     Header,
+    EditField,
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
@@ -128,6 +132,11 @@ const REMOVE_KEPT_KEY: Binding<ExtensionAction> = Binding::new(4, "Remove", Exte
 const SAVE_KEY: Binding<ExtensionAction> = Binding::new(2, "Save", ExtensionAction::Save)
     .documented("Save what the extension derived to a new file");
 
+/// A page of a format view with fields that the module may change.
+const EDIT_FIELD_KEY: Binding<ExtensionAction> =
+    Binding::new(3, "Edit", ExtensionAction::EditField)
+        .documented("Enter a new value for the field of the selected row; the change is reviewed");
+
 /// The view the header command opened instead of the editor's own.
 const HEADER_KEY: Binding<ExtensionAction> = Binding::new(8, "Header", ExtensionAction::Header)
     .documented("Show the editor's own header page for this file");
@@ -161,6 +170,8 @@ pub(super) struct ExtensionPicker {
     path: Option<TextField>,
     /// The values to enter before the selected extension runs.
     form: Option<Box<ArgumentForm>>,
+    /// The new value of a field of a format view.
+    field_form: Option<Box<FieldForm>>,
     pub(super) error: Option<String>,
     pointer: ListPointer,
     results: Option<Box<Results>>,
@@ -380,6 +391,183 @@ impl ArgumentForm {
 /// Where the fields of a form start: after the longest label and its colon.
 const ARGUMENT_COLUMN: u16 = 26;
 
+/// The value of one field of a format view, before the module sees it.
+struct FieldForm {
+    field: FormatField,
+    /// What the value is now, as the form shows it.
+    current: String,
+    /// The text of a number, bits or text field.
+    text: TextField,
+    /// The option of a choice field.
+    chosen: usize,
+}
+
+impl FieldForm {
+    fn new(field: FormatField, bytes: &[u8]) -> Self {
+        let current = field.shown(bytes);
+        let chosen = field
+            .options
+            .iter()
+            .position(|option| option.label == current)
+            .unwrap_or(0);
+        Self {
+            text: TextField::extension_argument(&current),
+            current,
+            chosen,
+            field,
+        }
+    }
+
+    fn text_field(&self) -> Option<&TextField> {
+        (self.field.kind != FieldKind::Choice).then_some(&self.text)
+    }
+
+    fn text_field_mut(&mut self) -> Option<&mut TextField> {
+        (self.field.kind != FieldKind::Choice).then_some(&mut self.text)
+    }
+
+    /// What the user chose or typed.
+    fn value(&self) -> String {
+        match self.field.kind {
+            FieldKind::Choice => self.field.options[self.chosen].label.clone(),
+            _ => self.text.text(),
+        }
+    }
+
+    /// Left and Right go through the options. A letter goes to the next
+    /// option that starts with it.
+    fn choose(&mut self, key: KeyCode) -> bool {
+        let options = &self.field.options;
+        let (count, old) = (options.len(), self.chosen);
+        self.chosen = match key {
+            KeyCode::Left => (old + count - 1) % count,
+            KeyCode::Right | KeyCode::Char(' ') => (old + 1) % count,
+            KeyCode::Home => 0,
+            KeyCode::End => count - 1,
+            KeyCode::Char(letter) => {
+                let starts = |index: &usize| {
+                    let first = options[*index].label.chars().next();
+                    first.is_some_and(|first| first.eq_ignore_ascii_case(&letter))
+                };
+                match (1..=count).map(|step| (old + step) % count).find(starts) {
+                    Some(index) => index,
+                    None => return false,
+                }
+            }
+            _ => return false,
+        };
+        true
+    }
+
+    fn render(&self, frame: &mut Frame<'_>, body: Rect, name: &str, error: Option<&str>) {
+        let field = &self.field;
+        let lines = [
+            format!("{}: the new value of a field", escaped_text(name)),
+            format!(
+                "{}: {} byte{} at {:08X}, {}",
+                escaped_text(&field.name),
+                field.len,
+                if field.len == 1 { "" } else { "s" },
+                field.offset.get(),
+                field.kind.name()
+            ),
+            format!("Now: {}", escaped_text(&self.current)),
+        ];
+        for (index, line) in lines.into_iter().enumerate() {
+            let style = if index == 0 { FOCUSED_ROW } else { PANEL };
+            frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
+        }
+        let line = row(body, 3);
+        frame.render_widget(Paragraph::new("New:").style(FOCUSED_ROW), line);
+        let area = Rect::new(line.x + 5, line.y, line.width.saturating_sub(5), 1);
+        if field.kind == FieldKind::Choice {
+            let text = format!("< {} >", escaped_text(&field.options[self.chosen].label));
+            frame.render_widget(Paragraph::new(text).style(FOCUSED_ROW), area);
+        } else if area.width > 0 {
+            self.text.render(frame, area, true, false);
+        }
+        let hint = if field.kind == FieldKind::Choice {
+            let (number, count) = (self.chosen + 1, field.options.len());
+            format!("Left and Right choose a value, {number} of {count}")
+        } else {
+            format!("Enter {}", field.kind.hint())
+        };
+        let keys = "Enter asks the extension | Esc returns";
+        for (index, line) in [error.unwrap_or(&hint), keys].into_iter().enumerate() {
+            frame.render_widget(
+                Paragraph::new(line).style(PANEL),
+                row(body, 4 + index as u16),
+            );
+        }
+    }
+}
+
+/// The pages of a format view (ADR 0015): the header first, then the child
+/// pages that Enter opened from it.
+struct Pages {
+    /// Each page from the header to the one on screen: its number, its
+    /// title, and the row selected on it.
+    trail: Vec<(u16, String, usize)>,
+    /// The links and fields of the page on screen.
+    page: FormatPage,
+    /// The page the module was asked for, until it answers.
+    going: Option<PageMove>,
+    /// The field whose value went to the module, until it answers.
+    field: Option<FormatField>,
+    /// What the module said about its proposal, for the review.
+    note: Option<String>,
+    /// What to say once the page shows the staged change.
+    notice: Option<String>,
+    /// The module may propose changes to fields: `capability=edit`.
+    edits: bool,
+}
+
+enum PageMove {
+    Open(u16, String),
+    Back,
+    Reload,
+}
+
+impl Pages {
+    fn current(&self) -> u16 {
+        self.trail.last().map_or(0, |(page, ..)| *page)
+    }
+
+    /// The page the module answered with. Returns the row to select.
+    fn arrive(&mut self, page: FormatPage, selected: usize) -> usize {
+        self.page = page;
+        match self.going.take() {
+            Some(PageMove::Open(number, title)) => {
+                if let Some(last) = self.trail.last_mut() {
+                    last.2 = selected;
+                }
+                self.trail.push((number, title, 0));
+                0
+            }
+            Some(PageMove::Back) if self.trail.len() > 1 => {
+                self.trail.pop();
+                self.trail.last().map_or(0, |(.., row)| *row)
+            }
+            _ => selected,
+        }
+    }
+
+    /// The title of a child page, after the name of the module.
+    fn summary(&self, name: &str) -> String {
+        match self.trail.last() {
+            Some((page, title, _)) if *page != 0 => {
+                format!("{} · {}", escaped_text(name), escaped_text(title))
+            }
+            _ => escaped_text(name),
+        }
+    }
+
+    /// F3 edits a field of this page.
+    fn editable(&self) -> bool {
+        self.edits && !self.page.fields.is_empty()
+    }
+}
+
 struct Results {
     manifest: AnalysisManifest,
     message: Option<String>,
@@ -415,6 +603,8 @@ struct Results {
     unavailable: Vec<(ActionKey, String)>,
     /// Generic finding actions shared with the browser presentation.
     finding_actions: ExtensionFindingActions,
+    /// The pages of a format view, when the report is one of them.
+    pages: Option<Box<Pages>>,
 }
 
 fn first_index_link(manifest: &AnalysisManifest, report: &Report) -> Option<usize> {
@@ -424,6 +614,7 @@ fn first_index_link(manifest: &AnalysisManifest, report: &Report) -> Option<usiz
         || !manifest.actions.is_empty()
         || manifest.edits.is_some()
         || report.interactive
+        || report.page.is_some()
         || report.edited.is_some()
         || report.derived.is_some()
         || !report.findings.is_empty()
@@ -444,6 +635,7 @@ fn first_index_link(manifest: &AnalysisManifest, report: &Report) -> Option<usiz
 
 /// A module that failed or was canceled keeps its last view.
 const VIEW_STOPPED: &str = "the view no longer takes keys";
+const VIEW_STOPPED_KEYS: &str = "The view no longer takes keys";
 
 /// A view event shows no progress panel before this, so that a quick redraw
 /// does not flash one.
@@ -535,7 +727,14 @@ impl Results {
         self.finding_actions = self
             .finding_actions
             .with_findings(!report.findings.is_empty());
-        self.guest = report.interactive.then_some(guest);
+        self.guest = (report.interactive || guest.paged()).then_some(guest);
+        if let Some(pages) = &mut self.pages
+            && let Some(page) = report.page
+        {
+            self.view_selected = pages.arrive(page, self.view_selected);
+            self.column = 0;
+            self.view_column = 0;
+        }
         self.unavailable = report.unavailable;
         self.message = report.message;
         self.derived = report.derived;
@@ -606,8 +805,46 @@ impl Results {
             .collect()
     }
 
+    /// Make one more call of the guest that shows the view, such as the
+    /// next page. `call` returns false when the guest cannot take it.
+    fn call(&mut self, call: impl FnOnce(&mut Analysis) -> bool) -> Option<PendingRun> {
+        let mut analysis = self.guest.take()?;
+        analysis.set_view(self.size);
+        if !call(&mut analysis) {
+            self.guest = Some(analysis);
+            return None;
+        }
+        Some(PendingRun {
+            analysis,
+            revision: self.revision.clone(),
+            source: None,
+            resident: None,
+            outside: Outside::default(),
+            spent: Duration::ZERO,
+            news: News::default(),
+        })
+    }
+
+    /// Ask the guest for page `number` of its format view.
+    fn open_page(&mut self, number: u16, going: PageMove) -> Result<PendingRun, String> {
+        if self.guest.is_none() {
+            return Err(VIEW_STOPPED_KEYS.into());
+        }
+        let run = self
+            .call(|analysis| analysis.page(number))
+            .ok_or("The view is busy")?;
+        if let Some(pages) = &mut self.pages {
+            pages.going = Some(going);
+        }
+        Ok(run)
+    }
+
     /// Pass a key on the selected row to the guest, if it takes events.
     fn event(&mut self, key: ViewKey) -> Option<PendingRun> {
+        // The pages of a format view take Enter, F3 and Esc themselves.
+        if self.pages.is_some() {
+            return None;
+        }
         let mut analysis = self.guest.take()?;
         analysis.set_view(self.size);
         let event = ViewEvent {
@@ -683,7 +920,10 @@ impl Results {
             }
             hint.push_str(label);
         };
-        if self.finding_actions.can_mark {
+        let fields = self.pages.as_ref().is_some_and(|pages| pages.editable());
+        if fields {
+            append("F3 Edit");
+        } else if self.finding_actions.can_mark {
             append(if self.finding_actions.marked {
                 "F3 Clear"
             } else {
@@ -731,6 +971,13 @@ impl ExtensionPicker {
         self.selected
     }
 
+    /// The text of the selected row of the open view.
+    #[cfg(test)]
+    pub(super) fn selected_view_row(&self) -> Option<String> {
+        let results = self.results.as_ref().filter(|results| results.viewing)?;
+        Some(results.view.get(results.view_selected)?.text.clone())
+    }
+
     pub(super) fn clear_pointer(&mut self) {
         self.pointer = ListPointer::default();
     }
@@ -762,6 +1009,7 @@ impl ExtensionPicker {
     fn named_keys(&self) -> Vec<NamedKey> {
         let covered = self.path.is_some()
             || self.form.is_some()
+            || self.field_form.is_some()
             || self.question.is_some()
             || self.effect().is_some();
         match &self.results {
@@ -801,7 +1049,7 @@ impl ExtensionPicker {
             } else {
                 HELP_KEYS.to_vec()
             }
-        } else if self.form.is_some() {
+        } else if self.form.is_some() || self.field_form.is_some() {
             HELP_KEYS.to_vec()
         } else if self.question.is_some() {
             REQUEST_KEYS.to_vec()
@@ -815,7 +1063,11 @@ impl ExtensionPicker {
                 if results.derived.is_some() {
                     keys.push(SAVE_KEY);
                 }
-                if results.finding_actions.can_mark {
+                // A page with fields edits them with F3, as the editor's own
+                // header pages do; its findings are not marked from it.
+                if results.pages.as_ref().is_some_and(|pages| pages.editable()) {
+                    keys.push(EDIT_FIELD_KEY);
+                } else if results.finding_actions.can_mark {
                     keys.push(if results.finding_actions.marked {
                         CLEAR_MARKS_KEY
                     } else {
@@ -864,19 +1116,23 @@ impl ExtensionPicker {
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
         let form = self.form.as_deref();
+        let field = self.field_form.as_deref();
         self.path
             .as_ref()
             .or(form.and_then(ArgumentForm::text_field))
+            .or(field.and_then(FieldForm::text_field))
             .filter(|field| self.help.is_none() && !field.browsing_history())
             .map(TextField::limit)
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
         let form = self.form.as_deref_mut();
+        let field_form = self.field_form.as_deref_mut();
         if let Some(field) = self
             .path
             .as_mut()
             .or(form.and_then(ArgumentForm::text_field_mut))
+            .or(field_form.and_then(FieldForm::text_field_mut))
             && self.help.is_none()
             && !field.browsing_history()
         {
@@ -919,7 +1175,7 @@ impl ExtensionPicker {
             _ if let Some(question) = question => (66, question_lines(question).len() as u16 + 5),
             _ if let Some(effect) = self.effect() => (66, effect_lines(effect).len() as u16 + 5),
             _ if reviewing => (66, 11),
-            _ if self.form.is_some() => (66, 10),
+            _ if self.form.is_some() || self.field_form.is_some() => (66, 10),
             Some(view_rows) => (
                 view_dialog_width(area),
                 (view_rows as u16).saturating_add(7).max(10),
@@ -1006,6 +1262,16 @@ impl ExtensionPicker {
             return;
         }
 
+        if let Some(form) = &self.field_form {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            let name = self
+                .results
+                .as_ref()
+                .map_or("The extension", |results| results.manifest.name.as_str());
+            form.render(frame, body, name, self.error.as_deref());
+            return;
+        }
+
         if let Some(question) = question {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             let name = self
@@ -1057,13 +1323,15 @@ impl ExtensionPicker {
             && let Some(proposal) = &results.proposal
         {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            let note = results
+                .pages
+                .as_ref()
+                .and_then(|pages| pages.note.as_deref());
             let lines = [
                 format!("{} proposes changes", escaped_text(&results.manifest.name)),
                 proposal.summary(),
                 proposal.preview(PREVIEW_BYTES),
-                results
-                    .message
-                    .as_deref()
+                note.or(results.message.as_deref())
                     .map(escaped_text)
                     .unwrap_or_default(),
                 proposal.movement().unwrap_or_default(),
@@ -1117,10 +1385,11 @@ impl ExtensionPicker {
             if results.image_index {
                 return;
             }
-            let summary = results
-                .message
-                .as_deref()
-                .map_or_else(|| escaped_text(&results.manifest.name), escaped_text);
+            let summary = match (&results.message, &results.pages) {
+                (Some(message), _) => escaped_text(message),
+                (None, Some(pages)) => pages.summary(&results.manifest.name),
+                (None, None) => escaped_text(&results.manifest.name),
+            };
             let save = if results.derived.is_some() {
                 " | F2 Save"
             } else {
@@ -1131,7 +1400,12 @@ impl ExtensionPicker {
             } else {
                 " | Tab Findings"
             };
+            let opens_page = results
+                .pages
+                .as_ref()
+                .is_some_and(|pages| pages.page.link(results.view_selected).is_some());
             let action = match results.view.get(results.view_selected) {
+                _ if opens_page => "opens the page",
                 Some(ViewRow {
                     command: Some(command),
                     ..
@@ -1515,6 +1789,17 @@ impl<S: ByteSource> Ui<S> {
                                 picker.error =
                                     Some(format!("Changes discarded; edits denied{scope}"));
                             }
+                            Ok((always, _)) if results.pages.is_some() => {
+                                let scope = if always.is_empty() {
+                                    " allowed until unload"
+                                } else {
+                                    " always allowed"
+                                };
+                                let allowed = format!("; {} edits{scope}", manifest.name);
+                                let message =
+                                    self.apply_field_proposal(&mut picker, &proposal, &allowed);
+                                picker.error = Some(message);
+                            }
                             Ok((always, _)) => match self
                                 .stage_edit(|editor| editor.apply_extension_edit(&proposal))
                             {
@@ -1539,6 +1824,9 @@ impl<S: ByteSource> Ui<S> {
                 ExtensionAction::Header => {
                     self.open_analysis(AnalysisPage::Overview);
                     return UiAction::Continue;
+                }
+                ExtensionAction::EditField => {
+                    picker.error = self.open_field_form(&mut picker).err();
                 }
                 ExtensionAction::Follow => {
                     picker.error = Some(self.toggle_extension_follow(picker.selected));
@@ -1644,6 +1932,48 @@ impl<S: ByteSource> Ui<S> {
                     Ok(true) => picker.error = None,
                     Ok(false) => {}
                     Err(error) => picker.error = Some(error.into()),
+                },
+            }
+        } else if let Some(form) = &mut picker.field_form {
+            match (key.code, key.modifiers) {
+                (KeyCode::Esc, _) => {
+                    picker.field_form = None;
+                    picker.error = None;
+                }
+                _ if is_control_char(key, 'c') => {
+                    picker.field_form = None;
+                    picker.error = None;
+                }
+                (KeyCode::Enter, KeyModifiers::NONE) => match form.field.encode(&form.value()) {
+                    Ok(bytes) => {
+                        let field = form.field.clone();
+                        if let Some(results) = &mut picker.results {
+                            match results.call(|analysis| analysis.edit_field(field.id, bytes)) {
+                                Some(run) => {
+                                    if let Some(pages) = &mut results.pages {
+                                        pages.field = Some(field);
+                                    }
+                                    picker.pending = Some(Box::new(run));
+                                    picker.field_form = None;
+                                    picker.error = None;
+                                }
+                                None => picker.error = Some(VIEW_STOPPED_KEYS.into()),
+                            }
+                        }
+                    }
+                    Err(error) => picker.error = Some(error),
+                },
+                (code, modifiers) => match form.text_field_mut().map(|field| field.edit(key)) {
+                    Some(Ok(true)) => picker.error = None,
+                    Some(Ok(false)) => {}
+                    Some(Err(error)) => picker.error = Some(error.into()),
+                    None => {
+                        if !modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                            && form.choose(code)
+                        {
+                            picker.error = None;
+                        }
+                    }
                 },
             }
         } else if let Some(form) = &mut picker.form {
@@ -1779,7 +2109,15 @@ impl<S: ByteSource> Ui<S> {
             .as_mut()
             .and_then(|results| results.proposal.take())
         {
+            let paged = picker
+                .results
+                .as_ref()
+                .is_some_and(|results| results.pages.is_some());
             match (key.code, key.modifiers) {
+                (KeyCode::Enter, KeyModifiers::NONE) if paged => {
+                    let message = self.apply_field_proposal(&mut picker, &proposal, "");
+                    picker.error = Some(message);
+                }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match self.stage_edit(|editor| editor.apply_extension_edit(&proposal)) {
                         Ok(()) => {
@@ -1803,7 +2141,22 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if let Some(results) = &mut picker.results {
             let last = results.len().saturating_sub(1);
+            let child = results
+                .pages
+                .as_ref()
+                .filter(|pages| pages.trail.len() > 1 && results.guest.is_some())
+                .map(|pages| pages.trail[pages.trail.len() - 2].0);
             match (key.code, key.modifiers) {
+                // Escape goes back to the page that opened this one.
+                (KeyCode::Esc, _) if let Some(parent) = child => {
+                    match results.open_page(parent, PageMove::Back) {
+                        Ok(run) => {
+                            picker.pending = Some(Box::new(run));
+                            picker.error = None;
+                        }
+                        Err(error) => picker.error = Some(error),
+                    }
+                }
                 (KeyCode::Esc, _) if picker.format || picker.command_origin => {
                     return UiAction::Continue;
                 }
@@ -1849,6 +2202,30 @@ impl<S: ByteSource> Ui<S> {
                         picker.pointer = ListPointer::default();
                         picker.error = None;
                     }
+                }
+                (KeyCode::Enter, KeyModifiers::NONE)
+                    if let Some(page) = results.pages.as_ref().and_then(|pages| {
+                        pages
+                            .page
+                            .link(results.view_selected)
+                            .map(|page| (page, pages.trail.len()))
+                    }) =>
+                {
+                    let (page, depth) = page;
+                    let title = results.view[results.view_selected].text.clone();
+                    picker.error = if depth >= MAX_PAGE_DEPTH {
+                        Some(format!(
+                            "Pages open at most {MAX_PAGE_DEPTH} deep; Esc goes back"
+                        ))
+                    } else {
+                        match results.open_page(page, PageMove::Open(page, title)) {
+                            Ok(run) => {
+                                picker.pending = Some(Box::new(run));
+                                None
+                            }
+                            Err(error) => Some(error),
+                        }
+                    };
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) if results.viewing => {
                     if let Some(row) = results.view.get(results.view_selected) {
@@ -2112,10 +2489,23 @@ impl<S: ByteSource> Ui<S> {
     /// Open the extension that names the format of this file, if the editor
     /// finds no header of its own. Returns whether one started.
     pub(super) fn open_format_extension(&mut self) -> bool {
-        if self.editor.executable().is_some() {
+        // The user may name a format view for any file (ADR 0015).
+        let named = matches!(self.editor.format_view_choice(), ViewChoice::Selected(_));
+        if self.editor.executable().is_some() && !named {
             return false;
         }
         self.discover_extensions_once();
+        match self.editor.format_view() {
+            Ok(Some(view)) => return self.open_format_view(&view),
+            Ok(None) => {}
+            Err(error) => {
+                self.notice(error);
+                return false;
+            }
+        }
+        if self.editor.executable().is_some() {
+            return false;
+        }
         let Some(index) = self.extensions.format_reader(self.editor.document_mut()) else {
             return false;
         };
@@ -2136,6 +2526,144 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::Extensions(picker));
         true
+    }
+
+    /// Show the header page of a plugin's format view.
+    fn open_format_view(&mut self, view: &ContributedFormatView) -> bool {
+        let Some(index) = (0..self.extensions.len())
+            .find(|&index| self.extensions.id(index) == Some(view.plugin.as_str()))
+        else {
+            return false;
+        };
+        let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
+            return false;
+        };
+        let manifest = manifest.clone();
+        let mut picker = ExtensionPicker {
+            selected: index,
+            format: true,
+            ..ExtensionPicker::default()
+        };
+        let given = Given {
+            view: self.extension_view,
+            page: Some(0),
+            ..Given::default()
+        };
+        match self.prepare_run(&manifest, given, None) {
+            Ok(run) => picker.pending = Some(Box::new(run)),
+            Err(error) => picker.error = Some(error),
+        }
+        self.dialog = Some(Dialog::Extensions(picker));
+        true
+    }
+
+    /// Ask for the new value of the field of the selected row.
+    fn open_field_form(&mut self, picker: &mut ExtensionPicker) -> Result<(), String> {
+        let results = picker.results.as_ref().ok_or("No page is open")?;
+        let pages = results.pages.as_ref().ok_or("No page is open")?;
+        let field = pages
+            .page
+            .field(results.view_selected)
+            .ok_or("This row has no field")?;
+        if results.guest.is_none() {
+            return Err(VIEW_STOPPED_KEYS.into());
+        }
+        if let Some(reason) = self.editor.extension_edit_blocker(&results.manifest) {
+            return Err(format!("The field cannot change: {reason}"));
+        }
+        let mut bytes = vec![0; usize::from(field.len)];
+        self.editor
+            .read_for_extension(&results.revision, field.offset, &mut bytes)
+            .map_err(|error| error.to_string())?;
+        picker.field_form = Some(Box::new(FieldForm::new(field.clone(), &bytes)));
+        Ok(())
+    }
+
+    /// Stage a reviewed change to fields, and ask for the page again so that
+    /// it shows the change. Returns what to tell the user.
+    fn apply_field_proposal(
+        &mut self,
+        picker: &mut ExtensionPicker,
+        proposal: &ProposedEdit,
+        allowed: &str,
+    ) -> String {
+        if let Err(error) = self.stage_edit(|editor| editor.apply_extension_field_edit(proposal)) {
+            return error;
+        }
+        let staged = format!("{}{allowed}; F9 saves, Ctrl+Z undoes", proposal.staged());
+        let Some(results) = &mut picker.results else {
+            return staged;
+        };
+        match self.editor.document().revision() {
+            Ok(revision) => results.revision = revision,
+            Err(error) => return format!("{staged}; {error}"),
+        }
+        if let Some(guest) = &mut results.guest {
+            let view = self.extension_view;
+            guest.set_context(plugin_context(&self.editor, 0, abi2::FOCUS_EDITOR, view));
+        }
+        let current = results.pages.as_ref().map_or(0, |pages| pages.current());
+        match results.open_page(current, PageMove::Reload) {
+            Ok(run) => {
+                if let Some(pages) = &mut results.pages {
+                    pages.notice = Some(staged.clone());
+                }
+                picker.pending = Some(Box::new(run));
+                staged
+            }
+            Err(error) => format!("{staged}; {error}"),
+        }
+    }
+
+    /// The module answered with a proposal for an edited field, or with why
+    /// there is none. Returns what to tell the user.
+    fn show_field_reply(
+        &mut self,
+        picker: &mut ExtensionPicker,
+        report: Report,
+        guest: Box<Analysis>,
+    ) -> Option<String> {
+        let results = picker.results.as_mut()?;
+        results.guest = Some(guest);
+        let pages = results.pages.as_mut()?;
+        pages.field = None;
+        pages.note.clone_from(&report.message);
+        let message = report.message.as_deref().map(escaped_text);
+        let Some(edited) = report.edited else {
+            return Some(message.unwrap_or_else(|| "The extension proposes no change".into()));
+        };
+        if let Some(reason) = self.editor.extension_edit_blocker(&results.manifest) {
+            return Some(format!("Proposed changes discarded: {reason}"));
+        }
+        let proposal = match ProposedEdit::new(
+            self.editor.document_mut(),
+            FileOffset::new(0),
+            results.revision.clone(),
+            Vec::new(),
+            edited,
+        ) {
+            Ok(Some(proposal)) => proposal,
+            Ok(None) => {
+                return Some(message.unwrap_or_else(|| "The value is already there".into()));
+            }
+            Err(error) => return Some(format!("Proposed changes discarded: {error}")),
+        };
+        match self
+            .extension_grants
+            .decision(&results.manifest, Permission::Edits)
+        {
+            Some(Decision::Allow) => {
+                let allowed = format!("; {} edits allowed until unload", results.manifest.name);
+                Some(self.apply_field_proposal(picker, &proposal, &allowed))
+            }
+            Some(Decision::Deny) => {
+                Some("Proposed changes discarded: edits denied until unload".into())
+            }
+            None => {
+                results.proposal = Some(proposal);
+                None
+            }
+        }
     }
 
     /// Reload the directory's extensions. Extensions loaded by path stay.
@@ -2400,6 +2928,12 @@ impl<S: ByteSource> Ui<S> {
                 maps.map(|maps| Arc::new(maps) as Arc<dyn hiewbie_core::address_map::AddressMaps>),
             );
         }
+        let views = self
+            .extension_plugins
+            .iter()
+            .filter_map(|loaded| loaded.plugin.format_view().cloned())
+            .collect();
+        self.editor.set_format_views(views);
     }
 
     /// Invoke a contributed command through the same analysis runner as F11.
@@ -2519,6 +3053,21 @@ impl<S: ByteSource> Ui<S> {
         invocation: String,
         resident: Option<ResidentView>,
     ) -> Result<PendingRun, String> {
+        let given = Given {
+            arguments,
+            view: self.extension_view,
+            invocation,
+            ..Given::default()
+        };
+        self.prepare_run(manifest, given, resident)
+    }
+
+    fn prepare_run(
+        &mut self,
+        manifest: &AnalysisManifest,
+        given: Given,
+        resident: Option<ResidentView>,
+    ) -> Result<PendingRun, String> {
         let plugin = self
             .extension_plugins
             .iter()
@@ -2539,12 +3088,7 @@ impl<S: ByteSource> Ui<S> {
             manifest,
             &plugin,
             self.extension_plugins.iter().map(|loaded| &*loaded.plugin),
-            Given {
-                arguments,
-                view: self.extension_view,
-                invocation,
-                ..Given::default()
-            },
+            given,
             self.extension_data_directory.as_deref(),
             resident,
         )
@@ -2740,6 +3284,7 @@ impl<S: ByteSource> Ui<S> {
                     effect: None,
                     unavailable: report.unavailable,
                     finding_actions,
+                    pages: None,
                 },
                 context: target.context,
                 focused: true,
@@ -2784,9 +3329,9 @@ impl<S: ByteSource> Ui<S> {
         result: Option<Result<Report, RunError>>,
         early: Option<Report>,
     ) {
-        let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
+        if !matches!(self.dialog, Some(Dialog::Extensions(_))) {
             return;
-        };
+        }
         let PendingRun {
             analysis,
             revision,
@@ -2794,20 +3339,41 @@ impl<S: ByteSource> Ui<S> {
             ..
         } = run;
         let Some(run) = source else {
+            let Some(Dialog::Extensions(mut picker)) = self.dialog.take() else {
+                return;
+            };
             picker.clear_pointer();
+            let field = picker
+                .results
+                .as_ref()
+                .and_then(|results| results.pages.as_ref())
+                .is_some_and(|pages| pages.field.is_some());
             picker.error = match result {
+                Some(Ok(report)) if field => self.show_field_reply(&mut picker, report, analysis),
                 Some(Ok(mut report)) => {
                     let problem = report.problem.take();
+                    let mut notice = None;
                     if let Some(results) = &mut picker.results {
                         results.redraw(report, analysis);
+                        notice = results.pages.as_mut().and_then(|pages| pages.notice.take());
                     }
-                    problem.map(|problem| escaped_text(&problem))
+                    problem.map(|problem| escaped_text(&problem)).or(notice)
                 }
                 None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
                     Some(format!("Canceled; {VIEW_STOPPED}"))
                 }
                 Some(Err(failure)) => Some(format!("{failure}; {VIEW_STOPPED}")),
             };
+            if let Some(pages) = picker
+                .results
+                .as_mut()
+                .and_then(|results| results.pages.as_mut())
+                && picker.pending.is_none()
+            {
+                pages.going = None;
+                pages.field = None;
+            }
+            self.dialog = Some(Dialog::Extensions(picker));
             return;
         };
         let mut error = None;
@@ -2885,8 +3451,20 @@ impl<S: ByteSource> Ui<S> {
                 let finding_actions = self
                     .editor
                     .extension_finding_actions(&run.manifest.id, !report.findings.is_empty());
+                let pages = report.page.map(|page| {
+                    Box::new(Pages {
+                        trail: vec![(0, String::new(), 0)],
+                        page,
+                        going: None,
+                        field: None,
+                        note: None,
+                        notice: None,
+                        edits: analysis.paged() && run.manifest.edits.is_some(),
+                    })
+                });
                 Some(Box::new(Results {
-                    guest: report.interactive.then_some(analysis),
+                    guest: (report.interactive || analysis.paged()).then_some(analysis),
+                    pages,
                     manifest: run.manifest,
                     message: report.message,
                     derived: report.derived,

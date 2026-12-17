@@ -97,6 +97,44 @@ def banked_map(demo: Any) -> None:
     demo.finish(expected_bytes=original, escapes=1)
 
 
+def hdf1_file() -> bytes:
+    """The HDF1 file of the header-fields README, 64 bytes."""
+    header = b"HDF1\x01\x05\x80\x00DEMO" + bytes(12) + bytes([3, 0, 0, 0, 32, 0])
+    return header + struct.pack("<H", sum(header) & 0xFFFF) + bytes(range(32))
+
+
+def header_fields(demo: Any) -> None:
+    """The F8 pages of the plugin, a child page, and a reviewed field edit."""
+    original = hdf1_file()
+    expected = bytearray(original)
+    expected[6:8] = b"\x12\x34"
+    expected[30:32] = struct.pack("<H", sum(expected[:30]) & 0xFFFF)
+    path = demo.write("demo.hdf", original)
+    demo.open(path, caption="Header fields: a generated 64-byte HDF1 file",
+              editor_options=HEX_OPTIONS)
+    demo.load("header-fields")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.press(F8, "F8: the plugin shows the header page of the file",
+               visible="Load address    8000")
+    demo.press(DOWN * 8, "Down: the Flag bits row opens a child page",
+               visible="Enter opens the page")
+    demo.press(ENTER, "Enter: the page of the flag bits", visible="Payload checksum")
+    demo.press(ESC, "Esc: return to the header page", visible="Load address    8000")
+    demo.press(UP * 5 + F3, "F3 on Load address: enter a new value",
+               visible="Now: 8000")
+    demo.press(b"1234", "1234: the new load address", visible="New: 1234")
+    demo.press(ENTER, "Enter: the plugin proposes the field and its checksum",
+               visible="HDF1 header proposes changes")
+    demo.session.expect_file(original)
+    demo.press(ENTER, "Enter: stage the change as one undo step",
+               visible="Load address    1234")
+    demo.session.expect_file(original)
+    demo.press(ESC, "Esc: close the pages")
+    demo.press(F9, "F9: save the edited generated file", commit_path=path)
+    demo.session.expect_file(bytes(expected))
+    demo.finish(expected_bytes=bytes(expected), escapes=1)
+
+
 def chip8_decoder(demo: Any) -> None:
     """Choose the decoder of the plugin and follow a target in Code."""
     # CLS; LD I, #20C; LD V0, #0C; LD V1, #08; DRW V0, V1, #5; JP #20A;
@@ -482,6 +520,7 @@ def zip_entries(demo: Any) -> None:
 SCENARIOS: dict[str, Callable[[Any], None]] = {
     "banked-map": banked_map,
     "chip8-decoder": chip8_decoder,
+    "header-fields": header_fields,
     "file-diff": file_diff,
     "file-type": file_type,
     "known-file": known_file,

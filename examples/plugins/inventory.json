@@ -137,6 +137,17 @@
       "recordings": ["examples/plugins/file-type/native-demo.cast", "examples/plugins/file-type/native-demo.gif", "examples/plugins/file-type/native-demo.json"]
     },
     {
+      "id": "header-fields",
+      "role": "command",
+      "commands": ["extension.header-fields.fields"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::header_fields",
+      "readme": "examples/plugins/header-fields/README.md",
+      "recordings": ["examples/plugins/header-fields/native-demo.cast", "examples/plugins/header-fields/native-demo.gif", "examples/plugins/header-fields/native-demo.json"]
+    },
+    {
       "id": "hex-to-bytes",
       "role": "command",
       "commands": ["extension.hex-to-bytes.decode"],

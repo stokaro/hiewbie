@@ -163,6 +163,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.select-slice"
         | "analysis.set-architecture"
         | "analysis.set-address-map"
+        | "analysis.set-format-view"
         | "analysis.select-bank"
         | "analysis.set-cpu-profile"
         | "analysis.set-arm-revision"

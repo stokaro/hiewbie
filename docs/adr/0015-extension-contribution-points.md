@@ -1,8 +1,8 @@
 # 0015. Extension contribution points for platforms and instruction sets
 
-**Status: Accepted by #874. The `decoder` and `address-map` points are
-implemented; the `format-view` and `pixels` points and headless contributions
-are proposed and not implemented.**
+**Status: Accepted by #874. The `decoder`, `address-map` and `format-view`
+points are implemented; the `pixels` point and headless contributions are
+proposed and not implemented.**
 
 ## Context
 
@@ -219,25 +219,80 @@ selection.
 ### Format view
 
 ```text
-format=0:4E45531A
+input=document
+format=0:48444631
 contributes=format-view@1
+capability=edit
 ```
 
-When a manifest's `format=` signature matches and no built-in format claims the
-file, F8 opens the plugin's pages. The export is `hiewbie_page(length, page)`.
-Page 0 is the header. The reply uses the row records of ADR 0008 (`V`, `G`,
-`C`, `S`, `L`, `F`, `M`) and adds:
+The pages read the document, so the manifest needs `input=document`.
+`capability=edit` is optional and allows editable fields; with
+`input=document` it is accepted only for a format view, which proposes
+same-length edits. `capability=resize` is refused with this point. A module
+with a format view cannot ask for values with `argument=` lines, as a module
+that opens a format through ADR 0008 cannot. A format-view module never opens
+on F8 through the older `format=` path of ADR 0008; its `format=` lines are the
+signatures of its view.
+
+The view applies by the rules of an address map. With `auto`, the default,
+F8 opens the plugin's pages only for a file that no built-in format claims,
+without a raw base, a DOS `.COM` choice or forced raw addressing, and whose
+first bytes match one of the plugin's `format=` signatures. The command
+`analysis.set-format-view` takes `auto`, `none` or a plugin id; a named view
+opens for any file, an executable included, until the user chooses `auto` or
+`none`. A named plugin that is not loaded makes F8 say so and open the built-in
+view. Without a plugin view F8 does what it does in HIEW 8.63.
+
+The export is `hiewbie_page(length: i64, page: i32) -> i32`; the result is the
+length of the reply, read with `hiewbie_output`. Page 0 is the header. The
+instance stays while the pages are open, so that pages and field edits share
+the module's state, and each call has 50 million fuel and 1 second
+(`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`). A call may use the host functions that
+the module imports, as an event of an interactive view does. The reply uses the
+row records of ADR 0008 (`V`, `G`, `C`, `S`, `L`, `F`, `M`) and adds:
 
 ```text
-P <page> <title>                                  a child page that F-keys and Enter open
-W <field> <offset> <length> <kind> <name>        an editable field: uint-le, uint-be, bits, text, choice
+P <page> <title>                             a row that opens child page 1 to 65535
+W <field> <offset> <length> <kind> <name>    the row before is an editable field
+O <value> <label>                            an option of the choice field before it
 ```
 
-Editing a field opens the host's input for its kind. The host sends the new
-value to `hiewbie_event`; the plugin answers with a proposal, which goes
-through the existing review: one undo step, the consent rules of
-`capability=edit`, and the original bytes when the user cancels. A format view
-proposes only same-length edits.
+`P` is a row of its own: Enter opens the page, and the row has no range, link
+or command. Esc on a child page calls `hiewbie_page` again for the page that
+opened it and returns to the same row; Esc on page 0 closes the view. Pages
+open at most 16 deep. `W` needs `capability=edit` and a row before it that
+opens no page and runs no command; if that row has no range, the field's range
+becomes its range. The kinds are `uint-le`, `uint-be`, `bits` and `choice`,
+of 1 to 8 bytes, and `text`, of 1 to 64 bytes. Field numbers are unique on a
+page, each row has at most one field, and a name has 1 to 40 printable
+characters. A `choice` field needs 1 to 16 `O` records after it, with distinct
+values and labels; other kinds have none. A page has at most 64 child pages
+and 256 fields, and the whole reply at most 256 KiB.
+
+F3 on a field row asks for the new value: a hexadecimal number, or decimal
+with the suffix `t`; binary digits; printable ASCII, padded with zero bytes;
+or one of the options. The host checks that the value fits the field, writes
+its bytes with `hiewbie_input` and calls `hiewbie_event(field, 4096)`. The
+reply has only `E` records and at most one `M` record:
+
+```text
+E <offset> <hexadecimal bytes>               bytes to write at a file offset
+M <message>                                  why, or why nothing changes
+```
+
+A reply has at most 16 ranges of 1 to 256 bytes, in order, not overlapping,
+inside the document and within 64 KiB. A reply without `E` records changes
+nothing and shows its message. Otherwise the host makes a proposal, which goes
+through the existing review: Enter applies it once, the consent rules of
+`capability=edit` decide later proposals, and Esc discards it. An applied
+proposal is one undo step. It may join an edit transaction that is already
+open, as a built-in header field does; it is refused in Text mode, on a
+read-only document and during a search, fill or block transfer. The view then
+calls `hiewbie_page` again for the page shown. A trap, a timeout or an
+invalid reply stops the view and changes no byte.
+
+`--run-extension` runs only the module's `hiewbie_analyze` command; pages
+need F8 until `--contribution format-view` (step 6).
 
 After #875, NES is no longer a built-in format, and the NES plugin owns F8 for
 cartridges. Built-in formats still win for the files they claim.
@@ -289,7 +344,9 @@ Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch
 (`MAX_DECODE_FUEL` and `MAX_DECODE_TIME`), because Code calls them while the
 user scrolls. Each batch runs in a fresh instance and cannot call the host.
 A map call gets 50 million fuel and 500 ms (`MAX_MAP_FUEL` and
-`MAX_MAP_TIME`) and may only read the document and the context.
+`MAX_MAP_TIME`) and may only read the document and the context. A page or
+field call of a format view gets 50 million fuel and 1 second
+(`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`).
 Replies are limited to 256 KiB.
 Results carry the document revision they were computed for, and the host
 discards results for an older revision.
@@ -313,13 +370,14 @@ traps and timeouts.
 ## Delivery
 
 1. This record, manifest parsing and `contributes=` validation. Done in #874:
-   `decoder@1` and `address-map@1` load; `format-view` and `pixels` are
+   `decoder@1`, `address-map@1` and `format-view@1` load; `pixels` is
    refused as not implemented yet.
 2. The decoder point, the core trait and an example plugin that decodes CHIP-8.
    Done in #874 with [`chip8-decoder`](../../examples/plugins/chip8-decoder/README.md).
 3. The address map and an example with two switchable banks and a mirror.
    Done in #874 with [`banked-map`](../../examples/plugins/banked-map/README.md).
 4. The format view and an example that reads and edits a small header.
+   Done in #874 with [`header-fields`](../../examples/plugins/header-fields/README.md).
 5. Pixels and an example that draws 1-bit and 2-bit tiles.
 6. Headless contributions and the rows of `docs/extension-coverage.md`.
 

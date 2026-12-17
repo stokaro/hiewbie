@@ -1,0 +1,22 @@
+hiewbie-extension 4
+kind=plugin
+id=header-fields
+name=HDF1 header
+version=1.0.0
+input=document
+format=0:48444631
+contributes=format-view@1
+command=fields:-:HDF1 header fields:List the header fields of an HDF1 file
+placement=fields:index,main,context
+applies=fields:document,idle
+capability=edit
+help=Shows the header of an HDF1 file on F8, a toy format made up
+help=for this example. The header page lists the fields; F3 enters
+help=a new value for the field of the selected row. The module
+help=checks the value and proposes the field and the checksum that
+help=follows it, which you review as one edit: Enter applies it
+help=once, F5 allows the module's edits until it unloads, Esc
+help=discards them. Enter on Flag bits or Checksum opens that page;
+help=Esc goes back to the header.
+help=
+help=The fields command lists the same fields as rows.
