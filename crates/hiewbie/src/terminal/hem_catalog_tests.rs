@@ -329,19 +329,24 @@ fn checksum_adjust() {
     }
 
     // A read-only document grants no writable mapping, so the module stops
-    // before it can change anything.
+    // before it can change anything, and the dialog says why in full.
     let (_directory, mut ui, data) = open(&root, module, "pe-checksum.exe", true);
     ui.editor
         .dispatch(Command::SetMode(ViewMode::Code))
         .unwrap();
     run(&mut ui, "Adjust file to conform PE CheckSum");
     choose(&mut ui, 0);
-    let text = screen(&mut ui, 120, 30);
-    assert!(
-        text.contains("Stopped: the helper exited with status 1")
-            && text.contains("CheckSumAdjust.hem stopped during"),
-        "{text}"
-    );
+    for (columns, rows) in [(80, 25), (120, 30)] {
+        let text = screen(&mut ui, columns, rows);
+        assert!(
+            text.contains("PE CheckSum Adjuster: Stopped: CheckSumAdjust.hem tried to change a")
+                && text.contains("read-only file; the change was refused")
+                && !text.contains("Note:")
+                && !text.contains("exited with status"),
+            "{text}"
+        );
+    }
+    assert_eq!(std::fs::read(&ui.source_path).unwrap(), data);
     close_review(&mut ui);
     clean(&mut ui, &data);
 }

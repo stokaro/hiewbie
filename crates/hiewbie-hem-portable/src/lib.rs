@@ -1286,6 +1286,12 @@ impl std::fmt::Display for Error {
                 "HEM {purpose} address {address:#010x} is outside the module image"
             ),
             Self::DeniedHostOperation {
+                module, operation, ..
+            } if operation == READ_ONLY_CHANGE => write!(
+                formatter,
+                "{module} tried to change a read-only file; the change was refused"
+            ),
+            Self::DeniedHostOperation {
                 module,
                 phase,
                 operation,
@@ -1346,6 +1352,11 @@ struct HostState {
     fed_input: RefCell<Option<[u8; 20]>>,
     fed_input_taken: Cell<bool>,
 }
+
+/// The denial recorded when a module tries to change a file that the editor
+/// granted only for reading, such as a document open read-only. The editor
+/// shows it as the reason the module stopped.
+const READ_ONLY_CHANGE: &str = "change to a read-only file";
 
 impl HostState {
     fn deny(&self, operation: impl Into<String>) {
@@ -1598,7 +1609,7 @@ impl FileAuthority {
             // handle itself. Creating or truncating still needs a writable
             // grant because those operations mutate during open.
             if (options.truncate || options.create || options.create_new) && !file.writable {
-                state.deny("filesystem write");
+                state.deny(READ_ONLY_CHANGE);
                 return Err(host::ERROR::ACCESS_DENIED);
             }
             if options.create_new && file.existed {
@@ -1793,7 +1804,7 @@ impl Write for GrantedMemoryFile {
     fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         let mut file = self.file.borrow_mut();
         if !file.writable {
-            self.state.deny("filesystem write");
+            self.state.deny(READ_ONLY_CHANGE);
             return Err(std::io::ErrorKind::PermissionDenied.into());
         }
         let start = usize::try_from(self.position)
@@ -1839,7 +1850,11 @@ impl host::File for GrantedMemoryFile {
         if file.derived || !file.existed {
             return Err(host::ERROR::NOT_SUPPORTED);
         }
-        if !self.readable || (writable && (!file.writable || !self.writable)) {
+        if writable && !file.writable {
+            self.state.deny(READ_ONLY_CHANGE);
+            return Err(host::ERROR::ACCESS_DENIED);
+        }
+        if !self.readable || (writable && !self.writable) {
             self.state.deny("file mapping access");
             return Err(host::ERROR::ACCESS_DENIED);
         }
@@ -1859,7 +1874,7 @@ impl host::File for GrantedMemoryFile {
     fn set_times(&self, times: host::FileTimeChanges) -> Result<(), host::ERROR> {
         let mut file = self.file.borrow_mut();
         if !file.writable {
-            self.state.deny("filesystem metadata write");
+            self.state.deny(READ_ONLY_CHANGE);
             return Err(host::ERROR::ACCESS_DENIED);
         }
         if file.derived || !file.existed {
@@ -1882,7 +1897,7 @@ impl host::File for GrantedMemoryFile {
         }
         let mut file = self.file.borrow_mut();
         if !file.writable {
-            self.state.deny("filesystem write");
+            self.state.deny(READ_ONLY_CHANGE);
             return Err(host::ERROR::ACCESS_DENIED);
         }
         file.bytes.resize(length, 0);
@@ -4112,7 +4127,29 @@ mod tests {
             }]
         );
         assert!(files.take_outputs().is_empty());
-        assert_eq!(state.denied.borrow().as_deref(), Some("filesystem write"));
+        assert_eq!(state.denied.borrow().as_deref(), Some(READ_ONLY_CHANGE));
+    }
+
+    #[test]
+    fn a_read_only_change_names_the_module_and_the_refusal() {
+        let error = Error::DeniedHostOperation {
+            module: "CheckSumAdjust.hem".into(),
+            phase: "execution",
+            operation: READ_ONLY_CHANGE.into(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "CheckSumAdjust.hem tried to change a read-only file; the change was refused"
+        );
+        let error = Error::DeniedHostOperation {
+            module: "Sample.hem".into(),
+            phase: "execution",
+            operation: "GUI window".into(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "portable HEM module Sample.hem stopped during execution: denied host operation GUI window"
+        );
     }
 
     #[test]
@@ -4137,6 +4174,11 @@ mod tests {
         assert!(view.read_at(3, &mut bytes).is_err());
         assert!(view.write_at(0, &[9]).is_err());
         assert!(files.take_outputs().is_empty());
+        // A writable grant opened only for reading is the module's own error.
+        assert_eq!(
+            state.denied.borrow().as_deref(),
+            Some("file mapping access")
+        );
 
         let writer = open(both.clone()).unwrap();
         let view = writer.mapping(true).unwrap();
@@ -4163,10 +4205,7 @@ mod tests {
             .unwrap();
         assert!(granted.mapping(false).is_ok());
         assert!(granted.mapping(true).is_err());
-        assert_eq!(
-            state.denied.borrow().as_deref(),
-            Some("file mapping access")
-        );
+        assert_eq!(state.denied.borrow().as_deref(), Some(READ_ONLY_CHANGE));
         assert!(readonly.take_outputs().is_empty());
     }
 

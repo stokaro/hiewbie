@@ -64,6 +64,10 @@ const MACHINE_I386: u16 = 0x014C;
 const PATH_COLUMNS: usize = 64;
 /// Notes the review shows; the rest are counted.
 const REVIEW_NOTES: usize = 4;
+/// The width of the module dialog surface, borders and shadow included.
+const DIALOG_COLUMNS: u16 = 76;
+/// The most rows that one outcome, note or error takes in the review.
+const WRAPPED_ROWS: usize = 3;
 /// Modules that stay loaded because they hook the console at once.
 const MAX_RESIDENT: usize = 8;
 /// The hooks whose functions the editor calls through the module, as HIEW
@@ -1427,6 +1431,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let mut run = *run;
+        // A helper that stops on an error also sends it as a note. Show it
+        // once, as the reason.
+        if let Some(reason) = &failure {
+            run.gateway.notes.remove_latest(reason);
+        }
         if returned.is_some_and(|returned| returned.result >= 0)
             && let Some(bytes) = run.session.take_document_output()
             && let Err(reason) = run.gateway.stage_document_output(&self.editor, bytes)
@@ -2230,6 +2239,65 @@ fn render_message(frame: &mut Frame<'_>, area: Rect, title: &str, text: &str, er
     }
 }
 
+/// Splits `text` at spaces into rows of at most `columns` cells and cuts a
+/// word that is wider than a row. Text beyond [`WRAPPED_ROWS`] rows is
+/// replaced with "..." at the end of the last row.
+fn wrapped_rows(text: &str, columns: usize) -> Vec<String> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let columns = columns.max(4);
+    let cells = |text: &str| ratatui::text::Span::raw(text).width();
+    let mut rows: Vec<String> = Vec::new();
+    let mut current = String::new();
+    'words: for mut word in text.split(' ') {
+        loop {
+            if rows.len() > WRAPPED_ROWS {
+                break 'words;
+            }
+            let gap = usize::from(!current.is_empty());
+            if cells(&current) + gap + cells(word) <= columns {
+                if gap == 1 {
+                    current.push(' ');
+                }
+                current.push_str(word);
+                break;
+            }
+            if !current.is_empty() {
+                rows.push(std::mem::take(&mut current));
+                continue;
+            }
+            let mut used = 0;
+            let mut end = 0;
+            for (index, grapheme) in word.grapheme_indices(true) {
+                used += cells(grapheme);
+                if used > columns {
+                    break;
+                }
+                end = index + grapheme.len();
+            }
+            if end == 0 {
+                end = word.graphemes(true).next().map_or(word.len(), str::len);
+            }
+            rows.push(word[..end].to_owned());
+            word = &word[end..];
+            if word.is_empty() {
+                break;
+            }
+        }
+    }
+    if !current.is_empty() || rows.is_empty() {
+        rows.push(current);
+    }
+    if rows.len() > WRAPPED_ROWS {
+        rows.truncate(WRAPPED_ROWS);
+        let last = &mut rows[WRAPPED_ROWS - 1];
+        while cells(last) + 3 > columns {
+            last.pop();
+        }
+        last.push_str("...");
+    }
+    rows
+}
+
 fn message_title<'a>(title: &'a str, short_name: &'a str) -> &'a str {
     if title.trim().is_empty() {
         short_name
@@ -2262,6 +2330,11 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
         return;
     }
     let mut body_lines: Vec<(String, bool)> = Vec::new();
+    // The surface keeps an inset and a border on each side, and the body a
+    // margin of one cell; see `dialog_surface_layout`.
+    let surface_columns = DIALOG_COLUMNS.min(area.width);
+    let text_columns =
+        usize::from(surface_columns.saturating_sub(if surface_columns >= 27 { 8 } else { 6 }));
     let mut field: Option<&TextField> = None;
     let (title, footer) = match dialog {
         HemDialog::Consent {
@@ -2464,7 +2537,12 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             }
         },
         HemDialog::Review(review) => {
-            body_lines.push((format!("{}: {}", review.name, review.outcome), false));
+            let outcome = format!("{}: {}", review.name, review.outcome);
+            body_lines.extend(
+                wrapped_rows(&outcome, text_columns)
+                    .into_iter()
+                    .map(|row| (row, false)),
+            );
             if let Some(edit) = &review.proposal {
                 body_lines.push((format!("Proposed edit: {}", edit.summary()), false));
             }
@@ -2485,7 +2563,12 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 ));
             }
             for note in review.notes.iter().take(REVIEW_NOTES) {
-                body_lines.push((format!("Note: {}", escaped_text(note)), false));
+                let note = format!("Note: {}", escaped_text(note));
+                body_lines.extend(
+                    wrapped_rows(&note, text_columns)
+                        .into_iter()
+                        .map(|row| (row, false)),
+                );
             }
             if review.notes.len() > REVIEW_NOTES {
                 body_lines.push((
@@ -2494,7 +2577,11 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 ));
             }
             if let Some(error) = &review.error {
-                body_lines.push((escaped_text(error), false));
+                body_lines.extend(
+                    wrapped_rows(&escaped_text(error), text_columns)
+                        .into_iter()
+                        .map(|row| (row, false)),
+                );
             }
             if review.reread {
                 body_lines.push(("Closing this reads the file again.".into(), false));
@@ -2515,7 +2602,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
     let surface = dialog_surface_layout(
         frame,
         area,
-        76,
+        DIALOG_COLUMNS,
         height,
         ratatui::text::Line::from(format!(" {} ", escaped_text(&title))).centered(),
         PANEL,
@@ -2548,6 +2635,31 @@ mod tests {
     use hiewbie_core::{Document, Editor, FileOffset, MemorySource};
     use hiewbie_hem::abi::KeyRow;
     use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn review_rows_wrap_at_spaces_cut_long_words_and_stay_bounded() {
+        let reason = "PE CheckSum Adjuster: Stopped: CheckSumAdjust.hem tried to change \
+                      a read-only file; the change was refused";
+        assert_eq!(
+            wrapped_rows(reason, 68),
+            [
+                "PE CheckSum Adjuster: Stopped: CheckSumAdjust.hem tried to change a",
+                "read-only file; the change was refused",
+            ]
+        );
+        assert_eq!(wrapped_rows("Completed", 68), ["Completed"]);
+        assert_eq!(wrapped_rows("", 68), [""]);
+        assert_eq!(wrapped_rows("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+        assert_eq!(wrapped_rows("界界界", 4), ["界界", "界"]);
+        let long = "word ".repeat(10_000);
+        let rows = wrapped_rows(&long, 12);
+        assert_eq!(rows.len(), WRAPPED_ROWS);
+        assert_eq!(rows[2], "word word...");
+        assert!(
+            rows.iter()
+                .all(|row| ratatui::text::Span::raw(row.as_str()).width() <= 12)
+        );
+    }
 
     #[test]
     fn portable_console_keys_wait_for_dialog_and_keep_order() {
